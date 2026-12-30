@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -30,19 +29,15 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
-public class MentorCallbacks implements SessionCallbacks {
-    /** The session reports an end that it owes. It gets no content back, so a person who left does not hold it up. */
-    private static final Set<String> ENDS = Set.of("read", "spoken", "removed");
-
+class MentorCallbacks implements SessionCallbacks {
     private final MentorAbsorption absorption;
     private final Members members;
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final SessionModel models;
+    private final SessionCalls calls;
     private final SessionProfile profiles;
-    private final SessionRetention retention;
     private final PinnedEvidence evidence;
-    private final TogetherCalls together;
     private final ObjectProvider<SessionReplies> replies;
 
     @Override
@@ -59,65 +54,33 @@ public class MentorCallbacks implements SessionCallbacks {
         return grant;
     }
 
+    private ModelRoute route(Binding b, ServingAnswer.Go go) {
+        return models.route(b.workspace(), RunModelUse.CONVERSATION, b.account(), go.models());
+    }
+
     @Override
     @Transactional
     public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
-        return charge.apply(models.route(b.workspace(), b.account(), hold(b).models()));
-    }
-
-    private JsonNode held(Binding b, Function<ServingAnswer.Go, JsonNode> work) {
-        return Objects.requireNonNull(transactions.execute(status -> work.apply(hold(b))));
+        return charge.apply(route(b, hold(b)));
     }
 
     @Override
     public JsonNode invoke(Binding b, String op, JsonNode body) {
-        long workspace = b.workspace();
-        long account = b.account();
-        String session = MentorOperations.address(workspace, account);
+        var caller = new SessionCalls.Caller(
+                b.workspace(), MentorOperations.address(b.workspace(), b.account()), () -> hold(b), go -> route(b, go));
         return switch (op) {
-            case "model" -> held(b, go -> models.describe(models.route(workspace, account, go.models())));
-            // A person who left asks nothing any more, but what they wrote still ends by age.
-            case "retention" -> retention.answer(workspace);
-            case "profile" -> profile(b, body);
+            case "profile" -> profile(b, caller, body);
             case "resolve", "read" -> read(b, op, body);
-            case "together" -> together(b, session, body);
-            case "opens" ->
-                held(b, go -> {
-                    var answer = JsonNodeFactory.instance.objectNode();
-                    var open = answer.putArray("open");
-                    together.opens(workspace, session, body.path("circle"), list(body.path("of")))
-                            .forEach(open::add);
-                    return answer;
-                });
-            case "appears" ->
-                held(b, go -> {
-                    together.appears(
-                            workspace,
-                            session,
-                            list(body.path("subjects")).stream()
-                                    .map(JsonNode::asString)
-                                    .toList());
-                    return JsonNodeFactory.instance.objectNode().put("recorded", true);
-                });
-            case "reply" -> held(b, go -> reply(b, body));
-            default -> throw new IllegalArgumentException("unsupported");
+            case "reply" -> calls.held(caller, go -> reply(b, body));
+            default -> calls.invoke(caller, op, body);
         };
     }
 
-    private JsonNode together(Binding b, String session, JsonNode body) {
-        String op = text(body, "op");
-        String key = text(body, "key");
-        return Objects.requireNonNull(transactions.execute(status -> {
-            if (!ENDS.contains(op)) hold(b);
-            return together.call(b.workspace(), session, op, key, body.path("request"));
-        }));
-    }
-
-    private JsonNode profile(Binding b, JsonNode body) {
-        if (!body.has("change")) return held(b, go -> profiles.read(b.account()));
+    private JsonNode profile(Binding b, SessionCalls.Caller caller, JsonNode body) {
+        if (!body.has("change")) return calls.held(caller, go -> profiles.read(b.account()));
         return Objects.requireNonNull(transactions.execute(status -> {
             // The write fence of the person comes before the member's rows. A refusal below takes the change back.
-            var saved = profiles.change(b.account(), text(body, "key"), body.path("change"));
+            var saved = profiles.change(b.account(), SessionCalls.text(body, "key"), body.path("change"));
             hold(b);
             return saved;
         }));
@@ -148,22 +111,11 @@ public class MentorCallbacks implements SessionCallbacks {
                 b.workspace(),
                 b.account(),
                 new SessionReplies.Reply(
-                        text(body, "key"),
-                        text(to, "connection"),
-                        text(to, "channel"),
-                        text(body, "answers"),
-                        body.has("replyTo") ? text(body, "replyTo") : null,
-                        text(body, "text")));
-    }
-
-    private static List<JsonNode> list(JsonNode value) {
-        if (!value.isArray()) throw new IllegalArgumentException("invalid");
-        return value.valueStream().toList();
-    }
-
-    private static String text(JsonNode body, String field) {
-        var value = body.path(field);
-        if (!value.isString() || value.asString().isBlank()) throw new IllegalArgumentException("invalid");
-        return value.asString();
+                        SessionCalls.text(body, "key"),
+                        SessionCalls.text(to, "connection"),
+                        SessionCalls.text(to, "channel"),
+                        SessionCalls.text(body, "answers"),
+                        body.has("replyTo") ? SessionCalls.text(body, "replyTo") : null,
+                        SessionCalls.text(body, "text")));
     }
 }

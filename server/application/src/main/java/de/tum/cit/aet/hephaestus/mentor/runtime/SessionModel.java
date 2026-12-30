@@ -25,8 +25,8 @@ class SessionModel {
     private final RunModelRoutes routes;
     private final RunModelAdmission models;
 
-    ModelRoute route(long workspace, @Nullable Long account, Set<DataHandlingTier> allowed) {
-        return routes.route(workspace, RunModelUse.CONVERSATION, account)
+    ModelRoute route(long workspace, RunModelUse use, @Nullable Long account, Set<DataHandlingTier> allowed) {
+        return routes.route(workspace, use, account)
                 .filter(route -> allowed.contains(route.tier()))
                 .orElseThrow(SessionModel::unbound);
     }

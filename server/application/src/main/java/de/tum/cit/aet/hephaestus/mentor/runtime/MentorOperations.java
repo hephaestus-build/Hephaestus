@@ -114,7 +114,7 @@ public class MentorOperations {
         return value(response);
     }
 
-    private static JsonNode value(JsonNode response) {
+    static JsonNode value(JsonNode response) {
         if (!response.path("ok").isBoolean() || !response.path("ok").booleanValue()) {
             throw new ResponseStatusException(
                     switch (response.path("reason").asString("")) {
@@ -152,7 +152,7 @@ public class MentorOperations {
                         account,
                         "event",
                         key,
-                        envelope(workspace, account, "person", Long.toString(account), key, at, input)),
+                        envelope(address(workspace, account), "person", Long.toString(account), key, at, input)),
                 MentorPositionDTO.class);
     }
 
@@ -182,13 +182,11 @@ public class MentorOperations {
                 1,
                 "PERSONAL",
                 event,
-                envelope(workspace, account, "event", event, event, clock.instant(), input)));
+                envelope(address(workspace, account), "event", event, event, clock.instant(), input)));
     }
 
-    private ObjectNode envelope(
-            long workspace, long account, String source, String id, String root, Instant at, ObjectNode input) {
-        var envelope =
-                json.createObjectNode().put("to", address(workspace, account)).put("at", at.toString());
+    static ObjectNode envelope(String session, String source, String id, String root, Instant at, ObjectNode input) {
+        var envelope = JsonNodeFactory.instance.objectNode().put("to", session).put("at", at.toString());
         envelope.putObject("cause").put("source", source).put("id", id).put("root", root);
         envelope.set("body", input);
         return envelope;

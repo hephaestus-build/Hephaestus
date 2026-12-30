@@ -36,7 +36,7 @@ class SessionProfileTest {
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), null, null, "Short replies"),
                                 new FeedbackPreferenceDTO(UUID.randomUUID(), "practice", "3", "With an example")),
                         new OwnNoteDTO(UUID.randomUUID(), 2, "I am new to Java")));
-        assertThat(profile.read(7)).isEqualTo(json.readTree("""
+        assertThat(json.readTree(profile.read(7).toString())).isEqualTo(json.readTree("""
                 {"goals":[],
                  "preferences":[{"words":"Short replies","on":"always"},
                                 {"words":"With an example","on":{"kind":"practice","id":"3"}}],

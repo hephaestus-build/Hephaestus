@@ -42,6 +42,7 @@ class MentorSlackTest {
 
     private final JsonMapper json = new JsonMapper();
     private final AgentActions actions = mock(AgentActions.class);
+    private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final MessageTeams teams = mock(MessageTeams.class);
     private final ConnectionLocks locks = mock(ConnectionLocks.class);
     private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
@@ -51,7 +52,7 @@ class MentorSlackTest {
             teams,
             locks,
             identities,
-            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, mock(GitProviderRegistry.class)),
+            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, providers),
             operations,
             mock(ApplicationEventPublisher.class));
 
@@ -59,6 +60,7 @@ class MentorSlackTest {
     void person() {
         when(operations.input(any()))
                 .thenAnswer(call -> json.createObjectNode().put("kind", call.getArgument(0, String.class)));
+        when(providers.resolveProviderId(any(), any())).thenReturn(3L);
         when(teams.findUse(11)).thenReturn(new MessageUse(new MessageTeam(11, "T", "B", token, null), false));
         when(locks.share(11, token)).thenReturn(true);
         when(identities.resolveSlackUserId(7, "T")).thenReturn(Optional.of("U"));

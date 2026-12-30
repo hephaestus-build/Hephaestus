@@ -20,9 +20,11 @@ import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveFeedback
 import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveOwnNoteDTO;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,6 +98,32 @@ class MentorProfilesTest {
         profiles.removeNote(id, 1);
         profiles.removeNote(UUID.randomUUID(), 1);
         verify(journal).record(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
+    }
+
+    @Test
+    void shouldDeleteAForgottenGoalAgainAfterARestoreAndLeaveTheOthers() {
+        var forgotten = new LearningGoal(
+                UUID.randomUUID(),
+                7,
+                LearningGoal.StartedBy.PERSON,
+                "Review faster",
+                LearningGoal.State.ACTIVE,
+                Instant.EPOCH);
+        var kept = new LearningGoal(
+                UUID.randomUUID(),
+                7,
+                LearningGoal.StartedBy.PERSON,
+                "Write smaller tests",
+                LearningGoal.State.ACTIVE,
+                Instant.EPOCH);
+        when(goals.findByAccountIdOrderByCreatedAtAscIdAsc(7))
+                .thenReturn(List.of(forgotten, kept))
+                .thenReturn(List.of(kept));
+        profiles.deleteAgain(7, Set.of(forgotten.getId()));
+        verify(goals).deleteAll(List.of(forgotten));
+        profiles.deleteAgain(7, Set.of(forgotten.getId()));
+        verify(goals).deleteAll(List.of());
+        verify(goals, never()).saveAndFlush(any());
     }
 
     @Test
