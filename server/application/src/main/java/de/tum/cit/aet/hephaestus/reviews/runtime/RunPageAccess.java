@@ -92,7 +92,7 @@ class RunPageAccess {
         long ws = reader.workspace();
         var id = Objects.requireNonNull(reader.ownReview());
         transactions.writeOfWorkspace(ws, () -> {
-            reviews.lockByIdAndWorkspaceId(id, ws).orElseThrow(RunPageAccess::missing);
+            if (reviews.lockByIdAndWorkspaceId(id, ws).isEmpty()) throw missing();
             if (!ownsReview(reader, history.require(reader, run))) throw missing();
             return termination.cancel(ws, id);
         });
