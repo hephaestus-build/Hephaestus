@@ -89,12 +89,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
                         : access.audience().equals("PERSONAL"))
                 || access.workspaceId() != item.workspaceId()
                 || access.accountId() <= 0) return Optional.empty();
-        var purpose = switch (access.ownerKind()) {
-            case "mentor" -> SourceUsePurpose.CONVERSATIONAL_MENTORING;
-            case "review", "run", "calibration" -> SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
-            default -> throw new IllegalArgumentException("Unknown source owner");
-        };
-        return activity.read(item, version, access.accountId(), purpose);
+        return activity.read(item, version, access.accountId(), SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
     @Override
@@ -102,8 +97,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         var current = load(access, pinned.item(), pinned.version()).orElse(null);
         if (current == null || !current.version().equals(pinned.version())) return List.of();
         var facts = sections(current);
-        if (!(current.detail() instanceof GitHubActivity.Pull)
-                || access.ownerKind().equals("mentor")) return facts;
+        if (!(current.detail() instanceof GitHubActivity.Pull)) return facts;
         var result = new ArrayList<>(facts);
         if (current.changeAvailable()) {
             var request = ItemSource.recordRequest(PullRequestContentSource.DIFF, null);

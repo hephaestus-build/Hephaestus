@@ -157,8 +157,8 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .jsonPath("$.detail")
                 .isEqualTo("This work is unavailable.");
 
-        var reader = new SourceOperations.Access(workspace.getId(), accountId(user), "mentor", "turn", 1, "PERSONAL");
-        var other = new SourceOperations.Access(workspace.getId(), accountId(peer), "mentor", "turn", 1, "PERSONAL");
+        var reader = new SourceOperations.Access(workspace.getId(), accountId(user), "review", "review", 1, "PERSONAL");
+        var other = new SourceOperations.Access(workspace.getId(), accountId(peer), "review", "review", 1, "PERSONAL");
         var snapshot = operations.capture(reader, id, null).orElseThrow();
         assertThat(snapshot.sections()).singleElement().satisfies(section -> {
             assertThat(section.scope()).isEqualTo("document");
