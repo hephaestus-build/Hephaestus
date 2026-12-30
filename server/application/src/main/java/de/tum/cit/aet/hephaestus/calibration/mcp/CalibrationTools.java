@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.calibration.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
-import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
@@ -147,7 +145,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.open(workspace(), account(), tools.input(args, CalibrationDTO.OpenDTO.class));
@@ -175,7 +172,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.session(
@@ -202,7 +198,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -227,7 +222,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -252,7 +246,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -277,7 +270,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.tryVersion(
@@ -306,7 +298,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -342,7 +333,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The draft has immutable versions and changes no active workflow")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.edit(workspace(), account(), tools.input(args, CalibrationDTO.EditDTO.class));
@@ -370,7 +360,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -400,7 +389,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var workflow = McpTools.requiredString(args, "workflow");
@@ -436,7 +424,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -461,7 +448,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The workflow history records the decision and the admin")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.setting(
@@ -486,7 +472,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The workflow history records the decision and the admin")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -515,7 +500,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "Private calibration work changes no workspace settings")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.operations.workflow(
@@ -552,11 +536,7 @@ class CalibrationTools {
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
     @ConditionalOnProperty("hephaestus.runtime.url")
-    @McpToolFor(
-            controller = CalibrationController.class,
-            method = "listTestCases",
-            scope = McpScope.PRACTICES_READ,
-            savesNothing = true)
+    @McpToolFor(controller = CalibrationController.class, method = "listTestCases", scope = McpScope.PRACTICES_READ)
     @RequiredArgsConstructor
     static class TestCases implements McpTool {
         private final CalibrationTools tools;
@@ -572,8 +552,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
-        @AuditExempt(reason = "A read of test cases changes nothing")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             int size = args.get("size") instanceof Number n ? Math.clamp(n.intValue(), 1, 50) : 20;
             var cursor = args.containsKey("cursor") ? McpTools.requiredString(args, "cursor") : null;
@@ -602,7 +580,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A test case changes no workspace settings and no review")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value =
@@ -631,7 +608,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A test case changes no workspace settings and no review")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var id = caseId(args);
@@ -660,7 +636,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "The expectation records who changed it and its revision")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var id = caseId(args);
@@ -692,7 +667,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A test posts nothing and records no review result")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.testCases.runTests(
@@ -725,7 +699,6 @@ class CalibrationTools {
 
         @Override
         @RequireAtLeastWorkspaceAdmin
-        @RateLimited(RateLimit.START_WORK)
         @AuditExempt(reason = "A read of tests changes nothing")
         public McpSchema.CallToolResult call(Map<String, Object> args) {
             var value = tools.testCases.testReport(
