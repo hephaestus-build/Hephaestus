@@ -282,8 +282,10 @@ public class TestCaseOperations {
             List<CalibrationDTO.TestRefusalDTO> refused) {
         var stored = expectations.ofCases(ws, open);
         var decided = versions(ws, stored.values().stream().flatMap(List::stream).toList());
+        // The version in use has no other side: its tests are right or wrong, not still or now.
+        boolean comparing = active != null && !active.equals(version);
         var wanted = new ArrayList<String>(List.of(version));
-        if (active != null && !active.equals(version)) wanted.add(active);
+        if (comparing) wanted.add(active);
         var tests = new HashMap<Tested, Report>();
         for (var report : history.newest(ws, account, open, workflow, wanted)) tests.put(tested(report), report);
         var rows = new ArrayList<CalibrationDTO.TestRowDTO>();
@@ -298,7 +300,7 @@ public class TestCaseOperations {
                 if (ofPractice.isEmpty()) continue;
                 var practiceVersion = Long.toString(practice.id());
                 var after = tests.get(new Tested(id, practiceVersion, version));
-                var before = active == null ? null : tests.get(new Tested(id, practiceVersion, active));
+                var before = comparing ? tests.get(new Tested(id, practiceVersion, active)) : null;
                 for (var target : TestTargets.of(before, after)) {
                     var expectation = TestTargets.expectation(ofPractice, target);
                     var expected = expectation == null || expectation.expected() == null
@@ -314,7 +316,7 @@ public class TestCaseOperations {
                             side(after, target),
                             TestReading.of(
                                     expected,
-                                    active != null,
+                                    comparing,
                                     complete(before) ? target.outcome(before) : null,
                                     complete(after) ? target.outcome(after) : null)));
                 }
