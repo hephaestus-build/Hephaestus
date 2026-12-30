@@ -4,11 +4,11 @@ import { Button } from "@/components/ui/button";
 const GitHubIcon = setupSource("GITHUB").mark;
 
 export function WorkspaceGitHubInstall({
-	workspaceSlug,
+	workspaceName,
 	onInstall,
 	pending,
 }: {
-	workspaceSlug: string;
+	workspaceName: string;
 	onInstall: () => void;
 	pending: boolean;
 }) {
@@ -16,7 +16,7 @@ export function WorkspaceGitHubInstall({
 		<>
 			<p className="text-sm">
 				Install the Hephaestus app on a GitHub account or organization you own. On GitHub, choose
-				which repositories to share with <strong className="wrap-anywhere">{workspaceSlug}</strong>.
+				which repositories to share with <strong className="wrap-anywhere">{workspaceName}</strong>.
 			</p>
 			<Button className="self-start" onClick={onInstall} pending={pending}>
 				{GitHubIcon && <GitHubIcon aria-hidden data-icon="inline-start" />}
