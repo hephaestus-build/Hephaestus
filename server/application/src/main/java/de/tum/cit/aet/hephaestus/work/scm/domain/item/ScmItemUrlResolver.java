@@ -35,14 +35,7 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
         var address = ScmManifest.find(manifests, kind).flatMap(adapter -> adapter.workAddress(page.get()));
         if (address.isEmpty()) return Optional.empty();
         var work = address.get();
-        var matches = items.atAddress(
-                workspaceId,
-                connection.get().connectionId(),
-                kind.name(),
-                server,
-                work.repositoryName(),
-                work.kind().value(),
-                work.number());
+        var matches = items.atAddress(workspaceId, connection.get().connectionId(), kind.name(), server, work);
         if (matches.size() != 1) return Optional.empty();
         var match = matches.getFirst();
         return Optional.of(new ItemRef(

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.item;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -126,18 +127,13 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             @Param("kinds") Collection<String> kinds, @Param("sourceIds") Long[] sourceIds);
 
     @Modifying
-    @Query(
-            value =
-                    "INSERT INTO item(workspace_id, connection_id, kind, source_id, parent_id, path, created_at) VALUES (:workspaceId, :connectionId, :kind, :sourceId, :parentId, :path, :at) ON CONFLICT DO NOTHING",
-            nativeQuery = true)
-    int insertIfAbsent(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") @Nullable Long connectionId,
-            @Param("kind") String kind,
-            @Param("sourceId") @Nullable Long sourceId,
-            @Param("parentId") @Nullable Long parentId,
-            @Param("path") @Nullable String path,
-            @Param("at") Instant at);
+    @Query(value = """
+            INSERT INTO item(workspace_id, connection_id, kind, source_id, parent_id, path, created_at)
+            VALUES (:#{#registration.workspaceId()}, :connectionId, :#{#registration.kind().value()},
+                    :#{#registration.sourceId()}, :#{#registration.parentId()}, :#{#registration.path()}, :at)
+            ON CONFLICT DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(ItemRegistration registration, @Nullable Long connectionId, Instant at);
 
     /** Every child of one item, removed or not: a removed item can still have live items below it. */
     List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);

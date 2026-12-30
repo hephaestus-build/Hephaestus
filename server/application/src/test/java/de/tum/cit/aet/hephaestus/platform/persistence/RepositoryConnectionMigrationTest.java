@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
+import java.util.List;
 import java.util.UUID;
 import liquibase.Liquibase;
 import liquibase.database.DatabaseFactory;
@@ -94,6 +95,13 @@ class RepositoryConnectionMigrationTest {
                 (981001,981001,'scm.repository',981001),(981002,981002,'scm.repository',981002),
                 (981012,981012,'scm.repository',981001),(981004,981004,'scm.repository',981002),(981005,981005,'scm.repository',981001);
             UPDATE item SET removed_at='2024-01-01' WHERE id=981012;
+            INSERT INTO issue(issue_type,id,native_id,provider_id,repository_id,number,comments_count,is_locked)
+            OVERRIDING SYSTEM VALUE SELECT 'ISSUE',n,n,981002,981002,n,0,false FROM generate_series(981041,981044) n;
+            INSERT INTO item(id,workspace_id,kind,parent_id,source_id,source_provider_id,source_native_id) VALUES
+                (981041,981002,'scm.issue',981002,981041,981002,981041),
+                (981042,981002,'scm.issue',981002,981042,NULL,NULL),
+                (981043,981002,'scm.issue',981002,981043,981001,981043),
+                (981044,981002,'scm.issue',981002,981044,NULL,981044);
             INSERT INTO item(id,workspace_id,kind,parent_id,path) VALUES
                 (981014,981004,'scm.file',981004,'src/app'),(981015,981005,'scm.file',981005,'src/app');
             INSERT INTO workspace_sync_state(workspace_id,repository_selection,teams_synced_at)
@@ -165,6 +173,14 @@ class RepositoryConnectionMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT item_id::text FROM item_event WHERE workspace_id=981011 AND item_id=981025 AND evidence IS NULL
                 """)).containsExactly("981025");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM item WHERE id BETWEEN 981041 AND 981044
+                    AND connection_id=981002 AND removed_at IS NULL ORDER BY id
+                """)).containsExactly("981041", "981042");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM item WHERE id BETWEEN 981041 AND 981044
+                    AND connection_id IS NULL AND removed_at IS NOT NULL ORDER BY id
+                """)).containsExactly("981043", "981044");
         var app = PostgreSQLTestContainer.asApplication(db);
         assertThat(PracticeMigrationFixture.column(app, """
                 SELECT workspace_id::text FROM workspace_sync_state WHERE workspace_id IN (981001,981002)
@@ -231,9 +247,12 @@ class RepositoryConnectionMigrationTest {
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT monitor_id::text FROM capture_repository_observations(981001,981001,NULL)
                 """)).containsExactly("981001");
-        assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT m::text FROM monitors_of_repository(981002,42) m ORDER BY m
-                """)).containsExactly("981002", "981013", "981014", "981020");
+        for (var role : List.of(owner, app)) {
+            assertThat(PracticeMigrationFixture.column(role, """
+                    SELECT m::text FROM monitors_of_repository(981002,42) m ORDER BY m
+                    """))
+                    .containsExactly("981002", "981013", "981014", "981020");
+        }
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
                 INSERT INTO item(workspace_id,connection_id,kind,parent_id,path) VALUES (981001,981020,'scm.file',981001,'other')
                 """))

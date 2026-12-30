@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -64,35 +65,35 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         """, nativeQuery = true)
     Origin origin(long workspaceId, long itemId);
 
+    String ACTIVE_MONITORS = """
+        (SELECT m.id, m.workspace_id, m.connection_id, m.name_with_owner, m.native_id, s.provider_id
+         FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id, connection_id))
+        """;
+
     @Query(value = """
         SELECT i.id, i.source_id AS sourceId, i.parent_id AS parentId
         FROM item i
-        JOIN issue work ON work.id=i.source_id AND work.issue_type=CASE :kind WHEN 'scm.pull_request' THEN 'PULL_REQUEST' ELSE 'ISSUE' END
+        JOIN issue work ON work.id=i.source_id AND work.issue_type=CASE :#{#address.kind().value()} WHEN 'scm.pull_request' THEN 'PULL_REQUEST' ELSE 'ISSUE' END
           AND work.deleted_at IS NULL
         JOIN repository r ON r.id=work.repository_id AND r.provider_id=work.provider_id
         JOIN identity_provider_view provider ON provider.id=r.provider_id
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
           AND parent.kind='scm.repository' AND parent.source_id=r.id AND parent.removed_at IS NULL
           AND parent.connection_id=i.connection_id
-        WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.removed_at IS NULL
+        WHERE i.workspace_id=:workspaceId AND i.kind=:#{#address.kind().value()} AND i.removed_at IS NULL
           AND i.connection_id=:connectionId AND i.source_tool=:providerType
           AND provider.type=:providerType AND provider.server_url=:serverUrl
-          AND r.name_with_owner=:repositoryName AND work.number=:number
-          AND EXISTS (SELECT 1 FROM repository_to_monitor monitor
-            WHERE monitor.workspace_id=i.workspace_id AND monitor.connection_id=i.connection_id AND monitor.name_with_owner=r.name_with_owner
-              AND monitor.native_id=r.native_id AND EXISTS (SELECT 1 FROM workspace_source_provider s
-                WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id AND s.provider_id=r.provider_id))
+          AND r.name_with_owner=:#{#address.repositoryName()} AND work.number=:#{#address.number()}
+          AND EXISTS (SELECT 1 FROM
+        """ + ACTIVE_MONITORS + """
+            monitor WHERE monitor.workspace_id=i.workspace_id AND monitor.connection_id=i.connection_id
+              AND monitor.name_with_owner=r.name_with_owner
+              AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id)
         ORDER BY i.id
         LIMIT 2
         """, nativeQuery = true)
     List<AddressRow> atAddress(
-            long workspaceId,
-            long connectionId,
-            String providerType,
-            String serverUrl,
-            String repositoryName,
-            String kind,
-            int number);
+            long workspaceId, long connectionId, String providerType, String serverUrl, WorkAddress address);
 
     interface AddressRow {
         long getId();
@@ -156,10 +157,10 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                     WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
                 AND root.connection_id=i.connection_id
             JOIN repository r ON r.id=root.source_id
-            JOIN workspace_source_provider source ON source.workspace_id=root.workspace_id
-                AND source.connection_id=root.connection_id AND source.provider_id=r.provider_id
-            JOIN repository_to_monitor monitor ON monitor.workspace_id=root.workspace_id
-                AND monitor.connection_id=root.connection_id AND monitor.native_id=r.native_id
+            JOIN
+            """ + ACTIVE_MONITORS + """
+            monitor ON monitor.workspace_id=root.workspace_id AND monitor.connection_id=root.connection_id
+                AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id
             WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
                 AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
                   OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (
@@ -229,31 +230,40 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 SELECT i.id AS item_id, m.id AS monitor_id, r.name_with_owner, p.server_url
                 FROM item i JOIN repository r ON r.id=i.source_id
                 JOIN identity_provider_view p ON p.id=r.provider_id
-                JOIN workspace_source_provider s ON s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id AND s.provider_id=r.provider_id
-                JOIN repository_to_monitor m ON m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
+                JOIN
+        """ + ACTIVE_MONITORS + """
+                m ON m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
                   AND m.name_with_owner=r.name_with_owner
-                  AND m.native_id=r.native_id
-                WHERE i.workspace_id=:workspaceId AND i.kind=:repositoryKind AND i.parent_id IS NULL
+                  AND m.provider_id=r.provider_id AND m.native_id=r.native_id
+                WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId
+                  AND i.kind=:repositoryKind AND i.parent_id IS NULL
                   AND i.removed_at IS NULL AND p.type=:providerType ORDER BY i.id
         """, nativeQuery = true)
     List<MonitorRow> monitored(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryKind") String repositoryKind,
             @Param("providerType") String providerType);
 
-    /** Active repository items whose source no monitor of the workspace covers by native id. */
+    /** Repository items of the active connection that it no longer monitors, also after a rename. */
     @Query(value = """
                 SELECT i.id AS item_id, r.id AS repository_id, r.native_id, r.name_with_owner, p.server_url
                 FROM item i JOIN repository r ON r.id=i.source_id
                 JOIN identity_provider_view p ON p.id=r.provider_id
-                WHERE i.workspace_id=:workspaceId AND i.kind=:repositoryKind AND i.parent_id IS NULL
+                JOIN workspace_source_provider s ON s.workspace_id=i.workspace_id
+                  AND s.connection_id=i.connection_id AND s.provider_id=r.provider_id
+                WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId
+                  AND i.kind=:repositoryKind AND i.parent_id IS NULL
                   AND i.removed_at IS NULL AND p.type=:providerType
-                  AND NOT EXISTS (SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
-                    AND m.native_id=r.native_id)
+                  AND NOT EXISTS (SELECT 1 FROM
+        """ + ACTIVE_MONITORS + """
+                    m WHERE m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
+                      AND m.provider_id=r.provider_id AND m.native_id=r.native_id)
                 ORDER BY r.name_with_owner, i.id
         """, nativeQuery = true)
     List<UnmonitoredRow> unmonitored(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryKind") String repositoryKind,
             @Param("providerType") String providerType);
 

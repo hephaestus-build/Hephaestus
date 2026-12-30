@@ -22,8 +22,6 @@ de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITLAB | 
 de/tum/cit/aet/hephaestus/work/scm/domain/issue/IssueRepository.java GITLAB | A GitLab number can name another item later, so the write also compares the native ID.
 de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentRepository.java GITHUB | GitHub numbers issues and pull requests in one space.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestChecksSource.java GITHUB | Only GitHub check results are stored.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmRepositoryAccess.java GITHUB | Repository access lists the source-control providers.
-de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmRepositoryAccess.java GITLAB | Repository access lists the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITHUB | GitLab counts unstored notes and has diff versions.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITLAB | GitLab counts unstored notes and has diff versions.
 de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkLookup.java GITLAB | The lookup hides GitLab reviews of an erased reviewer.

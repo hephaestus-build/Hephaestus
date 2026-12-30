@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -174,6 +175,31 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         assertThat(active(own, root)).isTrue();
         assertThat(member(own, pullId, root)).isEqualTo(pullItem);
+    }
+
+    @Test
+    void shouldNotSpendAReplacementConnectionsReceiptOnThePreviousImport() {
+        var own = gitLabWorkspace();
+        var repository = repository(own.getAccountLogin() + "/reconnected");
+        long root = monitorAndIndex(own, repository);
+        stop(own, repository);
+        var previous =
+                connections.findActive(own.getId(), IntegrationKind.GITLAB).orElseThrow();
+        ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(previous);
+        WorkspaceTestFixtures.connectGitLab(connections, own, GITLAB_URL);
+        var replacementReceipt = UUID.randomUUID();
+        transactions.executeWithoutResult(
+                status -> assertThat(stops.stop(own.getId(), repository.getNativeId(), replacementReceipt))
+                        .isTrue());
+
+        assertThat(stoppedProjects.getStoppedProjects(own.getId())).isEmpty();
+        assertStatus(
+                () -> stoppedProjects.removeStoppedProject(own.getId(), root, replacementReceipt),
+                HttpStatus.NOT_FOUND);
+        assertThat(active(own, root)).isTrue();
+        assertThat(stops.find(own.getId()).orElseThrow().receipt(repository.getNativeId()))
+                .contains(replacementReceipt);
     }
 
     @Test

@@ -17,8 +17,8 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
     @Override
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds monitor identities; withdrawal locks and rechecks each workspace")
-    public List<Long> workspacesMonitoring(long nativeId) {
-        return monitors.findWorkspaceIdsByNativeId(nativeId);
+    public List<Long> workspacesMonitoring(long providerId, long nativeId) {
+        return monitors.findWorkspaceIdsByProviderIdAndNativeId(providerId, nativeId);
     }
 
     @Override

@@ -170,14 +170,7 @@ public class ItemIndexService {
 
     private ItemRef register(ItemRegistration registration, @Nullable Long connectionId) {
         Long parentId = registration.parentId();
-        repository.insertIfAbsent(
-                registration.workspaceId(),
-                connectionId,
-                registration.kind().value(),
-                registration.sourceId(),
-                parentId,
-                registration.path(),
-                clock.instant());
+        repository.insertIfAbsent(registration, connectionId, clock.instant());
         Long sourceId = registration.sourceId();
         Item item = sourceId != null
                 ? repository

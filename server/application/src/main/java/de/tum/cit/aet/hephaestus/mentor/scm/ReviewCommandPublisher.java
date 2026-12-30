@@ -30,8 +30,8 @@ public class ReviewCommandPublisher {
     public boolean canRecover(SyncedReviewCommand command) {
         String reason;
         if (inbox.isEmpty() || inbox.get().isTooLateToRespond(command.createdAt())) reason = "tooLate";
-        else if (!monitors.workspacesMonitoring(command.repositoryNativeId()).equals(List.of(command.workspaceId())))
-            reason = "sharedRepository";
+        else if (!monitors.workspacesMonitoring(command.providerId(), command.repositoryNativeId())
+                .equals(List.of(command.workspaceId()))) reason = "sharedRepository";
         else return true;
         log.info(
                 "Review command skipped: reason={}, workspaceId={}, commentId={}",

@@ -58,8 +58,11 @@ public class ExcludedRepositoryWithdrawalService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void onExcludedFromWorkspaces(RepositoryExcludedFromWorkspacesEvent event) {
         // Each workspace in its own transaction: one that fails must not keep the repository in all the others.
-        int failed = withdrawHoldings(event);
-        for (long workspaceId : monitors.workspacesMonitoring(event.nativeId())) {
+        var provider = identityProviders.findId(
+                IdentityProviderType.valueOf(event.kind().name()), event.serverUrl());
+        if (provider.isEmpty()) return;
+        int failed = withdrawHoldings(event, provider.get());
+        for (long workspaceId : monitors.workspacesMonitoring(provider.get(), event.nativeId())) {
             try {
                 ownTransaction()
                         .executeWithoutResult(
@@ -83,11 +86,8 @@ public class ExcludedRepositoryWithdrawalService {
      * from, also in a workspace whose source is another provider now. This runs before the monitors go, because the
      * last one deletes the mirror row, and Activity then loses the repository id that finds it.
      */
-    private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event) {
-        List<Long> repositoryIds = identityProviders
-                .findId(IdentityProviderType.valueOf(event.kind().name()), event.serverUrl())
-                .map(providerId -> repositories.findIdsByProvider(providerId, Set.of(event.nativeId())))
-                .orElseGet(List::of);
+    private int withdrawHoldings(RepositoryExcludedFromWorkspacesEvent event, long providerId) {
+        List<Long> repositoryIds = repositories.findIdsByProvider(providerId, Set.of(event.nativeId()));
         if (repositoryIds.isEmpty()) return 0;
         SortedSet<Long> holders =
                 new TreeSet<>(items.workspacesHoldingSources(ScmItemEvents.REPOSITORY.value(), repositoryIds));

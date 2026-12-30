@@ -72,6 +72,13 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final boolean REVIEWED_MONITOR_SCOPE =
             fingerprint(MONITOR_SCOPE).equals("af20976c0e464639192e8cdcf8c826e332fde5aad9d793306fbba84fd0f324d1");
 
+    // Until the monitor gained a connection column, the workspace alone selected the source.
+    // Keep the original pin for migrations against that schema. Current queries must bind both keys.
+    private static final String WORKSPACE_MONITOR_SCOPE =
+            MONITOR_SCOPE.replace(" and monitor_source.connection_id = rtm.connection_id", "");
+    private static final boolean REVIEWED_WORKSPACE_MONITOR_SCOPE = fingerprint(WORKSPACE_MONITOR_SCOPE)
+            .equals("fd72d5a711244f787abbd4ba1362462dc02877280640bfc7d478aa9d2663a526");
+
     // The removal predicate uses the same keys, including on an ended connection.
     private static final String RETAINED_SCOPE = normalized(MonitoredRepositoryScope.RETAINED_RTM_R);
     private static final boolean REVIEWED_RETAINED_SCOPE =
@@ -200,6 +207,23 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
                 retained.replace("monitor_source.connection_id = rtm.connection_id", "TRUE"),
                 violations);
         assertThat(violations).hasSize(2);
+    }
+
+    @Test
+    void shouldRequireTheMonitorConnectionAsSoonAsTheSchemaStoresIt() {
+        var before = CHANGELOG.resolve("next/20261224131400-fixture.xml");
+        var after = CHANGELOG.resolve("next/20261229225700-fixture.xml");
+        String query = "SELECT r.id FROM repository r JOIN repository_to_monitor rtm ON " + WORKSPACE_MONITOR_SCOPE;
+        List<Violation> violations = new ArrayList<>();
+        scanMigration(before, 1, query, violations);
+        assertThat(violations).isEmpty();
+
+        scanMigration(before, 1, query.replace("monitor_source.provider_id = r.provider_id", "true"), violations);
+        scanMigration(after, 1, query, violations);
+        scan(JAVA.resolve("Repository.java"), 1, query, violations);
+        assertThat(violations)
+                .extracting(Violation::file)
+                .containsExactly(before, after, JAVA.resolve("Repository.java"));
     }
 
     @Test
@@ -371,6 +395,12 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         if (!NATIVE_ID.matcher(raw).find()) return;
         String sql = normalized(raw);
         String predicates = REVIEWED_MONITOR_SCOPE ? sql.replace(MONITOR_SCOPE, "(true)") : sql;
+        if (REVIEWED_WORKSPACE_MONITOR_SCOPE
+                && file.startsWith(CHANGELOG)
+                && file.getFileName().toString().matches("[0-9]{14}-.*[.]xml")
+                && file.getFileName().toString().compareTo("20261229225700") < 0) {
+            predicates = predicates.replace(WORKSPACE_MONITOR_SCOPE, "(true)");
+        }
         if (REVIEWED_RETAINED_SCOPE) predicates = predicates.replace(RETAINED_SCOPE, "(true)");
         if (REVIEWED_COPIED_IDENTITY) predicates = predicates.replace(COPIED_IDENTITY, "(true)");
         if (REVIEWED_OUTLINE_PERSON_GUARD) predicates = predicates.replace(OUTLINE_PERSON_GUARD, "and (true)");

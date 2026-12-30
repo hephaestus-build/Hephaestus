@@ -348,9 +348,20 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     @Test
     void shouldFindEveryWorkspaceThatMonitorsARepositoryInOneRead() {
         Workspace elsewhere = workspaces.save(WorkspaceTestFixtures.activeWorkspace("monitors-another-repository"));
+        WorkspaceTestFixtures.connectGitHubApp(connections, elsewhere, 7716L);
         monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(elsewhere, PUBLIC, PUBLIC_ID));
 
-        var found = statements.measure(() -> monitorQuery.workspacesMonitoring(PRIVATE_ID));
+        var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace("other-server"),
+                "https://gitlab.example.org");
+        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, PRIVATE_ID));
+        long providerId = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .map(IdentityProvider::getId)
+                .orElseThrow();
+        var found = statements.measure(() -> monitorQuery.workspacesMonitoring(providerId, PRIVATE_ID));
 
         assertThat(found.value())
                 .isEqualTo(Stream.of(workspace.getId(), otherWorkspace.getId())

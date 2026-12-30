@@ -117,7 +117,13 @@ public class GitLabStoppedProjectService {
     private List<StoppedProject> stoppedProjects(long workspaceId, StoppedProjects stopped) {
         Optional<String> origin = ScmOrigin.of(stopped.serverUrl());
         if (origin.isEmpty()) return List.of();
-        return items.unmonitored(workspaceId, ScmItemEvents.REPOSITORY.value(), IntegrationKind.GITLAB.name()).stream()
+        return items
+                .unmonitored(
+                        workspaceId,
+                        stopped.connectionId(),
+                        ScmItemEvents.REPOSITORY.value(),
+                        IntegrationKind.GITLAB.name())
+                .stream()
                 .filter(row -> origin.equals(ScmOrigin.of(row.getServerUrl())))
                 .flatMap(row -> stopped.receipt(row.getNativeId()).stream()
                         .map(receipt -> new StoppedProject(

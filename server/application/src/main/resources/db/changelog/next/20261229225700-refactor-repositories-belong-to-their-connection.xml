@@ -189,15 +189,18 @@ WITH RECURSIVE tree AS (
     JOIN public.item i ON (i.workspace_id,i.parent_id)=(p.workspace_id,p.id)
     LEFT JOIN public.issue w ON w.id=i.source_id AND w.repository_id=t.repository_id AND w.provider_id=t.provider_id
     LEFT JOIN public.pull_request_review v ON v.id=i.source_id AND v.pull_request_id=p.source_id AND v.provider_id=t.provider_id
-    WHERE (i.source_provider_id IS NULL OR i.source_provider_id=t.provider_id)
-      AND CASE i.kind
+    WHERE CASE i.kind
         WHEN 'scm.issue' THEN p.kind='scm.repository' AND w.issue_type='ISSUE'
-              AND (i.source_native_id IS NULL OR i.source_native_id=w.native_id)
+              AND ((i.source_provider_id IS NULL AND i.source_native_id IS NULL)
+                   OR (i.source_provider_id=w.provider_id AND i.source_native_id=w.native_id))
         WHEN 'scm.pull_request' THEN p.kind='scm.repository' AND w.issue_type='PULL_REQUEST'
-              AND (i.source_native_id IS NULL OR i.source_native_id=w.native_id)
+              AND ((i.source_provider_id IS NULL AND i.source_native_id IS NULL)
+                   OR (i.source_provider_id=w.provider_id AND i.source_native_id=w.native_id))
         WHEN 'scm.pull_request_review' THEN p.kind='scm.pull_request' AND v.id IS NOT NULL
-              AND (i.source_native_id IS NULL OR i.source_native_id=v.native_id)
-        WHEN 'scm.file' THEN p.kind='scm.repository' AND i.path IS NOT NULL AND i.source_native_id IS NULL
+              AND ((i.source_provider_id IS NULL AND i.source_native_id IS NULL)
+                   OR (i.source_provider_id=v.provider_id AND i.source_native_id=v.native_id))
+        WHEN 'scm.file' THEN p.kind='scm.repository' AND i.path IS NOT NULL
+              AND i.source_provider_id IS NULL AND i.source_native_id IS NULL
         ELSE false END
 )
 SELECT workspace_id,id,connection_id FROM tree
@@ -547,7 +550,7 @@ COMMENT ON VIEW public.repository_source_instance IS 'Connections owns it. Ident
 CREATE OR REPLACE FUNCTION public.monitors_of_repository(p_provider bigint,p_native bigint) RETURNS SETOF bigint
 LANGUAGE sql STABLE AS $$
     SELECT m.id FROM public.repository_to_monitor m
-    JOIN public.repository_source_instance s ON s.workspace_id=m.workspace_id AND s.connection_id=m.connection_id
+    JOIN public.repository_source_instance s ON m.workspace_id=s.workspace_id AND m.connection_id=s.connection_id
     WHERE s.provider_id=p_provider AND m.native_id=p_native
 $$;
 COMMENT ON FUNCTION public.monitors_of_repository(bigint,bigint) IS 'Work owns it. A provider observation concerns only monitors of that instance.';

@@ -162,18 +162,6 @@ public class WorkspaceRepositoryMonitorService {
         addRepositoryToMonitor(requireSlug(workspaceContext), nameWithOwner);
     }
 
-    public void addRepositoriesToMonitor(String slug, Collection<String> namesWithOwners)
-            throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
-        for (String nameWithOwner : namesWithOwners) {
-            addRepositoryToMonitor(slug, nameWithOwner);
-        }
-    }
-
-    public void addRepositoriesToMonitor(WorkspaceContext workspaceContext, Collection<String> namesWithOwners)
-            throws RepositoryAlreadyMonitoredException, EntityNotFoundException {
-        addRepositoriesToMonitor(requireSlug(workspaceContext), namesWithOwners);
-    }
-
     public void removeRepositoryFromMonitor(String slug, String nameWithOwner) throws EntityNotFoundException {
         transactionTemplate.executeWithoutResult(status -> {
             SyncedWorkspace workspace = requireWorkspace(slug);

@@ -15,7 +15,7 @@ import org.springframework.stereotype.Repository;
 
 /** The transaction must have bound the workspace, or row security hides the row and refuses each write. */
 @Repository
-interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState, Long> {
+public interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState, Long> {
     @WorkspaceAgnostic("An installation needs the exclusive owner before it can lock its workspace")
     @Query(value = "SELECT public.organization_workspace(:organizationId)", nativeQuery = true)
     Optional<Long> workspaceOf(long organizationId);

@@ -150,6 +150,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         var queries = mock(ScmItemQueryRepository.class);
         when(queries.monitored(
                         WORKSPACE,
+                        connection.getId(),
                         ScmItemEvents.REPOSITORY.value(),
                         manifest().kind().name()))
                 .thenReturn(List.of(row));

@@ -24,7 +24,10 @@ public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
         if (source == null) return Map.of();
         Map<Long, MonitoredRepositoryRef> found = new LinkedHashMap<>();
         for (var row : queries.monitored(
-                workspaceId, ScmItemEvents.REPOSITORY.value(), source.kind().name())) {
+                workspaceId,
+                source.connectionId(),
+                ScmItemEvents.REPOSITORY.value(),
+                source.kind().name())) {
             if (!source.isAt(row.getServerUrl())) continue;
             var ref = new MonitoredRepositoryRef(row.getItemId(), row.getMonitorId(), row.getNameWithOwner());
             if (found.putIfAbsent(ref.repositoryItemId(), ref) != null)

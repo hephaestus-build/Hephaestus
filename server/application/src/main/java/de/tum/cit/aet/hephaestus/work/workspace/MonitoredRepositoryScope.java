@@ -46,14 +46,6 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
             + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.connection_id = rtm.connection_id AND monitor_source.provider_id = r.provider_id))";
 
     /**
-     * Whether provider {@code :providerId} is the source provider of the workspace that owns
-     * monitor {@code rtm}.
-     */
-    public static final String NATIVE_RTM_SOURCE_PROVIDER = "EXISTS (SELECT 1"
-            + SOURCE_PROVIDER
-            + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.connection_id = rtm.connection_id AND monitor_source.provider_id = :providerId)";
-
-    /**
      * {@link #PATTERN} for native SQL that aliases {@code repository_to_monitor} as {@code rtm} and
      * {@code repository} as {@code r}. A unit test keeps it equal to the pattern.
      */

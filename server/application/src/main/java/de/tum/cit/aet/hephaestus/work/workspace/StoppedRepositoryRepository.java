@@ -21,7 +21,7 @@ interface StoppedRepositoryRepository extends JpaRepository<StoppedRepository, L
                 AND s.included = false
                 AND (s.connectionId = :connectionId OR (s.connectionId IS NULL AND NOT EXISTS (
                     SELECT 1 FROM StoppedRepository choice
-                    WHERE choice.workspaceId = :workspaceId AND choice.providerId = :providerId
+                    WHERE choice.workspaceId = s.workspaceId AND choice.providerId = s.providerId
                       AND choice.nativeId = s.nativeId AND choice.connectionId = :connectionId)))
             """)
     List<StoppedRow> findStopped(

@@ -50,10 +50,12 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
      */
     @Query(value = """
         SELECT m.workspace_id FROM repository_to_monitor m
-        JOIN workspace_source_provider s ON s.workspace_id=m.workspace_id AND s.connection_id=m.connection_id
-        JOIN repository r ON r.provider_id=s.provider_id AND r.native_id=m.native_id AND r.name_with_owner=m.name_with_owner
-        WHERE r.id=:repositoryId AND m.workspace_id=COALESCE(CAST(:workspaceId AS bigint), m.workspace_id)
-          AND s.sync_problem IS NULL
+        JOIN (SELECT s.workspace_id, s.connection_id, r.native_id, r.name_with_owner
+              FROM repository r JOIN workspace_source_provider s ON s.provider_id=r.provider_id
+              WHERE r.id=:repositoryId AND s.sync_problem IS NULL) source
+          ON m.workspace_id=source.workspace_id AND m.connection_id=source.connection_id
+          AND m.native_id=source.native_id AND m.name_with_owner=source.name_with_owner
+        WHERE m.workspace_id=COALESCE(CAST(:workspaceId AS bigint), m.workspace_id)
         ORDER BY m.workspace_id, m.native_id, m.id FOR KEY SHARE OF m NOWAIT
         """, nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)

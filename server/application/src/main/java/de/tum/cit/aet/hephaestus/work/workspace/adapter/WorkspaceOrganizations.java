@@ -1,6 +1,7 @@
-package de.tum.cit.aet.hephaestus.work.workspace;
+package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSyncStateRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Arrays;
 import java.util.Map;
