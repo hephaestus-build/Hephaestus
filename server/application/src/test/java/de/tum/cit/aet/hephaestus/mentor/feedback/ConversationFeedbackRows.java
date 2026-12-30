@@ -35,6 +35,13 @@ public final class ConversationFeedbackRows {
             @Nullable UUID turnId,
             String body,
             UUID feedback) {
+        feedback(jdbc, workspaceId, developerAccountId, body, feedback);
+        copy(jdbc, workspaceId, turnId, feedback);
+        return feedback;
+    }
+
+    private static void feedback(
+            JdbcTemplate jdbc, long workspaceId, long developerAccountId, String body, UUID feedback) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',"
                         + "(SELECT COALESCE(max(source_id),0)+1 FROM item),now()) RETURNING id",
@@ -49,7 +56,7 @@ public final class ConversationFeedbackRows {
                 item,
                 item,
                 workspaceId);
-        return claim(jdbc, workspaceId, developerAccountId, turnId, body, feedback, review, item);
+        feedback(jdbc, workspaceId, developerAccountId, body, feedback, review, item);
     }
 
     /**
@@ -60,15 +67,19 @@ public final class ConversationFeedbackRows {
      */
     public static UUID inSlack(
             JdbcTemplate jdbc, long workspaceId, long person, String body, String locator, boolean delivered) {
-        UUID feedback = claimedBy(jdbc, workspaceId, person, null, body, UUID.randomUUID());
+        UUID feedback = UUID.randomUUID();
+        feedback(jdbc, workspaceId, person, body, feedback);
+        UUID copy = UUID.randomUUID();
+        // Only the upgrade writes this end state, so no update can reach it from a running write.
         jdbc.update("""
-                UPDATE feedback_copy SET chat_locator=?, chat_state=CASE WHEN ? THEN 'POSTED' ELSE chat_state END,
-                    chat_posted_at=CASE WHEN ? THEN clock_timestamp() END,
-                    chat_readback=CASE WHEN NOT ? THEN 'UNKNOWN' END,
-                    chat_last_error=CASE WHEN NOT ? THEN 'Slack did not confirm the answer.' END,
-                    stop_reason=CASE WHEN NOT ? THEN 'DELIVERY_UNCONFIRMED' END
-                WHERE workspace_id=? AND feedback_id=?
-                """, locator, delivered, delivered, delivered, delivered, delivered, workspaceId, feedback);
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,
+                    chat_write_started_at,chat_posted_at,chat_readback,chat_last_error,stop_reason,chat_locator,created_at)
+                SELECT ?,?,?,'CHAT_TURN',0,CASE WHEN posted THEN 'POSTED' ELSE 'WRITE_STARTED' END,?,
+                    now(),CASE WHEN posted THEN now() END,CASE WHEN NOT posted THEN 'UNKNOWN' END,
+                    CASE WHEN NOT posted THEN 'Slack did not confirm the answer.' END,
+                    CASE WHEN NOT posted THEN 'DELIVERY_UNCONFIRMED' END,?,now()
+                FROM (VALUES (CAST(? AS boolean))) AS answer(posted)
+                """, copy, workspaceId, feedback, copy.toString(), locator, delivered);
         if (delivered) jdbc.update("""
                     UPDATE feedback SET state='DELIVERED', delivered_at=clock_timestamp(), stop_reason=NULL
                     WHERE workspace_id=? AND id=?
@@ -79,15 +90,16 @@ public final class ConversationFeedbackRows {
     /** A claim whose basis is a result the turn's developer can read. */
     public static UUID claimedWithReadableSupport(JdbcTemplate jdbc, Result result, UUID turnId, String body) {
         long developerAccountId = Objects.requireNonNull(result.getAboutAccountId());
-        UUID feedback = claim(
+        UUID feedback = UUID.randomUUID();
+        feedback(
                 jdbc,
                 result.getWorkspaceId(),
                 developerAccountId,
-                turnId,
                 body,
-                UUID.randomUUID(),
+                feedback,
                 result.getReviewId(),
                 result.getItemId());
+        copy(jdbc, result.getWorkspaceId(), turnId, feedback);
         jdbc.update(
                 "INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES (?,?,?,?,?,0)",
@@ -99,11 +111,10 @@ public final class ConversationFeedbackRows {
         return feedback;
     }
 
-    private static UUID claim(
+    private static void feedback(
             JdbcTemplate jdbc,
             long workspaceId,
             long developerAccountId,
-            @Nullable UUID turnId,
             String body,
             UUID feedback,
             UUID review,
@@ -119,6 +130,9 @@ public final class ConversationFeedbackRows {
                 workspaceId,
                 developerAccountId,
                 body);
+    }
+
+    private static void copy(JdbcTemplate jdbc, long workspaceId, @Nullable UUID turnId, UUID feedback) {
         UUID copy = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,chat_state,chat_write_key,chat_write_started_at,"
@@ -129,7 +143,6 @@ public final class ConversationFeedbackRows {
                 feedback,
                 copy.toString(),
                 turnId);
-        return feedback;
     }
 
     public static void delivered(JdbcTemplate jdbc, long workspace, UUID turn, UUID entry, UUID feedback) {

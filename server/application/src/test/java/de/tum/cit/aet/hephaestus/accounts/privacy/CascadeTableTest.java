@@ -359,7 +359,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.POSTED_SLACK_MESSAGE,
                     Action.DELETE,
-                    List.of("accounts.privacy.UnconfirmedConversationCopyErasureIntegrationTest"
+                    List.of("accounts.privacy.SlackAnswerErasureIntegrationTest"
                             + "#shouldDeleteAListedReplyBeforeTheErasureCompletes"),
                     "A person's erasure deletes the replies that it lists: those that showed feedback about the person"
                             + " (#5447). A reply that Hephaestus cannot delete is listed for the administrator, and the"
@@ -646,6 +646,14 @@ class CascadeTableTest extends BaseUnitTest {
             "mentor_contact_settings",
             "mentoring_plan_person",
             "mentoring_plan_person_milestone",
+            "feedback_plan",
+            "send_intent",
+            "item_news",
+            "feedback_plan_advice",
+            "person_quiet",
+            "send_pass",
+            "session_item_read",
+            "feedback_plan_ended_session",
             "milestone",
             "notification_subscription",
             "oauth_state_nonce",
