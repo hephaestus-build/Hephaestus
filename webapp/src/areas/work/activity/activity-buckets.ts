@@ -25,9 +25,10 @@ export type ActivityOverviewState = PanelState<
 	)
 >;
 
-/** How often, on average, per bucket of the range: one decimal, "0.6". */
+/** A small positive average must stay distinct from an empty period. */
 export function averagePerBucket(total: number, buckets: number): string {
-	return (buckets === 0 ? 0 : total / buckets).toFixed(1);
+	const average = buckets === 0 ? 0 : total / buckets;
+	return average > 0 && average < 0.1 ? "<0.1" : average.toFixed(1);
 }
 
 /** The span an overview's bucket labels may be clipped to: none while it is stale. */

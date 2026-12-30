@@ -76,6 +76,9 @@ describe("weekRows", () => {
 describe("averagePerBucket", () => {
 	it("writes one decimal, and nothing over no buckets", () => {
 		expect(averagePerBucket(18, 30)).toBe("0.6");
+		expect(averagePerBucket(1, 31)).toBe("<0.1");
+		expect(averagePerBucket(1, 10)).toBe("0.1");
+		expect(averagePerBucket(0, 31)).toBe("0.0");
 		expect(averagePerBucket(0, 0)).toBe("0.0");
 	});
 });

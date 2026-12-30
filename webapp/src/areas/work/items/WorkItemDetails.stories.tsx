@@ -90,7 +90,13 @@ const ready = {
 	links: [
 		{
 			label: "Closes",
-			reference: { ...issue, origin: merge.origin, place: merge.place, url: undefined },
+			reference: {
+				...issue,
+				origin: merge.origin,
+				place: merge.place,
+				url: undefined,
+				state: { code: "CLOSED", name: "Closed" },
+			},
 			link: <a href="#4101" />,
 		},
 		{ label: "Includes", reference: review, link: <a href="#2301" /> },
