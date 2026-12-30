@@ -1,4 +1,10 @@
-import { CopyIcon, HourglassIcon, PanelRightOpenIcon, TagIcon } from "lucide-react";
+import {
+	CopyIcon,
+	HourglassIcon,
+	MessagesSquareIcon,
+	PanelRightOpenIcon,
+	TagIcon,
+} from "lucide-react";
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
@@ -8,7 +14,7 @@ import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
-import { listLevel, placeLevel } from "./level-kinds";
+import { listLevel, personLevel, placeLevel } from "./level-kinds";
 import { LevelActions } from "./LevelActions";
 import { ListLevelHeader } from "./ListLevelHeader";
 import { WorkLevelLink } from "./WorkLevelLink";
@@ -24,7 +30,11 @@ const meta = preview.meta({
 		mark: HourglassIcon,
 		title: "Review requested, longer than 3 days",
 		count: { value: 4, noun: { one: "pull request", many: "pull requests" } },
-		place: { name: "tidewater", link: <WorkLevelLink level={placeLevel("gh:a/tidewater")} /> },
+		narrowedTo: {
+			kind: "place",
+			name: "tidewater",
+			link: <WorkLevelLink level={placeLevel("gh:a/tidewater")} />,
+		},
 		period: "This week",
 		actions: (
 			<LevelActions
@@ -76,7 +86,10 @@ export const Release = meta.story({
 		mark: TagIcon,
 		title: "Released in v4.2.4",
 		count: { value: 1, noun: { one: "merge request", many: "merge requests" } },
-		place: { name: "tidewater-ui" },
+		narrowedTo: {
+			kind: "place",
+			name: "tidewater-ui",
+		},
 		period: "1 to 7 February",
 	},
 	play: async () => {
@@ -85,11 +98,32 @@ export const Release = meta.story({
 	},
 });
 
+/** One person's work of one kind. The place is in the path, and the person takes its fact. */
+export const ByPerson = meta.story({
+	args: {
+		mark: MessagesSquareIcon,
+		title: "Code reviews",
+		count: { value: 12, noun: { one: "pull request", many: "pull requests" } },
+		narrowedTo: {
+			kind: "person",
+			name: "Ilse Brandvold",
+			link: <WorkLevelLink level={personLevel("p1")} />,
+		},
+		period: "Last 30 days",
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("link", { name: "Ilse Brandvold" })).toBeVisible();
+		await expect(panel.queryByRole("link", { name: "tidewater" })).not.toBeInTheDocument();
+	},
+});
+
 export const LongNames = meta.story({
 	args: {
 		title: "Opened by somebody outside the team, in review for longer than 14 days, with no answer",
 		count: { value: 12_480, noun: { one: "merge request", many: "merge requests" } },
-		place: {
+		narrowedTo: {
+			kind: "place",
 			name: "course/ws26/teams/team-05-pier-planner/imports/tide-gauge-readings-of-the-northern-archipelago",
 		},
 		period: "1 January to 29 December",

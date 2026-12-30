@@ -2,8 +2,11 @@ import type { ReactElement } from "react";
 
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
-import { refText } from "@/integrations/items/ladder";
-import { type PersonIdentity, personAccount } from "@/integrations/levels/person-header-parts";
+import {
+	type PersonIdentity,
+	personAccount,
+	personName,
+} from "@/integrations/levels/person-header-parts";
 import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import { isVisibleReference } from "@/lib/item-reference";
 
@@ -42,7 +45,7 @@ function identityOf(user: ActivityPersonIdentity | undefined): PersonIdentity {
 		return { name: "Person unavailable", accounts: [] };
 	}
 	return {
-		name: refText(reference, "named"),
+		name: personName(reference, login),
 		avatarUrl: reference.avatarUrl,
 		accounts: [personAccount(reference, login)],
 	};

@@ -31,6 +31,11 @@ export interface PersonAccount {
 	href?: string;
 }
 
+/** A person's name as their tool gives it. The handle stands in for a name that the tool does not give. */
+export function personName(reference: VisibleReference, login?: string): string {
+	return firstNonBlank(reference.title, reference.nativeLabel, login) ?? reference.noun.one;
+}
+
 /** The account that a tool's reference to a person names. A removed account keeps its name and loses its link. */
 export function personAccount(reference: VisibleReference, login?: string): PersonAccount {
 	return {
@@ -117,7 +122,8 @@ function More({ noun, children }: { noun: string; children: readonly ReactElemen
 			>
 				+{children.length}
 			</PopoverTrigger>
-			<PopoverContent align="start" aria-label={label}>
+			{/* The popover leaves the header, so it hides a person's accounts from the page tools itself. */}
+			<PopoverContent data-agent-hidden align="start" aria-label={label}>
 				<ul className="flex flex-col gap-2 text-sm">{children}</ul>
 			</PopoverContent>
 		</Popover>
