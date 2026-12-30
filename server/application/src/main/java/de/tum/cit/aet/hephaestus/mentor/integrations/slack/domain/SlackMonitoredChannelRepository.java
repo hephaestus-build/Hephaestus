@@ -60,7 +60,8 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     @Modifying
     @Transactional
     @Query("UPDATE SlackMonitoredChannel c SET c.lastSyncError = null, c.readersNoticeAt = null, "
-            + "c.readersNoticeRequestId = null, c.readersNoticeFailed = false, c.pauseReason = null, c.archivedAt = null, c.consentState = "
+            + "c.readersNoticeRequestId = null, c.readersNoticeFailed = false, c.pauseReason = null, c.archivedAt = null, "
+            + "c.membersReadAt = null, c.memberLeftAt = null, c.consentState = "
             + "de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.REVOKED "
             + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
     int revokeConsent(@Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);

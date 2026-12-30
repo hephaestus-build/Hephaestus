@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -38,6 +39,7 @@ public class SlackParticipantConsentService {
     private final SlackPersonErasureService erasure;
     private final Removals removals;
     private final SlackConversationIdentityResolver identities;
+    private final SlackChannelMembers members;
 
     public SlackParticipantConsentService(
             SlackParticipantConsentRepository participantConsentRepository,
@@ -46,7 +48,8 @@ public class SlackParticipantConsentService {
             SlackChannelEvents channelEvents,
             SlackPersonErasureService erasure,
             Removals removals,
-            SlackConversationIdentityResolver identities) {
+            SlackConversationIdentityResolver identities,
+            SlackChannelMembers members) {
         this.participantConsentRepository = participantConsentRepository;
         this.gate = gate;
         this.journal = journal;
@@ -54,6 +57,7 @@ public class SlackParticipantConsentService {
         this.erasure = erasure;
         this.removals = removals;
         this.identities = identities;
+        this.members = members;
     }
 
     /**
@@ -118,6 +122,11 @@ public class SlackParticipantConsentService {
         // After every decision and before the messages, as a handler takes them: the erasure below then finds what an
         // open step stored.
         channelEvents.endWaiting(workspaceId, slackTeamId, withdrawn);
+        members.removePeople(
+                workspaceId,
+                withdrawn.stream()
+                        .map(user -> identities.nativeSubject(slackTeamId, user))
+                        .toList());
         for (String slackUserId : withdrawn) {
             // Ingestion may have linked the author's account before it released the consent lock. The erasure follows
             // the account that holds the Slack link, also after a disconnect disabled it.

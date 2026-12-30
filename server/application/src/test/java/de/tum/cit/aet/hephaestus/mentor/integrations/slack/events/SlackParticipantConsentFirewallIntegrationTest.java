@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSuppor
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -213,6 +214,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         mock(SlackChannelConsentEventRepository.class),
                         modules,
                         messages,
+                        mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         contextFence,
                         event -> {},
@@ -459,7 +461,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         event -> {},
                         subjects),
                 removals,
-                subjects);
+                subjects,
+                mock(SlackChannelMembers.class));
     }
 
     /** The opt-out takes the events before the messages, as the handler of an edit does. */

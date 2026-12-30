@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackCon
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -293,6 +294,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         mock(SlackChannelConsentEventRepository.class),
                         modules,
                         messageRepository,
+                        mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         contextFence,
                         event -> {},
@@ -344,7 +346,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 event -> {},
                                 identityResolver),
                         removals,
-                        identityResolver),
+                        identityResolver,
+                        mock(SlackChannelMembers.class)),
                 (kind, refs) -> {},
                 mock(PersonDataCopyFence.class),
                 event -> {},

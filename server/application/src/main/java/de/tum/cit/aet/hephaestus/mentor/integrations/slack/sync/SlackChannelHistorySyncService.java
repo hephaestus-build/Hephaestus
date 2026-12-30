@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.HistoryPage;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.webhook.SlackChannelMessageHandler;
@@ -75,7 +74,6 @@ import org.springframework.stereotype.Component;
 public class SlackChannelHistorySyncService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackChannelHistorySyncService.class);
-    private static final int MEMBER_PAGE_LIMIT = 1000;
     private static final String SLACKBOT = "USLACKBOT";
 
     private final SlackSyncWrites writes;
@@ -314,7 +312,7 @@ public class SlackChannelHistorySyncService {
         // The first read keeps only the authors who are in the channel now.
         Set<String> members = null;
         if (firstWindow) {
-            members = readMembers(connection, channelId, stop);
+            members = SlackMemberPages.read(slackMessageService, connection, channelId, stop);
             if (members == null) {
                 return null; // stop: no watermark advance, read again next night
             }
@@ -453,33 +451,6 @@ public class SlackChannelHistorySyncService {
         IGNORED,
         /** Its author is no longer in the channel, so the first read leaves it out. */
         LEFT_CHANNEL
-    }
-
-    /**
-     * The people in the channel now, or {@code null} when the run was cancelled. A failed read throws, and the channel
-     * is read again next night: a first read never guesses who is a member. The pages are few (1000 people each) and
-     * do not draw on the history budget.
-     */
-    private @Nullable Set<String> readMembers(MessageGrant connection, String channelId, BooleanSupplier cancelled) {
-        Set<String> members = new HashSet<>();
-        Set<String> cursors = new HashSet<>();
-        String cursor = null;
-        do {
-            if (cancelled.getAsBoolean()) {
-                return null;
-            }
-            MemberPage page = slackMessageService.fetchMemberPage(connection, channelId, cursor, MEMBER_PAGE_LIMIT);
-            members.addAll(page.members());
-            cursor = page.nextCursor();
-            if (cursor != null && (!cursors.add(cursor) || cursors.size() >= 10))
-                throw new SlackSendException(connection.workspaceId(), channelId, "incomplete_member_list");
-        } while (cursor != null);
-        if (members.isEmpty()) {
-            // The app is in the channel, so an empty list is no answer. Closing the window on it would leave the whole
-            // window unread for good.
-            throw new SlackSendException(connection.workspaceId(), channelId, "empty_member_list");
-        }
-        return members;
     }
 
     private static boolean hasReplies(Message parent) {

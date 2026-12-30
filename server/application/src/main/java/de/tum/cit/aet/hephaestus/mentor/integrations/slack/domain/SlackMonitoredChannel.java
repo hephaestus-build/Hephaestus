@@ -140,6 +140,12 @@ public class SlackMonitoredChannel {
     @Column(name = "member_left_at")
     private @Nullable Instant memberLeftAt;
 
+    /** A pause ends the proof of who is in the channel, and a resume needs a new one. */
+    public void setConsentState(ConsentState next) {
+        if (next != consentState) membersReadAt = null;
+        consentState = next;
+    }
+
     /** Start of the current monitoring period; completed reconciliation windows do not advance it. */
     @Column(name = "ingest_after")
     private @Nullable Instant ingestAfter;
