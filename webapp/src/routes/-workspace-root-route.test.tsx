@@ -287,7 +287,9 @@ describe("the address of a workspace", () => {
 				{ once: true },
 			),
 		);
-		renderRouteAtWithRouter("/w/acme?repo=source:18&repo=acme/api&detail=person:ada");
+		renderRouteAtWithRouter(
+			"/w/acme?repo=source:public:GITLAB:gitlab.test&repo=acme/api&detail=person:ada",
+		);
 		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
 		expect(reads).toHaveLength(0);
 		expect(screen.queryByText("Ada Lovelace")).toBeNull();
@@ -302,6 +304,13 @@ describe("the address of a workspace", () => {
 							exampleReference({
 								provider: "GITLAB",
 								kind: "site",
+								id: "1",
+								sourceKey: "17",
+								host: "other.test",
+							}),
+							exampleReference({
+								provider: "GITLAB",
+								kind: "site",
 								id: "2",
 								sourceKey: "18",
 								host: "gitlab.test",
@@ -311,7 +320,9 @@ describe("the address of a workspace", () => {
 				]),
 			),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme?repo=source:18&repo=acme/api");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme?repo=source:public:GITLAB:gitlab.test&repo=acme/api",
+		);
 		await waitFor(
 			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
 			ROUTE_RENDER_WAIT,
