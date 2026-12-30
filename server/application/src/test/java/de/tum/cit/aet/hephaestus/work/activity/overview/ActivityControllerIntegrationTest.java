@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -2481,8 +2482,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     practice,
                     storedItems.findByIdAndWorkspaceId(pullItem.itemId(), id).orElseThrow());
             var revision = ScmVersion.pullRequest("b".repeat(40), "a".repeat(40), pull.getTitle(), pull.getBody());
-            var result = reviews.result(
-                    scenario, ResultOutcome.MET, now.minusSeconds(600), now.minusSeconds(540), revision.value());
+            var result = reviews.resultWithCustody(
+                    scenario,
+                    ResultOutcome.MET,
+                    now.minusSeconds(600),
+                    now.minusSeconds(540),
+                    revision.value(),
+                    new HistoryCustody(true, false, List.of(), List.of(), List.of()));
             var expected = new ArrayList<Long>(List.of(pull.getId(), issue.getId()));
             for (String title : List.of(
                     "Label the time axis",
@@ -2551,6 +2557,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .filter(row -> Long.toString(pullItem.itemId()).equals(row.itemId()))
                         .findFirst()
                         .orElseThrow();
+                assertThat(reviewed.outcome())
+                        .as("author review on %s", endpoint)
+                        .isNotNull();
                 assertThat(Objects.requireNonNull(reviewed.outcome()).resultIds())
                         .containsExactly(result.getId());
                 assertThat(complete.content())

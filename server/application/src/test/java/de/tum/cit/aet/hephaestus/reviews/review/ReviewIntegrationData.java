@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -286,7 +287,8 @@ public class ReviewIntegrationData {
                 null,
                 true,
                 ReviewAudience.OPERATIONAL,
-                copyId);
+                copyId,
+                null);
     }
 
     @Transactional
@@ -340,6 +342,7 @@ public class ReviewIntegrationData {
                 kinds,
                 true,
                 ReviewAudience.PERSONAL,
+                null,
                 null);
     }
 
@@ -364,7 +367,33 @@ public class ReviewIntegrationData {
                 null,
                 true,
                 ReviewAudience.PERSONAL,
+                null,
                 null);
+    }
+
+    /** A completed personal review with its capture receipt retained on the judged item. */
+    @Transactional
+    public Result resultWithCustody(
+            Scenario s,
+            ResultOutcome outcome,
+            Instant orderedAt,
+            Instant recordedAt,
+            String itemVersion,
+            HistoryCustody custody) {
+        return result(
+                s,
+                outcome,
+                orderedAt,
+                recordedAt,
+                itemVersion,
+                WorkflowFacts.empty(),
+                ReviewStatus.COMPLETE,
+                null,
+                null,
+                true,
+                ReviewAudience.PERSONAL,
+                null,
+                custody);
     }
 
     /** A result that names no person, such as a scan's result for a file. */
@@ -382,6 +411,7 @@ public class ReviewIntegrationData {
                 null,
                 false,
                 ReviewAudience.PERSONAL,
+                null,
                 null);
     }
 
@@ -397,7 +427,8 @@ public class ReviewIntegrationData {
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
             ReviewAudience audience,
-            @Nullable UUID copyId) {
+            @Nullable UUID copyId,
+            @Nullable HistoryCustody custody) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -458,6 +489,7 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
+                .detail(custody == null ? null : json.createObjectNode().set("custody", json.valueToTree(custody)))
                 .build());
         freeze(review, person, s.practice());
         var result = Result.builder()
