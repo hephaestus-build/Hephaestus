@@ -1,0 +1,249 @@
+import type { EvidencePiece } from "@/api/types.gen";
+import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
+import type { ProviderReference } from "@/lib/item-reference";
+
+/** Where one step, one check or one workflow run stands. */
+export type StepState =
+	| "queued"
+	| "running"
+	| "waiting"
+	| "finished"
+	| "failed"
+	| "stopped"
+	| "reused"
+	| "skipped";
+
+export type ReviewState = "queued" | "running" | "stopping" | "finished" | "stopped";
+
+/** Milliseconds on the clock of the review. An open span has no end. */
+export interface Span {
+	start: number;
+	end?: number;
+	/** The intervals in which a model worked. The rest of the span is reading and waiting. */
+	model?: readonly { start: number; end: number }[];
+}
+
+export type StepKind = "read" | "model" | "parallel" | "wait" | "step";
+
+export interface RunStep {
+	id: string;
+	name: string;
+	kind: StepKind;
+	state: StepState;
+	span?: Span;
+	/** A short fact beside the name: "14 of 16 files", "Round 2". */
+	note?: string;
+	/** Why the step failed, waits or was left out. */
+	reason?: string;
+	steps?: readonly RunStep[];
+}
+
+export interface WorkflowRun {
+	id: string;
+	name: string;
+	version?: number;
+	state: StepState;
+	reason?: string;
+	span?: Span;
+	/** Absent where the reader does not see cost. Null where no price is recorded. */
+	cost?: number | null;
+	tokens?: number;
+	/** What the run took over from its last run on this work. */
+	continued?: string;
+	steps: readonly RunStep[];
+}
+
+export interface Problem {
+	id: string;
+	summary: string;
+	nextStep?: string;
+	/** The part of the work that holds it. */
+	part?: string;
+	/** The place in the tool's own words: "overnight.ts · Line 43". */
+	place?: string;
+	evidence?: EvidencePiece;
+	/** Its history over the versions of the work: "First found in commit 4c1d9e0". */
+	history?: string;
+}
+
+/** What one workflow run decided, or is deciding, for one practice. */
+export interface Check {
+	id: string;
+	run: string;
+	practice: string;
+	practiceName: string;
+	state: StepState;
+	outcome?: Outcome;
+	summary?: string;
+	/** Why the check has no result. */
+	reason?: string;
+	problems: readonly Problem[];
+	/** The step of the run that holds the check. */
+	step?: string;
+}
+
+export type Coverage = "read" | "partial" | "notRead" | "unavailable";
+
+export interface WorkPart {
+	id: string;
+	label: string;
+	added?: number;
+	removed?: number;
+	coverage: Coverage;
+	/** What was left out, and why. */
+	reason?: string;
+}
+
+export interface ReviewNote {
+	id: string;
+	text: string;
+	sentAt: Date;
+	/** The workflow run that read the note. Absent while it waits. */
+	readBy?: string;
+}
+
+export interface LiveReviewData {
+	work: ProviderReference;
+	/** The reviewed version in the tool's words: "Commit c86e439", "Version 4". */
+	version?: string;
+	startedBy?: { cause: string; person?: ProviderReference };
+	state: ReviewState;
+	reason?: string;
+	queuedAt: Date;
+	startedAt?: Date;
+	endedAt?: Date;
+	cost?: number | null;
+	tokens?: number;
+	runs: readonly WorkflowRun[];
+	checks: readonly Check[];
+	/** The tool's name for the list of parts: "Files changed", "Changes". */
+	partsLabel: string;
+	parts: readonly WorkPart[];
+	notes: readonly ReviewNote[];
+}
+
+export type Selection =
+	| { kind: "check"; id: string }
+	| { kind: "step"; run: string; id: string }
+	| { kind: "part"; id: string };
+
+const OPEN: readonly StepState[] = ["queued", "running", "waiting"];
+
+export function isOpen(state: StepState) {
+	return OPEN.includes(state);
+}
+
+/** A check without a result that is no longer open: the review did not check the practice. */
+export function isUnchecked(check: Check) {
+	return check.outcome === undefined && !isOpen(check.state);
+}
+
+export const TALLY_ORDER = [
+	"NOT_MET",
+	"COULD_NOT_DETERMINE",
+	"unchecked",
+	"open",
+	"MET",
+	"DOES_NOT_APPLY",
+] as const;
+export type TallyKey = (typeof TALLY_ORDER)[number];
+
+export function tallyKey(check: Check): TallyKey {
+	if (check.outcome !== undefined) {
+		return check.outcome;
+	}
+	return isOpen(check.state) ? "open" : "unchecked";
+}
+
+export function tally(checks: readonly Check[]) {
+	const counts = new Map<TallyKey, number>();
+	for (const check of checks) {
+		const key = tallyKey(check);
+		counts.set(key, (counts.get(key) ?? 0) + 1);
+	}
+	return TALLY_ORDER.flatMap((key) => {
+		const count = counts.get(key);
+		return count === undefined ? [] : [{ key, count }];
+	});
+}
+
+export interface PracticeRow {
+	practice: string;
+	name: string;
+	/** One entry per workflow run, in the order of the runs. */
+	checks: readonly (Check | undefined)[];
+}
+
+/** One row per practice. Problems and missing results come first; nothing is ranked. */
+export function practiceRows(data: Pick<LiveReviewData, "runs" | "checks">): PracticeRow[] {
+	const rows = new Map<string, PracticeRow & { order: number }>();
+	for (const check of data.checks) {
+		const row = rows.get(check.practice) ?? {
+			practice: check.practice,
+			name: check.practiceName,
+			checks: data.runs.map(() => undefined),
+			order: TALLY_ORDER.length,
+		};
+		const index = data.runs.findIndex((run) => run.id === check.run);
+		row.checks = row.checks.map((item, at) => (at === index ? check : item));
+		row.order = Math.min(row.order, TALLY_ORDER.indexOf(tallyKey(check)));
+		rows.set(check.practice, row);
+	}
+	return [...rows.values()].sort((a, b) => a.order - b.order);
+}
+
+export function findStep(steps: readonly RunStep[], id: string): RunStep | undefined {
+	for (const step of steps) {
+		const found = step.id === id ? step : findStep(step.steps ?? [], id);
+		if (found) {
+			return found;
+		}
+	}
+	return undefined;
+}
+
+/** The steps that work now, deepest first, so the name says what is read or asked. */
+export function activeSteps(steps: readonly RunStep[]): RunStep[] {
+	return steps.flatMap((step) => {
+		if (step.state !== "running" && step.state !== "waiting") {
+			return [];
+		}
+		const inner = activeSteps(step.steps ?? []);
+		return inner.length > 0 ? inner : [step];
+	});
+}
+
+export function axisOf(data: LiveReviewData, now: number) {
+	const start = (data.startedAt ?? data.queuedAt).getTime();
+	const ends = data.runs.map((run) => run.span?.end ?? now);
+	const end = data.endedAt?.getTime() ?? Math.max(start, ...ends);
+	return { start, end: Math.max(end, start + 1) };
+}
+
+/** A span as shares of the axis. A span outside the axis has no bar. */
+export function share(span: { start: number; end?: number }, axis: { start: number; end: number }) {
+	const length = axis.end - axis.start;
+	const start = Math.max(span.start, axis.start);
+	const end = Math.min(span.end ?? axis.end, axis.end);
+	if (end < start) {
+		return;
+	}
+	return {
+		left: `${((start - axis.start) * 100) / length}%`,
+		width: `${((end - start) * 100) / length}%`,
+	};
+}
+
+export function spanSeconds(span: Span, now: number) {
+	return Math.max(0, (span.end ?? now) - span.start) / 1000;
+}
+
+export function modelSeconds(span: Span) {
+	return (span.model ?? []).reduce((sum, part) => sum + part.end - part.start, 0) / 1000;
+}
+
+export function problemsOn(data: Pick<LiveReviewData, "checks">, part: string) {
+	return data.checks.flatMap((check) =>
+		check.problems.filter((problem) => problem.part === part).map((problem) => ({ check, problem })),
+	);
+}
