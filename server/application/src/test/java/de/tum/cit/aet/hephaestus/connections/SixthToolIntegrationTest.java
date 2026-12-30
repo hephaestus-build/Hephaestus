@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -50,8 +49,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -390,11 +387,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 @Override
                 public IntegrationKind kind() {
                     return TOOL;
-                }
-
-                @Override
-                public Capabilities capabilities() {
-                    return CapabilitiesFixture.declaring(Set.of(Capability.WEBHOOK_INGEST));
                 }
 
                 @Override

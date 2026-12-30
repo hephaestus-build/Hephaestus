@@ -5,8 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
-import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
@@ -30,11 +28,6 @@ public class QuillroomWork {
             }
 
             @Override
-            public Capabilities capabilities() {
-                return CapabilitiesFixture.declaring(Set.of());
-            }
-
-            @Override
             public List<PlaceKind> placeKinds() {
                 var words = new ItemDescriptor.Words("shelf", "shelves");
                 return List.of(new PlaceKind(
@@ -53,7 +46,7 @@ public class QuillroomWork {
             @Override
             public ReviewContribution reviewContribution() {
                 return new ReviewContribution(
-                        Set.of(DocumentEvents.DOCUMENT), Map.of(DocumentEvents.UPDATED, Set.of("document")), Map.of());
+                        Set.of(DocumentEvents.DOCUMENT), Set.of(DocumentEvents.UPDATED), Map.of());
             }
         };
     }

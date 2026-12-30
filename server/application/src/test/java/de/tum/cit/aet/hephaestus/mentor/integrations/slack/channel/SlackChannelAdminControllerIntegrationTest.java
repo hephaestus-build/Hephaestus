@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -137,7 +136,6 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
     @AfterEach
     void resetSlackMessageService() {
         reset(slackMessageService);
-        SharedTestDoubles.declareSlackMessaging(slackMessageService);
     }
 
     @BeforeEach

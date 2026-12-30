@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
@@ -37,13 +36,7 @@ interface EventIntakeContract {
     default void shouldDispatchOnlyWithOneParserForTheDeclaredProvider() {
         var delivery = webhook();
         var manifest = manifest();
-        assertThat(manifest.capabilities().declared()).contains(Capability.WEBHOOK_INGEST);
         var key = new EventTypeKey(manifest.kind(), delivery.eventType());
-        if (delivery.reviewEvent() != null) {
-            assertThat(manifest.reviewContribution().raises().get(delivery.reviewEvent()))
-                    .as("the parsed route must produce the review event the manifest advertises")
-                    .contains(delivery.eventType());
-        }
         var handler = FixtureIntegration.handler(key);
         var registry = new ProviderEventHandlerRegistry(List.of(handler));
         var parser = delivery.parser();

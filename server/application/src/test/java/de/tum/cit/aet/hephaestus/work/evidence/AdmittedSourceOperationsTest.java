@@ -359,7 +359,7 @@ class AdmittedSourceOperationsTest {
                 .thenReturn(Map.of(
                         tool.path(), new Connections.Tool(true, tool.family().name(), tool.displayName())));
         when(manifest.kind()).thenReturn(tool);
-        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Map.of(), Map.of()));
+        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(item.kind()), Set.of(), Map.of()));
         when(manifest.reader(item.kind())).thenReturn(Optional.of(reader));
         when(source.kinds()).thenReturn(Set.of(item.kind()));
         when(source.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
