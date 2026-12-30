@@ -283,7 +283,15 @@ function PeopleGrid({
 								</TableCell>
 								{overview ? (
 									<TableCell className="overflow-hidden @max-4xl/people:block @max-4xl/people:h-auto! @max-4xl/people:whitespace-normal">
-										{work ? <WorkReference item={work} /> : "–"}
+										{work ? (
+											<div className="grid min-w-0 grid-cols-[minmax(0,1fr)]">
+												<div className="relative -m-1 truncate p-1">
+													<WorkReference item={work} />
+												</div>
+											</div>
+										) : (
+											"–"
+										)}
 									</TableCell>
 								) : (
 									providers.map((provider) => (

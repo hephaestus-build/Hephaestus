@@ -66,7 +66,6 @@ public class AccountPurger {
         erasureRepository.deleteFeatures(accountId);
         erasureRepository.deletePublicActivityHiddenByDefault(accountId);
         anonymizeAuditRows(accountId); // reads identity, so before it is deleted
-        accountRepository.retainPublicActivityObjections(accountId);
         erasureRepository.deleteSignInHandoffs(accountId);
         // Sessions before tokens, the order every session operation locks them in.
         erasureRepository.deleteClientSessions(accountId);

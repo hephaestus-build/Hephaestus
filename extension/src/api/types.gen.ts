@@ -6369,6 +6369,7 @@ export type PasskeyStatus = {
  */
 export type Person = {
 	accounts: Array<PersonAccount>;
+	avatarUrl?: string;
 	/**
 	 * Stable for one person. Actors in work and activity carry the same key
 	 */
@@ -6377,6 +6378,10 @@ export type Person = {
 	 * Absent if no current member linked this account
 	 */
 	member?: AccountRef;
+	/**
+	 * The member's name, else the name or handle of the account. It can be empty
+	 */
+	name: string;
 };
 
 export type PersonAccount = {
@@ -6574,20 +6579,6 @@ export type PlaceReaderMembershipOrigin = "DIRECT" | "INHERITED" | "INVITED";
 export type PlaceRole = {
 	code: string;
 	name: string;
-};
-
-export type PlaceTool = {
-	activities: Array<ActivityWord>;
-	placeKinds: Array<PlaceKind>;
-	provider: IntegrationKind;
-};
-
-/**
- * What each tool of the workspace calls its places and activities, and the places that you can see
- */
-export type Places = {
-	places: Array<WorkPlace>;
-	tools: Array<PlaceTool>;
 };
 
 export type PlanAudience = "WORKSPACE" | "NAMED_PEOPLE";
@@ -10798,6 +10789,24 @@ export type TeamSummary = {
 
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
 
+/**
+ * A tool of the workspace in its own words for places, roles and activities
+ */
+export type Tool = {
+	activities: Array<ActivityWord>;
+	/**
+	 * Whether you can see a place of this tool in the workspace
+	 */
+	connected: boolean;
+	key: IntegrationKind;
+	name: string;
+	placeKinds: Array<PlaceKind>;
+	/**
+	 * The kinds of work that you can see of this tool
+	 */
+	workKinds: Array<WorkOption>;
+};
+
 export type ToolCall = {
 	at?: number;
 	failed?: boolean;
@@ -11923,6 +11932,9 @@ export type WorkOptions = {
 	kinds: Array<WorkOption>;
 };
 
+/**
+ * A place of a connected tool that you can see
+ */
 export type WorkPlace = {
 	connections: Array<ProviderOrigin>;
 	/**
@@ -11938,14 +11950,15 @@ export type WorkPlace = {
 	 */
 	kind?: string;
 	/**
+	 * Whether you can see who is in this place
+	 */
+	membersVisible: boolean;
+	/**
 	 * The place that contains this one, if you can see it
 	 */
 	parentKey?: string;
-	/**
-	 * Whether you can see who is in this place
-	 */
-	peopleVisible: boolean;
 	reference: VisibleReference;
+	tool: IntegrationKind;
 };
 
 export type WorkRelation = {
@@ -26809,7 +26822,10 @@ export type ListPeopleData = {
 	};
 	query?: {
 		place?: string;
+		tool?: string;
 		q?: string;
+		member?: boolean;
+		automated?: boolean;
 		cursor?: string;
 		size?: number;
 	};
@@ -26873,7 +26889,7 @@ export type GetPersonResponses = {
 
 export type GetPersonResponse = GetPersonResponses[keyof GetPersonResponses];
 
-export type GetWorkPlacesData = {
+export type ListPlacesData = {
 	body?: never;
 	path: {
 		/**
@@ -26881,11 +26897,17 @@ export type GetWorkPlacesData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		tool?: string;
+		kind?: string;
+		parent?: string;
+		q?: string;
+		followed?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/places";
 };
 
-export type GetWorkPlacesErrors = {
+export type ListPlacesErrors = {
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -26896,16 +26918,51 @@ export type GetWorkPlacesErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type GetWorkPlacesError = GetWorkPlacesErrors[keyof GetWorkPlacesErrors];
+export type ListPlacesError = ListPlacesErrors[keyof ListPlacesErrors];
 
-export type GetWorkPlacesResponses = {
+export type ListPlacesResponses = {
 	/**
 	 * OK
 	 */
-	200: Places;
+	200: Array<WorkPlace>;
 };
 
-export type GetWorkPlacesResponse = GetWorkPlacesResponses[keyof GetWorkPlacesResponses];
+export type ListPlacesResponse = ListPlacesResponses[keyof ListPlacesResponses];
+
+export type GetPlaceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		placeKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/places/{placeKey}";
+};
+
+export type GetPlaceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPlaceError = GetPlaceErrors[keyof GetPlaceErrors];
+
+export type GetPlaceResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkPlace;
+};
+
+export type GetPlaceResponse = GetPlaceResponses[keyof GetPlaceResponses];
 
 export type ListAdoptablePracticesData = {
 	body?: never;
@@ -32919,6 +32976,40 @@ export type UpdateRepositoryVisibilityResponses = {
 	 */
 	200: unknown;
 };
+
+export type ListToolsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/tools";
+};
+
+export type ListToolsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListToolsError = ListToolsErrors[keyof ListToolsErrors];
+
+export type ListToolsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<Tool>;
+};
+
+export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
 
 export type GetUsersWithTeamsData = {
 	body?: never;

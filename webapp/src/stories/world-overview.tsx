@@ -10,9 +10,7 @@ import type { ReactNode } from "react";
 
 import type {
 	Noun,
-	OverviewAttention,
 	OverviewCoverage,
-	OverviewFact,
 	OverviewFlow,
 	OverviewItem,
 	OverviewMeasure,
@@ -20,17 +18,13 @@ import type {
 	OverviewOpenWork,
 	OverviewPlace,
 	OverviewPlaceTable,
-	OverviewReleases,
 	OverviewReviewing,
-	OverviewSince,
 	OverviewYear,
 	WorkOverviewData,
 } from "@/areas/work/overview/work-overview";
 import { MIN_FOR_MEDIAN, quartiles } from "@/components/patterns/metrics/age-scale";
 import { unavailableText } from "@/integrations/items/ladder";
-import { DATE_LOCALE, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";
-import { formatNumber } from "@/lib/numbers";
 import { STORY_NOW } from "@/stories/story-clock";
 
 import {
@@ -41,9 +35,7 @@ import {
 	placeIdsUnder,
 	placeReference,
 	releasesIn,
-	since,
 	userInfo,
-	waitingForReview,
 	workItem,
 	type WorldScope,
 } from "./world/world-api";
@@ -96,8 +88,6 @@ const PULL_REQUEST: Noun = { one: "pull request", many: "pull requests" };
 const MERGE_REQUEST: Noun = { one: "merge request", many: "merge requests" };
 
 const TREND_WEEKS = 12;
-
-const WEEKDAY = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: "long" });
 
 const TEAM = "scm.team";
 /** The places that hold work themselves. An organization, a group or a workspace only groups them. */
@@ -228,23 +218,12 @@ const queryOf = (scope: Scope, what: string) =>
 const utcDate = (time: number) => new Date(time).toISOString().slice(0, 10);
 /** The period of the overview, as two UTC days. */
 const inPeriod = (scope: Scope) => `from=${utcDate(scope.from)}&to=${utcDate(scope.now)}`;
-const plural = (count: number, noun: Noun) =>
-	`${formatNumber(count)} ${count === 1 ? noun.one : noun.many}`;
 const capitalised = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 /** Whether a person did it, and not a bot or an automation. An event without an actor counts as a person's. */
 const byAPerson = (scope: Scope, actorId: number | undefined) =>
 	actorId === undefined || scope.persons.has(actorId);
 const byTheAuthor = (item: WorldItem, actorId: number | undefined) =>
 	actorId !== undefined && actorId === item.authorId;
-const oldestOf = (dates: readonly (Date | undefined)[]): Date | undefined => {
-	let oldest: Date | undefined;
-	for (const date of dates) {
-		if (date !== undefined && (oldest === undefined || date < oldest)) {
-			oldest = date;
-		}
-	}
-	return oldest;
-};
 
 // Open work
 
@@ -358,168 +337,6 @@ function openWorkOf(scope: Scope): OverviewOpenWork[] {
 			})).filter((lane) => lane.items.length > 0),
 		};
 	});
-}
-
-// What waits for the reader
-
-/** When the last review that requested changes came. */
-function changesRequestedAt(world: World, item: WorldItem): Date | undefined {
-	let last: Date | undefined;
-	for (const event of eventsOf(world, item.id)) {
-		if (event.kind === "REVIEW_CHANGES_REQUESTED") {
-			last = event.at;
-		}
-	}
-	return last;
-}
-
-/**
- * What waits for the reader, by its state in the tool: the review requests to them that nobody
- * answered, and their own open requests that a reviewer or the build sent back. The world has no
- * time of a check or a pipeline, so that state says no "oldest".
- */
-function attentionOf(scope: Scope): OverviewAttention[] | undefined {
-	const { world } = scope;
-	const { personId } = world.viewer;
-	const requests = scope.reads.flatMap((read) => waitingForReview(world, { ...read, personId }));
-	const own = scope.items.filter(
-		(item) => isOpenChange(item) && item.readable && item.authorId === personId,
-	);
-	const states = CHANGE_TOOLS.flatMap((tool): OverviewAttention[] => {
-		const path = tool.toLowerCase();
-		const kind = `kind=${CHANGE_KIND[tool]}`;
-		const mine = `${kind}&state=open&person=me&role=author`;
-		const asked = requests.filter(
-			(request) => scope.itemById.get(String(request.item.id))?.tool === tool,
-		);
-		const sentBack = own.filter(
-			(item) => item.tool === tool && item.reviewDecision === "CHANGES_REQUESTED",
-		);
-		const red = own.filter((item) => item.tool === tool && item.checks === "FAILURE");
-		return [
-			{
-				key: `${path}-review-requests`,
-				label: "Review requests",
-				count: asked.length,
-				oldest: oldestOf(asked.map((request) => request.requestedAt)),
-				provider: tool,
-				kind: "scm.pull_request_review",
-				query: queryOf(scope, `${kind}&waits=review&waitsFor=me`),
-			},
-			{
-				key: `${path}-changes-requested`,
-				label: "Changes requested",
-				count: sentBack.length,
-				oldest: oldestOf(sentBack.map((item) => changesRequestedAt(world, item))),
-				provider: tool,
-				kind: "scm.pull_request_review",
-				query: queryOf(scope, `${mine}&waits=changes`),
-			},
-			{
-				key: `${path}-checks`,
-				label: tool === "GITLAB" ? "Failed pipelines" : "Failing checks",
-				count: red.length,
-				provider: tool,
-				kind: "scm.pull_request",
-				query: queryOf(scope, `${mine}&waits=checks`),
-			},
-		];
-	}).filter((state) => state.count > 0);
-	return states.length > 0 ? states : undefined;
-}
-
-// Since the reader last looked
-
-/** What happened since the reader's last visit. A reader without a visit has no such moment. */
-function sinceOf(scope: Scope): OverviewSince | undefined {
-	const { world, itemById } = scope;
-	const moment = world.visits.at(-1);
-	if (moment === undefined) {
-		return undefined;
-	}
-	const merged = new Map<Tool, number>();
-	let releases = 0;
-	let documents = 0;
-	for (const read of scope.reads) {
-		const news = since(world, moment, read);
-		for (const work of news.merged) {
-			const tool = itemById.get(String(work.id))?.tool;
-			if (tool !== undefined) {
-				merged.set(tool, (merged.get(tool) ?? 0) + 1);
-			}
-		}
-		releases += news.releases.length;
-		documents += news.documentsChanged.length;
-	}
-	// The read of the world has no threads with new replies and no boards: these two come from the events.
-	const threads = new Set<string>();
-	const boards = new Set<string>();
-	for (const event of scope.events) {
-		if (event.at < moment || itemById.get(event.itemId)?.readable !== true) {
-			continue;
-		}
-		if (event.kind === "REPLIED") {
-			threads.add(event.itemId);
-		} else if (event.kind === "SUBMITTED") {
-			boards.add(event.itemId);
-		}
-	}
-	const facts: (OverviewFact & { provider: Tool; query: string })[] = [
-		{
-			key: "merged",
-			count: merged.get("GITHUB") ?? 0,
-			noun: { one: "pull request merged", many: "pull requests merged" },
-			provider: "GITHUB",
-			kind: "scm.pull_request",
-			query: "kind=github.pull_request&state=merged",
-		},
-		{
-			key: "mr-merged",
-			count: merged.get("GITLAB") ?? 0,
-			noun: { one: "merge request merged", many: "merge requests merged" },
-			provider: "GITLAB",
-			kind: "scm.pull_request",
-			query: "kind=gitlab.merge_request&state=merged",
-		},
-		{
-			key: "releases",
-			count: releases,
-			noun: { one: "release", many: "releases" },
-			provider: "GITHUB",
-			kind: "scm.release",
-			query: "kind=github.release",
-		},
-		{
-			key: "threads",
-			count: threads.size,
-			noun: { one: "thread with new replies", many: "threads with new replies" },
-			provider: "SLACK",
-			kind: "chat.thread",
-			query: "kind=slack.thread&activity=replied",
-		},
-		{
-			key: "documents",
-			count: documents,
-			noun: { one: "document updated", many: "documents updated" },
-			provider: "OUTLINE",
-			kind: "docs.document",
-			query: "kind=outline.document",
-		},
-		{
-			key: "boards",
-			count: boards.size,
-			noun: { one: "board submitted", many: "boards submitted" },
-			provider: "FIGMA",
-			kind: "design.board",
-			query: "kind=figma.board&activity=submitted",
-		},
-	];
-	return {
-		label: `Since ${WEEKDAY.format(moment)}, ${formatTime(moment)}`,
-		facts: facts
-			.filter((fact) => scope.tools.has(fact.provider))
-			.map((fact) => ({ ...fact, query: queryOf(scope, `${fact.query}&from=last-visit`) })),
-	};
 }
 
 // Time to merge
@@ -872,9 +689,7 @@ function coverageOf(scope: Scope): OverviewCoverage | undefined {
 	const { world } = scope;
 	const gaps = new Set(
 		selectPeople(world)
-			.places.places.filter(
-				(place) => scope.placeIds.has(place.key) && place.coverage?.complete === false,
-			)
+			.places.filter((place) => scope.placeIds.has(place.key) && place.coverage?.complete === false)
 			.map((place) => place.key),
 	);
 	const first = world.places.find((place) => gaps.has(place.id));
@@ -1138,40 +953,6 @@ function yearsOf(
 			};
 }
 
-function releaseLineOf(scope: Scope, releases: readonly Release[]): OverviewReleases | undefined {
-	const { world } = scope;
-	const latest = releases[0];
-	if (latest === undefined) {
-		return undefined;
-	}
-	const label = releaseLabels(scope, releases);
-	const oneRepository = releases.every((release) => release.placeId === latest.placeId);
-	const tool = scope.items.find((item) => item.placeId === latest.placeId)?.tool;
-	return {
-		span: { from: world.from, to: world.now },
-		milestones: releases.map((release) => ({
-			key: release.key,
-			label: label(release),
-			at: release.at,
-			minor: release.isPrerelease,
-			detail: plural(release.changes, PULL_REQUEST),
-		})),
-		// "Merged since the last release" is a fact of one repository. Two repositories have two.
-		next: oneRepository
-			? {
-					count: scope.items.filter(
-						(item) =>
-							item.placeId === latest.placeId &&
-							mergedBetween(item, latest.at.getTime() + 1, scope.now + 1),
-					).length,
-					noun: tool === "GITLAB" ? MERGE_REQUEST : PULL_REQUEST,
-					since: latest.tag,
-					query: `kind=${CHANGE_KIND[tool === "GITLAB" ? "GITLAB" : "GITHUB"]}&state=merged&release=unreleased&place=${latest.placeId}`,
-				}
-			: undefined,
-	};
-}
-
 /** Everything that the overview of the workspace, or of one place, shows to the reader of the world. */
 export function worldOverview(world: World, options: WorldOverviewOptions = {}): WorkOverviewData {
 	const { placeId, days = 30 } = options;
@@ -1193,14 +974,11 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 			span: { from: new Date(scope.from), to: world.now },
 		},
 		coverage: coverageOf(scope),
-		attention: attentionOf(scope),
-		since: sinceOf(scope),
 		openWork: openWork.length > 0 ? openWork : undefined,
 		flows: flows.length > 0 ? flows : undefined,
 		measures: measures.length > 0 ? measures : undefined,
 		reviewing: reviewingOf(scope),
 		newcomers: newcomersOf(scope, contributions),
-		releases: releaseLineOf(scope, releases),
 		years: yearsOf(scope, contributions, releases),
 		places: places.length > 0 ? places : undefined,
 	};

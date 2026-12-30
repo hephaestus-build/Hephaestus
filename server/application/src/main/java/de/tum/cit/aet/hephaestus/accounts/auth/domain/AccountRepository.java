@@ -71,18 +71,6 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         return existsByAppRole(Account.AppRole.APP_ADMIN);
     }
 
-    @Modifying
-    @Query(value = """
-        INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)
-        SELECT gen_random_uuid(), l.provider_id, l.provider_user_key, l.provider_team_id, 'HIDE_PUBLIC' FROM identity l
-        JOIN account a ON a.id = l.account_id
-        JOIN identity_provider p ON p.id = l.provider_id
-        WHERE a.id = :accountId AND p.type IN ('GITHUB', 'GITLAB')
-          AND (NOT a.public_activity_visible OR a.status IN ('DELETING', 'DELETED'))
-        ON CONFLICT (provider_id, provider_user_key, provider_team_id, kind) DO NOTHING
-        """, nativeQuery = true)
-    int retainPublicActivityObjections(@Param("accountId") long accountId);
-
     @Override
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices$RestoreNoticeState(

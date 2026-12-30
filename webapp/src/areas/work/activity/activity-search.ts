@@ -5,6 +5,7 @@ import {
 	type DetailStackEntry,
 	detailStackSchema,
 } from "@/components/patterns/details/drawer/detail-stack";
+import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
@@ -133,7 +134,24 @@ export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	// An invalid source must fail the route's connection lookup. Absence would widen the read.
 	source: z.coerce.string().min(1).max(128).optional().catch(""),
 	...detailStackSchema(WORKSPACE_WORK_LEVEL_KINDS).shape,
+	// What a link to work points at inside it, as `PART:id`, for the item level in front.
+	at: z.coerce.string().optional().catch(undefined),
 });
+
+const arrivalSchema = z.object({
+	part: z.enum(["COMMENT", "DESCRIPTION", "MESSAGE", "PASSAGE"]),
+	id: z.string().regex(/\S/u).max(LEVEL_ID_MAX),
+});
+
+/** The comment, description, message or passage that `at` names, or none when it names none. */
+export function arrivalOf(at: string | undefined): Arrival | undefined {
+	const separator = at?.indexOf(":") ?? -1;
+	const arrival = arrivalSchema.safeParse({
+		part: at?.slice(0, separator),
+		id: at?.slice(separator + 1),
+	});
+	return arrival.success ? arrival.data : undefined;
+}
 
 export type WorkSearch = z.infer<typeof workSearchSchema>;
 export type ActivityList = NonNullable<WorkSearch["list"]>;

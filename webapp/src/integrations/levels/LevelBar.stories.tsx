@@ -88,9 +88,11 @@ export const Default = meta.story({
 		// The name of a person's work is not for the page tools: the crumb and the hidden title.
 		const path = within(within(panel).getByRole("list", { name: "Path" }));
 		await expect(path.getByText("#783").closest("[data-agent-hidden]")).not.toBeNull();
-		await expect(
-			within(panel).getByRole("heading", { level: 2, name: /^Pull request #783/u }),
-		).toHaveAttribute("data-agent-hidden");
+		await expect(within(panel).getByText(`Pull request #783: ${TITLE}`)).toHaveAttribute(
+			"data-agent-hidden",
+		);
+		// The hidden title is no heading. The tool's own header in the body is the level's `h2`.
+		await expect(within(panel).queryByRole("heading", { name: /^Pull request #783/u })).toBeNull();
 		await expect(within(panel).getByRole("link", { name: "Next pull request" })).toBeVisible();
 	},
 });

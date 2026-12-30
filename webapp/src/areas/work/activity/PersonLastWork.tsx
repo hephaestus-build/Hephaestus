@@ -11,11 +11,12 @@ export interface PersonLastWorkProps {
 
 /**
  * The cell is two lines for every person, so the rows of a people table have one height: the work
- * on one line, then its place and the time. Missing work keeps its timestamp.
+ * on one line, then its place and the time. Missing work keeps its timestamp. The cell has no
+ * fixed width: its column takes what a tight table leaves, and a long title never widens the table.
  */
 export function PersonLastWork({ lastWork: { work, occurredAt } }: PersonLastWorkProps) {
 	return (
-		<div className="grid w-72 max-w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 @max-4xl/people:w-full">
+		<div className="grid max-w-72 min-w-44 grid-cols-[minmax(0,1fr)] gap-0.5 @max-4xl/people:max-w-none @max-4xl/people:min-w-0 @5xl/people:max-w-96">
 			{work ? (
 				// A long title ends in an ellipsis. The padding keeps the link's focus ring inside the clip.
 				<div className="-m-1 truncate p-1">

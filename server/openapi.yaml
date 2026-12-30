@@ -78,10 +78,12 @@ tags:
 - description: Per-workspace Outline collection mirroring control plane
   name: Outline collections
 - name: Passkeys
-- description: People of a workspace and the places of its connected tools
+- description: Members of a workspace and the accounts in its connected tools
   name: People
 - description: Instance-administrator access and erasure requests
   name: Person Data
+- description: Connected tools of a workspace and their places
+  name: Places
 - description: Review catalog changes before they affect a workspace
   name: Practice Catalog
 - description: Adopt instance catalog practices into a workspace
@@ -16417,10 +16419,25 @@ paths:
         schema:
           type: string
       - in: query
+        name: tool
+        required: false
+        schema:
+          type: string
+      - in: query
         name: q
         required: false
         schema:
           type: string
+      - in: query
+        name: member
+        required: false
+        schema:
+          type: boolean
+      - in: query
+        name: automated
+        required: false
+        schema:
+          type: boolean
       - in: query
         name: cursor
         required: false
@@ -16498,7 +16515,7 @@ paths:
       - People
   /workspaces/{workspaceSlug}/places:
     get:
-      operationId: getWorkPlaces
+      operationId: listPlaces
       parameters:
       - description: Workspace slug
         in: path
@@ -16509,12 +16526,39 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: tool
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: parent
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: followed
+        required: false
+        schema:
+          type: string
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Places"
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkPlace"
           description: OK
         "4XX":
           content:
@@ -16528,10 +16572,49 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "List the places that you can see, with each tool's words for places,\
-        \ roles and activities"
+      summary: List the places that you can see
       tags:
-      - People
+      - Places
+  /workspaces/{workspaceSlug}/places/{placeKey}:
+    get:
+      operationId: getPlace
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: placeKey
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkPlace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read one place that you can see
+      tags:
+      - Places
   /workspaces/{workspaceSlug}/practice-catalog/adoption:
     get:
       operationId: listAdoptablePractices
@@ -24362,6 +24445,44 @@ paths:
       summary: Show or hide a repository in this team's activity
       tags:
       - Teams
+  /workspaces/{workspaceSlug}/tools:
+    get:
+      operationId: listTools
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tool"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List the tools that you can see, with each tool's words for places,\
+        \ roles and activities"
+      tags:
+      - Places
   /workspaces/{workspaceSlug}/users:
     get:
       operationId: getUsersWithTeams
@@ -35353,6 +35474,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PersonAccount"
+        avatarUrl:
+          type: string
         key:
           type: string
           description: Stable for one person. Actors in work and activity carry the
@@ -35360,9 +35483,14 @@ components:
         member:
           $ref: "#/components/schemas/AccountRef"
           description: Absent if no current member linked this account
+        name:
+          type: string
+          description: "The member's name, else the name or handle of the account.\
+            \ It can be empty"
       required:
       - accounts
       - key
+      - name
     PersonAccount:
       type: object
       properties:
@@ -35705,39 +35833,6 @@ components:
       required:
       - code
       - name
-    PlaceTool:
-      type: object
-      properties:
-        activities:
-          type: array
-          items:
-            $ref: "#/components/schemas/ActivityWord"
-        placeKinds:
-          type: array
-          items:
-            $ref: "#/components/schemas/PlaceKind"
-        provider:
-          $ref: "#/components/schemas/IntegrationKind"
-      required:
-      - activities
-      - placeKinds
-      - provider
-    Places:
-      type: object
-      description: "What each tool of the workspace calls its places and activities,\
-        \ and the places that you can see"
-      properties:
-        places:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkPlace"
-        tools:
-          type: array
-          items:
-            $ref: "#/components/schemas/PlaceTool"
-      required:
-      - places
-      - tools
     PlanAudience:
       type: string
       enum:
@@ -44679,6 +44774,38 @@ components:
       - DAY
       - WEEK
       - MONTH
+    Tool:
+      type: object
+      description: "A tool of the workspace in its own words for places, roles and\
+        \ activities"
+      properties:
+        activities:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityWord"
+        connected:
+          type: boolean
+          description: Whether you can see a place of this tool in the workspace
+        key:
+          $ref: "#/components/schemas/IntegrationKind"
+        name:
+          type: string
+        placeKinds:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlaceKind"
+        workKinds:
+          type: array
+          description: The kinds of work that you can see of this tool
+          items:
+            $ref: "#/components/schemas/WorkOption"
+      required:
+      - activities
+      - connected
+      - key
+      - name
+      - placeKinds
+      - workKinds
     ToolCall:
       type: object
       properties:
@@ -46553,6 +46680,7 @@ components:
       - kinds
     WorkPlace:
       type: object
+      description: A place of a connected tool that you can see
       properties:
         connections:
           type: array
@@ -46568,19 +46696,22 @@ components:
           type: string
           description: A code of the tool's place kinds; absent if the connection
             is the place
+        membersVisible:
+          type: boolean
+          description: Whether you can see who is in this place
         parentKey:
           type: string
           description: "The place that contains this one, if you can see it"
-        peopleVisible:
-          type: boolean
-          description: Whether you can see who is in this place
         reference:
           $ref: "#/components/schemas/VisibleReference"
+        tool:
+          $ref: "#/components/schemas/IntegrationKind"
       required:
       - connections
       - key
-      - peopleVisible
+      - membersVisible
       - reference
+      - tool
     WorkRelation:
       type: object
       properties:

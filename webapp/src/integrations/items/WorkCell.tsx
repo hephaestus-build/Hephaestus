@@ -1,9 +1,8 @@
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { WorkColumn } from "@/integrations/define-integration";
-import { byProvider } from "@/integrations/registry";
+import { workType } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
-import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { useRefScope } from "./ItemReference";
 import { describeRef } from "./ladder";
@@ -12,7 +11,7 @@ import { workPeople } from "./work-list-links";
 import { WorkReference, type WorkRowProps } from "./WorkRow";
 
 export function workColumns(tool: string, kind: string) {
-	return byProvider.get(tool)?.activityMeasures?.find((measure) => measure.kind === kind)?.columns;
+	return workType(tool, kind)?.columns;
 }
 
 interface WorkCellProps extends Pick<
@@ -28,50 +27,38 @@ export function WorkCell({ column, item, ...links }: WorkCellProps) {
 	const { reference } = item;
 	const scope = useRefScope();
 	const active = isAvailableReference(reference) && describeRef(reference, "placed", scope).active;
-	if (column.key === "title") {
-		const { place } = reference;
-		const name =
-			active && links.hidePlace !== true && isAvailableReference(place)
-				? firstNonBlank(place.path, place.nativeLabel, place.title)
-				: undefined;
-		return (
-			<div className="grid min-w-0 justify-items-start gap-1">
-				<WorkReference item={item} {...links} />
-				{name !== undefined && (
-					<InlineLink
-						size="xs"
-						tone="muted"
-						render={hasText(item.place) ? links.placeLink?.(item.place) : undefined}
-					>
-						<bdi className="wrap-anywhere">{name}</bdi>
-					</InlineLink>
-				)}
-			</div>
-		);
-	}
 	if (!active) {
-		return null;
+		return column.key === "title" ? <WorkReference item={item} {...links} /> : null;
 	}
-	switch (column.key) {
-		case "author":
-		case "assignee":
-		case "reviewer": {
-			const people = workPeople(item, column.key, links.personLink);
+	return column.render({
+		item,
+		time: (value) => <RelativeTime value={value} />,
+		people: (role) => {
+			const people = workPeople(item, role, links.personLink);
 			return people.length === 0 ? null : (
 				<span className="flex flex-wrap gap-x-2 wrap-anywhere">{people}</span>
 			);
-		}
-		case "comments": {
-			return item.commentCount === undefined ? null : formatNumber(item.commentCount);
-		}
-		case "milestone": {
-			return hasText(item.milestone) ? <bdi className="wrap-anywhere">{item.milestone}</bdi> : null;
-		}
-		case "opened": {
-			return <RelativeTime value={item.openedAt} />;
-		}
-		case "updated": {
-			return <RelativeTime value={item.lastEventAt} />;
-		}
-	}
+		},
+		title: () => {
+			const { place } = reference;
+			const name =
+				links.hidePlace !== true && isAvailableReference(place)
+					? firstNonBlank(place.path, place.nativeLabel, place.title)
+					: undefined;
+			return (
+				<div className="grid min-w-0 justify-items-start gap-1">
+					<WorkReference item={item} {...links} />
+					{name !== undefined && (
+						<InlineLink
+							size="xs"
+							tone="muted"
+							render={hasText(item.place) ? links.placeLink?.(item.place) : undefined}
+						>
+							<bdi className="wrap-anywhere">{name}</bdi>
+						</InlineLink>
+					)}
+				</div>
+			);
+		},
+	});
 }
