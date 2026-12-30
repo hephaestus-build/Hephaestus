@@ -16,7 +16,6 @@ import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
-import type { WorkViewer } from "@/integrations/levels/work-viewer";
 import { allPlaces } from "@/integrations/places/people";
 import { queryLoadState, type LoadState } from "@/lib/panel-state";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
@@ -72,7 +71,7 @@ function Directory({
 	person,
 	search,
 }: ScreenProps & {
-	viewer: Exclude<WorkViewer, "visitor">;
+	viewer: React.ComponentProps<typeof PeopleDirectory>["viewer"];
 	workspaceName: string;
 	places: Places;
 	retryRef: React.Ref<HTMLButtonElement>;

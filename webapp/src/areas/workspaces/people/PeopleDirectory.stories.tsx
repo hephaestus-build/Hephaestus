@@ -13,12 +13,7 @@ import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
 import { directoryData } from "./directory";
 import { workAddress } from "./people-address";
-import {
-	PeopleDirectory,
-	PersonProfile,
-	PlaceContents,
-	type DirectoryView,
-} from "./PeopleDirectory";
+import { PeopleDirectory, type DirectoryView } from "./PeopleDirectory";
 import { researchGroup } from "./research-group";
 
 const pageSize = 40;
@@ -405,61 +400,6 @@ const workspaceAccess: NonNullable<ComponentProps<typeof PeopleDirectory>["works
 	}
 	return { role: "MEMBER", roleSource: "PROVIDER", leftAt: null, through: ["Atlas Lab"] };
 };
-export const PublishedProfile = meta.story({
-	render: ({ data }) => {
-		const [person] = data.people;
-		if (!person) {
-			throw new Error("Missing published person");
-		}
-		const published = {
-			id: person.id,
-			name: person.name,
-			accounts: person.accounts
-				.slice(0, 1)
-				.map(({ key, tool, login }) => ({ key, tool, login, places: [] })),
-		};
-		return (
-			<PersonProfile
-				viewer="visitor"
-				person={published}
-				places={[]}
-				offer={data.linkAccount}
-				workspaceAccess={workspaceAccess}
-			/>
-		);
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Accounts" })).toBeVisible();
-		await expect(canvas.getByText("GitHub")).toBeVisible();
-		await expect(canvas.queryByText("Workspace access")).not.toBeInTheDocument();
-		await expect(canvas.queryByText(/Connect your/u)).not.toBeInTheDocument();
-		await expect(canvas.queryByText("GitLab")).not.toBeInTheDocument();
-	},
-});
-export const PublishedGroup = meta.story({
-	render: ({ data }) => {
-		const place = data.places.find((root) => root.key === "21/1");
-		if (!place) {
-			throw new Error("Missing group");
-		}
-		return (
-			<PlaceContents
-				viewer="visitor"
-				place={place}
-				people={[]}
-				work={() => null}
-				placeRoster={() => {
-					throw new Error("A visitor cannot read the workspace roster");
-				}}
-			/>
-		);
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "Subgroups" })).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: "People" })).not.toBeInTheDocument();
-		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
-	},
-});
 export const Admin = meta.story({
 	args: { viewer: "admin", workspaceAccess },
 	play: async ({ canvas }) => {
