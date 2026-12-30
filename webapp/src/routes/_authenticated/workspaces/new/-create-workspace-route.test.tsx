@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { IntegrationCatalogEntry, Workspace, WorkspaceProviders } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
+import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { exampleWireReference } from "@/stories/integrations/test-data";
@@ -59,7 +60,9 @@ function serveNewWorkspace() {
 		http.get("*/workspaces/design-studio/connections/catalog", () =>
 			HttpResponse.json([offer("GITHUB", "GitHub"), offer("SLACK", "Slack")]),
 		),
-		http.get("*/workspaces/design-studio/join-link", () => HttpResponse.json({ available: true })),
+		http.get("*/workspaces/design-studio/members/join-link", () =>
+			HttpResponse.json({ available: true }),
+		),
 	);
 	return { created };
 }
@@ -108,6 +111,11 @@ describe("creating a workspace", () => {
 
 	it("offers no form where only an instance admin creates workspaces", async () => {
 		serveProviders({ creationPolicy: "ADMIN_ONLY", available: [] });
+		server.use(
+			http.get("*/user", () =>
+				HttpResponse.json({ ...currentUser, appRole: "USER", roles: ["ROLE_USER"] }),
+			),
+		);
 		renderRouteAtWithRouter("/workspaces/new");
 
 		await screen.findByText("Workspace creation is admin-only", {}, ROUTE_RENDER_WAIT);
@@ -122,7 +130,7 @@ describe("creating a workspace", () => {
 		);
 		renderRouteAtWithRouter("/workspaces/new");
 
-		await screen.findByText("Couldn’t load workspace creation", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("We could not load workspace creation", {}, ROUTE_RENDER_WAIT);
 		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 		await screen.findByRole("textbox", { name: "Display name" });

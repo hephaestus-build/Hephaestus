@@ -267,6 +267,14 @@ describe("selecting a source control connection", () => {
 		expect(router.state.location.search.detail).toBe("connection:99");
 		expect(screen.queryByLabelText("New personal access token")).toBeNull();
 	});
+	it("opens the list from a former address when the tool has more than one connection", async () => {
+		serveTwoConnections();
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/integrations/scm");
+		await screen.findByRole("link", { name: /Second GitHub/u }, ROUTE_RENDER_WAIT);
+		expect(router.state.location.pathname).toBe("/w/acme/admin/integrations");
+		expect(router.state.location.search.detail).toBeUndefined();
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
 });
 
 function offer(kind: "GITHUB" | "GITLAB"): IntegrationCatalogEntry {
@@ -628,7 +636,7 @@ describe("GitLab", () => {
 		};
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
 		// Before the first answer nothing says which tool the connection belongs to.
-		await screen.findByText("Couldn’t load integrations", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByText("We could not load integrations", undefined, ROUTE_RENDER_WAIT);
 		server.events.on("request:start", record);
 		try {
 			expect(statusReads).toStrictEqual([]);
@@ -1263,7 +1271,7 @@ describe("a sync", () => {
 		const row = await screen.findByRole("link", { name: /acme-org/u }, ROUTE_RENDER_WAIT);
 		state.statusFailure = 403;
 		await refreshSync(queryClient);
-		await within(row).findByText("Couldn’t load the sync state");
+		await within(row).findByText("We could not load the sync state");
 
 		state.statusFailure = undefined;
 		const stopping = { ...runningJob, cancelRequested: true };
@@ -1492,7 +1500,7 @@ describe("Slack", () => {
 		expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
 		catalog.fail(503);
 		await reread(queryClient, catalogKey);
-		await screen.findByText("Couldn’t load Slack");
+		await screen.findByText("We could not load Slack");
 		showsNoChannel();
 
 		catalog.answer([entry]);

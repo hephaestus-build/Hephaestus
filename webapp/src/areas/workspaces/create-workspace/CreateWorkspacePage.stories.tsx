@@ -106,7 +106,9 @@ const onRetry = fn();
 export const LoadFailed = meta.story({
 	args: { state: { status: "error", error: { status: 503 }, onRetry, pending: false } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("Couldn’t load workspace creation");
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"We could not load workspace creation",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},

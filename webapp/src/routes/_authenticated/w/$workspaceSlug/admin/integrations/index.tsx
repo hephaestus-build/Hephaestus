@@ -42,7 +42,7 @@ function IntegrationsPage() {
 			{hasFailedEvents && <WorkspaceFailedEventsNotice workspaceSlug={workspaceSlug} />}
 			{failure !== undefined && (
 				<QueryErrorAlert
-					title="Couldn’t check for failed events"
+					title="We could not check for failed events"
 					retryRef={checkRetryRef}
 					{...failure}
 				/>

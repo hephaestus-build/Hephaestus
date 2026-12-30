@@ -52,7 +52,11 @@ export function CreateWorkspacePage({
 				</div>
 			)}
 			{state.status === "error" && (
-				<QueryErrorAlert title="Couldn’t load workspace creation" {...state} retryRef={retryRef} />
+				<QueryErrorAlert
+					title="We could not load workspace creation"
+					{...state}
+					retryRef={retryRef}
+				/>
 			)}
 			{state.status === "ready" && state.adminOnly && (
 				<Alert>
