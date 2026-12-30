@@ -15,7 +15,6 @@ import {
 	listGitLabProjectsMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateWorkspaceRequest, ReconnectGitLabRequest } from "@/api/types.gen";
-import { setupSource } from "@/areas/connections/lib/settings";
 import { ConfigureWorkspaceStep } from "@/areas/workspaces/create-workspace/ConfigureWorkspaceStep";
 import { ConnectGitLabStep } from "@/areas/workspaces/create-workspace/ConnectGitLabStep";
 import { ProjectScopeField } from "@/areas/workspaces/create-workspace/ProjectScopeField";
@@ -41,12 +40,13 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { providerGrammar } from "@/integrations/items/grammar";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
 import { credentialConfirmation, useCredentialDraft } from "./-credential-confirmation";
 
-const tool = setupSource("GITLAB").name;
+const tool = providerGrammar({ kinds: [] }).source({ provider: "GITLAB" }).name;
 const STEP_META: Record<WizardStep, { title: string; description: string }> = {
 	1: {
 		title: `Connect to ${tool}`,
