@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -39,7 +40,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -333,13 +333,29 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheRosterAndTheFirstTokenWhenAddingAGroup() {
+        var original = connection();
+        long workspaceId = original.getWorkspaceId();
+        var group = new GitLabConfig("https://gitlab.example.test", 81L, null);
+        long id = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> connect.addSource(workspaceId, group, "course/group", "second", "add-group")));
+
+        assertThat(workspaces.findById(workspaceId).orElseThrow().getMembershipConnectionId())
+                .isNull();
+        assertThat(activeConnections.findActive(workspaceId, id).orElseThrow().accountPath())
+                .isEqualTo("course/group");
+        assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
+        assertThat(activeConnections.findActive(workspaceId)).isEmpty();
+    }
+
+    @Test
     void shouldKeepTheStoredTokenWhenAConnectionByTokenExistsAlready() {
         var original = connection();
         long workspaceId = original.getWorkspaceId();
 
         assertThatThrownBy(() -> connect.withToken(
                         workspaceId, new GitHubPatConfig(null), "course", "second", "second-connection"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(IllegalStateException.class);
 
         assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
         assertThat(service.findActiveBearerToken(workspaceId, IntegrationKind.GITHUB)

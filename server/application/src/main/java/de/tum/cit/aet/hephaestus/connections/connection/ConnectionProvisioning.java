@@ -12,6 +12,9 @@ public interface ConnectionProvisioning {
      */
     long withToken(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
 
+    /** Adds a verified group to an existing workspace. The workspace keeps its membership source. */
+    long addSource(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
+
     /**
      * Connects the workspace to the installation of our app that {@code config} names, and ends every other active
      * connection of that kind. An active connection to the installation stays active with its own settings. It only

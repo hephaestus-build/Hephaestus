@@ -36,21 +36,35 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
     @Transactional
     public long withToken(
             long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
+        return storeToken(workspaceId, config, displayName, token, correlationId, true);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long addSource(
+            long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId) {
+        if (config.connectedGroupId() == null) throw new IllegalArgumentException("Expected a verified group");
+        return storeToken(workspaceId, config, displayName, token, correlationId, false);
+    }
+
+    private long storeToken(
+            long workspaceId,
+            ConnectionConfig config,
+            String displayName,
+            String token,
+            String correlationId,
+            boolean created) {
         if (token.isBlank()) throw new IllegalArgumentException("A connection by token needs the token");
         // The server also provisions workspaces at startup, without a signed-in person.
         var cause = SecurityUtils.getCurrentAccountId()
                 .map(account -> Cause.byAccount(
-                        "PAT_PROVISIONED",
-                        "USER",
-                        account,
-                        correlationId,
-                        "Provisioned PAT connection on workspace creation"))
+                        "PAT_PROVISIONED", "USER", account, correlationId, "Provisioned token connection"))
                 .orElseGet(() -> new Cause(
                         "PAT_PROVISIONED",
                         "SYSTEM",
                         "connection-provisioner",
                         correlationId,
-                        "Provisioned PAT connection on workspace creation"));
+                        "Provisioned token connection"));
         var credential = new BearerToken(token, null);
         // An activation takes the same locks in this order.
         sourceNamespaces.holdBeforeConnection();
@@ -58,14 +72,17 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         Connection fresh = new Connection(workspaceId, config.kind(), config);
         fresh.setDisplayName(displayName);
         var workspace = roots.beginConnection(workspaceId);
+        if (created && !connectionRepository.findViewsByWorkspaceId(workspaceId).isEmpty()) {
+            throw new IllegalStateException("Only a new workspace can choose its first connection");
+        }
+        AccountType type = created ? workspace.accountType() : AccountType.ORG;
         String accountId = config.tokenAccountId();
-        if (accountId != null && workspace.accountType() != null) {
-            fresh.confirmRoot(
-                    new Connection.Root(Long.parseLong(accountId), workspace.accountType(), displayName, null));
+        if (accountId != null && type != null) {
+            fresh.confirmRoot(new Connection.Root(Long.parseLong(accountId), type, displayName, null));
         }
         Connection connection = connectionLifecycle.connectNew(connectionRepository.save(fresh), cause);
         credentials.store(connection, credential, cause);
-        if (workspace.accountType() == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
+        if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
         return connection.getId();
     }
 
