@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -68,14 +69,17 @@ public final class StoppedEvidenceImport {
     }
 
     private Report scan(long workspace, boolean write) throws SQLException {
-        if (workspace <= 0 || !session.getAutoCommit() || !Boolean.TRUE.equals(jdbc.queryForObject("""
+        if (workspace <= 0
+                || !session.getAutoCommit()
+                || !Boolean.TRUE.equals(
+                        jdbc.queryForObject("""
             SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_locks
               WHERE pid=pg_backend_pid() AND locktype='advisory' AND mode='ExclusiveLock' AND granted
-              AND classid=hashtext('hephaestus')::oid AND objid=hashtext('database-migration')::oid AND objsubid=2)
+              AND (classid::int,objid::int)=(%s) AND objsubid=2)
             AND NOT row_security_active('review_step') AND NOT row_security_active('review_person')
             AND NOT row_security_active('calibration_capture') AND NOT row_security_active('calibration_file')
             AND NOT row_security_active('artifact') AND NOT row_security_active('artifact_dependency')
-            """, Boolean.class)))
+            """.formatted(MaintenanceBarrier.MIGRATION_LOCK), Boolean.class)))
             throw new IllegalStateException("Evidence import requires the stopped migration session");
         var legacy = new LegacyEvidence(jdbc, workspace);
         var copies = legacy.copies();

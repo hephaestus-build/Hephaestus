@@ -96,6 +96,7 @@ class ArtifactExpiryTest {
         when(client.listObjectVersionsPaginator(request)).thenReturn(new ListObjectVersionsIterable(client, request));
         when(client.listObjectVersions(any(ListObjectVersionsRequest.class))).thenReturn(versions);
         try (var objects = new S3EvidenceObjects(client, "evidence")) {
+            assertThatThrownBy(() -> objects.recover(4, id)).isInstanceOf(IllegalStateException.class);
             objects.erase(4, id);
         }
         for (String version : List.of("old", "new")) {

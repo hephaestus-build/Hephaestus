@@ -137,11 +137,13 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace) {
         if (copy.calibration()) {
             require(copy.requester() > 0);
             var connection = proof.path("connection");
-            require(connection.isIntegralNumber() && connection.canConvertToLong() && connection.asLong() > 0);
-            require(Boolean.TRUE.equals(
-                    jdbc.queryForObject("""
+            if (!connection.isMissingNode() && !connection.isNull()) {
+                require(connection.isIntegralNumber() && connection.canConvertToLong() && connection.asLong() > 0);
+                require(Boolean.TRUE.equals(
+                        jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM item WHERE workspace_id=? AND id=? AND connection_id=?)
                 """, Boolean.class, workspace, copy.item(), connection.asLong())));
+            }
             for (var role : array(proof, "roles")) {
                 var ids = jdbc.query(
                         """
@@ -155,7 +157,13 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace) {
                 people.add(ids.getFirst());
             }
         }
-        addOrigin(new Origin(copy.item(), copy.revision(), copy.requester(), copy.board()), sources, people);
+        // A saved case can belong to a different person from the one who submitted the board version.
+        boolean boardCase = copy.calibration() && (proof.path("connection").isNull() || !proof.has("connection"));
+        addOrigin(
+                new Origin(
+                        copy.item(), copy.revision(), boardCase ? null : copy.requester(), copy.board() || boardCase),
+                sources,
+                people);
         for (String field :
                 copy.calibration() ? List.of("repositories", "sourceRepositories") : List.of("repositories")) {
             for (var repository : array(proof, field)) {
@@ -184,7 +192,10 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace) {
         return value;
     }
 
-    private record Origin(long item, @Nullable String revision, long requester, boolean board) {}
+    private record Origin(
+            long item, @Nullable String revision, @Nullable Long requester, boolean board) {}
+
+    private record Submission(long work, long sender) {}
 
     private void addOrigin(Origin origin, TreeSet<String> sources, TreeSet<Long> people) {
         require(origin.item() > 0
@@ -194,18 +205,19 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace) {
         if (origin.board()) {
             var boards = jdbc.query(
                     """
-                SELECT v.work_id FROM item i JOIN captured_version v ON v.workspace_id=i.workspace_id AND v.work_id=i.source_id
+                SELECT v.work_id,v.account_id FROM item i JOIN captured_version v ON v.workspace_id=i.workspace_id AND v.work_id=i.source_id
                 WHERE i.workspace_id=? AND i.id=? AND i.connection_id IS NULL AND i.removed_at IS NULL
-                    AND v.id=? AND v.account_id=?
+                    AND v.id=?
                 """,
-                    (rs, n) -> rs.getLong(1),
+                    (rs, n) -> new Submission(rs.getLong(1), rs.getLong(2)),
                     workspace,
                     origin.item(),
-                    UUID.fromString(Objects.requireNonNull(origin.revision())),
-                    origin.requester());
+                    UUID.fromString(Objects.requireNonNull(origin.revision())));
             require(boards.size() == 1);
-            sources.add(SourceDependencies.boardSender(workspace, boards.getFirst(), origin.requester()));
-            people.add(origin.requester());
+            var submission = boards.getFirst();
+            require(origin.requester() == null || origin.requester() == submission.sender());
+            sources.add(SourceDependencies.boardSender(workspace, submission.work(), submission.sender()));
+            people.add(submission.sender());
         } else {
             var imports = jdbc.query(
                     """

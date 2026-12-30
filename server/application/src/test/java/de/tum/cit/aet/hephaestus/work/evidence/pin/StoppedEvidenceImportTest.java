@@ -71,7 +71,13 @@ class StoppedEvidenceImportTest {
             });
             assertThatThrownBy(() -> importer.transfer(7, report)).hasMessage("reply lost");
             when(objects.recover(7, copy)).thenReturn(Optional.of("stored"));
-            when(objects.get(anyLong(), any(), anyString(), anyInt())).thenAnswer(_ -> uploaded.get());
+            when(objects.get(anyLong(), any(), anyString(), anyInt()))
+                    .thenReturn(new byte[] {1})
+                    .thenAnswer(_ -> uploaded.get());
+            assertThatThrownBy(() -> importer.transfer(7, report)).isInstanceOf(IllegalStateException.class);
+            assertThat(jdbc.queryForObject(
+                            "SELECT state FROM artifact WHERE workspace_id=7 AND id=?", String.class, copy))
+                    .isEqualTo("pending");
             assertThat(importer.transfer(7, report)).isEqualTo(report);
             assertThat(importer.transfer(7, report)).isEqualTo(report);
             verify(objects, times(1)).put(anyLong(), any(), any());
@@ -138,8 +144,18 @@ class StoppedEvidenceImportTest {
             jdbc.update(
                     "INSERT INTO calibration_file SELECT 9,?,23,path,sha256,permissions,content FROM review_attempt_input WHERE workspace_id=9",
                     calibration);
+            UUID boardCase = UUID.randomUUID();
+            jdbc.update("""
+                INSERT INTO calibration_capture
+                SELECT 9,?,23,43,?,digest,captured_at,expires_at,dependencies-'connection'
+                FROM calibration_capture WHERE workspace_id=9 AND id=?
+                """, boardCase, board.toString(), calibration);
+            jdbc.update(
+                    "INSERT INTO calibration_file SELECT 9,?,23,path,sha256,permissions,content FROM calibration_file WHERE workspace_id=9 AND capture_id=?",
+                    boardCase,
+                    calibration);
             var report = importer.inspect(9);
-            assertThat(report.ready()).isEqualTo(2);
+            assertThat(report.ready()).isEqualTo(3);
             var bytes = new HashMap<UUID, byte[]>();
             when(objects.put(anyLong(), any(), any())).thenAnswer(call -> {
                 bytes.put(call.getArgument(1), call.getArgument(2));
@@ -148,6 +164,11 @@ class StoppedEvidenceImportTest {
             when(objects.get(anyLong(), any(), anyString(), anyInt()))
                     .thenAnswer(call -> bytes.get(call.getArgument(1, UUID.class)));
             importer.transfer(9, report);
+            assertThat(jdbc.queryForList(
+                            "SELECT account_id FROM artifact_dependency WHERE workspace_id=9 AND artifact_id=? AND account_id IS NOT NULL",
+                            Long.class,
+                            boardCase))
+                    .containsExactlyInAnyOrder(22L, 23L);
             assertThat(jdbc.queryForList(
                             "SELECT account_id FROM artifact_dependency WHERE workspace_id=9 AND artifact_id=? AND account_id IS NOT NULL",
                             Long.class,
@@ -164,7 +185,7 @@ class StoppedEvidenceImportTest {
             jdbc.update(
                     "UPDATE calibration_capture SET dependencies=jsonb_set(dependencies,'{connection}','18') WHERE workspace_id=9");
             jdbc.update("UPDATE captured_version SET account_id=25 WHERE workspace_id=9");
-            assertThat(importer.inspect(9).unresolved()).isEqualTo(2);
+            assertThat(importer.inspect(9).unresolved()).isEqualTo(3);
             assertThatThrownBy(() -> importer.transfer(9, report)).isInstanceOf(IllegalStateException.class);
         }
     }
