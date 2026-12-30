@@ -239,8 +239,7 @@ class TestCaseOperationsTest {
     void shouldRefuseAnExpectedAnswerWhenNoTestOfTheCaseJudgedThatContribution() {
         var body = new CalibrationDTO.ExpectationRequestDTO(
                 "51", new CalibrationDTO.AboutDTO("99", "AUTHOR"), ResultOutcome.MET, "why", 0);
-        when(expectations.write(anyLong(), anyLong(), any(), anyLong(), any(), any(), anyLong()))
-                .thenReturn(new Expectations.Written(false, null));
+        when(expectations.write(anyLong(), anyLong(), any(), any())).thenReturn(new Expectations.Written(false, null));
 
         assertThatThrownBy(() -> operations.setExpectation(WS, ADMIN, FIRST, body))
                 .isInstanceOf(InvalidInputException.class);
@@ -248,7 +247,11 @@ class TestCaseOperationsTest {
         operations.setExpectation(WS, ADMIN, FIRST, body);
 
         verify(expectations, times(1))
-                .write(WS, ADMIN, new Expectations.Key(FIRST, 5, 99L, "AUTHOR"), 51, ResultOutcome.MET, "why", 0);
+                .write(
+                        WS,
+                        ADMIN,
+                        new Expectations.Key(FIRST, 5, 99L, "AUTHOR"),
+                        new Expectations.Answer(51, ResultOutcome.MET, "why", 0));
     }
 
     @Test

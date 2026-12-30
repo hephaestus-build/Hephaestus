@@ -127,10 +127,7 @@ public class TestCaseOperations {
                 ws,
                 account,
                 new Expectations.Key(saved.caseRef(), version.practiceId(), null, null),
-                versionId,
-                null,
-                "",
-                0);
+                new Expectations.Answer(versionId, null, "", 0));
         return listed(ws, account, saved);
     }
 
@@ -175,7 +172,8 @@ public class TestCaseOperations {
         if (about != null
                 && !history.tested(ws, id, version.practiceId(), Long.parseLong(about.account()), about.role()))
             throw CalibrationOperations.invalid();
-        var written = expectations.write(ws, account, key, versionId, body.expected(), body.why(), body.revision());
+        var written = expectations.write(
+                ws, account, key, new Expectations.Answer(versionId, body.expected(), body.why(), body.revision()));
         var current = written.current();
         return new CalibrationDTO.ExpectationSavedDTO(
                 written.saved() ? "saved" : "conflict",
