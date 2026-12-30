@@ -171,6 +171,17 @@ export const Tidewater = meta.story({
 		await expect(canvas.getByRole("button", { name: "Show more people" })).toBeVisible();
 	},
 });
+export const TidewaterHandle = meta.story({
+	...tidewater,
+	args: { view: { q: "@ilse" } },
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		const link = within(table.getByRole("link", { name: /^Ilse Brandvold Slack @ilse/u }));
+		const handle = link.getByText("@ilse");
+		await expect(handle).toBeVisible();
+		await expect(handle.scrollWidth).toBeLessThanOrEqual(handle.clientWidth);
+	},
+});
 export const TidewaterCourse = meta.story({
 	...tidewater,
 	args: { view: { where: "gl:course/ws26/teams" } },
