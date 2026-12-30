@@ -210,7 +210,6 @@ export function PublicActivityPage({
 					>
 						<ActivityPeopleTable
 							state={state}
-							audience="public"
 							order={order}
 							onOrderChange={onOrderChange}
 							repo={repo}

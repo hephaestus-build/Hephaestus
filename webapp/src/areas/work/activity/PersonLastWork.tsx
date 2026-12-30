@@ -8,11 +8,11 @@ export interface PersonLastWorkProps {
 	lastWork: ActivityLastWork;
 }
 
-/** Missing work keeps its timestamp. The pinned name shares the phone width with this cell. */
+/** Missing work keeps its timestamp. */
 export function PersonLastWork({ lastWork: { work, occurredAt } }: PersonLastWorkProps) {
 	const when = <RelativeTime value={occurredAt} />;
 	return (
-		<div className="@container/last-work grid w-[calc(100vw-14.5rem)] min-w-0 gap-1 whitespace-normal sm:w-72">
+		<div className="@container/last-work grid w-72 max-w-full min-w-0 gap-1 whitespace-normal @max-4xl/people:w-full">
 			{work ? (
 				<WorkRowContent work={work} captions={[when]} />
 			) : (

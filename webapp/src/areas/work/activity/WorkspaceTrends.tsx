@@ -22,8 +22,8 @@ import { contributionsNote } from "./activity-people-rows";
 import { periodLabel, type ActivityPeriod } from "./activity-period";
 import { ACTIVITY_CATEGORIES, categoryLevel, type ActivityCategory } from "./activity-search";
 import type { ActivityTally } from "./activity-tally";
-import type { ActivityPeopleState } from "./ActivityPeopleTable";
 import { TrendPlot } from "./ActivityTrendChart";
+import type { ActivityPeopleState } from "./workspace-people";
 
 /** Workspace totals come from the filtered series. The people list can omit contributors. */
 export function WorkspaceTrends({

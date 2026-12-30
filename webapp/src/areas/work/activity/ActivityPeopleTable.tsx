@@ -10,7 +10,6 @@ import { type ReactElement, useMemo, useState } from "react";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
-import type { ActivityPeople } from "@/api/types.gen";
 import {
 	type DataTableFeatures,
 	dataTableFeatures,
@@ -40,7 +39,6 @@ import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./
 import { ActivityEmpty } from "./ActivityEmpty";
 import { ActivitySparkline } from "./ActivitySparkline";
 import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
-import { PersonLastWork } from "./PersonLastWork";
 
 /**
  * The people once they are in, whether they are the previous period's while another loads, and why
@@ -52,13 +50,6 @@ export type PeopleTableState = PanelState<{
 	refreshFailure?: RefreshFailure;
 }>;
 
-/** Workspace activity's people, with the automation and coverage the table leaves to its page. */
-export type ActivityPeopleState = PanelState<{
-	people: ActivityPeople;
-	stale: boolean;
-	refreshFailure?: RefreshFailure;
-}>;
-
 export interface PeopleOrder {
 	sort: PeopleSort;
 	desc: boolean;
@@ -66,11 +57,6 @@ export interface PeopleOrder {
 
 export interface ActivityPeopleTableProps {
 	state: PeopleTableState;
-	/**
-	 * Members see each person's last work first, and weeks in the person's level. The public page
-	 * names no work in its list, and shows the weeks there.
-	 */
-	audience: "members" | "public";
 	order: PeopleOrder;
 	onOrderChange: (order: PeopleOrder) => void;
 	/** The repositories the table counts, by full path; none is every repository. */
@@ -82,8 +68,6 @@ export interface ActivityPeopleTableProps {
 	personLink: (person: PeopleRow["person"]) => ReactElement;
 	/** The page's heading, which takes focus when a person's row leaves the table while its link has it. */
 	removedFocusId: string;
-	/** A sync is running, so an empty table may not stay empty. Public readers do not get this fact. */
-	syncing?: boolean;
 }
 
 /** A step of rows to render at a time: enough to scroll through, few enough to render at once. */
@@ -122,13 +106,11 @@ const CATEGORY_COUNTS = {
  */
 export function ActivityPeopleTable({
 	state,
-	audience,
 	order,
 	onOrderChange,
 	repo,
 	personLink,
 	removedFocusId,
-	syncing = false,
 }: ActivityPeopleTableProps) {
 	const [search, setSearch] = useState("");
 	const [shown, setShown] = useState(ROWS_STEP);
@@ -198,33 +180,13 @@ export function ActivityPeopleTable({
 				</>
 			),
 			meta: { numeric: true },
-			cell: ({ getValue }) => <Figure count={getValue()} strong={audience === "public"} />,
+			cell: ({ getValue }) => <Figure count={getValue()} strong />,
 		});
 		const categories = [
 			countColumn("pull-requests"),
 			countColumn("reviews"),
 			countColumn("issues"),
 		];
-		if (audience === "members") {
-			return columnHelper.columns([
-				person,
-				columnHelper.accessor((row) => row.lastWork?.occurredAt.getTime(), {
-					id: "last-work" satisfies PeopleSort,
-					header: "Last work",
-					// No last work is not the oldest work, so it stays at the end in both directions.
-					sortUndefined: "last",
-					sortDescFirst: true,
-					cell: ({ row }) =>
-						row.original.lastWork ? (
-							<PersonLastWork lastWork={row.original.lastWork} />
-						) : (
-							<NoneMark />
-						),
-				}),
-				...categories,
-				contributions,
-			]);
-		}
 		return columnHelper.columns([
 			person,
 			contributions,
@@ -253,7 +215,7 @@ export function ActivityPeopleTable({
 					from && to && <ActivitySparkline weeks={row.original.weeks} span={{ from, to }} />,
 			}),
 		]);
-	}, [audience, from, to]);
+	}, [from, to]);
 
 	const table = useTable({
 		features: dataTableFeatures,
@@ -342,7 +304,6 @@ export function ActivityPeopleTable({
 							unnamedNotCounted,
 							repositoryNoun(state.people.repositories ?? []).many,
 						)}
-						syncing={syncing}
 					/>
 				</div>
 			)}

@@ -53,8 +53,8 @@ const meta = preview.meta({
 		onTeamChange: fn(),
 		repo: [],
 		onRepoChange: fn(),
-		order: { sort: "last-work", desc: true },
-		onOrderChange: fn(),
+		byName: false,
+		onByNameChange: fn(),
 		people: readyPeople(peopleOf(PEOPLE, { automation: AUTOMATION })),
 		facets: { teams: TEAMS, repositories: REPOSITORIES },
 		timeline: {
@@ -76,7 +76,7 @@ const meta = preview.meta({
 				team: args.team,
 				repo: args.repo,
 				period: args.period,
-				order: args.order,
+				byName: args.byName,
 			}}
 		>
 			{(filters, update) => (
@@ -101,9 +101,9 @@ const meta = preview.meta({
 							update({ period });
 							args.onPeriodChange(period);
 						}}
-						onOrderChange={(order) => {
-							update({ order });
-							args.onOrderChange(order);
+						onByNameChange={(byName) => {
+							update({ byName });
+							args.onByNameChange(byName);
 						}}
 					/>
 				</ActivityProvider>
@@ -134,7 +134,7 @@ export const People = meta.story({
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Activity by person", "Latest activity", "Automation"]);
+		await expect(headings).toStrictEqual(["Activity by person", "Automation", "Latest activity"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
@@ -144,7 +144,7 @@ export const People = meta.story({
 		const automation = within(canvas.getByRole("region", { name: "Automation" }));
 		await expect(automation.getByText("Bot")).toBeVisible();
 		await expect(automation.getByText("Treated as automation")).toBeVisible();
-		await expect(automation.getByText("14 contributions")).toBeVisible();
+		await expect(automation.getByText("dependabot[bot]")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const options = within(await settledPopup()).getAllByRole("option");
 		await expect(options.map((option) => option.textContent)).toStrictEqual([
@@ -235,7 +235,7 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		// The people say it once; recent activity does not say it again.
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity from people in this period")).toBeVisible();
 		await expect(
 			canvas.queryByRole("heading", { name: "Latest activity" }),
 		).not.toBeInTheDocument();
@@ -370,7 +370,11 @@ export const MixedSources = meta.story({
 		</StatefulPatch>
 	),
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("columnheader", { name: /Pull requests/u })).toBeVisible();
+		await expect(
+			within(canvas.getByRole("table", { name: "People" })).getByRole("columnheader", {
+				name: /Pull requests/u,
+			}),
+		).toBeVisible();
 		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
 		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Tool" }));
@@ -420,7 +424,7 @@ export const FilteredReflow = meta.story({
 export const Loading = meta.story({
 	args: { people: { status: "loading" }, facets: undefined, timeline: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("table", { name: "People" })).toHaveAttribute(
+		await expect(canvas.getByRole("table", { name: "Loading people" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
@@ -609,7 +613,8 @@ export const TrendsByTool = meta.story({
 		await expect(canvas.getByRole("heading", { name: "GitHub" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "GitLab" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
-		await expect(canvas.getAllByRole("table", { name: "People" })).toHaveLength(2);
+		await expect(canvas.getAllByRole("table", { name: "People" })).toHaveLength(1);
+		await expect(canvas.getAllByLabelText("Search people")).toHaveLength(1);
 		await expectNoPageOverflow();
 	},
 });

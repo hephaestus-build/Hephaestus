@@ -35,13 +35,11 @@ import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/
 
 import {
 	activityLevels,
-	peopleDir,
-	peopleOrder,
 	WORKSPACE_ACTIVITY_LEVEL_KINDS,
 	type WorkSearch,
 } from "@/areas/work/activity/activity-search";
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
-import type { PeopleOrder } from "@/areas/work/activity/ActivityPeopleTable";
+
 import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
@@ -324,9 +322,9 @@ export function WorkspaceActivity() {
 				onTeamChange={(team) => setView({ team })}
 				repo={search.repo ?? []}
 				onRepoChange={(repo) => setView({ repo: nonEmpty(repo) })}
-				order={peopleOrder(search.sort, search.dir)}
-				onOrderChange={({ sort, desc }: PeopleOrder) =>
-					setView({ sort, dir: peopleDir(sort, desc) })
+				byName={search.sort === "name"}
+				onByNameChange={(byName) =>
+					setView({ sort: byName ? "name" : "last-work", dir: undefined })
 				}
 				people={people}
 				facets={selection.narrow(facets.data)}

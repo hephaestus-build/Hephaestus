@@ -25,8 +25,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	args: {
 		state: readyPeople(peopleOf(PEOPLE)),
-		audience: "members",
-		order: { sort: "last-work", desc: true },
+		order: { sort: "contributions", desc: true },
 		onOrderChange: fn(),
 		repo: [],
 		personLink: personLevelLink,
@@ -56,53 +55,8 @@ function names(table: HTMLElement): (string | undefined)[] {
 		.map((row) => within(row).getAllByRole("link")[0]?.querySelector("bdi")?.textContent);
 }
 
-/** The cell of a row under the column with this name. */
-function cellUnder(table: HTMLElement, column: RegExp, row: HTMLElement): HTMLElement {
-	const header = within(table).getByRole("columnheader", { name: column });
-	const cell =
-		within(row).getAllByRole("cell")[within(table).getAllByRole("columnheader").indexOf(header)];
-	if (cell === undefined) {
-		throw new Error(`The row has no cell under ${String(column)}`);
-	}
-	return cell;
-}
-
-/** For members: who worked last comes first, with what they worked on. No row has a position. */
-export const Default = meta.story({
-	play: async ({ canvas }) => {
-		const table = canvas.getByRole("table", { name: "People" });
-		await expect(names(table)).toStrictEqual([
-			"Bob Brenner",
-			"Ada Lovelace",
-			"Chen Wei",
-			"Dana Okafor",
-			"Élodie Brière",
-		]);
-		await expect(within(table).getByRole("columnheader", { name: "Last work" })).toHaveAttribute(
-			"aria-sort",
-			"descending",
-		);
-		await expect(within(table).queryByRole("columnheader", { name: "Weekly trend" })).toBeNull();
-		await expect(within(table).queryByRole("columnheader", { name: "Position" })).toBeNull();
-		// Figures read right-aligned, a cell with nothing in it is one dash read as "None", and a
-		// first contribution in the range is marked new.
-		const chen = within(table).getByRole("row", { name: /Chen Wei/u });
-		await expect(getComputedStyle(cellUnder(table, /^Contributions/u, chen)).textAlign).toBe("end");
-		await expect(cellUnder(table, /^Issues/u, chen).textContent).toBe("—None");
-		await expect(
-			within(cellUnder(table, /^Work/u, chen)).getByRole("img", { name: /^1 .*merged$/u }),
-		).toBeVisible();
-		await expect(within(chen).queryByText("New")).not.toBeInTheDocument();
-		const elodie = within(table).getByRole("row", { name: /Élodie Brière/u });
-		await expect(
-			within(elodie).getByRole("img", { name: "First contribution in this range" }),
-		).toBeVisible();
-	},
-});
-
 /** The public page names no work in its list: the counts, the weeks and the trend. */
-export const PublicPage = meta.story({
-	args: { audience: "public", order: { sort: "contributions", desc: true } },
+export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(within(table).queryByRole("columnheader", { name: "Last work" })).toBeNull();
@@ -133,33 +87,6 @@ export const EqualValuesByName = meta.story({
 			"Dana Okafor",
 			"Ada Lovelace",
 		]);
-	},
-});
-
-/** A person without a last work is not the one who worked longest ago: they stay at the end. */
-export const NoLastWork = meta.story({
-	args: {
-		state: readyPeople(
-			peopleOf(
-				PEOPLE.map((entry) =>
-					entry.person.login === "bob" ? { ...entry, lastWork: undefined } : entry,
-				),
-			),
-		),
-	},
-	play: async ({ canvas, userEvent }) => {
-		const table = canvas.getByRole("table", { name: "People" });
-		await expect(names(table).at(-1)).toBe("Bob Brenner");
-		await userEvent.click(canvas.getByRole("button", { name: "Last work" }));
-		await expect(names(table)).toStrictEqual([
-			"Élodie Brière",
-			"Dana Okafor",
-			"Chen Wei",
-			"Ada Lovelace",
-			"Bob Brenner",
-		]);
-		const bob = within(table).getByRole("row", { name: /Bob Brenner/u });
-		await expect(cellUnder(table, /^Last work/u, bob).textContent).toBe("—None");
 	},
 });
 
@@ -462,7 +389,7 @@ export const Large = meta.story({
  * their full names, and the controls and figures whole beside the name.
  */
 async function expectNarrowTable(
-	{ args, canvas, userEvent }: StoryContext<ActivityPeopleTableProps>,
+	{ canvas, userEvent }: StoryContext<ActivityPeopleTableProps>,
 	expected: { width: number; region: number; pullRequests: RegExp },
 ) {
 	await expect(window.innerWidth).toBe(expected.width);
@@ -473,7 +400,8 @@ async function expectNarrowTable(
 	}
 	await expect(Math.round(container.getBoundingClientRect().width)).toBe(expected.region);
 	const metrics = [
-		...(args.audience === "members" ? [/^Last work/u] : [/^Active weeks/u, /^Weekly trend/u]),
+		/^Active weeks/u,
+		/^Weekly trend/u,
 		/^Total contributions/u,
 		expected.pullRequests,
 		/^Reviews/u,
@@ -542,7 +470,7 @@ async function expectNarrowTable(
 		opened.getBoundingClientRect().bottom - 1,
 	);
 
-	await expectKeyboardSortReveal({ args, canvas, userEvent }, expected.pullRequests);
+	await expectKeyboardSortReveal({ canvas, userEvent }, expected.pullRequests);
 
 	// The keyboard reaches the full name through the sort buttons, and it is not covered.
 	const link = within(longRow).getByRole("link", { name: new RegExp(LONG_NAME, "u") });
@@ -576,11 +504,7 @@ async function expectNarrowTable(
 }
 
 async function expectKeyboardSortReveal(
-	{
-		args,
-		canvas,
-		userEvent,
-	}: Pick<StoryContext<ActivityPeopleTableProps>, "args" | "canvas" | "userEvent">,
+	{ canvas, userEvent }: Pick<StoryContext<ActivityPeopleTableProps>, "canvas" | "userEvent">,
 	pullRequests: RegExp,
 ) {
 	const table = canvas.getByRole("table", { name: "People" });
@@ -595,11 +519,7 @@ async function expectKeyboardSortReveal(
 	const personHeader = within(table).getByRole("columnheader", { name: "Person" });
 	const sortButton = (name: RegExp) => within(table).getByRole("button", { name });
 	const moves = [
-		[
-			/^Person/u,
-			args.audience === "members" ? /^Last work/u : /^(?:Total )?contributions/iu,
-			false,
-		],
+		[/^Person/u, /^(?:Total )?contributions/iu, false],
 		[/^Reviews/u, pullRequests, true],
 	] as const;
 	for (const [offset, [from, to, shift]] of [125, container.scrollWidth].flatMap((pan) =>
@@ -635,12 +555,6 @@ export const NarrowScroll = meta.story({
 	},
 });
 
-/** The public page's columns at 320px. */
-export const NarrowScrollPublic = meta.story({
-	...NarrowScroll.input,
-	args: { ...NarrowScroll.input.args, audience: "public" },
-});
-
 export const NarrowSameLogin = meta.story({
 	...SameLogin.input,
 	parameters: { chromatic: { viewports: [320] } },
@@ -671,11 +585,10 @@ export const LoadingNarrow = meta.story({
 const sortScroll = recordScrollIntoView();
 
 async function expectInstantSortReveal({
-	args,
 	canvas,
 	userEvent,
 }: StoryContext<ActivityPeopleTableProps>) {
-	await expectKeyboardSortReveal({ args, canvas, userEvent }, /^Work/u);
+	await expectKeyboardSortReveal({ canvas, userEvent }, /^Work/u);
 	const sort = canvas.getByRole("button", { name: /^Work/u });
 	await expect(sortScroll.behaviorsFor(sort)).toEqual(["instant", "instant"]);
 	await waitFor(async () => {

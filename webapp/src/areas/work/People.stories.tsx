@@ -1,0 +1,165 @@
+import { expect, fn, within } from "storybook/test";
+import preview from "#.storybook/preview";
+import { workspacePeopleState } from "@/areas/work/activity/workspace-people";
+import { isAvailableReference } from "@/lib/item-reference";
+import {
+	ada,
+	AUTOMATION,
+	gitLabMergeRequest,
+	gitLabUser,
+	LARGE_PEOPLE,
+	lastWorkOn,
+	PEOPLE,
+	peopleOf,
+	readyPeople,
+} from "@/stories/activity-story-data";
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { daysBefore } from "@/stories/story-clock";
+import { WorkspacePeopleList } from "./activity/WorkspacePeopleTable";
+
+const normal = peopleOf([...PEOPLE, ...LARGE_PEOPLE.slice(0, 7)], { automation: AUTOMATION });
+const single = readyPeople(normal);
+const lab = gitLabUser(ada);
+const second = peopleOf(
+	PEOPLE.slice(0, 1).map((row) => ({
+		...row,
+		person: lab,
+		lastWork: lastWorkOn(gitLabMergeRequest, daysBefore(2)),
+	})),
+);
+const retry = fn();
+const meta = preview.meta({
+	component: WorkspacePeopleList,
+	decorators: [withStandardPage],
+	args: { state: workspacePeopleState(single) },
+});
+export const Normal = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const people = within(canvas.getByRole("table", { name: "People" }));
+		await expect(people.getAllByRole("row")).toHaveLength(13);
+		await expect(canvas.getByRole("table", { name: "Automation" })).toBeVisible();
+		const search = canvas.getByLabelText("Search people");
+		await userEvent.type(search, "elodie");
+		await expect(people.getAllByRole("row")).toHaveLength(2);
+		await expect(people.getByText("Élodie Brière")).toBeVisible();
+		await userEvent.type(search, "x");
+		await expect(canvas.getByText("No matching people")).toBeVisible();
+		await userEvent.clear(search);
+		await expectNoPageOverflow();
+	},
+});
+export const GitHubAndGitLab = meta.story({
+	args: {
+		state: workspacePeopleState(single, {
+			status: "ready",
+			groups: [
+				{ source: ada.reference, people: normal },
+				{ source: lab.reference, people: second },
+			],
+		}),
+	},
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getAllByText("Ada Lovelace")).toHaveLength(2);
+		await expect(table.getByText("Merge requests")).toBeVisible();
+		const reviews = table
+			.getAllByRole("link")
+			.map((link) => decodeURIComponent(link.getAttribute("href") ?? ""))
+			.filter((href) => href.includes("person:ada") && href.includes("activity:reviews"));
+		await expect(reviews).toHaveLength(2);
+		await expect(new Set(reviews).size).toBe(2);
+		await expectNoPageOverflow();
+	},
+});
+export const Empty = meta.story({
+	args: { state: workspacePeopleState(readyPeople(peopleOf([]))) },
+});
+export const Loading = meta.story({ args: { state: { status: "loading" } } });
+export const ErrorState = meta.story({
+	name: "Error",
+	args: {
+		state: { status: "error", error: new Error("Unavailable"), pending: false, onRetry: retry },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(retry).toHaveBeenCalledOnce();
+	},
+});
+export const Phone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});
+export const OnePerson = meta.story({
+	args: { state: workspacePeopleState(readyPeople(peopleOf(PEOPLE.slice(0, 1)))) },
+});
+export const EightyPeople = meta.story({
+	args: { state: workspacePeopleState(readyPeople(peopleOf(LARGE_PEOPLE.slice(0, 80)))) },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Go to next page" }));
+		await expect(canvas.getByRole("button", { name: "Go to page 2" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Name" }));
+		await expect(canvas.getByRole("button", { name: "Go to page 1" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await userEvent.click(canvas.getByRole("button", { name: "Name" }));
+	},
+});
+export const LongNames = meta.story({
+	args: {
+		state: workspacePeopleState(
+			readyPeople(
+				peopleOf(
+					PEOPLE.map((row) => {
+						const { person } = row;
+						const { reference } = person;
+						return {
+							...row,
+							person: {
+								...person,
+								reference: isAvailableReference(reference)
+									? {
+											...reference,
+											title: `${reference.title ?? person.login} de Almeida Fernández-Winterbourne`,
+										}
+									: reference,
+							},
+						};
+					}),
+				),
+			),
+		),
+	},
+	play: async () => {
+		await expectNoPageOverflow();
+	},
+});
+export const Overview = meta.story({
+	args: { allPeopleLink: <a href="?list=people" /> },
+	play: async ({ canvas }) => {
+		await expect(
+			within(canvas.getByRole("table", { name: "People" })).getAllByRole("row"),
+		).toHaveLength(9);
+		await expect(canvas.queryByLabelText("Search people")).toBeNull();
+		await expect(canvas.getByRole("link", { name: "All 12 people" })).toBeVisible();
+	},
+});
+export const Stale = meta.story({
+	args: { state: workspacePeopleState({ status: "ready", people: normal, stale: true }) },
+});
+export const RefreshFailed = meta.story({
+	args: {
+		state: workspacePeopleState({
+			status: "ready",
+			people: normal,
+			stale: false,
+			refreshFailure: { error: new Error("Unavailable"), pending: false, onRetry: retry },
+		}),
+	},
+});

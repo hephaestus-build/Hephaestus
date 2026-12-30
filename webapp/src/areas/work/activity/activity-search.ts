@@ -180,16 +180,11 @@ export const PUBLIC_ACTIVITY_SEARCH_DEFAULTS = publicActivitySearchSchema.parse(
 
 export type PublicActivitySearch = z.infer<typeof publicActivitySearchSchema>;
 
-/** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=reviews`. */
+/** The Workspace tab of Work adds a team, by its slug: `?team=core&repo=acme/api&sort=name`. */
 const workspaceActivityFilterSchema = peopleSearchSchema.extend({
 	// Each tab supplies its own default when the address omits the list.
 	list: z.enum(["timeline", "trends", "people", "open"]).optional().catch(undefined),
-	// Members have the weeks in a person's level, not as a column.
-	sort: z
-		.enum(PEOPLE_SORTS)
-		.refine((sort): boolean => sort !== "active-weeks")
-		.default("last-work")
-		.catch("last-work"),
+	sort: z.enum(["last-work", "name"]).default("last-work").catch("last-work"),
 	// The default parser reads `team=2024` as a number; a slug is text either way.
 	team: z.coerce.string().min(1).optional().catch(undefined),
 });

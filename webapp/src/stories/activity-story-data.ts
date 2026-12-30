@@ -36,10 +36,8 @@ import {
 	type ActivityTally,
 	weekStarts,
 } from "@/areas/work/activity/activity-tally";
-import type {
-	ActivityPeopleState,
-	PeopleTableState,
-} from "@/areas/work/activity/ActivityPeopleTable";
+import type { PeopleTableState } from "@/areas/work/activity/ActivityPeopleTable";
+import type { ActivityPeopleState } from "@/areas/work/activity/workspace-people";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 import { exampleReference } from "@/stories/integrations/test-data";
