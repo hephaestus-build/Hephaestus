@@ -200,7 +200,10 @@ public class CalibrationOperations {
                 .add(json.writeValueAsString(body))
                 .hex();
         var review = trials.start(
-                ws, account, body.caseId(), Long.parseLong(body.practiceVersion()), body.requestKey(), digest, spec);
+                ws,
+                account,
+                new CalibrationTrials.Start(
+                        body.caseId(), Long.parseLong(body.practiceVersion()), body.requestKey(), digest, spec));
         var run = history.run(ws, review);
         if (body.sessionId() != null) {
             // A stop can race the commit that makes the new run visible to stopSession.
