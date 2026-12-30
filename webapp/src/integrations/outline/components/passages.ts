@@ -70,3 +70,41 @@ export function contents(text: string) {
 		return [{ words, rank: heading.exec(block)?.groups?.marks?.length ?? 1 }];
 	});
 }
+
+/** A heading as a link to its passage names it: lower case, with one hyphen for each run of other characters. */
+export function headingSlug(words: string) {
+	return words
+		.toLowerCase()
+		.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+		.replaceAll(/^-|-$/gu, "");
+}
+
+export interface Section {
+	/** Blank for a heading that repeats an earlier one: a link reaches the first only. */
+	slug: string;
+	parts: (string | Section)[];
+}
+
+/** The blocks of the text as a tree: each heading holds the blocks up to the next heading of its rank or above. */
+export function sections(text: string) {
+	const root: (string | Section)[] = [];
+	const open: { rank: number; section: Section }[] = [];
+	const seen = new Set<string>();
+	for (const block of passages(text)) {
+		const words = headingText(block);
+		const rank = words === undefined ? undefined : heading.exec(block)?.groups?.marks?.length;
+		if (words === undefined || rank === undefined) {
+			(open.at(-1)?.section.parts ?? root).push(block);
+			continue;
+		}
+		while ((open.at(-1)?.rank ?? 0) >= rank) {
+			open.pop();
+		}
+		const slug = headingSlug(words);
+		const section = { slug: seen.has(slug) ? "" : slug, parts: [block] };
+		seen.add(slug);
+		(open.at(-1)?.section.parts ?? root).push(section);
+		open.push({ rank, section });
+	}
+	return root;
+}

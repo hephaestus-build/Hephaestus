@@ -1,6 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
+import { ItemArrival } from "@/integrations/items/ArrivalTarget";
 import {
 	WorkComparison,
 	type ComparisonProps,
@@ -320,5 +321,29 @@ export const ComparisonError = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Compare with previous" }));
 		await expect(canvas.getByText("We could not load the comparison")).toBeVisible();
+	},
+});
+
+/** A link to a heading arrives at the heading with the text under it, up to the next heading of its rank. */
+export const ArrivesAtPassage = meta.story({
+	args: { origin: documentOrigin, detail: documentDetail },
+	render: (args) => (
+		<ItemArrival value={{ part: "PASSAGE", id: "what-the-directions-do" }}>
+			<WorkContent {...args} />
+		</ItemArrival>
+	),
+	play: async ({ canvas }) => {
+		const heading = await canvas.findByRole("heading", { name: "What the directions do" });
+		const arrived = heading.closest(".relative");
+		await expect(arrived).toContainElement(canvas.getByText(/Join the stop before it/u));
+		await expect(arrived).toContainElement(
+			canvas.getByRole("heading", { name: "When every stop is closed" }),
+		);
+		await expect(arrived).not.toContainElement(
+			canvas.getByRole("heading", { name: "Check your change" }),
+		);
+		await expect(
+			canvas.getByRole("heading", { name: "What the rider sees" }).closest(".relative"),
+		).toBeNull();
 	},
 });

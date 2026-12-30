@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
 import { useNow } from "@/hooks/use-now";
 import { FindingTarget } from "@/integrations/citations/FindingTarget";
+import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { formatNumber } from "@/lib/numbers";
 import { SlackFile } from "./File";
 import { replyCount, SlackMessage, SlackReactions } from "./Message";
@@ -52,40 +53,43 @@ export function ThreadMessages({
 				({ ts, sentAt, reply, edited, author, authorName, text, details, url }) => (
 					<Fragment key={ts}>
 						{reply && <span className="sr-only">Reply</span>}
-						<SlackMessage
-							message={{
-								state: edited ? "edited" : "sent",
-								author: messageAuthor({ author, authorName }),
-								timeUrl: url,
-								time: sentAt,
-								now,
-								text,
-							}}
-						>
-							{details && (
-								<div className="mt-1 grid min-w-0 grid-cols-1 gap-1 wrap-anywhere">
-									<SlackReactions
-										register="compact"
-										items={Object.entries(details.reactions).map(([name, count]) => ({
-											emoji: { name, symbol: reactions.get(name) ?? `:${name}:` },
-											count,
-										}))}
-									/>
-									{details.files.map(({ type, bytes }, index) => (
-										<SlackFile
-											key={index}
+						{/* One message apart from its thread is the whole view. Nothing arrives inside it. */}
+						<ArrivalTarget part="MESSAGE" id={targets ? ts : ""}>
+							<SlackMessage
+								message={{
+									state: edited ? "edited" : "sent",
+									author: messageAuthor({ author, authorName }),
+									timeUrl: url,
+									time: sentAt,
+									now,
+									text,
+								}}
+							>
+								{details && (
+									<div className="mt-1 grid min-w-0 grid-cols-1 gap-1 wrap-anywhere">
+										<SlackReactions
 											register="compact"
-											item={{
-												kind: "file",
-												name: "Attachment",
-												type,
-												size: bytes === 1 ? "1 byte" : `${formatNumber(bytes)} bytes`,
-											}}
+											items={Object.entries(details.reactions).map(([name, count]) => ({
+												emoji: { name, symbol: reactions.get(name) ?? `:${name}:` },
+												count,
+											}))}
 										/>
-									))}
-								</div>
-							)}
-						</SlackMessage>
+										{details.files.map(({ type, bytes }, index) => (
+											<SlackFile
+												key={index}
+												register="compact"
+												item={{
+													kind: "file",
+													name: "Attachment",
+													type,
+													size: bytes === 1 ? "1 byte" : `${formatNumber(bytes)} bytes`,
+												}}
+											/>
+										))}
+									</div>
+								)}
+							</SlackMessage>
+						</ArrivalTarget>
 						{targets && <FindingTarget messageTs={ts} text={text} />}
 						{/* Slack counts the replies under the first message. Part of a thread proves no count. */}
 						{ts === first?.ts && !discussion.partial && replies > 0 && (

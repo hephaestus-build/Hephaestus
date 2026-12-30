@@ -13,6 +13,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
 import { FindingTarget } from "@/integrations/citations/FindingTarget";
 import type { ItemLinks } from "@/integrations/define-integration";
+import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { refKey } from "@/integrations/items/ladder";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { WorkComparison, type ComparisonState } from "@/integrations/items/WorkComparison";
@@ -29,7 +30,7 @@ import {
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
 import { Avatar } from "./Avatar";
-import { contents, passages } from "./passages";
+import { contents, sections, type Section } from "./passages";
 import { Surface } from "./Surface";
 import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
@@ -134,6 +135,19 @@ function Passages({
 	));
 }
 
+/** The whole text. A link to a heading arrives at the heading with the text under it. */
+function Sections({ parts, level }: { parts: readonly (string | Section)[]; level: 2 | 3 }) {
+	return parts.map((part, index) =>
+		typeof part === "string" ? (
+			<Passages key={index} blocks={[part]} level={level} targets />
+		) : (
+			<ArrivalTarget key={index} part="PASSAGE" id={part.slug}>
+				<Sections parts={part.parts} level={level} />
+			</ArrivalTarget>
+		),
+	);
+}
+
 /** One heading of the document with the text under it, for a link to that part alone. */
 export function DocumentPassage({ blocks, level }: { blocks: readonly string[]; level: 2 | 3 }) {
 	return (
@@ -165,14 +179,7 @@ export function WorkContent({ detail, level, origin }: WorkContentProps) {
 				<div className={styles.paper}>
 					{hasBody && (
 						<div className={styles.document} dir="auto">
-							{passages(text).map((passage, index) => (
-								<Fragment key={index}>
-									<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>
-										{passage}
-									</UntrustedMarkdown>
-									<FindingTarget passage={passage} />
-								</Fragment>
-							))}
+							<Sections parts={sections(text)} level={level} />
 						</div>
 					)}
 					{threads.length > 0 && (

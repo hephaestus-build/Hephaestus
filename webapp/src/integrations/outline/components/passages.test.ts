@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { contents, passages, passageUnder } from "./passages";
+import { contents, headingSlug, passages, passageUnder, sections } from "./passages";
 
 it("splits paragraphs and headings at blank lines", () => {
 	expect(passages("# Title\n\nFirst line\nsecond line.\n\n\nNext.")).toStrictEqual([
@@ -41,5 +41,19 @@ it("lists each heading once with its rank, and none from a code block", () => {
 	expect(contents("# One\n\n```\n# not a heading\n```\n\n## Deeper ##\n\n# One")).toStrictEqual([
 		{ words: "One", rank: 1 },
 		{ words: "Deeper", rank: 2 },
+	]);
+});
+
+it("names a heading in lower case with hyphens", () => {
+	expect(headingSlug("Duplicates")).toBe("duplicates");
+	expect(headingSlug("  What the rider sees?  ")).toBe("what-the-rider-sees");
+	expect(headingSlug("Zurück & Übersicht 2")).toBe("zurück-übersicht-2");
+});
+
+it("nests each heading under the heading above it, and names a repeated heading once", () => {
+	expect(sections("Lead\n\n# One\n\na\n\n## Deep\n\nb\n\n# One\n\nc")).toStrictEqual([
+		"Lead",
+		{ slug: "one", parts: ["# One", "a", { slug: "deep", parts: ["## Deep", "b"] }] },
+		{ slug: "", parts: ["# One", "c"] },
 	]);
 });
