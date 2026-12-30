@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-After you turn off the Statistics page, a failed refresh no longer brings back the link or the previous totals.
+When you turn off the Statistics page, the link and figures stay hidden even if a refresh fails.
