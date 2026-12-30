@@ -23,3 +23,10 @@ export const Unavailable = meta.story({
 		await expect(canvas.getByText("Work unavailable")).toBeVisible();
 	},
 });
+export const InPlace = meta.story({
+	args: { reference: gitLabMergeRequest.reference, inPlace: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Merge request · Open")).toBeVisible();
+		await expect(canvas.queryByText(/aet\/pipelines · GitLab/u)).toBeNull();
+	},
+});

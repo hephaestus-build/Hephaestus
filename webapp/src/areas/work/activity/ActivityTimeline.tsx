@@ -1,0 +1,343 @@
+import { Link } from "@tanstack/react-router";
+import { cn } from "cn";
+import { ChevronRightIcon } from "lucide-react";
+import { useId } from "react";
+import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { FOCUS_RING_INSET } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
+import { ItemContent, ItemGroup } from "@/components/ui/item";
+import type { TimelineEvent, TimelineRow } from "./timeline-events";
+
+import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
+import { refText } from "@/integrations/items/ladder";
+import { count } from "@/integrations/items/phrasing";
+import { formatDayTime } from "@/lib/dates";
+import { isVisibleReference } from "@/lib/item-reference";
+import { formatNumber } from "@/lib/numbers";
+import { ActionChips } from "./ActionChip";
+import { cellEvents, type TimelineColumn } from "./activity-timeline";
+import { WorkRowContent } from "./WorkRowContent";
+
+interface TimelineProps {
+	rows: TimelineRow[];
+	columns: TimelineColumn[];
+	today: Date;
+	workspaceSlug: string;
+	subjectId?: number;
+	labelledBy?: string;
+}
+
+const grid =
+	"grid grid-cols-1 items-center px-2 @min-[54rem]/log:grid-cols-[minmax(0,37fr)_minmax(0,63fr)] @min-[54rem]/log:gap-x-3";
+const track = "grid grid-cols-1 gap-y-1 @min-[54rem]/log:grid-cols-[minmax(0,22fr)_minmax(0,41fr)]";
+const cells = "grid grid-flow-col auto-cols-fr";
+
+function Axis({ columns }: Pick<TimelineProps, "columns">) {
+	return (
+		<div
+			aria-hidden
+			className={cn(
+				grid,
+				"sticky top-0 z-10 bg-background py-1 text-xs font-medium text-muted-foreground",
+			)}
+		>
+			<span className="hidden @min-[54rem]/log:block">Item</span>
+			<div className={track}>
+				<span className="hidden ps-5 @min-[54rem]/log:block">Latest event</span>
+				<div className={cells}>
+					{columns.map(({ first, label, top, bottom }) => (
+						<span
+							key={first.getTime()}
+							title={label}
+							className="@container/tick flex justify-center text-center tabular-nums"
+						>
+							<span className="flex flex-col items-center @max-[2rem]/tick:text-2xs @max-[1.65rem]/tick:flex-row @max-[1.65rem]/tick:gap-1 @max-[1.65rem]/tick:[writing-mode:vertical-rl]">
+								<span>{top}</span>
+								<span className="text-foreground">{bottom}</span>
+							</span>
+						</span>
+					))}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function Incomplete() {
+	const pattern = useId();
+	return (
+		<svg
+			aria-hidden
+			className="pointer-events-none absolute inset-0 size-full text-muted-foreground/30"
+		>
+			<defs>
+				<pattern id={pattern} patternUnits="userSpaceOnUse" width="7" height="7">
+					<path d="M0 7 7 0" stroke="currentColor" />
+				</pattern>
+			</defs>
+			<rect width="100%" height="100%" fill={`url(#${pattern})`} />
+		</svg>
+	);
+}
+
+function Marks({
+	events,
+	primary,
+	limit,
+}: {
+	events: TimelineEvent[];
+	primary: TimelineEvent;
+	limit: number;
+}) {
+	const shown =
+		events.length <= limit
+			? events
+			: [primary, ...events.filter((event) => event !== primary).slice(0, limit - 2)];
+	const extra = events.length - shown.length;
+	return (
+		<>
+			{[...shown]
+				.sort((a, b) => a.at.getTime() - b.at.getTime())
+				.map(({ icon: Icon, ink }, index) => (
+					<Icon key={index} aria-hidden size={14} className={cn("shrink-0", ink)} />
+				))}
+			{extra > 0 && (
+				<span className="rounded bg-muted text-xs font-medium tabular-nums @max-[1.5rem]/cell:text-2xs">
+					+{formatNumber(extra)}
+				</span>
+			)}
+		</>
+	);
+}
+
+function EventStrip({
+	row: { events, cutoff },
+	columns,
+	today,
+}: Pick<TimelineProps, "columns" | "today"> & { row: TimelineRow }) {
+	return (
+		<span aria-hidden className={cn(cells, "self-stretch")}>
+			{columns.map((column) => {
+				const { inside, primary } = cellEvents(events, column);
+				const partial = cutoff !== undefined && column.first <= cutoff;
+				const title = [
+					column.label,
+					...(partial ? ["Incomplete history"] : []),
+					...inside.map(({ at, label, actor }) =>
+						[formatDayTime(at, today), label, actor && refText(actor.reference, "named")]
+							.filter(Boolean)
+							.join(" · "),
+					),
+				].join("\n");
+				return (
+					<span
+						key={column.first.getTime()}
+						title={title}
+						className="@container/cell relative flex min-h-6 items-center justify-center border-s last:border-e"
+					>
+						{partial && <Incomplete />}
+						{primary && (
+							<>
+								<span className="relative flex items-center justify-center gap-0.5 @max-[2.4rem]/cell:flex-col @min-[4.5rem]/cell:hidden">
+									<Marks primary={primary} events={inside} limit={2} />
+								</span>
+								<span className="relative hidden items-center justify-center gap-0.5 @min-[4.5rem]/cell:flex">
+									<Marks primary={primary} events={inside} limit={4} />
+								</span>
+							</>
+						)}
+					</span>
+				);
+			})}
+		</span>
+	);
+}
+
+function EventText({
+	event: { actor, label, reviewId },
+	subjectId,
+	workspaceSlug,
+}: {
+	event: TimelineEvent;
+	subjectId?: number;
+	workspaceSlug?: string;
+}) {
+	if (reviewId !== undefined && workspaceSlug !== undefined) {
+		return (
+			<InlineLink
+				render={
+					<Link
+						to="/w/$workspaceSlug/practices"
+						params={{ workspaceSlug }}
+						search={{ view: "yours", ...detailSearch(reviewLevel(reviewId)) }}
+					/>
+				}
+			>
+				{label}
+			</InlineLink>
+		);
+	}
+	return (
+		<span
+			className={cn(
+				"inline-flex min-w-0 flex-wrap items-center gap-x-1.5 wrap-anywhere",
+				actor && actor.id === subjectId && "font-semibold",
+			)}
+		>
+			{label}
+			{actor && <span>·</span>}
+			{actor && (
+				<ItemReference
+					to={actor.reference}
+					level="named"
+					interactive={workspaceSlug !== undefined}
+				/>
+			)}
+		</span>
+	);
+}
+
+function Stamp({ at, today }: { at: Date; today: Date }) {
+	return (
+		<time className="text-xs text-muted-foreground tabular-nums" dateTime={at.toISOString()}>
+			{formatDayTime(at, today)}
+		</time>
+	);
+}
+
+function History({
+	row: { item, events, omitted },
+	today,
+	workspaceSlug,
+	subjectId,
+}: Pick<TimelineProps, "today" | "workspaceSlug" | "subjectId"> & { row: TimelineRow }) {
+	const provider = isVisibleReference(item.work?.reference)
+		? item.work.reference.origin.provider
+		: undefined;
+	return (
+		<div className="space-y-3 border-t bg-muted/50 px-4 py-3 text-sm">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+				<ActionChips actions={item.actions} display="work" provider={provider} />
+				{item.people.length > 1 && (
+					<RefGroup items={item.people.map((person) => person.reference)} variant="stack" />
+				)}
+			</div>
+			{omitted > 0 && <p>Stripes mark dates with incomplete history.</p>}
+			<ol className="space-y-2">
+				{[...events].reverse().map((event, index) => (
+					<li key={index} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+						<span className="w-40">
+							<Stamp at={event.at} today={today} />
+						</span>
+						<span className="flex min-w-0 basis-44 items-center gap-2 @sm/log:flex-1">
+							<event.icon aria-hidden className={cn("shrink-0", event.ink)} size={16} />
+							<EventText event={event} subjectId={subjectId} workspaceSlug={workspaceSlug} />
+						</span>
+					</li>
+				))}
+			</ol>
+		</div>
+	);
+}
+
+function EventRow({
+	row,
+	columns,
+	subjectId,
+	today,
+	workspaceSlug,
+}: Omit<TimelineProps, "rows" | "labelledBy"> & { row: TimelineRow }) {
+	const { item, omitted, events } = row;
+	const [latest] = events;
+	const { work } = item;
+	const visible = isVisibleReference(work?.reference);
+	const total = item.actions.reduce((sum, action) => sum + action.count, 0);
+	const name = work ? refText(work.reference, "named") : "unavailable work";
+	return (
+		<li>
+			<Collapsible>
+				<div className={cn(grid, "gap-y-1 py-2 text-sm")}>
+					<div className="flex min-w-0 items-start">
+						<ItemContent>
+							{work && (
+								<WorkRowContent
+									inPlace
+									reference={work.reference}
+									author={work.author}
+									captions={[]}
+								/>
+							)}
+							{omitted > 0 && (
+								<span className="ps-5 text-xs font-medium wrap-anywhere">
+									Latest {formatNumber(total - omitted)} of{" "}
+									{count(total, { one: "event", many: "events" })} · {formatNumber(omitted)} omitted
+								</span>
+							)}
+						</ItemContent>
+						{visible && <LinkedWorkAction item={item} />}
+					</div>
+					{latest && (
+						<CollapsibleTrigger
+							className={cn(
+								track,
+								FOCUS_RING_INSET,
+								"group min-h-9 w-full items-center rounded-md text-start hover:bg-muted/50 data-open:bg-muted/50",
+							)}
+						>
+							<span className="flex min-w-0 items-center gap-1">
+								<ChevronRightIcon
+									aria-hidden
+									className="size-4 shrink-0 text-muted-foreground group-data-open:rotate-90"
+								/>
+								<span className="sr-only">Events for {name}. Latest event </span>
+								<span className="flex min-w-0 flex-wrap items-baseline gap-x-2 @min-[54rem]/log:flex-col">
+									<span className="flex min-w-0 items-center gap-1">
+										{latest.reviewId !== undefined && <HephaestusMark label="Hephaestus" />}
+										<EventText event={latest} subjectId={subjectId} />
+									</span>
+									<Stamp at={latest.at} today={today} />
+								</span>
+							</span>
+							<EventStrip row={row} columns={columns} today={today} />
+						</CollapsibleTrigger>
+					)}
+				</div>
+				<CollapsibleContent>
+					<History row={row} today={today} subjectId={subjectId} workspaceSlug={workspaceSlug} />
+				</CollapsibleContent>
+			</Collapsible>
+		</li>
+	);
+}
+
+/** All items in one place share an axis. The disclosure and the two destinations are independent. */
+export function ActivityTimeline({
+	rows,
+	columns,
+	subjectId,
+	today,
+	workspaceSlug,
+	labelledBy,
+}: TimelineProps) {
+	return (
+		<div className="@container/log min-w-0">
+			<Axis columns={columns} />
+			<ItemGroup render={<ol />} aria-labelledby={labelledBy} variant="outline">
+				{rows.map((row) => (
+					<EventRow
+						key={row.item.id}
+						row={row}
+						columns={columns}
+						subjectId={subjectId}
+						today={today}
+						workspaceSlug={workspaceSlug}
+					/>
+				))}
+			</ItemGroup>
+		</div>
+	);
+}

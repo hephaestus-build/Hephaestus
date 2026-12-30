@@ -1,0 +1,116 @@
+import type { ComponentProps } from "react";
+import { expect, within } from "storybook/test";
+import preview from "#.storybook/preview";
+import type { ActivityWork } from "@/api/types.gen";
+import { ada, bob, chen, gitLabUser, gitLabMergeRequest } from "@/stories/activity-story-data";
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { useActivityGrammar } from "./activity-grammar";
+import { timelineAxis } from "./activity-timeline";
+import { ActivityTimeline } from "./ActivityTimeline";
+import { activityEvent, reviewEvent, timelineRow } from "./timeline-events";
+
+const stamp = (day: number, hour = 0, minute = 0) => new Date(2026, 8, day, hour, minute);
+const today = stamp(27, 18);
+const columns = timelineAxis({ kind: "custom", from: stamp(21), to: stamp(27) }, today, []);
+const reviewer = gitLabUser(chen);
+const author = gitLabUser(bob);
+const commenter = gitLabUser(ada);
+const request: ActivityWork = {
+	id: "work:300",
+	work: {
+		...gitLabMergeRequest,
+		createdAt: stamp(21, 9),
+		updatedAt: stamp(24, 16),
+		checks: undefined,
+	},
+	people: [author, reviewer, commenter],
+	actions: [
+		{ kind: "PULL_REQUEST_OPENED", count: 1 },
+		{ kind: "REVIEW_APPROVED", count: 1 },
+		{ kind: "REVIEW_CHANGES_REQUESTED", count: 1 },
+		{ kind: "CODE_COMMENTED", count: 57 },
+	],
+	lastOccurredAt: stamp(24, 16),
+};
+
+function ActivityTimelineStory(args: ComponentProps<typeof ActivityTimeline>) {
+	const grammar = useActivityGrammar("GITLAB");
+	const comments = Array.from({ length: 18 }, (_, index) =>
+		activityEvent("CODE_COMMENTED", stamp(24, 14, index), commenter, grammar),
+	);
+	const dated = [
+		...comments,
+		activityEvent("REVIEW_CHANGES_REQUESTED", stamp(24, 15), reviewer, grammar),
+		activityEvent("REVIEW_APPROVED", stamp(24, 16), reviewer, grammar),
+	];
+	const own =
+		args.subjectId === author.id
+			? reviewEvent("review-300", stamp(24, 17), {
+					met: 2,
+					notMet: 1,
+					doesNotApply: 0,
+					couldNotDetermine: 0,
+				})
+			: undefined;
+	return <ActivityTimeline {...args} rows={[timelineRow(request, dated, own)]} />;
+}
+
+const meta = preview.meta({
+	component: ActivityTimeline,
+	decorators: [withStandardPage],
+	parameters: { layout: "fullscreen" },
+	args: { columns, today, workspaceSlug: "atlas", rows: [] },
+	render: (args) => <ActivityTimelineStory {...args} />,
+});
+
+/** The member sees twenty dated events and the counts for all sixty. */
+export const PartialHistory = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Latest 20 of 60 events · 40 omitted")).toBeVisible();
+		const trigger = canvas.getByRole("button", { name: /Events for.*!42.*Approved.*Chen Wei/u });
+		await userEvent.click(trigger);
+		await expect(
+			await canvas.findByText("Stripes mark dates with incomplete history."),
+		).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "57 comments on code" })).toBeVisible();
+		const history = canvas.getAllByRole("list").at(-1);
+		if (!history) {
+			throw new Error("Missing history");
+		}
+		const dated = within(history).getAllByRole("listitem");
+		await expect(dated).toHaveLength(20);
+		await expect(dated.at(-1)).toHaveTextContent(/Approved.*Chen Wei/u);
+		await expect(canvas.queryByText(/Reviewed ·/u)).toBeNull();
+		await userEvent.click(trigger);
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+	},
+});
+
+/** The author also received a review. Its event is separate from the provider's limit. */
+export const OwnReview = meta.story({
+	args: { subjectId: author.id },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Reviewed/u }));
+		const result = await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" });
+		await expect(result).toHaveAttribute(
+			"href",
+			expect.stringMatching(/\/w\/atlas\/practices.*review-300/u),
+		);
+		await expect(canvas.getByText("Latest 20 of 60 events · 40 omitted")).toBeVisible();
+	},
+});
+
+export const YearOnPhone = meta.story({
+	args: {
+		columns: timelineAxis({ kind: "preset", preset: "1y" }, today, []),
+		subjectId: author.id,
+	},
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /Events for/u }));
+		await canvas.findByText("Stripes mark dates with incomplete history.");
+		await expectNoPageOverflow();
+	},
+});

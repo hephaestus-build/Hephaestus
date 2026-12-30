@@ -352,18 +352,8 @@ const actions: Record<ActivityKind, [kind: string, state?: string]> = {
 	ISSUE_CLOSED: [ITEM_KIND.issue, "CLOSED"],
 };
 
-function glyph(
-	{ adapter, artwork }: ActivityGrammar,
-	fallback: Glyph,
-	kind: string,
-	state?: string,
-) {
-	return (
-		(state === undefined ? undefined : artwork?.state?.(kind, state)?.icon) ??
-		artwork?.kind?.(kind) ??
-		adapter?.mark ??
-		fallback
-	);
+function glyph({ adapter, artwork }: ActivityGrammar, fallback: Glyph, kind: string) {
+	return artwork?.kind?.(kind) ?? adapter?.mark ?? fallback;
 }
 
 export function activityKind(kind: ActivityKind, grammar: ActivityGrammar = {}) {
@@ -380,7 +370,9 @@ export function activityKind(kind: ActivityKind, grammar: ActivityGrammar = {}) 
 					requestNoun(grammar),
 				)
 			: def.noun;
-	return { ...def, noun, icon: glyph(grammar, def.icon, ...actions[kind]) };
+	const [itemKind, code] = actions[kind];
+	const state = code === undefined ? undefined : grammar.artwork?.state?.(itemKind, code);
+	return { ...def, noun, icon: state?.icon ?? glyph(grammar, def.icon, itemKind), ink: state?.ink };
 }
 
 const categoryKinds = {

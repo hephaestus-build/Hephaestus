@@ -11,10 +11,13 @@ import { capitalise, hasText } from "@/lib/text";
 export function WorkRowContent({
 	reference,
 	author,
+	inPlace = false,
 	captions,
 }: {
 	reference: WorkItem["reference"];
 	author?: UserInfo;
+	/** The enclosing group already names the source and place. */
+	inPlace?: boolean;
 	captions: readonly ReactNode[];
 }) {
 	const scope = useRefScope();
@@ -28,7 +31,7 @@ export function WorkRowContent({
 			<ItemDescription className="ps-5 text-xs @max-[12rem]/last-work:ps-0">
 				<MetaRow
 					captions={[
-						ref && hasText(ref.extra) && (
+						!inPlace && ref && hasText(ref.extra) && (
 							<span key="source" className="inline-flex min-w-0 items-center gap-1">
 								{Mark && (
 									<Mark
