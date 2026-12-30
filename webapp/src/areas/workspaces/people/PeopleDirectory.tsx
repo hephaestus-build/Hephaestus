@@ -612,13 +612,6 @@ export function PeopleDirectory({
 	const rows = changesOnly ? matches.filter((entry) => changeFor(entry) !== undefined) : matches;
 	const invalid = view.where !== undefined && !selected;
 	const path = selected && places.find((place) => place.children.includes(selected));
-	const destination = (
-		entry: DirectoryEntry,
-		where?: string,
-	): { to: string; search: Record<string, unknown> } => ({
-		to: `/w/${encodeURIComponent(workspaceSlug)}/people/${encodeURIComponent(entry.id)}`,
-		search: { where: where ?? view.where },
-	});
 	const search = useSearch({ strict: false });
 	const stack = peopleStack(search);
 	const controls = useDetailStack();
@@ -706,7 +699,9 @@ export function PeopleDirectory({
 							<>
 								{work(person, context?.key)}
 								<Link
-									{...destination(person, context?.key)}
+									to="/w/$workspaceSlug/people/$personId"
+									params={{ workspaceSlug, personId: person.id }}
+									search={{ where: context?.key ?? view.where, q: view.q }}
 									aria-label="Open as page"
 									className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
 								>

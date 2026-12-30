@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
+import { getWorkPlacesQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { CursorPageDtoPerson } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -17,7 +18,7 @@ import {
 	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
-import { peopleRead } from "./-people-read";
+import { preloadPeople, peopleRead } from "./-people-read";
 
 beforeAll(
 	async () => loadRouteCode("/w/acme/people", "/w/globex/people"),
@@ -307,14 +308,17 @@ it("keeps the name and place while following the server cursor", async () => {
 				],
 			}),
 		),
+		http.get(
+			"*/workspaces/acme/people",
+			({ request }) => {
+				reads.push(new URL(request.url).searchParams);
+				return HttpResponse.json({ ...directory("Jane Doe"), nextCursor: "a/b=3" });
+			},
+			{ once: true },
+		),
 		http.get("*/workspaces/acme/people", ({ request }) => {
-			const params = new URL(request.url).searchParams;
-			reads.push(params);
-			return HttpResponse.json(
-				params.has("cursor")
-					? { content: content.map((row) => ({ ...row, key: "other.9" })) }
-					: { ...directory("Jane Doe"), nextCursor: "a/b=3" },
-			);
+			reads.push(new URL(request.url).searchParams);
+			return HttpResponse.json({ content: content.map((row) => ({ ...row, key: "other.9" })) });
 		}),
 	);
 	renderRouteAtWithRouter("/w/acme/people?where=org%3Aone&q=Jane");
@@ -329,4 +333,31 @@ it("keeps the name and place while following the server cursor", async () => {
 		["Jane", "org:one", null],
 		["Jane", "org:one", "a/b=3"],
 	]);
+});
+
+it("discards refused people and places even when the preload has no mounted page", async () => {
+	const client = testQueryClient({ staleTime: 0 });
+	const keys = [
+		getWorkPlacesQueryKey({ path: { workspaceSlug: "acme" } }),
+		peopleRead("acme").queryKey,
+	];
+	server.use(
+		http.get("*/workspaces/acme/places", () => HttpResponse.json({ places: [], tools: [] })),
+		http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))),
+	);
+	await preloadPeople(client, "acme");
+	for (const key of keys) {
+		expect(client.getQueryData(key)).toBeDefined();
+	}
+	for (const status of [403, 503]) {
+		server.use(
+			http.get("*/workspaces/acme/places", () => HttpResponse.json({ status }, { status })),
+			http.get("*/workspaces/acme/people", () => HttpResponse.json({ status }, { status })),
+		);
+		await preloadPeople(client, "acme");
+		for (const key of keys) {
+			expect(client.getQueryState(key)?.error).toMatchObject({ status });
+			expect(client.getQueryData(key)).toBeUndefined();
+		}
+	}
 });

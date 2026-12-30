@@ -14,8 +14,8 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { allPlaces } from "@/integrations/places/people";
 import { queryLoadState, type LoadState } from "@/lib/panel-state";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
@@ -145,12 +145,42 @@ export function PeopleScreen(props: ScreenProps) {
 	const { workspaceSlug, person } = props;
 	const headingId = useId();
 	const retryRef = useFocusOnLeave(headingId);
-	const { chromeWorkspace: workspace } = useActiveWorkspaceSlug();
+	const {
+		chromeWorkspace: workspace,
+		role,
+		error,
+		isLoading,
+		retryPending,
+		refetch,
+	} = useWorkspaceAccess();
+	const allowed =
+		workspace?.workspaceSlug === workspaceSlug && role !== undefined && error === undefined;
 	const options = getWorkPlacesOptions({ path: { workspaceSlug } });
-	const query = useQuery({ ...options, enabled: workspace?.workspaceSlug === workspaceSlug });
+	const query = useQuery({ ...options, enabled: allowed });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const { state, data } = retainedRead(query);
-	if (!workspace || workspace.workspaceSlug !== workspaceSlug) {
+	if (error !== undefined) {
+		return (
+			<PageLayout>
+				<PageHeader title={person === undefined ? "People" : "Person"} headingId={headingId} />
+				<QueryErrorAlert
+					title="We could not load workspace access"
+					error={error}
+					pending={retryPending}
+					onRetry={refetch}
+					retryRef={retryRef}
+				/>
+			</PageLayout>
+		);
+	}
+	if (isLoading) {
+		return (
+			<PageLayout>
+				<PageHeaderSkeleton />
+			</PageLayout>
+		);
+	}
+	if (!allowed) {
 		return <NoWorkspaceContainer />;
 	}
 	const failure = state.status === "ready" ? state.refreshFailure : undefined;

@@ -5,8 +5,8 @@ import { PeopleScreen } from "./-PeopleScreen";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/people_/$personId")({
 	validateSearch: peopleSearch,
-	beforeLoad: ({ context, params }) => {
-		if (!context.workspace || params.personId.length > 512) {
+	beforeLoad: ({ params }) => {
+		if (params.personId.length > 512) {
 			throw notFound();
 		}
 	},

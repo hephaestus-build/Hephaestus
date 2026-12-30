@@ -87,6 +87,9 @@ it("resolves a shared person address outside the loaded rows without adding it t
 	renderRouteAtWithRouter("/w/acme/people?q=Bob&detail=person:member.7");
 	const panel = await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT);
 	within(panel).getByText("Owner");
+	expect(within(panel).getByRole("link", { name: "Open as page" }).getAttribute("href")).toBe(
+		"/w/acme/people/member.7?q=Bob",
+	);
 	await screen.findByText("No matching people");
 });
 it("keeps a refused person out of the page", async () => {
@@ -98,4 +101,22 @@ it("keeps a refused person out of the page", async () => {
 	renderRouteAtWithRouter(address);
 	await screen.findByText("You do not have access to this person", undefined, ROUTE_RENDER_WAIT);
 	expect(screen.queryByText("Ada")).toBeNull();
+});
+
+it("keeps the person address through a workspace outage and waits for access before reading", async () => {
+	const user = userEvent.setup();
+	const personRead = vi.fn(() => HttpResponse.json(person));
+	server.use(
+		http.get("*/workspaces", () => new HttpResponse(null, { status: 503 })),
+		http.get("*/workspaces/acme/people/member.7", personRead),
+	);
+	const { router } = renderRouteAtWithRouter(address);
+	await screen.findByText("We could not load workspace access", undefined, ROUTE_RENDER_WAIT);
+	const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+	expect(personRead).not.toHaveBeenCalled();
+	expect(router.state.location.pathname).toBe("/w/acme/people/member.7");
+	server.use(http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])));
+	await user.click(retry);
+	await screen.findByRole("heading", { name: "Ada" }, ROUTE_RENDER_WAIT);
+	expect(personRead).toHaveBeenCalledOnce();
 });
