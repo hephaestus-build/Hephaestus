@@ -77,7 +77,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
                 new SlackChannelConsentEvent(WS, CHANNEL, ConsentState.FAILED, ConsentState.ACTIVATING, 5L, "retry");
         ReflectionTestUtils.setField(request, "id", REQUEST);
         ReflectionTestUtils.setField(request, "createdAt", createdAt);
-        when(events.findActivationRequest(WS, REQUEST)).thenReturn(Optional.of(request));
+        when(events.findRequest(WS, REQUEST)).thenReturn(Optional.of(request));
     }
 
     private SlackMonitoredChannel activating() {
@@ -88,7 +88,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
     }
 
     private static SlackConsentAnnouncement announcement() {
-        return new SlackConsentAnnouncement(CHANNEL, "T1", 11L, REQUEST, MARKER, "100.0", false);
+        return new SlackConsentAnnouncement(CHANNEL, "T1", 11L, REQUEST, MARKER, "100.0", false, null);
     }
 
     @Test
@@ -135,11 +135,15 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
         assertThat(activation()
                         .isCurrent(
-                                WS, new SlackConsentAnnouncement(CHANNEL, "T1", 12L, REQUEST, MARKER, "100.0", false)))
+                                WS,
+                                new SlackConsentAnnouncement(
+                                        CHANNEL, "T1", 12L, REQUEST, MARKER, "100.0", false, null)))
                 .isFalse();
         assertThat(activation()
                         .isCurrent(
-                                WS, new SlackConsentAnnouncement(CHANNEL, "T2", 11L, REQUEST, MARKER, "100.0", false)))
+                                WS,
+                                new SlackConsentAnnouncement(
+                                        CHANNEL, "T2", 11L, REQUEST, MARKER, "100.0", false, null)))
                 .isFalse();
     }
 
@@ -152,6 +156,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
         assertThat(c.getConsentState()).isEqualTo(ConsentState.ACTIVE);
         assertThat(c.getConsentAnnouncedAt()).isEqualTo(Instant.parse("2026-09-21T14:13:20.123456Z"));
+        assertThat(c.getReadersNoticeAt()).isEqualTo(c.getConsentAnnouncedAt());
         verify(eventPublisher).publishEvent(ACTIVATION_KICK);
         verify(channels).findForUpdate(WS, CHANNEL);
         ArgumentCaptor<SlackChannelConsentEvent> audit = ArgumentCaptor.captor();
@@ -160,6 +165,57 @@ class SlackChannelActivationTest extends BaseUnitTest {
         assertThat(audit.getValue().getToState()).isEqualTo(ConsentState.ACTIVE);
         assertThat(audit.getValue().getActorAccountId()).isNull();
         assertThat(audit.getValue().getReason()).isNull();
+    }
+
+    private SlackMonitoredChannel asked() {
+        var c = channel(ConsentState.ACTIVE);
+        c.setReadersNoticeRequestId(REQUEST);
+        var request = new SlackChannelConsentEvent(WS, CHANNEL, ConsentState.ACTIVE, ConsentState.ACTIVE, 5L, "asked");
+        ReflectionTestUtils.setField(request, "id", REQUEST);
+        lenient().when(events.findRequest(WS, REQUEST)).thenReturn(Optional.of(request));
+        return c;
+    }
+
+    private static SlackConsentAnnouncement readersNotice(long request) {
+        return new SlackConsentAnnouncement(CHANNEL, "T1", 11L, request, MARKER, "100.0", false, true);
+    }
+
+    @Test
+    void shouldOpenTheChannelToItsReadersOnlyFromTheConfirmedPost() {
+        var c = asked();
+        assertThat(activation().holdCurrent(WS, readersNotice(REQUEST))).isTrue();
+        assertThat(activation().holdCurrent(WS, readersNotice(REQUEST - 1))).isFalse();
+
+        activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
+
+        assertThat(c.getReadersNoticeAt()).isEqualTo(Instant.parse("2026-09-21T14:13:20.123456Z"));
+        assertThat(c.getReadersNoticeRequestId()).isNull();
+        assertThat(c.getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(activation().holdCurrent(WS, readersNotice(REQUEST))).isFalse();
+        // Nothing starts to read the history again.
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void shouldLeaveTheChannelAsItIsAndSayThatThePostFailed() {
+        var c = asked();
+
+        activation().ended(WS, REQUEST, ActionState.FAILED, null);
+
+        assertThat(c.getReadersNoticeAt()).isNull();
+        assertThat(c.getReadersNoticeRequestId()).isNull();
+        assertThat(c.isReadersNoticeFailed()).isTrue();
+    }
+
+    @Test
+    void shouldIgnoreThePostOfAnEarlierSetupOfTheChannel() {
+        var c = asked();
+        c.forgetReadersNotice();
+
+        activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
+
+        assertThat(c.getReadersNoticeAt()).isNull();
+        verify(events, never()).save(any());
     }
 
     @Test
@@ -179,7 +235,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
                 new SlackChannelConsentEvent(WS, CHANNEL, ConsentState.PENDING, ConsentState.ACTIVATING, 5L, null);
         ReflectionTestUtils.setField(request, "id", REQUEST);
         ReflectionTestUtils.setField(request, "createdAt", Instant.parse("2026-09-21T14:15:20Z"));
-        when(events.findActivationRequest(WS, REQUEST)).thenReturn(Optional.of(request));
+        when(events.findRequest(WS, REQUEST)).thenReturn(Optional.of(request));
 
         activation().ended(WS, REQUEST, ActionState.DONE, 1_790_000_000_123456L);
 
@@ -236,7 +292,7 @@ class SlackChannelActivationTest extends BaseUnitTest {
 
     @Test
     void settlementWithoutAnActivationRequestChangesNothing() {
-        when(events.findActivationRequest(WS, REQUEST)).thenReturn(Optional.empty());
+        when(events.findRequest(WS, REQUEST)).thenReturn(Optional.empty());
 
         activation().ended(WS, REQUEST, ActionState.DONE, 1L);
 

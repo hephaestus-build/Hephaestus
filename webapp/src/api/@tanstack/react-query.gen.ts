@@ -696,6 +696,10 @@ export {
 	getReviewTimingQueryKey,
 } from "./react-query/getReviewTiming.gen.js";
 export { getReviewTraceOptions, getReviewTraceQueryKey } from "./react-query/getReviewTrace.gen.js";
+export {
+	getSlackReadersNoticeOptions,
+	getSlackReadersNoticeQueryKey,
+} from "./react-query/getSlackReadersNotice.gen.js";
 export { getSlackScopesOptions, getSlackScopesQueryKey } from "./react-query/getSlackScopes.gen.js";
 export {
 	getSlackUserPreferencesOptions,
@@ -1070,6 +1074,7 @@ export { moveCatalogPracticeMutation } from "./react-query/moveCatalogPractice.g
 export { movePracticeMutation } from "./react-query/movePractice.gen.js";
 export { narrowResearchReservedDaysMutation } from "./react-query/narrowResearchReservedDays.gen.js";
 export { planPracticeComparisonMutation } from "./react-query/planPracticeComparison.gen.js";
+export { postSlackReadersNoticeMutation } from "./react-query/postSlackReadersNotice.gen.js";
 export { previewCatalogPracticeUpdateMutation } from "./react-query/previewCatalogPracticeUpdate.gen.js";
 export {
 	previewGroupAdoptionOptions,
