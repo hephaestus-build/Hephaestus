@@ -20,15 +20,17 @@ class MentorProfile {
     @Id
     private Long accountId;
 
-    @Column(unique = true)
+    @Column(unique = true, nullable = false)
     private UUID recordId = UUID.randomUUID();
 
     private long revision;
 
     @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
     private List<String> developmentAreas = List.of();
 
     @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
     private List<String> workPreferences = List.of();
 
     MentorProfile(long account) {

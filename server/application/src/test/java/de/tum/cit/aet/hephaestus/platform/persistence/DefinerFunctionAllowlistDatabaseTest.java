@@ -91,6 +91,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.own_mentoring_plans(p_workspace bigint, p_held uuid)",
             "public.person_mentoring_plans()",
             "public.erase_person_practice_publications()",
+            "public.erase_person_workflow_decisions()",
             "public.person_practice_publications()",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 

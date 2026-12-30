@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"practice_version", "practice_version_publication", "workflow_decision"})
-@ErasesColumns("practice_version_publication.published_by_account_id")
+@ErasesColumns({"practice_version_publication.published_by_account_id", "workflow_decision.admin_id"})
 public class PracticePublicationPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -53,7 +53,18 @@ public class PracticePublicationPersonDataCatalog implements PersonDataCatalog {
                         "t.admin_id=:account",
                         "workspace_id,workflow_key,revision,changed_at",
                         "workspace_id,workflow_key,revision",
-                        "admin_id=NULL"));
+                        "") {
+                    // Clearing the actor removes the row from the account's SELECT policy.
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        var account = frozenScope.accountId();
+                        if (account == null) return 0;
+                        return Objects.requireNonNull(PracticePublicationPersonDataCatalog.this.jdbc.queryForObject(
+                                "SELECT public.erase_person_workflow_decisions() WHERE public.current_owner_account()=:account",
+                                Map.of("account", account),
+                                Long.class));
+                    }
+                });
     }
 
     private record Publications(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper)
