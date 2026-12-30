@@ -140,8 +140,11 @@ export async function investigate(
 			continue;
 		}
 		const issue = validate(options, value, reads, observations);
-		if (!issue || corrected || !left) {
-			return { value, observations, issue };
+		if (!issue) {
+			return { value, observations };
+		}
+		if (corrected || !left) {
+			throw new WorkflowError(issue);
 		}
 		corrected = true;
 		next = {

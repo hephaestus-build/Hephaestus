@@ -228,9 +228,6 @@ export async function runReview(host: Host, a: Start) {
 				target,
 				session,
 			);
-			if (decision.issue) {
-				throw new WorkflowError(decision.issue);
-			}
 			if (c.round === 1) {
 				sessions.set(key, session);
 			}

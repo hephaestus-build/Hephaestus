@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { WorkflowError } from "#src/channel.ts";
 import type {
 	Answer,
 	Branch,
@@ -89,6 +90,9 @@ const each: Kit["each"] = async (_name, items, body) =>
 			try {
 				return { id: item.id, ok: true as const, value: await body(item) };
 			} catch (error) {
+				if (error instanceof WorkflowError) {
+					return { id: item.id, ok: false as const, reason: error.reason };
+				}
 				if (error !== failure) {
 					throw error;
 				}
@@ -303,7 +307,7 @@ async function review(sources: Sources, replies: unknown[]) {
 						[...(options.evidence ?? [])],
 						async (query) => readSchema.parse(await kit.read("extra", query)),
 						async (body) => {
-							prompts.push(body);
+							prompts.push(body.map((message) => message.content).join("\n"));
 							return JSON.stringify(replies.shift());
 						},
 						options.target,
@@ -314,7 +318,7 @@ async function review(sources: Sources, replies: unknown[]) {
 		sources,
 	);
 	assert.equal(sessions, 1);
-	return { value: result.value, prompts };
+	return { value: result.value, prompts, branches: result.branches };
 }
 
 await test("a wrong citation returns to the same investigation with the earlier read still visible", async () => {
@@ -361,7 +365,7 @@ await test("a withheld search cannot support a claim that a test is missing", as
 	const read = { op: "read", query };
 	const denied = await review({ tests: "withheld" }, [read, finding, finding]);
 	assert.match(denied.prompts.at(-1) ?? "", /UNPROVEN_ABSENCE/u);
-	assert.deepEqual(denied.value, { kind: "unchecked", reason: "UNPROVEN_ABSENCE" });
+	assert.deepEqual(denied.branches, [{ id: target.id, ok: false, reason: "UNPROVEN_ABSENCE" }]);
 	const available = await review({ tests: [] }, [read, finding]);
 	assert.deepEqual(available.value, finding);
 });
