@@ -2313,6 +2313,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .body("Track the remaining child work.")
                 .createdAt(at)
                 .build());
+        confirmPublic(workspaceId);
         var ordered = targets.resolve(pending);
         assertThat(ordered.reachable().subject())
                 .isEqualTo(fixture.repository().getNameWithOwner() + "#" + issue.getNumber());
