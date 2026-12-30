@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import { getAllTeamsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { TeamInfo } from "@/api/types.gen";
@@ -28,7 +28,7 @@ const FAILED = "We could not load teams";
 const NONE = /No teams yet/u;
 
 function team(id: number, name: string, memberName: string): TeamInfo {
-	return {
+	return exampleTeam({
 		id,
 		description: "",
 		reference: exampleReference({
@@ -61,7 +61,7 @@ function team(id: number, name: string, memberName: string): TeamInfo {
 			},
 		],
 		hidden: false,
-	};
+	});
 }
 
 /** A member of two workspaces, so the page can move from one to the other. */
