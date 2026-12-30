@@ -4,6 +4,7 @@ import type { Java } from "#src/contract/boundary.ts";
 import type { Reason } from "#src/contract/kit.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
+import type { Mentor } from "./mentor.ts";
 import { id, type Start } from "./schema.ts";
 
 export interface Binding {
@@ -19,6 +20,7 @@ export interface Assignment {
 }
 export interface Env {
 	RUN: DurableObjectNamespace<Run>;
+	MENTOR: DurableObjectNamespace<Mentor>;
 	FLOW: Workflow<Assignment>;
 	TOKEN: string;
 	MODELS: string;

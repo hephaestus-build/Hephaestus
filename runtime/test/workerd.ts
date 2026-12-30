@@ -8,6 +8,7 @@ execFileSync(execPath, ["build.ts"], { cwd });
 // Each case owns the same loopback ports. Wait for its engine and loader to exit.
 for (const scenario of [
 	"success",
+	"notify",
 	"isolated",
 	"trial",
 	"sibling",

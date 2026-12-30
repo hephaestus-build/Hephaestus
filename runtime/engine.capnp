@@ -10,12 +10,12 @@ const config :Workerd.Config = (
   (name="app",worker=(modules=[(name="engine.js",esModule=embed "engine.js")],
    compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
    globalOutbound="java",
-   durableObjectNamespaces=[(className="Run",uniqueKey="run",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
+   durableObjectNamespaces=[(className="Run",uniqueKey="run",enableSql=true),(className="Mentor",uniqueKey="mentor",enableSql=true)],durableObjectStorage=(localDisk="do-storage"),
    bindings=[
     (name="JAVA",service="java"),(name="EXECUTOR",service="executor"),
     (name="PROVIDER",service="provider"),(name="MODELS",fromEnvironment="MODEL_BINDINGS"),
     (name="TOKEN",fromEnvironment="HEPHAESTUS_RUNTIME_TOKEN"),
-    (name="RUN",durableObjectNamespace="Run"),
+    (name="RUN",durableObjectNamespace="Run"),(name="MENTOR",durableObjectNamespace="Mentor"),
     (name="FLOW",wrapped=(moduleName="cloudflare-internal:workflows-api",innerBindings=[(name="fetcher",service= .flow)]))
    ],
    workflowsEngine=(actorClass=(name="workflows",entrypoint="Engine"),workflows=[(className="Review",name="review",bindingService= .flow)]))),

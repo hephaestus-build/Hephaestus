@@ -1,5 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { z } from "zod";
+import { receiveResult } from "./mentor.ts";
 import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
 import { id, start } from "./schema.ts";
@@ -59,13 +60,15 @@ function authenticate(
 	}
 	return auth.data;
 }
+async function authorized(r: Request, env: Env) {
+	if (!env.TOKEN || env.TOKEN.length < 32) {
+		return false;
+	}
+	return (await sha(r.headers.get("authorization") ?? "")) === (await sha(`Bearer ${env.TOKEN}`));
+}
 const api = {
 	async fetch(r: Request, env: Env) {
-		if (
-			!env.TOKEN ||
-			env.TOKEN.length < 32 ||
-			(await sha(r.headers.get("authorization") ?? "")) !== (await sha(`Bearer ${env.TOKEN}`))
-		) {
+		if (!(await authorized(r, env))) {
 			return Response.json(refused("denied"));
 		}
 		if (r.method !== "POST") {
@@ -77,6 +80,9 @@ const api = {
 		}
 		const { workspace, key, body, op } = m.data;
 		const { headers } = r;
+		if (op === "event" && headers.get("x-runtime-owner")?.startsWith("mentor:") === true) {
+			return receiveResult(env, headers, workspace, key, body);
+		}
 		const parsed = parse(op, body);
 		if (!parsed.success) {
 			return Response.json(refused("invalid"));
@@ -136,4 +142,5 @@ export class Review extends WorkflowEntrypoint<Env, Assignment> {
 
 export default api;
 
+export { Mentor } from "./mentor.ts";
 export { Run } from "./registry.ts";
