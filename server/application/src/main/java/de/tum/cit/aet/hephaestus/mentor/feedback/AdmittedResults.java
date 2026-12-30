@@ -64,15 +64,11 @@ class AdmittedResults {
     @Transactional(propagation = Propagation.MANDATORY)
     public void on(ResultsAdmitted event) {
         for (Admitted result : event.results()) {
-            if (!result.problems().isEmpty() && !replaced(event.workspaceId(), result.resultId())) {
+            // A result that no longer holds says nothing about the item as it is.
+            if (!result.problems().isEmpty() && result.lapsed() == null) {
                 plan(event, result);
             }
         }
-    }
-
-    /** An older review that ends late says nothing about the item as it is. */
-    private boolean replaced(long workspaceId, UUID resultId) {
-        return !results.findReplacedIds(workspaceId, new UUID[] {resultId}).isEmpty();
     }
 
     private void plan(ResultsAdmitted event, Admitted result) {
