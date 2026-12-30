@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +36,6 @@ public class WorkflowDrafts {
     private final StandingWorkspaceAccess access;
     private final CatalogLock catalog;
     private final EntityManager em;
-    private final JdbcTemplate jdbc;
     private final Clock clock;
 
     @NamedInterface(name = "version", propagate = false)
@@ -68,17 +66,13 @@ public class WorkflowDrafts {
     @Transactional(readOnly = true)
     public List<Summary> list(long ws, long account) {
         authorize(ws, account, false);
-        return jdbc.query(
-                """
-            SELECT h.workflow_key,coalesce(v.runtime_package->'graph'->>'name',h.workflow_key),
-                h.active_version_id,h.draft_version_id
-            FROM workflow_head h LEFT JOIN workflow_version v
-                ON v.workspace_id=h.workspace_id AND v.workflow_key=h.workflow_key
-                AND v.id=coalesce(h.draft_version_id,h.active_version_id)
-            WHERE h.workspace_id=? ORDER BY h.workflow_key
-            """,
-                (row, n) -> new Summary(row.getString(1), row.getString(2), row.getString(3), row.getString(4)),
-                ws);
+        return versions.heads(ws).stream()
+                .map(head -> new Summary(
+                        head.getWorkflowKey(),
+                        head.getName(),
+                        id(head.getActiveVersionId()),
+                        id(head.getDraftVersionId())))
+                .toList();
     }
 
     private void authorize(long ws, long account, boolean write) {
@@ -96,18 +90,7 @@ public class WorkflowDrafts {
 
     private Map<String, String> practices(long ws, String key) {
         var links = new TreeMap<String, String>();
-        jdbc.query(
-                """
-            SELECT p.slug,p.current_version_id FROM practice p JOIN practice_version v
-              ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
-            LEFT JOIN workflow_version w ON w.workspace_id=p.workspace_id AND w.id=v.workflow_version_id
-            WHERE p.workspace_id=? AND coalesce(w.workflow_key,'default')=? ORDER BY p.id
-            """,
-                row -> {
-                    links.put(row.getString(1), row.getString(2));
-                },
-                ws,
-                key);
+        for (var link : versions.practicesOf(ws, key)) links.put(link.getSlug(), Long.toString(link.getVersionId()));
         return Map.copyOf(links);
     }
 
@@ -123,10 +106,7 @@ public class WorkflowDrafts {
     private State load(long ws, long account, String key, @Nullable String version, boolean lock) {
         if (!WorkflowFiles.isKey(key)) throw new InvalidInputException("Choose a workflow key.");
         authorize(ws, account, lock);
-        if (lock) jdbc.update("""
-            INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision)
-            VALUES(?,?,0) ON CONFLICT DO NOTHING
-            """, ws, key);
+        if (lock) versions.addHead(ws, key);
         var head = em.find(
                 WorkflowHead.class,
                 new WorkflowHead.Id(ws, key),
