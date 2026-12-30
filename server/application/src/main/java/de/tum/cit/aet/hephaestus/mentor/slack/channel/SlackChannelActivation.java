@@ -100,6 +100,8 @@ public class SlackChannelActivation {
             Instant ingestAfter = postedAt.minus(retention.retentionWindow(workspaceId));
             channel.setIngestAfter(ingestAfter);
             channel.setLastHistorySyncedTs(SlackTs.ofInstant(ingestAfter));
+            channel.setHistorySyncedAt(null);
+            channel.setLastSyncError(null);
             // Nothing of the history is read yet: until a sync completes the first window, no thread counts as whole.
             channel.setHistoryGapTs(SlackTs.ofInstant(Instant.now()));
         }

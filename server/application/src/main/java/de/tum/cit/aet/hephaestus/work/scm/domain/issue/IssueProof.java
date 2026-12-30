@@ -10,4 +10,7 @@ public interface IssueProof {
 
     /** Whether it says that the item does not exist. An answer that can have another reason is {@code false}. */
     boolean isGone(StoredIssue item);
+
+    /** A failure of the access itself can stop all remaining probes, including the final repository check. */
+    default void rethrowIfStopped(RuntimeException failure) {}
 }

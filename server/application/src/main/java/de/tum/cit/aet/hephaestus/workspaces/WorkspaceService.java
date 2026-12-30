@@ -155,7 +155,7 @@ public class WorkspaceService {
             throw new WorkspaceSlugConflictException(newSlug);
         }
 
-        workspaceSlugService.recordRename(workspace, currentSlug, newSlug);
+        workspaceSlugService.recordRename(workspace, currentSlug);
 
         workspace.setWorkspaceSlug(newSlug);
         Workspace saved;

@@ -142,7 +142,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
                 })
                 .when(localTransport)
                 .ensureRepository(eq(KEY), eq(CLONE_URL), any());
-        when(credentials.find(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
+        when(credentials.findForSync(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
         var localService = service(localTransport, SourceWritesFixture.over(new PassThroughTransactionTemplate()));
 
         assertThat(localService.backfillCommits(syncTarget(), createMockRepository(1L, "owner/repo", "main"), 100L))
@@ -184,7 +184,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
 
     private void stubWalkableRepository() {
         when(gitRepositoryManager.isEnabled()).thenReturn(true);
-        when(credentials.find(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
+        when(credentials.findForSync(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.of(CREDENTIAL));
     }
 
     private static SyncTarget syncTarget() {
@@ -371,7 +371,8 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         @Test
         void shouldFailWithoutAFetchWhenTheWorkspaceHasNoAccess() {
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(credentials.find(100L, IntegrationKind.GITHUB, CLONE_URL)).thenReturn(Optional.empty());
+            when(credentials.findForSync(100L, IntegrationKind.GITHUB, CLONE_URL))
+                    .thenReturn(Optional.empty());
 
             assertThatThrownBy(this::backfill)
                     .isInstanceOf(IllegalStateException.class)

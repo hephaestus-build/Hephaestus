@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import java.io.Serial;
+import org.springframework.modulith.NamedInterface;
 
 /** Another server can continue the job, so this one stores nothing more. */
+@NamedInterface(name = "sync", propagate = false)
 public class SyncRunLostException extends RuntimeException implements TransientFailure {
 
     @Serial

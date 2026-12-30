@@ -244,6 +244,8 @@ public class SlackChannelConsentService {
                 Instant resumedAt = Instant.now();
                 channel.setIngestAfter(resumedAt);
                 channel.setLastHistorySyncedTs(SlackTs.ofInstant(resumedAt));
+                channel.setHistorySyncedAt(null);
+                channel.setLastSyncError(null);
                 // Nothing reads the pause, or what was still unread before it.
                 channel.setHistoryGapTs(SlackTs.ofInstant(resumedAt));
                 channel.setConsentState(ConsentState.ACTIVE);

@@ -57,7 +57,6 @@ thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationEventEmitte
 thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | This process owns the worker or its executor.

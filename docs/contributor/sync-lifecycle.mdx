@@ -190,8 +190,23 @@ GitHub also answers 403 when an App installation gets no token.
 If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
 A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that records `PROVIDER_SUSPENDED` at the connection.
 Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
-This problem does not stop the sync, because only the next request for a token can end it.
-It ends with a new token, or when that request finds that the installation is suspended.
+A later request for a token can clear this problem or show that GitHub suspended the installation.
+
+A missing installation (`InstallationNotFoundException`) or a refusal of the installation stops the current sync for that connection.
+A limit, a timeout, an outage or a 403 on one query does not have this effect.
+If either failure interrupts a list, the server removes nothing on the evidence of that list.
+Of these two failures, only a missing installation can cause the sync to record a loss of access to the repository it was reading.
+
+The server keeps the pages it stored before the stop.
+GitHub can refuse a token during a separate read of conversation comments on an issue or pull request.
+The server then stores the comments it already read.
+
+If backfill stops before it finishes the reviews or comments of a stored pull request, the discussion stays marked as incomplete.
+After the history scan ends, a workspace admin can select [**Run backfill**](../admin/activity-history-repair.mdx#run-the-repair) to read it again.
+
+The job fails and shows the reason in the job history. Automatic historical backfill has no job row, so the server logs the reason with the workspace ID.
+If the connection ended, the job is canceled. If the workspace paused, the job waits for the resume.
+A server that lost the job writes no result.
 
 A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.
@@ -370,9 +385,24 @@ So `OutlineDeletionSweep#tombstoneVanished` asks `documents.info` for each absen
 It also clears a document that Outline refuses to the key.
 Outline gives the same answer for a document in the trash that the user of the key cannot restore.
 
-A collection that is absent from `collections.list` can also be hidden from the key.
+A collection can be hidden from the key or move between pages while Hephaestus reads `collections.list`.
+If the list skips a collection, Hephaestus withdraws the proof that members of the Outline workspace can read it.
 Hephaestus clears its documents only if `collections.info` answers that the collection does not exist.
 This answer is a proof and not an inference, so `OutlineDeletionSweep#clearDeletedCollections` needs neither guard. It also runs in an `INITIAL` job.
+
+### Outline collection permissions
+
+For an enabled collection, Hephaestus records `PROVIDER_TEAM` only when Outline returns `read` or `read_write` and the collection is neither archived nor deleted.
+The sharing setting and the rights of the API key owner cannot establish this permission.
+The proof applies to the collection. No document reader uses it yet.
+
+Hephaestus records the time from the database clock before the request. A failed request does not renew the proof.
+When a delivery retries, it reads the catalog again. The registration ID and proof generation identify the step for each collection.
+If the new list omits a collection, an earlier step that confirmed access cannot prevent the withdrawal.
+
+Pausing the collection or replacing the key withdraws the proof.
+The next successful read can confirm access again.
+An answer from a read that started before the withdrawal cannot restore access.
 
 ### Tombstone ≠ erasure
 
@@ -447,8 +477,7 @@ For each tool that the server can connect, startup requires at least one owner o
 
 ### A sync job continues after a restart
 
-A tool whose `IntegrationSyncRunner` names a `schedule()` gives the start of its jobs to `SyncRuns`. GitHub, GitLab and Outline use `SyncRuns`.
-The jobs of the other tools start in their own schedulers and in `SyncStatusService`, and a stopped server ends them.
+GitHub, GitLab, Slack and Outline give the start of their sync jobs to `SyncRuns`.
 
 A `PENDING` row of `sync_job` is a request. Every start only stores it: the schedule, **Sync now**, the first read of a connection, and a new or resumed source.
 For each tool, `SyncRuns` takes the oldest request that can run. It does so at once after a request, and each minute.
@@ -472,6 +501,19 @@ A continued GitLab job skips the project read if it saved the full project times
 
 An open window of recent issues or pull requests keeps its cursor. The next read starts at that cursor.
 A repository added while a job runs gets its first read after that job.
+
+**Slack channels.** A first read starts with consent to read the channel.
+Activation and resume clear the time and error of the last history sync.
+After the commit, `SlackChannelSyncRequest` asks for a job.
+If the request does not arrive, the timer finds active channels of the connected team that still wait.
+A job for these channels reads only their history and replies.
+
+A full sync continues from the channel watermarks and the day cursors of the deletion checks.
+It skips history windows and checks that it finished since the job started.
+It reads an incomplete window again because a partial list cannot prove a deletion.
+Each server starts its own request counts.
+The first request for history or replies can wait one full `history-request-interval`, also after a restart.
+This keeps the interval between requests when the previous server just sent one.
 
 **The fence.** Each transaction that stores a page of such a job calls `SyncRunFence.check()` after it shares the connection.
 The check reads the row with `FOR KEY SHARE`, so the heartbeat, the progress and a cancel pass it.

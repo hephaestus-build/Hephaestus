@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -148,7 +149,7 @@ public class OutlineCollectionAdminService {
             return collectionRepository.save(row);
         }));
 
-        syncRuns.sourceAdded(workspaceId, grant.connectionId(), IntegrationKind.OUTLINE);
+        requestRead(grant);
         return new RegistrationOutcome(true, OutlineCollectionDTO.from(saved, 0L));
     }
 
@@ -163,8 +164,13 @@ public class OutlineCollectionAdminService {
         Access grant = require(workspaceId);
         StateChange change =
                 Objects.requireNonNull(transactions.execute(status -> changeState(grant, collectionId, targetState)));
-        if (change.resumed()) syncRuns.sourceAdded(workspaceId, grant.connectionId(), IntegrationKind.OUTLINE);
+        if (change.resumed()) requestRead(grant);
         return change.collection();
+    }
+
+    private void requestRead(Access grant) {
+        syncRuns.sourceAdded(new WorkspaceConnectionRef(
+                IntegrationKind.OUTLINE, grant.workspaceId(), grant.teamId(), grant.connectionId()));
     }
 
     private record StateChange(OutlineCollectionDTO collection, boolean resumed) {}
@@ -238,8 +244,9 @@ public class OutlineCollectionAdminService {
     }
 
     private OutlineCollection requireRegistered(Access grant, String collectionId) {
+        // A disconnect takes the registration before it invalidates a running conversation. Pause in that order too.
         return collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         grant.workspaceId(), grant.connectionId(), collectionId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline collection", collectionId));
     }

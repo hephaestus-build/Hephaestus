@@ -75,6 +75,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
+import de.tum.cit.aet.hephaestus.work.sync.StoredSyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
@@ -273,15 +274,16 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .extracting(Repository::getId)
                 .containsExactly(first.getId(), second.getId());
 
-        jobService.run(
-                new SyncJobRequest(
-                        workspace.getId(),
-                        connection.getId(),
-                        IntegrationKind.GITLAB,
-                        SyncJobType.RECONCILIATION,
-                        SyncJobTrigger.MANUAL,
-                        null),
-                handle -> {});
+        new StoredSyncJob(requests, jobService, transactions)
+                .run(
+                        new SyncJobRequest(
+                                workspace.getId(),
+                                connection.getId(),
+                                IntegrationKind.GITLAB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.MANUAL,
+                                null),
+                        handle -> {});
         priorSuccessfulAt = Objects.requireNonNull(
                 statusService.getStatus(workspace.getId(), connection.getId()).lastSuccessfulSyncAt());
 
@@ -497,7 +499,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         }));
         var listing = new GitLabIssueSyncService(
                 client, graphQlResponseHandler, processor, mock(), gitLabProperties, projectAdmission, progress);
-        jobService.run(initialRequest(), handle -> {
+        new StoredSyncJob(requests, jobService, transactions).run(initialRequest(), handle -> {
             assertThatThrownBy(() -> listing.syncIssues(id, first, null, null, read))
                     .isInstanceOf(SyncRunLostException.class);
             assertThatThrownBy(() -> progress.retryLater(read, SyncCursorKind.ISSUE, 3))
@@ -717,7 +719,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
         assertThat(recentReads.waitingRepositories(workspaceId, connectionId, IntegrationKind.GITLAB, null))
                 .anyMatch(target -> target.id() == monitorId);
-        server.sourceAdded(workspaceId, connectionId, IntegrationKind.GITLAB);
+        server.sourceAdded(connection.toRef());
 
         assertThat(lastJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(monitorRepository.findById(monitorId).orElseThrow().getRecentSyncError())
@@ -1367,7 +1369,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     }
 
     private void runInitial() {
-        jobService.run(initialRequest(), handle -> initialization.syncNewConnection(workspace.getId(), handle));
+        new StoredSyncJob(requests, jobService, transactions)
+                .run(initialRequest(), handle -> initialization.syncNewConnection(workspace.getId(), handle));
     }
 
     private Repository monitoredRepository(String name, long nativeId) {

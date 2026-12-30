@@ -9,6 +9,8 @@ import graphql.ExecutionInput;
 import graphql.GraphQLError;
 import graphql.ParseAndValidate;
 import graphql.ParseAndValidateResult;
+import graphql.language.NonNullType;
+import graphql.language.OperationDefinition;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
@@ -94,6 +96,16 @@ class GraphQlOperationDocumentValidationTest extends BaseUnitTest {
         assertThat(result.getSyntaxException())
                 .as("%s failed to parse: %s", label, result.getSyntaxException())
                 .isNull();
+        // GitLab rejects omitted non-null variables even when the document supplies a default.
+        for (var operation : result.getDocument().getDefinitionsOfType(OperationDefinition.class)) {
+            for (var variable : operation.getVariableDefinitions()) {
+                if (variable.getType() instanceof NonNullType) {
+                    assertThat(variable.getDefaultValue())
+                            .as("%s must supply $%s explicitly", label, variable.getName())
+                            .isNull();
+                }
+            }
+        }
         List<GraphQLError> errors = result.getValidationErrors().stream()
                 .filter(error -> !isAcceptedByTheVendor(error))
                 .map(GraphQLError.class::cast)

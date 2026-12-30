@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -95,6 +97,7 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -116,9 +119,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.task.support.TaskExecutorAdapter;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -264,6 +269,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionProblemRecorder problems;
+
+    @Autowired
+    private ReplaceToken tokenReplacement;
+
+    private WorkspaceConnectionRef source() {
+        return new WorkspaceConnectionRef(IntegrationKind.OUTLINE, workspaceId, "team-1", connectionId);
+    }
 
     private Access grant() {
         return access.access(workspaceId).orElseThrow();
@@ -428,6 +440,46 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
         verifyNoInteractions(outlineApiClient, outlineWebhookClient);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAUSED,true", "DELETED,true", "ENABLED,false"})
+    void shouldRejectAStoredTeamProofWithoutAnEnabledCollectionAndRequestTime(String state, boolean stamped) {
+        assertThatThrownBy(() -> eventJdbc.update("""
+                UPDATE outline_collection
+                SET state = ?, visibility_class = 'PROVIDER_TEAM', proof_state = 'PROVEN', proof_reason = 'OPEN_TO_TEAM',
+                    readers_synced_at = CASE WHEN ? THEN now() END
+                WHERE workspace_id = ? AND connection_id = ? AND collection_id = ?
+                """, state, stamped, workspaceId, connectionId, COLLECTION_ID))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_outline_collection_readers_proof");
+    }
+
+    @Test
+    void shouldWithdrawCollectionAccessOnKeyReplacementAndRejectTheEarlierAnswer() {
+        var old = grant();
+        var registered = onlyCollection();
+        registered.recordTeamAccess(registered.selection(), collectionRepository.databaseNow(), "read");
+        collectionRepository.saveAndFlush(registered);
+        var before = onlyCollection();
+        assertThat(before.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
+
+        ConnectionFixtures.storeToken(
+                tokenReplacement, connectionRepository, workspaceId, IntegrationKind.OUTLINE, "replacement");
+
+        var after = onlyCollection();
+        assertThat(after.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        assertThat(after.getReaders().getReadersSyncedAt()).isNull();
+        assertThat(after.selection().generation())
+                .isGreaterThan(before.selection().generation());
+        mirrorWriter.updateCollection(
+                old,
+                COLLECTION_ID,
+                "catalog",
+                row -> {
+                    throw new AssertionError("The reply from the previous key reached the registration");
+                },
+                EventSteps.untracked());
     }
 
     @Test
@@ -949,6 +1001,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     /** The sync read the document before the deletion of its collection, and stores it after. */
     @Test
     void shouldNotStoreADocumentAfterItsCollectionWasDeleted() {
+        var registered = onlyCollection();
+        registered.recordTeamAccess(registered.selection(), collectionRepository.databaseNow(), "read_write");
+        collectionRepository.saveAndFlush(registered);
         saveBody(connectionId, COLLECTION_ID, "words of the first document");
         retention.applyDeletion(
                 new Removal(grant().grant().connection(), Resource.COLLECTION, COLLECTION_ID, T1),
@@ -973,6 +1028,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
             assertThat(row.getBodyMarkdown()).isNull();
         });
         assertThat(onlyCollection().getState()).isEqualTo(MirrorState.DELETED);
+        assertThat(onlyCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
     }
 
     @Test
@@ -1803,7 +1859,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(call -> {
                     if (added.compareAndSet(false, true)) {
                         registerSecondCollection();
-                        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+                        syncRuns.sourceAdded(source());
                     }
                     return new Text("[]");
                 });
@@ -1829,7 +1885,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         doReturn(new Text("[]")).when(outlineApiClient).text(any(), eq(Part.DOCUMENTS), eq(COLLECTION_ID), any());
         registerSecondCollection();
-        syncRuns.sourceAdded(workspaceId, connectionId, IntegrationKind.OUTLINE);
+        syncRuns.sourceAdded(source());
 
         assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
                 .hasSize(2)
