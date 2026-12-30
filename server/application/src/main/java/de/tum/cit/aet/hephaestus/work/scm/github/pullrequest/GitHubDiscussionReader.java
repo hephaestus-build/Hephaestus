@@ -55,15 +55,18 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     @Override
-    public ScmDiscussionRead read(long workspaceId, Target target) {
+    public ScmDiscussionRead read(long workspaceId, long connectionId, Target target) {
         if (clients.isRateLimitCritical(workspaceId)) return ScmDiscussionRead.of(Outcome.RATE_LIMITED);
         String path = target.repositoryPath();
         var repository = GitHubRepositoryNameParser.parse(path).orElseThrow();
         // Neither webhook count includes a review with no inline comments.
         boolean pull = target.pullRequest();
-        var grant = sourceWrites.find(workspaceId, IntegrationKind.GITHUB).orElse(null);
-        if (grant == null) return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
-        var response = clients.forScope(workspaceId, properties.graphqlTimeout())
+        var grant = sourceWrites
+                .find(workspaceId, IntegrationKind.GITHUB, connectionId)
+                .orElse(null);
+        if (grant == null || grant.connection().connectionId() != connectionId)
+            return ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
+        var response = clients.forConnection(workspaceId, grant.connection(), properties.graphqlTimeout())
                 .documentName(pull ? "GetPullRequestDiscussion" : "GetIssueComments")
                 .variable("owner", repository.owner())
                 .variable("name", repository.name())

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
@@ -242,6 +243,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         monitorId = Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());
 
         when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspaceId), any(), any())).thenReturn(client);
         lenient().when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         lenient().when(clients.isRateLimitCritical(workspaceId)).thenAnswer(invocation -> critical.get());
         lenient().when(client.documentName(anyString())).thenAnswer(invocation -> mock(RequestSpec.class));
@@ -454,7 +456,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 reviewComments,
                 pullRequests,
                 context.getBean(IssueRepository.class),
-                SourceWritesFixture.over(new TransactionTemplate(transactionManager)));
+                SourceWritesFixture.over(
+                        new TransactionTemplate(transactionManager),
+                        () -> new ConnectionFencingToken(
+                                integration().connectionId(), IntegrationKind.GITHUB, 0L, 0L)));
     }
 
     @Test
@@ -481,7 +486,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 Map.entry(noCount, discussion(empty, empty, counted(-1))),
                 Map.entry(noCount, discussion(empty, empty, counted(0.5))))) {
             answer("pullRequest", incomplete.getValue());
-            assertThat(reader.read(workspaceId, target)).isEqualTo(incomplete.getKey());
+            assertThat(reader.read(workspaceId, integration().connectionId(), target))
+                    .isEqualTo(incomplete.getKey());
             assertThat(jdbc.queryForObject(
                             "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
                     .isFalse();
@@ -489,7 +495,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
         answerDiscussion("GetPullRequestDiscussion", "pullRequest", discussion(empty, empty, empty));
 
-        assertThat(reader.read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(reader.read(workspaceId, integration().connectionId(), target)
+                        .outcome())
+                .isEqualTo(Outcome.WHOLE);
         assertThat(jdbc.queryForObject(
                         "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
                 .isTrue();
@@ -509,13 +517,19 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "GetPullRequestDiscussion",
                 "pullRequest",
                 discussion(none, none, pageOf(List.of(thread(pageOf(List.of(root)))))));
-        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(discussionReader()
+                        .read(workspaceId, integration().connectionId(), target)
+                        .outcome())
+                .isEqualTo(Outcome.WHOLE);
         answerDiscussion(
                 "GetPullRequestDiscussion",
                 "pullRequest",
                 discussion(none, none, pageOf(List.of(thread(pageOf(List.of(root, inlineComment(4))))))));
 
-        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(discussionReader()
+                        .read(workspaceId, integration().connectionId(), target)
+                        .outcome())
+                .isEqualTo(Outcome.WHOLE);
 
         assertThat(jdbc.queryForList(
                         "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
@@ -534,7 +548,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "GetPullRequestDiscussion",
                 "pullRequest",
                 discussion(none, none, pageOf(List.of(thread(pageOf(List.of(inlineComment(3), inlineComment(4))))))));
-        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(discussionReader()
+                        .read(workspaceId, integration().connectionId(), target)
+                        .outcome())
+                .isEqualTo(Outcome.WHOLE);
         // An earlier release made the second comment the root when a webhook had stored the first one.
         assertThat(jdbc.update("""
                 UPDATE pull_request_review_thread t SET root_comment_id = c.id FROM pull_request_review_comment c
@@ -549,7 +566,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "pullRequest",
                 discussion(none, none, pageOf(List.of(thread(pageOf(List.of(second)))))));
 
-        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
+        assertThat(discussionReader()
+                        .read(workspaceId, integration().connectionId(), target)
+                        .outcome())
+                .isEqualTo(Outcome.WHOLE);
 
         assertThat(jdbc.queryForList("""
                 SELECT t.native_id FROM pull_request_review_thread t
@@ -697,10 +717,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 Clock.systemUTC()));
         doAnswer(call -> {
                     askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    return application.forScope(workspaceId, call.<Duration>getArgument(1));
+                    return application.forScope(workspaceId, call.<Duration>getArgument(2));
                 })
                 .when(clients)
-                .forScope(eq(workspaceId), any());
+                .forConnection(eq(workspaceId), any(), any());
     }
 
     @ParameterizedTest
@@ -733,7 +753,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 discussion(pageOf(List.of(message)), pageOf(List.of(review)), pageOf(List.of(thread(replies)))));
 
         var outcome = discussionReader()
-                .read(workspaceId, ScmDiscussionSource.Target.of(pull))
+                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(pull))
                 .outcome();
 
         assertThat(outcome).isEqualTo(expected);
@@ -809,7 +829,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         answerDiscussion("GetIssueComments", "issue", Map.of("comments", page));
 
         var outcome = discussionReader()
-                .read(workspaceId, ScmDiscussionSource.Target.of(saved))
+                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(saved))
                 .outcome();
 
         assertThat(outcome).isEqualTo(expected);
@@ -866,8 +886,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                                 ProcessingContext.forSync(
                                         workspaceId, work.requireRepository(), IdentityProviderType.GITHUB),
                                 CommentRead.UNCONFIRMED));
-        var reading = CompletableFuture.supplyAsync(
-                () -> discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(work)));
+        var reading = CompletableFuture.supplyAsync(() -> discussionReader()
+                .read(workspaceId, integration().connectionId(), ScmDiscussionSource.Target.of(work)));
         sync.commitAfter(
                 reading,
                 () -> assertThat(reading).as("the reader waits for the work").isNotDone());
@@ -1134,8 +1154,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private void assertTheRestWasAskedForOutsideTransactionsAndStored() {
         assertThat(askedInTransaction)
-                .as(
-                        "the first thread's second comment page, then the second thread page, each with no transaction open")
+                .as("the first thread's second comment page, then the second thread page, each with no transaction"
+                        + " open")
                 .containsExactly(false, false);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM pull_request_review_comment WHERE native_id = ?", Long.class, base + 100))

@@ -59,6 +59,13 @@ public final class SourceWritesFixture {
                     connection.kind(), connection.connectionId(), "https://scm.example.test");
             return Optional.of(ActiveConnectionFixtures.withGrant(source, connection));
         });
+        lenient().when(sources.findActive(anyLong(), anyLong())).thenAnswer(call -> {
+            var connection = now.get();
+            if (connection.connectionId() != call.<Long>getArgument(1)) return Optional.empty();
+            var source = ActiveConnectionFixtures.token(
+                    connection.kind(), connection.connectionId(), "https://scm.example.test");
+            return Optional.of(ActiveConnectionFixtures.withGrant(source, connection));
+        });
         var workspaces = mock(WorkspaceSummaryQuery.class);
         lenient()
                 .when(workspaces.findState(anyLong()))

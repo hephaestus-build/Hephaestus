@@ -171,7 +171,7 @@ public class GitLabEventPreparation {
             return new Answer.Skipped();
         }
         var read = projectAdmission
-                .captureConnection(route.workspaceId(), route.providerId())
+                .captureConnection(route.workspaceId(), route.providerId(), route.connectionId())
                 .orElse(null);
         if (read == null || read.connectionId() != route.connectionId()) {
             return new Answer.Skipped();

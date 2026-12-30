@@ -72,7 +72,12 @@ public class GitLabProjectAdmission {
 
     @Transactional(readOnly = true)
     public Optional<ConnectionRead> captureConnection(long workspaceId, long providerId) {
-        return captureConnection(workspaceId, providers.findById(providerId).orElseThrow(), true);
+        return captureConnection(workspaceId, providers.findById(providerId).orElseThrow(), true, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<ConnectionRead> captureConnection(long workspaceId, long providerId, long connectionId) {
+        return captureConnection(workspaceId, providers.findById(providerId).orElseThrow(), true, connectionId);
     }
 
     public Map<Long, IdentityProviderLookup.Provider> providersFor(Set<Long> ids) {
@@ -80,11 +85,23 @@ public class GitLabProjectAdmission {
     }
 
     private Optional<ConnectionRead> captureConnection(
-            long workspaceId, IdentityProviderLookup.Provider provider, boolean discovery) {
+            long workspaceId,
+            IdentityProviderLookup.Provider provider,
+            boolean discovery,
+            @Nullable Long connectionId) {
         if (provider.type() != IdentityProviderType.GITLAB) return Optional.empty();
-        var stopped = stops.find(workspaceId)
+        var target = connectionId != null
+                ? connectionId
+                : SyncRunFence.current()
+                        .map(SyncRunFence.RunConnection::connectionId)
+                        .orElse(null);
+        if (target != null) SyncRunFence.requireTarget(workspaceId, target);
+        var stopped = (target == null
+                        ? stops.findForServer(workspaceId, provider.serverUrl())
+                        : stops.find(workspaceId, target))
                 .filter(current -> ScmOrigin.of(current.serverUrl()).equals(ScmOrigin.of(provider.serverUrl())));
         if (stopped.isEmpty()) return Optional.empty();
+        SyncRunFence.requireSource(workspaceId, stopped.get().fencingToken());
         Map<String, Set<Long>> original = new HashMap<>();
         if (discovery) {
             for (RepositoryToMonitor monitor : monitors.monitors(workspaceId)) {
@@ -107,13 +124,13 @@ public class GitLabProjectAdmission {
 
     @Transactional(readOnly = true)
     public Optional<ProjectRead> capture(long workspaceId, Repository supplied) {
-        return captureProject(workspaceId, supplied);
+        return captureProject(workspaceId, supplied, null);
     }
 
-    private Optional<ProjectRead> captureProject(long workspaceId, Repository supplied) {
+    private Optional<ProjectRead> captureProject(long workspaceId, Repository supplied, @Nullable Long connectionId) {
         return repositories.findById(supplied.getId()).flatMap(repository -> {
             var provider = providers.findById(repository.getProviderId()).orElseThrow();
-            return captureConnection(workspaceId, provider, false)
+            return captureConnection(workspaceId, provider, false, connectionId)
                     .flatMap(connection -> captureProject(connection, repository));
         });
     }
@@ -124,7 +141,7 @@ public class GitLabProjectAdmission {
         var provider = Objects.requireNonNull(instances.get(supplied.getProviderId()));
         return repositories
                 .findById(supplied.getId())
-                .flatMap(repository -> captureConnection(workspaceId, provider, false)
+                .flatMap(repository -> captureConnection(workspaceId, provider, false, null)
                         .flatMap(connection -> captureProject(connection, repository)));
     }
 
@@ -144,7 +161,7 @@ public class GitLabProjectAdmission {
     @Transactional(readOnly = true)
     public Optional<ProjectRead> capture(ConnectionRead discovery, Repository repository) {
         Set<Long> expected = discovery.originalMonitorsOf(repository.getNativeId());
-        return captureProject(discovery.workspaceId(), repository)
+        return captureProject(discovery.workspaceId(), repository, discovery.connectionId())
                 .filter(read -> read.connection().fencingToken().equals(discovery.fencingToken()))
                 .filter(read -> expected.isEmpty() || expected.contains(read.monitorId()));
     }
@@ -262,8 +279,9 @@ public class GitLabProjectAdmission {
         long workspaceId = read.connection().workspaceId();
         return Objects.equals(repository.getProviderId(), read.connection().providerId())
                 && (!states.followsSelectedOnly(workspaceId, read.connection().connectionId())
-                        || !monitors.monitorsOfRepository(workspaceId, repository.getId())
-                                .isEmpty())
+                        || monitors.monitorsOfRepository(workspaceId, repository.getId()).stream()
+                                .anyMatch(monitor -> monitor.getConnectionId()
+                                        == read.connection().connectionId()))
                 && followed(workspaceId, read.connection().connectionId(), repository.getNativeId());
     }
 

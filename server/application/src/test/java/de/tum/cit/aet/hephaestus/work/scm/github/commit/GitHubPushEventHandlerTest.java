@@ -224,7 +224,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
     private void mockActiveScope() {
         deliveryWorkspace = 1L;
-        when(sourceWrites.find(1L, IntegrationKind.GITHUB)).thenReturn(Optional.of(GRANT));
+        when(sourceWrites.find(1L, IntegrationKind.GITHUB, 5L)).thenReturn(Optional.of(GRANT));
     }
 
     private void mockWorkspaceAccess() {
@@ -780,7 +780,7 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
             // The workspace exists, but it is not active or has no GitHub connection.
             deliveryWorkspace = 99L;
-            when(sourceWrites.find(99L, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
+            when(sourceWrites.find(99L, IntegrationKind.GITHUB, 5L)).thenReturn(Optional.empty());
 
             deliver(event);
 

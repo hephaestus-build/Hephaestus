@@ -67,8 +67,21 @@ public class SourceWrites implements SyncRunWriteCheck {
      * has no active connection of the kind.
      */
     public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind) {
-        return sources.findActive(workspaceId, kind)
-                .filter(source -> workspaces
+        var run = SyncRunFence.current();
+        return run.isPresent()
+                ? find(workspaceId, kind, run.get().connectionId())
+                : grant(workspaceId, sources.findActive(workspaceId, kind));
+    }
+
+    public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind, long connectionId) {
+        SyncRunFence.requireTarget(workspaceId, connectionId);
+        return grant(
+                workspaceId,
+                sources.findActive(workspaceId, connectionId).filter(source -> kind.equals(source.kind())));
+    }
+
+    private Optional<SourceGrant> grant(long workspaceId, Optional<ActiveConnection> active) {
+        return active.filter(source -> workspaces
                         .findState(workspaceId)
                         .filter(WorkspaceState::active)
                         .isPresent())
@@ -88,7 +101,7 @@ public class SourceWrites implements SyncRunWriteCheck {
      */
     public SourceGrant renewed(SourceGrant start) {
         var began = start.connection();
-        return find(start.workspaceId(), began.kind())
+        return find(start.workspaceId(), began.kind(), began.connectionId())
                 .filter(now -> now.connection().connectionId() == began.connectionId()
                         && now.connection().lifecycleGeneration() == began.lifecycleGeneration())
                 .orElseThrow(() -> new ConnectionEndedException(start.workspaceId()));

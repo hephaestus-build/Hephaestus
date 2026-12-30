@@ -139,7 +139,7 @@ class GitLabEventPreparationTest {
 
     @BeforeEach
     void setUp() {
-        when(projectAdmission.captureConnection(WORKSPACE_ID, PROVIDER_ID))
+        when(projectAdmission.captureConnection(WORKSPACE_ID, PROVIDER_ID, CONNECTION_ID))
                 .thenAnswer(invocation -> Optional.of(originalConnection));
         lenient()
                 .when(projectAdmission.beginRepositoryReads(any()))
@@ -305,7 +305,7 @@ class GitLabEventPreparationTest {
 
             assertNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"), WORKSPACE_ID, hookOfB);
 
-            verify(projectAdmission, never()).captureConnection(anyLong(), anyLong());
+            verify(projectAdmission, never()).captureConnection(anyLong(), anyLong(), anyLong());
         }
 
         @Test

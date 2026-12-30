@@ -243,6 +243,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                                 new ClassPathResource(GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_RESOURCE))))
                 .build();
         when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspaceId), any(), any())).thenReturn(client);
         lenient().when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
     }
 
@@ -259,7 +260,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
         var metadata = context.getBean(SyncTargetProvider.class)
-                .beginRepositoryReads(workspaceId, providerId)
+                .beginRepositoryReads(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId))
                 .forRepository(nativeId);
         var synced = repositories().syncRepository(workspaceId, name, providerId, nativeId, metadata);
 
@@ -372,7 +373,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false}}}
                 """.formatted(RATE_LIMIT, nativeId, path, path));
         var read = context.getBean(SyncTargetProvider.class)
-                .beginRepositoryReads(workspaceId, providerId)
+                .beginRepositoryReads(workspaceId, providerId, WorkspaceTestFixtures.sourceId(workspaceId))
                 .forRepository(nativeId);
 
         var synced = repositories().syncRepository(workspaceId, path, providerId, nativeId, read);
@@ -385,7 +386,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         Objects.requireNonNull(jdbc.queryForObject(
                                 "SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId)),
                         Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?",
+                                "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ? AND"
+                                        + " native_id = ?",
                                 String.class,
                                 workspaceId,
                                 repositoryNativeId))))
@@ -403,8 +405,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(connection);
         var accounts = context.getBean(GitHubTokenAccounts.class);
 
-        accounts.recordAccount(workspaceId, 42L, "acme");
-        accounts.recordAccount(workspaceId, 43L, "another");
+        accounts.recordAccount(workspaceId, connectionId, 42L, "acme");
+        accounts.recordAccount(workspaceId, connectionId, 43L, "another");
         var root = connections.findById(connectionId).orElseThrow().getRoot();
         assertThat(root).isNotNull();
         assertThat(root.nativeId()).isEqualTo(42L);
@@ -1121,7 +1123,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("organization_id", organization.getId())
                 .containsEntry("slug", slug);
         assertThat(jdbc.queryForList(
-                        "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
+                        "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id"
+                                + " = ?",
                         String.class,
                         team))
                 .containsExactly(member);
@@ -1488,8 +1491,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 login,
                 repositoryId);
         jdbc.update(
-                "INSERT INTO repository_collaborator(repository_id,user_id,permission) SELECT ?,u.id,'READ' FROM \"user\" u"
-                        + " JOIN repository r ON r.provider_id = u.provider_id WHERE r.id = ? AND u.login = ?",
+                "INSERT INTO repository_collaborator(repository_id,user_id,permission) SELECT ?,u.id,'READ' FROM"
+                    + " \"user\" u JOIN repository r ON r.provider_id = u.provider_id WHERE r.id = ? AND u.login = ?",
                 repositoryId,
                 repositoryId,
                 login);

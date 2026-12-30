@@ -1914,6 +1914,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     transactionTemplate.executeWithoutResult(status -> {
                         selectionService.updateGitLabRepositorySelection(
                                 WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
+                                WorkspaceTestFixtures.sourceId(workspaceId),
                                 RepositorySelection.SELECTED);
                         holder.complete(
                                 Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
@@ -2007,6 +2008,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         case SELECTION ->
                             selectionService.updateGitLabRepositorySelection(
                                     WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
+                                    connectionId,
                                     RepositorySelection.SELECTED);
                         case WEBHOOK -> {
                             var route = new GitLabEventPreparation.AdmittedRoute(

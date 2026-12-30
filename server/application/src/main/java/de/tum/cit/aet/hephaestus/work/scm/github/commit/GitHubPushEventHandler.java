@@ -166,13 +166,10 @@ public class GitHubPushEventHandler extends WorkEventHandling<GitHubPushEventDTO
 
         // Only an active workspace with a GitHub connection has a clone. The payload serves every other repository.
         Long scopeId = delivery.workspaceId();
-        SourceGrant grant = !gitRepositoryManager.isEnabled() || scopeId == null
+        SourceGrant grant = !gitRepositoryManager.isEnabled() || scopeId == null || delivery.connectionId() == null
                 ? null
                 : sourceWrites
-                        .find(scopeId, IntegrationKind.GITHUB)
-                        .filter(current -> delivery.connectionId() != null
-                                && delivery.connectionId()
-                                        == current.connection().connectionId())
+                        .find(scopeId, IntegrationKind.GITHUB, delivery.connectionId())
                         .orElse(null);
         if (grant == null) {
             log.debug(

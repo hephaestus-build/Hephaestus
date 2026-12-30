@@ -487,13 +487,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .fetchProject(any(GitLabCalls.Access.class), anyString());
         doReturn(reportedUsers()).when(gitLabUserService).fetchCanonicalUsers(anyLong(), anyCollection());
         when(gitLabTokenRotationClient.probe(any())).thenReturn(new GitLabTokenRotationClient.TokenInfo(1L, 93L, null));
-        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
-                .thenAnswer(invocation -> registerHook(invocation.getArgument(2)));
-        when(gitLabWebhookClient.listGroupWebhooks(anyLong(), eq(GROUP_ID)))
+        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), anyLong(), eq(GROUP_ID), any()))
+                .thenAnswer(invocation -> registerHook(invocation.getArgument(3)));
+        when(gitLabWebhookClient.listGroupWebhooks(anyLong(), anyLong(), eq(GROUP_ID)))
                 .thenAnswer(invocation -> List.copyOf(hooks));
-        when(gitLabWebhookClient.getGroupWebhook(anyLong(), eq(GROUP_ID), anyLong()))
+        when(gitLabWebhookClient.getGroupWebhook(anyLong(), anyLong(), eq(GROUP_ID), anyLong()))
                 .thenAnswer(invocation -> hooks.stream()
-                        .filter(hook -> hook.id() == (long) invocation.getArgument(2))
+                        .filter(hook -> hook.id() == (long) invocation.getArgument(3))
                         .findFirst());
         when(gitLabWebhookClient.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(GROUP_ID)))
                 .thenAnswer(invocation -> List.copyOf(hooks));
@@ -594,9 +594,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNothingFromAHookThatTheConnectionHasNotRecordedYet() throws Exception {
-        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
+        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), anyLong(), eq(GROUP_ID), any()))
                 .thenAnswer(invocation -> {
-                    GitLabWebhookClient.WebhookInfo hook = registerHook(invocation.getArgument(2));
+                    GitLabWebhookClient.WebhookInfo hook = registerHook(invocation.getArgument(3));
                     deliver(Objects.requireNonNull(workspace), fixture("gitlab/issue.open.json"), "early");
                     return hook;
                 });
@@ -825,7 +825,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldHoldAWebhookWhenTheTokenCheckEndsDuringItsRegistration() throws Exception {
         AtomicBoolean checked = new AtomicBoolean();
-        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
+        when(gitLabWebhookClient.registerGroupWebhook(anyLong(), anyLong(), eq(GROUP_ID), any()))
                 .thenAnswer(invocation -> {
                     if (checked.compareAndSet(false, true)) {
                         connectionSettings.update(
@@ -835,7 +835,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                                         .withTokenMetadata(
                                                 new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
                     }
-                    return registerHook(invocation.getArgument(2));
+                    return registerHook(invocation.getArgument(3));
                 });
 
         Workspace connected = connectGroup();
@@ -1572,7 +1572,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     /** Changes the selection as the workspace admin's PATCH does. */
     private RepositorySelection selectProjects(Workspace target, RepositorySelection selection) {
         return gitLabRepositorySelectionService.updateGitLabRepositorySelection(
-                WorkspaceContext.fromWorkspace(target, Set.of(), null), selection);
+                WorkspaceContext.fromWorkspace(target, Set.of(), null), connectionId(target), selection);
     }
 
     private List<ConfigAuditRows.Row> selectionChanges(Workspace target) {

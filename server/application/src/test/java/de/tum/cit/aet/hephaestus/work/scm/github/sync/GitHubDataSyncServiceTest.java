@@ -254,7 +254,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         // very same timestamp already stored.
         repository.setUpdatedAt(REPO_UPDATED_AT);
 
-        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true);
+        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID, IntegrationKind.GITHUB))
+                .thenReturn(true);
         lenient()
                 .when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
                 .thenReturn(Optional.of(PROVIDER_ID));
@@ -324,14 +325,16 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
 
-        verify(tokenAccounts).recordAccount(SCOPE_ID, 4242L, "acme");
+        verify(tokenAccounts).recordAccount(SCOPE_ID, GRANT.connection().connectionId(), 4242L, "acme");
     }
 
     @Test
     void shouldKeepTheListedMembersWhenTheAccountCannotBeRecorded() {
         organizationSyncReadsAccount(4242L);
         var failure = new TransientDataAccessResourceException("The connection changed");
-        doThrow(failure).when(tokenAccounts).recordAccount(SCOPE_ID, 4242L, "acme");
+        doThrow(failure)
+                .when(tokenAccounts)
+                .recordAccount(SCOPE_ID, GRANT.connection().connectionId(), 4242L, "acme");
 
         service.syncAllRepositories(SCOPE_ID, mock(SyncExecutionHandle.class));
 
@@ -341,7 +344,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     }
 
     private void organizationSyncReadsAccount(long accountId) {
-        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
                 .thenReturn(List.of(recentlySynced().build()));
         when(syncTargetProvider.getSyncMetadata(eq(SCOPE_ID), any()))
                 .thenReturn(Optional.of(
@@ -358,7 +361,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldGoOnWithEveryStepWhenTheTokenIsReplacedDuringIt() {
         var target = recentlySynced().lastIssuesSyncedAt(Instant.EPOCH).build();
-        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(target));
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
+                .thenReturn(List.of(target));
         when(syncTargetProvider.getSyncMetadata(eq(SCOPE_ID), any()))
                 .thenReturn(Optional.of(
                         new SyncTargetProvider.SyncMetadata(SCOPE_ID, "Acme", "acme", null, null, null, null)));
@@ -385,7 +389,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveTheOtherRepositoriesWhenTheWorkspacePausesDuringTheSync() {
-        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
                 .thenReturn(List.of(
                         recentlySynced().lastIssuesSyncedAt(Instant.EPOCH).build(),
                         recentlySynced()
@@ -393,7 +397,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                                 .repositoryNameWithOwner("acme/second")
                                 .lastIssuesSyncedAt(Instant.EPOCH)
                                 .build()));
-        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true, true, true, false);
+        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID, IntegrationKind.GITHUB))
+                .thenReturn(true, true, true, false);
         var handle = mock(SyncExecutionHandle.class);
 
         service.syncAllRepositories(SCOPE_ID, handle);
@@ -408,9 +413,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldReportNoWarningWhenThePauseLeavesOnlyRepositoriesThatAreNotDue() {
-        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
                 .thenReturn(List.of(recentlySynced().build()));
-        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true, false);
+        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID, IntegrationKind.GITHUB))
+                .thenReturn(true, false);
         var handle = mock(SyncExecutionHandle.class);
 
         service.syncAllRepositories(SCOPE_ID, handle);
@@ -847,7 +853,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRecordTheTeamSyncOnlyWhenGitHubListedEveryTeam() {
         when(syncTargetProvider.beginListing(SCOPE_ID, IntegrationKind.GITHUB)).thenReturn(connection);
-        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID)).thenReturn(List.of(syncTarget(null, null)));
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID, IntegrationKind.GITHUB))
+                .thenReturn(List.of(syncTarget(null, null)));
         when(syncTargetProvider.getSyncMetadata(eq(SCOPE_ID), any()))
                 .thenReturn(Optional.of(new SyncMetadata(SCOPE_ID, "Workspace", "acme", null, null, null, null)));
         when(teamSyncService.syncTeamsForOrganization(SCOPE_ID, "acme"))

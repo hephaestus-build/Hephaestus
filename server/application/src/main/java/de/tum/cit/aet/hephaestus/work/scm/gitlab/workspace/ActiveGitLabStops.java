@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import java.util.List;
@@ -42,6 +43,17 @@ public class ActiveGitLabStops {
         return sources.findActive(workspaceId, connectionId)
                 .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
                 .map(source -> projects(workspaceId, source));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<StoppedProjects> findForServer(long workspaceId, String serverUrl) {
+        var origin = ScmOrigin.of(serverUrl);
+        var matches = sources.activeSources(workspaceId).stream()
+                .filter(source -> IntegrationKind.GITLAB.equals(source.kind()))
+                .filter(source -> origin.equals(ScmOrigin.of(source.serverUrl())))
+                .limit(2)
+                .toList();
+        return matches.size() == 1 ? Optional.of(projects(workspaceId, matches.getFirst())) : Optional.empty();
     }
 
     private StoppedProjects projects(long workspaceId, ActiveConnection source) {

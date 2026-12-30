@@ -248,7 +248,7 @@ public class GitHubDataSyncService {
         String nameWithOwner = syncTarget.repositoryNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "null");
 
-        if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+        if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITHUB)) {
             log.debug("Skipped sync: reason=scopeNotActive, scopeId={}, repoName={}", scopeId, safeNameWithOwner);
             return false;
         }
@@ -449,8 +449,8 @@ public class GitHubDataSyncService {
 
             log.info(
                     "Completed repository sync: scopeId={}, repoId={}, commitsBackfilled={}, commitsEnriched={},"
-                            + " commitsMetadataEnriched={}, collaborators={}, labels={}, milestones={}, issues={}, prs={},"
-                            + " issueStatus={}, prStatus={}",
+                        + " commitsMetadataEnriched={}, collaborators={}, labels={}, milestones={}, issues={}, prs={},"
+                        + " issueStatus={}, prStatus={}",
                     scopeId,
                     repositoryId,
                     commitsBackfilled >= 0 ? commitsBackfilled : "skipped",
@@ -590,12 +590,12 @@ public class GitHubDataSyncService {
      * The job checks for cancellation between repositories and while it waits for the rate limit to reset.
      */
     public void syncAllRepositories(Long scopeId, SyncExecutionHandle handle) {
-        if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+        if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITHUB)) {
             log.debug("Skipped scope sync: reason=scopeNotActive, scopeId={}", scopeId);
             return;
         }
 
-        var syncTargets = new ArrayList<>(syncTargetProvider.getSyncTargetsForScope(scopeId));
+        var syncTargets = new ArrayList<>(syncTargetProvider.getSyncTargetsForScope(scopeId, IntegrationKind.GITHUB));
         if (syncTargets.isEmpty()) {
             // DEBUG level: empty sync targets is expected for newly created or PAT workspaces
             // without repositories configured yet. Not an error condition.
@@ -644,7 +644,7 @@ public class GitHubDataSyncService {
                 }
                 // It stops when GitHub suspends the installation or refuses the token, and when an admin suspends the
                 // workspace, whichever server learns it.
-                if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+                if (!syncTargetProvider.isScopeActiveForSync(scopeId, IntegrationKind.GITHUB)) {
                     log.info("Aborting remaining syncs: reason=scopeNotActive, scopeId={}", scopeId);
                     if (syncTargets.stream().skip(reposProcessed).anyMatch(this::shouldSync))
                         reportIncomplete(target, handle);
@@ -774,6 +774,7 @@ public class GitHubDataSyncService {
                         synced.grant(),
                         () -> tokenAccounts.recordAccount(
                                 scopeId,
+                                synced.grant().connection().connectionId(),
                                 synced.organization().getNativeId(),
                                 synced.organization().getLogin()));
             }
