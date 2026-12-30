@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
@@ -218,6 +219,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private ConnectionLocks connectionLocks;
+
+    @Autowired
+    private RepositorySourceLocks sourceLocks;
 
     @Autowired
     private ActiveConnections sources;
@@ -416,7 +420,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 collaboratorSync,
                 teamSync,
                 gitLabUserService,
-                connectionLocks,
+                sourceLocks,
                 providerSyncLocks,
                 transactionTemplate,
                 snapshots);
@@ -1744,7 +1748,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 collaboratorSync,
                 teamSync,
                 lookups,
-                connectionLocks,
+                sourceLocks,
                 providerSyncLocks,
                 transactionTemplate,
                 snapshots);
@@ -2146,8 +2150,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         transactionTemplate.executeWithoutResult(status -> {
             var sync = providerSyncLocks.lockUsers(id, Set.of(student.getId())).orElseThrow();
             var update = new ProviderMembers.One(student.getId(), Optional.of(ProviderMembers.Role.MEMBER));
-            connectionLocks.applyRoster(sync, current, update);
-            connectionLocks.applyRoster(sync, foreign, update);
+            sourceLocks.applyRoster(sync, current, update);
+            sourceLocks.applyRoster(sync, foreign, update);
         });
         assertThat(workspaceRoleOf(student)).isEmpty();
         jdbc.update("UPDATE workspace SET membership_connection_id=? WHERE id=?", current.connectionId(), id);

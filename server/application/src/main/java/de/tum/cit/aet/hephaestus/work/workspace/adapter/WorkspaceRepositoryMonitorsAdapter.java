@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
@@ -27,7 +27,7 @@ public class WorkspaceRepositoryMonitorsAdapter
         implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands, PublicProofs {
     private final RepositoryToMonitorRepository monitors;
     private final SyncedWorkspaces workspaces;
-    private final ConnectionLocks locks;
+    private final RepositorySourceLocks locks;
 
     @Override
     public List<RepositoryToMonitor> monitors(long workspaceId) {

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -59,7 +59,7 @@ interface EventIntakeContract {
     @Test
     default void shouldCoverOnlyDeclaredReviewEventsWhileConnected() {
         var manifest = manifest();
-        var connections = mock(ActiveConnections.class);
+        var connections = mock(ConnectionStatus.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
         when(connections.findActiveId(WORKSPACE, manifest.kind()))
                 .thenReturn(Optional.of(1L))

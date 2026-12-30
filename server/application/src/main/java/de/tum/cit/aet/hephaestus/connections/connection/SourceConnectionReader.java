@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class SourceConnectionReader implements ActiveConnections, RecordedConnections {
+class SourceConnectionReader implements ActiveConnections, RecordedConnections, ConnectionStatus {
     private final ConnectionRepository connections;
     private final IntegrationCatalog tools;
     private final CredentialReader credentials;

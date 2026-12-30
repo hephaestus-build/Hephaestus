@@ -1,18 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.MonitoredWork;
-import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SyncedPart;
-import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -39,25 +37,27 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private static final Logger log = LoggerFactory.getLogger(RepositorySyncTargets.class);
 
     private final RepositorySyncScope scope;
+    private final RepositorySyncSessions sessions;
     private final ActiveConnections sources;
+    private final ConnectionStatus connectionStatus;
     private final SyncRunWriteCheck writeCheck;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, ActiveConnections sources, SyncRunWriteCheck writeCheck) {
+    public RepositorySyncTargets(
+            RepositorySyncScope scope,
+            ActiveConnections sources,
+            ConnectionStatus connectionStatus,
+            SyncRunWriteCheck writeCheck) {
         this.writeCheck = writeCheck;
         this.scope = scope;
+        this.sessions = new RepositorySyncSessions(scope, sources, connectionStatus);
         this.sources = sources;
+        this.connectionStatus = connectionStatus;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<SyncTarget> getSyncTargetsForScope(Long scopeId, IntegrationKind kind) {
-        return scope.syncScope(scopeId, kind, null).map(this::targets).orElse(List.of());
-    }
-
-    private List<SyncTarget> targets(SourceScope selected) {
-        return scope.allowedMonitors(selected).stream()
-                .flatMap(monitor -> SyncTargetFactory.create(monitor, sources).stream())
-                .toList();
+        return scope.syncScope(scopeId, kind, null).map(sessions::targets).orElse(List.of());
     }
 
     @Override
@@ -189,7 +189,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     }
 
     private Optional<SyncTarget> loadSyncTarget(Long syncTargetId) {
-        return scope.monitor(syncTargetId).flatMap(rtm -> SyncTargetFactory.create(rtm, sources));
+        return scope.monitor(syncTargetId).flatMap(rtm -> SyncTargetFactory.create(rtm, sources, connectionStatus));
     }
 
     @Override
@@ -282,9 +282,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Transactional(readOnly = true)
     public List<SyncSession> getSyncSessions(IntegrationKind kind) {
         return scope.syncScopes(kind).stream()
-                .<SyncSession>mapMulti((selected, sessions) -> {
+                .<SyncSession>mapMulti((selected, result) -> {
                     try {
-                        toSyncSession(selected).ifPresent(sessions);
+                        sessions.session(selected).ifPresent(result);
                     } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
                         log.error(
                                 "Skipping connection from sync enumeration: reason=credentialUnreadable,"
@@ -300,33 +300,6 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     @Transactional(readOnly = true)
     public Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind) {
-        return scope.syncScope(scopeId, kind, null).flatMap(this::toSyncSession);
-    }
-
-    private Optional<SyncSession> toSyncSession(SourceScope selected) {
-        var workspace = selected.workspace();
-        var source = selected.source();
-        String login = source.accountPath();
-        if (login == null) return Optional.empty();
-        long workspaceId = workspace.id();
-        List<SyncTarget> syncTargets = targets(selected);
-        // Discovery can take time. Do not start a session if its source changed while we read the monitors.
-        if (sources.findActive(workspaceId, source.connectionId())
-                .filter(source::equals)
-                .isEmpty()) return Optional.empty();
-        Long installationId = InstallationFacts.installationOf(source).orElse(null);
-        SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
-                workspaceId, workspace.slug(), workspace.displayName(), installationId);
-
-        return Optional.of(new SyncSession(
-                workspaceId,
-                workspace.slug(),
-                workspace.displayName(),
-                login,
-                installationId,
-                source.serverUrl(),
-                syncTargets,
-                syncContext,
-                source.connectionId()));
+        return scope.syncScope(scopeId, kind, null).flatMap(sessions::session);
     }
 }

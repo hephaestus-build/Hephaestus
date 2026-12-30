@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Credential;
@@ -76,7 +76,7 @@ public class RepositoryObservationStore implements Observations {
     private final RepositoryObservationQueries queries;
     private final PublicProofs publicProofs;
     private final RepositorySources sources;
-    private final ConnectionLocks locks;
+    private final RepositorySourceLocks locks;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -88,7 +88,7 @@ public class RepositoryObservationStore implements Observations {
             RepositoryObservationQueries queries,
             PublicProofs publicProofs,
             RepositorySources sources,
-            ConnectionLocks locks,
+            RepositorySourceLocks locks,
             ObjectMapper mapper,
             ApplicationEventPublisher events) {
         this.queries = queries;
@@ -239,9 +239,7 @@ public class RepositoryObservationStore implements Observations {
                         ? null
                         : observation.visibility().name(),
                 observation.patch() == null ? null : mapper.writeValueAsString(observation.patch()),
-                current,
-                changedAt,
-                publicProvesAccess);
+                new RepositoryObservationQueries.Access(current, changedAt, publicProvesAccess));
         long id = switch (observation.kind()) {
             case PRIVATE, NOT_FOUND -> endingPublicTurns(read.providerId(), read.repositoryNativeId(), write);
             case PUBLIC, METADATA -> write.getAsLong();

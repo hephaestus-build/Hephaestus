@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -205,6 +206,8 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private final GitLabMergeRequestSyncService mergeRequests = mock(GitLabMergeRequestSyncService.class);
     private final GitLabTeamSyncService teams = mock(GitLabTeamSyncService.class);
     private final ActiveConnections discoveryConfig = mock(ActiveConnections.class, CALLS_REAL_METHODS);
+
+    private final ConnectionStatus connectionStatus = mock();
     private GitLabProjectSyncService projects = mock(GitLabProjectSyncService.class);
     // The sync services a test adds; each one it leaves null skips its phase.
     private @Nullable GitLabGroupSyncService groupSync;
@@ -1284,7 +1287,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .thenReturn(Optional.of(withAccountPath(
                         gitLab(connection.getId(), gitLabConfig.gitlabGroupId(), gitLabConfig.serverUrl()),
                         Objects.requireNonNull(workspace.getAccountLogin()))));
-        when(config.hasToken(workspace.getId(), connection.getId())).thenReturn(true);
+        when(connectionStatus.hasToken(workspace.getId(), connection.getId())).thenReturn(true);
         return config;
     }
 
@@ -1374,6 +1377,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 groupSync,
                 beans.getBeanProvider(GitLabScopeSync.class),
                 discoveryConfig,
+                connectionStatus,
                 organizationLinkService,
                 repositoryMonitors);
     }

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -62,6 +63,9 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     @Mock
     private ActiveConnections connections;
 
+    @Mock
+    private ConnectionStatus connectionStatus;
+
     private final ConnectedWorkspaces credentials = new ConnectedWorkspaces();
 
     @Mock
@@ -89,10 +93,16 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
                     return answer.mutate().build();
                 }));
         provider = new GitLabCommitIdentityProvider(
-                new GitLabGraphQlClientProvider(gitlab), properties, users, removals, connections, pauses);
+                new GitLabGraphQlClientProvider(gitlab),
+                properties,
+                users,
+                removals,
+                connections,
+                connectionStatus,
+                pauses);
         credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
         lenient().when(connections.findForRequests(9L, 10L)).thenReturn(Optional.of(connection));
-        lenient().when(connections.hasToken(9L, 10L)).thenReturn(true);
+        lenient().when(connectionStatus.hasToken(9L, 10L)).thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
     }
 
@@ -192,7 +202,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
 
     @Test
     void shouldReportALostCredentialWhenItBecomesUnreadable() {
-        when(connections.hasToken(9L, 10L)).thenThrow(new MissingCredentialKeyException("no key"));
+        when(connectionStatus.hasToken(9L, 10L)).thenThrow(new MissingCredentialKeyException("no key"));
 
         var batch = ask(HttpStatus.OK, new HttpHeaders(), actor());
 

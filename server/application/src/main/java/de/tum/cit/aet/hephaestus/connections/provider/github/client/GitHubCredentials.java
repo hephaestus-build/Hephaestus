@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
@@ -47,8 +46,7 @@ class GitHubCredentials {
 
     Function<Duration, GitHubCredential> ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose) {
         var began = connections
-                .find(workspaceId, connectionId, IntegrationKind.GITHUB, purpose)
-                .orElseThrow(() -> new ConnectionEndedException(workspaceId))
+                .require(workspaceId, connectionId, IntegrationKind.GITHUB, purpose)
                 .connection()
                 .fencingToken();
         return left -> current(

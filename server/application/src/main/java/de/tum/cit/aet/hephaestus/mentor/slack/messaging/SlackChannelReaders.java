@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate
 import de.tum.cit.aet.hephaestus.mentor.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;

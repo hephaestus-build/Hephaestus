@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlinePagination;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,4 +16,10 @@ import org.jspecify.annotations.Nullable;
  * @param <T> the {@code data} payload — a single vendor model (e.g. {@code OutlineDocument}) or a
  *            {@code List} of them, selected per call via a {@code ParameterizedTypeReference}.
  */
-public record OutlineResponse<T>(@Nullable T data, @Nullable OutlinePagination pagination) {}
+public record OutlineResponse<T>(@Nullable T data, @Nullable OutlinePagination pagination) {
+    /** A truncated list must stop the sweep. It cannot say which documents are gone. */
+    static <T> List<T> requirePage(@Nullable OutlineResponse<List<T>> body, String call) {
+        if (body == null || body.data() == null) throw new OutlineApiException("Outline " + call + " returned no data");
+        return body.data();
+    }
+}

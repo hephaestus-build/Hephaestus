@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import static de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion.objectId;
+import static de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion.title;
+import static de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion.versionUnavailable;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -450,7 +454,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 List.of(),
                 holder.version().value());
         if (requested != null) {
-            var parsed = ScmFileVersions.parse(requested).orElseThrow(ScmItemService::versionUnavailable);
+            var parsed = ScmFileVersions.parse(requested).orElseThrow(ScmVersion::versionUnavailable);
             if (!parsed.blobId().equals(file.objectId())) throw versionUnavailable();
             version = requested;
         }
@@ -586,7 +590,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 throw new ItemCaptureException(
                         ItemCaptureCode.STORED_RECORD_INVALID, "Captured SCM item record is not an object");
             if (kind.equals(ScmItemEvents.FILE)) {
-                var version = ScmFileVersions.parse(pinned.version()).orElseThrow(ScmItemService::versionUnavailable);
+                var version = ScmFileVersions.parse(pinned.version()).orElseThrow(ScmVersion::versionUnavailable);
                 if (!Objects.equals(pinned.item().path(), record.path("path").asString())
                         || !version.blobId().equals(record.path("blobId").asString())
                         || !Objects.equals(
@@ -735,22 +739,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
     }
 
-    private static String objectId(@Nullable String value) {
-        if (value == null || !value.matches("[0-9a-f]{40}|[0-9a-f]{64}")) throw versionUnavailable();
-        return value;
-    }
-
     static ItemCaptureException gone() {
         return new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "SCM item is unavailable");
-    }
-
-    // A pin labels the work with its title, so work without one has no version either.
-    private static String title(@Nullable String value) {
-        if (value == null || value.isBlank()) throw versionUnavailable();
-        return value;
-    }
-
-    private static ItemCaptureException versionUnavailable() {
-        return new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version is unavailable");
     }
 }

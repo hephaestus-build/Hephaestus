@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;

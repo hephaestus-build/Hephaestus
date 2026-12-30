@@ -63,6 +63,26 @@ class StoredCredentialsTest extends BaseUnitTest {
                 .isNull();
     }
 
+    @Test
+    void shouldRefuseAnotherClientBeforeReadingAndAnotherDestinationBeforeReturningTheCredential() {
+        var connection = gitLab(1L, 41L, SERVER);
+        workspaces.connect(17L, connection, "first");
+        var purpose = ConnectionPurpose.WORK;
+        assertThatThrownBy(() -> workspaces.require(17L, 1L, IntegrationKind.GITHUB, purpose))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> workspaces.require(17L, connection.fencingToken(), IntegrationKind.GITHUB, purpose))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(workspaces.tokenReads()).isZero();
+
+        var current = workspaces.require(17L, 1L, IntegrationKind.GITLAB, purpose);
+        assertThatThrownBy(() -> current.at(
+                        source -> source.config().sourceAccess().orElseThrow().isAt("https://another.example.test")))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(current.at(
+                        source -> source.config().sourceAccess().orElseThrow().isAt(SERVER)))
+                .isSameAs(current);
+    }
+
     /** A source is still asked whether a write that already left reached it, and nothing else. */
     @Test
     void shouldGiveASourceItsTokenInAWorkspaceThatIsNotActiveOnlyForAStartedWrite() {

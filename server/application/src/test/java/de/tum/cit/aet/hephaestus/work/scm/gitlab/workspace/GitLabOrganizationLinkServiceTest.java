@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -80,6 +81,9 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     @Mock
     private ConnectionLocks locks;
 
+    @Mock
+    private RepositorySourceLocks sourceLocks;
+
     private GitLabOrganizationLinkService service;
     private Organization group;
     private Repository project;
@@ -96,6 +100,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
                 monitors,
                 sources,
                 locks,
+                sourceLocks,
                 mock());
         IdentityProvider gitLab = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITLAB);
         group = new Organization();
@@ -191,15 +196,16 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStoreThePathThatTheConnectedGroupHasNow() {
-        when(locks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed")).thenReturn(Optional.of(42L));
+        when(sourceLocks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
+                .thenReturn(Optional.of(42L));
 
         assertThat(service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .isTrue();
 
         // Every writer of the two rows locks the workspace first.
-        var order = inOrder(workspaces, locks, organizations);
+        var order = inOrder(workspaces, sourceLocks, organizations);
         order.verify(workspaces).renameAccount(OWNER, 7L, "course/renamed");
-        order.verify(locks).recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed");
+        order.verify(sourceLocks).recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed");
         order.verify(organizations).upsertIdentity(42L, "course/renamed", PROVIDER_ID);
     }
 
@@ -207,12 +213,13 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
     void shouldStoreNothingWhenTheGroupKeptItsPath() {
         assertThat(service.storeGroupPath(OWNER, FENCING_TOKEN, GROUP)).isFalse();
 
-        verifyNoInteractions(workspaces, locks, organizations);
+        verifyNoInteractions(workspaces, locks, sourceLocks, organizations);
     }
 
     @Test
     void shouldFailWhenTheConnectionEndedAfterThePathWasRead() {
-        when(locks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed")).thenReturn(Optional.empty());
+        when(sourceLocks.recordGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
+                .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed"))
                 .isInstanceOf(ConnectionEndedException.class);

@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-class StoredConnectionLocks implements ConnectionLocks {
+class StoredConnectionLocks implements ConnectionLocks, RepositorySourceLocks {
     private final ConnectionRepository connections;
     private final WorkspaceLocks workspaces;
     private final ProviderMembers members;

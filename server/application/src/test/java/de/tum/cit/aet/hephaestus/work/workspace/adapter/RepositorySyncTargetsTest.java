@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -71,7 +72,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private static final ActiveConnection GITLAB = gitLab(1L, 42L, "https://gitlab.example.com");
 
     private final RepositorySyncScope recorded = mock(RepositorySyncScope.class);
-    private final RepositorySyncTargets targets = new RepositorySyncTargets(recorded, mock(), mock());
+    private final RepositorySyncTargets targets = new RepositorySyncTargets(recorded, mock(), mock(), mock());
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -85,13 +86,16 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @Mock
     private ActiveConnections sources;
 
+    @Mock
+    private ConnectionStatus connectionStatus;
+
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private RepositorySyncTargets provider;
 
     @BeforeEach
     void setUp() {
-        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, mock());
+        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, connectionStatus, mock());
         lenient()
                 .when(workspaceScopeFilter.mayMonitor(anyString(), any(), any(RepositoryToMonitor.class)))
                 .thenReturn(true);
@@ -110,9 +114,8 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 filter,
                 sources,
                 mock(RepositoryMonitorReplacement.class),
-                mock(ApplicationEventPublisher.class),
+                new RepositoryMonitorEvents(mock(ApplicationEventPublisher.class), mock(PrivacyJournal.class)),
                 meters,
-                mock(PrivacyJournal.class),
                 mock(),
                 mock());
     }
@@ -208,9 +211,9 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         connect(5, GITLAB);
         connect(9, GITLAB);
         connect(12, GITLAB);
-        when(sources.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
-        when(sources.hasToken(9, 1L)).thenReturn(true);
-        when(sources.hasToken(12, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(12, 1L)).thenReturn(true);
 
         List<SyncSession> sessions = provider.getSyncSessions(IntegrationKind.GITLAB);
 
@@ -229,8 +232,8 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         connect(5, gitHubToken(1L, "https://github.com"));
         connect(9, gitHubToken(1L, "https://github.com"));
-        when(sources.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITHUB));
-        when(sources.hasToken(9, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITHUB));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
         // A GitHub App workspace mints installation tokens and has no stored token to read.
         connect(12, gitHubApp(1L, 4242L));
 
@@ -254,7 +257,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         connect(5, gitHubApp(1L, 4242L, problem));
         connect(9, gitHubToken(1L, "https://github.com"));
-        when(sources.hasToken(9, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
 
         assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
                 .extracting(SyncSession::scopeId)
@@ -282,7 +285,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @Test
     void shouldKeepTheProjectsOfAnAllowedNestedGitLabGroup() {
         var filter = syncOnly(Set.of("acme/platform"), List.of());
-        provider = new RepositorySyncTargets(scope(filter), sources, mock());
+        provider = new RepositorySyncTargets(scope(filter), sources, connectionStatus, mock());
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
         RepositoryToMonitor monitor = monitor(nested);
@@ -293,7 +296,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         var source = withAccountPath(GITLAB, "acme/platform");
         when(sources.findActive(9, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));
         when(sources.findActive(9, 1L)).thenReturn(Optional.of(source));
-        when(sources.hasToken(9, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
 
         assertThat(provider.getSyncTargetsForScope(9L, IntegrationKind.GITLAB))
                 .extracting(SyncTarget::repositoryNameWithOwner)
@@ -324,11 +327,12 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(sources.findActive(9, 1L)).thenReturn(Optional.of(first));
         when(sources.findActive(9, 2L)).thenReturn(Optional.of(second));
         when(sources.findActive(9, 3L)).thenReturn(Optional.of(github));
-        when(sources.hasToken(9, 1L)).thenReturn(true);
-        when(sources.hasToken(9, 2L)).thenReturn(true);
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(9, 2L)).thenReturn(true);
         WorkspaceRepositoryExclusion exclusion = () ->
                 Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", 9L));
-        provider = new RepositorySyncTargets(scope(syncOnly(Set.of(), List.of(exclusion))), sources, mock());
+        provider = new RepositorySyncTargets(
+                scope(syncOnly(Set.of(), List.of(exclusion))), sources, connectionStatus, mock());
 
         var sessions = provider.getSyncSessions(IntegrationKind.GITLAB);
         assertThat(sessions)
@@ -341,7 +345,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(session -> assertThat(session.syncTargets()).isEmpty());
         assertThat(provider.getSyncSession(9L, IntegrationKind.GITLAB)).isEmpty();
-        when(sources.hasToken(9, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(connectionStatus.hasToken(9, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
         assertThat(provider.getSyncSessions(IntegrationKind.GITLAB))
                 .extracting(SyncSession::connectionId)
                 .containsExactly(2L);
@@ -366,7 +370,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     void shouldSkipAnUnboundSourceWhenAnotherAccountNamesTheWorkspace() {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
         when(sources.findActive(9L, IntegrationKind.GITLAB)).thenReturn(Optional.of(GITLAB));
-        provider = new RepositorySyncTargets(scope(syncOnly(Set.of(), List.of())), sources, mock());
+        provider = new RepositorySyncTargets(scope(syncOnly(Set.of(), List.of())), sources, connectionStatus, mock());
 
         assertThat(provider.getSyncSession(9L, IntegrationKind.GITLAB)).isEmpty();
     }
@@ -376,8 +380,8 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         connect(9, GITLAB);
-        when(sources.hasToken(9, 1L)).thenReturn(true);
-        lenient().when(sources.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
+        lenient().when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         Optional<SyncSession> session = provider.getSyncSession(9L, IntegrationKind.GITLAB);
 
@@ -389,7 +393,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 .extracting(SyncTarget::id, SyncTarget::authMode)
                 .containsExactly(tuple(90L, AuthMode.ACCESS_TOKEN));
         verify(workspaceRepository, never()).findAll();
-        verify(sources, never()).hasToken(5, 1L);
+        verify(connectionStatus, never()).hasToken(5, 1L);
     }
 
     @Test
@@ -397,7 +401,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
         connect(5, GITLAB);
-        when(sources.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         assertThatThrownBy(() -> provider.getSyncSession(5L, IntegrationKind.GITLAB))
                 .isInstanceOf(CredentialUnreadableException.class);
@@ -419,7 +423,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         assertThat(provider.getSyncSession(2L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(3L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(4L, IntegrationKind.GITLAB)).isEmpty();
-        verify(sources, never()).hasToken(anyLong(), anyLong());
+        verify(connectionStatus, never()).hasToken(anyLong(), anyLong());
     }
 
     @Test
@@ -428,7 +432,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace));
         connect(5, GITLAB);
         when(workspaceScopeFilter.isWorkspaceAllowed("org-5")).thenReturn(true);
-        when(sources.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         assertThatThrownBy(() -> provider.getSyncTargetsForScope(5L, IntegrationKind.GITLAB))
                 .isInstanceOf(CredentialUnreadableException.class);

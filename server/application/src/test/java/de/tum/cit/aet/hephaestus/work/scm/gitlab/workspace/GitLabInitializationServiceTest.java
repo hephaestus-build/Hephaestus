@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -87,6 +88,9 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private ActiveConnections sources;
 
+    @Mock
+    private ConnectionStatus connectionStatus;
+
     private static final long CONNECTED_PROVIDER_ID = 100L;
 
     private final RepositorySources repositorySources = mock(RepositorySources.class);
@@ -118,7 +122,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                 .when(sources.findActive(anyLong(), eq(IntegrationKind.GITLAB)))
                 .thenAnswer(invocation -> Optional.of(withAccountPath(
                         gitLab(11L, 42L, "https://gitlab.com"), Objects.requireNonNull(workspace.getAccountLogin()))));
-        lenient().when(sources.hasToken(anyLong(), eq(11L))).thenReturn(true);
+        lenient().when(connectionStatus.hasToken(anyLong(), eq(11L))).thenReturn(true);
     }
 
     private GitLabInitializationService initService() {
@@ -127,6 +131,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                 groupSyncService,
                 scopeSyncProvider,
                 sources,
+                connectionStatus,
                 new GitLabOrganizationLinkService(
                         workspaces,
                         workspaceLookup,
@@ -137,6 +142,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                         monitors,
                         sources,
                         locks,
+                        mock(),
                         mock()),
                 repositoryMonitors);
     }
@@ -163,7 +169,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipWhenTheConnectionHasNoToken() {
-            when(sources.hasToken(anyLong(), eq(11L))).thenReturn(false);
+            when(connectionStatus.hasToken(anyLong(), eq(11L))).thenReturn(false);
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 

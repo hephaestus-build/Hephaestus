@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.within;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -87,7 +87,7 @@ class RepositoryReadersMeterTest {
         when(monitors.findReadersProofs()).thenReturn(List.of(proofs));
         var accounts = mock(WorkspaceProviderAccounts.class);
         when(accounts.activeSourceAccounts()).thenReturn(List.of(new SourceAccount(1L, "acme")));
-        var sources = mock(ActiveConnections.class);
+        var sources = mock(ConnectionStatus.class);
         when(sources.activeSourcePaths()).thenReturn(Map.of(11L, "acme", 12L, "acme"));
         new RepositoryReadersMeter(
                         monitors,

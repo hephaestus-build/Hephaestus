@@ -51,6 +51,20 @@ public class StoredCredentials {
                 .flatMap(connection -> read(connection, purpose));
     }
 
+    /** Start a call on the named connection of this client, or stop if that connection is no longer available. */
+    public StoredCredential require(
+            long workspaceId, long connectionId, IntegrationKind client, ConnectionPurpose purpose) {
+        return find(workspaceId, connectionId, client, purpose)
+                .orElseThrow(() -> new ConnectionEndedException(workspaceId));
+    }
+
+    /** Check the client of a supplied fence before reading its credential. */
+    public StoredCredential require(
+            long workspaceId, ConnectionFencingToken began, IntegrationKind client, ConnectionPurpose purpose) {
+        if (!client.equals(began.kind())) throw new ConnectionEndedException(workspaceId);
+        return require(workspaceId, began, purpose);
+    }
+
     /**
      * The credential for the next request of a call that began on this connection. A renewed token is followed.
      *
@@ -103,9 +117,8 @@ public class StoredCredentials {
             Predicate<StoredConnection> sameDestination) {
         var source = grant.connection();
         if (!client.path().equals(source.tool())) throw new ConnectionEndedException(source.workspaceId());
-        var stored = require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose);
-        if (!sameDestination.test(stored.connection())) throw new ConnectionEndedException(source.workspaceId());
-        return stored;
+        return require(source.workspaceId(), ConnectionFencingToken.from(grant), purpose)
+                .at(sameDestination);
     }
 
     private StoredCredential next(
@@ -169,5 +182,10 @@ public class StoredCredentials {
      * @param token null when none is stored, and for a GitHub App, which uses a token of its installation
      */
     public record StoredCredential(
-            StoredConnection connection, @Nullable BearerToken token) {}
+            StoredConnection connection, @Nullable BearerToken token) {
+        public StoredCredential at(Predicate<StoredConnection> sameDestination) {
+            if (!sameDestination.test(connection)) throw new ConnectionEndedException(connection.workspaceId());
+            return this;
+        }
+    }
 }

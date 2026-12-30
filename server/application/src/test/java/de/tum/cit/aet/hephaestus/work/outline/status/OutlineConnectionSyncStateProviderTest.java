@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
@@ -48,7 +48,7 @@ class OutlineConnectionSyncStateProviderTest extends BaseUnitTest {
     private Outline connectionRepository;
 
     @Mock
-    private ActiveConnections hooks;
+    private ConnectionStatus hooks;
 
     @Mock
     private OutlineCollectionRepository collectionRepository;

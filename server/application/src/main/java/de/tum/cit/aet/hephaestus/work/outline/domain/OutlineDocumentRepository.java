@@ -159,7 +159,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     /** Bound every parent step to the same selection. A parent has to pass the same reader and writer checks. */
     @NativeQuery("""
             WITH RECURSIVE selected AS NOT MATERIALIZED (
-                SELECT d.id,d.document_id AS native_id,d.parent_document_id AS parent,d.title,d.slug,
+                SELECT d.id,d.connection_id,d.document_id AS native_id,d.parent_document_id AS parent,d.title,d.slug,
                     d.outline_updated_at AS updated,d.archived_at AS archived,d.outline_revision AS revision,
                     d.published_at AS published,d.reader_registration AS registration,
                     d.reader_generation AS generation,place.name AS collection
@@ -171,7 +171,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                 SELECT s.*,0 AS depth FROM selected s WHERE s.id IN (:ids)
                 UNION ALL
                 SELECT p.*,a.depth+1 FROM ancestors a JOIN selected p
-                  ON p.native_id=a.parent AND p.registration=a.registration AND p.generation=a.generation
+                  ON p.connection_id=a.connection_id AND p.native_id=a.parent
+                    AND p.registration=a.registration AND p.generation=a.generation
                 WHERE a.depth < 8
             )
             SELECT DISTINCT id,native_id AS "nativeId",parent,title,slug,updated,archived,revision,

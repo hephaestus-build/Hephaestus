@@ -4,17 +4,13 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
-import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.Observations;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
@@ -49,7 +45,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,10 +60,9 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final Removals removals;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final ActiveConnections sources;
-    private final ApplicationEventPublisher eventPublisher;
-    private final PrivacyJournal journal;
+    private final RepositoryMonitorEvents monitorEvents;
     private final Observations observations;
-    private final ConnectionLocks connectionLocks;
+    private final RepositorySourceLocks connectionLocks;
 
     private final RepositoryMonitorReplacement replacement;
     private final MeterRegistry meterRegistry;
@@ -85,15 +79,13 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             WorkspaceScopeFilter workspaceScopeFilter,
             ActiveConnections sources,
             RepositoryMonitorReplacement replacement,
-            ApplicationEventPublisher eventPublisher,
+            RepositoryMonitorEvents monitorEvents,
             MeterRegistry meterRegistry,
-            PrivacyJournal journal,
             Observations observations,
-            ConnectionLocks connectionLocks) {
+            RepositorySourceLocks connectionLocks) {
         this.connectionLocks = connectionLocks;
         this.observations = observations;
         this.meterRegistry = meterRegistry;
-        this.journal = journal;
         this.workspaces = workspaces;
         this.states = states;
         this.repositoryToMonitorRepository = repositoryToMonitorRepository;
@@ -101,7 +93,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         this.removals = removals;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.sources = sources;
-        this.eventPublisher = eventPublisher;
+        this.monitorEvents = monitorEvents;
         this.replacement = replacement;
     }
 
@@ -516,17 +508,10 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     private void removeMonitor(Long syncTargetId, boolean releasingScope) {
         monitorForRun(syncTargetId).ifPresent(monitor -> {
-            Long workspaceId = monitor.getWorkspaceId();
             List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(syncTargetId);
             repositoryToMonitorRepository.delete(monitor);
             repositoryToMonitorRepository.flush();
-            if (releasingScope) {
-                journal.record(
-                        PrivacyJournalKind.REPOSITORY_REMOVED,
-                        Map.of("workspaceId", workspaceId, "monitorId", syncTargetId));
-            }
-            eventPublisher.publishEvent(
-                    new RepositoryMonitoringChangedEvent(workspaceId, monitor.getConnectionId(), repositoryIds));
+            monitorEvents.removed(monitor, repositoryIds, releasingScope);
         });
     }
 
@@ -607,8 +592,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 repositoryToMonitorRepository.saveAndFlush(rtm);
             }
             List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
-            eventPublisher.publishEvent(
-                    new MonitoredRepositoriesConfirmedEvent(workspaceId, rtm.getConnectionId(), repositoryIds));
+            monitorEvents.confirmed(rtm, repositoryIds);
         });
     }
 
@@ -677,7 +661,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         var run = SyncRunFence.current();
         if (run.isPresent()) {
             var held = run.orElseThrow();
-            return syncScope(held.workspaceId(), kind, held.connectionId()).stream()
+            return resolveScope(held.workspaceId(), kind, held.connectionId()).stream()
                     .toList();
         }
         return workspaces.teams().stream()
@@ -696,6 +680,10 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     @Override
     @Transactional(readOnly = true)
     public Optional<SourceScope> syncScope(long workspaceId, IntegrationKind kind, @Nullable Long connectionId) {
+        return resolveScope(workspaceId, kind, connectionId);
+    }
+
+    private Optional<SourceScope> resolveScope(long workspaceId, IntegrationKind kind, @Nullable Long connectionId) {
         return workspaces
                 .find(workspaceId)
                 .filter(SyncedWorkspace::active)

@@ -6,8 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryCalls;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -58,22 +57,12 @@ public final class ScmReadTarget {
                 : Optional.ofNullable(sources.providerIds(workspaceId).get(target));
     }
 
-    public static GitHubCalls.Access access(GitHubCalls calls, long workspaceId) {
+    public static <A> A access(RepositoryCalls<A> calls, long workspaceId) {
         Long target = connectionId(workspaceId);
         return target == null ? calls.ofWorkspace(workspaceId) : calls.ofWorkspace(workspaceId, target);
     }
 
-    public static GitLabCalls.Access access(GitLabCalls calls, long workspaceId) {
-        Long target = connectionId(workspaceId);
-        return target == null ? calls.ofWorkspace(workspaceId) : calls.ofWorkspace(workspaceId, target);
-    }
-
-    public static Optional<RateLimitSnapshot> limit(GitHubCalls calls, long workspaceId) {
-        Long target = connectionId(workspaceId);
-        return target == null ? calls.limitOf(workspaceId) : calls.limitOf(workspaceId, target);
-    }
-
-    public static Optional<RateLimitSnapshot> limit(GitLabCalls calls, long workspaceId) {
+    public static Optional<RateLimitSnapshot> limit(RepositoryCalls<?> calls, long workspaceId) {
         Long target = connectionId(workspaceId);
         return target == null ? calls.limitOf(workspaceId) : calls.limitOf(workspaceId, target);
     }

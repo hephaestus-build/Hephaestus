@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +13,7 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * The active connections of a workspace, without credentials. The source control methods select GitHub or GitLab.
- * {@link #findActiveId}, {@link #hasToken} and {@link #hasWebhook} answer for every tool.
+ * {@link ConnectionStatus} reports the connection settings of every tool.
  * {@link RecordedConnections} answers for the ended connections too.
  */
 @SourceControlContract
@@ -22,9 +21,6 @@ import org.springframework.modulith.NamedInterface;
 public interface ActiveConnections {
     /** All active repository sources with matching settings. No source is preferred. */
     List<ActiveConnection> activeSources(long workspaceId);
-
-    /** Confirmed source paths by connection ID for the repository proof gauges. */
-    Map<Long, String> activeSourcePaths();
 
     /** The sole active source. Empty when a choice is required. */
     Optional<ActiveConnection> findActive(long workspaceId);
@@ -57,22 +53,6 @@ public interface ActiveConnections {
                 .filter(source -> source.fencingToken().equals(fencingToken))
                 .isPresent();
     }
-
-    /**
-     * Whether the active connection of this kind has a stored token. The workspace itself can be suspended.
-     *
-     * @throws CredentialUnreadableException if the keys of this server cannot read the token
-     */
-    boolean hasToken(long workspaceId, IntegrationKind kind);
-
-    /** Whether this active connection has a stored token, also while the workspace is suspended. */
-    boolean hasToken(long workspaceId, long connectionId);
-
-    /** The number of the active connection of this tool. {@link ConnectionLocks#shareActive} asks again before a write. */
-    Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
-
-    /** Whether the connection stores a webhook. A disconnected one keeps its webhooks until they are removed. */
-    boolean hasWebhook(long workspaceId, long connectionId);
 
     /** The message teams that are connected now, also when the operator has disabled calls to the tool. */
     @NamedInterface(name = "connection", propagate = false)

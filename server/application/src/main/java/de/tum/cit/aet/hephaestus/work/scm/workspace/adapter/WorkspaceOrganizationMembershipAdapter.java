@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
@@ -38,6 +39,7 @@ public class WorkspaceOrganizationMembershipAdapter {
     private final OrganizationRepository organizationRepository;
     private final TeamMembershipRepository teamMembershipRepository;
     private final ConnectionLocks locks;
+    private final RepositorySourceLocks sourceLocks;
     private final OrganizationConnections connections;
     private final OtherLinks otherLinks;
     private final SyncRunFence fence;
@@ -50,6 +52,7 @@ public class WorkspaceOrganizationMembershipAdapter {
             OrganizationRepository organizationRepository,
             TeamMembershipRepository teamMembershipRepository,
             ConnectionLocks locks,
+            RepositorySourceLocks sourceLocks,
             OrganizationConnections connections,
             OtherLinks otherLinks,
             SyncRunFence fence) {
@@ -60,6 +63,7 @@ public class WorkspaceOrganizationMembershipAdapter {
         this.organizationRepository = organizationRepository;
         this.teamMembershipRepository = teamMembershipRepository;
         this.locks = locks;
+        this.sourceLocks = sourceLocks;
         this.connections = connections;
         this.otherLinks = otherLinks;
         this.fence = fence;
@@ -105,7 +109,7 @@ public class WorkspaceOrganizationMembershipAdapter {
         try {
             int synced = event.rosterComplete()
                     ? reconcileWorkspaceMembers(sync.get(), event.grant(), event.organizationId())
-                    : locks.applyRoster(
+                    : sourceLocks.applyRoster(
                             sync.get(),
                             event.grant(),
                             new ProviderMembers.Incomplete(
@@ -165,7 +169,7 @@ public class WorkspaceOrganizationMembershipAdapter {
                 return;
             }
             boolean onlyLowers = role.isPresent() && !sync.get().active();
-            locks.applyRoster(
+            sourceLocks.applyRoster(
                     sync.get(),
                     event.grant(),
                     onlyLowers
@@ -232,7 +236,7 @@ public class WorkspaceOrganizationMembershipAdapter {
         List<OrganizationMembership> orgMemberships =
                 organizationMembershipRepository.findByOrganizationId(organizationId);
         Map<Long, ProviderMembers.Role> desiredRoles = desiredRoles(organizationId, orgMemberships);
-        return locks.applyRoster(sync, grant, new ProviderMembers.Complete(desiredRoles));
+        return sourceLocks.applyRoster(sync, grant, new ProviderMembers.Complete(desiredRoles));
     }
 
     /** The provider users whom the organization's roster or teams grant now. */

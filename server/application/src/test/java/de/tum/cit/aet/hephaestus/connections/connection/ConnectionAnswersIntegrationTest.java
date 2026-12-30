@@ -47,7 +47,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     private MessageHistory history;
 
     @Autowired
-    private ActiveConnections activeConnections;
+    private ConnectionStatus activeConnections;
 
     @Autowired
     private StoredConnectionQuery stored;

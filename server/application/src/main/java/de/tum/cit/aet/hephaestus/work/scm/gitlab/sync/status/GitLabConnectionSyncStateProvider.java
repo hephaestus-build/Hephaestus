@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -38,6 +39,7 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
     private final ActiveConnections sources;
+    private final ConnectionStatus connectionStatus;
 
     private final GitLabCalls gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
@@ -48,6 +50,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     public GitLabConnectionSyncStateProvider(
             ActiveConnections sources,
+            ConnectionStatus connectionStatus,
             GitLabCalls gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
@@ -55,6 +58,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
             ScmResourceCountReader countReader,
             Clock clock) {
         this.sources = sources;
+        this.connectionStatus = connectionStatus;
         this.gitlab = gitlab;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
@@ -79,7 +83,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
         var active =
                 sources.findActive(workspaceId, connectionId).filter(source -> source.connectionId() == connectionId);
-        Boolean webhookRegistered = active.map(ignored -> sources.hasWebhook(workspaceId, connectionId))
+        Boolean webhookRegistered = active.map(ignored -> connectionStatus.hasWebhook(workspaceId, connectionId))
                 .orElse(null);
 
         // The limit is counted for the token in use, which only the active connection has.

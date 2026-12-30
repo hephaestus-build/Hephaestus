@@ -259,8 +259,7 @@ public class ScmWorkCapture {
     /** Refuses a capture of work whose connection or people changed since it was pinned. */
     static void requireUnchanged(ItemSnapshot pinned, ItemSnapshot verified) {
         if (!Objects.equals(verified.integration(), pinned.integration())
-                || !verified.roles().equals(pinned.roles()))
-            throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version is unavailable");
+                || !verified.roles().equals(pinned.roles())) throw ScmVersion.versionUnavailable();
     }
 
     /**

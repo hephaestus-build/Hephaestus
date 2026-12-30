@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
@@ -27,7 +27,7 @@ public class WorkspaceTeamMembershipAdapter {
 
     private final WorkspaceOrganizationLookup organizations;
     private final SyncedWorkspaces workspaces;
-    private final ConnectionLocks locks;
+    private final RepositorySourceLocks locks;
     private final ProviderSyncLocks syncLocks;
     private final TeamMembershipRepository teamMembershipRepository;
     private final WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter;
@@ -35,7 +35,7 @@ public class WorkspaceTeamMembershipAdapter {
     public WorkspaceTeamMembershipAdapter(
             SyncedWorkspaces workspaces,
             WorkspaceOrganizationLookup organizations,
-            ConnectionLocks locks,
+            RepositorySourceLocks locks,
             ProviderSyncLocks syncLocks,
             TeamMembershipRepository teamMembershipRepository,
             WorkspaceOrganizationMembershipAdapter organizationMembershipAdapter) {

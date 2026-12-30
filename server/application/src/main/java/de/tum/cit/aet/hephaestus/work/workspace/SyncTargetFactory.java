@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -29,13 +30,14 @@ public final class SyncTargetFactory {
      * @return the SyncTarget, or empty when the monitor no longer has an active connection
      * @throws CredentialUnreadableException if no key of this server reads the stored token
      */
-    public static Optional<SyncTarget> create(RepositoryToMonitor rtm, ActiveConnections sources) {
+    public static Optional<SyncTarget> create(
+            RepositoryToMonitor rtm, ActiveConnections sources, ConnectionStatus connectionStatus) {
         long workspaceId = rtm.getWorkspaceId();
         var source = sources.findActive(workspaceId, rtm.getConnectionId()).orElse(null);
         if (source == null || source.connectionId() != rtm.getConnectionId()) return Optional.empty();
         SyncRunFence.requireSource(workspaceId, source.fencingToken());
         // No call to the provider would work without the token, so an unreadable one ends the read of this connection.
-        if (source.authMode() == AuthMode.ACCESS_TOKEN) sources.hasToken(workspaceId, source.connectionId());
+        if (source.authMode() == AuthMode.ACCESS_TOKEN) connectionStatus.hasToken(workspaceId, source.connectionId());
 
         return Optional.of(new SyncTarget(
                 rtm.getId(),

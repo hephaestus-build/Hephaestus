@@ -24,21 +24,21 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
         """, nativeQuery = true)
     List<Snapshot> capture(long workspaceId, long connectionId, long providerId, @Nullable Long monitor);
 
+    record Access(boolean currentAccess, @Nullable Instant changedAt, boolean publicProvesAccess) {}
+
     @Query(value = """
             SELECT public.store_repository_observation(
                 :#{#read.scopeId()}, CAST(:#{#read.credential()?.connectionId()} AS bigint),
                 :#{#read.providerId()}, :#{#read.repositoryNativeId()}, CAST(:#{#read.syncTargetId()} AS bigint),
                 :#{#read.generation()}, CAST(:#{#read.requestedAt()} AS timestamptz), :observation, CAST(:visibility AS text),
-                CAST(:patch AS jsonb), :currentAccess, CAST(:changedAt AS timestamptz), :publicProvesAccess)
+                CAST(:patch AS jsonb), :#{#access.currentAccess()}, CAST(:#{#access.changedAt()} AS timestamptz), :#{#access.publicProvesAccess()})
             """, nativeQuery = true)
     long applyObservation(
             @Param("read") ReadersRead read,
             @Param("observation") String observation,
             @Param("visibility") @Nullable String visibility,
             @Param("patch") @Nullable String patch,
-            @Param("currentAccess") boolean currentAccess,
-            @Param("changedAt") @Nullable Instant changedAt,
-            @Param("publicProvesAccess") boolean publicProvesAccess);
+            @Param("access") Access access);
 
     @WorkspaceAgnostic("A provider deletion names the shared repository by server and native ID")
     @Query(value = """

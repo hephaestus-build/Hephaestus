@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceWorkSources {
     private final ActiveConnections scm;
+    private final ConnectionStatus connectionStatus;
     private final ConnectedProvider connections;
     private final WorkspaceRepositoryMonitors monitors;
     private final ReviewedMonitors reviewed;
@@ -91,7 +93,7 @@ public class WorkspaceWorkSources {
 
     private boolean readableToken(long workspaceId, long connectionId) {
         try {
-            return scm.hasToken(workspaceId, connectionId);
+            return connectionStatus.hasToken(workspaceId, connectionId);
         } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             // The connection records the problem. Other sources can still be ready.
             return false;

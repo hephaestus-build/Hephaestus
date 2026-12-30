@@ -76,6 +76,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ActiveConnections activeConnections;
 
     @Autowired
+    private ConnectionStatus connectionStatus;
+
+    @Autowired
     private EndedConnections endedConnections;
 
     @Autowired
@@ -345,7 +348,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(activeConnections.findActive(workspaceId, id).orElseThrow().accountPath())
                 .isEqualTo("course/group");
         assertThat(current(original).fencingToken()).isEqualTo(original.fencingToken());
-        assertThat(activeConnections.activeSourcePaths()).containsEntry(id, "course/group");
+        assertThat(connectionStatus.activeSourcePaths()).containsEntry(id, "course/group");
         assertThat(activeConnections.findActive(workspaceId)).isEmpty();
     }
 

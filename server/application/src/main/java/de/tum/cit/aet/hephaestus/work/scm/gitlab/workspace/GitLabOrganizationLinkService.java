@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -41,6 +42,7 @@ public class GitLabOrganizationLinkService {
     private final WorkspaceRepositoryMonitors monitors;
     private final ActiveConnections sources;
     private final ConnectionLocks locks;
+    private final RepositorySourceLocks sourceLocks;
     private final SyncRunFence fence;
 
     public GitLabOrganizationLinkService(
@@ -53,6 +55,7 @@ public class GitLabOrganizationLinkService {
             WorkspaceRepositoryMonitors monitors,
             ActiveConnections sources,
             ConnectionLocks locks,
+            RepositorySourceLocks sourceLocks,
             SyncRunFence fence) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
@@ -63,6 +66,7 @@ public class GitLabOrganizationLinkService {
         this.monitors = monitors;
         this.sources = sources;
         this.locks = locks;
+        this.sourceLocks = sourceLocks;
         this.fence = fence;
     }
 
@@ -103,7 +107,8 @@ public class GitLabOrganizationLinkService {
         if (path.equals(earlier)) return false;
         // The change locks the workspace row, which comes before the row of the connection.
         workspaces.renameAccount(scopeId, fencingToken.connectionId(), path);
-        long groupId = locks.recordGroupPath(scopeId, fencingToken, path)
+        long groupId = sourceLocks
+                .recordGroupPath(scopeId, fencingToken, path)
                 .orElseThrow(() -> new ConnectionEndedException(scopeId));
         fence.check();
         Long providerId = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)

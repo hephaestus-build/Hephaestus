@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -209,6 +210,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private ActiveConnections sourceConnections;
 
     @Autowired
+    private ConnectionStatus connectionStatus;
+
+    @Autowired
     private ConnectionService connections;
 
     @Autowired
@@ -296,6 +300,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     List.of(adapter),
                     scopes,
                     sourceConnections,
+                    connectionStatus,
                     meters);
             Instant before = Instant.now();
 
@@ -434,6 +439,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 mock(GitLabUserService.class),
                 removals,
                 sourceConnections,
+                connectionStatus,
                 pauses);
     }
 
@@ -837,6 +843,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(gitLabIdentities(gitlab, mock(Removals.class))),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1035,6 +1042,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(adapter),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1082,6 +1090,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(adapter),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1132,6 +1141,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(adapter),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1162,6 +1172,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(new TableProvider()),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
 
         run(50);
@@ -1195,6 +1206,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(new TableProvider()),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 meters);
         Instant reset = Instant.now().plus(Duration.ofHours(1));
         provider = question -> throttle(reset);
@@ -1845,6 +1857,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 List.of(new TableProvider()),
                 scopes,
                 sourceConnections,
+                connectionStatus,
                 registry);
     }
 

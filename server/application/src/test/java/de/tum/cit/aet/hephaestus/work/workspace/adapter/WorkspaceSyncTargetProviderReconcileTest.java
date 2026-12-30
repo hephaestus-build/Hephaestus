@@ -86,9 +86,8 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 sources,
                 mock(RepositoryMonitorReplacement.class),
-                eventPublisher,
+                new RepositoryMonitorEvents(eventPublisher, mock(PrivacyJournal.class)),
                 new SimpleMeterRegistry(),
-                mock(PrivacyJournal.class),
                 mock(),
                 mock());
         // The provider locks a monitor through the entity manager; it answers with what the repository

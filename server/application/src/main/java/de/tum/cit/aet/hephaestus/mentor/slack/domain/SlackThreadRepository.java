@@ -221,7 +221,8 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
             @Param("workspaceId") long workspaceId, @Param("threadId") long threadId);
 
     @Query(CONSENTED_THREADS + " AND t.id IN :threadIds")
-    List<SettledCandidateRow> findConsentedCandidates(long workspaceId, Collection<Long> threadIds);
+    List<SettledCandidateRow> findConsentedCandidates(
+            @Param("workspaceId") long workspaceId, @Param("threadIds") Collection<Long> threadIds);
 
     @Query("""
         SELECT COUNT(t) > 0 FROM SlackThread t

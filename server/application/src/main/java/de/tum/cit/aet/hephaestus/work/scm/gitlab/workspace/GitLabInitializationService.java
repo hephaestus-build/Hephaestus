@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
@@ -50,6 +51,7 @@ public class GitLabInitializationService {
     private final ObjectProvider<GitLabScopeSync> scopeSync;
 
     private final ActiveConnections sources;
+    private final ConnectionStatus connectionStatus;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabOrganizationLinkService organizationLinkService;
 
@@ -58,12 +60,14 @@ public class GitLabInitializationService {
             @Nullable GitLabGroupSyncService groupSyncService,
             ObjectProvider<GitLabScopeSync> scopeSync,
             ActiveConnections sources,
+            ConnectionStatus connectionStatus,
             GitLabOrganizationLinkService organizationLinkService,
             GitLabRepositoryMonitors repositoryMonitors) {
         this.workspaceLookup = workspaceLookup;
         this.groupSyncService = groupSyncService;
         this.scopeSync = scopeSync;
         this.sources = sources;
+        this.connectionStatus = connectionStatus;
         this.organizationLinkService = organizationLinkService;
         this.repositoryMonitors = repositoryMonitors;
     }
@@ -111,7 +115,7 @@ public class GitLabInitializationService {
             return SyncResult.completed(0);
         }
 
-        if (!sources.hasToken(workspace.getId(), source.connectionId())) {
+        if (!connectionStatus.hasToken(workspace.getId(), source.connectionId())) {
             log.warn("Skipped GitLab initialization: reason=missingToken, workspaceId={}", workspace.getId());
             reportIncomplete(handle, SyncResult.abortedError(0), SyncPhase.CONNECTION, "Connection token check", null);
             return SyncResult.abortedError(0);

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
@@ -21,11 +22,17 @@ import org.springframework.transaction.annotation.Transactional;
 class RepositoryRecentReads implements RecentRepositoryReads {
     private final RepositorySyncScope scope;
     private final ActiveConnections sources;
+    private final ConnectionStatus connectionStatus;
     private final SyncRunWriteCheck writeCheck;
 
-    RepositoryRecentReads(RepositorySyncScope scope, ActiveConnections sources, SyncRunWriteCheck writeCheck) {
+    RepositoryRecentReads(
+            RepositorySyncScope scope,
+            ActiveConnections sources,
+            ConnectionStatus connectionStatus,
+            SyncRunWriteCheck writeCheck) {
         this.scope = scope;
         this.sources = sources;
+        this.connectionStatus = connectionStatus;
         this.writeCheck = writeCheck;
     }
 
@@ -37,7 +44,7 @@ class RepositoryRecentReads implements RecentRepositoryReads {
         return scope.syncScope(workspaceId, kind, connectionId).stream()
                 .flatMap(source -> scope.allowedMonitors(source).stream())
                 .filter(monitor -> waitsForRead(monitor, jobStartedAt))
-                .flatMap(monitor -> SyncTargetFactory.create(monitor, sources).stream())
+                .flatMap(monitor -> SyncTargetFactory.create(monitor, sources, connectionStatus).stream())
                 .toList();
     }
 

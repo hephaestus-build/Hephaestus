@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -43,6 +44,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     private final GitLabUserService users;
     private final Removals removals;
     private final ActiveConnections connections;
+    private final ConnectionStatus connectionStatus;
     private final ProviderCredentialPauseRepository pauses;
 
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -177,7 +179,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                     .findForRequests(scopeId, asked.connectionId())
                     .filter(source -> IntegrationKind.GITLAB.equals(source.kind())
                             && asked.fencingToken().equals(source.fencingToken())
-                            && connections.hasToken(scopeId, asked.connectionId()));
+                            && connectionStatus.hasToken(scopeId, asked.connectionId()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. The answers so far stay.
             return Optional.empty();

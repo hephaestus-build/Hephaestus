@@ -1,9 +1,6 @@
-package de.tum.cit.aet.hephaestus.work.chat.item;
+package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

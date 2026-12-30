@@ -186,7 +186,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         Map<String, OutlineCollectionModel> all = new LinkedHashMap<>();
         for (int page = 0; page < (picker ? 5 : MAX_PAGES); page++) {
             var body = read.apply(Map.of("offset", page * PAGE_LIMIT, "limit", PAGE_LIMIT));
-            var rows = requirePage(body, "collections.list");
+            var rows = OutlineResponse.requirePage(body, "collections.list");
             // An insertion before the offset can repeat a row. Keep its latest permission.
             for (var row : rows) {
                 String id = row == null ? null : row.getId();
@@ -208,7 +208,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         OutlineResponse<List<OutlineNavigationNode>> body = post(
                 resolvedUrl, token, "/api/collections.documents", Map.of("id", collectionId), COLLECTION_DOCUMENTS);
-        return requirePage(body, "collections.documents");
+        return OutlineResponse.requirePage(body, "collections.documents");
     }
 
     /**
@@ -233,7 +233,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     "DESC");
             OutlineResponse<List<OutlineDocumentModel>> body =
                     pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
-            List<OutlineDocumentModel> pageData = requirePage(body, "documents.list for collection " + collectionId);
+            List<OutlineDocumentModel> pageData =
+                    OutlineResponse.requirePage(body, "documents.list for collection " + collectionId);
             if (pageData.isEmpty()) {
                 return all;
             }
@@ -286,7 +287,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             params.put("sort", "createdAt");
             params.put("direction", "DESC");
             if (method.equals("comments.list")) params.put("includeAnchorText", true);
-            var part = requirePage(pages.read(() -> post(url, token, "/api/" + method, params, response)), method);
+            var part = OutlineResponse.requirePage(
+                    pages.read(() -> post(url, token, "/api/" + method, params, response)), method);
             if (part.size() > PAGE_LIMIT
                     || (page > 0
                             && (part.isEmpty() || !rows.lastEntry().getValue().equals(part.getFirst()))))
@@ -386,7 +388,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             OutlineResponse<List<OutlineDocumentModel>> body =
                     pages.read(() -> post(resolvedUrl, token, "/api/documents.list", request, DOCUMENT_LIST));
             List<OutlineDocumentModel> pageData =
-                    requirePage(body, "documents.list[archived] for collection " + collectionId);
+                    OutlineResponse.requirePage(body, "documents.list[archived] for collection " + collectionId);
             if (lastRead != null && (pageData.isEmpty() || !isNewer(pageData.getFirst(), lastRead))) {
                 throw new OutlineApiException("The archived documents of collection "
                         + collectionId
@@ -423,12 +425,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
         return document.getCreatedAt() != null && document.getCreatedAt().isAfter(time);
     }
 
-    /** A truncated list must stop the sweep. It cannot say which documents are gone. */
-    private static <T> List<T> requirePage(@Nullable OutlineResponse<List<T>> body, String call) {
-        if (body == null || body.data() == null) throw new OutlineApiException("Outline " + call + " returned no data");
-        return body.data();
-    }
-
     private static OutlineApiException pageCapExhausted(String call, String collectionId, int collected) {
         return new OutlineApiException(
                 "Outline %s exceeded the %d-page cap for collection %s after %d documents. Hephaestus does not sync a truncated list."
@@ -450,7 +446,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     "/api/webhookSubscriptions.list",
                     Map.of("offset", offset, "limit", PAGE_LIMIT),
                     WEBHOOK_SUBSCRIPTION_LIST);
-            var pageData = requirePage(body, "webhookSubscriptions.list");
+            var pageData = OutlineResponse.requirePage(body, "webhookSubscriptions.list");
             for (var row : pageData)
                 all.add(new Subscription(row.getId(), row.getName(), row.getUrl(), row.getEnabled()));
             if (pageData.size() < PAGE_LIMIT) {

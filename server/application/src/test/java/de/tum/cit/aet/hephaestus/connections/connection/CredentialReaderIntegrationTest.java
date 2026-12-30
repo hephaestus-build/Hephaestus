@@ -45,7 +45,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private ConnectionService connectionService;
 
     @Autowired
-    private ActiveConnections sources;
+    private ConnectionStatus sources;
 
     @Autowired
     private CredentialBundleConverter credentialBundleConverter;

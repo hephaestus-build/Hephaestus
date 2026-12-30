@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -84,6 +85,7 @@ public class CommitIdentityResolutionJob {
     private final List<CommitIdentityProvider> providers;
     private final RepositoryScopeProvider scopes;
     private final ActiveConnections connections;
+    private final ConnectionStatus connectionStatus;
     private final MeterRegistry meterRegistry;
     private final AtomicLong pending;
     private final AtomicLong waitingForConnection;
@@ -98,6 +100,7 @@ public class CommitIdentityResolutionJob {
             List<CommitIdentityProvider> providers,
             RepositoryScopeProvider scopes,
             ActiveConnections connections,
+            ConnectionStatus connectionStatus,
             MeterRegistry meterRegistry) {
         this.resolutions = resolutions;
         this.pauses = pauses;
@@ -108,6 +111,7 @@ public class CommitIdentityResolutionJob {
         this.providers = providers;
         this.scopes = scopes;
         this.connections = connections;
+        this.connectionStatus = connectionStatus;
         this.meterRegistry = meterRegistry;
         // Created at 0: increase() ignores the first sample, so a counter born at its first loss would hide that loss.
         meterRegistry.counter(ScmMetrics.COMMIT_IDENTITY_RESOLUTIONS, "outcome", "unanswered");
@@ -369,7 +373,7 @@ public class CommitIdentityResolutionJob {
                     .filter(connection -> !connection.has(ConnectionProblemType.CREDENTIAL_REFUSED)
                             && !connection.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                     .filter(connection -> connection.authMode() == AuthMode.INSTALLATION_APP
-                            || connections.hasToken(scope.workspaceId(), scope.connectionId()));
+                            || connectionStatus.hasToken(scope.workspaceId(), scope.connectionId()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. Another workspace may still have access.
             return Optional.empty();

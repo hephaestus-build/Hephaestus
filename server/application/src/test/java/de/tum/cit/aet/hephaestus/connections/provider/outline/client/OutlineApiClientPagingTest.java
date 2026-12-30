@@ -103,15 +103,15 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
             "data":{"type":"doc","content":[{"type":"text","text":"answer"}]}}]}
             """;
         var rows = clientAnswering(page -> body, new AtomicInteger()).comments(SERVER_URL, TOKEN, "doc", Supplier::get);
-        var comments = OutlineActivity.comments("doc", rows);
+        var comments = GrantedOutlineContent.comments("doc", rows);
         assertThat(comments.getFirst().body()).isEqualTo("words");
         assertThat(comments.getFirst().anchor()).isEqualTo("passage");
         assertThat(comments.getLast().parent()).isEqualTo("a");
-        assertThatThrownBy(() -> OutlineActivity.comments("other", rows)).isInstanceOf(OutlineApiException.class);
-        assertThatThrownBy(() -> OutlineActivity.comments("doc", List.of(rows.getLast())))
+        assertThatThrownBy(() -> GrantedOutlineContent.comments("other", rows)).isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> GrantedOutlineContent.comments("doc", List.of(rows.getLast())))
                 .isInstanceOf(OutlineApiException.class);
         rows.getFirst().setData("unstructured");
-        assertThatThrownBy(() -> OutlineActivity.comments("doc", rows)).isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> GrantedOutlineContent.comments("doc", rows)).isInstanceOf(OutlineApiException.class);
     }
 
     @Test
@@ -120,11 +120,12 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
             {"data":[{"id":"r","createdAt":"2026-01-01T00:00:00Z","documentId":"doc","createdById":"editor"},
             {"id":"gone","deletedAt":"2026-01-01T00:00:01Z","documentId":"doc"}]}
             """, new AtomicInteger()).revisions(SERVER_URL, TOKEN, "doc", Supplier::get);
-        var revisions = OutlineActivity.revisions("doc", rows);
+        var revisions = GrantedOutlineContent.revisions("doc", rows);
         assertThat(revisions).hasSize(1);
         assertThat(revisions.getFirst().id()).isEqualTo("r");
         assertThat(revisions.getFirst().author()).isEqualTo("editor");
-        assertThatThrownBy(() -> OutlineActivity.revisions("other", rows)).isInstanceOf(OutlineApiException.class);
+        assertThatThrownBy(() -> GrantedOutlineContent.revisions("other", rows))
+                .isInstanceOf(OutlineApiException.class);
     }
 
     @Test

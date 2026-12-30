@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
@@ -44,7 +44,7 @@ public class RepositoryReadersMeter {
     private final RepositoryToMonitorRepository monitors;
     private final WorkspaceScopeFilter scopeFilter;
     private final WorkspaceProviderAccounts accounts;
-    private final ActiveConnections sources;
+    private final ConnectionStatus sources;
     private final MultiGauge readers;
 
     /** Seconds since the longest-waiting proof was last current; NaN when no proof exists. */
@@ -53,7 +53,7 @@ public class RepositoryReadersMeter {
     public RepositoryReadersMeter(
             RepositoryToMonitorRepository monitors,
             WorkspaceProviderAccounts accounts,
-            ActiveConnections sources,
+            ConnectionStatus sources,
             WorkspaceScopeFilter scopeFilter,
             MeterRegistry meterRegistry) {
         this.monitors = monitors;

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository.SettledCandidateRow;
-import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;

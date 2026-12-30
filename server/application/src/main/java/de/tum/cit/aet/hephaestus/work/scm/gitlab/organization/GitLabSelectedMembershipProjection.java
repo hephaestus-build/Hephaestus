@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -72,7 +72,7 @@ public class GitLabSelectedMembershipProjection {
     private final GitLabCollaboratorSyncService collaboratorSync;
     private final GitLabTeamSyncService teamSync;
     private final GitLabUserService userService;
-    private final ConnectionLocks locks;
+    private final RepositorySourceLocks locks;
     private final ProviderSyncLocks syncLocks;
     private final TransactionTemplate transactionTemplate;
     private final GitLabSelectionSnapshots snapshots;
@@ -82,7 +82,7 @@ public class GitLabSelectedMembershipProjection {
             GitLabCollaboratorSyncService collaboratorSync,
             GitLabTeamSyncService teamSync,
             GitLabUserService userService,
-            ConnectionLocks locks,
+            RepositorySourceLocks locks,
             ProviderSyncLocks syncLocks,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {

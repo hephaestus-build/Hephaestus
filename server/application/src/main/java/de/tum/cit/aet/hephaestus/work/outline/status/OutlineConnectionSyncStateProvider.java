@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 public class OutlineConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
     private final Outline sources;
-    private final ActiveConnections hooks;
+    private final ConnectionStatus hooks;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
     private final String syncCron;
@@ -37,7 +37,7 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
 
     public OutlineConnectionSyncStateProvider(
             Outline sources,
-            ActiveConnections hooks,
+            ConnectionStatus hooks,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
             Clock clock,

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -52,6 +53,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     private final OrganizationRepository organizations = mock();
     private final TeamMembershipRepository teams = mock();
     private final ConnectionLocks locks = mock();
+    private final RepositorySourceLocks sourceLocks = mock();
     private final ActiveConnections sources = mock();
     private final GitProviderRegistry providers = mock();
     private final SyncRunFence fence = mock();
@@ -63,6 +65,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
             organizations,
             teams,
             locks,
+            sourceLocks,
             new OrganizationConnections(sources, providers),
             mock(),
             fence);
@@ -95,7 +98,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     @Test
     void shouldIgnoreAnotherConnectionEvenWhenTheGroupAndLoginMatch() {
         adapter.onOrganizationMembershipsSynced(OrganizationSyncedEvent.complete(LAB.fencingToken(), ORG, GROUP));
-        verifyNoInteractions(syncLocks, locks, sources);
+        verifyNoInteractions(syncLocks, locks, sourceLocks, sources);
     }
 
     @Test
@@ -104,7 +107,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         when(sync.follows(LAB.connectionId())).thenReturn(false);
         adapter.onOrganizationMembershipsSynced(
                 new OrganizationSyncedEvent(LAB.fencingToken(), ORG, GROUP, false, Set.of(9L)));
-        verifyNoInteractions(locks, sources);
+        verifyNoInteractions(locks, sourceLocks, sources);
     }
 
     @Test
@@ -119,10 +122,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         group.setNativeId(42L);
         when(sync.organizationId()).thenReturn(ORG + 1);
         adapter.onOrganizationMembershipsSynced(event);
-        verify(locks, never()).applyRoster(any(), any(), any());
+        verify(sourceLocks, never()).applyRoster(any(), any(), any());
         when(sync.organizationId()).thenReturn(null);
         adapter.onOrganizationMembershipsSynced(event);
-        verify(locks).applyRoster(sync, LAB.fencingToken(), new ProviderMembers.Complete(Map.of()));
+        verify(sourceLocks).applyRoster(sync, LAB.fencingToken(), new ProviderMembers.Complete(Map.of()));
     }
 
     @Test
@@ -134,7 +137,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         adapter.onOrganizationMembershipsSynced(event);
         when(locks.hold(WS, grant)).thenReturn(Optional.empty());
         adapter.onOrganizationMembershipsSynced(event);
-        verify(locks, never()).applyRoster(any(), any(), any());
+        verify(sourceLocks, never()).applyRoster(any(), any(), any());
     }
 
     @Test
@@ -142,10 +145,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         connect(HUB);
         var event = OrganizationSyncedEvent.complete(HUB.fencingToken(), ORG, GROUP);
         adapter.onOrganizationMembershipsSynced(event);
-        verify(locks, never()).applyRoster(any(), any(), any());
+        verify(sourceLocks, never()).applyRoster(any(), any(), any());
         when(sync.organizationId()).thenReturn(ORG);
         adapter.onOrganizationMembershipsSynced(event);
-        verify(locks).applyRoster(sync, HUB.fencingToken(), new ProviderMembers.Complete(Map.of()));
+        verify(sourceLocks).applyRoster(sync, HUB.fencingToken(), new ProviderMembers.Complete(Map.of()));
     }
 
     @Test
@@ -155,12 +158,12 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         var changed = new MembershipChangedEvent(HUB.fencingToken(), ORG, GROUP, 7L, "octocat", null);
         when(teams.findDistinctUserIdsOfTeams(ORG)).thenReturn(Set.of(7L)).thenReturn(Set.of());
         when(sync.active()).thenReturn(false);
-        when(locks.applyRoster(eq(sync), eq(HUB.fencingToken()), any())).thenReturn(1);
+        when(sourceLocks.applyRoster(eq(sync), eq(HUB.fencingToken()), any())).thenReturn(1);
         adapter.onMemberRemoved(changed);
         adapter.onMemberRemoved(changed);
-        verify(locks)
+        verify(sourceLocks)
                 .applyRoster(sync, HUB.fencingToken(), new ProviderMembers.AtMost(7L, ProviderMembers.Role.MEMBER));
-        verify(locks).applyRoster(sync, HUB.fencingToken(), new ProviderMembers.One(7L, Optional.empty()));
+        verify(sourceLocks).applyRoster(sync, HUB.fencingToken(), new ProviderMembers.One(7L, Optional.empty()));
     }
 
     @Test
@@ -170,7 +173,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         var event = OrganizationSyncedEvent.complete(LAB.fencingToken(), ORG, GROUP);
         assertThatThrownBy(() -> adapter.onOrganizationMembershipsSynced(event))
                 .isInstanceOf(SyncRunLostException.class);
-        verify(locks, never()).applyRoster(any(), any(), any());
+        verify(sourceLocks, never()).applyRoster(any(), any(), any());
     }
 
     @Test
@@ -180,7 +183,8 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
         when(teams.findDistinctUserIdsOfTeams(ORG)).thenReturn(Set.of(7L, 8L));
         adapter.onOrganizationMembershipsSynced(
                 new OrganizationSyncedEvent(HUB.fencingToken(), ORG, GROUP, false, Set.of(8L)));
-        verify(locks).applyRoster(sync, HUB.fencingToken(), new ProviderMembers.Incomplete(Set.of(7L, 8L), Set.of(8L)));
-        verify(locks, never()).applyRoster(any(), any(), any(ProviderMembers.Complete.class));
+        verify(sourceLocks)
+                .applyRoster(sync, HUB.fencingToken(), new ProviderMembers.Incomplete(Set.of(7L, 8L), Set.of(8L)));
+        verify(sourceLocks, never()).applyRoster(any(), any(), any(ProviderMembers.Complete.class));
     }
 }

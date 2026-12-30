@@ -9,7 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
@@ -128,7 +128,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     }
 
     private static DeclaredItemEventCoverage coverage(boolean connected) {
-        ActiveConnections connections = mock(ActiveConnections.class);
+        ConnectionStatus connections = mock(ConnectionStatus.class);
         // Lenient: half these tests only ask the compiled question, which never consults a
         // connection.
         lenient()
@@ -139,7 +139,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     }
 
     private static DeclaredItemEventCoverage splitCoverage() {
-        ActiveConnections connections = mock(ActiveConnections.class);
+        ConnectionStatus connections = mock(ConnectionStatus.class);
         when(connections.findActiveId(WORKSPACE_ID, FixtureIntegration.KIND)).thenReturn(Optional.of(1L));
         when(connections.findActiveId(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(Optional.empty());
         return new DeclaredItemEventCoverage(

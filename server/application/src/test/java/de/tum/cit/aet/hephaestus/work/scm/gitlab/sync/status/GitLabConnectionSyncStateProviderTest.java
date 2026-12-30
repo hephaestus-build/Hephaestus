@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -61,6 +62,9 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
     private ActiveConnections sources;
 
     @Mock
+    private ConnectionStatus connectionStatus;
+
+    @Mock
     private GitLabCalls gitlab;
 
     @Mock
@@ -90,7 +94,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private GitLabConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitLabConnectionSyncStateProvider(
-                sources, gitlab, properties, monitors, repositoryRepository, countReader, clock);
+                sources, connectionStatus, gitlab, properties, monitors, repositoryRepository, countReader, clock);
     }
 
     @Nested
@@ -98,7 +102,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookRegisteredWhenIdPresent() {
-            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
+            when(connectionStatus.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
@@ -108,7 +112,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookNotRegisteredWhenIdAbsent() {
-            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
+            when(connectionStatus.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
@@ -128,7 +132,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportUntilWhenGitLabLimitsTheToken() {
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
-            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
+            when(connectionStatus.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             RateLimitSnapshot snapshot =
                     new RateLimitSnapshot(100, 42, Instant.now().plusSeconds(30), Instant.now(), null);
             when(gitlab.limitOf(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(snapshot));
@@ -141,7 +145,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportNoRateLimitWhenGitLabNamedNone() {
             when(sources.findActive(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
-            when(sources.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
+            when(connectionStatus.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             when(gitlab.limitOf(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);

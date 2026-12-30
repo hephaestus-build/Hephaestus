@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -45,13 +46,16 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     private ActiveConnections sources;
 
     @Mock
+    private ConnectionStatus connectionStatus;
+
+    @Mock
     private SyncRuns runs;
 
     private WorkspaceSyncStarter starter;
 
     @BeforeEach
     void setUp() {
-        starter = new WorkspaceSyncStarter(scope, sources, runs);
+        starter = new WorkspaceSyncStarter(scope, sources, connectionStatus, runs);
         when(scope.admitted(WORKSPACE)).thenReturn(Optional.of(new WorkspaceEventScope.Admitted(WORKSPACE, "team")));
     }
 
@@ -59,7 +63,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     void shouldSkipAWorkspaceThatPausedAgainOrLeftTheScope() {
         when(scope.admitted(WORKSPACE)).thenReturn(Optional.empty());
         starter.onResumed(RESUME);
-        verifyNoInteractions(sources, runs);
+        verifyNoInteractions(sources, connectionStatus, runs);
     }
 
     @Test
@@ -113,7 +117,7 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     void shouldStartATokenConnectionOnlyWhileItsTokenIsPresentAndReadable() {
         var connection = gitLab(1L, 3L, "https://gitlab.example.org");
         when(sources.activeSources(WORKSPACE)).thenReturn(List.of(connection));
-        when(sources.hasToken(WORKSPACE, connection.connectionId()))
+        when(connectionStatus.hasToken(WORKSPACE, connection.connectionId()))
                 .thenReturn(false)
                 .thenThrow(new CredentialUnreadableException(1L, IntegrationKind.GITLAB, new IllegalStateException()))
                 .thenReturn(true);
@@ -142,8 +146,8 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
         var first = gitLab(1L, 3L, "https://gitlab.example.org");
         var second = gitLab(2L, 3L, "https://another.example.org");
         when(sources.activeSources(WORKSPACE)).thenReturn(List.of(first, second));
-        when(sources.hasToken(WORKSPACE, first.connectionId())).thenReturn(false);
-        when(sources.hasToken(WORKSPACE, second.connectionId())).thenReturn(true);
+        when(connectionStatus.hasToken(WORKSPACE, first.connectionId())).thenReturn(false);
+        when(connectionStatus.hasToken(WORKSPACE, second.connectionId())).thenReturn(true);
         when(runs.continues(IntegrationKind.GITLAB)).thenReturn(true);
         when(runs.resumeType(IntegrationKind.GITLAB)).thenReturn(SyncJobType.RECONCILIATION);
 
