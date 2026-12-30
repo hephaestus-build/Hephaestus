@@ -389,13 +389,16 @@ public class ScmPlaces implements PlaceReader {
 
     /**
      * The accounts behind stored users, by user. The caller took the users from work that its reader may open. An
-     * account of a source that the workspace does not connect is left out.
+     * account of a source that the workspace does not connect is left out, and so is each account that a hidden member
+     * has or had.
      */
     public Map<Long, Person> accounts(long workspaceId, Collection<Long> users) {
         var page = references.page(workspaceId);
+        var hidden = members.findHiddenUserIdsByWorkspaceId(workspaceId);
         var result = new HashMap<Long, Person>();
         for (var row : places.accounts(workspaceId, users.toArray(Long[]::new)))
-            if (page.sources().containsKey(row.getProviderId())) result.put(row.getUserId(), person(row, page));
+            if (!hidden.contains(row.getUserId()) && page.sources().containsKey(row.getProviderId()))
+                result.put(row.getUserId(), person(row, page));
         return result;
     }
 
