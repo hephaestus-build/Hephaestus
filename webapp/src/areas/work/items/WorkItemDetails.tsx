@@ -1,10 +1,14 @@
-import type { ReactElement, ReactNode } from "react";
-import type { VisibleReference } from "@/api/types.gen";
+import { Suspense, type ReactElement, type ReactNode } from "react";
+import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
+import { OutcomeLegend } from "@/components/practice-vocabulary/OutcomeStrip";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -12,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { useArtwork } from "@/integrations/registry";
 import { formatDateTime } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
@@ -22,6 +27,10 @@ export type WorkItemState = PanelState<{
 	asOf: Date;
 	revision?: string;
 	links: WorkLink[];
+	review?: Pick<NonNullable<GetWorkItemResponse["outcome"]>, "recordedAt" | "counts"> & {
+		link: ReactElement;
+	};
+	discussion?: GetWorkItemResponse["discussion"];
 }>;
 
 interface WorkItemDetailsProps {
@@ -48,6 +57,7 @@ function ItemSource({ item }: { item: VisibleReference }) {
 
 export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 	const item = state.status === "ready" ? state.reference : undefined;
+	const Discussion = useArtwork(item?.origin.provider)?.discussion;
 	const subject = item && describeRef(item, "named", emptyScope);
 	const title = subject?.text ?? "Work";
 	let description: ReactNode;
@@ -97,7 +107,46 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 					</div>
 				</div>
 			);
-			body = <LinkedWork links={state.links} level={drawer ? 3 : 2} />;
+			const level = drawer ? 3 : 2;
+			const { review, discussion } = state;
+			body = (
+				<>
+					<LinkedWork links={state.links} level={level} />
+					{review && (
+						<Section
+							title="Your latest review"
+							level={level}
+							description={
+								<time dateTime={review.recordedAt.toISOString()}>
+									{formatDateTime(review.recordedAt)}
+								</time>
+							}
+							actions={
+								<InlineLink render={review.link} tone="action" size="sm">
+									Open review
+								</InlineLink>
+							}
+							data-agent-hidden
+						>
+							<OutcomeLegend
+								label="Observations in this review"
+								slots={Object.entries(review.counts).map(([key, count]) => ({
+									key,
+									count,
+									def: definitionFor(OUTCOME_DEFS, key),
+								}))}
+							/>
+						</Section>
+					)}
+					{Discussion && discussion && discussion.messages.length > 0 && (
+						<Suspense fallback={null}>
+							<Section title="Current discussion" level={level} data-agent-hidden>
+								<Discussion discussion={discussion} />
+							</Section>
+						</Suspense>
+					)}
+				</>
+			);
 		}
 	}
 	if (drawer) {

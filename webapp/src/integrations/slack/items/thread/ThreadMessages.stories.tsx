@@ -1,0 +1,64 @@
+import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { minutesBefore } from "@/stories/story-clock";
+import { ThreadMessages } from "./ThreadMessages";
+
+const sentAt = minutesBefore(35);
+const ts = (sentAt.getTime() / 1000).toFixed(6);
+const message = {
+	ts,
+	sentAt,
+	reply: false,
+	edited: false,
+	author: "Kim",
+	text: "Which stop should we keep when the route changes?",
+};
+const discussion = { threadTs: ts, partial: false, messages: [message] };
+const meta = preview.meta({
+	component: ThreadMessages,
+	args: { discussion },
+});
+
+export const Default = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(message.text)).toBeVisible();
+		await expect(canvas.queryByText("Reply")).toBeNull();
+		await expect(canvas.queryByText("This is part of the thread.")).toBeNull();
+		await expect(canvas.queryByText("Attachment")).toBeNull();
+	},
+});
+
+export const Partial = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		discussion: {
+			...discussion,
+			partial: true,
+			messages: [
+				{
+					...message,
+					sentAt: minutesBefore(20),
+					ts: (minutesBefore(20).getTime() / 1000).toFixed(6),
+					author: "Ali",
+					text: "Keep the stop the rider chose.",
+					reply: true,
+					edited: true,
+					details: {
+						observedAt: minutesBefore(4),
+						reactions: { ready_for_a_second_look: 3 },
+						files: [{ type: "png", bytes: 120 }],
+					},
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This is part of the thread.")).toBeVisible();
+		await expect(canvas.getByText(/\(edited\)/iu)).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "ready_for_a_second_look" })).toBeVisible();
+		await expect(canvas.queryByRole("img", { name: "Add reaction" })).toBeNull();
+		await expect(canvas.getByText("120 bytes · png")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});

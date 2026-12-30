@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import {
 	nativeViews,
 	type Glyph,
@@ -70,6 +71,10 @@ export function channelTraits(
 }
 export const adapter = {
 	...integration,
+	discussion: lazy(async () => {
+		const { ThreadMessages } = await import("./items/thread/ThreadMessages");
+		return { default: ThreadMessages };
+	}),
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 
