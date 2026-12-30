@@ -285,3 +285,19 @@ await test("a failed commit check cannot erase an independent finding", async ()
 	});
 	assert.equal(result.outcome, "NOT_MET");
 });
+
+await test("preserve the item body paths when the default workflow reads the required scope", async () => {
+	for (const [scope, path] of [
+		["record", "item/description.md"],
+		["document", "item/document.md"],
+	] as const) {
+		const body = page(path, "The decision and its reason.");
+		const selected = { ...target, practice: { ...target.practice, required: [scope] } };
+		const result = await run(standard, { [scope]: [body] }, undefined, [selected]);
+		assert.deepEqual(result.reads, [scope]);
+		assert.deepEqual(
+			result.calls[0]?.pages.map((part) => part.path),
+			[path],
+		);
+	}
+});
