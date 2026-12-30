@@ -298,6 +298,11 @@ await test("internal ids in a text for people are found", () => {
 	]);
 	assert.deepEqual(internalIds("As in P1: the retry has no test.", known), ["P1"]);
 	assert.deepEqual(internalIds("The retry at line 14 has no test. PR1 is fine.", known), []);
+	assert.deepEqual(internalIds("I told work:pr-7, and mentor:17/7 knows.", known), [
+		"work:pr-7",
+		"mentor:17/7",
+	]);
+	assert.deepEqual(internalIds("In place: nothing. At work: one test.", known), []);
 });
 
 await test("a Mentor learns how its person answered, and has one open question at a time", async () => {

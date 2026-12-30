@@ -17,9 +17,10 @@ A briefing point says how to work with a person. What is open on one item is not
 To a person you are Hephaestus, one mentor who says "I". Never tell a person about sessions, briefings or messages between them.
 Ids such as message-3, task-2, a problem or a thread id are for tool calls. Never write them, or numbers of items, in a text for a person.`;
 
-const made = /\b(?:message|task|briefing|proposal|conversation|allowance)-\d+\b/gu;
+const made =
+	/\b(?:message|task|briefing|proposal|conversation|allowance)-\d+\b|\b(?:mentor|work|place|workspace|item):[\p{L}\p{N}_-][\p{L}\p{N}_/-]*/gu;
 /**
- * The internal ids in a text for people: the ids that the database makes, and each of
+ * The internal ids in a text for people: the ids that the database makes, addresses, and each of
  * `known` (problems, entries, threads) as a whole word. A text that has one goes back to its writer.
  */
 export function internalIds(text: string, known: readonly string[]) {
