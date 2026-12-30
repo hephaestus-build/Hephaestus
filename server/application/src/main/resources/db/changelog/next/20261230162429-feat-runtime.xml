@@ -1585,7 +1585,11 @@ ALTER TABLE public.result
     ADD COLUMN workflow_version_id bigint,
     ADD COLUMN warrants jsonb,
     ADD COLUMN example_note text,
+    ADD COLUMN replaced_at timestamptz,
     ALTER COLUMN summary TYPE text;
+-- A read computes whether a newer result replaced this one. That needs the newer result, so where a release recorded the
+-- replacement, the result keeps it. An outranked result was replaced when it was recorded.
+UPDATE public.result SET replaced_at = ended_at WHERE end_reason IN ('REPLACED', 'OUTRANKED');
 
 -- The role is the one that the practice version is about, as a new run gives it. So an old problem and a new sighting meet.
 UPDATE public.result r SET about_role = COALESCE(
@@ -1851,6 +1855,14 @@ BEGIN
         OR s.statement IS DISTINCT FROM (CASE WHEN r.evidence_version = 0 THEN NULLIF(p.summary, 'Erased text') ELSE p.summary END)
         OR s.explanation IS DISTINCT FROM (CASE WHEN r.evidence_version = 0 THEN NULLIF(p.explanation, '') ELSE p.explanation END);
     IF differ > 0 THEN RAISE EXCEPTION '% problems differ from their sightings', differ; END IF;
+    -- The severity of a result is that of its worst problem. The last release kept it so with a trigger. A severity that no
+    -- problem has would go with its column.
+    SELECT count(*) INTO differ FROM public.result r LEFT JOIN (
+            SELECT result_id, (ARRAY['CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL'])[min(array_position(
+                ARRAY['CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL'], severity::text))] AS severity
+            FROM public.sighting WHERE seen GROUP BY result_id) worst ON worst.result_id = r.id
+    WHERE r.severity IS DISTINCT FROM worst.severity;
+    IF differ > 0 THEN RAISE EXCEPTION '% results have a severity that none of their problems has', differ; END IF;
 
     -- A result that no longer saw a problem says so, unless it saw the same problem under another row.
     SELECT count(*) INTO differ FROM public.problem_lineage l JOIN public.conversion_problem o ON o.id = l.prior_problem_id
@@ -1881,6 +1893,22 @@ BEGIN
         LEFT JOIN public.evidence e ON e.result_id = o.result_id AND e.ordinal = o.ordinal
     WHERE (o.q->>'quote', o.problem_id, o.use) IS DISTINCT FROM (e.quote, e.problem_id, e.use::text);
     IF differ > 0 THEN RAISE EXCEPTION '% quotes differ from their old words', differ; END IF;
+    -- The place and the digests of each quote. An old quote has one of the two names of a version, and one of the two names
+    -- of a digest, so a quote that has both with different values stops here too.
+    SELECT count(*) INTO differ FROM public.conversion_quote o
+        LEFT JOIN public.evidence e ON e.result_id = o.result_id AND e.ordinal = o.ordinal
+        CROSS JOIN LATERAL (SELECT o.q->'anchor' AS anchor, o.q->'verification' AS proof) named
+    WHERE (e.source, e.source_path, e.path, e.side, e.from_pos::text, e.to_pos::text, e.call)
+            IS DISTINCT FROM (COALESCE(o.q->>'sourceKind', 'unknown.source'), o.q->>'sourcePath', o.q->>'path', o.q->>'side',
+                o.q->>'startLine', o.q->>'endLine', o.q->>'call')
+        OR (e.part_type, e.part_native_id, e.part_scope, e.part_label) IS DISTINCT FROM
+            (named.anchor->>'kind', named.anchor->>'elementId', named.anchor->>'snapshotKey', named.anchor->>'labelAtCapture')
+        OR e.revision IS DISTINCT FROM COALESCE(o.q->>'commit', named.anchor->>'versionId')
+        OR e.revision <> COALESCE(named.anchor->>'versionId', e.revision)
+        OR e.digest IS DISTINCT FROM COALESCE(named.proof->>'quoteSha256', encode(sha256(convert_to(e.quote, 'UTF8')), 'hex'))
+        OR e.source_digest IS DISTINCT FROM COALESCE(named.proof->>'itemSha256', named.proof->>'artifactSha256')
+        OR e.source_digest <> COALESCE(named.proof->>'artifactSha256', e.source_digest);
+    IF differ > 0 THEN RAISE EXCEPTION '% quotes differ from their old place or digest', differ; END IF;
 
     -- What a result says besides its quotes. A field with the value null says nothing, so it has no place now.
     SELECT count(*) INTO differ FROM public.result r
@@ -1927,9 +1955,9 @@ BEGIN
             WHERE k <> ALL (ARRAY['openQuestion','wouldSettleIt','citation'])
     ) SELECT 'field that goes: ' || place || ' ' || k, count(*) FROM field GROUP BY place, k;
 
-    -- When a result ended goes too: each read now asks whether a newer result replaces it and whether the work changed.
-    -- These counts compare the old state with the first rule. A result that ended as REPLACED and has no newer result
-    -- lost that one to an erasure or to the retention, so it says again what holds. Changed work needs a read of the work.
+    -- Each read now asks whether a newer result replaced this one and whether the work changed. These counts compare the old
+    -- state with the first rule. A result that ended as REPLACED and has no newer result lost that one to an erasure or to
+    -- the retention. It stays replaced through replaced_at. Changed work needs a read of the work.
     INSERT INTO public.conversion_count
     SELECT 'results of version ' || r.evidence_version || ' that ' || COALESCE('ended as ' || r.end_reason, 'did not end')
             || CASE WHEN newer.found THEN ', with a newer result' ELSE ', without a newer result' END, count(*)
@@ -1945,13 +1973,16 @@ BEGIN
                     > (ov.ordered_at, r.recorded_at, ov.id::text, r.id::text)) AS found) newer
     GROUP BY r.evidence_version, r.end_reason, newer.found;
     RAISE NOTICE 'conversion of results: %', (SELECT jsonb_object_agg(name, n) FROM public.conversion_count);
+EXCEPTION WHEN raise_exception THEN
+    RAISE EXCEPTION '%. Restore the backup from before the upgrade, start the earlier release, and report this message before you upgrade again.', SQLERRM;
 END $$;
 
 DROP TABLE public.problem_lineage, public.problem_of_result, public.conversion_problem, public.conversion_quote,
     public.conversion_count;
 ALTER TABLE public.result DROP CONSTRAINT uk_result_developer CASCADE;
 ALTER TABLE public.result
-    DROP COLUMN severity, DROP COLUMN evidence, DROP COLUMN example, DROP COLUMN ended_at, DROP COLUMN end_reason,
+    DROP COLUMN severity, DROP COLUMN evidence, DROP COLUMN example,
+    ADD CONSTRAINT ck_result_replaced_at CHECK (replaced_at >= recorded_at),
     DROP CONSTRAINT ck_result_bound_version,
     ADD CONSTRAINT ck_result_bound_version CHECK (evidence_version = 0 OR (practice_version_id IS NOT NULL AND revision IS NOT NULL)),
     ADD CONSTRAINT ck_result_about CHECK ((about_account_id IS NULL) = (about_role IS NULL)),
@@ -1968,7 +1999,9 @@ ALTER TABLE public.result
 ALTER TABLE public.text_source ADD CONSTRAINT sfk_text_source_result_person
     FOREIGN KEY (result_id, person_account_id, workspace_id)
     REFERENCES public.result(id, about_account_id, workspace_id) ON DELETE CASCADE DEFERRABLE;
-DROP INDEX public.idx_result_developer, public.idx_result_history;
+-- ended_at and end_reason stay as history: a person's export shows them, and no new result gets them.
+DROP INDEX public.idx_result_developer, public.idx_result_history, public.uk_result_current,
+    public.idx_result_developer_current, public.idx_result_item_current, public.idx_result_retention;
 CREATE INDEX idx_result_now ON public.result
     (workspace_id, item_id, practice_id, about_account_id, about_role, workflow_key, recorded_at DESC, id);
 CREATE INDEX idx_result_about ON public.result (workspace_id, about_account_id, recorded_at DESC, id DESC);
@@ -1979,12 +2012,15 @@ CREATE INDEX idx_result_workflow ON public.result (workspace_id, workflow_key, w
 DROP INDEX public.uk_result_review_claim;
 
 -- 7. The guards. A result, a quote, a problem and a sighting never change. An erasure and an account claim are the exceptions.
+-- A result also keeps, once, that a newer result replaced it when that one is deleted.
 CREATE OR REPLACE FUNCTION public.guard_result_facts() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- IF (to_jsonb(NEW)-'about_account_id') IS DISTINCT FROM (to_jsonb(OLD)-'about_account_id')
+ IF OLD.replaced_at IS NOT NULL AND NEW.replaced_at IS DISTINCT FROM OLD.replaced_at THEN
+  RAISE EXCEPTION 'a replaced result stays replaced' USING ERRCODE='55000'; END IF;
+ IF (to_jsonb(NEW)-'about_account_id'-'replaced_at') IS DISTINCT FROM (to_jsonb(OLD)-'about_account_id'-'replaced_at')
     AND (OLD.evidence_version<>0
-     OR (to_jsonb(NEW)-'about_account_id'-'summary'-'explanation'-'example_note'-'facts'-'warrants') IS DISTINCT FROM
-        (to_jsonb(OLD)-'about_account_id'-'summary'-'explanation'-'example_note'-'facts'-'warrants')
+     OR (to_jsonb(NEW)-'about_account_id'-'replaced_at'-'summary'-'explanation'-'example_note'-'facts'-'warrants') IS DISTINCT FROM
+        (to_jsonb(OLD)-'about_account_id'-'replaced_at'-'summary'-'explanation'-'example_note'-'facts'-'warrants')
      OR NEW.summary IS DISTINCT FROM (CASE WHEN OLD.summary IS NULL THEN NULL ELSE 'Erased text' END)
      OR num_nonnulls(NEW.explanation,NEW.example_note,NEW.facts,NEW.warrants)>0) THEN
   RAISE EXCEPTION 'result facts are immutable' USING ERRCODE='55000'; END IF;
@@ -2167,7 +2203,7 @@ BEGIN
                 OR is_now.value->'revision' IS DISTINCT FROM COALESCE(was.value->'itemVersion', 'null')
                 OR is_now.value->'about'->'accountId' IS DISTINCT FROM COALESCE(was.value->'developerId', 'null')
                 OR (is_now.value->'about'->>'role' IS NULL) <> (is_now.value->'about'->>'accountId' IS NULL));
-    IF differ > 0 THEN RAISE EXCEPTION '% trials differ from their old answers', differ; END IF;
+    IF differ > 0 THEN RAISE EXCEPTION '% trials differ from their old answers. Restore the backup from before the upgrade, start the earlier release, and report this message before you upgrade again.', differ; END IF;
     RAISE NOTICE 'trials with converted answers: %', (SELECT count(*) FROM public.conversion_trial);
 END $$;
 DROP TABLE public.conversion_trial;

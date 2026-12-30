@@ -179,6 +179,21 @@ public class Result {
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private Instant recordedAt;
 
+    /**
+     * When a newer result replaced this one, where the stored results cannot say so: an earlier release recorded it, or
+     * the newer result is deleted. Every other replacement is computed. Set once, by the deletion.
+     */
+    @Column(name = "replaced_at", updatable = false)
+    private @Nullable Instant replacedAt;
+
+    /** When a release before the runs ended the result. Only a person's export reads it. */
+    @Column(name = "ended_at", updatable = false)
+    private @Nullable Instant endedAt;
+
+    /** Why that release ended the result. Null exactly when {@link #endedAt} is. */
+    @Column(name = "end_reason", length = 24, updatable = false)
+    private @Nullable String endReason;
+
     /** {@link ResultFacts#carriesCapturedProof()} in SQL, for a query that names the result table {@code r}. */
     public static final String CAPTURED_PROOF_SQL = "(r.evidence_version=" + EvidenceVersion.CAPTURED
             + " AND r.summary IS NOT NULL AND r.explanation IS NOT NULL)";

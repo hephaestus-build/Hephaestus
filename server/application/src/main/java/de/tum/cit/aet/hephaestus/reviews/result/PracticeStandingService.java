@@ -171,13 +171,19 @@ public class PracticeStandingService {
      *
      * @param workflowKey the workflow that judged; null for a result of a release before the runs
      * @param markedIncorrect whether an active Incorrect mark keeps the result from replacing an older one
+     * @param replacedAt when a newer result, which is deleted since, replaced the result
      * @param severity the severity of the worst problem that the result saw
      */
     private record Detail(
             @Nullable String workflowKey,
             boolean markedIncorrect,
+            @Nullable Instant replacedAt,
             @Nullable Severity severity) {
-        static final Detail NONE = new Detail(null, false, null);
+        static final Detail NONE = new Detail(null, false, null, null);
+
+        boolean replacedBy(Instant moment) {
+            return replacedAt != null && !replacedAt.isAfter(moment);
+        }
     }
 
     /** The {@link Detail} of each result of one read. A result that was deleted since its facts were read has none. */
@@ -197,6 +203,7 @@ public class PracticeStandingService {
                     new Detail(
                             row.getWorkflowKey(),
                             row.getMarkedIncorrect(),
+                            row.getReplacedAt(),
                             row.getSeverity() == null ? null : Severity.valueOf(row.getSeverity())));
         return new Details(details);
     }
@@ -327,7 +334,7 @@ public class PracticeStandingService {
             Set<UUID> standing = new HashSet<>();
             List<ResultView> live = new ArrayList<>();
             byWork.values().forEach(recorded -> {
-                ResultsOfWork work = ResultsOfWork.of(recorded, details);
+                ResultsOfWork work = ResultsOfWork.of(recorded, details, edge);
                 Map<UUID, ResultView> liveRuns = new LinkedHashMap<>();
                 for (ResultView view : work.standing()) {
                     standing.add(view.result().id());
@@ -403,8 +410,8 @@ public class PracticeStandingService {
 
     /**
      * The results of one piece of work for one practice and subject that were recorded by one moment, newest first.
-     * Nothing stores when a newer result replaced one, so the results themselves say which of them stood at that
-     * moment: each one that none of the others replaced. The rule is that of {@link ResultRepository#REPLACED}. It
+     * The results themselves say which of them stood at that moment: each one that none of the others replaced, and
+     * none that is deleted since. The rule is that of {@link ResultRepository#REPLACED}. It
      * is read here and not in SQL, because the live run needs to know which result replaced which.
      *
      * <p>Each piece of work's live run that stands at that moment follows from it. The result of a requested or
@@ -418,18 +425,20 @@ public class PracticeStandingService {
      * <p>A migrated predecessor remains historical assessment only. The classifier keeps it out of current proof,
      * quotes and trends.
      */
-    private record ResultsOfWork(List<ResultView> newestFirst, Details details) {
-        static ResultsOfWork of(List<ResultView> recorded, Details details) {
+    private record ResultsOfWork(List<ResultView> newestFirst, Details details, Instant moment) {
+        static ResultsOfWork of(List<ResultView> recorded, Details details, Instant moment) {
             return new ResultsOfWork(
                     recorded.stream()
                             .sorted(Comparator.comparing(PracticeStandingService::order)
                                     .reversed())
                             .toList(),
-                    details);
+                    details,
+                    moment);
         }
 
         List<ResultView> standing() {
             return newestFirst.stream()
+                    .filter(view -> !details.of(view).replacedBy(moment))
                     .filter(view -> newestFirst.stream().noneMatch(newer -> replaces(newer, view)))
                     .toList();
         }
@@ -440,6 +449,7 @@ public class PracticeStandingService {
                 ResultView successor = holder;
                 holder = newestFirst.stream()
                         .filter(view -> replaces(successor, view))
+                        .filter(view -> stoodUntil(successor, view))
                         .filter(this::stoodOnce)
                         .findFirst()
                         .orElse(null);
@@ -461,11 +471,18 @@ public class PracticeStandingService {
                     && !detail.markedIncorrect();
         }
 
+        /** False when a result that is deleted since replaced {@code older} before {@code newer} did. */
+        private boolean stoodUntil(ResultView newer, ResultView older) {
+            Instant replacedAt = details.of(older).replacedAt();
+            return replacedAt == null || !replacedAt.isBefore(newer.result().recordedAt());
+        }
+
         /**
          * False for a result that was replaced when it was recorded, because a review later in the order recorded its
          * result first. Such a result never stood, so it neither is a live run nor hides the result before it.
          */
         private boolean stoodOnce(ResultView view) {
+            if (details.of(view).replacedBy(view.result().recordedAt())) return false;
             return newestFirst.stream()
                     .noneMatch(newer ->
                             !newer.result().recordedAt().isAfter(view.result().recordedAt()) && replaces(newer, view));
