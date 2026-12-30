@@ -116,3 +116,14 @@ it("pins the only code connection before a replacement can take over a saved lin
 		).toBeUndefined();
 	}
 });
+
+it("uses the verified account path for tools but never a repository or work title", () => {
+	const group = { ...merge, kind: "tool", title: "lab/robotics" };
+	const selected = activitySelection([group], group.origin.sourceKey);
+	expect(selected.selected?.name).toBe("GitLab · lab/robotics");
+	expect(selected.repo).toStrictEqual([`source:${group.origin.sourceKey}`]);
+	expect(activitySelection([merge]).selected?.name).toBe(merge.origin.name);
+	expect(activitySelection([{ ...group, title: group.origin.name }]).selected?.name).toBe(
+		group.origin.name,
+	);
+});

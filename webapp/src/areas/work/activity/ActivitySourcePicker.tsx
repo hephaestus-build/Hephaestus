@@ -29,7 +29,8 @@ export function ActivitySourcePicker({
 	}
 	function label(origin: ProviderOrigin) {
 		const peers = choices.filter(
-			(item) => item.provider === origin.provider && item.host === origin.host,
+			(item) =>
+				item.provider === origin.provider && item.host === origin.host && item.name === origin.name,
 		);
 		const ordinal = peers.findIndex((item) => item.sourceKey === origin.sourceKey) + 1;
 		const name = peers.length > 1 ? `${origin.name} (${ordinal})` : origin.name;
