@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -82,6 +83,9 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private MembershipRepository members;
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
@@ -188,14 +192,13 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(entry.occurrences()).extracting(SourceOccurrenceDTO::kind).containsExactly("REPLIED", "CREATED");
         var turn = entry.occurrences().getFirst();
         assertThat(turn.occurredAt()).isEqualTo(sent);
-        assertThat(Objects.requireNonNull(turn.actor()).id()).isEqualTo("U2");
-        assertThat(Objects.requireNonNull(turn.actor()).title()).isNull();
+        assertThat(turn.actor()).isNull();
         assertThat(turn.text()).isNull();
         assertThat(activity.activity(new SourceActivityReader.Query(ws, account, range, true, source, null, 2)))
                 .extracting(SourceActivityReader.Entry::counts)
                 .containsExactly(Map.of("CREATED", 1), Map.of("CREATED", 1));
         assertThat(Objects.requireNonNull(entry.facts()).replyCount()).isEqualTo(1);
-        assertThat(Objects.requireNonNull(entry.facts()).participants()).hasSize(2);
+        assertThat(Objects.requireNonNull(entry.facts()).participants()).isNull();
         var teamOnly = new SourceActivityReader.Team(Set.of(account), Set.of(), Set.of());
         assertThat(activity.activity(
                         new SourceActivityReader.Query(ws, account, range, false, source, null, 2, true, teamOnly)))
@@ -235,6 +238,16 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(activity.detail(item, account, reference, null).orElseThrow().history())
                 .isEqualTo(entry.occurrences());
         assertThat(activity.detail(item, account, reference, "stale")).isEmpty();
+        var member = members.findByWorkspace_IdAndId_AccountId(ws, account).orElseThrow();
+        member.setHidden(true);
+        members.saveAndFlush(member);
+        assertThat(activity.activity(query)).singleElement().satisfies(row -> {
+            assertThat(row.author()).isNull();
+            assertThat(row.occurrences())
+                    .hasSize(2)
+                    .extracting(SourceOccurrenceDTO::actor)
+                    .containsOnlyNulls();
+        });
         messages.tombstone(ws, team, "C1", reply, Instant.now());
         assertThat(activity.activity(query).getFirst().item())
                 .isEqualTo(fixture.page().getLast());

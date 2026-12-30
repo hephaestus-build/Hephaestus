@@ -257,8 +257,11 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
         return ProviderReference.Origin.connection(connection, IntegrationKind.SLACK, "https://slack.com");
     }
 
+    /** A person whose name this reader does not get has no reference: a bare member ID says nothing outside Slack. */
     private static ProviderReference.@Nullable Visible person(
             ProviderReference.Origin origin, @Nullable String subject, @Nullable String name) {
-        return subject != null && subject.matches("[A-Z0-9]{1,64}") ? origin.person(subject, null, name, null) : null;
+        return subject != null && name != null && subject.matches("[A-Z0-9]{1,64}")
+                ? origin.person(subject, null, name, null)
+                : null;
     }
 }
