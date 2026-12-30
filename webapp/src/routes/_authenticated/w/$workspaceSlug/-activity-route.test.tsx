@@ -818,6 +818,7 @@ describe("Your activity", () => {
 				provider: "GITHUB",
 				kind: "scm.pull_request",
 				id: "27001",
+				sourceKey: "37",
 				title: "Pull request 27",
 				nativeLabel: "#27",
 				url: ownUrl,
@@ -928,7 +929,7 @@ describe("Your activity", () => {
 			heldAsk?: Promise<void>;
 			answers?: readonly (ReviewRequestOutcome | { problem: number })[];
 		} = {}) {
-			const contexts: (string | null)[] = [];
+			const contexts: { url: string | null; source: string | null }[] = [];
 			const asks: unknown[] = [];
 			/** Every lookup and ask as `METHOD path`, in the order they reached the server. */
 			const requests: string[] = [];
@@ -937,9 +938,10 @@ describe("Your activity", () => {
 					HttpResponse.json(ownOpenWork),
 				),
 				http.get("*/workspaces/:workspaceSlug/practices/review-context", async ({ request }) => {
-					const url = new URL(request.url).searchParams.get("url");
+					const { searchParams } = new URL(request.url);
+					const url = searchParams.get("url");
 					requests.push(`GET ${apiPathOf(request.url)}`);
-					contexts.push(url);
+					contexts.push({ url, source: searchParams.get("source") });
 					await heldContext;
 					return context(String(url));
 				}),
@@ -967,6 +969,7 @@ describe("Your activity", () => {
 				reference: "Pull request 27 #27 · GitHub",
 				other: "Issue 31 #31 · GitHub",
 				url: ownUrl,
+				source: ownPullRequest.reference.origin.sourceKey,
 				itemId: "item-pull-request-27",
 			},
 			{
@@ -974,11 +977,12 @@ describe("Your activity", () => {
 				reference: "Issue 31 #31 · GitHub",
 				other: "Pull request 27 #27 · GitHub",
 				url: assignedUrl,
+				source: assignedIssue.reference.origin.sourceKey,
 				itemId: "item-issue-31",
 			},
 		])(
 			"asks a review of $work for its practice item, keeping only that row busy until the review exists",
-			async ({ reference, other, url, itemId }) => {
+			async ({ reference, other, url, source, itemId }) => {
 				const resolved = deferred();
 				const asked = deferred();
 				const { contexts, asks } = serveReviewRequests({
@@ -998,7 +1002,7 @@ describe("Your activity", () => {
 					);
 
 					// Busy while the work is looked up, and still while the review is asked for.
-					await waitFor(() => expect(contexts).toStrictEqual([url]));
+					await waitFor(() => expect(contexts).toStrictEqual([{ url, source }]));
 					expect(
 						screen
 							.getByRole("button", { name: `Requesting review… ${reference}` })
@@ -1316,6 +1320,21 @@ describe("Your activity", () => {
 				shown: "This workspace has no reviewed work at this address.",
 			},
 			{
+				answer: "names the same work from another import",
+				context: (url: string) => {
+					const reference = ownPullRequest.reference;
+					return HttpResponse.json({
+						...reviewContext(url),
+						item: {
+							id: "other-import",
+							kind: reference.kind,
+							reference: { ...reference, origin: { ...reference.origin, sourceKey: "38" } },
+						},
+					} satisfies Wire<ReviewContext>);
+				},
+				shown: "You cannot request a review of this work.",
+			},
+			{
 				answer: "names no practice item",
 				context: (url: string) => HttpResponse.json({ ...reviewContext(url), item: undefined }),
 				shown: "You cannot request a review of this work.",
@@ -1344,7 +1363,7 @@ describe("Your activity", () => {
 					).toBe(false),
 				);
 				expect({ contexts, asks, note: screen.queryByRole("note") }).toStrictEqual({
-					contexts: [ownUrl],
+					contexts: [{ url: ownUrl, source: ownPullRequest.reference.origin.sourceKey }],
 					asks: [],
 					note: null,
 				});

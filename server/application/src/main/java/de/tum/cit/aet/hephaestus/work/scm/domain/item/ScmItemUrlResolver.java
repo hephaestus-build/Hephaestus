@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,11 +24,12 @@ public class ScmItemUrlResolver implements ItemUrlResolver {
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Optional<ItemRef> resolve(long workspaceId, String url) {
+    public Optional<ItemRef> resolve(long workspaceId, String url, @Nullable String sourceKey) {
         var page = ReviewedWorkUrls.page(url);
         if (page.isEmpty()) return Optional.empty();
         ItemRef found = null;
         for (var connection : connections.activeSources(workspaceId)) {
+            if (sourceKey != null && !sourceKey.equals(Long.toString(connection.connectionId()))) continue;
             var kind = connection.kind();
             // The stored provider has no slash at the end; a connection can have one.
             String server = StringUtils.trimTrailingCharacter(connection.serverUrl(), '/');
