@@ -21,7 +21,6 @@ import {
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { Section } from "@/components/patterns/page/Section";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import {
 	Accordion,
 	AccordionContent,
@@ -33,6 +32,7 @@ import { CodeBlock, CodeBlockActions, CodeBlockContent } from "@/components/ui/c
 import { CopyButton } from "@/components/ui/copy-button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { Separator } from "@/components/ui/separator";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { ITEM_KIND } from "@/lib/item-kinds";
 
 export interface WorkspacePracticeDefinitionPreviewProps {

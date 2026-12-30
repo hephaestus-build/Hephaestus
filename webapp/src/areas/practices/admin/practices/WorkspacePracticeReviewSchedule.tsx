@@ -11,7 +11,6 @@ import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -35,6 +34,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { asDate } from "@/lib/dates";
 import { ITEM_KIND, itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { formatCapUsd } from "@/lib/money";

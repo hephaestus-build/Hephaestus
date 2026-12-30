@@ -1,5 +1,4 @@
 import type { ItemEventOption } from "@/api/types.gen";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import {
 	requireSelection,
@@ -9,6 +8,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 
 interface Choice {
 	value: string;

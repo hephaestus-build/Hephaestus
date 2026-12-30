@@ -10,11 +10,11 @@ import {
 	reviewReasonSentence,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import type { PanelState } from "@/lib/panel-state";
 
 export interface WorkspaceWorkflowTestProps {

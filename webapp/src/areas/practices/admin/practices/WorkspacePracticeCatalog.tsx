@@ -36,7 +36,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
 import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -53,6 +52,7 @@ import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
 import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { itemKindNoun } from "@/lib/item-kinds";
 import type { PanelState } from "@/lib/panel-state";
 import { currentDefinition } from "@/lib/practice-definition";

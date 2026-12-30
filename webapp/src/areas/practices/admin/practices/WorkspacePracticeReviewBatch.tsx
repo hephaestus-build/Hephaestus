@@ -10,7 +10,6 @@ import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +29,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { asDate } from "@/lib/dates";
 import { itemKindLabel, itemKindNoun } from "@/lib/item-kinds";
 import { formatCostUsd } from "@/lib/money";

@@ -19,7 +19,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import {
 	Accordion,
 	AccordionContent,
@@ -39,6 +38,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import type { PanelState } from "@/lib/panel-state";
 import {
 	AUTOMATIC_WORK_COPY_OFF_DESCRIPTION,

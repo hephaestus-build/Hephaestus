@@ -23,10 +23,10 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import type { PanelState } from "@/lib/panel-state";
 import { WorkspacePracticeWorkflow, type WorkflowSetup } from "./WorkspacePracticeWorkflow";
 

@@ -14,7 +14,6 @@ import { aboutLabel, type AboutRole } from "@/areas/practices/vocabulary/about-r
 import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
 import { focusFormError } from "@/components/patterns/forms/form-error";
 import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
-import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
@@ -36,6 +35,7 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { WorkTypeLabel } from "@/integrations/items/WorkTypeLabel";
 import { equalDraftValues } from "@/lib/equal-draft-values";
 import { hasText } from "@/lib/text";
 
