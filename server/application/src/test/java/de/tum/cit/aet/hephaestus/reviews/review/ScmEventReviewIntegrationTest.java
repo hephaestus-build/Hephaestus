@@ -2931,7 +2931,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var item = prepared.item();
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "UPDATE review_occasion SET retry_at=? WHERE id=? AND state IN ('RECORDED','WAITING')",
+                        "UPDATE review_occasion SET retry_at=?,waiting_since=now() WHERE id=? AND state IN ('RECORDED','WAITING')",
                         Timestamp.from(clock.instant().minusSeconds(1)),
                         occasion.getId());
         driver.run(item.workspaceId(), item.itemId(), occasion.getId(), clock.instant(), true, Instant.EPOCH);
@@ -4438,7 +4438,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(swept.getLastAttemptedAt()).isEqualTo(due.getLastAttemptedAt());
         assertThat(swept.getRetryAt()).isEqualTo(due.getRetryAt());
 
-        // Where the agent runs, the same sweep offers the due occasion again.
+        // Let the next attempt reach the expired evidence.
+        when(budget.canRequest(anyLong(), eq(ReviewKind.ITEM), isNull())).thenReturn(true);
         closeDueWindows();
         assertThat(event(prepared).getState()).isEqualTo(ItemEventState.WITHHELD);
     }
@@ -5257,6 +5258,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 prepared.item().workspaceId(),
                 prepared.item().itemId());
         var deadline = pending.getOccurredAt().plus(ledger.pendingLapseAfter());
+        assertThat(pending.getRetryAt()).isNull();
         var beforeSweep = pending.getLastAttemptedAt();
         reaper.advance(deadline.minusSeconds(1));
         assertThat(onlyEvent(prepared).getLastAttemptedAt()).isEqualTo(beforeSweep);

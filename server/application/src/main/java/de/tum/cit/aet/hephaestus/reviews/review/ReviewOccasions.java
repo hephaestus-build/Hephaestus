@@ -171,7 +171,7 @@ public class ReviewOccasions {
     }
 
     /**
-     * One offer decides the whole window of its event. The held occasions of that window that are due by {@code dueBy}
+     * One offer decides the whole window of its event. The other held occasions of that window that are due by {@code dueBy}
      * wait one more quiet window, so they do not ask for the same decision again. An occasion outside the window, or
      * one held for longer, keeps its time. The caller holds the item lock.
      */
@@ -180,13 +180,10 @@ public class ReviewOccasions {
         owners.ofWorkspaceJob(workspaceId);
         var open = openRows(repository.findOpen(workspaceId, itemId));
         var window = windows.offered(kind, open, eventId);
-        if (window.isEmpty()) return;
-        repository.postponeHeld(
-                workspaceId,
-                itemId,
-                window.stream().map(Open::id).toList(),
-                dueBy,
-                dueBy.plus(windows.quietWindow(kind)));
+        var others =
+                window.stream().map(Open::id).filter(id -> !id.equals(eventId)).toList();
+        if (!others.isEmpty())
+            repository.postponeHeld(workspaceId, itemId, others, dueBy, dueBy.plus(windows.quietWindow(kind)));
     }
 
     /** The open occasions of this window, locked until the caller settles them. */

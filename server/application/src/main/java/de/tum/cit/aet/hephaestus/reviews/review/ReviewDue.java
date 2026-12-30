@@ -89,7 +89,7 @@ public class ReviewDue {
                 var failedAt = clock.instant();
                 var retryAt = failedAt.plus(Duration.ofMinutes(5));
                 if (occasions.failed(workspace, id, token, failedAt, retryAt, unavailable) == 1 && !claim.observation())
-                    kind.ifPresent(known -> decisions.postponeWindow(workspace, item, known, id, failedAt));
+                    kind.ifPresent(known -> decisions.postponeWindow(workspace, item, known, id, retryAt));
             });
             log.atWarn()
                     .addKeyValue("event.name", "practice_review.occasion_offer_failed")

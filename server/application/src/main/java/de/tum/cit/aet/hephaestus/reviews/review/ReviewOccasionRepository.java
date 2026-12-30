@@ -100,7 +100,7 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
     @Modifying
     @Query(value = """
         UPDATE review_occasion SET claim_id=NULL,claim_until=NULL,waiting_since=NULL,source_unavailable=false,
-            retry_at=CASE WHEN state IN ('RECORDED','WAITING') AND item_version IS NOT NULL THEN :retryAt END
+            retry_at=CASE WHEN state IN ('RECORDED','WAITING') AND item_version IS NOT NULL THEN CAST(:retryAt AS timestamptz) END
         WHERE workspace_id=:workspaceId AND id=:id AND claim_id=:claim
         """, nativeQuery = true)
     void release(long workspaceId, UUID id, UUID claim, Instant retryAt);
