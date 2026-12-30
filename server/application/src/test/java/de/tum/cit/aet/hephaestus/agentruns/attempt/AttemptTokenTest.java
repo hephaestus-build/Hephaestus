@@ -39,33 +39,19 @@ class AttemptTokenTest extends BaseUnitTest {
     @Test
     void issuedJobTokenVerifiesWithRequiredClaims() {
         UUID jobId = UUID.randomUUID();
-        Instant work = Instant.now().plusSeconds(300);
+        Instant work = Instant.now().plusSeconds(300).truncatedTo(ChronoUnit.SECONDS);
 
         AttemptJwt jwt = verifier.verify(issuer.issueForReview(jobId, 42L, 1, LEASE, work, work.plusSeconds(600)));
 
         assertThat(jwt.id()).isEqualTo(jobId);
+        assertThat(jwt.kind()).isEqualTo(AttemptJwt.Kind.REVIEW);
         assertThat(jwt.runId()).isEqualTo(LEASE);
         assertThat(jwt.epoch()).isOne();
+        assertThat(jwt.workDeadline()).isEqualTo(work);
         assertThat(jwt.workspaceId()).isEqualTo(42L);
         assertThat(jwt.scopes()).containsExactly("llm_proxy");
         assertThat(jwt.issuedAt()).isNotNull();
         assertThat(jwt.jti()).isNotBlank();
-    }
-
-    @Test
-    void shouldIssueATurnTokenThatNamesOnlyItsTurnWorkspaceAndClaim() {
-        UUID turnId = UUID.randomUUID();
-
-        Instant work = Instant.now().plusSeconds(300).truncatedTo(ChronoUnit.SECONDS);
-
-        AttemptJwt jwt =
-                verifier.verify(issuer.issueForTurn(turnId, 42L, 2, UUID.randomUUID(), work, work.plusSeconds(60)));
-
-        assertThat(jwt.kind()).isEqualTo(AttemptJwt.Kind.TURN);
-        assertThat(jwt.id()).isEqualTo(turnId);
-        assertThat(jwt.workspaceId()).isEqualTo(42L);
-        assertThat(jwt.epoch()).isEqualTo(2);
-        assertThat(jwt.workDeadline()).isEqualTo(work);
     }
 
     @ParameterizedTest(name = "{0}")

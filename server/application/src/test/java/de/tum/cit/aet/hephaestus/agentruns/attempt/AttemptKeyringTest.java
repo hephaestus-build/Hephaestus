@@ -37,22 +37,6 @@ class AttemptKeyringTest extends BaseUnitTest {
         assertThat(verifierB.verify(token).id()).isEqualTo(review);
     }
 
-    @Test
-    void shouldVerifyATurnTokenOfAnotherWorkerOnThisWorker() {
-        UUID turn = UUID.randomUUID();
-        String token = issuerA.issueForTurn(
-                turn,
-                42L,
-                1,
-                LEASE,
-                Instant.now().plusSeconds(300),
-                Instant.now().plusSeconds(360));
-
-        workerB.refresh();
-
-        assertThat(verifierB.verify(token).id()).isEqualTo(turn);
-    }
-
     /** A worker must not sign what the others cannot load: the first signature waits for the key's publication. */
     @Test
     void shouldPublishTheKeyBeforeItsFirstSignature() {

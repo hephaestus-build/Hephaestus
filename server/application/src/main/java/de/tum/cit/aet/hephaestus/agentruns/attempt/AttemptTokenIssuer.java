@@ -51,15 +51,6 @@ public class AttemptTokenIssuer {
         return issue(AttemptJwt.Kind.REVIEW, id, workspaceId, epoch, runId, workDeadline, expiresAt);
     }
 
-    /**
-     * A turn attempt's credential. Its work ends at the turn's deadline; it stays valid until {@code expiresAt}, so the
-     * attempt can still end after a stop.
-     */
-    public String issueForTurn(
-            UUID id, Long workspaceId, int epoch, UUID runId, Instant workDeadline, Instant expiresAt) {
-        return issue(AttemptJwt.Kind.TURN, id, workspaceId, epoch, runId, workDeadline, expiresAt);
-    }
-
     private String issue(
             AttemptJwt.Kind kind,
             UUID id,
