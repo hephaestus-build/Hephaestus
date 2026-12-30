@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -28,6 +30,7 @@ class RuntimeWithdrawal {
     private final ConversationContextLocks context;
     private final PracticesPrivacyRepository rows;
     private final DerivedResultEraser results;
+    private final Optional<RuntimeControls> controls;
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
@@ -67,6 +70,7 @@ class RuntimeWithdrawal {
             matched.add(review.getId());
             if (!review.getStatus().isTerminal()) termination.cancel(ws, review.getId());
             review.setRuntimePin(null);
+            controls.ifPresent(c -> c.request(review, true));
             if (!expired) review.setRuntimeManifestId(null);
             if (review.getKind() == ReviewKind.TRIAL) review.setReport(null);
         }

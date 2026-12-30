@@ -5,6 +5,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
@@ -12,6 +13,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @Component
 @ConditionalOnServerRole
@@ -50,6 +52,22 @@ public class RuntimeClient {
 
     public JsonNode result(long workspace, long person, String audience, String key, JsonNode body) {
         return post("event", workspace, "mentor:" + person, "account:" + person, 1, audience, key, body);
+    }
+
+    public JsonNode control(
+            long workspace, UUID run, String principal, long generation, String audience, boolean erase) {
+        String op = erase ? "erase" : "stop";
+        var body = JsonNodeFactory.instance.objectNode().put("op", op).put("generation", generation);
+        body.putObject("owner").put("kind", "run").put("id", run.toString());
+        return post(
+                "control",
+                workspace,
+                "run:" + run,
+                principal,
+                generation,
+                audience,
+                run + "/" + op + "/" + generation,
+                body);
     }
 
     private JsonNode post(

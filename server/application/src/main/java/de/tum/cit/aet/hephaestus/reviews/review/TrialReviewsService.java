@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import java.util.HashMap;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class TrialReviewsService implements TrialReviews {
+    private final Optional<RuntimeControls> controls;
     private final ReviewRepository reviews;
     private final ReviewRequestAdmission admission;
     private final ReviewPracticeRepository practices;
@@ -100,6 +102,7 @@ class TrialReviewsService implements TrialReviews {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteAll(long workspaceId, long practiceId) {
+        controls.ifPresent(c -> c.eraseBeforeDeletion(workspaceId, practiceId));
         reviews.deleteTrialsOf(workspaceId, practiceId);
     }
 }

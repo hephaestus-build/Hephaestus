@@ -55,4 +55,22 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
 
     @Query("select e.digest from RunEvent e where e.workspaceId=:workspaceId and e.runId=:run and e.position=:position")
     Optional<String> digest(long workspaceId, UUID run, long position);
+
+    interface Address {
+        UUID getReviewId();
+
+        UUID getRunId();
+
+        ReviewAudience getAudience();
+    }
+
+    @Query("""
+        select r.id as reviewId,a.runId as runId,r.audience as audience from ReviewRun a
+        join Review r on r.workspaceId=a.workspaceId and r.id=a.reviewId
+        where a.workspaceId=:workspaceId and (:practice is null or
+            (r.origin=de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin.TRIAL
+            and exists (select 1 from ReviewPractice p where p.workspaceId=a.workspaceId
+                and p.reviewId=r.id and p.practiceId=:practice)))
+        """)
+    List<Address> addresses(long workspaceId, @Nullable Long practice);
 }

@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor {
+    private final Optional<RuntimeControls> controls;
     private final PracticesPrivacyRepository rows;
     private final FeedbackErasure erasure;
     private final SubmittedVersions submitted;
@@ -29,6 +32,7 @@ public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor
         // hold a review and wait for a result, a deadlock. The results come in the order of every redaction. The
         // feedback and its copies come after the results, as every eraser takes them.
         submitted.lockWorkspace(ws);
+        controls.ifPresent(c -> c.eraseBeforeDeletion(ws, null));
         rows.lockWorkspaceReviews(ws);
         rows.eraseWorkspaceCases(ws);
         rows.lockWorkspaceResults(ws);

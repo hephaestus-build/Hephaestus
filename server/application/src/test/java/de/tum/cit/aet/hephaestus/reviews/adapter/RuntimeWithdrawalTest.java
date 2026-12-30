@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
@@ -30,7 +31,9 @@ class RuntimeWithdrawalTest {
     private final ConversationContextLocks context = mock(ConversationContextLocks.class);
     private final PracticesPrivacyRepository rows = mock(PracticesPrivacyRepository.class);
     private final DerivedResultEraser results = mock(DerivedResultEraser.class);
-    private final RuntimeWithdrawal withdrawal = new RuntimeWithdrawal(reviews, termination, context, rows, results);
+    private final RuntimeControls controls = mock(RuntimeControls.class);
+    private final RuntimeWithdrawal withdrawal =
+            new RuntimeWithdrawal(reviews, termination, context, rows, results, Optional.of(controls));
     private final UUID manifest = UUID.randomUUID();
     private final UUID first = new UUID(0, 1);
     private final UUID last = new UUID(-1, 1);
@@ -70,6 +73,8 @@ class RuntimeWithdrawalTest {
         order.verify(rows).clearRuntimeClosures(7, List.of(first));
         order.verify(rows).deleteRuntimeEvents(7, List.of(first));
         verify(termination, never()).cancel(7, last);
+        verify(controls).request(active, true);
+        verify(controls, never()).request(other, true);
         assertThat(active.getRuntimePin()).isNull();
         assertThat(active.getRuntimeManifestId()).isNull();
         assertThat(other.getRuntimePin()).isNotNull();

@@ -49,6 +49,13 @@ public class ReviewRequestTransactions {
         return unit.get();
     }
 
+    /** A purge can already have an account owner. Keep its writes and the publication in that outer transaction. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public <T> T readOfWorkspace(long workspaceId, Supplier<T> unit) {
+        owners.ofWorkspaceJob(workspaceId);
+        return unit.get();
+    }
+
     @Transactional
     public void run(Runnable unit) {
         unit.run();

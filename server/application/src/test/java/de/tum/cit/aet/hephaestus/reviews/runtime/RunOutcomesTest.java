@@ -83,7 +83,8 @@ class RunOutcomesTest {
             closure,
             json,
             events,
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            mock(RuntimeControls.class));
     private final RunJudgment evidence = new RunJudgment(Map.of(
             "a",
             new PinnedSources.Entry(
