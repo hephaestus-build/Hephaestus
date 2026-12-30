@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
@@ -73,7 +74,7 @@ public class ReviewMemberAiPolicy {
     }
 
     /** The board review switch could not be read: no answer, so the work waits and records no reason of the switch. */
-    public static final class BoardSwitchUnreadable extends RuntimeException {
+    public static final class BoardSwitchUnreadable extends RuntimeException implements TransientFailure {
         @Serial
         private static final long serialVersionUID = 1L;
 

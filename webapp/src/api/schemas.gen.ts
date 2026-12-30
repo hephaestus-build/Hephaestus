@@ -15677,10 +15677,6 @@ export const ProblemBaselineStateSchema = {
 export const ProblemDetailSchema = {
 	type: "object",
 	properties: {
-		activeReviewId: {
-			type: "string",
-			format: "uuid",
-		},
 		callbackError: {
 			type: "string",
 			description:
@@ -15722,9 +15718,6 @@ export const ProblemDetailSchema = {
 			items: {
 				$ref: "#/components/schemas/PracticeConflict",
 			},
-		},
-		currentVersion: {
-			type: "string",
 		},
 		currentVersionId: {
 			type: "string",
@@ -15803,10 +15796,6 @@ export const ProblemDetailSchema = {
 			type: "integer",
 			format: "int64",
 		},
-		reviewId: {
-			type: "string",
-			format: "uuid",
-		},
 		sizeBytes: {
 			type: "integer",
 			format: "int64",
@@ -15817,12 +15806,6 @@ export const ProblemDetailSchema = {
 		status: {
 			type: "integer",
 			format: "int32",
-		},
-		stop: {
-			type: "string",
-		},
-		supportedRef: {
-			type: "string",
 		},
 		title: {
 			type: "string",

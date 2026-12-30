@@ -1714,19 +1714,19 @@ FROM public.result o LEFT JOIN named n ON n.id = o.id WHERE r.id = o.id;
 -- 2. problem: one row of one item over all its revisions. conversion_problem holds the map from the old rows.
 CREATE TABLE public.conversion_problem AS
 SELECT p.id, p.workspace_id, p.result_id, r.item_id, r.practice_id, r.about_account_id, r.about_role, r.recorded_at,
-    p.position, p.identity, p.id AS subject,
+    p.position, p.identity, p.id AS kept_id,
     -- One result never says one problem twice. A second row of one identity keeps a key of its own.
     row_number() OVER (PARTITION BY p.result_id, p.identity ORDER BY p.position, p.id) AS repeat
 FROM public.problem p JOIN public.result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id;
 CREATE UNIQUE INDEX ON public.conversion_problem (id);
 -- A blank one names nothing.
 UPDATE public.conversion_problem SET identity = NULL WHERE repeat > 1 OR btrim(identity) = '';
-UPDATE public.conversion_problem o SET subject = f.first FROM (
+UPDATE public.conversion_problem o SET kept_id = f.first FROM (
     SELECT id, first_value(id) OVER (PARTITION BY workspace_id, item_id, practice_id, about_account_id, about_role, identity
         ORDER BY recorded_at, result_id, position, id) AS first
     FROM public.conversion_problem WHERE identity IS NOT NULL) f
 WHERE f.id = o.id;
-CREATE INDEX ON public.conversion_problem (subject);
+CREATE INDEX ON public.conversion_problem (kept_id);
 CREATE INDEX ON public.conversion_problem (result_id);
 ANALYZE public.conversion_problem;
 
@@ -1737,15 +1737,15 @@ BEGIN
     FOR link IN SELECT l.prior_problem_id, l.problem_id FROM public.problem_lineage l
         WHERE l.comparison IN ('UNCHANGED', 'UPDATED') ORDER BY l.recorded_at, l.id
     LOOP
-        SELECT subject INTO STRICT earlier FROM public.conversion_problem WHERE id = link.prior_problem_id;
-        SELECT subject INTO STRICT later FROM public.conversion_problem WHERE id = link.problem_id;
+        SELECT kept_id INTO STRICT earlier FROM public.conversion_problem WHERE id = link.prior_problem_id;
+        SELECT kept_id INTO STRICT later FROM public.conversion_problem WHERE id = link.problem_id;
         CONTINUE WHEN earlier = later;
         IF EXISTS (SELECT 1 FROM public.conversion_problem a JOIN public.conversion_problem b ON b.result_id = a.result_id
-                WHERE a.subject = earlier AND b.subject = later)
+                WHERE a.kept_id = earlier AND b.kept_id = later)
             OR (SELECT (item_id, practice_id, about_account_id, about_role) FROM public.conversion_problem WHERE id = earlier)
                 IS DISTINCT FROM (SELECT (item_id, practice_id, about_account_id, about_role) FROM public.conversion_problem WHERE id = later)
         THEN refused := refused + 1; CONTINUE; END IF;
-        UPDATE public.conversion_problem SET subject = earlier WHERE subject = later;
+        UPDATE public.conversion_problem SET kept_id = earlier WHERE kept_id = later;
     END LOOP;
     INSERT INTO public.conversion_count VALUES ('lineage pairs that would merge two problems of one result', refused);
 END $$;
@@ -1841,21 +1841,21 @@ CREATE INDEX idx_evidence_problem ON public.evidence (workspace_id, problem_id, 
 -- The key is the newest identity, because the next run compares with the newest words.
 INSERT INTO public.problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
 SELECT f.id, f.workspace_id, f.item_id, f.practice_id, f.about_account_id, f.about_role,
-    COALESCE((SELECT o.identity FROM public.conversion_problem o WHERE o.subject = f.id AND o.identity IS NOT NULL
+    COALESCE((SELECT o.identity FROM public.conversion_problem o WHERE o.kept_id = f.id AND o.identity IS NOT NULL
         ORDER BY o.recorded_at DESC, o.result_id DESC, o.position LIMIT 1), 'row:' || f.id)
-FROM public.conversion_problem f WHERE f.subject = f.id;
+FROM public.conversion_problem f WHERE f.kept_id = f.id;
 
 INSERT INTO public.sighting (result_id, problem_id, workspace_id, seen, position, severity, statement, explanation, basis, next_step)
-SELECT p.result_id, o.subject, p.workspace_id, true, p.position, p.severity,
+SELECT p.result_id, o.kept_id, p.workspace_id, true, p.position, p.severity,
     CASE WHEN r.evidence_version = 0 THEN NULLIF(p.summary, 'Erased text') ELSE p.summary END,
     CASE WHEN r.evidence_version = 0 THEN NULLIF(p.explanation, '') ELSE p.explanation END, p.basis, p.next_step
 FROM public.problem_of_result p JOIN public.conversion_problem o ON o.id = p.id JOIN public.result r ON r.id = p.result_id;
 
 INSERT INTO public.conversion_count SELECT 'problems that a result both saw and did not see', count(*)
 FROM public.problem_lineage l JOIN public.conversion_problem o ON o.id = l.prior_problem_id
-JOIN public.sighting s ON s.result_id = l.result_id AND s.problem_id = o.subject WHERE l.comparison = 'ABSENT';
+JOIN public.sighting s ON s.result_id = l.result_id AND s.problem_id = o.kept_id WHERE l.comparison = 'ABSENT';
 INSERT INTO public.sighting (result_id, problem_id, workspace_id, seen)
-SELECT DISTINCT l.result_id, o.subject, l.workspace_id, false
+SELECT DISTINCT l.result_id, o.kept_id, l.workspace_id, false
 FROM public.problem_lineage l JOIN public.conversion_problem o ON o.id = l.prior_problem_id
 WHERE l.comparison = 'ABSENT'
 ON CONFLICT (result_id, problem_id) DO NOTHING;
@@ -1870,7 +1870,7 @@ WITH quotes AS (
         FROM public.result r CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.evidence->'openQuestions') = 'array'
             THEN r.evidence->'openQuestions' ELSE '[]' END) WITH ORDINALITY c(value, n)
     UNION ALL SELECT r.id, NULL, 'EXAMPLE', 2, 0, 1, r.example->'citation' FROM public.result r
-    UNION ALL SELECT p.result_id, o.subject, 'CLAIM', 3, p.position, c.n, c.value
+    UNION ALL SELECT p.result_id, o.kept_id, 'CLAIM', 3, p.position, c.n, c.value
         FROM public.problem_of_result p JOIN public.conversion_problem o ON o.id = p.id
         CROSS JOIN LATERAL jsonb_array_elements(p.citations) WITH ORDINALITY c(value, n)
 )
@@ -1917,7 +1917,7 @@ UPDATE public.result r SET
 WHERE r.evidence IS NOT NULL OR r.example IS NOT NULL;
 
 -- 5. What feedback says about a problem. The result keeps its id, and a cited problem takes the id of its one row.
-UPDATE public.text_source t SET problem_id = o.subject FROM public.conversion_problem o WHERE o.id = t.problem_id AND o.subject <> o.id;
+UPDATE public.text_source t SET problem_id = o.kept_id FROM public.conversion_problem o WHERE o.id = t.problem_id AND o.kept_id <> o.id;
 ALTER TABLE public.text_source
     ADD CONSTRAINT sfk_text_source_problem FOREIGN KEY (problem_id, result_id, workspace_id)
         REFERENCES public.sighting(problem_id, result_id, workspace_id) ON DELETE CASCADE;
@@ -1932,7 +1932,7 @@ BEGIN
     INSERT INTO public.conversion_count VALUES ('problems of a result, now sightings', is_now);
     SELECT count(*) INTO differ FROM public.problem_of_result p JOIN public.conversion_problem o ON o.id = p.id
         JOIN public.result r ON r.id = p.result_id
-        LEFT JOIN public.sighting s ON s.result_id = p.result_id AND s.problem_id = o.subject AND s.seen
+        LEFT JOIN public.sighting s ON s.result_id = p.result_id AND s.problem_id = o.kept_id AND s.seen
     WHERE (p.position, p.severity, p.basis, p.next_step) IS DISTINCT FROM (s.position, s.severity, s.basis, s.next_step)
         OR s.statement IS DISTINCT FROM (CASE WHEN r.evidence_version = 0 THEN NULLIF(p.summary, 'Erased text') ELSE p.summary END)
         OR s.explanation IS DISTINCT FROM (CASE WHEN r.evidence_version = 0 THEN NULLIF(p.explanation, '') ELSE p.explanation END);
@@ -1949,11 +1949,11 @@ BEGIN
     -- A result that no longer saw a problem says so, unless it saw the same problem under another row.
     SELECT count(*) INTO differ FROM public.problem_lineage l JOIN public.conversion_problem o ON o.id = l.prior_problem_id
     WHERE l.comparison = 'ABSENT'
-        AND NOT EXISTS (SELECT 1 FROM public.sighting s WHERE s.result_id = l.result_id AND s.problem_id = o.subject);
+        AND NOT EXISTS (SELECT 1 FROM public.sighting s WHERE s.result_id = l.result_id AND s.problem_id = o.kept_id);
     IF differ > 0 THEN RAISE EXCEPTION '% absent problems have no sighting', differ; END IF;
     SELECT count(*) INTO differ FROM public.sighting s WHERE NOT s.seen AND NOT EXISTS (
         SELECT 1 FROM public.problem_lineage l JOIN public.conversion_problem o ON o.id = l.prior_problem_id
-        WHERE l.comparison = 'ABSENT' AND l.result_id = s.result_id AND o.subject = s.problem_id);
+        WHERE l.comparison = 'ABSENT' AND l.result_id = s.result_id AND o.kept_id = s.problem_id);
     IF differ > 0 THEN RAISE EXCEPTION '% sightings say absent without a row that did', differ; END IF;
     INSERT INTO public.conversion_count SELECT 'problems that a result no longer saw', count(*) FROM public.sighting WHERE NOT seen;
 
