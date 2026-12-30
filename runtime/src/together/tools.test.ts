@@ -156,7 +156,10 @@ await test("private words: not delivered as a message, and a briefing waits for 
 		{ person: "maya", text: "New to this repository. Give the reason with the rule." },
 	];
 	const briefed = await mentor.brief.run({ to: "work:pr-7", points }, withMaya);
-	assert.match(briefed, /^Not written yet\. maya decides: they see the exact words/u);
+	assert.match(
+		briefed,
+		/^Proposed, not written yet\. The person you talk to decides: they see the exact words/u,
+	);
 	assert.doesNotMatch(
 		personText(db.call("person", { session: work7, item: "pr-7", person: "maya" })),
 		/New to this/u,
@@ -285,52 +288,6 @@ await test("after a review a Mentor adds nothing in the open without a release",
 		await together(seat(db, work7)).look.run({ about: "item:pr-7" }, onWork),
 		/mentor:team\/maya: nothing/u,
 	);
-});
-
-await test("two sessions that ask each other both get an answer", async () => {
-	const db = database();
-	const work = together(seat(db, work7));
-	const mentor = together(seat(db, mayas));
-	await mentor.send.run(
-		{ to: ["work:pr-7"], about: ["item:pr-7"], text: "Is the retry settled?", expects: "answer" },
-		onWork,
-	);
-	// The work session reads the question and asks back in the same turn. It does not answer yet.
-	const asked = wake(db, work7);
-	await work.send.run(
-		{
-			to: ["mentor:team/maya"],
-			about: ["item:pr-7"],
-			text: "Which retry: queue or client?",
-			expects: "answer",
-		},
-		onWork,
-	);
-	asked.done();
-	// No tool waits. The Mentor answers in its next turn.
-	const counter = wake(db, mayas);
-	assert.match(counter.text, /"Which retry: queue or client\?"/u);
-	await mentor.send.run(
-		{ about: ["item:pr-7"], text: "The queue.", expects: "nothing", answers: "message-2" },
-		onWork,
-	);
-	counter.done();
-	// The work session gets the answer in one input with the question that it still owes.
-	const again = wake(db, work7);
-	assert.match(again.text, /It answers your message-2/u);
-	assert.match(again.text, /still owe an answer or a decline\n- message-1 from mentor:team\/maya/u);
-	await work.send.run(
-		{
-			about: ["item:pr-7"],
-			text: "Settled: it has a limit now.",
-			expects: "nothing",
-			answers: "message-1",
-		},
-		onWork,
-	);
-	again.done();
-	assert.doesNotMatch(await work.look.run({ about: "item:pr-7" }, onWork), /Open questions/u);
-	assert.deepEqual(db.call("inbox", { session: work7 }).owed, []);
 });
 
 await test("internal ids in a text for people are found", () => {

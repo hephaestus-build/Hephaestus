@@ -229,7 +229,7 @@ export function together<C>(seat: Seat<C>) {
 		}),
 		brief: tool({
 			name: "brief",
-			description: `Give another session standing advice. It replaces your earlier briefing to that session whole, so give every point that still applies. Each point is about one person or one subject, and says in "rests_on" what it rests on, such as item:pr-7 or problem:P2. A point says how to work with the person, not what is open on one item. A work session uses a person's points each time it writes to that person. Never put in a point what a person should improve in their own reviews or comments: that is for the person only. If a point comes from a private conversation, the person is asked first and sees the exact words. ${forms}`,
+			description: `Give another session standing advice. It replaces your earlier briefing to that session whole, so give every point that still applies. Each point is about one person or one subject, and says in "rests_on" what it rests on, such as item:pr-7 or problem:P2. A point says how to work with the person, not what is open on one item. A work session uses a person's points each time it writes to that person. Never put in a point what a person should improve in their own reviews or comments: that is for the person only. Write a point as advice to the other session, without a word about who decides or what you will ask. If a point comes from a private conversation, the person is asked first and sees the exact words. Call this once for each receiver in a turn. ${forms}`,
 			parameters: obj({
 				to: str(),
 				points: arr(
@@ -276,7 +276,7 @@ export function together<C>(seat: Seat<C>) {
 					return "Refused: a point rests on a result that is for one person only. That never goes into a briefing. Tell the person in private.";
 				}
 				return answer.proposal.state === "asked"
-					? `Not written yet. ${answer.proposal.person} decides: they see the exact words beside your reply, with the choices. Do not repeat the words or the choices. Say in one sentence that you would like to write this way on their work. Do not act as if it is decided.`
+					? `Proposed, not written yet. ${answer.proposal.person === mentee ? "The person you talk to" : answer.proposal.person} decides: they see the exact words beside your reply, with the choices. Do not call brief again for this in this turn. Do not repeat the words or the choices. Tell them in one sentence, as "you", that you would like to write this way on their work. Do not act as if it is decided.`
 					: "Refused: these words come from a conversation that the readers of the receiver may not open, and no one person can release them.";
 			},
 		}),

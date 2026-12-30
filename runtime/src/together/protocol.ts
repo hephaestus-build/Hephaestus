@@ -18,7 +18,7 @@ export interface News {
 export type Place = "work" | "private";
 export interface Problem {
 	id: string;
-	/** The people it is told to. */
+	/** The people it is told to. `tool:<id>` is a tool account that no person has linked. */
 	people: string[];
 	/** About a person's own reviews or comments: for this person only, so it has no entry on the work. */
 	personal?: true;
@@ -87,6 +87,8 @@ export const entryKey = (problem: string, person: string, place: Place) =>
 	`${problem}|${person}|${place}`;
 export const mentorOf = (item: Pick<Item, "workspace">, person: string) =>
 	`mentor:${item.workspace}/${person}`;
+/** A tool account without a person has no Mentor, so nothing is planned for it in private. */
+const hasMentor = (person: string) => !person.startsWith("tool:");
 export function newItem(workspace: string, writer: string, revision: string): Item {
 	return {
 		n: 0,
@@ -204,6 +206,9 @@ function plan(item: Item, problem: Problem) {
 		for (const place of problem.personal
 			? (["private"] as const)
 			: (["work", "private"] as const)) {
+			if (place === "private" && !hasMentor(person)) {
+				continue;
+			}
 			const key = entryKey(problem.id, person, place);
 			item.entries[key] ??=
 				place === "private" && item.gone[mentorOf(item, person)] === true

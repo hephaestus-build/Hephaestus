@@ -88,6 +88,12 @@ export interface Together {
 	/** The session has read these. The senders learn "read". A second call changes nothing. */
 	read: Pair<{ session: Address; messages: Id[]; items: { item: Id; n: number }[] }, { ok: true }>;
 	/**
+	 * A person removed a message in a conversation. The rows that name this message as a source
+	 * go. The conversation stays a source of what was written in it, so no text gets more readers.
+	 * A second call changes nothing.
+	 */
+	removed: Pair<{ session: Address; conversation: Id; message: Id }, { ok: true }>;
+	/**
 	 * Send a message. Each receiver gets it in the widest circle of readers that may open
 	 * its sources, or not at all. The answer says which, and the picture of each matter.
 	 */

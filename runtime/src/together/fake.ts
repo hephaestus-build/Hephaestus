@@ -154,6 +154,8 @@ export class Database {
 		const run: { [O in keyof Together]: (request: Request<O>) => Response<O> } = {
 			inbox: (r) => this.inbox(r),
 			read: (r) => this.read(r),
+			// No text of this fake names one message as a source, only its whole conversation.
+			removed: () => ({ ok: true }),
 			send: (r) => this.sendOnce(r),
 			end: (r) => this.end(r),
 			brief: (r) => this.brief(r),
@@ -515,7 +517,11 @@ export class Database {
 				joint === undefined ? this.reach(receiver, sources) : this.jointReaders(joint, sources);
 			this.deliver(id, receiver, circle, message.urgency);
 		}
-		if (answered !== undefined) {
+		// An answer that does not reach the asker leaves the question open.
+		const reached = this.deliveries.some(
+			(one) => one.message === id && one.to === answered?.from && one.state !== "impossible",
+		);
+		if (answered !== undefined && reached) {
 			for (const delivery of this.deliveries) {
 				if (delivery.message === answered.id && delivery.to === from && !done(delivery.state)) {
 					this.settle(delivery, "answered");

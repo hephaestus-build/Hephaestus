@@ -768,3 +768,17 @@ await test("a briefing about the item stops every text on it that was decided be
 	);
 	assert.equal(say("comment-2", db.items.get("pr-7")?.n ?? 0).ok, true);
 });
+
+await test("a tool account without a person gets an entry on the work and none in private", () => {
+	const db = new Database(facts());
+	db.reviewCompleted("pr-7", "review-1", "A", [
+		{ problem: "P1", people: ["tool:41", "maya"], state: "open", text: "No test" },
+		{ problem: "P2", people: ["tool:41"], state: "open", text: "No reason", personal: true },
+	]);
+	assert.deepEqual(Object.keys(db.items.get("pr-7")?.entries ?? {}), [
+		"P1|tool:41|work",
+		"P1|maya|work",
+		"P1|maya|private",
+	]);
+	assert.ok(db.items.get("pr-7")?.problems.P2);
+});
