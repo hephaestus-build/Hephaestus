@@ -98,7 +98,7 @@ interface Level {
 function step(id: string, name: string, kind: StepKind, level: Level): RunStep {
 	const span = level.spans.get(id);
 	const events = level.events.get(id);
-	const failed = events?.findLast((event) => event.state === "failed");
+	const failed = [...(events ?? [])].reverse().find((event) => event.state === "failed");
 	return {
 		id: level.prefix + id,
 		name,
