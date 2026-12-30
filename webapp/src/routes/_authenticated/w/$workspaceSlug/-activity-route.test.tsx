@@ -438,6 +438,36 @@ describe("Your activity", () => {
 		},
 	);
 
+	it.each(["?view=yours", ""])(
+		"does not use one account for a combined personal timeline (%s)",
+		async (search) => {
+			server.use(
+				http.get("*/workspaces/acme/activity/me/work", ({ request }) => {
+					record(request);
+					return HttpResponse.json({ content: [workItem(1)] });
+				}),
+				http.get("*/workspaces", () =>
+					HttpResponse.json([
+						workspaceListItem("acme", {
+							activitySources: [
+								exampleReference({ provider: "GITHUB", kind: "site", id: "17", sourceKey: "17" }),
+								exampleReference({ provider: "GITLAB", kind: "site", id: "18", sourceKey: "18" }),
+							],
+						}),
+					]),
+				),
+			);
+			renderRouteAtWithRouter(`/w/acme/work${search}`);
+			await screen.findByText("Pull request 1", undefined, ROUTE_RENDER_WAIT);
+			expect(readsOf("/activity/me/work").length).toBeGreaterThan(0);
+			for (const read of readsOf("/activity/me/work")) {
+				expect(read.searchParams.getAll("repo")).toStrictEqual(["source:*"]);
+			}
+			expect(readsOf("/activity/me")).toHaveLength(0);
+			expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+		},
+	);
+
 	it("reads your Activity for the workspace identity", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
 

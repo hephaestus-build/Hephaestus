@@ -77,6 +77,7 @@ export function activitySelection(
 		sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])];
 	const repo = all || !readCode ? undefined : filters;
 	return {
+		all,
 		selected,
 		choices,
 		narrow,

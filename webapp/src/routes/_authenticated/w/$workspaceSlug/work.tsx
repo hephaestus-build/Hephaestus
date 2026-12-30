@@ -4,6 +4,7 @@ import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import {
 	getOpenWorkOptions,
 	getOwnActivityOptions,
+	getOwnActivityWorkOptions,
 	getWorkspaceOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodQuery } from "@/areas/work/activity/activity-period";
@@ -13,7 +14,7 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
-import { pageActivitySelection } from "@/areas/work/activity/activity-source";
+import { activitySources, pageActivitySelection } from "@/areas/work/activity/activity-source";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
@@ -81,6 +82,29 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 						retry: false,
 					});
 					if (!workspace.hasScmIdentity) {
+						return false;
+					}
+					if (selection.all) {
+						const page = await context.queryClient.query({
+							...getOwnActivityWorkOptions({
+								path: params,
+								query: {
+									...periodQuery(periodFromSearch(search)),
+									repo: selection.timelineRepo,
+									size: 1,
+								},
+							}),
+							retry: false,
+						});
+						if (page.content.length > 0) {
+							return true;
+						}
+						// Open work has no combined read. Only an empty history needs this check.
+						for (const site of activitySources(workspaceItem?.activitySources ?? [])) {
+							if (await hasOpenWork(context.queryClient, params.workspaceSlug, site.sourceKey)) {
+								return true;
+							}
+						}
 						return false;
 					}
 					const { counts } = await context.queryClient.query({

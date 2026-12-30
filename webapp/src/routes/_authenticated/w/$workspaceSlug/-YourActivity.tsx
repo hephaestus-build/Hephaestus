@@ -89,12 +89,13 @@ export function YourActivity() {
 		enabled: account.status === "ready",
 	};
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
+	const singleAccount = scope.enabled && !selection.all;
 	const openWork = useOpenWork({
 		workspaceSlug,
 		source: selection.sourceKey,
-		enabled: scope.enabled,
+		enabled: singleAccount,
 	});
-	const overview = useActivityPerson(scope);
+	const overview = useActivityPerson({ ...scope, enabled: singleAccount });
 	const timeline = useActivityWork({
 		...scope,
 		repo: selection.timelineRepo,
