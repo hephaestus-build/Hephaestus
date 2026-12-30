@@ -2,17 +2,38 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.CaseDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SettingDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts.State;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory.Report;
+import de.tum.cit.aet.hephaestus.reviews.spi.TrialFinished;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import jakarta.validation.Validator;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -102,6 +123,59 @@ class CalibrationProofTest {
                 .isFalse();
         assertThat(CalibrationProof.affordable(List.of(report(2, passing, null, List.of())), BigDecimal.ONE))
                 .isFalse();
+    }
+
+    @Test
+    void shouldNotReadTheExpectedAnswerForTheCalibrationAgent() {
+        var trials = mock(CalibrationTrials.class);
+        var history = mock(TrialHistory.class);
+        var operations = new CalibrationOperations(
+                mock(WorkflowDrafts.class),
+                mock(WorkflowAdoption.class),
+                trials,
+                history,
+                mock(CalibrationSessions.class),
+                mock(StandingWorkspaceAccess.class),
+                mock(WorkspaceAdminAssurance.class),
+                mock(Validator.class),
+                mock(RuntimeClient.class),
+                JSON);
+        var result = report(2, passing, BigDecimal.ONE, List.of());
+        when(history.read(8, 3, result.run())).thenReturn(result);
+        var view = operations.inspect(8, 3, result.run(), null);
+        assertThat(view.expected()).isNull();
+        assertThat(view.gains()).isEmpty();
+        assertThat(view.regressions()).isEmpty();
+        assertThat(view.finding()).isEqualTo("tested");
+        verifyNoInteractions(trials);
+    }
+
+    @Test
+    void shouldPauseTheSettingIfTheExactAnswerIsUnavailableAndRequireAReplacement() {
+        var drafts = mock(WorkflowDrafts.class);
+        var trials = mock(CalibrationTrials.class);
+        var history = mock(TrialHistory.class);
+        var service =
+                new WorkflowAdoption(drafts, mock(RuntimePackages.class), history, trials, Clock.systemUTC(), JSON);
+        var at = Instant.parse("2026-03-04T01:02:03.123456Z");
+        var criteria = List.of(new CaseDTO(saved, at.toString()));
+        var setting = new SettingDTO("demo", 1, "automatic", criteria, false, BigDecimal.ONE);
+        var policy = JSON.createObjectNode();
+        policy.set("policy", JSON.valueToTree(setting));
+        var state = new State("1", "2", 3, 1, practices, "2", Map.of(), null, List.of(), 3L, policy, List.of());
+        when(drafts.read(8, 3, "demo", null, true)).thenReturn(state);
+        when(trials.expected(8, 3, saved, at)).thenReturn(Optional.empty());
+        service.completed(new TrialFinished(8, 3, initial, "demo"));
+        var paused = ArgumentCaptor.forClass(JsonNode.class);
+        verify(drafts).decide(eq(8L), eq(3L), eq("demo"), eq(state), paused.capture(), isNull(), isNull(), eq(true));
+        verifyNoInteractions(history);
+        var frozen = paused.getValue();
+        assertThat(frozen.required("paused").asString()).isEqualTo("CASE_UNAVAILABLE_OR_CHANGED");
+        assertThat(frozen.at("/policy/revision").asLong()).isEqualTo(2);
+        var next = new State("1", "2", 3, 2, practices, "2", Map.of(), null, List.of(), null, frozen, List.of());
+        when(drafts.read(8, 3, "demo", null, true)).thenReturn(next);
+        var stale = new SettingDTO("demo", 2, "automatic", criteria, false, BigDecimal.ONE);
+        assertThatThrownBy(() -> service.configure(8, 3, stale)).isInstanceOf(InvalidInputException.class);
     }
 
     @Test
