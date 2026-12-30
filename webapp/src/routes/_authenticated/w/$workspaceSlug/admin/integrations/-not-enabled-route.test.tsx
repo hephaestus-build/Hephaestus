@@ -180,7 +180,7 @@ describe("an integration this instance has not enabled", () => {
 				undefined,
 				ROUTE_RENDER_WAIT,
 			);
-			await screen.findByRole("heading", { name: /sync state$/iu });
+			await screen.findByRole("heading", { name: /sync status$/iu });
 			expect(
 				screen.queryByRole("button", {
 					name: /connect|replace|sync now|add channel|add collection/iu,
