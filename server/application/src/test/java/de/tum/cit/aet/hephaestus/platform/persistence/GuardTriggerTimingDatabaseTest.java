@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.sql.Connection;
@@ -122,8 +123,9 @@ class GuardTriggerTimingDatabaseTest {
 
     /** BEFORE (2) ROW (1) triggers that fire on UPDATE (16), on parent tables; a partition repeats its parent's. */
     private static final String BEFORE_UPDATE_ROW_TRIGGERS = """
-            SELECT c.relname || '.' || t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-            WHERE NOT t.tgisinternal AND t.tgparentid = 0 AND c.relnamespace = 'public'::regnamespace
+            SELECT""" + OwnSchemas.name("c") + """
+            || '.' || t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+            WHERE NOT t.tgisinternal AND t.tgparentid = 0 AND c.relnamespace IN""" + OwnSchemas.OIDS + """
               AND (t.tgtype & 1) = 1 AND (t.tgtype & 2) = 2 AND (t.tgtype & 16) = 16
             ORDER BY 1
             """;

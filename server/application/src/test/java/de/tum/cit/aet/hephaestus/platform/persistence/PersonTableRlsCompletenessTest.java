@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Table;
@@ -53,8 +54,10 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
     void shouldRequireThePolicyOfEveryOwnedTable() throws IOException {
         var missing = new HashSet<String>();
         var protectedTables = jdbc.queryForList("""
-                SELECT c.relname FROM pg_class c
-                WHERE c.relnamespace = 'public'::regnamespace AND c.relrowsecurity
+                SELECT""" + OwnSchemas.name("c") + """
+                FROM pg_class c
+                WHERE c.relnamespace IN""" + OwnSchemas.OIDS + """
+                  AND c.relrowsecurity
                   AND c.relkind IN ('r','p') AND NOT c.relispartition
                 """, String.class);
         for (TableScope scope : TableScope.values()) {

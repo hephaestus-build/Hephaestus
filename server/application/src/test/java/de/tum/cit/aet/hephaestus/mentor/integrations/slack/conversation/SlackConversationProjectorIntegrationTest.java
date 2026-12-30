@@ -87,6 +87,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSchemas;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -1250,18 +1251,21 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private List<String> tablesHolding(String words) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var probes = owner.queryForList("""
-                        SELECT c.table_name AS name, c.column_name AS col, c.data_type AS type
+                        SELECT format('%I.%I', c.table_schema, c.table_name) AS relation,
+                            CASE c.table_schema WHEN 'public' THEN '' ELSE c.table_schema || '.' END || c.table_name AS name,
+                            c.column_name AS col, c.data_type AS type
                         FROM information_schema.columns c
                         JOIN information_schema.tables t USING (table_schema, table_name)
-                        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+                        WHERE c.table_schema::regnamespace::oid IN""" + OwnSchemas.OIDS + """
+                          AND t.table_type = 'BASE TABLE'
                         """).stream()
                 .map(column -> {
                     String name = "\"" + column.get("col") + "\"";
                     String holds = "bytea".equals(column.get("type"))
                             ? "position(convert_to(w.v, 'UTF8') in " + name + ") > 0"
                             : "strpos(" + name + "::text, w.v) > 0";
-                    return "SELECT '" + column.get("name") + "' AS name FROM w WHERE EXISTS (SELECT 1 FROM \""
-                            + column.get("name") + "\" WHERE " + holds + ")";
+                    return "SELECT '" + column.get("name") + "' AS name FROM w WHERE EXISTS (SELECT 1 FROM "
+                            + column.get("relation") + " WHERE " + holds + ")";
                 })
                 .toList();
         return owner

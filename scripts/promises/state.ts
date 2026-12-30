@@ -12,6 +12,9 @@ import { Client } from "pg";
 
 import type { Person } from "./server.ts";
 
+/** The schemas with tables of the application: `public`, and one for each tool. An extension and the operator own the others. */
+const OWN_SCHEMAS = String.raw`(SELECT oid FROM pg_namespace WHERE nspname NOT LIKE 'pg\_%' AND nspname NOT IN ('information_schema', 'partman', 'monitoring', 'diagnosis', 'lifecycle_private'))`;
+
 const query = async (text: string, values: readonly unknown[] = []) => {
 	const client = new Client();
 	await client.connect();
@@ -295,7 +298,7 @@ export async function backUp(workspace: Pick<TeamWorkspace, "id">): Promise<() =
 		`SELECT c.oid::regclass::text AS name,
 			string_agg(quote_ident(a.attname), ', ') FILTER (WHERE a.attgenerated = '') AS columns
 		FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace IN ${OWN_SCHEMAS}
 		GROUP BY c.oid HAVING bool_or(a.attname = 'workspace_id')`,
 	);
 	// The rows stay text, because a number of JavaScript cannot hold every number of the database.
@@ -742,10 +745,10 @@ function sha256(text: string): string {
  */
 export async function pointersTo(account: string, number: string): Promise<Map<string, number>> {
 	const columns = await query(
-		`SELECT DISTINCT target.name AS target, c.relname AS place, a.attname AS key FROM pg_class c
+		`SELECT DISTINCT target.name AS target, c.oid::regclass::text AS place, a.attname AS key FROM pg_class c
 		JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.atttypid = 'bigint'::regtype
 		CROSS JOIN (VALUES ('account', 'public.account'::regclass), ('user', 'public."user"'::regclass)) AS target(name, id)
-		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace = 'public'::regnamespace
+		WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND c.relnamespace IN ${OWN_SCHEMAS}
 			AND ((target.name = 'account' AND a.attname LIKE '%account\\_id') OR EXISTS (
 				SELECT 1 FROM pg_constraint f CROSS JOIN LATERAL unnest(f.conkey, f.confkey) AS pair(here, there)
 				JOIN pg_attribute id ON id.attrelid = f.confrelid AND id.attnum = pair.there AND id.attname = 'id'
@@ -757,7 +760,7 @@ export async function pointersTo(account: string, number: string): Promise<Map<s
 				? "= $1::bigint"
 				: `IN (SELECT id FROM "user" WHERE native_id = $2::bigint)`;
 		return `SELECT '${String(target)}: ${String(place)}.${String(key)}' AS place, count(*) AS rows
-			FROM "${String(place)}" WHERE "${String(key)}" ${ids}`;
+			FROM ${String(place)} WHERE "${String(key)}" ${ids}`;
 	});
 	const found = await query(search.join(" UNION ALL "), [account, number]);
 	return new Map(
@@ -776,13 +779,13 @@ export async function nextTransaction(): Promise<string> {
 /** The tables of the application, and whether a row in it was written since the transaction `since`. */
 export async function writtenSince(since: string): Promise<Map<string, boolean>> {
 	const tables = await query(
-		`SELECT relname AS name FROM pg_class
-		WHERE relkind IN ('r', 'p') AND NOT relispartition AND relnamespace = 'public'::regnamespace`,
+		`SELECT oid::regclass::text AS relation, replace(oid::regclass::text, '"', '') AS name FROM pg_class
+		WHERE relkind IN ('r', 'p') AND NOT relispartition AND relnamespace IN ${OWN_SCHEMAS}`,
 	);
 	const search = tables.map(
-		({ name }) =>
+		({ name, relation }) =>
 			`SELECT '${String(name)}' AS name, EXISTS (
-				SELECT 1 FROM "${String(name)}" WHERE xmin::text::bigint >= $1::bigint) AS written`,
+				SELECT 1 FROM ${String(relation)} WHERE xmin::text::bigint >= $1::bigint) AS written`,
 	);
 	const found = await query(search.join(" UNION ALL "), [since]);
 	return new Map(found.map(({ name, written }) => [String(name), written === true]));
@@ -791,8 +794,9 @@ export async function writtenSince(since: string): Promise<Map<string, boolean>>
 /** The columns that hold bytes, as `table.column`. A search for a text does not read one that is encrypted or compressed. */
 export async function columnsOfBytes(): Promise<string[]> {
 	const columns = await query(
-		`SELECT table_name || '.' || column_name AS name FROM information_schema.columns
-		WHERE table_schema = 'public' AND data_type = 'bytea' ORDER BY 1`,
+		`SELECT CASE table_schema WHEN 'public' THEN '' ELSE table_schema || '.' END || table_name || '.' || column_name AS name
+		FROM information_schema.columns
+		WHERE table_schema::regnamespace::oid IN ${OWN_SCHEMAS} AND data_type = 'bytea' ORDER BY 1`,
 	);
 	return columns.map(({ name }) => String(name));
 }

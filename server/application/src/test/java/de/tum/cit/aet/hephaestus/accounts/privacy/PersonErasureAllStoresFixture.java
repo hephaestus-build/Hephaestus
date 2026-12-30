@@ -1412,8 +1412,9 @@ final class PersonErasureAllStoresFixture {
             values.put(name, fields[index + 1]);
         }
         var columns = jdbc.queryForList(
-                "SELECT column_name,data_type FROM information_schema.columns WHERE table_schema='public' AND table_name=?",
-                table);
+                "SELECT column_name,data_type FROM information_schema.columns WHERE table_schema=? AND table_name=?",
+                table.contains(".") ? table.substring(0, table.indexOf('.')) : "public",
+                table.substring(table.indexOf('.') + 1));
         if (columns.stream().anyMatch(column -> "id".equals(column.get("column_name"))) && !values.containsKey("id")) {
             String type = columns.stream()
                     .filter(column -> "id".equals(column.get("column_name")))
@@ -1501,7 +1502,8 @@ final class PersonErasureAllStoresFixture {
         boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
         JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(
-                "SELECT to_jsonb(t)::text FROM \"" + row.table() + "\" t WHERE " + String.join(" AND ", predicates),
+                "SELECT to_jsonb(t)::text FROM \"" + row.table().replace(".", "\".\"") + "\" t WHERE "
+                        + String.join(" AND ", predicates),
                 (result, index) -> Objects.requireNonNull(result.getString(1)),
                 arguments.toArray());
     }
