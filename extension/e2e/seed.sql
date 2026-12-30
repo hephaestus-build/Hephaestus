@@ -176,7 +176,7 @@ SELECT d.id, 20, d.id, 1, jsonb_build_object(
     'reads', '{"sources":[{"source":"scm.pull-request.diff","need":"REQUIRED"}]}'::jsonb,
     'reviewedBy', '{"by":"HEPHAESTUS","humanReason":null,"limits":[]}'::jsonb,
     'criteria', 'Synthetic extension fixture only. No model reviews this practice.',
-    'script', NULL, 'scan', NULL, 'lineNotes', true,
+    'script', NULL, 'lineNotes', true,
     'guidance', '{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}'::jsonb),
   timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'Explain validation'), (923102, 'Keep changes focused'),
