@@ -105,7 +105,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | Provider events | The `/webhooks/**` endpoints, the `provider_event` inbox, and the event consumer that leases the oldest open event of each scope ([ADR 0080](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0080-provider-events-go-to-a-postgresql-inbox.md)). | `connections.webhook`, `connections.inbox` |
 | Integration adapters | One for each provider: GitHub, GitLab, Slack and Outline. Each owns sync and implements the provider SPI: the capture reads behind `ItemSource`, and the feedback writes behind `SummaryCommentWriter` and `InlineCommentWriter`. Slack posts its answers behind `ActionAdapter`. Sync records item events and publishes `ItemEventRecorded`. | The provider folders of `connections`, `work`, `delivery`, `mentor`, `reviews` and `workspaces` |
 | Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
-| Conversation | The conversation of each account, its turns and its digests ([Conversation runtime](./unified-pi-runtime)). | `mentor.conversation` |
+| Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentor.runtime`, `mentor.conversation.web`, `mentor.memory` |
 | Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `aimodels.runtime`, `reviews.runtime` |
 | Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `delivery.action`, `delivery.notification.email` |
 
@@ -553,10 +553,8 @@ The [review pipeline](./practice-review-pipeline) describes selection, capture, 
 ## Conversation
 
 This sequence diagram shows one successful conversation turn, from a question in the app or in Slack to the answer.
-Look at the two streams. The model's tokens go from the model provider through the sandbox gateway to the sandbox. The answer deltas go from the sandbox to the server, and only these reach the app.
+Look at the session. It stores the question, asks the server for the rows that it needs now, and calls the model itself.
 Slack gets only the finished answer, through the outbox.
-
-The sequence starts with a live sandbox. A conversation with no live sandbox gets one in the same way as a review ([One review from event to feedback](./practice-review-pipeline.mdx#one-review-from-event-to-feedback)).
 
 ```mermaid
 ---
@@ -570,13 +568,13 @@ config:
 ---
 sequenceDiagram
     accTitle: One conversation turn
-    accDescr: The app subscribes to the conversation stream. A question arrives from the app, or from Slack through the inbox, which the server then leases. The server stores it and queues a TURN run. The sandbox leases the run. It calls the model through the sandbox gateway, which opens a usage row, forwards the call and closes the row. The sandbox sends answer deltas. The server stores no row for them: it sends each one as notification frames through PostgreSQL to every server, and the live hub that holds the app's stream sends the partial answer to the app while the app is open. At the end, in one transaction, the server stores the entries, ends the run and, for Slack, queues the post in the outbox. The outbox then posts the whole answer to Slack.
+    accDescr: The app subscribes to the conversation stream of the server. A question arrives from the app, or from Slack through the inbox. The server checks access and sends the question to the session, which stores it and queues a turn. The session then asks the server for the profile and the inbox. Until the model decides, the session reserves each model call at the server, calls the model provider itself, settles the usage, and calls the tool that the model chose. The session stores the answer. For the app, the server reads the change from the session and sends it to the stream. For Slack, the server queues the post in the outbox, posts it, and returns the receipt to the session.
     autonumber
     participant A as App
     participant L as Slack
     participant S as Server
     participant DB as PostgreSQL
-    participant X as Conversation sandbox
+    participant X as Session in the runtime
     participant M as Model provider
     A->>S: Subscribe (SSE)
     alt App
@@ -587,69 +585,57 @@ sequenceDiagram
         S-->>L: 202
         S->>DB: Lease the event
     end
-    S->>DB: Queue TURN run
-    X->>S: Next run
-    S->>DB: Lease, epoch + 1
-    S-->>X: TURN run
-    loop Until done
-        X->>S: Model call
+    S->>DB: Check access, session row
+    S->>X: Question, with its key
+    X->>X: Store it, queue the turn
+    X-->>S: Position
+    loop Until the model decides
+        X->>S: Profile and inbox
+        S->>DB: Read
+        S-->>X: Rows of now
+        X->>S: Reserve the call
         S->>DB: Open usage row
-        S->>M: Model call
-        M-->>S: Tokens
-        S-->>X: Tokens
+        X->>M: Model call
+        M-->>X: Whole answer
+        X->>S: Settle the usage
         S->>DB: Close usage row
-        X->>S: Answer delta
-        S-)DB: Notify frames, no row
-        opt App open
-            DB--)S: Frames to every server
-            S-->>A: Partial answer
+        opt A tool
+            X->>S: Read or act, with its key
         end
     end
-    X->>S: End of turn
-    critical One transaction
-        S->>DB: Entries, end run
-        opt Slack
-            S->>DB: Queue Slack post
-        end
-    end
-    opt Slack
+    alt App
+        X->>X: Store the answer
+        S->>X: What changed? (each second)
+        X-->>S: Turn and answer
+        S-->>A: Events
+    else Slack
+        X->>S: Answer, with its key
+        S->>DB: Queue Slack post
         S->>L: Post the whole answer
+        S->>X: Receipt
     end
 ```
 
 These are the parts of the turn that the arrows alone do not explain:
 
-- **Durability.** A Slack event is a row in the `provider_event` inbox before Slack gets its `202` ([Ingest durability](./ingest-durability.mdx)). A question from the app is a row before the server answers. A server can stop at any step, and the next one starts again from PostgreSQL.
-- **The fence.** The lease raises the run's epoch. The gateway accepts a call on a run (`…/runs/{runId}/…`) only with the current epoch. A sandbox that lost its lease cannot write.
-- **Two streams.** The LLM proxy forwards the model's tokens to the sandbox and accounts for them in the usage row. The answer that a person sees is a separate stream of deltas that the sandbox sends.
-- **Any replica.** The server writes no row for a delta. It sends the delta to every server as PostgreSQL notification frames. Each server keeps the partial answer in memory (`ConversationTurnProgress`). The live hub of the server that holds the app's stream sends it on. The sandbox and the app can therefore use different server replicas.
-- **Only the end is stored.** The entries are stored once, when the turn ends. A server that misses a frame shows the partial answer again at the next whole snapshot. A whole snapshot comes at least every two seconds.
+- **Durability.** A Slack event is a row in the `provider_event` inbox before Slack gets its `202` ([Ingest durability](./ingest-durability.mdx)). A question from the app is in the store of the session before the server answers. The server and the runtime can stop at any step.
+- **Keys.** Each question and each act has a key. A repeat with the same key gives the first answer again.
+- **Access.** The server checks the membership and the AI choices at each call of the session. The session keeps no copy of the rows that it reads for a request.
+- **Any replica.** No server holds state of a conversation. A stream asks the session for what changed after its last position, so the app can connect to another server.
+- **Whole answers.** The session reads the answer of the model to its end and settles the usage before it goes on. The app shows what the turn does meanwhile.
 - **Slack delivery.** The answer for Slack is an `agent_action` row that the outbox executes ([The outbox](./outbox.mdx)). The executor confirms the post with the message timestamp that Slack returns.
 - **Out of scope.** This success path leaves out a stopped turn and a retry. [Conversation runtime](./unified-pi-runtime) owns them.
 
-Each turn is a `TURN` run in band `INTERACTIVE`, keyed to its conversation.
-A sandbox that receives a turn context serves no later run.
-The next turn can have different permissions, and a process can keep data outside the context folder.
-When the run ends below the sandbox cap, the server requests a new sandbox at once.
-If it still deletes an earlier sandbox of the conversation, the dispatch of the next turn requests the new one.
-At the cap, the next turn waits for a slot ([ADR 0079, update of 2026-12-16](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-16-a-conversation-sandbox-serves-one-context)).
-
-The reaper deletes an idle sandbox after `conversation-sandbox-idle` (15 minutes).
-
-PostgreSQL holds the whole conversation in three workspace-scoped tables.
-The server role owns the HTTP API, the live stream, Slack ingress and posts, and submission.
-[Conversation runtime](./unified-pi-runtime) owns the turn lifecycle, its runner and the context of a turn.
+The runtime stores the messages in its bucket. PostgreSQL has one `session` row for each store and the profile of each person.
+The same class runs the work session of an item, which decides what Hephaestus says on the item.
 
 [Conversation core](./conversation-core.mdx) gives the designed rules for who reads an answer and how a copy on the work is delivered.
-
-The app renders the stored messages and the partial answer from the generated client.
 
 Each account has one [Conversation](./practice-feedback-language.mdx#conversation) per workspace, with one level of threads.
 The app shows the whole conversation. Slack shows what was asked there.
 
-Hephaestus is available to workspace members only, within their account-wide AI choice. It uses permitted
-recent work, review requests, assigned issues, the conversation itself, practices, and connected
-context. [Conversation runtime](./unified-pi-runtime#delivery-of-shown-feedback) owns how a turn delivers feedback.
+Hephaestus is available to workspace members only, within their account-wide AI choice.
+[Conversation runtime](./unified-pi-runtime#delivery-of-shown-feedback) owns how a turn tells feedback.
 [Ask Hephaestus](/user/ask-hephaestus) owns the member-facing behavior.
 
 ## Diagram map

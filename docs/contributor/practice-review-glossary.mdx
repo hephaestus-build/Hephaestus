@@ -454,15 +454,14 @@ The catalog grants no access to the underlying decision.
 | **Meaning key**                | What a practice version expects. Versions of one practice with the same key expect the same, so their results stay current and are compared ([catalog guide](./practice-catalog.mdx#meaning-key)). | practice_version.meaning_key |
 | **Publication of a version** | The record that an admin published a practice version: the answer about its expectation, the reason, and if the version was tested ([catalog guide](./practice-catalog.mdx#save-publish-use)). It is not the publication of feedback. | practice_version_publication |
 | **Workflow package** | The versioned files of a practice workflow and any child workflows. See the [catalog guide](./practice-catalog.mdx#workflow-packages). | `workflow_version` |
-| **Turn**                       | One run of Hephaestus for one question in a conversation, with its attempts, lease, partial answer and usage.       | conversation_turn                                          |
+| **Session** | A durable object of the workflow runtime with one address, a journal, notes and conversations. A Mentor is the session of one person in one workspace. A work session is the session of one item. See [Conversation runtime](./unified-pi-runtime.mdx#sessions). | session |
+| **Turn** | One run of a session for one question, or for what arrived in its inbox. It ends with an answer or with a reason for no answer. | Turn in `journal.ts` |
 | **Installation budget**        | The monthly USD limit for instance model tests and product feedback drafts. It excludes workspace calls and personal conversations. | llm_budget |
 | **Call pool**                  | Provider capacity that the models in it share, whichever workspace calls them: a learned limit of calls in flight, an interactive reserve and a cooldown. Every model has one. | llm_call_pool |
 | **Learned limit**              | The calls in flight that a call pool thinks its provider serves. It rises while served calls fill it, and falls when the provider refuses or queues. | llm_call_pool.learned_limit |
 | **Interactive reserve**        | The part of a call pool's limit that only interactive calls, such as a conversation turn's, may use: a quarter, rounded up. | LlmCallLimit.reserve |
 | **Call permit**                | One model call's share of its call pool, held as a lease by the server that makes the call. | llm_call_permit |
 | **Context folder**             | The read-only files that one agent may read for one person, in one workspace, for one purpose. | INDEX.md, inputs/context/, repos/ |
-| **Context document**           | One JSON document about the person or the workspace in the context folder of a conversation.               | inputs/context/*.json          |
-| **Context loader**             | The integration part that stages a heavy item, such as a repository, into a context folder on request. | ContextLoader, load_context |
 | **Sandbox namespace**          | The Kubernetes namespace that an operator creates for the sandboxes of one release alone.   | sandbox.namespace              |
 | **Sandbox isolation gate** | A platform check of the installed sandbox templates against the required isolation boundary. Operators run it before enabling work. | scripts/sandbox-isolation.ts |
 | **Isolation tier** | The sandbox template's runtime class and enforced security settings. | sandbox.templates.runtimeClassName |
@@ -487,7 +486,7 @@ When they ship, they replace the job, attempt, lease, attempt token and send.
 They also replace the review agent Pod, tools Pod, conversation loop, conversation host and tool protocol v1.
 
 The job folder of a review is the context folder of that review.
-The [Conversation runtime](./unified-pi-runtime.mdx) owns turns, the conversation sandbox, context documents, and context loaders.
+The [Conversation runtime](./unified-pi-runtime.mdx) owns sessions and their turns.
 A turn is not a job: it has no job row and no review.
 
 A job can expire without removing its review or observations.
