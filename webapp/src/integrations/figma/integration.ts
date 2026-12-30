@@ -16,6 +16,7 @@ export const adapter = {
 	provider: "FIGMA",
 	openIn: (kind) => (kind === "design.board" ? "FigJam" : undefined),
 	scopeKind: "design.board",
+	places: "Projects",
 	name: "Figma",
 	generalSettings: ["FigJam", "board reviews"],
 	mark: Mark,

@@ -21,6 +21,7 @@ export const adapter = {
 	provider: "SLACK",
 	publicHost: "slack.com",
 	scopeKind: "chat.channel",
+	places: "Channels",
 	name: "Slack",
 	mark: Mark,
 	order: 2,

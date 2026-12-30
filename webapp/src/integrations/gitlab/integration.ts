@@ -16,6 +16,7 @@ export const adapter = {
 	provider: "GITLAB",
 	publicHost: "gitlab.com",
 	scopeKind: "scm.project",
+	places: "Projects",
 	name: "GitLab",
 	mark: Mark,
 	nouns: new Map([

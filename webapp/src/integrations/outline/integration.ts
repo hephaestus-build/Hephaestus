@@ -21,6 +21,7 @@ export const adapter = {
 	provider: "OUTLINE",
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",
+	places: "Collections",
 	name: "Outline",
 	mark: OutlineIcon,
 	order: 3,

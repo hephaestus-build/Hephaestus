@@ -78,6 +78,8 @@ export interface LibraryAdapter {
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
+	/** The tool’s word for the places that hold its work, in the plural: "Repositories", "Channels". */
+	places?: string;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;
 	/** A product can name a specific editor for its own work links. */

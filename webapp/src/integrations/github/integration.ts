@@ -16,6 +16,7 @@ export const adapter = {
 	provider: "GITHUB",
 	publicHost: "github.com",
 	scopeKind: "scm.repository",
+	places: "Repositories",
 	name: "GitHub",
 	mark: Mark,
 	nouns: new Map([

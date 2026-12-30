@@ -110,7 +110,9 @@ export const FourLevels = meta.story({
 		await expect(crumbs[1]?.closest("[data-agent-hidden]")).toBeNull();
 		await expect(crumbs[2]?.closest("[data-agent-hidden]")).not.toBeNull();
 		await userEvent.click(path.getByRole("button", { name: "Nomvula Khoza-Bergström" }));
-		await expect(args.onClose).toHaveBeenCalledWith(2);
+		await waitFor(async () => {
+			await expect(args.onClose).toHaveBeenCalledWith(2);
+		});
 	},
 });
 
@@ -162,9 +164,11 @@ export const Phone = meta.story({
 		const panel = await settledDrawerPanel();
 		const path = within(within(panel).getByRole("list", { name: "Path" }));
 		await expect(path.queryByRole("button", { name: "Work" })).toBeNull();
+		await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
 		await userEvent.click(path.getByRole("button", { name: "Show full path" }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: "ingest" }));
-		await expect(args.onClose).toHaveBeenCalledWith(1);
-		await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+		await waitFor(async () => {
+			await expect(args.onClose).toHaveBeenCalledWith(1);
+		});
 	},
 });

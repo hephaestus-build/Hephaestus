@@ -319,8 +319,8 @@ function PersonActivity({ person }: { person: Person }) {
 						<tool.mark aria-label={tool.name} size={14} />
 						{(opened > 0 || merged > 0) && (
 							<span>
-								{tool.provider === "GITLAB" ? "Merge requests" : "Pull requests"} ·{" "}
-								{formatNumber(opened)} opened · {formatNumber(merged)} merged
+								{requestsLabel(tool)} · {formatNumber(opened)} opened · {formatNumber(merged)}{" "}
+								merged
 							</span>
 						)}
 						{helped.size > 0 && (
@@ -940,15 +940,13 @@ function PeopleGrid({
 	);
 }
 
+/** The tool's own word for its requests: "Pull requests" in GitHub, "Merge requests" in GitLab. */
+function requestsLabel(tool: LibraryAdapter) {
+	return tool.activityMeasures?.find(({ kind }) => kind === "scm.pull_request")?.label;
+}
+
 function placeHeading(tools: readonly LibraryAdapter[]) {
-	const kinds = new Map([
-		["GITHUB", "Repositories"],
-		["GITLAB", "Projects"],
-		["SLACK", "Channels"],
-		["OUTLINE", "Collections"],
-		["FIGMA", "Projects"],
-	]);
-	const names = [...new Set(tools.flatMap((tool) => kinds.get(tool.provider) ?? []))];
+	const names = [...new Set(tools.flatMap((tool) => tool.places ?? []))];
 	const [first, second] = names;
 	if (names.length === 2 && first !== undefined && second !== undefined) {
 		return `${first} and ${second.toLowerCase()}`;
