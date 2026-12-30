@@ -46,7 +46,6 @@ class SourceReadConditionsTest extends BaseUnitTest {
         OutlineDocumentPermission permission = mock();
         var document = new DocumentItemSource(mock(), mock(), mock(), mock(), mock(), permission);
         for (ItemSourceAccess source : List.<ItemSourceAccess>of(board, document, thread)) {
-            var kind = source.kinds().iterator().next();
             assertThat(source.permits(new ItemRef(7, 1, new ItemKind("other.kind"), 2L, null), PURPOSE))
                     .isFalse();
         }

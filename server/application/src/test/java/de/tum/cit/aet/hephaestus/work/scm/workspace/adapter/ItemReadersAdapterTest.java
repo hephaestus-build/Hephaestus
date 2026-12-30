@@ -94,7 +94,8 @@ class ItemReadersAdapterTest extends BaseUnitTest {
                 item(REFUSED, PULL_REQUEST, PRIVATE, null),
                 Map.entry(
                         FILE_OF_SAME_REPOSITORY,
-                        new Stored(FILE_OF_SAME_REPOSITORY, "scm.file", null, PRIVATE, null)));
+                        new Stored(
+                                FILE_OF_SAME_REPOSITORY, "scm.file", source(FILE_OF_SAME_REPOSITORY), PRIVATE, null)));
         lenient().when(work.items(eq(WORKSPACE), anySet())).thenAnswer(call -> {
             Set<Long> ids = call.getArgument(1);
             return stored.values().stream()
