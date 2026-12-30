@@ -4,7 +4,7 @@ import { useId } from "react";
 import { getPersonOptions, getWorkPlacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { Places, Person } from "@/api/types.gen";
 import { directoryData } from "@/areas/workspaces/people/directory";
-import { peopleStack, workAddress } from "@/areas/workspaces/people/people-address";
+import { peopleStack } from "@/areas/workspaces/people/people-address";
 import {
 	PeopleDirectory,
 	PeopleTable,
@@ -129,7 +129,6 @@ function Directory({
 					resetScroll: false,
 				});
 			}}
-			workHref={(target) => workAddress(workspaceSlug, target)}
 		/>
 	);
 }

@@ -1,102 +1,27 @@
-import { useLocation, useRouter } from "@tanstack/react-router";
 import { useState, type ComponentProps } from "react";
 import { fn, expect, within, screen, waitFor, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
-import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
-import { ShellExample, ORBIT } from "@/stories/shell-pages";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
 import { directoryData } from "./directory";
-import { workAddress } from "./people-address";
-import { PeopleDirectory, type DirectoryView } from "./PeopleDirectory";
+import { atlas, DirectoryExample, pageSize, rosterFor } from "./people-examples";
+import { PeopleDirectory } from "./PeopleDirectory";
 import { researchGroup } from "./research-group";
-
-const pageSize = 40;
-function Example({
-	account: viewer,
-	workspaceName = "Atlas Research",
-	...props
-}: ComponentProps<typeof PeopleDirectory> & {
-	workspaceName?: string;
-	account?: { name: string; username: string };
-}) {
-	const [filters, change] = useState(props.view);
-	const router = useRouter();
-	async function leaveDetail(next: DirectoryView) {
-		await router.navigate({
-			to: "/w/$workspaceSlug/people",
-			params: { workspaceSlug: props.workspaceSlug },
-			search: {},
-			replace: true,
-		});
-		change(next);
-	}
-	const location = useLocation();
-	const path = `/w/${props.workspaceSlug}/people`;
-	const view = location.pathname.startsWith(`${path}/`)
-		? { ...filters, person: decodeURIComponent(location.pathname.slice(path.length + 1)) }
-		: filters;
-	const [limit, setLimit] = useState(pageSize);
-	const { place } = view;
-	const query = view.q?.trim().toLowerCase() ?? "";
-	const matches = props.data.people.filter(
-		(entry) =>
-			(place === undefined || entry.accounts.some((account) => account.places.includes(place))) &&
-			[entry.name, ...entry.accounts.map((account) => account.login)].some((value) =>
-				value.toLowerCase().includes(query),
-			),
-	);
-	const people = view.person === undefined ? matches.slice(0, limit) : props.data.people;
-	const more = props.more ?? {
-		hasMore: matches.length > limit,
-		isLoadingMore: false,
-		onLoadMore: () => setLimit((count) => count + pageSize),
-	};
-	return (
-		<ShellExample
-			account={viewer ?? { name: "Amara Okafor", username: "amara" }}
-			reader="member"
-			workspaces={[{ ...ORBIT, displayName: workspaceName, workspaceSlug: props.workspaceSlug }]}
-		>
-			<PageLayout>
-				{view.person === undefined && <PageHeader title="People" />}
-				<PeopleDirectory
-					{...props}
-					visiblePeople={people}
-					more={more}
-					view={view}
-					onChange={(next) => {
-						props.onChange(next);
-						if (next.q !== view.q || next.place !== view.place) {
-							setLimit(pageSize);
-						}
-						if (location.search.detail !== undefined || location.pathname !== path) {
-							void leaveDetail(next);
-						} else {
-							change(next);
-						}
-					}}
-				/>
-			</PageLayout>
-		</ShellExample>
-	);
-}
 
 const meta = preview.meta({
 	component: PeopleDirectory,
 	parameters: { layout: "fullscreen", router: { initialUrl: "/w/atlas/people" } },
 	tags: ["page"],
 	args: {
-		data: researchGroup(),
+		data: atlas,
 		view: {},
 		workspaceSlug: "atlas",
 		onChange: fn(),
-		workHref: (target) => workAddress("atlas", target),
+		placeRoster: rosterFor(atlas),
 	},
-	render: (props) => <Example {...props} />,
+	render: (props) => <DirectoryExample {...props} />,
 });
 async function openPerson(id: string) {
 	const link = screen
@@ -114,7 +39,7 @@ async function openPerson(id: string) {
 	await expectSettledVisible(panel);
 	return within(panel);
 }
-export const Everything = meta.story({
+export const Directory = meta.story({
 	play: async ({ canvas }) => {
 		const page = within(canvas.getByRole("table", { name: "People" }));
 		const ada = within(page.getByRole("row", { name: /Ada Lindqvist/u }));
@@ -140,12 +65,12 @@ function TidewaterDirectory(props: ComponentProps<typeof PeopleDirectory>) {
 		};
 	});
 	return (
-		<Example
+		<DirectoryExample
 			{...props}
 			data={data}
 			workspaceName="Tidewater"
 			workspaceSlug="tidewater"
-			workHref={(target) => workAddress("tidewater", target)}
+			placeRoster={rosterFor(data)}
 
 			account={{ name: reader.name ?? "", username: reader.handles.GITHUB ?? "" }}
 		/>
@@ -156,7 +81,7 @@ const tidewater = {
 	parameters: { router: { initialUrl: "/w/tidewater/people" } },
 	render: (args: ComponentProps<typeof PeopleDirectory>) => <TidewaterDirectory {...args} />,
 };
-export const Tidewater = meta.story({
+export const SeveralTools = meta.story({
 	...tidewater,
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
@@ -167,7 +92,7 @@ export const Tidewater = meta.story({
 		await expect(canvas.getByRole("button", { name: "Show more people" })).toBeVisible();
 	},
 });
-export const TidewaterHandle = meta.story({
+export const SearchByHandle = meta.story({
 	...tidewater,
 	args: { view: { q: "@ilse" } },
 	play: async ({ canvas }) => {
@@ -178,7 +103,7 @@ export const TidewaterHandle = meta.story({
 		await expect(handle.scrollWidth).toBeLessThanOrEqual(handle.clientWidth);
 	},
 });
-export const TidewaterCourse = meta.story({
+export const DirectAndInvitedMembers = meta.story({
 	...tidewater,
 	args: { view: { place: "gl:course/ws26/teams" } },
 	play: async ({ canvas }) => {
@@ -189,7 +114,7 @@ export const TidewaterCourse = meta.story({
 		);
 	},
 });
-export const TidewaterMember = meta.story({
+export const LinkedAccounts = meta.story({
 	...tidewater,
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
@@ -282,31 +207,9 @@ export const GroupWithoutExpiry = meta.story({
 		await expect(drawer.queryByText(/^Expires/u)).not.toBeInTheDocument();
 	},
 });
-export const Person = meta.story({
-	args: { view: { person: "member-1" } },
-	play: async ({ canvas }) => {
-		await expect(
-			within(canvas.getByRole("main")).getAllByRole("heading", { level: 2 }),
-		).toHaveLength(8);
-		await expect(canvas.getByText("Maintainer in 3 teams")).toBeVisible();
-		await expect(canvas.getAllByRole("link", { name: /^Open .* in GitHub/u })).toHaveLength(3);
-		await expect(canvas.getByRole("link", { name: "Work by Ada Lindqvist" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&person=member-1",
-		);
-	},
-});
-export const SinglePlace = meta.story({
-	args: { view: { person: "member-6" } },
-	play: async ({ canvas }) => {
-		const main = within(canvas.getByRole("main"));
-		await expect(main.getAllByRole("heading", { level: 2 })).toHaveLength(2);
-		await expect(main.getByRole("link", { name: "Lab operations" })).toBeVisible();
-		await expect(main.getByText("Maintainer")).toBeVisible();
-	},
-});
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
-export const Failed = meta.story({
+export const ErrorState = meta.story({
+	name: "Error",
 	args: { state: { status: "error", error: new Error("offline"), pending: false, onRetry: fn() } },
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
@@ -364,7 +267,6 @@ export const UnnamedMember = meta.story({
 });
 export const NoMatches = meta.story({ args: { view: { q: "nonexistent" } } });
 export const UnavailablePlace = meta.story({ args: { view: { place: "missing" } } });
-export const UnavailablePerson = meta.story({ args: { view: { person: "missing" } } });
 export const Drawer = meta.story({
 	play: async ({ canvas }) => {
 		const ada = canvas.getByRole("row", { name: /Ada Lindqvist/u });
@@ -514,7 +416,7 @@ export const ExpandPerson = meta.story({
 		await expect(await main.findByRole("heading", { name: "Research Cloud" })).toBeVisible();
 	},
 });
-export const PhoneNavigation = meta.story({
+export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: { view: { place: "11/org-1" } },
 	play: async ({ canvas }) => {
