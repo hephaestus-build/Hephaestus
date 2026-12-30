@@ -20,4 +20,5 @@ public record RunOutcomeDTO(
 
         @Nullable String reason,
         @Nullable UUID resultId,
-        @Nullable String verdict) {}
+        @Nullable String verdict,
+        @Nullable String practiceName) {}

@@ -9,4 +9,9 @@ public record RunDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
         String state,
 
-        @Nullable String value) {}
+        @Nullable String value,
+        @Nullable RunFailureDTO failure) {
+    public RunDetailDTO(String state, @Nullable String value) {
+        this(state, value, null);
+    }
+}

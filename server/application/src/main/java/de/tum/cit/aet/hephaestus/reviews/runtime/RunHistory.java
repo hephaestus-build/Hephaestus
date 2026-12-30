@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -66,7 +67,7 @@ public class RunHistory {
         return transactions.readOfWorkspace(workspace, () -> {
             if (!memberships.hasAdminMembership(account, workspace)) throw missing();
             long count = history.countVisible(workspace, account, review);
-            var rows = history.page(workspace, account, review, size, (long) page * size);
+            var rows = history.page(workspace, account, review, size, (long) page * size, new UUID[0]);
             return new OffsetPageDTO<>(rows, page, size, count, Math.toIntExact(Math.ceilDiv(count, size)));
         });
     }
@@ -81,12 +82,47 @@ public class RunHistory {
             return new Summary(List.of(), List.of());
         return transactions.readOfWorkspace(workspace, () -> {
             var id = review.getId();
-            var rows = history.page(workspace, account, id, 100, 0);
+            var rows = history.page(workspace, account, id, 100, 0, new UUID[0]);
             if (rows.isEmpty()
                     || !work.readable(workspace, Set.of(review.getItemId()), account)
                             .contains(review.getItemId())) return new Summary(List.of(), List.of());
-            return new Summary(history.outcomes(workspace, id), rows);
+            return new Summary(history.outcomes(workspace, id, null), rows);
         });
+    }
+
+    /** The owner trace supplies only the practices and results visible to this reader. A shared run stays closed. */
+    public Summary ownSummary(Review review, long account, Set<Long> named, Set<UUID> visibleResults) {
+        long ws = review.getWorkspaceId();
+        if (review.getAudience() != ReviewAudience.PERSONAL || named.isEmpty() || !access.isMember(ws, account))
+            return new Summary(List.of(), List.of());
+        return transactions.readOfWorkspace(ws, () -> {
+            var id = review.getId();
+            var selected = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id);
+            if (selected.isEmpty()
+                    || !work.readable(ws, Set.of(review.getItemId()), account).contains(review.getItemId()))
+                return new Summary(List.of(), List.of());
+            var owned = ownedRuns(selected, account, named);
+            var outcomes = history.outcomes(ws, id, account).stream()
+                    .filter(row -> named.contains(row.practiceId()))
+                    .filter(row -> row.resultId() == null || visibleResults.contains(row.resultId()))
+                    .toList();
+            var rows = history.page(ws, account, id, Integer.MAX_VALUE, 0, owned.toArray(UUID[]::new)).stream()
+                    .filter(row -> owned.contains(row.run()))
+                    .toList();
+            return new Summary(outcomes, rows);
+        });
+    }
+
+    private static Set<UUID> ownedRuns(List<ReviewTarget> selected, long account, Set<Long> named) {
+        var owned = new HashSet<UUID>();
+        var shared = new HashSet<UUID>();
+        for (var target : selected) {
+            if (Objects.equals(target.getPerson(), account) && named.contains(target.getPracticeId()))
+                owned.add(target.getRunId());
+            else shared.add(target.getRunId());
+        }
+        owned.removeAll(shared);
+        return owned;
     }
 
     public CursorPageDTO<RunEventDTO> events(Reader reader, UUID run, @Nullable String cursor, int size) {
@@ -167,14 +203,8 @@ public class RunHistory {
                 throw missing();
             var named = live.requireOwn(ws, review.getItemId(), id, account).practices();
             // The step can contain inputs of sibling targets. Every target must belong to this reader.
-            var selected = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id).stream()
-                    .filter(t -> t.getRunId().equals(run))
-                    .toList();
-            if (selected.isEmpty()
-                    || selected.stream()
-                            .anyMatch(
-                                    t -> !Objects.equals(t.getPerson(), account) || !named.contains(t.getPracticeId())))
-                throw missing();
+            if (!ownedRuns(targets.findByWorkspaceIdAndReviewIdOrderById(ws, id), account, named)
+                    .contains(run)) throw missing();
         } else {
             if (review.getAudience() != ReviewAudience.OPERATIONAL || !memberships.hasAdminMembership(account, ws))
                 throw missing();
@@ -202,7 +232,7 @@ public class RunHistory {
         return new EntityNotFoundException("Run", "unavailable");
     }
 
-    private record Reference(RuntimeBinding binding, String state, String digest) {}
+    private record Reference(RuntimeBinding binding, String state, String digest, boolean failed) {}
 
     private Reference reference(Reader reader, UUID run, String id) {
         return transactions.writeOfWorkspace(reader.workspace(), () -> {
@@ -213,7 +243,8 @@ public class RunHistory {
             return new Reference(
                     RuntimeBinding.of(review, run),
                     availability(reader, run, review),
-                    RuntimeProtocol.text(ref, "digest"));
+                    RuntimeProtocol.text(ref, "digest"),
+                    "failed".equals(event.getEvent().at("/progress/state").asString("")));
         });
     }
 
@@ -246,7 +277,9 @@ public class RunHistory {
                 || !value.isString()
                 || !CanonicalDigest.sha256Hex(value.asString()).equals(ref.digest())) return unavailable();
         var current = reference(reader, run, id);
-        return ref.equals(current) ? new RunDetailDTO("available", value.asString()) : unavailable();
+        if (!ref.equals(current)) return unavailable();
+        var text = value.asString();
+        return new RunDetailDTO("available", text, ref.failed() ? RunFailureDTO.from(text) : null);
     }
 
     private static RunDetailDTO unavailable() {

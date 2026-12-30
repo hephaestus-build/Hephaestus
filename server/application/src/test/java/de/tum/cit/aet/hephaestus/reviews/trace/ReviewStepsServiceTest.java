@@ -328,6 +328,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(ReviewRefDTO.class),
                 List.of(),
                 results,
-                new ReviewLiveDTO(status, false, null, rows, null));
+                new ReviewLiveDTO(status, false, null, rows, null),
+                List.of(),
+                List.of());
     }
 }

@@ -116,7 +116,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         WITH page AS (
           SELECT a.run_id,a.review_id,CASE WHEN r.kind='TRIAL' THEN 'test' ELSE 'review' END AS kind,
             a.queued_at,a.start_ack_at,a.ended_at,a.last_position,a.workflow_version,
-            r.audience='OPERATIONAL' AS details, r.status AS review_status,
+            (r.audience='OPERATIONAL' OR a.run_id=ANY(cast(:owned as uuid[]))) AS details, r.status AS review_status,
             NULL::bigint AS attempts, NULL::numeric AS cost
         """ + VISIBLE + """
         UNION ALL
@@ -153,18 +153,21 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         ) bill ON p.details
         ORDER BY p.queued_at DESC,p.run_id
         """, nativeQuery = true)
-    List<RunSummaryDTO> page(long workspaceId, long account, @Nullable UUID review, int limit, long offset);
+    List<RunSummaryDTO> page(
+            long workspaceId, long account, @Nullable UUID review, int limit, long offset, UUID[] owned);
 
     @Query(value = """
         SELECT t.id,t.run_id,t.practice_id,t.practice_version_id,
             coalesce(t.closure->>'kind',CASE WHEN r.id IS NOT NULL THEN 'result' ELSE 'open' END),
-            t.reason,t.result_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome')
+            t.reason,t.result_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome'),v.name
         FROM review_target t LEFT JOIN result r ON r.workspace_id=t.workspace_id AND r.review_id=t.review_id AND r.id=t.result_id
+        JOIN practice_version v ON v.workspace_id=t.workspace_id AND v.id=t.practice_version_id AND v.practice_id=t.practice_id
         WHERE t.workspace_id=:workspaceId AND t.review_id=:review
+          AND (cast(:person as bigint) IS NULL OR t.person_account_id=:person)
           AND (t.closed_at IS NULL OR t.closure IS NOT NULL OR r.id IS NOT NULL)
         ORDER BY t.practice_id,t.id
         """, nativeQuery = true)
-    List<RunOutcomeDTO> outcomes(long workspaceId, UUID review);
+    List<RunOutcomeDTO> outcomes(long workspaceId, UUID review, @Nullable Long person);
 
     @Query("""
         SELECT e FROM RunEvent e WHERE e.workspaceId=:workspaceId AND e.runId=:run AND e.position>:after

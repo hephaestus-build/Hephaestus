@@ -130,6 +130,25 @@ class RunHistoryTest {
     }
 
     @Test
+    void shouldOpenARejectedAnswerOnlyAfterCheckingItsReferenceAndReader() {
+        var value = """
+            {"failure":{"reason":"Invalid line","field":"problems[0].line","answer":"rejected text"}}
+            """;
+        var event = RuntimeProtocol.object();
+        event.putObject("progress")
+                .put("state", "failed")
+                .putObject("detail")
+                .put("id", STEP)
+                .put("digest", CanonicalDigest.sha256Hex(value));
+        when(runs.step(9, run, STEP)).thenReturn(Optional.of(new RunEvent(9, run, 1, "hash", event)));
+        respond(value);
+        assertThat(history.step(reader, run, STEP).failure())
+                .isEqualTo(new RunFailureDTO("Invalid line", "problems[0].line", "rejected text"));
+        when(access.hasAdminMembership(8, 9)).thenReturn(true, false);
+        assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
     void shouldWithholdDetailWhenTheReaderLosesAccessDuringTheRead() {
         respond("original");
         when(access.hasAdminMembership(8, 9)).thenReturn(true, false);

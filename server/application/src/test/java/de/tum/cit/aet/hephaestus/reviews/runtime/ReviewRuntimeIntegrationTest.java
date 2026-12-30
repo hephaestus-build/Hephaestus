@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.trace.OwnItemTraceQueryService;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
@@ -175,6 +176,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private ReviewDetailQueryService details;
 
     @Autowired
+    private OwnItemTraceQueryService own;
+
+    @Autowired
     private JsonMapper json;
 
     @Autowired
@@ -212,6 +216,8 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
         practices.saveAndFlush(first);
         var second = versions.create(new PracticeVersionService.NewPractice(
                 workspace, "second-check", first.getKind(), DefinitionTestFixtures.definition(), null, 1, author));
+        second.setFeedbackMode(FeedbackMode.AUTOMATIC);
+        practices.saveAndFlush(second);
         jdbc.update("UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?", author);
         var graph = publish(workspace, author);
         when(budget.canRequest(workspace, ReviewKind.ITEM, null)).thenReturn(true);
@@ -377,6 +383,40 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
             var detail = details.detailForRequester(workspace, review, author);
             assertThat(detail.outcomes()).isEmpty();
             assertThat(detail.runs()).isEmpty();
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                            + " public_observation_at=now(), "
+                            + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
+                    workspace);
+            var previous = SecurityContextHolder.getContext();
+            var actor = SecurityContextHolder.createEmptyContext();
+            actor.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
+                    .header("alg", "none")
+                    .subject(Long.toString(author))
+                    .build()));
+            SecurityContextHolder.setContext(actor);
+            try {
+                var mine = own.followed(workspace, review);
+                assertThat(mine.runs()).extracting(RunSummaryDTO::run).containsExactly(run);
+                assertThat(mine.outcomes())
+                        .extracting(RunOutcomeDTO::state)
+                        .containsExactlyInAnyOrder("result", "unchecked");
+                assertThat(mine.outcomes())
+                        .allSatisfy(row -> assertThat(row.practiceName()).isNotBlank());
+                assertThat(mine.results()).hasSize(1);
+                var reader = new RunHistory.Reader(workspace, author, review, () -> false);
+                var step = history.events(reader, run, null, 100).content().stream()
+                        .map(RunEventDTO::detailId)
+                        .filter(Objects::nonNull)
+                        .findFirst()
+                        .orElseThrow();
+                assertThat(history.step(reader, run, step).state()).isEqualTo("available");
+                assertThatThrownBy(() ->
+                                history.step(new RunHistory.Reader(workspace, author, null, () -> true), run, step))
+                        .isInstanceOf(EntityNotFoundException.class);
+            } finally {
+                SecurityContextHolder.setContext(previous);
+            }
         }
     }
 
