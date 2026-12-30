@@ -70,3 +70,43 @@ export const NamedAndUnnamed = meta.story({
 		await expect(list).not.toHaveTextContent("Person");
 	},
 });
+
+const submitter = exampleReference({
+	provider: board.origin.provider,
+	kind: "person",
+	id: "17",
+	title: "Kim Lee",
+});
+const submission = {
+	kind: "SUBMITTED",
+	actor: submitter,
+	occurredAt: new Date("2026-10-19T13:02:52Z"),
+};
+export const SameMinute = meta.story({
+	args: {
+		provider: board.origin.provider,
+		events: [submission, { ...submission, occurredAt: new Date("2026-10-19T13:02:01Z") }],
+		omitted: 2,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
+		await expect(canvas.getByText("Kim Lee")).toBeVisible();
+		await expect(canvas.queryByText(/Event \d/u)).toBeNull();
+		await expect(canvas.getByText("2 earlier events omitted")).toBeVisible();
+	},
+});
+export const DistinctSubmissions = meta.story({
+	args: {
+		provider: board.origin.provider,
+		events: [
+			submission,
+			{ ...submission, actor: { ...submitter, id: "18" } },
+			{ ...submission, text: "Updated the brief" },
+			{ ...submission, occurredAt: new Date("2026-10-19T13:01:52Z") },
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(4);
+		await expect(canvas.getByText("Updated the brief")).toBeVisible();
+	},
+});
