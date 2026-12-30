@@ -49,95 +49,78 @@ export interface PersonActivitySectionsProps {
 
 /** Drawers keep both sections visible. A personal page opens them on separate tabs. */
 export function PersonActivitySections({
-	workLog,
-	subject,
-	...trends
-}: PersonActivitySectionsProps) {
-	return (
-		<>
-			<PersonActivityTrends {...trends} />
-			<ActivityItemsSection
-				level={trends.level}
-				workLog={workLog}
-				subject={subject}
-				title="Timeline"
-			/>
-		</>
-	);
-}
-
-export function PersonActivityTrends({
 	level,
 	period,
 	summary,
 	repositories,
-}: Pick<PersonActivitySectionsProps, "level" | "period" | "summary" | "repositories">) {
-	const stale = repositories?.status === "ready" && repositories.stale;
-	const noun = repositoryNoun(
-		repositories?.status === "ready" ? repositories.rows.map(({ repository }) => repository) : [],
-	);
+	workLog,
+	subject,
+}: PersonActivitySectionsProps) {
 	return (
 		<>
 			<Section level={level} size="lg" title={periodLabel(period)}>
 				{summary}
 			</Section>
-			{repositories !== undefined &&
-				(repositories.status !== "ready" || repositories.rows.length > 0) && (
-					<Section
-						level={level}
-						size="lg"
-						title={capitalise(noun.many)}
-						description={stale ? `Updating ${noun.one} counts…` : undefined}
-						aria-busy={stale || undefined}
-						data-stale={stale}
-					>
-						{repositories.status === "ready" && (
-							<ActivityRepositoryTable repositories={repositories.rows} />
-						)}
-						{repositories.status === "loading" && (
-							<LoadingRegion label="Loading repository counts…">
-								<div className="space-y-3">
-									{Array.from({ length: 3 }, (_, index) => (
-										<Skeleton key={index} className="h-10 w-full" />
-									))}
-								</div>
-							</LoadingRegion>
-						)}
-						{repositories.status === "error" && (
-							<QueryErrorAlert
-								error={repositories.error}
-								title="We could not load repository counts"
-								pending={repositories.pending}
-								onRetry={repositories.onRetry}
-							/>
-						)}
-					</Section>
-				)}
+			<ActivityRepositories level={level} repositories={repositories} />
+			<Section level={level} size="lg" title="Timeline" actions={workLogCopy(workLog)}>
+				<ActivityWorkLog state={workLog} subject={subject} />
+			</Section>
 		</>
 	);
 }
 
-export function ActivityItemsSection({
+export function ActivityRepositories({
 	level,
-	workLog,
-	subject,
-	title,
-}: Pick<PersonActivitySectionsProps, "level" | "workLog" | "subject"> & { title: string }) {
+	repositories,
+}: Pick<PersonActivitySectionsProps, "level" | "repositories">) {
+	if (!repositories || (repositories.status === "ready" && repositories.rows.length === 0)) {
+		return null;
+	}
+	const stale = repositories.status === "ready" && repositories.stale;
+	const noun = repositoryNoun(
+		repositories.status === "ready" ? repositories.rows.map(({ repository }) => repository) : [],
+	);
 	return (
 		<Section
 			level={level}
 			size="lg"
-			title={title}
-			actions={
-				workLog.status === "ready" && workLog.items.length > 0 && workLog.copy !== undefined ? (
-					<CopyWorkAction
-						{...workLog.copy}
-						codeOnly={workLog.period !== undefined && workLog.sourceItems !== undefined}
-					/>
-				) : undefined
-			}
+			title={capitalise(noun.many)}
+			description={stale ? `Updating ${noun.one} counts…` : undefined}
+			aria-busy={stale || undefined}
+			data-stale={stale}
 		>
-			<ActivityWorkLog state={workLog} subject={subject} />
+			{repositories.status === "ready" && (
+				<ActivityRepositoryTable repositories={repositories.rows} />
+			)}
+			{repositories.status === "loading" && (
+				<LoadingRegion label="Loading repository counts…">
+					<div className="space-y-3">
+						{Array.from({ length: 3 }, (_, index) => (
+							<Skeleton key={index} className="h-10 w-full" />
+						))}
+					</div>
+				</LoadingRegion>
+			)}
+			{repositories.status === "error" && (
+				<QueryErrorAlert
+					error={repositories.error}
+					title="We could not load repository counts"
+					pending={repositories.pending}
+					onRetry={repositories.onRetry}
+				/>
+			)}
 		</Section>
+	);
+}
+
+export function workLogCopy(workLog: ActivityWorkLogState) {
+	if (workLog.status !== "ready" || workLog.items.length === 0 || !workLog.copy) {
+		return;
+	}
+	return (
+		<CopyWorkAction
+			{...workLog.copy}
+			codeOnly={workLog.period !== undefined && workLog.sourceItems !== undefined}
+		/>
 	);
 }

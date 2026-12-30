@@ -130,6 +130,8 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
+		await expect(args.onViewChange).toHaveBeenCalledWith("open");
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
 		await expect(canvas.getByRole("heading", { name: "Needs you" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Assigned issues" })).toBeVisible();
 		await expect(canvas.queryByRole("radio", { name: "All time" })).not.toBeInTheDocument();
@@ -178,7 +180,11 @@ export const TwelveMonths = meta.story({
 		overview: readyOverview(YEAR_OVERVIEW, "1y"),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 2, name: "Last 12 months" })).toBeVisible();
+		await expect(canvas.getByRole("radio", { name: "12 months", checked: true })).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Last 12 months" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 2, name: "Last 12 months" })).toHaveClass(
+			"sr-only",
+		);
 	},
 });
 

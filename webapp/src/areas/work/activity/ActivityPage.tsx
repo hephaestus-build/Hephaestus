@@ -7,19 +7,15 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import type { ActivityOverviewState } from "./activity-buckets";
-import { type ActivityPeriod, periodLabel } from "./activity-period";
+import type { ActivityPeriod } from "./activity-period";
 import type { PersonalActivityView } from "./activity-search";
-import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTiles } from "./ActivityTiles";
+import { ActivityViews, ActivityPeriodSection } from "./ActivityViews";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
-import {
-	ActivityItemsSection,
-	PersonActivityTrends,
-	memberRepositoryState,
-} from "./PersonActivitySections";
+import { ActivityRepositories, memberRepositoryState } from "./PersonActivitySections";
 
 /** Whose activity the page reads: the membership determines which account prompt applies. */
 export type ActivityAccount =
@@ -96,66 +92,39 @@ export function ActivityPage({
 	const viewer = openWork.status === "ready" ? openWork.openWork.viewerId : undefined;
 	const userId = overview.status === "ready" ? overview.overview.userId : viewer;
 	const view = itemsOnly ? "timeline" : requestedView;
-	const items = (
-		<ActivityItemsSection
-			level={2}
-			title={periodLabel(period)}
-			workLog={timeline}
-			subject={{ people: "one", userId }}
-		/>
-	);
 	return (
 		<PageLayout>
 			{header}
 			{notice}
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				{sourcePicker}
-				{view !== "open" && (
-					<ActivityPeriodPicker
-						period={period}
-						onPeriodChange={onPeriodChange}
-						updating={
-							view === "trends"
-								? overview.status === "ready" && overview.stale
-								: timeline.status === "ready" && timeline.stale
-						}
-					/>
-				)}
-			</div>
-			{itemsOnly ? (
-				items
-			) : (
-				<Tabs<PersonalActivityView>
-					value={view}
-					onValueChange={(next) => {
-						if (next !== null) {
-							onViewChange(next);
-						}
-					}}
-				>
-					<TabsList variant="line" aria-label="Your work">
-						<TabsTrigger value="timeline">By item</TabsTrigger>
-						<TabsTrigger value="trends">Trends</TabsTrigger>
-						<TabsTrigger value="open">Open work</TabsTrigger>
-					</TabsList>
-					<TabsContent value="timeline">{items}</TabsContent>
-					<TabsContent value="trends">
-						<div className="space-y-8">
-							<PersonActivityTrends
-								level={2}
-								period={period}
-								summary={<ActivityTiles state={overview} />}
-								repositories={memberRepositoryState(overview)}
-							/>
-						</div>
-					</TabsContent>
-					<TabsContent value="open">
-						<div className="space-y-8">
-							<OpenWorkSections state={openWork} reviewNow={reviewNow} />
-						</div>
-					</TabsContent>
-				</Tabs>
-			)}
+			<ActivityViews
+				view={view}
+				onViewChange={onViewChange}
+				itemsOnly={itemsOnly}
+				subject={{ people: "one", userId }}
+				timeline={timeline}
+				filters={sourcePicker}
+				period={period}
+				onPeriodChange={onPeriodChange}
+				updating={
+					view === "trends"
+						? overview.status === "ready" && overview.stale
+						: timeline.status === "ready" && timeline.stale
+				}
+			>
+				<TabsContent value="trends">
+					<div className="space-y-8">
+						<ActivityPeriodSection period={period}>
+							<ActivityTiles state={overview} />
+						</ActivityPeriodSection>
+						<ActivityRepositories level={2} repositories={memberRepositoryState(overview)} />
+					</div>
+				</TabsContent>
+				<TabsContent value="open">
+					<div className="space-y-8">
+						<OpenWorkSections state={openWork} reviewNow={reviewNow} />
+					</div>
+				</TabsContent>
+			</ActivityViews>
 		</PageLayout>
 	);
 }

@@ -1,6 +1,8 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
 import {
 	AUTOMATION,
 	PEOPLE,
@@ -23,6 +25,7 @@ import { daysBefore } from "@/stories/story-clock";
 import { ActivityProvider } from "./activity-grammar";
 import { activitySources } from "./activity-source";
 import { ActivitySourcePicker } from "./ActivitySourcePicker";
+import { ActivityPeriodSection, ActivityViews } from "./ActivityViews";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
 
@@ -35,6 +38,7 @@ const copy: CopyWorkActionProps = {
 
 const meta = preview.meta({
 	component: WorkspaceActivityPage,
+	subcomponents: { ActivityViews, ActivityPeriodSection },
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
 	tags: ["page"],
@@ -109,10 +113,13 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	args: { view: "timeline" },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(args.onViewChange).toHaveBeenCalledWith("trends");
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+		await expect(canvas.getByRole("region", { name: "Last 90 days" })).toBeVisible();
 		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
 		await expect(canvas.getAllByText(/Contributions total/u)).toHaveLength(1);
 	},
@@ -248,6 +255,65 @@ const gitlabPeople = peopleOf(
 	})),
 );
 
+export const InWork = meta.story({
+	decorators: [
+		(Story) => (
+			<PageSectionContext
+				value={{
+					title: "Work",
+					tabs: (
+						<LineTabsRail
+							render={<nav aria-label="Work" />}
+							className="justify-start gap-x-4 gap-y-1"
+						>
+							<LineTabsLink render={<a href="#yours">Yours</a>} />
+							<LineTabsLink
+								render={
+									<a href="#workspace" aria-current="page">
+										Workspace
+									</a>
+								}
+							/>
+							<LineTabsLink render={<a href="#my-reviews">My reviews</a>} />
+						</LineTabsRail>
+					),
+				}}
+			>
+				<Story />
+			</PageSectionContext>
+		),
+	],
+	args: {
+		view: "timeline",
+		period: { kind: "preset", preset: "30d" },
+		facets: { teams: [], repositories: [] },
+		people: { status: "loading" },
+		sourcePicker: <ActivitySourcePicker choices={choices} onChange={fn()} onSelectAll={fn()} />,
+		timeline: {
+			status: "ready",
+			stale: false,
+			period: { kind: "preset", preset: "30d" },
+			workspaceSlug: "acme",
+			items: [...WORKSPACE_WORK_LOG.slice(0, 4), ...GITLAB_WORK_LOG.slice(3, 5)],
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { current: "page" })).toHaveTextContent("Workspace");
+		const views = canvas.getByRole("tablist", { name: "Work of the workspace" });
+		await expect(views).toHaveAttribute("data-variant", "default");
+		const copyAction = canvas.getByRole("button", { name: "Copy as text" });
+		await expect(canvas.getByRole("heading", { name: "Last 30 days" })).toHaveClass("sr-only");
+		if (window.innerWidth >= 1200) {
+			await expect(copyAction.getBoundingClientRect().top).toBe(views.getBoundingClientRect().top);
+		}
+		await expectNoPageOverflow();
+	},
+});
+
 export const MixedSources = meta.story({
 	render: (args) => (
 		<StatefulPatch initial={{ source: github?.sourceKey }}>
@@ -327,6 +393,25 @@ const NARROW = {
 } as const;
 
 export const Reflow = meta.story(NARROW);
+
+export const FilteredReflow = meta.story({
+	...NARROW,
+	args: {
+		view: "timeline",
+		sourcePicker: <ActivitySourcePicker choices={choices} selected={github} onChange={fn()} />,
+		team: "payments",
+		facets: { teams: TEAMS, repositories: REPOSITORIES.slice(0, 1) },
+		repo: ["hephaestus-build/Hephaestus"],
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		await expectNoPageOverflow();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await expect(args.onRepoChange).toHaveBeenCalledWith([]);
+		await expect(canvas.getByRole("group", { name: "Filters" })).toHaveFocus();
+		await expectNoPageOverflow();
+	},
+});
 
 export const Loading = meta.story({
 	args: { people: { status: "loading" }, facets: undefined, timeline: { status: "loading" } },

@@ -6,7 +6,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
 import { QueryErrorAlert, type ReadRetry } from "@/components/patterns/status/QueryErrorAlert";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { capitalise } from "@/lib/text";
 import { useActivityGrammar } from "./activity-grammar";
@@ -15,7 +15,7 @@ import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
-import { type ActivityPeriod, periodLabel } from "./activity-period";
+import type { ActivityPeriod } from "./activity-period";
 import type { WorkspaceActivityView } from "./activity-search";
 import { ActivityAutomationList } from "./ActivityAutomationList";
 import {
@@ -23,12 +23,11 @@ import {
 	ActivityPeopleTable,
 	type PeopleOrder,
 } from "./ActivityPeopleTable";
-import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
+import { ActivityViews, ActivityPeriodSection } from "./ActivityViews";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { LatestActivity } from "./LatestActivity";
 import { personLevelLink } from "./people-links";
-import { ActivityItemsSection } from "./PersonActivitySections";
 import { WorkspaceTrends } from "./WorkspaceTrends";
 
 /** What the team and repository pickers offer: the same in every scope. */
@@ -88,14 +87,6 @@ export function WorkspaceActivityPage({
 	const noun = repositoryNoun(repositories);
 	const options = repositoryOptions(repositories, repo);
 	const view = itemsOnly ? "timeline" : requestedView;
-	const items = (
-		<ActivityItemsSection
-			level={2}
-			title={periodLabel(period)}
-			workLog={timeline}
-			subject={{ people: "several" }}
-		/>
-	);
 	return (
 		<PageLayout>
 			<PageHeader
@@ -106,95 +97,81 @@ export function WorkspaceActivityPage({
 			{!itemsOnly && facetsError && (
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
 			)}
-			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-					{sourcePicker}
-					{!itemsOnly && (
-						<>
-							<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
-							<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-								{(options.length > 1 || repo.length > 0) && (
-									<FacetMultiSelect
-										title={capitalise(noun.one)}
-										options={options}
-										selected={repo}
-										onChange={(repos) => onRepoChange(repos)}
-									/>
-								)}
-							</FilterToolbar>
-						</>
-					)}
-				</div>
-				<ActivityPeriodPicker
-					period={period}
-					onPeriodChange={onPeriodChange}
-					updating={
-						(view !== "timeline" && stale) ||
-						(view !== "trends" && timeline.status === "ready" && timeline.stale)
-					}
-				/>
-			</div>
-			{itemsOnly ? (
-				items
-			) : (
-				<Tabs<WorkspaceActivityView>
-					value={view}
-					onValueChange={(next) => {
-						if (next !== null) {
-							onViewChange(next);
-						}
-					}}
-				>
-					<TabsList variant="line" aria-label="Work of the workspace">
-						<TabsTrigger value="timeline">By item</TabsTrigger>
-						<TabsTrigger value="trends">Trends</TabsTrigger>
-						<TabsTrigger value="people">People</TabsTrigger>
-					</TabsList>
-					<TabsContent value="timeline">{items}</TabsContent>
-					<TabsContent value="trends">
+			<ActivityViews
+				view={view}
+				onViewChange={onViewChange}
+				itemsOnly={itemsOnly}
+				subject={{ people: "several" }}
+				timeline={timeline}
+				filters={
+					<>
+						{sourcePicker}
+						{!itemsOnly && (
+							<>
+								<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
+								<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
+									{(options.length > 1 || repo.length > 0) && (
+										<FacetMultiSelect
+											title={capitalise(noun.one)}
+											options={options}
+											selected={repo}
+											onChange={(repos) => onRepoChange(repos)}
+										/>
+									)}
+								</FilterToolbar>
+							</>
+						)}
+					</>
+				}
+				period={period}
+				onPeriodChange={onPeriodChange}
+				updating={
+					(view !== "timeline" && stale) ||
+					(view !== "trends" && timeline.status === "ready" && timeline.stale)
+				}
+			>
+				<TabsContent value="trends">
+					<ActivityPeriodSection period={period}>
+						<p className="mb-3 max-w-2xl text-sm text-pretty text-muted-foreground">
+							{contributionsNote(requestNoun(grammar))}
+						</p>
+						<WorkspaceTrends people={people} period={period} />
+					</ActivityPeriodSection>
+				</TabsContent>
+				<TabsContent value="people" keepMounted={people.status === "ready"}>
+					<div className="space-y-8">
 						<Section
 							size="lg"
-							title={periodLabel(period)}
+							title="Activity by person"
 							description={contributionsNote(requestNoun(grammar))}
 						>
-							<WorkspaceTrends people={people} period={period} />
+							<ActivityPeopleTable
+								state={people}
+								audience="members"
+								order={order}
+								onOrderChange={onOrderChange}
+								repo={repo}
+								personLink={personLevelLink}
+								removedFocusId={headingId}
+								syncing={syncing}
+							/>
 						</Section>
-					</TabsContent>
-					<TabsContent value="people" keepMounted={people.status === "ready"}>
-						<div className="space-y-8">
+						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
+						{view === "people" && <LatestActivity state={timeline} />}
+						{ready && ready.automation.length > 0 && (
 							<Section
 								size="lg"
-								title="Activity by person"
-								description={contributionsNote(requestNoun(grammar))}
+								title="Automation"
+								description="Bots and accounts treated as automation, counted apart from people."
 							>
-								<ActivityPeopleTable
-									state={people}
-									audience="members"
-									order={order}
-									onOrderChange={onOrderChange}
-									repo={repo}
-									personLink={personLevelLink}
-									removedFocusId={headingId}
-									syncing={syncing}
-								/>
+								<div aria-busy={stale || undefined} data-stale={stale}>
+									<ActivityAutomationList automation={ready.automation} people={ready.people} />
+								</div>
 							</Section>
-							{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-							{view === "people" && <LatestActivity state={timeline} />}
-							{ready && ready.automation.length > 0 && (
-								<Section
-									size="lg"
-									title="Automation"
-									description="Bots and accounts treated as automation, counted apart from people."
-								>
-									<div aria-busy={stale || undefined} data-stale={stale}>
-										<ActivityAutomationList automation={ready.automation} people={ready.people} />
-									</div>
-								</Section>
-							)}
-						</div>
-					</TabsContent>
-				</Tabs>
-			)}
+						)}
+					</div>
+				</TabsContent>
+			</ActivityViews>
 		</PageLayout>
 	);
 }
