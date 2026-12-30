@@ -188,7 +188,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.followUps[0].comparison")
                 .isEqualTo("ABSENT")
                 .jsonPath("$.followUps[0].itemVersion")
-                .isEqualTo(Objects.requireNonNull(next.getItemVersion()))
+                .isEqualTo(Objects.requireNonNull(next.getRevision()))
                 .jsonPath("$.followUps[0].problemId")
                 .doesNotExist()
                 .jsonPath("$.followUps[0].reviewedHead")

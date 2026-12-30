@@ -185,7 +185,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
         var history = results.forDevelopersSince(
                 scenario.workspace().getId(),
-                List.of(Objects.requireNonNull(result.getDeveloperId())),
+                List.of(Objects.requireNonNull(result.getAboutAccountId())),
                 Instant.EPOCH,
                 false);
 
@@ -839,11 +839,11 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 result.getItemId(),
                 result.getItemId(),
                 scenario.workspace().getId(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
         jdbc.update("""
             INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)
             VALUES(?,?,?,?,?,0)
-            """, UUID.randomUUID(), scenario.workspace().getId(), id, result.getId(), result.getDeveloperId());
+            """, UUID.randomUUID(), scenario.workspace().getId(), id, result.getId(), result.getAboutAccountId());
     }
 
     @ParameterizedTest

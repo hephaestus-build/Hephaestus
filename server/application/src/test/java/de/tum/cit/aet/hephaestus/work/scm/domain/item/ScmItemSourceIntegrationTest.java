@@ -51,7 +51,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultsNow;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -69,7 +69,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasions;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -199,7 +199,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private PracticeVersionService practiceVersions;
 
     @MockitoSpyBean
-    private ResultCurrentness currentness;
+    private ResultsNow currentness;
 
     @Autowired
     private ReviewOccasionRepository reviewOccasions;
@@ -1220,14 +1220,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var closedContext = progressContext(fixture, type);
         changeChildState(child.getId(), Issue.State.CLOSED, closedContext, type);
         assertThat(results.findById(prior.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+                .isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(results.findById(untouched.getId()).orElseThrow().getEndedAt())
                 .isNull();
         var closedResult =
                 resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(1));
         changeChildState(child.getId(), Issue.State.OPEN, progressContext(fixture, type), type);
         assertThat(results.findById(closedResult.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+                .isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @ParameterizedTest
@@ -1296,7 +1296,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .isEmpty();
         assertThat(results.findById(reopened.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+                .isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @Autowired
@@ -2483,7 +2483,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         driver.run(item.workspaceId(), item.itemId(), missed, Instant.now().plusSeconds(301), true, Instant.EPOCH);
         assertThat(dueChecks(item)).doesNotContain(missed);
         assertThat(results.findById(current.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+                .isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(events.findByIdAndWorkspaceId(occasionId, item.workspaceId())
                         .map(OccasionHistory::of)
                         .orElseThrow()
@@ -2543,9 +2543,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var reason =
                 transactions.execute(ignored -> currentness.prepareClaim(item.workspaceId(), current, Instant.now()));
 
-        assertThat(reason).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(reason).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(results.findById(current.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+                .isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @ParameterizedTest
@@ -2710,7 +2710,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(old);
         var ended = results.findById(current.getId()).orElseThrow();
         assertThat(ended.getEndedAt()).isNotNull();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(ended.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @ParameterizedTest

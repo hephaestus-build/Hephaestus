@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -243,16 +243,16 @@ class ResultFreshnessTest {
     @Test
     void shouldDistinguishAReplacementFromMissingWork() {
         var ended = result();
-        ended.end(ResultEndReason.REPLACED, ended.getRecordedAt().plusSeconds(1));
+        ended.end(NoLongerHolds.NEWER_RESULT, ended.getRecordedAt().plusSeconds(1));
         var missing = result();
         var rows = facts(List.of(ended, missing));
         var states = freshness.freshness(1, rows, Map.of());
         assertThat(states.get(ended.getId()))
                 .extracting(Freshness::validity)
-                .isEqualTo(new ResultValidity.Old(ResultEndReason.REPLACED, false));
+                .isEqualTo(new ResultValidity.Old(NoLongerHolds.NEWER_RESULT, false));
         assertThat(states.get(missing.getId()))
                 .extracting(Freshness::validity)
-                .isEqualTo(new ResultValidity.Old(ResultEndReason.REMOVED, false));
+                .isEqualTo(new ResultValidity.Old(NoLongerHolds.WORK_GONE, false));
     }
 
     @Test

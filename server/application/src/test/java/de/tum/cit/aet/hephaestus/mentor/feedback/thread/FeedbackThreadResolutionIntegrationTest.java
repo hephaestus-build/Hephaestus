@@ -1276,7 +1276,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                           FROM (SELECT jsonb_set(method->'models', '{0,model,providerModelId}', '"other-model"')
                             AS models) m)
                         WHERE review_id = (SELECT id FROM review WHERE item_version = ?)
-                        """, c.itemVersion())).isOne();
+                        """, c.revision())).isOne();
         return c;
     }
 
@@ -1285,8 +1285,8 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 c.practiceId(),
                 c.practiceVersionId(),
                 c.itemId(),
-                c.itemVersion(),
-                c.developerId(),
+                c.revision(),
+                c.about().accountId(),
                 c.outcome(),
                 c.summary(),
                 c.explanation(),

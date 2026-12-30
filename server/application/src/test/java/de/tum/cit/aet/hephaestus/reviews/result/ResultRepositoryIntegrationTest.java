@@ -3,9 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -60,7 +61,7 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
                         r.getId(), scenario.workspace().getId())
                 .orElseThrow();
         assertThat(saved.getReviewId()).isEqualTo(r.getReviewId());
-        assertThat(saved.getDeveloperId()).isEqualTo(scenarioAccountId);
+        assertThat(saved.getAboutAccountId()).isEqualTo(scenarioAccountId);
         assertThat(saved.getEvidenceVersion()).isEqualTo((short) 1);
         assertThat(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(saved.getWorkspaceId(), r.getId()))
                 .hasSize(1);
@@ -73,7 +74,7 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
         assertThat(results.findByIdAndWorkspaceId(r.getId(), other.workspace().getId()))
                 .isEmpty();
         assertThat(results.endCurrent(
-                        other.workspace().getId(), r.getItemId(), ResultEndReason.WORK_CHANGED, Instant.now()))
+                        other.workspace().getId(), r.getItemId(), NoLongerHolds.WORK_CHANGED, Instant.now()))
                 .isZero();
         assertThat(results.findById(r.getId()).orElseThrow().getEndedAt()).isNull();
     }
@@ -82,7 +83,7 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
     void markingIncorrectDoesNotFreeCurrentClaim() {
         var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         data.mark(r, ResultMarkKind.INCORRECT, scenarioAccountId);
-        assertThat(results.findCurrentClaim(r.getWorkspaceId(), r.getPracticeId(), r.getItemId(), r.getDeveloperId()))
+        assertThat(results.findCurrentClaim(r.getWorkspaceId(), r.getPracticeId(), r.getItemId(), r.getAboutAccountId()))
                 .get()
                 .extracting(Result::getId)
                 .isEqualTo(r.getId());
@@ -102,10 +103,10 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now();
         var result = data.result(scenario, ResultOutcome.MET, at.minusSeconds(2), at);
         results.endCurrent(
-                result.getWorkspaceId(), result.getItemId(), ResultEndReason.WORK_CHANGED, at.minusSeconds(1));
+                result.getWorkspaceId(), result.getItemId(), NoLongerHolds.WORK_CHANGED, at.minusSeconds(1));
         var ended = results.findById(result.getId()).orElseThrow();
         assertThat(ended.getEndedAt()).isEqualTo(ended.getRecordedAt());
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(ended.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
     }
 
     @Test
@@ -113,11 +114,11 @@ class ResultRepositoryIntegrationTest extends BaseIntegrationTest {
         var at = Instant.now();
         var r = data.result(scenario, ResultOutcome.MET, at);
         assertThat(results.endCurrent(
-                        r.getWorkspaceId(), r.getItemId(), ResultEndReason.WORK_CHANGED, at.plusSeconds(1)))
+                        r.getWorkspaceId(), r.getItemId(), NoLongerHolds.WORK_CHANGED, at.plusSeconds(1)))
                 .isOne();
-        assertThat(results.endCurrent(r.getWorkspaceId(), r.getItemId(), ResultEndReason.REPLACED, at.plusSeconds(2)))
+        assertThat(results.endCurrent(r.getWorkspaceId(), r.getItemId(), NoLongerHolds.NEWER_RESULT, at.plusSeconds(2)))
                 .isZero();
-        assertThat(results.findById(r.getId()).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(results.findById(r.getId()).orElseThrow().getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(r.getWorkspaceId(), r.getReviewId()))
                 .hasSize(1);
     }

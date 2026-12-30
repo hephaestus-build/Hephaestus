@@ -11,24 +11,27 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.IntroducedBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -44,6 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -87,7 +91,7 @@ public class ReviewIntegrationData {
     private final ReviewPracticeRepository assignments;
     private final ReviewItemRepository reviewItems;
     private final ResultRepository results;
-    private final ProblemRepository problems;
+    private final StoredResults stored;
     private final ResultMarkRepository marks;
     private final JdbcClient jdbc;
     private final JdbcTemplate jdbcTemplate;
@@ -237,14 +241,14 @@ public class ReviewIntegrationData {
         return facts;
     }
 
-    /** {@code result} as its review admits it for {@code developer}, without citations and problems. */
-    public static AdmittedResultSnapshot admitted(Result result, @Nullable Long developer) {
+    /** {@code result} as its review admits it, without citations and problems. */
+    public static AdmittedResultSnapshot admitted(Result result) {
         var candidate = new ResultCandidate(
                 result.getPracticeId(),
                 Objects.requireNonNull(result.getPracticeVersionId()),
                 result.getItemId(),
-                Objects.requireNonNull(result.getItemVersion()),
-                developer,
+                Objects.requireNonNull(result.getRevision()),
+                result.about(),
                 result.getOutcome(),
                 "Recorded result",
                 "The captured work supports this result.",
@@ -482,25 +486,6 @@ public class ReviewIntegrationData {
                 .captureDecision(declaredSources == null ? capturedSources(s) : capturedSources(s, declaredSources))
                 .method(method())
                 .build());
-        var baseEvidence = json.convertValue(json.readTree("""
-            {"citations":[{"sourceKind":"scm.pull-request.diff","sourcePath":"inputs/sources/scm/diff.patch","path":"src/Main.java","side":"NEW","commit":"commit-1","startLine":1,"endLine":1,"quote":"changed();","verification":{"status":"VERIFIED","itemSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","quoteSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}],"openQuestions":[]}
-            """), ResultEvidence.class);
-        var evidence = json.valueToTree(new ResultEvidence(
-                baseEvidence.citations(),
-                null,
-                outcome == ResultOutcome.DOES_NOT_APPLY
-                        ? new InapplicabilityWarrant(
-                                List.of(baseEvidence.citations().getFirst().sourceKind()),
-                                "This practice requires a matching change.",
-                                "The captured work has no matching change.",
-                                null)
-                        : null,
-                outcome == ResultOutcome.COULD_NOT_DETERMINE
-                        ? List.of(new OpenQuestion(
-                                "Does the changed branch cover this case?",
-                                "A focused execution would settle it.",
-                                null))
-                        : List.of()));
         var member = reviewItems.saveAndFlush(ReviewItem.builder()
                 .workspaceId(s.workspace().getId())
                 .reviewId(review.getId())
@@ -512,44 +497,81 @@ public class ReviewIntegrationData {
                 .detail(custody == null ? null : json.createObjectNode().set("custody", json.valueToTree(custody)))
                 .build());
         freeze(review, person, s.practice());
-        var result = Result.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(s.workspace().getId())
-                .reviewId(review.getId())
-                .practiceId(s.practice().getId())
-                .practiceVersionId(s.practice().getCurrentVersion().getId())
-                .itemId(s.item().getId())
-                .itemKind(s.item().getKind().value())
-                .itemVersion(review.getItemVersion())
-                .developerId(person)
-                .outcome(outcome)
-                .summary("Recorded result")
-                .explanation("The captured change supports this result.")
-                .severity(outcome == ResultOutcome.NOT_MET ? Severity.MAJOR : null)
-                .evidence(evidence)
-                .evidenceCopyId(copyId)
-                .facts(json.valueToTree(coverage))
-                .recordedAt(recordedAt)
-                .build();
-        results.saveAndFlush(result);
-        if (outcome == ResultOutcome.NOT_MET)
-            problems.save(Problem.builder()
-                    .id(UUID.randomUUID())
-                    .workspaceId(s.workspace().getId())
-                    .resultId(result.getId())
-                    .position(0)
-                    .key("problem-1")
-                    .severity(Severity.MAJOR)
-                    .summary("A recorded problem")
-                    .explanation("The captured change introduces the problem.")
-                    .citations(evidence.get("citations"))
-                    .basis(json.valueToTree(new IntroducedBasis(0, "The change introduces this problem.")))
-                    .nextStep("Adjust the changed branch.")
-                    .build());
+        var result = stored.store(
+                s.workspace().getId(),
+                review.getId(),
+                s.item().getKind().value(),
+                answer(s, itemVersion, outcome, person == null ? About.WORK : about(person, s.practice()), coverage),
+                copyId,
+                recordedAt);
         member.judge();
         member.setAttemptedAt(recordedAt);
         reviewItems.saveAndFlush(member);
         return result;
+    }
+
+    /** What a workflow concluded about the scenario's work, with one quote, and with one problem when it is Not met. */
+    public static ResultCandidate answer(
+            Scenario s, String revision, ResultOutcome outcome, About about, @Nullable WorkflowFacts facts) {
+        var quote = quote("changed();");
+        var problem = new ProblemCandidate(
+                0,
+                "problem-1",
+                Severity.MAJOR,
+                "A recorded problem",
+                "The captured change introduces the problem.",
+                List.of(quote),
+                new IntroducedBasis(0, "The change introduces this problem."),
+                "Adjust the changed branch.");
+        return new ResultCandidate(
+                s.practice().getId(),
+                Objects.requireNonNull(s.practice().getCurrentVersion().getId()),
+                s.item().getId(),
+                revision,
+                about,
+                outcome,
+                "Recorded result",
+                "The captured change supports this result.",
+                new ResultEvidence(
+                        List.of(quote),
+                        null,
+                        outcome == ResultOutcome.DOES_NOT_APPLY
+                                ? new InapplicabilityWarrant(
+                                        List.of(quote.sourceKind()),
+                                        "This practice requires a matching change.",
+                                        "The captured work has no matching change.",
+                                        null)
+                                : null,
+                        outcome == ResultOutcome.COULD_NOT_DETERMINE
+                                ? List.of(new OpenQuestion(
+                                        "Does the changed branch cover this case?",
+                                        "A focused execution would settle it.",
+                                        null))
+                                : List.of()),
+                null,
+                facts,
+                outcome == ResultOutcome.NOT_MET ? List.of(problem) : List.of());
+    }
+
+    /** A verified quote of the scenario's change. */
+    public static EvidenceCitation quote(String text) {
+        return new EvidenceCitation(
+                new SourceKind("scm.pull-request.diff"),
+                "inputs/sources/scm/diff.patch",
+                "src/Main.java",
+                CitationSide.NEW,
+                "commit-1",
+                1,
+                1,
+                text,
+                new CitationProof(
+                        CitationVerificationStatus.VERIFIED, "a".repeat(64), CitationVerification.quoteDigest(text)),
+                null);
+    }
+
+    /** A result about {@code person}, in the role that the practice is about. */
+    public About about(long person, Practice practice) {
+        return About.account(person, Objects.requireNonNullElse(role(practice), AboutRole.AUTHOR.name()));
     }
 
     /**
@@ -874,49 +896,22 @@ public class ReviewIntegrationData {
         return new ReviewAssignmentId(result.getReviewId(), result.getPracticeId(), result.getItemId());
     }
 
-    @Transactional
-    public void end(Result result, Instant at) {
-        var saved = results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
-                .orElseThrow();
-        saved.end(ResultEndReason.REPLACED, at);
-        results.saveAndFlush(saved);
-    }
-
-    /**
-     * Stores the digest of the quote that the result and its problems cite, as admission does, so that a new delivery
-     * may send them.
-     */
-    @Transactional
-    public void digestQuotes(Result result) {
-        String digest = CitationVerification.quoteDigest("changed();");
-        // Only admission writes citations. Keep the guard on for every other write.
-        jdbcTemplate.execute("SET LOCAL session_replication_role=replica");
-        jdbcTemplate.update(
-                "UPDATE result SET evidence=replace(evidence::text,repeat('b',64),?)::jsonb WHERE workspace_id=? AND id=?",
-                digest,
-                result.getWorkspaceId(),
-                result.getId());
-        jdbcTemplate.update(
-                "UPDATE problem SET citations=replace(citations::text,repeat('b',64),?)::jsonb"
-                        + " WHERE workspace_id=? AND result_id=?",
-                digest,
-                result.getWorkspaceId(),
-                result.getId());
-        jdbcTemplate.execute("SET LOCAL session_replication_role=origin");
-    }
-
     public static String memberToken(Scenario scenario) {
         return "mock-jwt-member-" + scenario.account().getId();
     }
 
     public void freeze(Review review, @Nullable Long person, Practice practice) {
         if (person == null) return;
-        var role = jdbc.sql("SELECT definition->>'about' FROM practice_version WHERE id=:id")
+        var role = role(practice);
+        if (role != null) freeze(review.getWorkspaceId(), review.getId(), person, AboutRole.valueOf(role));
+    }
+
+    private @Nullable String role(Practice practice) {
+        return jdbc.sql("SELECT definition->>'about' FROM practice_version WHERE id=:id")
                 .param("id", practice.getCurrentVersion().getId())
                 .query(String.class)
                 .optional()
                 .orElse(null);
-        if (role != null) freeze(review.getWorkspaceId(), review.getId(), person, AboutRole.valueOf(role));
     }
 
     public void freeze(long workspaceId, UUID reviewId, long person, AboutRole role) {

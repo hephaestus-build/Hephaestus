@@ -196,7 +196,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("id", event)
                 .param("ws", result.getWorkspaceId())
                 .param("item", result.getItemId())
-                .param("version", result.getItemVersion())
+                .param("version", result.getRevision())
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .update();
         OccasionHistory.decide(event, "STARTED", null, null);

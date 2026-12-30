@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
@@ -84,7 +84,7 @@ class ResultVisibilityPolicyTest {
     @Test
     void endedProofNeverCountsAsCurrent() {
         var r = result();
-        r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
+        r.end(NoLongerHolds.NEWER_RESULT, r.getRecordedAt().plusSeconds(1));
         assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isEmpty();
     }
@@ -101,7 +101,7 @@ class ResultVisibilityPolicyTest {
                 .isEqualTo(new Freshness(new ResultValidity.Unverifiable(UnverifiableReason.RECORD_MISSING), null));
         assertThat(policy.permitsAll(1L, facts(List.of(r)), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isEmpty();
-        r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
+        r.end(NoLongerHolds.NEWER_RESULT, r.getRecordedAt().plusSeconds(1));
         assertThat(ResultVisibilityPolicy.freshness(
                                 r.facts(), practice.current(), practice.current(), Freshness.current(null))
                         .currentness())
@@ -116,9 +116,9 @@ class ResultVisibilityPolicyTest {
 
         assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
                 .isEqualTo(unreadable);
-        r.end(ResultEndReason.REPLACED, r.getRecordedAt().plusSeconds(1));
+        r.end(NoLongerHolds.NEWER_RESULT, r.getRecordedAt().plusSeconds(1));
         assertThat(ResultVisibilityPolicy.freshness(r.facts(), practice.current(), practice.current(), unreadable))
-                .isEqualTo(Freshness.ended(ResultEndReason.REPLACED, capturedAt));
+                .isEqualTo(Freshness.ended(NoLongerHolds.NEWER_RESULT, capturedAt));
     }
 
     @ParameterizedTest
@@ -131,7 +131,7 @@ class ResultVisibilityPolicyTest {
         "UNVERIFIABLE, true,  STALE,        "
     })
     void shouldKeepEachKnownChange(
-            Currentness work, boolean changed, Currentness expected, @Nullable ResultEndReason reason) {
+            Currentness work, boolean changed, Currentness expected, @Nullable NoLongerHolds reason) {
         var r = result();
         var current = practice.current();
         var old = new PracticeVersionFacts(
@@ -157,8 +157,8 @@ class ResultVisibilityPolicyTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ResultEndReason.class)
-    void shouldKeepTheRecordedEndWhenThePracticeAlsoChanged(ResultEndReason reason) {
+    @EnumSource(NoLongerHolds.class)
+    void shouldKeepTheRecordedEndWhenThePracticeAlsoChanged(NoLongerHolds reason) {
         var row = result();
         row.end(reason, row.getRecordedAt().plusSeconds(1));
         var pin = practice.current();
@@ -276,7 +276,7 @@ class ResultVisibilityPolicyTest {
     void shouldRetainProofThatWasCurrentBeforeItEndedAndTheStandardChanged() {
         var r = result();
         var edge = r.getRecordedAt().plusSeconds(1);
-        r.end(ResultEndReason.REPLACED, edge.plusSeconds(1));
+        r.end(NoLongerHolds.NEWER_RESULT, edge.plusSeconds(1));
         when(practices.meaningKeysAt(1L, Set.of(1L), edge))
                 .thenReturn(Map.of(1L, practice.current().meaningKey()));
         when(practices.meaningKeysAt(1L, Set.of(1L), edge.plusSeconds(1)))

@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmittedResultFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultEvidenceQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -44,7 +44,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .developerId(2L)
+                .aboutAccountId(2L).aboutRole("AUTHOR")
                 .evidence(AdmittedResultFixtures.evidence("docs.document.core"))
                 .build();
         when(access.permitsAll(1, List.of(result.facts()), SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -98,7 +98,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var result = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .developerId(2L)
+                .aboutAccountId(2L).aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .evidence(new JsonMapper().readTree("{\"citations\":[],\"openQuestions\":[]}"))
                 .build();
@@ -167,7 +167,7 @@ class EvidenceDeliveryAuthorizationTest extends BaseUnitTest {
         var full = Result.builder()
                 .id(UUID.randomUUID())
                 .workspaceId(1)
-                .developerId(2L)
+                .aboutAccountId(2L).aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .evidence(new JsonMapper().readTree(proof.evidence()))
                 .build();

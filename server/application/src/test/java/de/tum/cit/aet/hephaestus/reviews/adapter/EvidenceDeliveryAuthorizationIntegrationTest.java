@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -41,7 +41,7 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultClaimWriter claims;
+    ResultAdmission claims;
 
     @Autowired
     ResultRepository results;
@@ -76,8 +76,8 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                         candidate.practiceId(),
                         candidate.practiceVersionId(),
                         candidate.itemId(),
-                        candidate.itemVersion(),
-                        candidate.developerId(),
+                        candidate.revision(),
+                        candidate.about().accountId(),
                         candidate.outcome(),
                         candidate.summary(),
                         candidate.explanation(),
@@ -119,8 +119,8 @@ class EvidenceDeliveryAuthorizationIntegrationTest extends BaseIntegrationTest {
                         candidate.practiceId(),
                         candidate.practiceVersionId(),
                         candidate.itemId(),
-                        candidate.itemVersion(),
-                        candidate.developerId(),
+                        candidate.revision(),
+                        candidate.about().accountId(),
                         ResultOutcome.DOES_NOT_APPLY,
                         "This practice does not apply",
                         "No changed path is under docs/.",

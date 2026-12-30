@@ -76,7 +76,7 @@ class ResultTest {
                 .practiceId(2)
                 .practiceVersionId(3L)
                 .itemId(4)
-                .itemVersion("abc123")
+                .revision("abc123")
                 .developerId(5L)
                 .outcome(ResultOutcome.NOT_MET)
                 .summary("Summary")

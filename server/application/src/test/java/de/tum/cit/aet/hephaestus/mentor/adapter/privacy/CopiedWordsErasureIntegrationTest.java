@@ -254,7 +254,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         boolean vouches = dependencies.equals("COMPLETE");
         assertThat(assessment.copyAuthority().complete()).isEqualTo(vouches);
         assertThat(assessment.authorityUnavailable()).isEqualTo(!vouches);
-        if (!vouches) assertThat(assessment.reason(result.getDeveloperId())).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
+        if (!vouches) assertThat(assessment.reason(result.getAboutAccountId())).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
     }
 
     @Test
@@ -362,7 +362,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 result.getWorkspaceId(),
                 feedback.toString(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
         return id;
     }
 
@@ -605,7 +605,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNameOnlyTheWriterThatIsThePersonInTheirExport() {
-        long own = Objects.requireNonNull(result.getDeveloperId());
+        long own = Objects.requireNonNull(result.getAboutAccountId());
         asOwnerOfHistory(() -> {
             jdbc.update(
                     "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,by}','\"987654321\"') WHERE id=?",
@@ -688,7 +688,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteOnlyTheFeedbackThatRepeatsTheNameOfAPersonWhomItOnlyNames() {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         named(result);
-        UUID repeating = feedback(result, result.getDeveloperId(), "Ask Erika Muster before you merge.");
+        UUID repeating = feedback(result, result.getAboutAccountId(), "Ask Erika Muster before you merge.");
         record(repeating, List.of(identity().named()), List.of(result.getId()));
         UUID other = feedback();
         record(other, List.of(identity().named()), List.of(result.getId()));
@@ -751,7 +751,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 id,
                 result.getWorkspaceId(),
                 UUID.randomUUID(),
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 turn,
                 """
                 {"type":"message","id":"a1b2c3d4","parentId":null,"timestamp":"2026-01-02T03:04:05.000Z","message":{
@@ -797,7 +797,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE \"user\" SET login='erased:'||id,name=NULL WHERE id=?",
                 person.userIds().getFirst());
-        UUID repeating = feedback(result, result.getDeveloperId(), "Ask merger-login before you merge.");
+        UUID repeating = feedback(result, result.getAboutAccountId(), "Ask merger-login before you merge.");
         record(repeating, List.of(identity().named()), List.of(result.getId()));
         UUID other = feedback();
         record(other, List.of(identity().named()), List.of(result.getId()));
@@ -965,7 +965,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 piece,
                 result.getId(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
 
         record(later, piece, null, List.of(later.getId(), result.getId()));
 
@@ -989,11 +989,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         copied(SUBJECT);
         var other = anotherDevelopersResult();
-        UUID incomplete = feedback(other, other.getDeveloperId(), "Quote the words of the reviewer.");
+        UUID incomplete = feedback(other, other.getAboutAccountId(), "Quote the words of the reviewer.");
         record(other, incomplete, null, List.of(other.getId()));
-        UUID complete = feedback(other, other.getDeveloperId(), "Answer the reviewer's question.");
+        UUID complete = feedback(other, other.getAboutAccountId(), "Answer the reviewer's question.");
         record(other, complete, List.of(identity()), List.of(other.getId()));
-        UUID own = feedback(result, result.getDeveloperId(), "Keep the cause of the failure.");
+        UUID own = feedback(result, result.getAboutAccountId(), "Keep the cause of the failure.");
         record(result, own, List.of(), List.of(result.getId()));
         assertThat(copies.recorded(result.getWorkspaceId(), List.of(incomplete)).get(incomplete))
                 .as("the record that is not complete names everyone whom a result of the workspace copied")
@@ -1078,7 +1078,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var copied = Objects.requireNonNull(transactions.execute(status -> copies.privateCall(
                 later.getWorkspaceId(),
                 later.getReviewId(),
-                Objects.requireNonNull(later.getDeveloperId()),
+                Objects.requireNonNull(later.getAboutAccountId()),
                 read,
                 Set.of())));
 
@@ -1104,7 +1104,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertEarlierTextUnavailable(PrivateSources read, UUID cited) {
-        long developer = Objects.requireNonNull(result.getDeveloperId());
+        long developer = Objects.requireNonNull(result.getAboutAccountId());
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> copies.privateCall(
                         result.getWorkspaceId(), result.getReviewId(), developer, read, Set.of(cited))))
@@ -1166,7 +1166,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     /** The person as the resolver finds them with their account: the developer of {@link #result}. */
     private PersonScope account() {
         return new PersonScope(
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), SUBJECT, null)),
                 List.of(),
                 List.of(),
@@ -1404,7 +1404,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Feedback of the result's review for its developer that cites the result. */
     private UUID feedback(Result of) {
-        return feedback(of, of.getDeveloperId(), "Keep the cause.");
+        return feedback(of, of.getAboutAccountId(), "Keep the cause.");
     }
 
     private UUID feedback(Result of, @Nullable Long developer, String body) {

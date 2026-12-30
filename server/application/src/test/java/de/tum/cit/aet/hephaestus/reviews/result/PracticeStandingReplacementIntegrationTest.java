@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
@@ -109,9 +109,9 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
             names = {"DOES_NOT_APPLY", "COULD_NOT_DETERMINE"})
     void shouldKeepHistoricalAssessmentAfterARequestedNonVerdictReallyReplacesItsClaim(ResultOutcome outcome) {
         var earlier = historicalLiveAssessment();
-        var replacement = admit(outcome, Objects.requireNonNull(earlier.getItemVersion()));
+        var replacement = admit(outcome, Objects.requireNonNull(earlier.getRevision()));
         var ended = results.findById(earlier.getId()).orElseThrow();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
+        assertThat(ended.getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(ended.getEndedAt()).isEqualTo(replacement.getRecordedAt());
         assertThat(replacement.getEndedAt()).isNull();
 
@@ -129,9 +129,9 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
     @Test
     void shouldPreferAQualifiedCurrentVerdictToTheHistoricalAssessment() {
         var earlier = historicalLiveAssessment();
-        var replacement = admit(ResultOutcome.NOT_MET, Objects.requireNonNull(earlier.getItemVersion()));
+        var replacement = admit(ResultOutcome.NOT_MET, Objects.requireNonNull(earlier.getRevision()));
         assertThat(results.findById(earlier.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.REPLACED);
+                .isEqualTo(NoLongerHolds.NEWER_RESULT);
         var practice = snapshot();
         assertThat(practice.dto().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
         assertThat(practice.evidence()).extracting(view -> view.result().id()).containsExactly(replacement.getId());
@@ -220,9 +220,9 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
 
     @ParameterizedTest
     @EnumSource(
-            value = ResultEndReason.class,
+            value = NoLongerHolds.class,
             names = {"REMOVED", "REPAIRED"})
-    void shouldNotRestoreHistoricalAssessmentAcrossARealRetirement(ResultEndReason reason) {
+    void shouldNotRestoreHistoricalAssessmentAcrossARealRetirement(NoLongerHolds reason) {
         var earlier = historicalLiveAssessment();
         assertThat(store.endCurrent(
                         scenario.workspace().getId(),
@@ -230,7 +230,7 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
                         reason,
                         Instant.now().minusSeconds(5)))
                 .isEqualTo(1);
-        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getItemVersion()));
+        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getRevision()));
         assertThat(results.findById(earlier.getId()).orElseThrow().getEndReason())
                 .isEqualTo(reason);
         var practice = snapshot();
@@ -245,10 +245,10 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         assertThat(store.endCurrent(
                         scenario.workspace().getId(),
                         scenario.item().getId(),
-                        ResultEndReason.WORK_CHANGED,
+                        NoLongerHolds.WORK_CHANGED,
                         Instant.now().minusSeconds(5)))
                 .isEqualTo(1);
-        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getItemVersion()));
+        admit(ResultOutcome.DOES_NOT_APPLY, Objects.requireNonNull(earlier.getRevision()));
 
         var practice = snapshot();
         assertThat(practice.dto().standing()).isEqualTo(PracticeStanding.STRENGTH);
@@ -265,10 +265,10 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         assertThat(store.endCurrent(
                         scenario.workspace().getId(),
                         scenario.item().getId(),
-                        ResultEndReason.WORK_CHANGED,
+                        NoLongerHolds.WORK_CHANGED,
                         Instant.now()))
                 .isEqualTo(1);
-        assertThat(results.findById(live.getId()).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(results.findById(live.getId()).orElseThrow().getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
 
         var after = snapshot();
         assertThat(after.dto().standing()).isEqualTo(before.dto().standing());

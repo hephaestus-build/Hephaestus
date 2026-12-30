@@ -6,7 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.result.trend.TrendResults.noVerd
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.time.Instant;
 import java.util.List;
@@ -25,7 +25,7 @@ class OpportunityBundlerTest {
         UUID latest = UUID.randomUUID();
 
         var prior = judged(1, older, "2026-08-10T09:00:00Z", ResultOutcome.NOT_MET);
-        prior = ended(prior, ResultEndReason.REPLACED, Instant.parse("2026-08-11T09:00:00Z"));
+        prior = ended(prior, NoLongerHolds.NEWER_RESULT, Instant.parse("2026-08-11T09:00:00Z"));
         OpportunityBundler.Bundles result = bundle(prior, judged(1, latest, "2026-08-11T09:00:00Z", ResultOutcome.MET));
 
         assertThat(result.current()).hasSize(1);
@@ -124,7 +124,7 @@ class OpportunityBundlerTest {
     @Test
     void shouldNotLetAVerdictlessRunSupersedeAnEarlierVerdictOnTheSameArtifact() {
         var prior = judged(1, UUID.randomUUID(), "2026-08-10T09:00:00Z", ResultOutcome.NOT_MET);
-        prior = ended(prior, ResultEndReason.REPLACED, Instant.parse("2026-08-11T09:00:00Z"));
+        prior = ended(prior, NoLongerHolds.NEWER_RESULT, Instant.parse("2026-08-11T09:00:00Z"));
         OpportunityBundler.Bundles result = bundle(prior, noVerdict(1, UUID.randomUUID(), "2026-08-11T09:00:00Z"));
 
         assertThat(result.trail()).hasSize(1);

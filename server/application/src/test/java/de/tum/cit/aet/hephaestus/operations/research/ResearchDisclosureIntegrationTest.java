@@ -292,7 +292,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 id,
                 result.getWorkspaceId(),
                 result.getReviewId(),
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 body,
                 Timestamp.from(at));
         jdbc.update(
@@ -302,7 +302,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 id,
                 result.getId(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
         return id;
     }
 
@@ -360,7 +360,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(120),
                 at.plusSeconds(120),
-                Objects.requireNonNull(current.getItemVersion()));
+                Objects.requireNonNull(current.getRevision()));
         // A consenting person in another workspace.
         Scenario other = data.scenario();
         decide(Objects.requireNonNull(other.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
@@ -476,7 +476,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.NOT_MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
-                Objects.requireNonNull(own.getItemVersion()));
+                Objects.requireNonNull(own.getRevision()));
 
         ResearchSnapshot snapshot = snapshot(workspace);
 
@@ -504,7 +504,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.MET,
                 at.plusSeconds(30),
                 at.plusSeconds(30),
-                Objects.requireNonNull(own.getItemVersion()));
+                Objects.requireNonNull(own.getRevision()));
 
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         var file = mapper.readTree(released.bytes());
@@ -712,7 +712,7 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 ResultOutcome.MET,
                 at.minus(30, ChronoUnit.DAYS),
                 at.minus(30, ChronoUnit.DAYS),
-                Objects.requireNonNull(own.getItemVersion()));
+                Objects.requireNonNull(own.getRevision()));
 
         var released = release(workspace, Instant.now().plus(30, ChronoUnit.DAYS));
         assertThat(released.keys()).containsOnlyKeys(a);

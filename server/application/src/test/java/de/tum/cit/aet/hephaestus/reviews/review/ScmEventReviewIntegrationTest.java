@@ -105,7 +105,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
@@ -794,8 +794,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         assertThat(receipt.resultIds()).hasSize(1);
         var historical = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
-        assertThat(historical.getItemVersion()).isEqualTo(prepared.version().value());
-        assertThat(historical.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
+        assertThat(historical.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(resultRows.findById(incumbent.getId()).orElseThrow().getEndedAt())
                 .isNull();
         assertThat(resultRows.forDevelopersSince(
@@ -856,7 +856,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .resultIds()
                 .getFirst();
 
-        assertThat(resultRows.findById(historical).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.OUTRANKED);
+        assertThat(resultRows.findById(historical).orElseThrow().getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(resultRows.findById(incumbent).orElseThrow().getEndedAt()).isNull();
     }
 
@@ -939,11 +939,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var newer = admissions.pending(scenario, Instant.now().minusSeconds(60), developer, canonical.value());
         running(newer);
         var newerResult = admit(newer);
-        assertThat(resultRows.findById(oldResult).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(resultRows.findById(oldResult).orElseThrow().getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         running(late);
         var lateRow = resultRows.findById(admit(late)).orElseThrow();
-        assertThat(lateRow.getItemVersion()).isEqualTo(prepared.version().value());
-        assertThat(lateRow.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(lateRow.getRevision()).isEqualTo(prepared.version().value());
+        assertThat(lateRow.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(resultRows.findById(newerResult).orElseThrow().getEndedAt()).isNull();
 
         // A post queues on its work's lane, not on the feedback's own.
@@ -1117,8 +1117,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
             assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
             var historical = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
-            assertThat(historical.getItemVersion()).isEqualTo(prepared.version().value());
-            assertThat(historical.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+            assertThat(historical.getRevision()).isEqualTo(prepared.version().value());
+            assertThat(historical.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
             assertThat(resultRows.forDevelopersSince(
                             item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                     .extracting(row -> row.id())
@@ -1268,8 +1268,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 List.of(admissions.candidate(pending, ResultOutcome.MET)));
 
         var result = resultRows.findById(receipt.resultIds().getFirst()).orElseThrow();
-        assertThat(result.getItemVersion()).isEqualTo(prepared.version().value());
-        assertThat(result.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(result.getRevision()).isEqualTo(prepared.version().value());
+        assertThat(result.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())
@@ -1313,7 +1313,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         });
         assertThat(source.pin(item, null).version()).isNotEqualTo(prepared.version());
         assertThat(resultRows.findById(current.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+                .isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM item_event WHERE workspace_id=? AND item_id=?",
                         Long.class,
@@ -2091,7 +2091,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         });
 
         assertThat(resultRows.findById(current.getId()).orElseThrow().getEndReason())
-                .isEqualTo(ResultEndReason.WORK_CHANGED);
+                .isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(fetches).isNotEmpty().containsOnly(Fetch.FREE);
     }
 
@@ -5510,8 +5510,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .isEqualTo(recorded + 1);
         assertThat(source.pin(item, null).version()).isEqualTo(prepared.version());
         var retired = resultRows.findById(current.getId()).orElseThrow();
-        assertThat(retired.getItemVersion()).isEqualTo(intervening.value());
-        assertThat(retired.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(retired.getRevision()).isEqualTo(intervening.value());
+        assertThat(retired.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(resultRows.forDevelopersSince(
                         item.workspaceId(), List.of(scenario.account().getId()), Instant.EPOCH, true))
                 .extracting(row -> row.id())

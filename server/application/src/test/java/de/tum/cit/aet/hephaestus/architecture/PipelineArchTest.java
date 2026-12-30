@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ReviewJobOutput;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionWriter;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultStoreService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import java.util.Set;
@@ -39,11 +39,11 @@ class PipelineArchTest extends HephaestusArchitectureTest {
         onlyCaller(
                         Result.class,
                         Set.of(JavaConstructor.CONSTRUCTOR_NAME, "builder"),
-                        ResultClaimWriter.class,
+                        ResultAdmission.class,
                         Result.class)
-                .because("ResultClaimWriter writes the result row that admission accepted")
+                .because("ResultAdmission writes the result row that admission accepted")
                 .check(classes);
-        onlyCaller(ResultClaimWriter.class, Set.of("write"), ResultAdmissionWriter.class, ResultClaimWriter.class)
+        onlyCaller(ResultAdmission.class, Set.of("write"), ResultAdmissionWriter.class, ResultAdmission.class)
                 .because("admission decides each candidate before a row exists")
                 .check(classes);
         onlyCaller(

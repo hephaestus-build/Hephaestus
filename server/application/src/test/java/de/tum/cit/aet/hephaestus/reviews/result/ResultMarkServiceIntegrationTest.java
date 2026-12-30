@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
@@ -104,7 +104,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
                 scenarioAccountId,
                 "Incorrect location");
         assertThat(results.findCurrentClaim(
-                        result.getWorkspaceId(), result.getPracticeId(), result.getItemId(), result.getDeveloperId()))
+                        result.getWorkspaceId(), result.getPracticeId(), result.getItemId(), result.getAboutAccountId()))
                 .get()
                 .extracting(Result::getId)
                 .isEqualTo(result.getId());
@@ -197,8 +197,8 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
         service.remove(ws, result.getId(), mark.getId(), scenarioAccountId, "The location is verified");
         assertThat(hold(result)).isEqualTo(new Results.Held.Stands());
 
-        store.endCurrent(ws, result.getItemId(), ResultEndReason.WORK_CHANGED, Instant.now());
-        assertThat(hold(result)).isEqualTo(new Results.Held.Ended(ResultEndReason.WORK_CHANGED));
+        store.endCurrent(ws, result.getItemId(), NoLongerHolds.WORK_CHANGED, Instant.now());
+        assertThat(hold(result)).isEqualTo(new Results.Held.Ended(NoLongerHolds.WORK_CHANGED));
 
         var unknown = UUID.randomUUID();
         assertThat(transactions.<Map<UUID, Results.Held>>execute(
@@ -242,7 +242,7 @@ class ResultMarkServiceIntegrationTest extends BaseIntegrationTest {
 
         var mark = markIncorrect(result);
         clearText(result);
-        store.endCurrent(result.getWorkspaceId(), result.getItemId(), ResultEndReason.WORK_CHANGED, Instant.now());
+        store.endCurrent(result.getWorkspaceId(), result.getItemId(), NoLongerHolds.WORK_CHANGED, Instant.now());
 
         assertThat(hold(result)).isEqualTo(new Results.Held.MarkedIncorrect());
         removeMark(result, mark);

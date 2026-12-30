@@ -1542,7 +1542,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     .practiceVersionId(practice.getCurrentVersion().getId())
                     .itemId(job.getInput().itemId())
                     .itemKind(workItem.getKind().value())
-                    .itemVersion("fixture:one")
+                    .revision("fixture:one")
                     .developerId(null)
                     .outcome(ResultOutcome.MET)
                     .summary("Stored result")

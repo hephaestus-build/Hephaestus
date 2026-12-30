@@ -21,11 +21,11 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
@@ -99,7 +99,7 @@ class WorkflowFeedbackPreparationTest {
                 .workspaceId(1)
                 .practiceId(5)
                 .itemId(item)
-                .developerId(7L)
+                .aboutAccountId(7L).aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .recordedAt(now.minusSeconds(60))
                 .build();
@@ -234,7 +234,7 @@ class WorkflowFeedbackPreparationTest {
         when(support.select(1, 7, 5, reviewId, now, null)).thenReturn(selection);
         Results.Held held = switch (fall) {
             case "MARK" -> new Results.Held.MarkedIncorrect();
-            case "END" -> new Results.Held.Ended(ResultEndReason.WORK_CHANGED);
+            case "END" -> new Results.Held.Ended(NoLongerHolds.WORK_CHANGED);
             default -> new Results.Held.Stands();
         };
         return service.prepare(service.proposal(draft, false), Map.of(resultId, held), Optional.empty())
@@ -262,7 +262,7 @@ class WorkflowFeedbackPreparationTest {
                 .reviewId(UUID.randomUUID())
                 .practiceId(5)
                 .itemId(4)
-                .developerId(7L)
+                .aboutAccountId(7L).aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .recordedAt(now.minusSeconds(120))
                 .build();

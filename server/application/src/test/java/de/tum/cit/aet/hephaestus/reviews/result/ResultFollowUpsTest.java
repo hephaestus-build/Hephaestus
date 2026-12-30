@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -27,7 +28,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class ResultFollowUpsTest extends BaseUnitTest {
     @Test
     void shouldReadEachRecordedVersionAndDropTheLinkWhenTheLaterResultLosesAccess() {
-        var lineage = mock(ProblemLineageRepository.class);
+        var lineage = mock(SightingRepository.class);
         var results = mock(ResultFactsQuery.class);
         var visibility = mock(ResultVisibilityPolicy.class);
         var evidence = mock(Evidence.class);
@@ -36,7 +37,7 @@ class ResultFollowUpsTest extends BaseUnitTest {
         var next = result("new");
         var problem = UUID.randomUUID();
         var laterProblem = UUID.randomUUID();
-        var link = mock(ProblemLineageRepository.FollowUp.class);
+        var link = mock(SightingRepository.FollowUp.class);
         when(link.getResultId()).thenReturn(next.getId());
         when(link.getPriorProblemId()).thenReturn(problem);
         when(link.getProblemId()).thenReturn(laterProblem);
@@ -96,7 +97,7 @@ class ResultFollowUpsTest extends BaseUnitTest {
                 .workspaceId(1)
                 .itemId(2)
                 .itemKind("work")
-                .itemVersion(version)
+                .revision(version)
                 .practiceId(3)
                 .practiceVersionId(5L)
                 .developerId(4L)

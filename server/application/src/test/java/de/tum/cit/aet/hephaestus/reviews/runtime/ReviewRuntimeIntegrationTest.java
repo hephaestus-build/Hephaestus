@@ -303,7 +303,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .satisfies(result -> {
                         assertThat(result.getId()).isEqualTo(accepted.getResultId());
                         assertThat(result.getPracticeId()).isEqualTo(first.getId());
-                        assertThat(result.getDeveloperId()).isEqualTo(author);
+                        assertThat(result.getAboutAccountId()).isEqualTo(author);
                         assertThat(result.getItemId()).isEqualTo(item);
                         assertThat(result.getOutcome()).isEqualTo(ResultOutcome.MET);
                         assertThat(result.citations())

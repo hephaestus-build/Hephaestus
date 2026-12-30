@@ -35,8 +35,10 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
@@ -66,11 +68,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EndedVersionAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
@@ -97,8 +99,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.WithheldItem;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -200,10 +202,10 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ResultStore store;
 
     @Autowired
-    ProblemLineageRepository lineage;
+    SightingRepository lineage;
 
     @Autowired
-    ProblemStandings standings;
+    ProblemRecords standings;
 
     @Autowired
     ProblemComparison comparison;
@@ -212,7 +214,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ResultRepository results;
 
     @Autowired
-    ResultCurrentness currentness;
+    ResultsNow currentness;
 
     @Autowired
     PracticeRepository practices;
@@ -334,7 +336,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .ofAssignment(
                         ws, review, scenario.practice().getId(), scenario.item().getId())
                 .stream()
-                .filter(r -> Objects.equals(r.getDeveloperId(), bob))
+                .filter(r -> Objects.equals(r.getAboutAccountId(), bob))
                 .findFirst()
                 .orElseThrow();
         assertThat(bobsResult.getFacts()).isNotNull();
@@ -378,7 +380,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
         assertThat(results.ofAssignment(
                         ws, review, scenario.practice().getId(), scenario.item().getId()))
-                .extracting(Result::getDeveloperId)
+                .extracting(Result::getAboutAccountId)
                 .containsExactlyInAnyOrder(scenarioAccountId, clara);
     }
 
@@ -423,7 +425,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             assertThat(store.admit(ws, review, pending.jobId(), 1, answers)).isEqualTo(receipt);
             assertThat(results.ofAssignment(
                             ws, review, practice.getId(), thread.item().getId()))
-                    .extracting(Result::getDeveloperId)
+                    .extracting(Result::getAboutAccountId)
                     .containsExactlyInAnyOrder(alice, bob);
         }
         assertThat(memberRows.multiplePeople(ws, review)).isTrue();
@@ -431,7 +433,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         for (long reader : List.of(alice, bob)) {
             assertThat(results.ownItemAnswers(ws, review, thread.item().getId(), reader, enabled))
                     .hasSize(2)
-                    .extracting(Result::getDeveloperId)
+                    .extracting(Result::getAboutAccountId)
                     .containsOnly(reader);
         }
     }
@@ -607,7 +609,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(results.findByIdAndWorkspaceId(late, scenario.workspace().getId())
                         .orElseThrow()
                         .getEndReason())
-                .isEqualTo(ResultEndReason.OUTRANKED);
+                .isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(results.findCurrentClaim(
                                 scenario.workspace().getId(),
                                 scenario.practice().getId(),
@@ -702,7 +704,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     private Map<ProblemBaselineState, Long> lineageOf(UUID result) {
         return lineage.findByWorkspaceIdAndResultId(scenario.workspace().getId(), result).stream()
-                .collect(Collectors.groupingBy(ProblemLineage::getComparison, Collectors.counting()));
+                .collect(Collectors.groupingBy(Sighting::getComparison, Collectors.counting()));
     }
 
     private static ResultCandidate withProblems(ResultCandidate c, UnaryOperator<ProblemCandidate> change) {
@@ -710,8 +712,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 c.practiceId(),
                 c.practiceVersionId(),
                 c.itemId(),
-                c.itemVersion(),
-                c.developerId(),
+                c.revision(),
+                c.about().accountId(),
                 c.outcome(),
                 c.summary(),
                 c.explanation(),
@@ -1126,8 +1128,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                             c.practiceId(),
                             c.practiceVersionId(),
                             c.itemId(),
-                            c.itemVersion(),
-                            c.developerId(),
+                            c.revision(),
+                            c.about().accountId(),
                             c.outcome(),
                             c.summary(),
                             c.explanation(),
@@ -1174,7 +1176,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // The ids are random, and the ended result must come first.
         do {
             ended = sealed("k" + round, 60 - round, ResultOutcome.NOT_MET, CapturedTextProbe.NONE);
-            store.endCurrent(ws, scenario.item().getId(), ResultEndReason.WORK_CHANGED, Instant.now());
+            store.endCurrent(ws, scenario.item().getId(), NoLongerHolds.WORK_CHANGED, Instant.now());
             var colleague = new ReviewIntegrationData.Scenario(
                     scenario.workspace(), data.member(ws), scenario.practice(), scenario.item());
             open = data.result(colleague, ResultOutcome.NOT_MET, Instant.now()).getId();
@@ -1216,7 +1218,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 "The claim is incorrect");
         var next = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var replacement = admit(next, ResultOutcome.MET).resultIds().getFirst();
-        assertThat(results.findById(current).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.REPLACED);
+        assertThat(results.findById(current).orElseThrow().getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(results.findById(replacement).orElseThrow().getEndedAt()).isNull();
         assertThat(proof.ended(scenario.workspace().getId(), List.of(current, replacement)))
                 .containsExactly(current);
@@ -1345,8 +1347,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 kept.practiceId(),
                 kept.practiceVersionId(),
                 kept.itemId(),
-                kept.itemVersion(),
-                kept.developerId(),
+                kept.revision(),
+                kept.about().accountId(),
                 kept.outcome(),
                 " ",
                 kept.explanation(),
@@ -1532,8 +1534,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 candidate.practiceId(),
                 candidate.practiceVersionId(),
                 candidate.itemId(),
-                candidate.itemVersion(),
-                candidate.developerId(),
+                candidate.revision(),
+                candidate.about().accountId(),
                 candidate.outcome(),
                 candidate.summary(),
                 candidate.explanation(),
@@ -1791,8 +1793,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                 Objects.requireNonNull(
                                         remaining.getCurrentVersion().getId()),
                                 finished.itemId(),
-                                finished.itemVersion(),
-                                finished.developerId(),
+                                finished.revision(),
+                                finished.about().accountId(),
                                 finished.outcome(),
                                 finished.summary(),
                                 finished.explanation(),
@@ -2024,7 +2026,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 original.guidance()));
         var pending = admissions.pending(scenario, Instant.now(), null);
         var id = admit(pending, ResultOutcome.MET).resultIds().getFirst();
-        assertThat(results.findById(id).orElseThrow().getDeveloperId()).isNull();
+        assertThat(results.findById(id).orElseThrow().getAboutAccountId()).isNull();
     }
 
     @Test
@@ -2161,7 +2163,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var reconciledAfter = Instant.now();
         var eventId = itemIndex.record(changed);
         var ended = results.findById(current.getId()).orElseThrow();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(ended.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(ended.getEndedAt()).isAfterOrEqualTo(reconciledAfter);
         assertThat(results.findById(untouched.getId()).orElseThrow().getEndedAt())
                 .isNull();
@@ -2228,14 +2230,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     workspace,
                     item,
                     new ItemEventName("scm.issue.deleted"),
-                    Objects.requireNonNull(current.getItemVersion()),
+                    Objects.requireNonNull(current.getRevision()),
                     at,
                     FoundBy.WEBHOOK,
                     null,
                     null));
         }));
         var ended = results.findById(current.getId()).orElseThrow();
-        assertThat(ended.getEndReason()).isEqualTo(ResultEndReason.REMOVED);
+        assertThat(ended.getEndReason()).isEqualTo(NoLongerHolds.WORK_GONE);
         assertThat(ended.getEndedAt()).isAfterOrEqualTo(at);
         var event = eventRows
                 .findByIdAndWorkspaceId(eventId, workspace)

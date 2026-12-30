@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -167,7 +167,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
         assertThat(resultStore.endCurrent(
                         scenario.workspace().getId(),
                         scenario.item().getId(),
-                        ResultEndReason.WORK_CHANGED,
+                        NoLongerHolds.WORK_CHANGED,
                         Instant.now()))
                 .isEqualTo(1);
 
@@ -355,7 +355,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .param("ws", ws)
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("at", Timestamp.from(at))
                 .update();
         jdbc.sql("INSERT INTO text_source(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
@@ -364,7 +364,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .param("ws", ws)
                 .param("feedback", feedback)
                 .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .update();
         jdbc.sql("INSERT INTO feedback_response(id,workspace_id,feedback_id,resolution,comment,created_at)"
                         + " VALUES(:id,:ws,:feedback,'DISAGREE',:comment,:at)")

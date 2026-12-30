@@ -84,7 +84,7 @@ class BoardAudienceReadersArchTest extends HephaestusArchitectureTest {
     private static final Set<String> ALL_ROWS_REASONS =
             Set.of("NEVER_SERVED", "NEVER_BOARD", "AGGREGATE_NO_TEXT", "OWN_EXPORT_E2");
     private static final Set<String> ENTITIES =
-            Set.of("Result", "Problem", "ProblemLineage", "ReviewItem", "Feedback", "TextSource", "FeedbackCopy");
+            Set.of("Result", "Problem", "Sighting", "ReviewItem", "Feedback", "TextSource", "FeedbackCopy");
     private static final Set<String> TABLES =
             Set.of("result", "problem", "problem_lineage", "review_item", "feedback", "text_source", "feedback_copy");
     private static final Pattern FROM = Pattern.compile("(?i)\\bfrom\\b");

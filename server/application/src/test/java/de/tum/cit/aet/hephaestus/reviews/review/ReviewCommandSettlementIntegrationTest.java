@@ -525,7 +525,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 .update("""
                 INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
                 VALUES (gen_random_uuid(), ?, ?, 'PERSON', ?, 'FEEDBACK')
-                """, result.getWorkspaceId(), result.getReviewId(), result.getDeveloperId());
+                """, result.getWorkspaceId(), result.getReviewId(), result.getAboutAccountId());
     }
 
     private void silent(Result result, SilenceReason reason) {

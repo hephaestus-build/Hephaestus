@@ -38,7 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -245,7 +245,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var omittedJob = UUID.randomUUID();
         authorize(kept, shownJob);
         authorize(omitted, omittedJob);
-        omitted.end(ResultEndReason.REPLACED, AT);
+        omitted.end(NoLongerHolds.NEWER_RESULT, AT);
         results.saveAndFlush(omitted);
         var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         var mask = JsonNodeFactory.instance.objectNode();
@@ -300,7 +300,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(entry.withdrawn()).isTrue();
         assertThat(entry.feedback().body()).isNull();
 
-        proof.end(ResultEndReason.REPLACED, AT);
+        proof.end(NoLongerHolds.NEWER_RESULT, AT);
         results.saveAndFlush(proof);
         assertThat(history.forPrivateComposition(workspace.getId(), reviewId, developerId, practices, 10)
                         .orElseThrow()
@@ -438,7 +438,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         bind(card, proof);
         // A later review of the same work replaced the claim the card rested on.
-        proof.end(ResultEndReason.REPLACED, AT);
+        proof.end(NoLongerHolds.NEWER_RESULT, AT);
         results.saveAndFlush(proof);
 
         var entry = history.forPrivateComposition(workspace.getId(), reviewId, developerId, routes(proof), 10)
@@ -1521,7 +1521,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 1,
                 itemId,
                 "scm.pull_request",
-                Objects.requireNonNull(proof.getItemVersion()),
+                Objects.requireNonNull(proof.getRevision()),
                 developerId,
                 proof.getOutcome(),
                 null,

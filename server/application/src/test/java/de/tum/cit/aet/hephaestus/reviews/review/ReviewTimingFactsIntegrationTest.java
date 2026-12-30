@@ -145,7 +145,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                 .param("foundBy", foundBy)
                 .param("unknown", timeUnknown)
                 .param("at", Timestamp.from(at))
-                .param("version", Objects.requireNonNull(result.getItemVersion()))
+                .param("version", Objects.requireNonNull(result.getRevision()))
                 .update();
         OccasionHistory.decide(event, "STARTED", null, null);
         jdbc.sql("UPDATE review SET origin='EVENT',requested_by_id=NULL,event_id=:event,ordered_at=:ordered"

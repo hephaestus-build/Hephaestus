@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ProblemComparison;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -420,7 +421,9 @@ public class ReviewAdmissionData {
                 versionId,
                 pending.scenario().item().getId(),
                 Objects.requireNonNull(pending.review().getItemVersion()),
-                pending.developerId(),
+                pending.developerId() == null
+                        ? About.WORK
+                        : resultData.about(pending.developerId(), pending.scenario().practice()),
                 outcome,
                 "Recorded result",
                 "The captured work supports this result.",

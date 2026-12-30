@@ -55,7 +55,7 @@ class ResultAdmissionWriterTest extends BaseUnitTest {
                 mock(ReviewPracticeRepository.class),
                 assignments,
                 policy,
-                mock(ResultClaimWriter.class),
+                mock(ResultAdmission.class),
                 mock(FeedbackModeQuery.class),
                 mock(ResultRepository.class),
                 mock(ResultProofMapper.class),

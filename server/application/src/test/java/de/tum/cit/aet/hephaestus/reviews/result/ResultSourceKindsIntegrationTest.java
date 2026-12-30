@@ -39,7 +39,7 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultClaimWriter claims;
+    ResultAdmission claims;
 
     @Autowired
     ResultRepository queries;

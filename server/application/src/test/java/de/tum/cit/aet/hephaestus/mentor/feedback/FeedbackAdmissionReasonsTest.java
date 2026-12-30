@@ -70,7 +70,7 @@ class FeedbackAdmissionReasonsTest {
             .practiceId(5)
             .practiceVersionId(8L)
             .itemId(3)
-            .developerId(7L)
+            .aboutAccountId(7L).aboutRole("AUTHOR")
             .outcome(ResultOutcome.NOT_MET)
             .evidenceVersion((short) 1)
             .summary("Add a focused test.")

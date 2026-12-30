@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultsNow;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -91,7 +91,7 @@ class ReviewOccasionWorkerCaptureTest {
             workspaces,
             reviews,
             reviewRows,
-            mock(ResultCurrentness.class),
+            mock(ResultsNow.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             transactions,
             new ReviewReplacement(

@@ -195,7 +195,7 @@ class PublicReviewEligibilityTest {
         when(candidate.practiceId()).thenReturn(practiceId);
         when(candidate.practiceVersionId()).thenReturn(versionId);
         when(candidate.itemId()).thenReturn(itemId);
-        when(candidate.developerId()).thenReturn(developerId);
+        when(candidate.about().accountId()).thenReturn(developerId);
         return new AdmittedResultSnapshot(UUID.randomUUID(), candidate, List.of());
     }
 }

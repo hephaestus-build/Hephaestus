@@ -367,7 +367,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                 bound.getItemId(),
                 bound.getItemId(),
                 bound.getWorkspaceId(),
-                bound.getDeveloperId(),
+                bound.getAboutAccountId(),
                 destination,
                 delivered ? "DELIVERED" : "READY",
                 Timestamp.from(bound.getRecordedAt()),
@@ -379,7 +379,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                 bound.getWorkspaceId(),
                 id,
                 bound.getId(),
-                bound.getDeveloperId());
+                bound.getAboutAccountId());
     }
 
     /** The developer's started turn, asked once for the workspace. */

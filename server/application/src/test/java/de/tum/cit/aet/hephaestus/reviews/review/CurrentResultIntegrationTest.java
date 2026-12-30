@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ResultAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -51,7 +51,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
     ReviewAdmissionData admissions;
 
     @Autowired
-    ResultClaimWriter writer;
+    ResultAdmission writer;
 
     @Autowired
     ResultRepository results;
@@ -96,8 +96,8 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
         var newer = claim(now.minusSeconds(30));
         var late = claim(now.minusSeconds(60));
 
-        assertThat(endReason(first)).isEqualTo(ResultEndReason.REPLACED.name());
-        assertThat(endReason(late)).isEqualTo(ResultEndReason.OUTRANKED.name());
+        assertThat(endReason(first)).isEqualTo(NoLongerHolds.NEWER_RESULT.name());
+        assertThat(endReason(late)).isEqualTo(NoLongerHolds.NEWER_RESULT.name());
         assertThat(results.findCurrentClaim(ws, practice(), item(), developer))
                 .map(Result::getId)
                 .contains(newer.getId());
@@ -167,7 +167,7 @@ class CurrentResultIntegrationTest extends BaseIntegrationTest {
                 developer, Objects.requireNonNull(unclaimed.getId()), new PersonIdentity(1, "roster-developer", null)));
         absorption.absorb(developer, Objects.requireNonNull(unclaimed.getId()));
 
-        assertThat(endReason(older)).isEqualTo(ResultEndReason.OUTRANKED.name());
+        assertThat(endReason(older)).isEqualTo(NoLongerHolds.NEWER_RESULT.name());
         assertThat(endReason(newer)).isEqualTo("OPEN");
     }
 

@@ -53,7 +53,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -382,7 +382,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         "true,false,WORK_CHANGED,WORK_AND_PRACTICE_CHANGED"
     })
     void shouldStoreTheChangesThatStoppedDelivery(
-            boolean practice, boolean work, @Nullable ResultEndReason end, FeedbackStopReason expected) {
+            boolean practice, boolean work, @Nullable NoLongerHolds end, FeedbackStopReason expected) {
         var result = resultWithStateFilter("state", "open");
         supportOnWorkFeedback(result);
         var piece = Objects.requireNonNull(supportedFeedback);
@@ -403,7 +403,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(sendsOf(piece)).isEmpty();
     }
 
-    private void endResult(Result result, ResultEndReason reason) {
+    private void endResult(Result result, NoLongerHolds reason) {
         jdbc.update(
                 "UPDATE result SET ended_at=recorded_at, end_reason=? WHERE workspace_id=? AND id=?",
                 reason.name(),
@@ -442,7 +442,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var piece = Objects.requireNonNull(supportedFeedback);
         bind(piece, workFirst ? first : second);
         changePractice();
-        endResult(workFirst ? first : second, ResultEndReason.WORK_CHANGED);
+        endResult(workFirst ? first : second, NoLongerHolds.WORK_CHANGED);
 
         assertThat(check().reason()).isEqualTo(FeedbackStopReason.WORK_AND_PRACTICE_CHANGED);
         assertThat(gate.evaluateAll(workspace.getId(), List.of(piece), FeedbackCheckStage.EGRESS)
@@ -463,10 +463,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         if (replaced) {
             var other = result();
             bind(piece, other);
-            endResult(other, ResultEndReason.REPLACED);
+            endResult(other, NoLongerHolds.NEWER_RESULT);
         }
 
-        prepare(piece, new Results.Held.Ended(ResultEndReason.WORK_CHANGED));
+        prepare(piece, new Results.Held.Ended(NoLongerHolds.WORK_CHANGED));
 
         assertThat(deliveryOf(piece)).isEqualTo("WITHHELD:" + expected);
         assertThat(storedCompositionCheck(piece).facts().currentVersion()).isFalse();

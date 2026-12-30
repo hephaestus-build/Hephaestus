@@ -76,7 +76,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStartCheck;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
@@ -573,7 +573,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(results.findByIdAndWorkspaceId(firstResultId, board.workspace())
                         .orElseThrow()
                         .getEndReason())
-                .isEqualTo(ResultEndReason.REPLACED);
+                .isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(results.findCurrentClaim(board.workspace(), board.practice(), firstResult.getItemId(), null))
                 .map(Result::getId)
                 .contains(secondResult);
@@ -600,7 +600,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow();
         var newerResult =
                 results.findByIdAndWorkspaceId(newerResultId, board.workspace()).orElseThrow();
-        assertThat(earlierResult.getEndReason()).isEqualTo(ResultEndReason.OUTRANKED);
+        assertThat(earlierResult.getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(newerResult.getEndedAt()).isNull();
         assertThat(freshness.states(board.workspace(), List.of(newerResult)))
                 .containsEntry(newerResultId, Currentness.CURRENT);
@@ -624,7 +624,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(results.findByIdAndWorkspaceId(firstResult, board.workspace())
                         .orElseThrow()
                         .getEndReason())
-                .isEqualTo(ResultEndReason.REPLACED);
+                .isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(results.findByIdAndWorkspaceId(secondResult, board.workspace())
                         .orElseThrow()
                         .getEndedAt())

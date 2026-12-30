@@ -89,7 +89,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -753,7 +753,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(value -> {
                         assertThat(value.getEndedAt()).isNotNull();
-                        assertThat(value.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+                        assertThat(value.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
                     });
         }
     }

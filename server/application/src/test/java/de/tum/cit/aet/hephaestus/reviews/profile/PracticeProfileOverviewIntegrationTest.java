@@ -285,7 +285,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
                 .param("review", result.getReviewId())
                 .param("practice", scenario.practice().getId())
                 .param("item", work.getId())
-                .param("version", result.getItemVersion())
+                .param("version", result.getRevision())
                 .update();
         data.freeze(ws, result.getReviewId(), reader, AboutRole.AUTHOR);
         expectNoAttempt();

@@ -58,20 +58,20 @@ class OpenEvidenceTest {
         when(results.findShown(id, 1)).thenReturn(Optional.of(result));
         when(result.getWorkspaceId()).thenReturn(1L);
         when(result.getReviewId()).thenReturn(UUID.randomUUID());
-        when(result.getDeveloperId()).thenReturn(7L);
+        when(result.getAboutAccountId()).thenReturn(7L);
         when(result.getItemId()).thenReturn(3L);
         when(result.getItemKind()).thenReturn("test.work");
-        when(result.getItemVersion()).thenReturn("version");
+        when(result.getRevision()).thenReturn("version");
     }
 
     @Test
     void shouldRefuseOtherTenantsOtherReadersAndHistoryBeforeOpeningTheSource() {
         assertThat(evidence.own(2, id, OpenEvidence.Piece.HEADER, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
-        when(result.getDeveloperId()).thenReturn(8L);
+        when(result.getAboutAccountId()).thenReturn(8L);
         assertThat(evidence.own(1, id, OpenEvidence.Piece.HEADER, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
-        when(result.getDeveloperId()).thenReturn(7L);
+        when(result.getAboutAccountId()).thenReturn(7L);
         when(result.isMigratedHistory()).thenReturn(true);
         assertThat(evidence.own(1, id, OpenEvidence.Piece.COMMENT, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
@@ -144,7 +144,7 @@ class OpenEvidenceTest {
                 .thenReturn(true, false, true);
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
-        when(result.getItemVersion()).thenReturn("version", "changed");
+        when(result.getRevision()).thenReturn("version", "changed");
         assertThat(guarded.own(1, id, OpenEvidence.Piece.CITATION, 0, null, false))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(body);

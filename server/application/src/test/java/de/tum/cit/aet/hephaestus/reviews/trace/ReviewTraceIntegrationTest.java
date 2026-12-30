@@ -95,7 +95,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         assertThat(trace.path("contentState").asString()).isEqualTo("SHOWN");
         var content = trace.path("content");
         assertThat(content.path("item").path("id").asString()).isEqualTo(Long.toString(result.getItemId()));
-        assertThat(content.path("itemVersion").asString()).isEqualTo(result.getItemVersion());
+        assertThat(content.path("itemVersion").asString()).isEqualTo(result.getRevision());
         assertThat(content.path("origin").asString()).isEqualTo("EVENT");
         assertThat(content.path("startedBy").path("id").asString()).isEqualTo(event.toString());
         assertThat(content.path("startedBy").path("name").asString()).isEqualTo("scm.pull_request.opened");
@@ -353,7 +353,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("item", result.getItemId())
                 .param("name", name)
-                .param("version", result.getItemVersion())
+                .param("version", result.getRevision())
                 .param("at", Timestamp.from(AT))
                 .update();
         OccasionHistory.decide(id, "STARTED", null, null);
@@ -374,7 +374,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("destination", destination)
                 .param("body", body)
                 .param("at", Timestamp.from(AT))
@@ -387,7 +387,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", id)
                 .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .update();
         return id;
     }

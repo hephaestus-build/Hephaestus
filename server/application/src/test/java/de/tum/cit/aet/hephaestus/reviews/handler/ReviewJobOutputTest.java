@@ -78,11 +78,11 @@ class ReviewJobOutputTest extends BaseUnitTest {
         output.applicability(job);
 
         if (personal)
-            assertThat(admitted).extracting(ResultCandidate::developerId).containsExactly(5L, 7L);
+            assertThat(admitted).extracting(candidate -> candidate.about().accountId()).containsExactly(5L, 7L);
         else
             assertThat(admitted)
                     .singleElement()
-                    .satisfies(item -> assertThat(item.developerId()).isNull());
+                    .satisfies(item -> assertThat(item.about().accountId()).isNull());
         assertThat(admitted).allSatisfy(result -> {
             assertThat(result.outcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
             var warrant = Objects.requireNonNull(result.evidence().inapplicability());

@@ -240,7 +240,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .param("ws", finding.getWorkspaceId())
                 .param("feedback", id)
                 .param("position", position)
-                .param("person", finding.getDeveloperId())
+                .param("person", finding.getAboutAccountId())
                 .param("result", finding.getId())
                 .update();
     }
@@ -347,7 +347,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .update();
         assertThat(result(RESULT, details).path("citationCalls").isEmpty()).isTrue();
 
-        long reader = Objects.requireNonNull(finding.getDeveloperId());
+        long reader = Objects.requireNonNull(finding.getAboutAccountId());
         var readerKey = AfterReview.readerId(finding.getReviewId(), reader, AfterReview.Place.PAGE);
         PostgreSQLTestContainer.ownerJdbc().update("""
                     UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?, evidence_copy_id=?,
@@ -425,7 +425,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").size())
                 .isOne();
         jdbc.sql("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=:person")
-                .param("person", finding.getDeveloperId())
+                .param("person", finding.getAboutAccountId())
                 .update();
         assertThat(result(FEEDBACK, request).path("response").isNull()).isTrue();
         assertThat(result(LIST, "{\"signal\":\"DISAGREE\"}").path("reviews").isEmpty())

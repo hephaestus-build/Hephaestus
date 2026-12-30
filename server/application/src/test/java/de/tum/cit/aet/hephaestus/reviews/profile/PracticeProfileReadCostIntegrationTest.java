@@ -839,7 +839,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .practiceVersionId(version == null ? null : version.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .developerId(scenario.account().getId())
+                .aboutAccountId(scenario.account().getId()).aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .evidenceVersion((short) 1)
                 .recordedAt(Instant.now())
@@ -922,7 +922,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 bound.getItemId(),
                 bound.getItemId(),
                 bound.getWorkspaceId(),
-                bound.getDeveloperId(),
+                bound.getAboutAccountId(),
                 delivered ? "DELIVERED" : "READY",
                 Timestamp.from(bound.getRecordedAt()),
                 delivered ? Timestamp.from(bound.getRecordedAt()) : null);
@@ -933,7 +933,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 bound.getWorkspaceId(),
                 id,
                 bound.getId(),
-                bound.getDeveloperId());
+                bound.getAboutAccountId());
         return id;
     }
 

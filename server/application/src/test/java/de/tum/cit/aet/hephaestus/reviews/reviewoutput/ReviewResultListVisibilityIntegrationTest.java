@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
@@ -86,7 +86,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         var visible = data.operationalResult(scenario, ResultOutcome.NOT_MET, at);
         var hidden = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.NOT_MET, at.plusSeconds(1));
         var foreign = data.operationalResult(data.scenario(), ResultOutcome.NOT_MET, at);
-        data.mark(foreign, ResultMarkKind.ACCEPTED, Objects.requireNonNull(foreign.getDeveloperId()));
+        data.mark(foreign, ResultMarkKind.ACCEPTED, Objects.requireNonNull(foreign.getAboutAccountId()));
         var retired = data.mark(visible, ResultMarkKind.INCORRECT, account);
         marks.remove(ws, visible.getId(), retired.getId(), account, "Corrected the review decision");
         data.mark(visible, ResultMarkKind.ACCEPTED, account);
@@ -252,7 +252,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .param("state", state.name())
                 .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(result.getRecordedAt()) : null)
@@ -278,7 +278,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .param("feedback", feedbackId)
                 .param("result", result.getId())
                 .param("problem", problemId)
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("ordinal", ordinal)
                 .update();
     }

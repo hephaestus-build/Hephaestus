@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -69,7 +69,7 @@ class RunOutcomesTest {
     private final ReviewRun run =
             new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), Instant.EPOCH);
     private final ReviewTarget target = new ReviewTarget(run, 5, 6, 9, 13L, "AUTHOR");
-    private final ResultClaimWriter claims = mock(ResultClaimWriter.class);
+    private final ResultAdmission claims = mock(ResultAdmission.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);

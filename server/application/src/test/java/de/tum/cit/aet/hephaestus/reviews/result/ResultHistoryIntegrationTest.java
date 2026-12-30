@@ -40,7 +40,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -299,7 +299,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(rows).extracting(ResultHistoryEntry::resultId).containsExactly(current.getId(), old.getId());
         assertThat(rows.getFirst().activeMarks()).containsExactly(ResultMarkKind.INCORRECT);
         assertThat(rows.getLast().endedAt()).isNotNull();
-        assertThat(rows.getLast().endReason()).isEqualTo(ResultEndReason.REPLACED);
+        assertThat(rows.getLast().endReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(rows.getFirst().endedAt()).isNull();
         assertThat(rows.getFirst().endReason()).isNull();
     }
@@ -385,7 +385,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                     assertThat(recorded.outcome()).isEqualTo(ResultOutcome.NOT_MET);
                     assertThat(recorded.summary()).isEqualTo(original.summary());
                     assertThat(recorded.explanation()).isEqualTo(original.explanation());
-                    assertThat(recorded.itemVersion()).isEqualTo(original.itemVersion());
+                    assertThat(recorded.revision()).isEqualTo(original.revision());
                     assertThat(recorded.recordedAt()).isEqualTo(original.recordedAt());
                     assertThat(recorded.endedAt()).isNull();
                 });
@@ -408,7 +408,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(previous.explanation()).isEqualTo(original.explanation());
         assertThat(previous.recordedAt()).isEqualTo(original.recordedAt());
         assertThat(previous.endedAt()).isEqualTo(completedAt);
-        assertThat(previous.endReason()).isEqualTo(ResultEndReason.REPLACED);
+        assertThat(previous.endReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(history.find(workspace, later.getId(), scenarioAccountId, SourceUsePurpose.CONVERSATIONAL_MENTORING)
                         .orElseThrow()
                         .reviewId())
@@ -674,7 +674,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         pull.setBody("Description that now explains why");
         issues.saveAndFlush(pull);
-        assertThat(storedVersion(work)).isNotEqualTo(recorded.getItemVersion());
+        assertThat(storedVersion(work)).isNotEqualTo(recorded.getRevision());
         // No event reconciled the edit, so only the history read could end the result.
         assertStillAsRecorded(recorded);
         assertStoredWorkVersion(recorded, "DIFFERENT");
@@ -741,9 +741,9 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         var row = read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
                 .orElseThrow();
         assertThat(row.getEndedAt()).isEqualTo(ended.getEndedAt());
-        assertThat(row.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
+        assertThat(row.getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
         assertThat(row.getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(row.getItemVersion()).isEqualTo(recorded.getItemVersion());
+        assertThat(row.getRevision()).isEqualTo(recorded.getRevision());
     }
 
     /**
@@ -790,8 +790,8 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         assertStillAsRecorded(own);
         var storedOther = read.findByIdAndWorkspaceId(other.getId(), workspace).orElseThrow();
         assertThat(storedOther.getEndedAt()).isEqualTo(endedAt);
-        assertThat(storedOther.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
-        assertThat(storedOther.getItemVersion()).isEqualTo(other.getItemVersion());
+        assertThat(storedOther.getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
+        assertThat(storedOther.getRevision()).isEqualTo(other.getRevision());
         assertThat(storedOther.getOutcome()).isEqualTo(other.getOutcome());
     }
 
@@ -955,7 +955,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     private void assertStillAsRecorded(Result recorded) {
         var row = read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
                 .orElseThrow();
-        assertThat(row.getItemVersion()).isEqualTo(recorded.getItemVersion());
+        assertThat(row.getRevision()).isEqualTo(recorded.getRevision());
         assertThat(row.getOutcome()).isEqualTo(recorded.getOutcome());
         assertThat(row.getEndedAt()).isNull();
         assertThat(row.getEndReason()).isNull();

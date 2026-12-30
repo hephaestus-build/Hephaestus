@@ -131,7 +131,7 @@ class PracticesAcrossWorkspaceServiceTest {
             Instant since = i.getArgument(1);
             return data.stream()
                     .filter(v -> !v.result().recordedAt().isBefore(since))
-                    .map(v -> v.result().developerId())
+                    .map(v -> v.result().about().accountId())
                     .distinct()
                     .toList();
         });
@@ -141,7 +141,7 @@ class PracticesAcrossWorkspaceServiceTest {
                     Instant since = i.getArgument(2);
                     return data.stream()
                             .map(ResultView::result)
-                            .filter(r -> developers.contains(r.developerId())
+                            .filter(r -> developers.contains(r.about().accountId())
                                     && !r.recordedAt().isBefore(since))
                             .toList();
                 });
@@ -349,7 +349,7 @@ class PracticesAcrossWorkspaceServiceTest {
                 .practiceId(practice.id())
                 .practiceVersionId(practice.current().id())
                 .itemId(recorded.itemId())
-                .itemVersion(recorded.itemVersion())
+                .itemVersion(recorded.revision())
                 .developerId(developer)
                 .outcome(recorded.outcome())
                 .severity(recorded.severity())

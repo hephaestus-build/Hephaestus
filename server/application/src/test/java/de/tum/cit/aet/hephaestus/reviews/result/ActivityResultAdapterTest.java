@@ -173,7 +173,7 @@ class ActivityResultAdapterTest extends BaseUnitTest {
                 .practiceId(second)
                 .practiceVersionId(second + 10)
                 .itemId(item)
-                .itemVersion("version")
+                .revision("version")
                 .developerId(2L)
                 .outcome(outcome)
                 .summary("Result")

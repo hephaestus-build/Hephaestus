@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -52,6 +53,7 @@ import tools.jackson.databind.ObjectMapper;
     ScriptedGitLabTransport.class,
     // Stateless review fixtures: one shared import keeps every test that uses them in this context.
     ReviewIntegrationData.class,
+    StoredResults.class,
     ReviewLookupData.class,
     ReviewAdmissionData.class,
     MonitoredPullRequestData.class,

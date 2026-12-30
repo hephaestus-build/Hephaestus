@@ -681,7 +681,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(),
                 id,
                 result.getId(),
-                result.getDeveloperId());
+                result.getAboutAccountId());
         return id;
     }
 
@@ -696,7 +696,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 result.getItemId(),
                 result.getItemId(),
                 result.getWorkspaceId(),
-                result.getDeveloperId(),
+                result.getAboutAccountId(),
                 MIGRATED_FEEDBACK,
                 Timestamp.from(Instant.now()),
                 Timestamp.from(Instant.now()));

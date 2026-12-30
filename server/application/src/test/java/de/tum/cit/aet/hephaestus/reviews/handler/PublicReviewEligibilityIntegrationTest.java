@@ -229,7 +229,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         return eligibility.publicResultIds(
                 job,
                 Stream.of(admitted)
-                        .map(result -> ReviewIntegrationData.admitted(result, result.getDeveloperId()))
+                        .map(result -> ReviewIntegrationData.admitted(result, result.getAboutAccountId()))
                         .toList());
     }
 

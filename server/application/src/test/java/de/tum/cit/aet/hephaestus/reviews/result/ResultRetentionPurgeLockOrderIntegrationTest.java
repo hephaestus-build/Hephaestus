@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -123,7 +123,7 @@ class ResultRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
                 meetings.meet(Tx.stopping(() -> hold(ws, ids), "markedIncorrect"), Tx.running(() -> purgeExpired(ws)));
 
         assertThat(outcome.secondWaited()).isTrue();
-        assertThat(outcome.first()).hasSize(3).containsOnly(new Results.Held.Ended(ResultEndReason.REPLACED));
+        assertThat(outcome.first()).hasSize(3).containsOnly(new Results.Held.Ended(NoLongerHolds.NEWER_RESULT));
         assertThat(hold(ws, ids)).hasSize(3).containsOnly(new Results.Held.Deleted());
     }
 

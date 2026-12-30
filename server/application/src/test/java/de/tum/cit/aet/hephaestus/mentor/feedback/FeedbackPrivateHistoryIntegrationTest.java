@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
@@ -198,7 +198,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
             assertThat(captured.result().getEndedAt()).isNull();
             var old = results.findByIdAndWorkspaceId(original.getId(), original.getWorkspaceId())
                     .orElseThrow();
-            assertThat(old.getEndReason()).isEqualTo(ResultEndReason.REPLACED);
+            assertThat(old.getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
             assertThat(historyQuery.find(original.getWorkspaceId(), shown.getId(), shown.getDeveloperId()))
                     .hasValueSatisfying(entry -> {
                         assertThat(entry.body()).isEqualTo("The words actually delivered in conversation.");

@@ -266,7 +266,7 @@ public final class SlackThreadTestSupport {
                 .practiceVersionId(practice.getCurrentVersion().getId())
                 .itemId(item.itemId())
                 .itemKind(item.kind().value())
-                .itemVersion("test-version")
+                .revision("test-version")
                 .developerId(developerId)
                 .outcome(ResultOutcome.MET)
                 .facts(OM.valueToTree(WorkflowFacts.empty()))

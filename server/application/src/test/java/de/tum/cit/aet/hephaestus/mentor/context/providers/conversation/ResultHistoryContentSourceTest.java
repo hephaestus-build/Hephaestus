@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
 import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -286,7 +286,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                 Instant.parse("2026-10-14T09:00:00Z"),
                 "scm.pull_request:v1:" + "a".repeat(40) + ":" + "b".repeat(40) + ":" + "c".repeat(64));
         when(ended.endedAt()).thenReturn(endedAt);
-        when(ended.endReason()).thenReturn(ResultEndReason.WORK_CHANGED);
+        when(ended.endReason()).thenReturn(NoLongerHolds.WORK_CHANGED);
         var open = notMet(
                 openId,
                 pullRequest,
@@ -375,7 +375,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         lenient().when(entry.practiceName()).thenReturn("Explains why");
         when(entry.itemId()).thenReturn(item.itemId());
         when(entry.itemKind()).thenReturn(item.kind().value());
-        when(entry.itemVersion()).thenReturn(itemVersion);
+        when(entry.revision()).thenReturn(itemVersion);
         when(entry.outcome()).thenReturn(ResultOutcome.NOT_MET);
         when(entry.recordedAt()).thenReturn(recordedAt);
         when(entry.item()).thenReturn(item);

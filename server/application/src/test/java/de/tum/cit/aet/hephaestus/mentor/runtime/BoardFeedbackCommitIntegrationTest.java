@@ -910,7 +910,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
      */
     private UUID resultWithProblem(Result base, UUID reviewId) {
         UUID id = UUID.randomUUID();
-        String read = Objects.requireNonNull(base.getItemVersion());
+        String read = Objects.requireNonNull(base.getRevision());
         String citations = "[" + citation(read) + "]";
         owner.update("""
                 WITH copied AS (INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)

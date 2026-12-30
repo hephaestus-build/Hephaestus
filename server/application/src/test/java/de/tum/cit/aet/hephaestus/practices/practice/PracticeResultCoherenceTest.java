@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Instant;
@@ -38,9 +38,9 @@ class PracticeResultCoherenceTest {
                 .severity(Severity.MAJOR)
                 .recordedAt(at)
                 .build();
-        result.end(ResultEndReason.WORK_CHANGED, at.plusSeconds(1));
+        result.end(NoLongerHolds.WORK_CHANGED, at.plusSeconds(1));
         assertThat(result.getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
-        assertThat(result.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
+        assertThat(result.getEndReason()).isEqualTo(NoLongerHolds.WORK_CHANGED);
         assertThat(result.getRecordedAt()).isEqualTo(at);
     }
 
@@ -48,7 +48,7 @@ class PracticeResultCoherenceTest {
     void cannotEndAResultBeforeItWasRecorded() {
         var at = Instant.parse("2026-08-01T00:00:00Z");
         var result = Result.builder().recordedAt(at).build();
-        assertThatThrownBy(() -> result.end(ResultEndReason.REMOVED, at.minusSeconds(1)))
+        assertThatThrownBy(() -> result.end(NoLongerHolds.WORK_GONE, at.minusSeconds(1)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

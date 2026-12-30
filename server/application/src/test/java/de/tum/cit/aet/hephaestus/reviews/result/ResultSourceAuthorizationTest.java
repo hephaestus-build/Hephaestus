@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody;
@@ -437,7 +438,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var copy = quotedPerson(7);
         account(7, quoted.status(), quoted.choice());
         account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
-        var theirs = resultBuilder(result).developerId(5L).build();
+        var theirs = resultBuilder(result).aboutAccountId(5L).aboutRole("AUTHOR").build();
 
         assertThat(authorization.authorized(theirs.facts(), receipt(List.of(copy)), purpose))
                 .isEqualTo(quoted.permitted());
@@ -446,7 +447,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     @Test
     void shouldRefuseAResultAboutADeveloperWhoChoseNoAiOrIsBlockedWhenItsCaptureCopiedTheirOwnWords() {
         var own = quotedPerson(5);
-        var about = resultBuilder(result).developerId(5L).build();
+        var about = resultBuilder(result).aboutAccountId(5L).aboutRole("AUTHOR").build();
         account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
         assertThat(authorization.authorized(about.facts(), receipt(List.of(own)), purpose))
                 .isTrue();
@@ -464,7 +465,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     @Test
     void shouldRefuseTheDevelopersOwnWordsWhenTheirAccountAtAnotherAddressChoseNoAi() {
         var own = quotedPerson(5);
-        var about = resultBuilder(result).developerId(5L).build();
+        var about = resultBuilder(result).aboutAccountId(5L).aboutRole("AUTHOR").build();
         account(5, Account.Status.ACTIVE, AiChoice.CLOUD);
         when(people.accountsAtOtherAddresses(new PersonIdentity(8, "native-5", null)))
                 .thenReturn(List.of(6L));
@@ -484,7 +485,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var read = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
         var history = resultBuilder(result)
                 .evidenceVersion((short) 0)
-                .developerId(5L)
+                .aboutAccountId(5L).aboutRole("AUTHOR")
                 .reviewId(job)
                 .build();
         when(results.findByIdAndWorkspaceId(history.getId(), 1)).thenReturn(Optional.of(history));
@@ -813,7 +814,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
     void shouldNotReadTheHistoryOfADeveloperWhoRefusedIsBlockedOrIsBeingErased() {
         var history = resultBuilder(result)
                 .evidenceVersion((short) 0)
-                .developerId(7L)
+                .aboutAccountId(7L).aboutRole("AUTHOR")
                 .reviewId(job)
                 .build();
         var purpose = SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW;
@@ -850,7 +851,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
      */
     @Test
     void shouldRefuseACurrentResultOfADeveloperWhoChoseNoAiIsBlockedOrWasErased() {
-        var current = resultBuilder(result).developerId(7L).build();
+        var current = resultBuilder(result).aboutAccountId(7L).aboutRole("AUTHOR").build();
         var proof = receipt(List.of());
         when(accounts.find(7))
                 .thenReturn(Optional.of(
@@ -886,12 +887,12 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(accounts.find(7))
                 .thenReturn(Optional.of(
                         new People.AccountView(7, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
-        var current = resultBuilder(result).reviewId(job).developerId(7L).build();
+        var current = resultBuilder(result).reviewId(job).aboutAccountId(7L).aboutRole("AUTHOR").build();
         var history = resultBuilder(result)
                 .id(UUID.randomUUID())
                 .evidenceVersion((short) 0)
                 .reviewId(job)
-                .developerId(7L)
+                .aboutAccountId(7L).aboutRole("AUTHOR")
                 .build();
         var producer = ReviewItem.builder()
                 .workspaceId(1)
@@ -942,7 +943,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         var history = resultBuilder(result)
                 .evidenceVersion((short) 0)
                 .reviewId(job)
-                .developerId(7L)
+                .aboutAccountId(7L).aboutRole("AUTHOR")
                 .build();
         when(accounts.find(7))
                 .thenReturn(Optional.of(
@@ -1049,7 +1050,7 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         final Result quotesBlocked = row(2, custody(List.of(copy("native-11")), List.of()));
         final Result quotesErasing = row(2, custody(List.of(copy("native-12")), List.of()));
         final Result aboutNoAi = resultBuilder(row(2, custody(List.of(copy("native-10")), List.of())))
-                .developerId(10L)
+                .aboutAccountId(10L).aboutRole("AUTHOR")
                 .build();
         final Result repositoryRemoved = row(2, custody(List.of(), List.of(10L)));
         final Result repositoryDoubled = row(2, custody(List.of(), List.of(11L)));
