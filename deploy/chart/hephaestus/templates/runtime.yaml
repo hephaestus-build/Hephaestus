@@ -60,6 +60,24 @@ spec:
       # The engine cancels provider requests after half of its stop time, and one request takes up to 150 seconds.
       terminationGracePeriodSeconds: 360
       initContainers:
+        {{- if .Values.config.privateCa.existingSecret }}
+        # Workerd reads one file of roots, and the private CA must not replace the public ones.
+        - name: trust
+          image: {{ $image | quote }}
+          command:
+            - node
+            - -e
+            - 'require("node:fs").writeFileSync("/trust/ca.crt", [...require("node:tls").rootCertificates, require("node:fs").readFileSync("{{ include "hephaestus.privateCaFile" . }}", "utf8")].join("\n"))'
+          securityContext:
+            {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
+          resources:
+            requests: { cpu: 50m, memory: 64Mi, ephemeral-storage: 16Mi }
+            limits: { cpu: "1", memory: 128Mi, ephemeral-storage: 32Mi }
+          volumeMounts:
+            {{- include "hephaestus.privateCaMount" . | nindent 12 }}
+            - name: trust
+              mountPath: /trust
+        {{- end }}
         # A sidecar stops after the engine. Without its executor, a stopping engine records a running review as failed.
         - name: executor
           restartPolicy: Always
@@ -115,6 +133,12 @@ spec:
           volumeMounts:
             - name: state
               mountPath: /state
+            {{- if .Values.config.privateCa.existingSecret }}
+            - name: trust
+              mountPath: /etc/ssl/certs/ca-certificates.crt
+              subPath: ca.crt
+              readOnly: true
+            {{- end }}
             {{- if .Values.networkPolicy.modelEndpoints }}
             - name: model-networks
               mountPath: /app/dist/model-networks.capnp
@@ -122,6 +146,11 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        {{- include "hephaestus.privateCaVolume" . | nindent 8 }}
+        {{- if .Values.config.privateCa.existingSecret }}
+        - name: trust
+          emptyDir: { sizeLimit: 4Mi }
+        {{- end }}
         {{- if .Values.networkPolicy.modelEndpoints }}
         - name: model-networks
           configMap:

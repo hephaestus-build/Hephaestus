@@ -874,7 +874,7 @@ await test("values that the chart does not accept fail the render", () => {
 	}
 });
 
-await test("a private CA reaches the roles that call a Git provider, and is off by default", () => {
+await test("a private CA reaches the server and the engine, and is off by default", () => {
 	const caFile = "/etc/hephaestus/private-ca/ca.crt";
 	const resources = rendered([
 		...layersFor("small"),
@@ -888,10 +888,20 @@ await test("a private CA reaches the roles that call a Git provider, and is off 
 		assert.equal(get(volume, "secret", "secretName"), "corp-ca", component);
 		assert.equal(get(list(get(volume, "secret", "items"))[0], "key"), "bundle.pem");
 	}
+	// The engine reads one file of roots. An init container adds the CA to the public ones.
+	const roots = "/etc/ssl/certs/ca-certificates.crt";
+	const mounted = (engine: unknown) =>
+		list(get(engine, "volumeMounts")).find((mount) => get(mount, "mountPath") === roots);
+	const runtime = workload(resources, "runtime");
+	const [trust] = list(get(podSpec(runtime), "initContainers"));
+	assert.equal(get(trust, "name"), "trust");
+	assert.match(JSON.stringify(get(trust, "command")), /rootCertificates.*private-ca\/ca\.crt/u);
+	assert.equal(get(mounted(container(runtime)), "name"), "trust");
 	const defaults = rendered(layersFor("small"));
 	for (const component of ["server"]) {
 		assert.equal(envValue(workload(defaults, component), "SSL_CERT_FILE"), undefined, component);
 	}
+	assert.equal(mounted(container(workload(defaults, "runtime"))), undefined);
 });
 
 await test("the migration knows the configured GitLab, which a connection without a URL used", () => {
