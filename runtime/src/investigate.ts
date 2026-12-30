@@ -70,8 +70,9 @@ export interface Message {
 interface Rejection {
 	reason: string;
 	field?: string;
-	answer: string;
+	attempt: number;
 }
+type Failure = Omit<Rejection, "attempt"> & { answer: string };
 export function conversation() {
 	return {
 		messages: new Array<Message>(),
@@ -82,6 +83,7 @@ export function conversation() {
 		calls: 0,
 		corrected: false,
 		rejections: new Array<Rejection>(),
+		failure: undefined as Failure | undefined,
 	};
 }
 interface Options {
@@ -266,7 +268,7 @@ export async function investigate(
 			const range = span(p);
 			presented.set(JSON.stringify(range), range);
 		}
-		const decoded = decode(raw, short);
+		const decoded = decode(raw, short, options.format);
 		const { value } = decoded;
 		const tool = action.safeParse(value);
 		if (tool.success) {
@@ -332,12 +334,44 @@ interface Decoded {
 	field?: string;
 	reason?: string;
 }
-function decode(raw: string, short: Short): Decoded {
+// A severity describes a problem. It cannot change a positive judgment.
+function dropSeverity(judgment: unknown) {
+	if (
+		typeof judgment !== "object" ||
+		judgment === null ||
+		!("outcome" in judgment) ||
+		judgment.outcome !== "MET"
+	) {
+		return;
+	}
+	const claims =
+		"observations" in judgment
+			? judgment.observations
+			: "evidence" in judgment && judgment.evidence;
+	if (!Array.isArray(claims)) {
+		return;
+	}
+	const items: unknown[] = claims;
+	for (const claim of items) {
+		if (typeof claim === "object" && claim !== null && "severity" in claim) {
+			delete claim.severity;
+		}
+	}
+}
+
+function decode(raw: string, short: Short, format: Options["format"]): Decoded {
 	let value: unknown;
 	try {
 		value = JSON.parse(raw);
 	} catch {
 		return { value: null, reason: "INVALID_JSON" };
+	}
+	if (format === "answer" && typeof value === "object" && value !== null) {
+		if (short) {
+			dropSeverity(value);
+		} else if ("judgment" in value) {
+			dropSeverity(value.judgment);
+		}
 	}
 	if (short) {
 		return short.parse(value);
@@ -351,6 +385,13 @@ function decode(raw: string, short: Short): Decoded {
 	}
 	return { value };
 }
+function invalidField(value: unknown, issue: string, format: Options["format"]) {
+	if (issue === "BAD_QUOTE") {
+		return "quote";
+	}
+	const path = format === "answer" ? answer.safeParse(value).error?.issues[0]?.path : undefined;
+	return path && path.length > 0 ? path.join(".") : "root";
+}
 function repair(
 	session: ReturnType<typeof conversation>,
 	options: Options,
@@ -361,9 +402,11 @@ function repair(
 	answerRequired: boolean,
 ) {
 	const { maxCalls } = allowance(options);
-	const field = decoded.field ?? (issue === "BAD_QUOTE" ? "quote" : undefined);
+	const field = decoded.field ?? invalidField(decoded.value, issue, options.format);
+	const rejected = { reason: decoded.reason ?? issue, field };
+	session.rejections.push({ attempt: session.calls, ...rejected });
 	if (session.corrected || session.calls >= maxCalls) {
-		session.rejections.push({ reason: decoded.reason ?? issue, field, answer: raw });
+		session.failure = { ...rejected, answer: raw };
 		throw new WorkflowError(reason.parse(issue));
 	}
 	session.corrected = true;
@@ -372,7 +415,7 @@ function repair(
 			issue === "BAD_QUOTE"
 				? "BAD_QUOTE. Copy a distinctive exact substring from one line of the named file. It must occur exactly once. If this observation is redundant, omit it and its claim."
 				: `Use the schema. Keep the summary and each problem within 160 characters. For NOT_MET include severity on every observation. Choose one of ${problemSeverity.options.join(", ")}. Omit severity otherwise. Give question and settledBy only for COULD_NOT_DETERMINE.`;
-		return { correction: `Check ${field ?? "observations"}. ${instruction}` };
+		return { correction: `Check ${field}. ${instruction}` };
 	}
 	if (decoded.reason === "INVALID_READ") {
 		if (answerRequired || options.tools === false || session.calls + 1 >= maxCalls) {

@@ -221,6 +221,7 @@ void test("a read outside the allowlist and an exhausted allowance cannot reach 
 });
 void test("a malformed judgment gets a field-specific correction without copying the draft", async () => {
 	const requests: string[] = [];
+	const session = conversation();
 	const result = await investigate(
 		options,
 		[original],
@@ -235,9 +236,14 @@ void test("a malformed judgment gets a field-specific correction without copying
 			}
 			return JSON.stringify(good);
 		},
+		undefined,
+		session,
 	);
 	assert.deepEqual(result.value, good);
 	assert.equal(requests.length, 2);
+	assert.deepEqual(session.rejections, [
+		{ attempt: 1, reason: "INVALID_ANSWER", field: "judgment.summary" },
+	]);
 	assert.match(requests[1] ?? "", /judgment\.summary/u);
 	assert.doesNotMatch(requests[1] ?? "", /untrusted draft/u);
 });
@@ -471,6 +477,42 @@ void test("a change asks for severity on each problem and repairs a missing one"
 	assert.equal(parsed.judgment.problems[0].severity, "MINOR");
 });
 
+void test("a Met observation drops an extra severity without a correction on either answer format", async () => {
+	for (const compact of [false, true]) {
+		const session = conversation();
+		const evidence = {
+			kind: "observed",
+			statement: "It has a test.",
+			severity: "MAJOR",
+			quotes: [citation],
+		};
+		const raw = compact
+			? {
+					outcome: "MET",
+					summary: "Checked.",
+					observations: [
+						{
+							path: "a.ts",
+							quote: "two",
+							statement: evidence.statement,
+							severity: evidence.severity,
+						},
+					],
+				}
+			: { kind: "result", judgment: { outcome: "MET", summary: "Checked.", evidence: [evidence] } };
+		const result = await investigate(
+			{ ...options, tools: false },
+			[compact ? change : original],
+			async () => assert.fail("unexpected read"),
+			async () => JSON.stringify(raw),
+			compact ? changeTarget : undefined,
+			session,
+		);
+		assert.equal(session.calls, 1);
+		assert.deepEqual(session.rejections, []);
+		assert.ok(!JSON.stringify(result.value).includes("severity"));
+	}
+});
 void test("a rejected decision identifies the field without changing the model answer", async () => {
 	const observation = { path: "a.ts", quote: "two", statement: "The change has a test." };
 	const valid = { outcome: "MET", summary: "It has a test.", observations: [observation] };
@@ -481,10 +523,7 @@ void test("a rejected decision identifies the field without changing the model a
 		[{ ...valid, summary: "x".repeat(161) }, "summary"],
 		[{ summary: "Missing outcome", observations: [observation] }, "outcome"],
 		[{ ...valid, extra: true }, "root"],
-		[
-			{ ...valid, observations: [{ ...observation, severity: "TRIVIAL" }] },
-			"observations.0.severity",
-		],
+		[{ ...valid, outcome: "NOT_MET" }, "observations.0.severity"],
 		[
 			{
 				...valid,
@@ -506,9 +545,14 @@ void test("a rejected decision identifies the field without changing the model a
 			),
 			{ message: field.endsWith(".quote") ? "BAD_QUOTE" : "INVALID_ANSWER" },
 		);
-		assert.equal(session.rejections.length, 1);
-		assert.equal(session.rejections[0]?.field, field);
-		assert.equal(session.rejections[0].answer, JSON.stringify(raw));
+		assert.deepEqual(
+			session.rejections.map((r) => [r.attempt, r.field]),
+			[
+				[1, field],
+				[2, field],
+			],
+		);
+		assert.equal(session.failure?.answer, JSON.stringify(raw));
 	}
 });
 

@@ -216,10 +216,18 @@ export async function runReview(host: Host, a: Start) {
 		return value;
 	}
 	const progress = async (p: Progress) => record({ kind: "progress", progress: p });
-	async function detailOf(where: string[], packet: object) {
-		const raw = JSON.stringify(packet);
+	async function detailOf(
+		where: string[],
+		packet: object,
+		session?: ReturnType<typeof conversation>,
+	) {
+		const rejections = session && session.rejections.length > 0 ? session.rejections : undefined;
+		let raw = JSON.stringify({ ...packet, rejections });
 		if (new TextEncoder().encode(raw).length > 120_000) {
-			return;
+			if (!rejections) {
+				return;
+			}
+			raw = JSON.stringify({ kind: "agent", rejections });
 		}
 		const key = await sha(JSON.stringify(where));
 		return host.step.do(`detail-${key}`, policy, async () =>
@@ -313,31 +321,39 @@ export async function runReview(host: Host, a: Start) {
 				sessions.set(key, session);
 			}
 			const material = session.reads;
-			const detail = await detailOf(["agent", ...group], {
-				kind: "agent",
-				path: where,
-				role: c.role,
-				prompt: c.prompt,
-				target: owner,
-				input: inputOf(target, material, c.focus),
-				output: decision.value,
-				round: c.round,
-				tools: material.slice(evidence.length).map((r) => r.receipt.query),
-			});
+			const detail = await detailOf(
+				["agent", ...group],
+				{
+					kind: "agent",
+					path: where,
+					role: c.role,
+					prompt: c.prompt,
+					target: owner,
+					input: inputOf(target, material, c.focus),
+					output: decision.value,
+					round: c.round,
+					tools: material.slice(evidence.length).map((r) => r.receipt.query),
+				},
+				session,
+			);
 			return { value: decision.value, detail };
 		} catch (error) {
-			const failure = session.rejections.at(-1);
-			if (!failure) {
+			const { failure } = session;
+			if (session.rejections.length === 0) {
 				throw error;
 			}
-			const detail = await detailOf(["agent", ...group], {
-				kind: "agent",
-				path: where,
-				role: c.role,
-				target: owner,
-				input: inputOf(target, session.reads, c.focus),
-				failure,
-			});
+			const detail = await detailOf(
+				["agent", ...group],
+				{
+					kind: "agent",
+					path: where,
+					role: c.role,
+					target: owner,
+					input: inputOf(target, session.reads, c.focus),
+					failure,
+				},
+				session,
+			);
 			return { error, detail };
 		} finally {
 			const material = session.reads;

@@ -14,6 +14,16 @@ const packet = z.strictObject({
 	round: z.number(),
 	target: z.string().optional(),
 	tools: z.array(query).max(64),
+	rejections: z
+		.array(
+			z.strictObject({
+				attempt: z.int().positive(),
+				reason: z.string(),
+				field: z.string().optional(),
+			}),
+		)
+		.max(2)
+		.optional(),
 });
 export function inputOf(target: Target | undefined, reads: Read[], focus: unknown) {
 	return {
