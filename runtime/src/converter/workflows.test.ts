@@ -322,6 +322,34 @@ await test("a failed commit check cannot erase an independent finding", async ()
 	assert.equal(result.outcome, "NOT_MET");
 });
 
+await test("the default workflow reads every page of the uses of each changed name", async () => {
+	const diff = page(
+		"src/reader.ts",
+		"@@ -1 +1 @@\n-export function readRoute(id) {\n+export function readRoute(id, fallback) {",
+	);
+	const files = [page("src/map.ts", "readRoute(4);"), page("test/reader.test.ts", "readRoute(4);")];
+	const practice = { ...target.practice, required: ["change", "repository"] as const };
+	const result = await run(standard, { change: [diff], repository: files }, undefined, [
+		{ ...target, practice: { ...practice, required: [...practice.required] } },
+	]);
+	// Two pages of the repository itself, then two pages of the search for readRoute.
+	assert.deepEqual(result.reads, [
+		"change",
+		"repository",
+		"repository",
+		"repository",
+		"repository",
+	]);
+	assert.match(result.calls[0]?.prompt ?? "", /repository searches show/u);
+	const untouched = await run(
+		standard,
+		{ change: [page("a.md", "+text")], repository: files },
+		undefined,
+		[{ ...target, practice: { ...practice, required: [...practice.required] } }],
+	);
+	assert.deepEqual(untouched.reads, ["change", "repository", "repository"]);
+});
+
 await test("preserve the item body paths when the default workflow reads the required scope", async () => {
 	for (const [scope, path] of [
 		["record", "item/description.md"],

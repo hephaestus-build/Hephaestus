@@ -39,7 +39,7 @@ export default (async (kit) =>
 				const part = await kit.read("source", {
 					op: "source",
 					scope,
-					...(cursor === undefined ? {} : { cursor }),
+					...at(cursor),
 				});
 				evidence.push(part);
 				if (part.receipt.status === "complete") {
@@ -47,10 +47,9 @@ export default (async (kit) =>
 				}
 				cursor = part.receipt.cursor;
 				// An oversized match can be omitted even when a later page is available.
-				if (part.receipt.matches > part.pages.length || cursor === undefined || seen.has(cursor)) {
+				if (lost(part) || ended(cursor, seen)) {
 					return { kind: "partial", missing: part.receipt.omitted };
 				}
-				seen.add(cursor);
 			}
 		}
 		if (key === "ready-and-traceable-handoff") {
@@ -62,6 +61,35 @@ export default (async (kit) =>
 			});
 			if (emptySearch(references)) {
 				evidence.push(references);
+			}
+		}
+		const names = scopes.has("repository") ? changedNames(evidence) : [];
+		const changed = new Set(
+			evidence
+				.filter((r) => r.receipt.scope === "change")
+				.flatMap((r) => r.pages)
+				.map((p) => p.path),
+		);
+		for (const pattern of names) {
+			let cursor: string | undefined;
+			const seen = new Set<string>();
+			for (;;) {
+				const uses = await kit.read("uses", {
+					op: "search",
+					scope: "repository",
+					mode: "literal",
+					pattern,
+					...at(cursor),
+				});
+				// The receipt stays in the evidence, so the run shows that callers and tests were read.
+				evidence.push({
+					receipt: uses.receipt,
+					pages: uses.pages.filter((p) => !changed.has(p.path)),
+				});
+				cursor = uses.receipt.cursor;
+				if (ended(cursor, seen)) {
+					break;
+				}
 			}
 		}
 		const supplied =
@@ -89,33 +117,73 @@ export default (async (kit) =>
 			);
 			return combine(decisions);
 		}
-		return kit.agent(
-			"judge",
-			supplied
-				? `Review this pull request against one practice. Decide from the supplied sources. Distinguish an attempted retry from a verified repair of the same item.${
-						context
-					}`
-				: `Check only the practice requested for this target. Decide when it applies and what the change promises. ` +
-						`Read and search the original sources for evidence for and against your conclusion. ` +
-						`Follow the changed behavior to callers and tests. Cite the lines that support your result. ` +
-						`For recovery, trace the same failed item through the retry and verify its final state. ` +
-						`An attempted fallback or success on the next item does not establish recovery. ` +
-						`Check each file separately. Distinguish a concurrent edit from a failed write. ` +
-						`A log, saved output or coverage report alone cannot show what a user saw. ` +
-						`A failed read cannot establish absence. Report a gap if you cannot reach the necessary evidence.${
-							context
-						}`,
-			{
-				role: "judge",
-				label: "Check the practice",
-				schema: kit.answer,
-				target,
-				evidence: selected,
-				tools: supplied ? false : {},
-			},
-		);
+		return kit.agent("judge", brief(supplied, names.length > 0, context), {
+			role: "judge",
+			label: "Check the practice",
+			schema: kit.answer,
+			target,
+			evidence: selected,
+			tools: supplied ? false : {},
+		});
 	})) satisfies Workflow;
 
+function lost(part: Read) {
+	return part.receipt.matches > part.pages.length;
+}
+// A cursor that returns shows a reader that makes no progress.
+function ended(cursor: string | undefined, seen: Set<string>) {
+	if (cursor === undefined || seen.has(cursor)) {
+		return true;
+	}
+	seen.add(cursor);
+	return false;
+}
+function at(cursor: string | undefined) {
+	return cursor === undefined ? {} : { cursor };
+}
+function brief(supplied: boolean, searched: boolean, context: string) {
+	if (supplied) {
+		return `Review this pull request against one practice. Decide from the supplied sources. Distinguish an attempted retry from a verified repair of the same item.${context}`;
+	}
+	return (
+		`Check only the practice requested for this target. Decide when it applies and what the change promises. ` +
+		`Read and search the original sources for evidence for and against your conclusion. ` +
+		`Follow the changed behavior to callers and tests. ${
+			searched
+				? "The supplied repository searches show where the files outside the change use its names. Search for others. "
+				: ""
+		}Cite the lines that support your result. ` +
+		`For recovery, trace the same failed item through the retry and verify its final state. ` +
+		`An attempted fallback or success on the next item does not establish recovery. ` +
+		`Check each file separately. Distinguish a concurrent edit from a failed write. ` +
+		`A log, saved output or coverage report alone cannot show what a user saw. ` +
+		`A failed read cannot establish absence. Report a gap if you cannot reach the necessary evidence.${context}`
+	);
+}
+
+const definition =
+	/\b(?:class|interface|record|enum|struct|trait|protocol|func|fun|function|def|fn|export (?:const|type))\s+(?<declared>[A-Za-z_$][\w$]{3,})|\b(?<called>[A-Za-z_$][\w$]{3,})\s*\([^;=]*\)\s*(?:throws [\w., ]+)?\{\s*$/u;
+const keywords = new Set(["catch", "while", "switch", "super", "return", "when", "guard", "else"]);
+// A name that the change removes or redefines can break a use that the diff does not show.
+function changedNames(evidence: Read[]) {
+	const redefined = new Set<string>();
+	const added = new Set<string>();
+	const lines = evidence
+		.filter((r) => r.receipt.scope === "change")
+		.flatMap((r) => r.pages)
+		.flatMap((p) => p.text.split("\n"));
+	for (const line of lines) {
+		if (!/^[+-](?![+-]{2} )/u.test(line)) {
+			continue;
+		}
+		const match = definition.exec(line);
+		const name = match?.groups?.declared ?? match?.groups?.called;
+		if (name !== undefined && !keywords.has(name)) {
+			(line.startsWith("-") ? redefined : added).add(name);
+		}
+	}
+	return [...new Set([...redefined, ...added])];
+}
 // Leave room for the practice, the answer schema and a corrected answer.
 const partBytes = 84_000;
 function size(page: Page) {
