@@ -9,16 +9,18 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkOptionDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 @Schema(description = "A tool of the workspace in its own words for places, roles and activities")
 public record ToolDTO(
         @NonNull IntegrationKind key,
         @NonNull String name,
 
+        @Nullable
         @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Whether you can see a place of this tool in the workspace")
-        boolean connected,
+                description = "Whether you can see a place of this tool in the workspace; absent for an instance admin"
+                        + " who is not a member")
+        Boolean connected,
 
         @NonNull List<PlaceKindDTO> placeKinds,
 

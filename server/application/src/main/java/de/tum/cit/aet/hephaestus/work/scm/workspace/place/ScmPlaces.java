@@ -49,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScmPlaces implements PlaceReader {
     private static final String ROOT = "root";
     private static final String TEAM = "team";
+    static final String ACCOUNT = "account";
     private static final String REPOSITORY = "repository";
 
     private final WorkspaceMirror mirror;
@@ -123,7 +124,7 @@ public class ScmPlaces implements PlaceReader {
             var login = organization.getLogin();
             var paths = byPath.computeIfAbsent(providerId, ignored -> new HashMap<>());
             Node top = null;
-            if (admin
+            if (authorization.isAdmin()
                     || !manifest.rootIsTeam()
                     || !teams.isHiddenRoot(workspaceId, organization.getId(), providerId, organization.getNativeId())) {
                 top = nodes.computeIfAbsent(
@@ -141,7 +142,7 @@ public class ScmPlaces implements PlaceReader {
                 top.mine |= myRoots.contains(organization.getId());
                 paths.put(path(login), top);
             }
-            addTeams(workspaceId, admin, root, source, top, myTeams, nodes, paths);
+            addTeams(workspaceId, root, source, top, myTeams, nodes, paths);
         }
         addRepositories(workspaceId, accountId, page, nodes, byPath);
 
@@ -163,7 +164,6 @@ public class ScmPlaces implements PlaceReader {
 
     private void addTeams(
             long workspaceId,
-            boolean admin,
             WorkspaceMirror.ConnectedRoot root,
             ScmReferences.Source source,
             @Nullable Node top,
@@ -172,7 +172,10 @@ public class ScmPlaces implements PlaceReader {
             Map<String, Node> paths) {
         var organization = root.organization();
         var manifest = source.manifest();
-        var excluded = admin ? Set.<Long>of() : settings.getExcludedTeamIds(workspaceId, organization.getId(), true);
+        // An admin can show a hidden team again. A secret team is only for whom the tool shows it to.
+        var excluded = authorization.isAdmin()
+                ? settings.getSecretTeamIds(workspaceId, organization.getId())
+                : settings.getExcludedTeamIds(workspaceId, organization.getId(), true);
         var found = teams.findAllByOrganizationIdAndProviderId(organization.getId(), organization.getProviderId());
         // GitLab keeps the connected group as a team too. Its place is the root.
         var twin = found.stream()
@@ -414,7 +417,7 @@ public class ScmPlaces implements PlaceReader {
         if (!(reference instanceof ProviderReference.Visible visible))
             throw new IllegalStateException("The page has the source of this account");
         return new Person(
-                PlaceReader.key(source.kind(), "account", row.getUserId()),
+                PlaceReader.key(source.kind(), ACCOUNT, row.getUserId()),
                 visible,
                 row.getAutomated(),
                 row.getAccountId());
