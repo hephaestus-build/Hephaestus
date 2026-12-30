@@ -80,6 +80,7 @@ public class MentorMessagesController {
                         value.required("scopeEpoch").asString());
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @GetMapping
     public ResponseEntity<ConversationDTO> getConversation(
             WorkspaceContext workspace, @RequestParam(defaultValue = "main") String conversation) {
@@ -87,6 +88,7 @@ public class MentorMessagesController {
         return scoped(snapshot, timeline.conversation(snapshot));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @GetMapping("/entries")
     @ApiResponse(
             responseCode = "200",
@@ -110,6 +112,7 @@ public class MentorMessagesController {
         return scoped(page, timeline.entries(page));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @GetMapping("/entries/{entryId}/thread")
     @ApiResponse(
             responseCode = "200",
@@ -194,6 +197,7 @@ public class MentorMessagesController {
                 new ConversationSubmissionDTO(timeline.turn(turn), timeline.entry(submission.required("question"))));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @PatchMapping("/turns/{turnId}/status")
     @Operation(
             summary = "Stop a turn",
@@ -219,6 +223,7 @@ public class MentorMessagesController {
         return scoped(updated, timeline.turn(updated));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @PutMapping("/read")
     public ResponseEntity<ConversationReadDTO> markConversationRead(
             WorkspaceContext workspace,
@@ -255,6 +260,7 @@ public class MentorMessagesController {
         return scoped(row, timeline.entry(row));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @PutMapping("/entries/{entryId}/vote")
     public ResponseEntity<ConversationEntryDTO> setConversationVote(
             WorkspaceContext workspace,
@@ -263,6 +269,7 @@ public class MentorMessagesController {
         return vote(workspace.id(), entryId, request.vote() == ConversationEntry.Vote.HELPFUL ? "up" : "down");
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @DeleteMapping("/entries/{entryId}/vote")
     @RecentSignInExempt(reason = "Clears a personal rating")
     public ResponseEntity<ConversationEntryDTO> clearConversationVote(
@@ -270,6 +277,7 @@ public class MentorMessagesController {
         return vote(workspace.id(), entryId, "clearVote");
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @DeleteMapping("/entries/{entryId}")
     @RecentSignInExempt(reason = "Removes a personal message")
     public ResponseEntity<Void> deleteConversationEntry(WorkspaceContext workspace, @PathVariable UUID entryId) {
@@ -277,6 +285,7 @@ public class MentorMessagesController {
         return removed(workspace.id());
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @DeleteMapping
     @RecentSignInExempt(reason = "Removes a personal conversation")
     public ResponseEntity<Void> deleteConversation(

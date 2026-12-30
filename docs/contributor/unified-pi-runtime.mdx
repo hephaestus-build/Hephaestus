@@ -175,6 +175,8 @@ The browser authenticates the stream with its cookie, and a native client with `
 - Then the server asks the session each second for changes after the last position. Each question checks the access of the member again.
 - For a change, it sends the snapshot again. Then it sends a `turn` event for each changed turn and an `entry` event for each changed message.
 - A turn shows its phase: it thinks, it uses a tool, or it writes. The words of an answer appear when the model has written all of them.
+- A stream without a change sends the comment `ping` every 20 seconds, so that a proxy keeps it open.
+- The stream ends when the person leaves the workspace or when an admin blocks the account.
 - One person can have 10 open streams in a workspace.
 
 No server owns a stream. The app can connect to another server and misses nothing.
