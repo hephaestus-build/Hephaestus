@@ -1,0 +1,14 @@
+import type { Tool } from "./define-integration";
+
+/** The tools for the first load. A page that shows the work of a tool reads `registry.ts`. */
+export const tools = Object.values(
+	import.meta.glob<Tool>("./*/tool.ts", { eager: true, import: "tool" }),
+).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
+
+export const toolByProvider = new Map(tools.map((tool) => [tool.provider, tool]));
+
+export function displayHost(provider: string | undefined, host: string | undefined) {
+	return provider !== undefined && toolByProvider.get(provider)?.publicHost === host?.toLowerCase()
+		? undefined
+		: host;
+}

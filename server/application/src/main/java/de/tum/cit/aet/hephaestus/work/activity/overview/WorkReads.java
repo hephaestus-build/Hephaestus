@@ -5,8 +5,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRows.Filter;
-import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemRows.Position;
+import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemListRepository.Filter;
+import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemListRepository.Position;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountDTO.WorkCountBeforeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO;
@@ -41,7 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The list of work, its counts and its durations for one reader. All three resolve a {@link WorkItemQuery} the same
- * way and read it through {@link WorkItemRows}. The places of a reader can ask a tool, so no transaction is open here.
+ * way and read it through {@link WorkItemListRepository}. The places of a reader can ask a tool, so no transaction
+ * is open here.
  */
 @Service
 @ConditionalOnServerRole
@@ -54,7 +55,7 @@ public class WorkReads {
     private static final Set<String> MEASURED_BY = Set.of("place", "tool", "kind");
     private static final Set<String> REPOSITORY_TOOLS = Set.of("GITHUB", "GITLAB");
 
-    private final WorkItemRows rows;
+    private final WorkItemListRepository rows;
     private final AdmittedWorkService admitted;
     private final WorkPlaces places;
     private final PeopleService people;

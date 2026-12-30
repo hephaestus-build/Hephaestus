@@ -83,31 +83,35 @@ export interface ActivityMeasure {
 	columns?: readonly WorkColumn[];
 }
 
-export interface LibraryAdapter {
+/** What the first load holds of a tool, because every page can draw it. Keep each view out of it. */
+export interface Tool {
+	provider: string;
+	name: string;
+	mark: Glyph;
+	order?: number;
+	/** This site is implicit when the tool is named. Keep the host for every other installation. */
+	publicHost?: string;
+	/** A page can name these without workspace options. The labels confer no capabilities. */
+	nouns?: ReadonlyMap<string, WorkNoun>;
+	/** Tools configured in General instead of the workspace connection catalog. */
+	generalSettings?: readonly string[];
+}
+
+export interface LibraryAdapter extends Tool {
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
 	reviewSections?: { requests: string; changes: string; failed: string };
 	people?: PeopleAdapter;
-	order?: number;
-	/** A page can name these without workspace options. The labels confer no capabilities. */
-	nouns?: ReadonlyMap<string, WorkNoun>;
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
 	/** The tool’s word for the places that hold its work, in the plural: "Repositories", "Channels". */
 	places?: string;
-	/** This site is implicit when the tool is named. Keep the host for every other installation. */
-	publicHost?: string;
 	/** A product can name a specific editor for its own work links. */
 	openIn?: (kind: string) => string | undefined;
 	/** Internal storage states need not be states in the tool. */
 	hideState?: (kind: string, code: string) => boolean;
-	/** Tools configured in General instead of the workspace connection catalog. */
-	generalSettings?: readonly string[];
 	artwork?: () => Promise<Artwork>;
-	provider: string;
-	name: string;
-	mark: Glyph;
 }
 
 export interface NativeActivity {

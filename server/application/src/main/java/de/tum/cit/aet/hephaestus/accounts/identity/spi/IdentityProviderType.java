@@ -24,6 +24,16 @@ public enum IdentityProviderType implements ProviderReference.Tool {
         public boolean keepsSecretTeamsFromMembers() {
             return true;
         }
+
+        @Override
+        public boolean submitsReviews() {
+            return true;
+        }
+
+        @Override
+        public boolean showsAllWorkToEachReader() {
+            return true;
+        }
     },
     GITLAB("GitLab", ProviderTeamId.NONE) {
         @Override
@@ -64,6 +74,19 @@ public enum IdentityProviderType implements ProviderReference.Tool {
 
     /** False where a secret team is only a private group, which the members of the workspace may see. */
     public boolean keepsSecretTeamsFromMembers() {
+        return false;
+    }
+
+    /**
+     * True where a person submits a review, which keeps its author, its commit and its line comments. False where an
+     * approval is one row that changes in place, names no commit, and is used again after the reviewer is erased.
+     */
+    public boolean submitsReviews() {
+        return false;
+    }
+
+    /** False where a repository can limit issues, changes and files each to fewer people. */
+    public boolean showsAllWorkToEachReader() {
         return false;
     }
 

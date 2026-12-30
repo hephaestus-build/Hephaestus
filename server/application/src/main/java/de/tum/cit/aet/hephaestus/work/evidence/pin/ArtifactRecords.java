@@ -4,15 +4,21 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
+import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,7 +35,7 @@ import tools.jackson.databind.ObjectMapper;
 @OwnerScope.StoredOwnerOperation
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class ArtifactRecords implements ArtifactIndex {
+class ArtifactRecords implements ArtifactIndex, CopiedItems {
     private record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
 
     private Metadata metadata(ResultSet row, String json) throws SQLException {
@@ -108,6 +114,32 @@ class ArtifactRecords implements ArtifactIndex {
                         id)
                 .stream()
                 .findFirst();
+    }
+
+    /** The caller can hold the binding of an account, so this read has its own transaction. */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Set<UUID> without(long workspaceId, Set<UUID> copies, Collection<Long> itemIds) {
+        if (copies.isEmpty()) return Set.of();
+        bind(workspaceId);
+        record Source(UUID copy, String key) {}
+        var sources = jdbc.query(
+                """
+                SELECT artifact_id,source_key FROM artifact_dependency
+                WHERE workspace_id=? AND artifact_id=ANY(?) AND source_key IS NOT NULL
+                """,
+                (rs, row) -> new Source(
+                        Objects.requireNonNull(rs.getObject(1, UUID.class)), Objects.requireNonNull(rs.getString(2))),
+                workspaceId,
+                new SqlArrayValue("uuid", copies.toArray()));
+        // A key is a digest, so it names its item only when the item is known.
+        var keys = itemIds.stream()
+                .map(id -> SourceDependencies.item(workspaceId, id))
+                .collect(Collectors.toSet());
+        var proven = new HashSet<UUID>();
+        sources.forEach(source -> proven.add(source.copy()));
+        sources.stream().filter(source -> keys.contains(source.key())).forEach(source -> proven.remove(source.copy()));
+        return proven;
     }
 
     @Override

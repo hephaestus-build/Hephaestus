@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -30,6 +33,9 @@ public class WorkReadAccess {
     private final ProductItemQuery items;
     private final RepositoryReadAccess repositories;
     private final ItemDescriptorRegistry descriptors;
+    private final ReviewRepository reviews;
+    private final WorkItems rows;
+    private final CopiedItems copied;
 
     /** The review whose evidence a reader opens, or no review where only the work is named. */
     public record Reviewed(@Nullable UUID reviewId, long itemId) {
@@ -46,19 +52,20 @@ public class WorkReadAccess {
 
     /** Resolve each level in one read. Missing work and broken parent chains cannot prove repository access. */
     public Set<Reviewed> readable(long workspaceId, Set<Reviewed> requested, long accountId) {
-        var items = requested.stream().map(Reviewed::itemId).collect(Collectors.toSet());
-        var allowed = readable(workspaceId, items, accountId, true);
-        return requested.stream()
-                .filter(review -> allowed.contains(review.itemId()))
-                .collect(Collectors.toSet());
+        return readable(workspaceId, requested, accountId, true);
     }
 
     /** The attempt list names the item and its status without quoting a review's evidence. */
     public Set<Long> readableAttempts(long workspaceId, Set<Long> itemIds, long accountId) {
-        return readable(workspaceId, itemIds, accountId, false);
+        var requested = itemIds.stream().map(id -> new Reviewed(null, id)).collect(Collectors.toSet());
+        return readable(workspaceId, requested, accountId, false).stream()
+                .map(Reviewed::itemId)
+                .collect(Collectors.toSet());
     }
 
-    private Set<Long> readable(long workspaceId, Set<Long> itemIds, long accountId, boolean includesEvidence) {
+    private Set<Reviewed> readable(
+            long workspaceId, Set<Reviewed> requested, long accountId, boolean includesEvidence) {
+        var itemIds = requested.stream().map(Reviewed::itemId).collect(Collectors.toSet());
         var found = new HashMap<>(items.findAll(workspaceId, itemIds));
         var level = found.values().stream().toList();
         while (!level.isEmpty()) {
@@ -73,20 +80,26 @@ public class WorkReadAccess {
             found.putAll(next);
             level = next.values().stream().toList();
         }
-        var allowed = new HashSet<Long>();
+        var allowed = new HashSet<Reviewed>();
+        var unproven = new HashSet<Reviewed>();
         Map<Source, Set<Feature>> grants = null;
-        for (long id : itemIds) {
-            var item = found.get(id);
+        for (var request : requested) {
+            var item = found.get(request.itemId());
             if (item == null) continue;
             if (!item.kind().isRepositoryWork()) {
-                allowed.add(id);
+                allowed.add(request);
                 continue;
             }
             var owner = repository(item, found::get);
             if (owner == null) continue;
             if (grants == null) grants = repositories.features(workspaceId, accountId);
-            if (permits(item, owner, grants, includesEvidence)) allowed.add(id);
+            switch (decide(item, owner, grants, includesEvidence)) {
+                case ALLOWED -> allowed.add(request);
+                case ONLY_WITHOUT_ISSUES -> unproven.add(request);
+                case REFUSED -> {}
+            }
         }
+        allowed.addAll(withoutIssues(workspaceId, unproven));
         return allowed;
     }
 
@@ -102,7 +115,13 @@ public class WorkReadAccess {
         if (item == null) return false;
         var owner =
                 repository(item, id -> items.findAlsoRemoved(workspaceId, id).orElse(null));
-        return owner != null && permits(item, owner, repositories.features(workspaceId, accountId), true);
+        if (owner == null) return false;
+        return switch (decide(item, owner, repositories.features(workspaceId, accountId), true)) {
+            case ALLOWED -> true;
+            case ONLY_WITHOUT_ISSUES ->
+                withoutIssues(workspaceId, Set.of(request)).contains(request);
+            case REFUSED -> false;
+        };
     }
 
     private static @Nullable ItemRef repository(ItemRef first, LongFunction<@Nullable ItemRef> lookup) {
@@ -120,20 +139,62 @@ public class WorkReadAccess {
         return null;
     }
 
-    /**
-     * A result names the reviewed item but can also quote linked issues, so a reader of it needs the issues too.
-     */
-    private boolean permits(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
+    private enum Decision {
+        ALLOWED,
+        ONLY_WITHOUT_ISSUES,
+        REFUSED
+    }
+
+    /** A result names the reviewed item but can also quote linked issues, so a reader of it can need the issues too. */
+    private Decision decide(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants, boolean includesEvidence) {
         var connection = owner.connectionId();
         var repository = owner.sourceId();
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
-        if (connection == null || descriptor == null) return false;
-        var required = descriptor.repositoryFeatures();
+        if (connection == null || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
+            return Decision.REFUSED;
+        }
+        var required = repositoryWork.repositoryFeatures();
         var granted = grants.getOrDefault(new Source(connection, repository), Set.of());
-        return !required.isEmpty()
-                && granted.containsAll(required)
-                && (!includesEvidence
+        if (required.isEmpty() || !granted.containsAll(required)) return Decision.REFUSED;
+        return !includesEvidence
                         || granted.contains(Feature.ISSUES)
-                        || descriptor.evidence().linkedIssueSources().isEmpty());
+                        || descriptor.evidence().linkedIssueSources().isEmpty()
+                ? Decision.ALLOWED
+                : Decision.ONLY_WITHOUT_ISSUES;
+    }
+
+    /**
+     * The reviews that read no issue: neither their copy of the work nor a copy that an earlier review of it read was
+     * made from one. No review or no copy proves nothing.
+     */
+    private Set<Reviewed> withoutIssues(long workspaceId, Set<Reviewed> requested) {
+        var ids = requested.stream()
+                .map(Reviewed::reviewId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (ids.isEmpty()) return Set.of();
+        var read = reviews.readCopies(workspaceId, ids);
+        var copies = read.stream()
+                .map(ReviewRepository.ReadCopy::getCopyId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (copies.isEmpty()) return Set.of();
+        var kinds = descriptors.all().stream()
+                .filter(descriptor -> descriptor instanceof ItemDescriptor.RepositoryWork work
+                        && work.repositoryFeatures().contains(Feature.ISSUES))
+                .map(descriptor -> descriptor.kind().value())
+                .collect(Collectors.toSet());
+        var proven = copied.without(workspaceId, copies, rows.idsOfKinds(workspaceId, kinds));
+        var found = new HashMap<Reviewed, Boolean>();
+        for (var row : read) {
+            var copy = row.getCopyId();
+            found.merge(
+                    new Reviewed(row.getReviewId(), row.getItemId()),
+                    copy != null && proven.contains(copy),
+                    Boolean::logicalAnd);
+        }
+        return requested.stream()
+                .filter(request -> found.getOrDefault(request, false))
+                .collect(Collectors.toSet());
     }
 }

@@ -8,8 +8,10 @@ import {
 } from "@earendil-works/pi-durable";
 import { arr, bool, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
 
+import type { Cause } from "#src/contract/review.ts";
+
 import type { Draft, Together } from "./contract.ts";
-import type { Address, Cause, Id, Ref, Role, Source, Until } from "./forms.ts";
+import type { Address, Id, Ref, Role, Source, Until } from "./forms.ts";
 import { ownerText, pictureText, quote, refText, taskWords } from "./render.ts";
 
 /** What the tools need from the session that carries them. */

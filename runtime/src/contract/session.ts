@@ -1,6 +1,6 @@
-import type { Address, Cause, Id, Readers, Ref, Source } from "#src/together/forms.ts";
+import type { Address, Id, Readers, Ref, Source } from "#src/together/forms.ts";
 
-import type { Detail, Ref as Stored } from "./review.ts";
+import type { Cause, Detail, Ref as Stored } from "./review.ts";
 
 // The owner of a session on the wire. `mentor:<workspace>/<person>` · `work:<item>`.
 export interface Owner {
@@ -41,6 +41,8 @@ export interface Said {
 	at: string;
 	replyTo?: string;
 	pageContext?: string;
+	// The message had a file, and Hephaestus reads none.
+	unreadFile?: true;
 	text: string;
 	attachments: readonly Stored[];
 }
@@ -72,7 +74,10 @@ export type Input =
 	// The end of a call that this session made, found by the key that the session wrote before it.
 	| { kind: "receipt"; key: string; state: Delivery["state"] }
 	// A person or a tool account. The session ends what it holds about them and says what it ended.
-	| { kind: "erase"; subject: Id };
+	| { kind: "erase"; subject: Id }
+	// A tool was disconnected. The session ends everything that was said over this connection up
+	// to the time of the envelope, and what rests on it. A later connection starts anew.
+	| { kind: "forget"; connection: Id };
 export interface Envelope {
 	to: Address;
 	at: string;
@@ -149,6 +154,6 @@ export interface Profile {
 	note?: OwnNote;
 }
 export type ProfileChange =
-	| { op: "goal"; goal: LearningGoal }
-	| { op: "preference"; preference: FeedbackPreference; remove?: true }
-	| { op: "note"; expectedRevision: number | null; text: string | null };
+	// Without an id it starts a new goal. A goal that the person removed stays removed.
+	| { op: "goal"; goal: { id?: Id; words: string; state: LearningGoal["state"] } }
+	| { op: "preference"; preference: FeedbackPreference; remove?: true };

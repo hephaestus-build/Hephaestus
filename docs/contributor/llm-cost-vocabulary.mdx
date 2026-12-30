@@ -197,7 +197,7 @@ Meters print "X of Y" and derive the difference for display only.
 ## Rule 7 — Say what the bound is, not how it feels
 
 Where an effect is not immediate, copy states the bound the system actually keeps rather than hedging.
-Saving a cap says "New calls resume **within a minute**" because `ProxyBudgetGate` caches its verdict for 5 seconds.
+Saving a cap says "New calls resume **within a minute**" because the server reads the budget again for each call.
 "Resumes now" would be false.
 "About a minute" would give no firm bound.
 See [ADR 0027](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0027-dialog-lifetime-and-where-a-write-outcome-lands.md) for where the confirmation itself is allowed to appear.
@@ -239,10 +239,6 @@ This distinction does not establish complete call coverage.
 
 Each model call has one `llm_usage_event` row ([model calls](./practice-review-runtime.mdx#model-calls)).
 The row freezes the model, the funding source and the rates of the call's model kind when the call opens. A call is dated by its start, so a call that ends after midnight on the 1st stays in the month it started in.
-The runner's own usage report is not a billing source.
-
-The proxy checks the work limits of the review attempt and the model call limit of each agent.
-It returns `AGENT_LIMIT` when the agent has reached its limit for model calls.
 New input includes cache writes and excludes cache reads.
 Each open call counts as one call. Its tokens count when the measurement arrives.
 
@@ -339,7 +335,7 @@ It refuses a transaction that declares another isolation, because a REPEATABLE R
 A capped purse refuses a call without a bound, and a purse whose month has a row of unknown cost.
 
 The row is the reservation: the call's measurement, its end before the send at zero, and recovery at the bound release or keep it.
-`ProxyBudgetGate#refusal` maps a verdict that only the open calls cause to `BUDGET_HELD` for a Mentor call, and every other refusal to `BUDGET`.
+If only the open calls take the rest of the budget, the runtime waits and asks again (`LlmBudgetHold.HELD_BY_OPEN_CALLS`). A spent budget refuses the call.
 Thus, an open call holds its bound while it is at its provider, and a call whose usage was not measured keeps its bound.
 Such a call does not make a purse or a review unverifiable.
 Only a row with neither a price nor a bound does ([Rule 4](#rule-4--never-render-a-pricing-or-budget-enum)).

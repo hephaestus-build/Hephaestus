@@ -35,7 +35,7 @@ const input = async (person: string, key: string, body: object) =>
 		world.mentor(person),
 		"event",
 		key,
-		{ to: world.mentor(person), at, cause: { source: "person", id: person, root: key }, body },
+		{ to: world.mentor(person), at, cause: { source: "person", id: person, at, root: key }, body },
 		person,
 	);
 const query = async (person: string, section = "page") =>
@@ -339,7 +339,7 @@ const revise = async (person: string, revision: string, text: string | null, cha
 		{
 			to: world.mentor(person),
 			at: later,
-			cause: { source: "person", id: person, root: "edit" },
+			cause: { source: "person", id: person, at, root: "edit" },
 			body: { kind: "edited", surface: surface(channel), nativeId: ts, revision, text },
 		},
 		person,

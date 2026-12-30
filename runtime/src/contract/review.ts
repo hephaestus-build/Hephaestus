@@ -40,7 +40,7 @@ export interface Target {
 	// the changes since then.
 	earlier?: { run: string; target: string; revision: string; problems: readonly string[] };
 }
-// Why a run started: the event, schedule, person or session, and when. A chain of causes names its
+// Why a run or a turn started: the event, schedule, person or session, and when. A chain of causes names its
 // first one in `root`. Without `root`, this cause is the first.
 export interface Cause {
 	source: string;

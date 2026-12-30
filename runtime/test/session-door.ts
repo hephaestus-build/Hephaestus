@@ -8,7 +8,7 @@ import { accepted, World } from "./session-world.ts";
 
 await using world = new World({
 	workspace: "17",
-	members: ["7", "8"],
+	members: ["7", "8", "9"],
 	admins: [],
 	places: {},
 	items: {},
@@ -24,7 +24,12 @@ const at = "2026-01-01T00:00:00Z";
 const denied = { ok: false, reason: "denied" };
 const conflict = { ok: false, reason: "conflict" };
 const gone = { ok: false, reason: "gone" };
-const cause = (root: string, person = "7") => ({ source: "person", id: person, root });
+const cause = (root: string, person = "7") => ({
+	source: "person",
+	id: person,
+	at,
+	root,
+});
 const app = { kind: "app" };
 const said = (nativeId: string, text: string, more: object = {}, person = "7") => ({
 	to: maya,
@@ -240,7 +245,7 @@ console.log("ok the web app");
 	const receipt = {
 		to: maya,
 		at,
-		cause: { source: "event", id: "receipt", root: ts },
+		cause: { source: "event", id: "receipt", at, root: ts },
 		body: { kind: "receipt", key, state: "confirmed" },
 	};
 	assert.deepEqual(
@@ -291,6 +296,66 @@ console.log("ok the web app");
 	await world.forgets(["And now?"]);
 }
 console.log("ok a direct message, a closed history and erasure");
+
+// A tool is disconnected. What the person wrote there goes, with each answer that could have read
+// it. What they wrote in the app stays, and a later connection starts anew.
+{
+	const lena = world.mentor("9");
+	const surface = { kind: "tool", connection: "T", channel: "D9" };
+	const write = async (nativeId: string, text: string, more: object = {}) =>
+		world.post(
+			lena,
+			"event",
+			nativeId,
+			{ ...said(nativeId, text, more, "9"), to: lena, cause: cause(nativeId, "9") },
+			"9",
+		);
+	const texts = async () =>
+		z
+			.object({ content: z.array(z.object({ text: z.string() })) })
+			.parse(await world.inspect(lena, { op: "entries", conversation: "main", size: 20 }, "9"))
+			.content.map((one) => one.text)
+			.toReversed();
+	const answered = async (n: number) =>
+		world.until(`${String(n)} messages of Lena`, async () => {
+			const all = await texts();
+			return all.length === n;
+		});
+	await accepted(write("app-1", "In the app"));
+	await answered(2);
+	await accepted(write("ts-1", "See my file", { surface, unreadFile: true }));
+	await answered(4);
+	assert.match(world.prompts.at(-1)?.raw ?? "", /See my file\\n\\nThe message had a file\./u);
+	await accepted(write("app-2", "And after that?"));
+	await answered(6);
+	const end = "2026-01-02T00:00:00Z";
+	const forget = async (person?: string) =>
+		world.post(
+			lena,
+			"event",
+			"forget",
+			{
+				to: lena,
+				at: end,
+				cause: { source: "event", id: "forget", at: end },
+				body: { kind: "forget", connection: "T" },
+			},
+			person,
+		);
+	assert.deepEqual(await forget("9"), denied);
+	world.dieOn("removed", "after");
+	const first = await forget();
+	assert.ok(first.ok);
+	assert.deepEqual(await texts(), ["In the app", "You said: In the app", "And after that?"]);
+	assert.ok(!world.stored().includes("See my file"));
+	await world.until("the database knows it", () => world.pendingDeaths.length === 0);
+	assert.deepEqual(await write("ts-late", "Said before the end", { surface }), gone);
+	await accepted(write("ts-2", "Connected again", { surface, at: "2026-01-03T00:00:00Z" }));
+	await answered(5);
+	assert.deepEqual(await forget(), first);
+	await answered(5);
+}
+console.log("ok a tool that is disconnected");
 
 // The conversion of an old conversation. A question that it answered is not asked again.
 {
@@ -356,6 +421,17 @@ console.log("ok a direct message, a closed history and erasure");
 		entry,
 		cleared,
 		question,
+		{
+			...entry,
+			id: randomUUID(),
+			kind: "USER",
+			surface: "SLACK",
+			words: "Asked in Slack",
+			vote: null,
+			native: "1700000000.000002",
+			channel: "D8",
+			team: "T8",
+		},
 		{
 			...source,
 			type: "turn",
@@ -440,5 +516,15 @@ console.log("ok a direct message, a closed history and erasure");
 	await accepted(world.post(jonas, "event", "remove", removal, "8"));
 	assert.deepEqual(await ask("Original question"), conflict);
 	assert.doesNotMatch(await entries(), /Original question/u);
+	assert.match(await entries(), /Asked in Slack/u);
+	const forget = {
+		to: jonas,
+		at,
+		cause: { source: "event", id: "forget", at },
+		body: { kind: "forget", connection: "T8" },
+	};
+	await accepted(world.post(jonas, "event", "forget", forget));
+	assert.doesNotMatch(await entries(), /Asked in Slack/u);
+	assert.match(await entries(), /Archived answer/u);
 }
 console.log("ok a converted conversation");

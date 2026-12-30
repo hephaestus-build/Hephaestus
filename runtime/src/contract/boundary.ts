@@ -1,10 +1,10 @@
 import type { Together } from "#src/together/contract.ts";
-import type { Cause, Readers } from "#src/together/forms.ts";
+import type { Readers } from "#src/together/forms.ts";
 import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
 import type { RunEvent } from "./graph.ts";
 import type {
 	Assignment,
-	Cause as Started,
+	Cause,
 	Closure,
 	Detail,
 	Pin,
@@ -48,7 +48,7 @@ interface TextStart {
 type ReviewStart = Assignment & {
 	review: string;
 	pin: Pin;
-	cause: Started;
+	cause: Cause;
 	question?: Question;
 } & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
 type Start = ReviewStart | TextStart;
@@ -60,7 +60,7 @@ type TextEnd = { run: string; position: 1; kind: "text" } & (
 type Event =
 	// What a durable session receives. A wake says only that its inbox holds something.
 	| Envelope
-	| ({ cause: Started } & (
+	| ({ cause: Cause } & (
 			| {
 					to: Session;
 					event:

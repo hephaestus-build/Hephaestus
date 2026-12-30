@@ -162,8 +162,8 @@ void test("tools cannot import each other and the base cannot import a tool", ()
 	const mark = "integrations/github/components/Mark.tsx";
 	const base = "components/patterns/status/Status.tsx";
 	const files = {
-		"integrations/github/integration.ts": "",
-		"integrations/gitlab/integration.ts": "",
+		"integrations/github/tool.ts": "",
+		"integrations/gitlab/tool.ts": "",
 		[mark]: "",
 		[view]: 'import "@/integrations/github/components/Mark";',
 		[base]: 'const view=import("@/integrations/gitlab/items/issue/Issue");',
@@ -172,8 +172,8 @@ void test("tools cannot import each other and the base cannot import a tool", ()
 });
 
 const quillroom = {
-	"integrations/quillroom/integration.ts":
-		'export const adapter = { provider: "QUILL_ROOM", name: "Quillroom" } as const;',
+	"integrations/quillroom/tool.ts":
+		'export const tool = { provider: "QUILL_ROOM", name: "Quillroom" } as const;',
 	"integrations/quillroom/Mark.tsx": "export const Mark = () => <span>Quillroom</span>;",
 };
 

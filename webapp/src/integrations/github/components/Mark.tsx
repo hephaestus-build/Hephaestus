@@ -2,7 +2,7 @@ import { MarkGithubIcon } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { ComponentProps } from "react";
 import type { Glyph } from "@/integrations/define-integration";
-import s from "@/integrations/github/foundations/Primer.module.css";
+import s from "@/integrations/github/foundations/Mark.module.css";
 
 export function Mark({ className, "aria-hidden": hidden = true, ...props }: ComponentProps<Glyph>) {
 	return (
