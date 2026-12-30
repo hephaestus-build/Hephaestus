@@ -238,6 +238,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         assertThat(parent.getParentDocumentId()).isNull();
         assertThat(parent.getOutlineCreatedAt()).isEqualTo(Instant.parse("2026-07-11T05:23:17.240Z"));
         assertThat(parent.getOutlineUpdatedAt()).isEqualTo(Instant.parse("2026-07-11T05:23:18.441Z"));
+        assertThat(parent.getOutlineRevision()).isEqualTo(4L);
+        assertThat(parent.getPublishedAt()).isEqualTo(Instant.parse("2026-07-11T05:23:17.248Z"));
         assertThat(parent.getCreatedBySubject()).isEqualTo(ADMIN_SUBJECT);
         assertThat(parent.getCreatedByName()).isEqualTo(ADMIN_NAME);
         assertThat(parent.getUpdatedBySubject()).isEqualTo(ADMIN_SUBJECT);
@@ -293,8 +295,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     @ValueSource(strings = {"archivedAt", "deletedAt"})
     void shouldWithdrawTeamAccessWhenTheCollectionIsNoLongerLive(String field) {
         var entry = MAPPER.readValue("""
-                {"id":"%s", "permission":"read_write", "%s":"2026-01-01T00:00:00Z"}
-                """.formatted(COLLECTION_ID, field), OutlineCollectionModel.class);
+            {"id":"%s", "permission":"read_write", "%s":"2026-01-01T00:00:00Z"}
+            """.formatted(COLLECTION_ID, field), OutlineCollectionModel.class);
         assertNotNull(entry.getPermission());
         assertThat(entry.getPermission().getValue()).isEqualTo("read_write");
         collection.recordTeamAccess(collection.selection(), Instant.EPOCH, "read");

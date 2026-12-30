@@ -326,7 +326,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         OutlineDocument unlisted = mirrored(unlistedCopy());
         inMirror(listed, unlisted);
         String document = """
-                {"id":"doc-%d","title":"Design","collectionId":"col-1","updatedAt":"2026-02-01T00:00:00.000Z"}""";
+            {"id":"doc-%d","title":"Design","collectionId":"col-1","updatedAt":"2026-02-01T00:00:00.000Z"}\
+            """;
         String firstPage = IntStream.range(0, 100).mapToObj(document::formatted).collect(Collectors.joining(","));
         AtomicInteger pages = new AtomicInteger();
         // The client reads the list, because it is the client that recognizes a missing part.
@@ -1133,6 +1134,29 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(collection.getDocumentsSyncedAt()).isNotNull();
         assertThat(collection.getDocumentsUpstream()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldWithdrawTheOldCopyWhenAMoveHasTheSameTimestamp() {
+        var old = mirrored("moved");
+        old.setOutlineUpdatedAt(T1);
+        old.setBodyMarkdown("selected only");
+        old.setContentHash("old");
+        inMirror(old);
+        when(outlineApiClient.findReadableDocument(SERVER_URL, "token", "moved"))
+                .thenReturn(Optional.of(OutlineClientModels.document("moved", "outside", T1, null)));
+
+        service(10)
+                .refreshDocument(
+                        REF,
+                        "documents.move",
+                        "moved",
+                        new OutlineDocumentNotice("outside", T1, null),
+                        EventSteps.untracked());
+
+        assertThat(old.isDeleted()).isTrue();
+        assertThat(old.getBodyMarkdown()).isNull();
+        verify(erasure).deletedInOutline(WORKSPACE, old.getId());
     }
 
     @Test

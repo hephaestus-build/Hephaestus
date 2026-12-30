@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermi
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -212,7 +213,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         String title = doc.getTitle();
         return new ItemSnapshot(
                 item,
-                DocumentEvents.version(title, hash, doc.getArchivedAt() != null, doc.getCreatedBySubject()),
+                OutlineDocumentSnapshot.of(doc).itemVersion(hash),
                 new WorkspaceConnectionRef(
                         IntegrationKind.OUTLINE, item.workspaceId(), connection.teamId(), doc.getConnectionId()),
                 state(doc.getArchivedAt() != null),
@@ -307,6 +308,9 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         metadata.put("id", Long.toString(pinned.item().itemId()));
         metadata.put("sourceId", doc.getId().toString());
         metadata.put("title", doc.getTitle());
+        metadata.put("documentId", doc.getDocumentId());
+        metadata.put("collectionId", doc.getCollectionId());
+        if (doc.getOutlineRevision() != null) metadata.put("revision", doc.getOutlineRevision());
         metadata.put("collection", projected.collectionName());
         metadata.put("collectionSlug", doc.getCollectionSlug());
         metadata.put("slug", doc.getSlug());

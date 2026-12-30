@@ -332,8 +332,7 @@ public class OutlineDocumentSyncService {
      * call. A deletion here proves none, so it reads the document first, and so does {@link #UNPUBLISH_EVENT}. Anything
      * else reads the document from Outline and upserts it if its collection is mirrored. A document that Outline
      * does not have or that is not published tombstones. If Outline refuses the document to the key, only
-     * {@link #UNPUBLISH_EVENT} tombstones it, and any other read fails. A notice from another collection, or about a new
-     * document in none, asks Outline nothing.
+     * {@link #UNPUBLISH_EVENT} tombstones it, and any other read fails. A move can revoke a previously mirrored document even on a timestamp tie.
      */
     public void refreshDocument(
             Access grant, String eventName, String documentId, OutlineDocumentNotice notice, EventSteps attempt) {
@@ -417,6 +416,8 @@ public class OutlineDocumentSyncService {
         }
         if (payloadUpdatedAt != null
                 && mirrored.isPresent()
+                && !"documents.move".equals(eventName)
+                && mirrored.get().collectionId().equals(notice.collectionId())
                 && ProviderStateVersion.cannotReplace(
                         payloadUpdatedAt, mirrored.get().outlineUpdatedAt())
                 && (mirrored.get().hasBody() || archives)) {
@@ -447,6 +448,7 @@ public class OutlineDocumentSyncService {
                         payloadUpdatedAt,
                         doc -> {
                             doc.setArchivedAt(archivedAt);
+                            doc.setOutlineRevision(null);
                             doc.setOutlineUpdatedAt(payloadUpdatedAt);
                         },
                         attempt);
@@ -456,12 +458,17 @@ public class OutlineDocumentSyncService {
         }
         String noticedCollectionId = notice.collectionId();
         // Not ours to ingest: the document is in a collection that nobody selected, or, as a draft, in none.
-        if (noticedCollectionId == null
-                ? payloadUpdatedAt != null && mirrored.isEmpty()
-                : mirroredCollection(ctx, noticedCollectionId).isEmpty()) {
+        if (mirrored.isEmpty()
+                && (noticedCollectionId == null
+                        ? payloadUpdatedAt != null
+                        : mirroredCollection(ctx, noticedCollectionId).isEmpty())) {
             return;
         }
-        Document meta = MirrorRead.document(ctx.read(Part.DOCUMENT, documentId))
+        boolean moving = mirrored.isPresent()
+                && ("documents.move".equals(eventName)
+                        || (noticedCollectionId != null
+                                && !mirrored.get().collectionId().equals(noticedCollectionId)));
+        Document meta = MirrorRead.document(ctx.read(moving ? Part.READABLE_DOCUMENT : Part.DOCUMENT, documentId))
                 .filter(OutlineDocumentSyncService::isPublished)
                 .orElse(null);
         if (meta == null) {
@@ -470,12 +477,14 @@ public class OutlineDocumentSyncService {
                             ctx.grant(), documentId, Instant.now(), null, d.outlineUpdatedAt(), attempt));
             return;
         }
-        if (meta.collectionId() == null) {
-            return;
-        }
-        Optional<OutlineCollection> collection = mirroredCollection(ctx, meta.collectionId());
+        if (!documentId.equals(meta.id())) return;
+        Optional<OutlineCollection> collection =
+                Optional.ofNullable(meta.collectionId()).flatMap(id -> mirroredCollection(ctx, id));
         if (collection.isEmpty()) {
-            return; // it moved out of the mirrored collections after the event
+            mirrored.filter(d -> !d.isDeleted() && !d.collectionId().equals(meta.collectionId()))
+                    .ifPresent(d -> retention.tombstone(
+                            ctx.grant(), documentId, Instant.now(), null, d.outlineUpdatedAt(), attempt));
+            return;
         }
         Map<String, OutlineDocumentSnapshot> existing = new HashMap<>();
         mirrored.ifPresent(d -> existing.put(documentId, d));
@@ -487,8 +496,13 @@ public class OutlineDocumentSyncService {
         // the document's hash, and this event records a content change.
         documentRepository
                 .findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId)
-                .ifPresent(refreshed ->
-                        eventRecorder.record(ctx.grant(), refreshed, eventName, now, FoundBy.WEBHOOK, attempt));
+                .ifPresent(refreshed -> eventRecorder.record(
+                        ctx.grant(),
+                        refreshed,
+                        eventName,
+                        Objects.requireNonNullElseGet(attempt.eventReceipt(), () -> now),
+                        FoundBy.WEBHOOK,
+                        attempt));
     }
 
     private static boolean isPublished(Document document) {
@@ -777,7 +791,8 @@ public class OutlineDocumentSyncService {
                 && existingRow.contentHash() != null
                 && existingRow.outlineUpdatedAt() != null
                 && upstreamUpdatedAt != null
-                && existingRow.outlineUpdatedAt().equals(upstreamUpdatedAt);
+                && existingRow.outlineUpdatedAt().equals(upstreamUpdatedAt)
+                && (meta == null || Objects.equals(existingRow.outlineRevision(), observedRevision(meta)));
 
         // Nothing to persist: skip the write transaction and the full-entity load it would incur.
         if (bodyUnchanged
@@ -796,14 +811,15 @@ public class OutlineDocumentSyncService {
         Document authored = bodyUnchanged || meta != null
                 ? meta
                 : MirrorRead.document(ctx.read(Part.DOCUMENT, documentId)).orElse(null);
-        if (!bodyUnchanged && authored == null) {
-            return UpsertOutcome.UNCHANGED;
-        }
+        if (authored == null
+                || !documentId.equals(authored.id())
+                || !isPublished(authored)
+                || !desiredCollectionId.equals(authored.collectionId())) return UpsertOutcome.INCOMPLETE;
         if (!bodyUnchanged && pass != null && !pass.tryConsume()) {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
 
-        String body = bodyUnchanged ? null : MirrorRead.text(ctx.read(Part.MARKDOWN, documentId));
+        String body = bodyUnchanged ? null : markdown(ctx, authored, documentId);
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written = mirrorWriter.upsertDocument(
@@ -831,9 +847,9 @@ public class OutlineDocumentSyncService {
                     doc.setContentHash(contentHash);
                     doc.setBodyEvictedAt(null); // the body is back in the mirror — the eviction marker must not linger
                     doc.setOutlineUpdatedAt(upstreamUpdatedAt);
-                    if (authored != null) {
-                        OutlineSyncMapping.applyAuthorship(doc, authored);
-                    }
+                    doc.setOutlineRevision(observedRevision(authored));
+                    doc.setPublishedAt(authored.publishedAt());
+                    OutlineSyncMapping.applyAuthorship(doc, authored);
                     doc.setDeletedAt(null); // revive a previously tombstoned document that reappeared upstream
                     doc.setLastMaterializedAt(now);
                 },
@@ -841,6 +857,15 @@ public class OutlineDocumentSyncService {
         if (written == null) return UpsertOutcome.INCOMPLETE;
         existing.put(documentId, written);
         return bodyUnchanged ? UpsertOutcome.UNCHANGED : UpsertOutcome.EXPORTED;
+    }
+
+    // A separate export can race an edit. It is never proof of a numbered revision.
+    private static @Nullable Long observedRevision(Document meta) {
+        return meta.text() == null ? null : meta.number();
+    }
+
+    private static @Nullable String markdown(SyncContext ctx, Document meta, String id) {
+        return meta.text() != null ? meta.text() : MirrorRead.text(ctx.read(Part.MARKDOWN, id));
     }
 
     /**
@@ -898,11 +923,16 @@ public class OutlineDocumentSyncService {
             EventSteps attempt) {
         String documentId = Objects.requireNonNull(meta.id(), "Outline document must have an id");
         OutlineDocumentSnapshot snapshot = existing.get(documentId);
-        boolean needsExport = snapshot == null || snapshot.isDeleted() || !snapshot.hasBody();
+        if (!isPublished(meta) || !collection.getCollectionId().equals(meta.collectionId()))
+            return UpsertOutcome.INCOMPLETE;
+        boolean needsExport = snapshot == null
+                || snapshot.isDeleted()
+                || !snapshot.hasBody()
+                || !Objects.equals(snapshot.outlineRevision(), observedRevision(meta));
         if (needsExport && !pass.tryConsume()) {
             return UpsertOutcome.SKIPPED_FOR_BUDGET;
         }
-        String body = needsExport ? MirrorRead.text(ctx.read(Part.MARKDOWN, documentId)) : null;
+        String body = needsExport ? markdown(ctx, meta, documentId) : null;
         String contentHash = body == null ? null : OutlineSyncMapping.sha256Hex(body);
 
         OutlineDocumentSnapshot written = mirrorWriter.upsertDocument(
@@ -928,6 +958,8 @@ public class OutlineDocumentSyncService {
                     doc.setContentHash(contentHash);
                     doc.setBodyEvictedAt(null);
                     doc.setOutlineUpdatedAt(meta.updatedAt());
+                    doc.setOutlineRevision(observedRevision(meta));
+                    doc.setPublishedAt(meta.publishedAt());
                     OutlineSyncMapping.applyAuthorship(doc, meta);
                     doc.setLastMaterializedAt(now);
                 },

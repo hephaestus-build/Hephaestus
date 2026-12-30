@@ -91,6 +91,13 @@ public class OutlineDocument {
     @Column(name = "content_hash", length = 64)
     private @Nullable String contentHash;
 
+    /** Present only when the same response supplied the Markdown. */
+    @Column(name = "outline_revision")
+    private @Nullable Long outlineRevision;
+
+    @Column(name = "published_at")
+    private @Nullable Instant publishedAt;
+
     /** Upstream {@code updatedAt}; the incremental cursor a sync diffs against. */
     @Column(name = "outline_updated_at")
     private @Nullable Instant outlineUpdatedAt;

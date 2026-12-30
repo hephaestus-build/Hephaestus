@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline;
 
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -28,7 +29,23 @@ public final class MirrorRead {
             @Nullable Instant deletedAt,
             @Nullable Author createdBy,
             @Nullable Author updatedBy,
-            @Nullable List<String> collaboratorIds) {}
+            @Nullable List<String> collaboratorIds,
+            @Nullable BigDecimal revision,
+            @Nullable String text) {
+        public @Nullable Long number() {
+            if (revision == null || revision.signum() < 0) return null;
+            try {
+                return revision.longValueExact();
+            } catch (ArithmeticException malformed) {
+                return null;
+            }
+        }
+
+        @Override
+        public String toString() {
+            return "Document[redacted]";
+        }
+    }
 
     public record Author(@Nullable String id, @Nullable String name) {}
 

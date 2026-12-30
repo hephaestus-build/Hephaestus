@@ -118,6 +118,8 @@ public class OutlineMirrorRetentionService {
         if (sourceUpdatedAt != null && ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt())) return;
         if (sourceUpdatedAt != null) doc.setOutlineUpdatedAt(sourceUpdatedAt);
         doc.setDeletedAt(now);
+        doc.setOutlineRevision(null);
+        doc.setPublishedAt(null);
         doc.setBodyMarkdown(null);
         // unlike an eviction, a tombstone drops the hash too (enforced by ck_outline_document_tombstone)
         doc.setContentHash(null);

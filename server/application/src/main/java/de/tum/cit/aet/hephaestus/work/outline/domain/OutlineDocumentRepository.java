@@ -77,7 +77,7 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(value = """
             UPDATE outline_document d
-            SET deleted_at = now(), body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
+            SET deleted_at = now(), outline_revision = NULL, published_at = NULL, body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
                 created_by_name = NULL, updated_by_subject = NULL, updated_by_name = NULL,
                 collaborator_subjects = NULL, updated_at = now(), version = d.version + 1
             FROM (SELECT id FROM outline_document
@@ -125,13 +125,13 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * so no Markdown body crosses the wire or lands on the heap.
      */
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId")
+            "SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject, d.outlineRevision, d.publishedAt) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId")
     List<OutlineDocumentSnapshot> findSnapshotsByWorkspaceIdAndConnectionId(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     /** One mirrored document's snapshot — the webhook targeted-refresh routing lookup (no body loaded). */
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.documentId = :documentId")
+            "SELECT new de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot(d.id, d.documentId, d.collectionId, d.collectionSlug, d.parentDocumentId, d.title, d.slug, d.archivedAt, d.outlineUpdatedAt, d.contentHash, d.deletedAt, LENGTH(d.bodyMarkdown), d.version, d.createdBySubject, d.outlineRevision, d.publishedAt) FROM OutlineDocument d WHERE d.workspaceId = :workspaceId AND d.connectionId = :connectionId AND d.documentId = :documentId")
     Optional<OutlineDocumentSnapshot> findSnapshotByDocumentId(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,

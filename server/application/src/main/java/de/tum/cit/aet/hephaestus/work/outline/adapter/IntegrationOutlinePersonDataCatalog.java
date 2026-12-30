@@ -24,8 +24,10 @@ import tools.jackson.databind.ObjectMapper;
 })
 public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.WorkStores {
     private static final String DOCUMENT_OF_PERSON = """
-        EXISTS (SELECT 1 FROM\s""" + OutlinePersonSubjects.ROWS + """
-          WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND\s""";
+        EXISTS (SELECT 1 FROM\s\
+        """ + OutlinePersonSubjects.ROWS + """
+        WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND\s\
+        """;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -37,7 +39,7 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
                 documentStore(
                         "outline_document",
                         DOCUMENT_OF_PERSON + "t.created_by_subject=i.subject)",
-                        "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
+                        "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_revision,published_at,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
                         "created_by_subject=NULL,created_by_name=NULL,version=version+1"),
                 new JdbcPersonDataStore(
                         jdbc,
