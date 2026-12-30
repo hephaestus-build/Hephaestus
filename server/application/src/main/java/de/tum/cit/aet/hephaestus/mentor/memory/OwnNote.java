@@ -38,6 +38,7 @@ class OwnNote {
      */
     @JdbcTypeCode(SqlTypes.ARRAY)
     @ColumnDefault("'{}'::uuid[]")
+    @Column(nullable = false)
     private UUID[] joinedIds = new UUID[0];
 
     OwnNote(UUID id, long accountId, String text) {

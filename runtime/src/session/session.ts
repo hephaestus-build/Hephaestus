@@ -50,6 +50,16 @@ const retention = z.strictObject({ messages: date, copies: date, next: date });
 const requested = z.object({
 	messages: z.array(z.custom<object>((one) => typeof one === "object")),
 });
+const unreadFile =
+	"The message had a file. You cannot open it. Do not say or suggest that you read it.";
+const askedText = (asked: NonNullable<Turn["asked"]>, person: string | undefined) =>
+	[
+		`${asked.sender === person ? "The person" : asked.sender} wrote:\n${asked.text}`,
+		...(asked.pageContext === undefined
+			? []
+			: [`They wrote from this page:\n${asked.pageContext}`]),
+		...(asked.unreadFile === true ? [unreadFile] : []),
+	].join("\n\n");
 interface Identity {
 	workspace: string;
 	address: Address;
@@ -283,6 +293,15 @@ export class Session extends Erasable<Env> {
 			storage.kv.delete("reset");
 		});
 	}
+	// A closed session starts no work, and nothing comes back over a tool that was disconnected.
+	// A deletion, a correction or a receipt still reaches the session.
+	private late(body: Envelope["body"]) {
+		return (
+			(this.ctx.storage.kv.get<boolean>("closed") === true &&
+				(body.kind === "said" || body.kind === "wake")) ||
+			(body.kind === "said" && this.journal.forgot(body.message))
+		);
+	}
 	async accept(at: Identity, key: string, entry: Envelope) {
 		const index = await receiptKey(key);
 		const digest = await digestOf(entry);
@@ -326,11 +345,7 @@ export class Session extends Erasable<Env> {
 					? success(previous.value ?? { position: previous.position })
 					: refused("conflict");
 			}
-			// A closed session starts no work. A deletion, a correction or a receipt still reaches it.
-			if (
-				kv.get<boolean>("closed") === true &&
-				(entry.body.kind === "said" || entry.body.kind === "wake")
-			) {
+			if (this.late(entry.body)) {
 				return refused("gone");
 			}
 			await storage.setAlarm(Date.now() + 1);
@@ -632,13 +647,7 @@ export class Session extends Erasable<Env> {
 					if (this.unread.has(last)) {
 						throw new Error("The rows of now are missing");
 					}
-					return metered(
-						this.env,
-						storage,
-						java.binding,
-						call,
-						this.causes.get(last),
-					)(request);
+					return metered(this.env, storage, java.binding, call, this.causes.get(last))(request);
 				},
 				{ contextWindow: sizes.context, maxTokens: sizes.maxOutput },
 			);
@@ -749,13 +758,7 @@ export class Session extends Erasable<Env> {
 		const { asked } = turn;
 		const content = [
 			"Input of this turn.",
-			asked
-				? `${asked.sender === java.person ? "The person" : asked.sender} wrote:\n${asked.text}${
-						asked.pageContext === undefined
-							? ""
-							: `\n\nThey wrote from this page:\n${asked.pageContext}`
-					}`
-				: "Nobody wrote here. Something arrived for you.",
+			asked ? askedText(asked, java.person) : "Nobody wrote here. Something arrived for you.",
 			...(inbox && !(isEmpty(inbox) && inbox.owed.length === 0)
 				? [inboxText(inbox, java.address)]
 				: []),
@@ -777,7 +780,9 @@ export class Session extends Erasable<Env> {
 						`Earlier in this conversation:\n${earlier
 							.map(
 								(message) =>
-									`- ${message.at} ${message.sender === self ? "You" : "The person"}: ${quote(message.text)}`,
+									`- ${message.at} ${message.sender === self ? "You" : "The person"}: ${quote(message.text)}${
+										message.unreadFile === true ? ` (${unreadFile})` : ""
+									}`,
 							)
 							.join("\n")}`,
 					]),

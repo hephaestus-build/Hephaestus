@@ -41,6 +41,8 @@ export interface Said {
 	at: string;
 	replyTo?: string;
 	pageContext?: string;
+	// The message had a file, and Hephaestus reads none.
+	unreadFile?: true;
 	text: string;
 	attachments: readonly Stored[];
 }
@@ -72,7 +74,10 @@ export type Input =
 	// The end of a call that this session made, found by the key that the session wrote before it.
 	| { kind: "receipt"; key: string; state: Delivery["state"] }
 	// A person or a tool account. The session ends what it holds about them and says what it ended.
-	| { kind: "erase"; subject: Id };
+	| { kind: "erase"; subject: Id }
+	// A tool was disconnected. The session ends everything that was said over this connection up
+	// to the time of the envelope, and what rests on it. A later connection starts anew.
+	| { kind: "forget"; connection: Id };
 export interface Envelope {
 	to: Address;
 	at: string;

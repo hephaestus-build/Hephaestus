@@ -31,6 +31,11 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Query("DELETE FROM SessionRecord s WHERE s.accountId = :accountId")
     void deleteByAccountId(@Param("accountId") long accountId);
 
+    /** The addresses of the Mentors, also of the people who left. */
+    @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId AND s.accountId IS NOT NULL"
+            + " ORDER BY s.address")
+    List<String> findMentors(@Param("workspaceId") long workspaceId);
+
     /** Removes the rows of a workspace that is purged, and names each store that they stood for. */
     @Query(
             value = "SELECT address FROM public.take_sessions('WORKSPACE_PURGE', :workspaceId, CAST(NULL AS bigint))"

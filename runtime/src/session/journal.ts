@@ -50,7 +50,10 @@ export interface Turn {
 	// The last wake that an earlier turn had read. A failed turn gives its wakes back.
 	woke: number;
 	seen: Seen;
-	asked?: Pick<Said, "nativeId" | "surface" | "sender" | "replyTo" | "pageContext" | "text">;
+	asked?: Pick<
+		Said,
+		"nativeId" | "surface" | "sender" | "replyTo" | "pageContext" | "unreadFile" | "text"
+	>;
 	// For each item, the number of its news that this turn decided on. The revision is
 	// there while the turn knows it.
 	numbers: Record<string, { n: number; revision?: string }>;
@@ -88,6 +91,8 @@ export function learn(turn: Turn, news: readonly { touches: readonly string[] }[
 	);
 	turn.known = [...new Set([...turn.known, ...ids])];
 }
+// A summary covers its conversation from the first message on, so it goes with each of them.
+const summary = ({ kind }: { kind?: string }) => kind === "SUMMARY" || kind === "DIGEST";
 const actor = (cause: Cause) => (cause.source === "person" ? cause.id : undefined);
 function newerRevision(previous: Posted, revision: string, at: string) {
 	// An imported revision is a counter until the tool supplies the first edit timestamp.
@@ -572,13 +577,14 @@ export class Journal {
 			);
 			this.kv.put(`parent:${conversation}`, parent.conversation);
 		}
-		const { nativeId, surface, sender, replyTo, pageContext, text } = message;
+		const { nativeId, surface, sender, replyTo, pageContext, unreadFile, text } = message;
 		const turn = this.enqueue(cause, conversation, at, request, {
 			nativeId,
 			surface,
 			sender,
 			replyTo,
 			pageContext,
+			unreadFile,
 			text,
 		});
 		this.post(message, undefined, turn);
@@ -722,14 +728,8 @@ export class Journal {
 	}
 	// Ends what this session holds about a person or a tool account. Returns what it ended.
 	forget(subject: string) {
-		let messages = 0;
-		let notes = this.memory.forget(subject);
-		for (const m of this.rows<Posted>("message:")) {
-			if (m.sender === subject && this.kv.get(key("message:", m.position)) !== undefined) {
-				notes += this.redact(m.conversation, m.nativeId, true);
-				messages += 1;
-			}
-		}
+		const named = this.rows<Posted>("message:").filter((m) => m.sender === subject);
+		const notes = this.memory.forget(subject) + this.remove(named, true);
 		let entries = 0;
 		for (const [name, row] of this.kv.list<Entry>({ prefix: "entry:" })) {
 			if (actor(row.cause) === subject || ("sender" in row.body && row.body.sender === subject)) {
@@ -737,8 +737,30 @@ export class Journal {
 				entries += 1;
 			}
 		}
-		this.reset();
-		return { notes, entries, messages };
+		return { notes, entries, messages: named.length };
+	}
+	// Whether the message came over a connection that ended after it was written.
+	forgot({ surface, at }: Pick<Said, "surface" | "at">) {
+		const end =
+			surface.kind === "tool" ? this.kv.get<string>(`forgot:${surface.connection}`) : undefined;
+		return end !== undefined && Date.parse(at) <= Date.parse(end);
+	}
+	// A transcript can hold what a tool showed, so all of them go too.
+	private forgetTool({ connection }: Change<"forget">, at: string) {
+		const name = `forgot:${connection}`;
+		const known = this.kv.get<string>(name);
+		if (known === undefined || Date.parse(known) < Date.parse(at)) {
+			this.kv.put(name, at);
+		}
+		this.remove(
+			this.rows<Posted>("message:").filter(
+				(m) =>
+					this.forgot(m) ||
+					(this.kv.get<string>(`slack:${m.id}`)?.startsWith(`dm:${connection}:`) === true &&
+						Date.parse(m.at) <= Date.parse(at)),
+			),
+			true,
+		);
 	}
 	// Erases what is older than the retention. The dates are Java's: `copies` for what a tool
 	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
@@ -781,9 +803,7 @@ export class Journal {
 	}
 	private expireArchive(before: { messages: string; copies: string }, rooms: ReadonlySet<string>) {
 		for (const [name, row] of this.kv.list<{ at: string; kind?: string }>({ prefix: "archive:" })) {
-			// A summary covers its conversation from the first message on.
-			const covers =
-				(row.kind === "SUMMARY" || row.kind === "DIGEST") && rooms.has(name.split(":", 2)[1] ?? "");
+			const covers = summary(row) && rooms.has(name.split(":", 2)[1] ?? "");
 			const limit = row.kind === "TOOL_RESULT" ? before.copies : before.messages;
 			if (covers || Date.parse(row.at) < Date.parse(limit)) {
 				this.kv.delete(name);
@@ -807,6 +827,7 @@ export class Journal {
 			...row,
 			text: "",
 			pageContext: undefined,
+			unreadFile: undefined,
 			deleted: true,
 			attachments: [],
 			change: this.next(),
@@ -872,6 +893,11 @@ export class Journal {
 				this.record(cause, body, at);
 				break;
 			}
+			case "forget": {
+				this.forgetTool(body, at);
+				this.record(cause, body, at);
+				break;
+			}
 		}
 	}
 	// The transcripts are a cache. Drop them, and let every open turn start again.
@@ -884,16 +910,15 @@ export class Journal {
 		}
 		this.kv.put("reset", true);
 	}
-	private removeMessages(room: string, message: string | undefined, whole: boolean) {
+	private removeMessages(named: readonly Posted[], whole: boolean) {
+		const direct = new Set(named.map((row) => row.position));
 		const removed = new Set<number>();
 		const ids = new Set<string>();
 
 		for (const row of this.rows<Posted>("message:")) {
-			const direct =
-				row.conversation === room && (message === undefined || row.nativeId === message);
 			const uses = this.kv.get<number[]>(key("uses:", row.position));
 			if (
-				!direct &&
+				!direct.has(row.position) &&
 				!(row.imported === true && row.turnId !== undefined && ids.has(row.turnId)) &&
 				uses?.some((pos) => removed.has(pos)) !== true
 			) {
@@ -908,30 +933,34 @@ export class Journal {
 			}
 			this.blank(row);
 			this.removed(row);
-			if (message === undefined || !direct || row.sender === self || whole) {
+			if (whole || !direct.has(row.position) || row.sender === self) {
 				this.kv.delete(key("message:", row.position));
 			}
 		}
 		return { removed, ids };
 	}
-	private removeArchive(room: string, ids: Set<string>, message?: string) {
-		if (message === undefined) {
-			this.timeline.forget(room);
-			this.kv.delete(`read:${room}`);
-			this.kv.delete(`conversation:${room}`);
-			this.kv.delete(`parent:${room}`);
-			for (const [name, named] of this.kv.list<string>({ prefix: "original:" })) {
-				if (named === room) {
-					this.kv.delete(name);
-				}
+	private removeRoom(room: string) {
+		this.timeline.forget(room);
+		this.kv.delete(`read:${room}`);
+		this.kv.delete(`conversation:${room}`);
+		this.kv.delete(`parent:${room}`);
+		for (const [name, named] of this.kv.list<string>({ prefix: "original:" })) {
+			if (named === room) {
+				this.kv.delete(name);
 			}
-			this.kv.delete(`metadata:${room}`);
 		}
-		for (const [id, archive] of this.kv.list<{ basis?: string; turn?: string; id: string }>({
-			prefix: `archive:${room}:`,
-		})) {
+		this.kv.delete(`metadata:${room}`);
+	}
+	private removeArchive(room: string, ids: ReadonlySet<string>, all: boolean) {
+		for (const [id, archive] of this.kv.list<{
+			basis?: string;
+			turn?: string;
+			id: string;
+			kind?: string;
+		}>({ prefix: `archive:${room}:` })) {
 			if (
-				message === undefined ||
+				all ||
+				summary(archive) ||
 				ids.has(archive.id) ||
 				(archive.basis !== undefined && ids.has(archive.basis)) ||
 				(archive.turn !== undefined && ids.has(archive.turn))
@@ -942,36 +971,52 @@ export class Journal {
 	}
 	// Removes a conversation or one message, with every answer and note that rests on it.
 	// Returns the number of notes that ended.
-	redact(room: string, message?: string, whole = false) {
+	redact(room: string, message?: string) {
+		const named = this.messages(room).filter(
+			(m) => message === undefined || m.nativeId === message,
+		);
+		return this.remove(named, message === undefined, message === undefined ? room : undefined);
+	}
+	// `whole` removes the rows of the named messages too. Without it a message of a person keeps
+	// its place. `gone` is a conversation that ends with them.
+	private remove(named: readonly Posted[], whole: boolean, gone?: string) {
 		this.kv.put("epoch", this.timeline.epoch + 1);
-		const { removed, ids } = this.removeMessages(room, message, whole);
-		this.removeArchive(room, ids, message);
-		for (const [id, row] of this.kv.list<Entry>({ prefix: "entry:" })) {
-			const { body } = row;
-			if (!("conversation" in body) || body.conversation !== room) {
+		const { removed, ids } = this.removeMessages(named, whole);
+		const rooms = new Set(named.map((m) => m.conversation));
+		if (gone !== undefined) {
+			rooms.add(gone);
+			this.removeRoom(gone);
+		}
+		for (const room of rooms) {
+			this.removeArchive(room, ids, room === gone);
+		}
+		for (const [id, { body }] of this.kv.list<Entry>({ prefix: "entry:" })) {
+			if (!("conversation" in body) || !rooms.has(body.conversation)) {
 				continue;
 			}
 			if (
-				message === undefined ||
+				body.conversation === gone ||
 				("message" in body && ids.has(body.message)) ||
 				("turn" in body && ids.has(body.turn))
 			) {
 				this.kv.delete(id);
 			}
 		}
+		const turns = new Set(named.map((m) => m.turnId));
 		for (const turn of this.pending()) {
 			if (
-				(turn.room === room && (message === undefined || turn.asked?.nativeId === message)) ||
+				turn.room === gone ||
+				turns.has(turn.id) ||
 				this.kv.get<number[]>(`pi:uses:${turn.position}`)?.some((pos) => removed.has(pos)) === true
 			) {
 				this.drop(turn);
 			}
 		}
-		const gone: Ref[] = [...ids].map((id) => ({ kind: "message", id }));
-		if (message === undefined) {
-			gone.push({ kind: "conversation", id: room });
+		const lost: Ref[] = [...ids].map((id) => ({ kind: "message", id }));
+		if (gone !== undefined) {
+			lost.push({ kind: "conversation", id: gone });
 		}
-		const notes = this.memory.lost(gone);
+		const notes = this.memory.lost(lost);
 		this.reset();
 		return notes;
 	}

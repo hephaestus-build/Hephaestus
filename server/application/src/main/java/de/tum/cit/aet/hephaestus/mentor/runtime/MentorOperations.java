@@ -95,7 +95,7 @@ public class MentorOperations {
             if (writes) {
                 // The store can exist from now on, also when the answer of the runtime is lost.
                 owners.ofWorkspaceJob(workspace);
-                sessions.record(address(workspace, account), workspace, account);
+                sessions.record(address(workspace, account), workspace, account, clock.instant());
             }
         });
     }

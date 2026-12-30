@@ -48,6 +48,7 @@ class FeedbackPreference {
      */
     @JdbcTypeCode(SqlTypes.ARRAY)
     @ColumnDefault("'{}'::uuid[]")
+    @Column(nullable = false)
     private UUID[] joinedIds = new UUID[0];
 
     FeedbackPreference(UUID id, long accountId, @Nullable String onKind, @Nullable String onId, String words) {

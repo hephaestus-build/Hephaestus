@@ -32,6 +32,7 @@ const message = z.strictObject({
 	at,
 	replyTo: id.optional(),
 	pageContext: z.string().optional(),
+	unreadFile: z.literal(true).optional(),
 	text,
 	attachments: z.array(z.strictObject({ id, digest: id })),
 });
@@ -77,6 +78,7 @@ export const envelope = z.strictObject({
 			state: z.enum(["confirmed", "pending", "uncertain", "refused", "failed"]),
 		}),
 		z.strictObject({ kind: z.literal("erase"), subject: id }),
+		z.strictObject({ kind: z.literal("forget"), connection: id }),
 	]),
 }) satisfies z.ZodType<Envelope>;
 export const history = z.union([
