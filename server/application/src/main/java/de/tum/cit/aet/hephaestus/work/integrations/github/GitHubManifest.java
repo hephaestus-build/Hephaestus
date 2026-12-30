@@ -38,6 +38,11 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
+    public boolean repositoryGrantCoversAllFeatures() {
+        return true;
+    }
+
+    @Override
     public Optional<Reader> reader(ItemKind kind) {
         if (!ScmItemEvents.ALL.contains(kind)) return Optional.empty();
         return operations.get();

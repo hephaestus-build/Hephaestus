@@ -73,7 +73,7 @@ export const LoadError = meta.story({
 		state: { status: "error", error: unavailable, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load the project choice");
+		canvas.getByText("Couldn’t load the project choice");
 		canvas.getByText(/GitLab is unavailable/u);
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
@@ -116,9 +116,7 @@ export const RefreshFailed = meta.story({
 		await expect(
 			canvas.getByRole("radio", { name: "Only the projects listed below" }),
 		).toBeChecked();
-		await expect(
-			canvas.queryByText("We could not load the project choice"),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Couldn’t load the project choice")).not.toBeInTheDocument();
 	},
 });
 
@@ -136,7 +134,7 @@ export const SaveFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not change the project choice");
+		canvas.getByText("Couldn’t change the project choice");
 		canvas.getByText(/changed while we checked them\. Try again\./u);
 		await expect(canvas.getByRole("radio", { name: "All projects in the group" })).toBeChecked();
 		await expect(

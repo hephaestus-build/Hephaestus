@@ -132,6 +132,8 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece} query problemId": {
 		piece: "PROBLEM",
 	},
+	// Without one type of work, an answer has no total.
+	"GET /workspaces/{workspaceSlug}/work/counts query person": { type: "gitlab.merge_request" },
 	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,
 	"POST /workspaces/{workspaceSlug}/practice-trials/cases": { "trial.itemId": "9999999999" },

@@ -103,7 +103,7 @@ describe("creating a workspace", () => {
 		await screen.findByRole("button", { name: "Create invitation link" });
 
 		await user.click(screen.getByRole("link", { name: "Back" }));
-		await screen.findByRole("link", { name: "Connect to Slack" });
+		await screen.findByRole("link", { name: "Connect Slack" });
 		await user.click(screen.getByRole("link", { name: "Continue" }));
 		const open = await screen.findByRole("link", { name: "Open workspace" });
 		expect(open.getAttribute("href")).toBe("/w/design-studio");
@@ -118,7 +118,7 @@ describe("creating a workspace", () => {
 		);
 		renderRouteAtWithRouter("/workspaces/new");
 
-		await screen.findByText("Workspace creation is admin-only", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Only instance admins can create workspaces", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("textbox")).toBeNull();
 	});
 
@@ -130,7 +130,11 @@ describe("creating a workspace", () => {
 		);
 		renderRouteAtWithRouter("/workspaces/new");
 
-		await screen.findByText("We could not load workspace creation", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			"Couldn’t check whether you can create a workspace",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
 		serveProviders({ creationPolicy: "SELF_SERVICE", available: [] });
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 		await screen.findByRole("textbox", { name: "Display name" });

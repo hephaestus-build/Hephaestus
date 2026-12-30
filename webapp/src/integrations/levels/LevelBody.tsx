@@ -5,9 +5,12 @@ import { LineTabCount } from "@/components/patterns/details/LineTabsRail";
 import { Section } from "@/components/patterns/page/Section";
 import { DrawerBody } from "@/components/ui/drawer";
 
-/** The body of a level under its header: its blocks, 24 px apart. */
+/**
+ * The body of a level under its header: its blocks, 24 px apart. Not a flex column: in one, a block
+ * that hides its overflow shrinks to nothing when the level is taller than the window.
+ */
 export function LevelBody({ className, ...props }: ComponentProps<typeof DrawerBody>) {
-	return <DrawerBody className={cn("flex flex-col pt-2 [&>*+*]:mt-6", className)} {...props} />;
+	return <DrawerBody className={cn("pt-2 [&>*+*]:mt-6", className)} {...props} />;
 }
 
 export interface LevelBlockProps {

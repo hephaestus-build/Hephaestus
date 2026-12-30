@@ -307,7 +307,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
                 .isNull();
         assertThat(threads.findById(thread.getId()).orElseThrow().getRootComment())
                 .isNull();
-        assertThat(diffComments.findRecentWithContextByPullRequestId(mr.getId(), true, PageRequest.of(0, 10)))
+        assertThat(diffComments.findRecentWithContextByPullRequestId(mr.getId(), "GITLAB", PageRequest.of(0, 10)))
                 .extracting(PullRequestReviewComment::getId)
                 .containsExactly(reply.getId());
         assertThat(service(request -> Mono.just(page("[]", 0, 1, "")))

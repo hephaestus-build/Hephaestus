@@ -19,7 +19,7 @@ export function MissingConnection({
 	return (
 		<>
 			<LevelHeader {...header} current="Connection" />
-			<DrawerBody className="flex flex-col gap-6">
+			<DrawerBody className="space-y-6">
 				<LevelNotAvailable what="connection" />
 				{connectionId !== undefined && (
 					<WorkspaceProviderResourceCleanups

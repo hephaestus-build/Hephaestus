@@ -36,7 +36,7 @@ export const setup = {
 	scope: scm.scope,
 	syncProgress: true,
 	select: selectForReview,
-	add: "Add organization",
+	add: { label: "Add organization", rest: `to ${adapter.name}` },
 	scmDisconnect: (entry) => (entry.managedAtProvider ? "GITHUB_APP" : "GITHUB_TOKEN"),
 	/** An installation ID alone cannot establish the administration URL. */
 	installationUrl: (entry) =>

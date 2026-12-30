@@ -41,6 +41,7 @@ class ScmWorkActivity implements WorkActivityReader {
                 days.stream().map(ActivityQueryRepository.Day::work).collect(Collectors.toSet()));
         var people = accounts.accounts(
                 workspaceId,
+                accountId,
                 days.stream()
                         .collect(Collectors.groupingBy(
                                 ActivityQueryRepository.Day::getConnectionId,

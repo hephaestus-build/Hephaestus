@@ -45,6 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -445,12 +446,12 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     }
 
     private long visibleReplies(long replyId) {
-        return required(jdbc.queryForObject(
-                "SELECT count(*) FROM pull_request_review_comment c WHERE c.native_id = ? AND c.provider_id = ? AND "
-                        + PullRequestReviewCommentRepository.SUBMITTED,
-                Long.class,
-                replyId,
-                gitProviderId()));
+        return commentRepository
+                .findRecentWithContextByPullRequestId(
+                        testPullRequest.getId(), IdentityProviderType.GITHUB.name(), Pageable.unpaged())
+                .stream()
+                .filter(comment -> Objects.equals(comment.getNativeId(), replyId))
+                .count();
     }
 
     private long storedReplies(long replyId) {

@@ -7,6 +7,7 @@ import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-prov
 import { MissingConnection } from "./-MissingConnection";
 import type { ConnectionLevelProps } from "./-RepositoryConnection";
 
+import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
 import {
 	OutlineConnectCard,
@@ -22,7 +23,6 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ItemReference } from "@/integrations/items/ItemReference";
 
 export function OutlineConnection({
 	workspaceSlug: slug,
@@ -59,19 +59,15 @@ export function OutlineConnection({
 			<LevelHeader
 				{...header}
 				current={name}
-				title={
-					outline.entry?.connectionId !== undefined && (
-						<ItemReference to={outline.entry.reference} level="placed" interactive={false} />
-					)
-				}
+				title={outline.entry?.connectionId !== undefined && connectionName(outline.entry.reference)}
 			/>
-			<DrawerBody className="flex flex-col gap-6">
+			<DrawerBody className="space-y-6">
 				{outline.isLoading && <Skeleton className="h-48 w-full" />}
 
 				{outline.connectionsError && (
 					<QueryErrorAlert
 						error={outline.connectionsError}
-						title={`We could not load ${name}`}
+						title={`Couldn’t load the ${name} connection`}
 						{...outline.connectionsRetry}
 					/>
 				)}
@@ -81,7 +77,7 @@ export function OutlineConnection({
 						{outline.tokenState.status === "error" && (
 							<QueryErrorAlert
 								error={outline.tokenState.error}
-								title={`We could not verify the ${name} key`}
+								title={`Couldn’t verify the ${name} API key`}
 								pending={outline.tokenState.pending}
 								onRetry={outline.tokenState.onRetry}
 							/>
@@ -106,7 +102,7 @@ export function OutlineConnection({
 						{hasConnection && (
 							<Card>
 								<CardHeader>
-									<CardTitle render={<h2>Collection sync state</h2>} />
+									<CardTitle render={<h2>Collection sync status</h2>} />
 								</CardHeader>
 								<CardContent>
 									<WorkspaceSyncResourcesTable {...outline.syncResourcesProps} />

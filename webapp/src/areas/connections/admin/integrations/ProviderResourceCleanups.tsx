@@ -112,7 +112,7 @@ export function ProviderResourceCleanups({
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load provider resource cleanup"
+						title="Couldn’t load provider resource cleanup"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -276,7 +276,7 @@ function ReleaseConfirmation({
 						</FieldLabel>
 					</Field>
 					{request.status === "error" && (
-						<QueryErrorAlert error={request.error} title="We could not release this block" />
+						<QueryErrorAlert error={request.error} title="Couldn’t release this block" />
 					)}
 				</div>
 				<DialogFooter>

@@ -151,7 +151,7 @@ export const CandidatesFailed = meta.story({
 	},
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		dialog.getByText("We could not load the channels from Slack");
+		dialog.getByText("Couldn’t load the channels from Slack");
 		await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled();
 		dialog.getByLabelText(/paste a channel link or id/iu);
 	},

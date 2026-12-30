@@ -150,7 +150,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 	);
 	const tools = kinds.flatMap((kind): WorkspaceConnectionTool[] => {
 		const entries = catalog.filter((entry) => entry.kind === kind);
-		const label = setupByProvider.get(kind)?.add;
+		const words = setupByProvider.get(kind)?.add;
 		const { name, mark } = setupSource(kind);
 		const connections = levelOf(kind)
 			? entries.flatMap((entry) => {
@@ -173,15 +173,15 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 				})
 			: [];
 		const add =
-			label !== undefined && levelOf(kind) && offersConnect(entries)
-				? { label, link: <DetailStackLink entry={{ kind: "add", id: kind }} /> }
+			words !== undefined && levelOf(kind) && offersConnect(entries)
+				? { ...words, link: <DetailStackLink entry={{ kind: "add", id: kind }} /> }
 				: undefined;
 		return connections.length > 0 || add ? [{ kind, name, mark, add, connections }] : [];
 	});
 
 	const nameOf = (entry: (typeof stack)[number]) => {
 		if (entry.kind === "add") {
-			return setupByProvider.get(entry.id)?.add ?? "Connect";
+			return setupByProvider.get(entry.id)?.add?.label ?? "Connect";
 		}
 		const id = connectionIdOf(entry.id);
 		return catalog.find((row) => row.connectionId === id)?.displayName ?? "Connection";
@@ -192,7 +192,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 		<>
 			{/* An open level shows the failure itself, so the reader has one Retry. */}
 			{failure && stack.length === 0 && (
-				<QueryErrorAlert title="We could not load integrations" {...failure} retryRef={retryRef} />
+				<QueryErrorAlert title="Couldn’t load integrations" {...failure} retryRef={retryRef} />
 			)}
 			{state.status === "loading" && (
 				<div className="flex flex-col gap-6">
@@ -220,7 +220,7 @@ export function Integrations({ workspaceSlug, search, draft, headingId }: Integr
 								<LevelHeader {...header} current={current} loading={state.status === "loading"} />
 								<DrawerBody>
 									{state.status === "error" ? (
-										<QueryErrorAlert title="We could not load integrations" {...state} />
+										<QueryErrorAlert title="Couldn’t load integrations" {...state} />
 									) : (
 										<LevelLoading label={`Loading ${current}…`} />
 									)}
