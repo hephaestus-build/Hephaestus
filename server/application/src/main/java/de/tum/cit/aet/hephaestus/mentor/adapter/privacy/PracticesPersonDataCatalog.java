@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
-import de.tum.cit.aet.hephaestus.reviews.result.MigratedProofText;
+import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;

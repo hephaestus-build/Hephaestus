@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.nio.charset.StandardCharsets;
@@ -55,7 +55,7 @@ public class WorkflowFeedbackStore {
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
     private final ResultRepository results;
-    private final SightingRepository sightings;
+    private final StoredResults stored;
     private final ReviewRepository reviews;
     private final Clock clock;
     private final Removals removals;
@@ -179,6 +179,7 @@ public class WorkflowFeedbackStore {
                         .distinct()
                         .toList());
         var byId = support.stream().collect(Collectors.toMap(Result::getId, r -> r));
+        var seen = stored.problemIds(draft.workspaceId(), byId.keySet());
         var edges = draft.basis().stream()
                 .map(input -> {
                     var result = byId.get(input.resultId());
@@ -187,9 +188,7 @@ public class WorkflowFeedbackStore {
                         throw conflict("Feedback basis belongs to another developer.");
                     UUID problemId = input.problemId();
                     if (problemId != null
-                            && sightings.findSeen(draft.workspaceId(), List.of(result.getId())).stream()
-                                    .noneMatch(
-                                            sighting -> sighting.getProblemId().equals(problemId)))
+                            && !seen.getOrDefault(result.getId(), List.of()).contains(problemId))
                         throw conflict("A cited problem does not belong to the result.");
                     if (input.ordinal() < 0) throw new IllegalArgumentException("Basis order must be nonnegative.");
                     return TextSource.builder()

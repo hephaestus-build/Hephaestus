@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.contract;
 
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -31,8 +32,8 @@ public record ResultsAdmitted(
             long practiceVersionId,
             @Nullable Long workflowVersionId,
             @Nullable Long aboutAccountId,
-            @Nullable String aboutRole,
-            String outcome,
+            @ContentFree @Nullable String aboutRole,
+            @ContentFree String outcome,
             List<ProblemNews> problems) {
         public Admitted {
             problems = List.copyOf(problems);
@@ -44,7 +45,9 @@ public record ResultsAdmitted(
      *     not see the problem
      */
     public record ProblemNews(
-            UUID problemId, News news, @Nullable String severity) {}
+            UUID problemId,
+            News news,
+            @ContentFree @Nullable String severity) {}
 
     public enum News {
         /** No earlier result saw this problem. */
