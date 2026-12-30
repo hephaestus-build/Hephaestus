@@ -35,7 +35,13 @@ const summary = {
 	attempts: 1,
 	costUsd: 0.03,
 } satisfies RunSummary;
-beforeAll(async () => loadRouteCode(root, route), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => {
+	await loadRouteCode(root, route);
+	// The live page loads these two outside the route chunks: the record when a reader opens a check
+	// or step, and the form when the reader reaches for its button.
+	await import("@/routes/_authenticated/w/$workspaceSlug/-LiveReviewRecord");
+	await import("@/areas/reviews/live-review/RepeatQuestionDialog");
+}, ROUTE_RENDER_WAIT.timeout);
 it("shows only operational facts for Mentor activity, even when a response contains more", async () => {
 	server.use(
 		http.get("*/workspaces/acme/runs", () =>
