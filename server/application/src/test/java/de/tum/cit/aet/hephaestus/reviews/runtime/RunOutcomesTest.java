@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -245,6 +246,31 @@ class RunOutcomesTest {
         assertThat(target.getResultId()).isEqualTo(result);
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
         verifyNoInteractions(events, claims);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndAllRunsOnReplacementOrCancellationAndKeepAnAcceptedResult(boolean replaced) {
+        var sibling = new ReviewRun(7, review.getId(), json.createObjectNode(), json.createArrayNode(), Instant.EPOCH);
+        var other = new ReviewTarget(sibling, 8, 10, 9, 15L, "AUTHOR");
+        var result = UUID.randomUUID();
+        if (!replaced) target.close("first", answer(), result, null, Instant.EPOCH);
+        when(reviews.lockByIdAndWorkspaceId(review.getId(), 7)).thenReturn(Optional.of(review));
+        when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run, sibling));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(List.of(target, other));
+
+        var reason = replaced ? ReviewStopReason.REPLACED : ReviewStopReason.CANCELLED;
+        outcomes.canceled(new ReviewCancellationRequested(review.getId(), 7, reason));
+
+        assertThat(run.getEndedAt()).isNotNull();
+        assertThat(sibling.getEndedAt()).isNotNull();
+        assertThat(other.getReason()).isEqualTo(replaced ? "SUPERSEDED" : "STOPPED");
+        if (replaced) assertThat(target.getReason()).isEqualTo("SUPERSEDED");
+        else {
+            assertThat(target.getResultId()).isEqualTo(result);
+            assertThat(target.getReason()).isNull();
+        }
+        verifyNoInteractions(events, claims, closure);
     }
 
     @Test

@@ -159,11 +159,21 @@ class RunOutcomes {
         var review = reviews.lockByIdAndWorkspaceId(event.reviewId(), event.workspaceId())
                 .orElseThrow();
         if (!review.getKind().checksOneItem() || review.isSavedTrial()) return;
-        owners.ofWorkspaceJob(event.workspaceId());
-        controls.request(review, false);
-        for (var run : runs.findByWorkspaceIdAndReviewId(event.workspaceId(), event.reviewId()))
+        stop(review, event.reason());
+    }
+
+    void stop(Review review, ReviewStopReason reason) {
+        long workspace = review.getWorkspaceId();
+        owners.ofWorkspaceJob(workspace);
+        if (review.getRuntimePin() != null) controls.request(review, false);
+        for (var run : runs.findByWorkspaceIdAndReviewId(workspace, review.getId()))
             if (run.getEndedAt() == null) run.record(run.getLastPosition(), true, clock.instant());
-        gaps(targets.findByWorkspaceIdAndReviewIdOrderById(event.workspaceId(), event.reviewId()), "STOPPED");
+        String gap = switch (reason) {
+            case REPLACED, SOURCES_MOVED -> "SUPERSEDED";
+            case STALE_ROLLOUT_REVISION -> "INELIGIBLE";
+            default -> "STOPPED";
+        };
+        gaps(targets.findByWorkspaceIdAndReviewIdOrderById(workspace, review.getId()), gap);
     }
 
     /** Only an absent, unacknowledged run can start again. Never issue a second purchase to repair a lost run. */

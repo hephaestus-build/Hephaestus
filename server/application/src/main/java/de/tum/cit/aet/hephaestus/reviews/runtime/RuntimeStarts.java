@@ -87,8 +87,9 @@ class RuntimeStarts {
                     outcomes.fail(workspace, run, "UNSUPPORTED");
                     return Optional.empty();
                 }
-                if (starts.endIfUnwanted(workspace, review.getId()) != null) {
-                    outcomes.fail(workspace, run, "SUPERSEDED");
+                var stop = starts.endIfUnwanted(workspace, review.getId());
+                if (stop != null) {
+                    outcomes.stop(review, stop);
                     return Optional.empty();
                 }
                 return Optional.of(new Request(
