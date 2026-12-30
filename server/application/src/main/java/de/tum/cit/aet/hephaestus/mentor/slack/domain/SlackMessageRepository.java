@@ -242,8 +242,8 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     /** Erasure recovery: tombstones again a restored message that its author deleted in Slack. */
     @Modifying
     @Transactional
-    @Query("UPDATE SlackMessage m SET m.text = NULL, m.deletedAt = :now WHERE m.workspaceId = :workspaceId AND m.id ="
-            + " :id AND m.deletedAt IS NULL")
+    @Query("UPDATE SlackMessage m SET m.text = NULL, m.currentDetails = NULL, m.deletedAt = :now WHERE m.workspaceId"
+            + " = :workspaceId AND m.id = :id AND m.deletedAt IS NULL")
     int tombstoneAgain(@Param("workspaceId") long workspaceId, @Param("id") long id, @Param("now") Instant now);
 
     /**
@@ -252,8 +252,8 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     @Modifying
     @Transactional
-    @Query("UPDATE SlackMessage m SET m.text = NULL, m.editedAt = NULL WHERE m.workspaceId = :workspaceId AND m.id ="
-            + " :id AND m.deletedAt IS NULL AND m.text IS NOT NULL")
+    @Query("UPDATE SlackMessage m SET m.text = NULL, m.currentDetails = NULL, m.editedAt = NULL WHERE m.workspaceId ="
+            + " :workspaceId AND m.id = :id AND m.deletedAt IS NULL AND m.text IS NOT NULL")
     int eraseEditedText(@Param("workspaceId") long workspaceId, @Param("id") long id);
 
     /**
@@ -269,7 +269,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     @Query(value = """
         INSERT INTO slack_message (workspace_id, slack_team_id, slack_channel_id, slack_ts, text, deleted_at, ingested_at)
         VALUES (:workspaceId, :slackTeamId, :slackChannelId, :slackTs, NULL, :now, now())
-        ON CONFLICT (workspace_id, slack_team_id, slack_channel_id, slack_ts) DO UPDATE SET deleted_at = :now, text = NULL
+        ON CONFLICT (workspace_id, slack_team_id, slack_channel_id, slack_ts) DO UPDATE SET deleted_at = :now, text = NULL, current_details=NULL
         """, nativeQuery = true)
     int tombstone(
             @Param("workspaceId") long workspaceId,
@@ -315,9 +315,10 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
      */
     @Modifying
     @Transactional
-    @Query("UPDATE SlackMessage m SET m.text = :text, m.editedAt = :editedAt WHERE m.workspaceId = :workspaceId AND"
-            + " m.slackTeamId = :teamId AND m.slackChannelId = :slackChannelId AND m.slackTs = :slackTs AND"
-            + " m.deletedAt IS NULL AND (m.editedAt IS NULL OR m.editedAt < :editedAt)")
+    @Query("UPDATE SlackMessage m SET m.text = :text, m.currentDetails = NULL, m.editedAt = :editedAt WHERE"
+            + " m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND m.slackChannelId = :slackChannelId"
+            + " AND m.slackTs = :slackTs AND m.deletedAt IS NULL AND (m.editedAt IS NULL OR m.editedAt <"
+            + " :editedAt)")
     int applyEdit(
             @Param("workspaceId") Long workspaceId,
             @Param("teamId") String teamId,
@@ -325,6 +326,59 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("slackTs") String slackTs,
             @Param("text") @Nullable String text,
             @Param("editedAt") Instant editedAt);
+
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE slack_message m SET current_details=CAST(:details AS jsonb)
+        FROM (SELECT * FROM slack_monitored_channel WHERE workspace_id=:workspaceId
+          AND slack_team_id=:teamId AND slack_channel_id=:channel AND connection_id=:connection
+          AND consent_state='ACTIVE' AND consent_announcement_id=:epoch AND ingest_after=:floor
+          AND details_generation=:generation FOR SHARE) c
+        WHERE m.workspace_id=:workspaceId AND m.slack_team_id=:teamId AND m.slack_channel_id=:channel
+          AND m.slack_ts=:ts AND m.author_slack_user_id=:author AND m.deleted_at IS NULL
+          AND m.text=:body AND m.edited_at IS NOT DISTINCT FROM CAST(:edited AS timestamptz)
+          AND m.current_details IS DISTINCT FROM CAST(:details AS jsonb)
+        """, nativeQuery = true)
+    int replaceDetails(
+            long workspaceId,
+            String teamId,
+            String channel,
+            long connection,
+            java.util.UUID epoch,
+            Instant floor,
+            long generation,
+            String ts,
+            String author,
+            String body,
+            @Nullable Instant edited,
+            @Nullable String details);
+
+    @Modifying
+    @Query("UPDATE SlackMessage m SET m.currentDetails=NULL WHERE m.workspaceId=:workspaceId AND"
+            + " m.slackTeamId=:teamId AND m.slackChannelId=:channel AND m.slackTs=:ts")
+    int clearDetails(long workspaceId, String teamId, String channel, String ts);
+
+    @Modifying
+    @Query(value = """
+        UPDATE slack_message SET current_details=NULL WHERE workspace_id=:workspaceId AND slack_team_id=:teamId
+        AND jsonb_exists(current_details->'files',:file)
+        """, nativeQuery = true)
+    int clearFile(long workspaceId, String teamId, String file);
+
+    interface DetailsRow {
+        String getStamp();
+
+        String getDetails();
+    }
+
+    @Query(value = """
+        SELECT m.slack_ts AS stamp, CAST(m.current_details AS text) AS details
+        FROM slack_message m JOIN slack_monitored_channel c ON c.workspace_id=m.workspace_id AND c.slack_channel_id=m.slack_channel_id
+        WHERE m.workspace_id=:workspaceId AND c.connection_id=:connection AND m.slack_channel_id=:channel
+          AND coalesce(m.slack_thread_ts,m.slack_ts)=:root AND m.current_details IS NOT NULL
+        """ + MESSAGE_READ_GUARD + " ORDER BY m.slack_ts DESC LIMIT 50", nativeQuery = true)
+    List<DetailsRow> details(long workspaceId, long connection, String activeTeamId, String channel, String root);
 
     interface Activity {
         String getLatestTs();

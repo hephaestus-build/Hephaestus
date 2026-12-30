@@ -111,7 +111,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                         slackMessageService,
                         ingestService,
                         properties,
-                        CLOCK),
+                        CLOCK,
+                        new tools.jackson.databind.ObjectMapper()),
                 properties,
                 CLOCK);
     }

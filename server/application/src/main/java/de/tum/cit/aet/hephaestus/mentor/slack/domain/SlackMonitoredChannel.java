@@ -63,6 +63,11 @@ public class SlackMonitoredChannel {
     @Column(name = "connection_id")
     private @Nullable Long connectionId;
 
+    /** An invalidation must beat an in-flight history page, even for a message that has no stored details yet. */
+    @Column(name = "details_generation", nullable = false, updatable = false)
+    @ColumnDefault("0")
+    private long detailsGeneration;
+
     @Column(name = "slack_team_id", nullable = false, length = 32)
     private String slackTeamId;
 

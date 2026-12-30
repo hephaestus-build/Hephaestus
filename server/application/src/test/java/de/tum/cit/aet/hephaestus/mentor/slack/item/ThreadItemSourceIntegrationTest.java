@@ -192,6 +192,42 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     private ThreadReferences references;
 
     @Test
+    void shouldKeepDetailsOutOfThePinAndRejectObservationsThatPredateFileWithdrawal() {
+        var fixture = fixture();
+        var item = fixture.item();
+        var ws = item.workspaceId();
+        var team = fixture.teamId();
+        var epoch = UUID.randomUUID();
+        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
+        channel.setConsentAnnouncementId(epoch);
+        channel.setIngestAfter(Instant.EPOCH);
+        channels.saveAndFlush(channel);
+        var pin = source.pin(item, null);
+        var details = """
+            {"reactions":{"eyes":3},"files":{"F1":{"type":"pdf","bytes":42}}}
+            """;
+        var connection = Objects.requireNonNull(item.connectionId());
+        String ts = "1700000000.000000";
+        assertThat(messages.replaceDetails(
+                        ws, team, "C1", connection, epoch, Instant.EPOCH, 0, ts, "U1", "First turn", null, details))
+                .isOne();
+        assertThat(messages.details(ws, connection, team, "C1", ts)).hasSize(1);
+        assertThat(source.pin(item, null).version()).isEqualTo(pin.version());
+        assertThat(channels.invalidateDetails(ws, team, null)).isOne();
+        assertThat(messages.clearFile(ws, team, "F1")).isOne();
+        assertThat(messages.replaceDetails(
+                        ws, team, "C1", connection, epoch, Instant.EPOCH, 0, ts, "U1", "First turn", null, details))
+                .isZero();
+        assertThat(messages.details(ws, connection, team, "C1", ts)).isEmpty();
+        assertThat(messages.replaceDetails(
+                        ws, team, "C1", connection, epoch, Instant.EPOCH, 1, ts, "U1", "First turn", null, details))
+                .isOne();
+        assertThat(messages.applyEdit(ws, team, "C1", ts, "revised", Instant.now()))
+                .isOne();
+        assertThat(messages.details(ws, connection, team, "C1", ts)).isEmpty();
+    }
+
+    @Test
     void shouldNameOnlyAParticipantsReadableThreadAndWithholdTheChannel() {
         var fixture = fixture();
         var item = fixture.item();

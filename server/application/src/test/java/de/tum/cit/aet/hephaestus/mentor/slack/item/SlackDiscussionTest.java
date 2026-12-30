@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
@@ -98,7 +99,47 @@ class SlackDiscussionTest extends BaseUnitTest {
         assertThat(references.preview(7, 55, page)).isEmpty();
     }
 
+    @Test
+    void shouldRecheckParticipationAndTheChannelAfterLookingUpMutableDetails() {
+        allow(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+        var payload = json.createObjectNode().put("truncated", false);
+        var turns = payload.putArray("messages");
+        for (int i = 1; i <= 51; i++)
+            turns.addObject()
+                    .put("ts", String.format(java.util.Locale.ROOT, "1790000000.%06d", i))
+                    .put("author", "U1")
+                    .put("text", "turn");
+        when(projector.threadPayload(7, "T1", "C1", ROOT)).thenReturn(payload);
+        var details = new SlackMessageDetails(Map.of("eyes", 3), Map.of("F1", new SlackMessageDetails.File("pdf", 19)));
+        var row = mock(SlackMessageRepository.DetailsRow.class);
+        when(row.getStamp()).thenReturn(ROOT);
+        when(row.getDetails()).thenReturn(json.writeValueAsString(details));
+        when(messages.details(7, 21, "T1", "C1", ROOT)).thenReturn(List.of(row));
+        when(live.confirm(
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.eq("C1"),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Map.of(ROOT, details));
+        var page = discussion.current(7, 55, item).orElseThrow();
+        assertThat(page.messages()).hasSize(50);
+        assertThat(page.partial()).isTrue();
+        var facts = page.messages().getFirst().details();
+        assertThat(facts).isNotNull();
+        assertThat(facts.reactions()).containsEntry("eyes", 3);
+        assertThat(facts.files())
+                .singleElement()
+                .satisfies(file -> assertThat(file.bytes()).isEqualTo(19));
+        when(live.check(7, 55, 19))
+                .thenReturn(Optional.of((account, team, channel) -> true))
+                .thenReturn(Optional.empty());
+        assertThat(discussion.current(7, 55, item)).isEmpty();
+    }
+
     private void allow() {
+        allow(SourceUsePurpose.CONVERSATIONAL_MENTORING);
+    }
+
+    private void allow(SourceUsePurpose purpose) {
         when(source.supports(item)).thenReturn(true);
         when(live.check(7, 55, 19)).thenReturn(Optional.of((account, team, channel) -> channel.equals("C1")));
         when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
@@ -109,7 +150,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(thread.getConnectionId()).thenReturn(21L);
         when(thread.getConsentId()).thenReturn(UUID.randomUUID());
         when(thread.getIngestAfter()).thenReturn(Instant.EPOCH);
-        when(source.permits(item, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
+        when(source.permits(item, purpose)).thenReturn(true);
         when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(true);
         when(threads.references(7, 21, 55, "T1", List.of(19L))).thenReturn(List.of(19L));
     }

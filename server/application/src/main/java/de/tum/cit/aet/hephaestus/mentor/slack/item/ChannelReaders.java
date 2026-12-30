@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +13,9 @@ public interface ChannelReaders {
 
     /** Membership checks are shared only within this batch and the same consent epoch. */
     Map<Long, Proof> checkBatch(long workspaceId, long reader, Collection<Long> threadIds);
+
+    /** Recheck a single admitted page without retaining the provider response. */
+    Map<String, SlackMessageDetails> confirm(MessageTeam team, String channel, ThreadDiscussion.Discussion discussion);
 
     interface Proof {
         /** Recheck the identity and connection in the same snapshot as the message. */

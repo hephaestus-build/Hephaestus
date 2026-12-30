@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.item.ChannelReaders;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -95,8 +97,33 @@ class SlackChannelReaders implements ChannelReaders {
         private int remaining = MAX_PAGES;
     }
 
-    private boolean allowed(long workspaceId, Reader candidate, Budget budget) {
-        var team = candidate.team();
+    @Override
+    public Map<String, SlackMessageDetails> confirm(
+            MessageTeam team, String channel, ThreadDiscussion.Discussion discussion) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) return Map.of();
+        var grant = grant(team.workspaceId(), team);
+        if (grant == null) return Map.of();
+        var root = discussion.threadTs();
+        var page = slack.currentPage(grant, channel, root).orElse(null);
+        if (page == null) return Map.of();
+        var confirmed = new HashMap<String, SlackMessageDetails>();
+        var seen = new HashSet<String>();
+        for (var row : page.messages()) {
+            if (row == null || row.getTs() == null || !seen.add(row.getTs())) return Map.of();
+            if (!root.equals(row.getThreadTs() == null ? row.getTs() : row.getThreadTs())) continue;
+            var exact = discussion.messages().stream()
+                    .anyMatch(turn -> turn.ts().equals(row.getTs())
+                            && turn.author().equals(row.getUser())
+                            && turn.text().equals(row.getText())
+                            && turn.edited() == (row.getEdited() != null));
+            if (!exact) continue;
+            var details = SlackMessageDetails.observed(row, team.teamId(), channel, page.scopes());
+            if (details != null) confirmed.put(row.getTs(), details);
+        }
+        return Map.copyOf(confirmed);
+    }
+
+    private @Nullable MessageGrant grant(long workspaceId, MessageTeam team) {
         var grant = requests.findWithBot(
                         workspaceId, team.connection().connectionId(), team.teamId(), ConnectionPurpose.WORK)
                 .orElse(null);
@@ -104,7 +131,13 @@ class SlackChannelReaders implements ChannelReaders {
                 || grant.workspaceId() != workspaceId
                 || !grant.teamId().equals(team.teamId())
                 || grant.connectionId() != team.connection().connectionId()
-                || grant.lifecycleGeneration() != team.connection().lifecycleGeneration()) return false;
+                || grant.lifecycleGeneration() != team.connection().lifecycleGeneration()) return null;
+        return grant;
+    }
+
+    private boolean allowed(long workspaceId, Reader candidate, Budget budget) {
+        var grant = grant(workspaceId, candidate.team());
+        if (grant == null) return false;
         String channel = candidate.channel();
         return switch (slack.channelAccess(grant, channel, candidate.identity().providerUserKey())) {
             case UNAVAILABLE -> false;

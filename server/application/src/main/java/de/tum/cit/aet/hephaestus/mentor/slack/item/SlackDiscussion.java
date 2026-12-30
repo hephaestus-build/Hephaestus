@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -19,7 +20,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -72,8 +75,76 @@ class SlackDiscussion implements ThreadDiscussion {
     @Override
     public Optional<Discussion> current(long workspaceId, long accountId, ItemRef item) {
         if (item.workspaceId() != workspaceId) return Optional.empty();
-        return admitted(
-                accountId, item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, null, grant -> discussion(grant, 50));
+        var purpose = SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY;
+        var page = admitted(accountId, item, purpose, null, this::page).orElse(null);
+        if (page == null) return Optional.empty();
+        if (page.details().isEmpty()) return Optional.of(page.discussion());
+        var verified = readers.confirm(page.team(), page.channel(), page.discussion());
+        var at = clock.instant();
+        // Another reader or an event may have changed a message or the selection during the network call.
+        return admitted(accountId, item, purpose, null, this::page)
+                .filter(after -> page.dependency().equals(after.dependency()))
+                .map(after -> {
+                    var shown = new ArrayList<Message>();
+                    int remainingFiles = 20;
+                    for (var message : after.discussion().messages()) {
+                        var details = verified.get(message.ts());
+                        if (details == null
+                                || !details.equals(after.details().get(message.ts()))
+                                || !page.discussion().messages().contains(message)) {
+                            shown.add(message);
+                            continue;
+                        }
+                        var files = details.files().entrySet().stream()
+                                .sorted(Map.Entry.comparingByKey())
+                                .limit(remainingFiles)
+                                .map(row -> new Attachment(
+                                        row.getValue().type(), row.getValue().bytes()))
+                                .toList();
+                        remainingFiles -= files.size();
+                        var facts = files.isEmpty() && details.reactions().isEmpty()
+                                ? null
+                                : new Details(at, details.reactions(), files);
+                        shown.add(new Message(
+                                message.ts(),
+                                message.sentAt(),
+                                message.reply(),
+                                message.edited(),
+                                message.author(),
+                                message.text(),
+                                facts));
+                    }
+                    return new Discussion(
+                            after.discussion().threadTs(),
+                            shown,
+                            after.discussion().partial());
+                });
+    }
+
+    private record Page(
+            MessageTeam team,
+            String channel,
+            String dependency,
+            Discussion discussion,
+            Map<String, SlackMessageDetails> details) {}
+
+    private Optional<Page> page(Grant grant) {
+        var team = grant.team();
+        String channel = grant.thread().getSlackChannelId();
+        return discussion(grant, 50).map(discussion -> {
+            var details = new HashMap<String, SlackMessageDetails>();
+            for (var row : messages.details(
+                    team.workspaceId(),
+                    team.connection().connectionId(),
+                    team.teamId(),
+                    channel,
+                    discussion.threadTs())) {
+                if (discussion.messages().stream()
+                        .anyMatch(message -> message.ts().equals(row.getStamp())))
+                    details.put(row.getStamp(), json.readValue(row.getDetails(), SlackMessageDetails.class));
+            }
+            return new Page(team, channel, grant.dependency(), discussion, Map.copyOf(details));
+        });
     }
 
     private <T> Optional<T> admitted(

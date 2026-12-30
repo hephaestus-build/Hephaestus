@@ -128,7 +128,14 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 slack,
                 ingest,
                 connections,
-                new SlackHistoryReconciler(messages, channels, slack, ingest, properties, CLOCK),
+                new SlackHistoryReconciler(
+                        messages,
+                        channels,
+                        slack,
+                        ingest,
+                        properties,
+                        CLOCK,
+                        new tools.jackson.databind.ObjectMapper()),
                 properties,
                 CLOCK);
     }

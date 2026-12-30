@@ -309,6 +309,7 @@ public class SlackChannelHistorySyncService {
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 Routed routed = routeThroughIngest(channel, message, members);
+                if (routed == Routed.INGESTED) reconciler.updateDetails(connection, channel, message, page.scopes());
                 ingested += routed == Routed.INGESTED ? 1 : 0;
                 if (routed == Routed.LEFT_CHANNEL) {
                     gap = SlackTs.max(gap, message.getTs());
@@ -512,6 +513,7 @@ public class SlackChannelHistorySyncService {
                     continue; // Slack includes the parent in conversations.replies
                 }
                 Routed routed = routeThroughIngest(channel, reply, members);
+                if (routed == Routed.INGESTED) reconciler.updateDetails(connection, channel, reply, page.scopes());
                 ingested += routed == Routed.INGESTED ? 1 : 0;
                 leftChannel |= routed == Routed.LEFT_CHANNEL;
             }

@@ -171,7 +171,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 slack,
                 (SlackIngestService) proxy.getProxy(),
                 properties,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                new tools.jackson.databind.ObjectMapper());
         when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenAnswer(read -> new HistoryPage(
                         history.stream()

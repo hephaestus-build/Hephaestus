@@ -4,6 +4,7 @@ import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -35,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Removes stored messages that Slack no longer holds, as a {@code message_deleted} event would. The event is lost when
@@ -75,6 +77,7 @@ public class SlackHistoryReconciler {
     private final SlackIngestService ingestService;
     private final SlackSyncProperties properties;
     private final Clock clock;
+    private final ObjectMapper json;
 
     public SlackHistoryReconciler(
             SlackMessageRepository messageRepository,
@@ -82,7 +85,9 @@ public class SlackHistoryReconciler {
             SlackMessageService slackMessageService,
             SlackIngestService ingestService,
             SlackSyncProperties properties,
-            Clock clock) {
+            Clock clock,
+            ObjectMapper json) {
+        this.json = json;
         this.messageRepository = messageRepository;
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.slackMessageService = slackMessageService;
@@ -273,6 +278,7 @@ public class SlackHistoryReconciler {
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 refreshEdit(workspaceId, channel.getSlackTeamId(), channelId, message);
+                updateDetails(connection, channel, message, page.scopes());
             }
             cursor = page.nextCursor();
         } while (cursor != null);
@@ -309,6 +315,7 @@ public class SlackHistoryReconciler {
             for (Message reply : page.messages()) {
                 present.add(reply.getTs());
                 refreshEdit(workspaceId, channel.getSlackTeamId(), channelId, reply);
+                updateDetails(connection, channel, reply, page.scopes());
             }
             cursor = page.nextCursor();
         } while (cursor != null);
@@ -321,6 +328,48 @@ public class SlackHistoryReconciler {
                         .findConsentState(workspaceId, channel.getSlackTeamId(), channel.getSlackChannelId())
                         .orElse(null)
                 == ConsentState.ACTIVE;
+    }
+
+    /** Update only a message that survived ingestion and has the same author, text and edit time. */
+    void updateDetails(
+            MessageGrant connection,
+            SlackMonitoredChannel channel,
+            Message message,
+            SlackMessageDetails.Scopes scopes) {
+        var epoch = channel.getConsentAnnouncementId();
+        var floor = channel.getIngestAfter();
+        var ts = message.getTs();
+        var author = message.getUser();
+        var body = message.getText();
+        if (epoch == null
+                || floor == null
+                || !Long.valueOf(connection.connectionId()).equals(channel.getConnectionId())
+                || connection.workspaceId() != channel.getWorkspaceId()
+                || !connection.teamId().equals(channel.getSlackTeamId())
+                || ts == null
+                || SlackTs.toInstant(ts) == null
+                || author == null
+                || author.isBlank()
+                || body == null
+                || body.isBlank()) return;
+        var edited = message.getEdited() == null
+                ? null
+                : SlackTs.toInstant(message.getEdited().getTs());
+        if (message.getEdited() != null && edited == null) return;
+        var details = SlackMessageDetails.observed(message, connection.teamId(), channel.getSlackChannelId(), scopes);
+        messageRepository.replaceDetails(
+                connection.workspaceId(),
+                connection.teamId(),
+                channel.getSlackChannelId(),
+                connection.connectionId(),
+                epoch,
+                floor,
+                channel.getDetailsGeneration(),
+                ts,
+                author,
+                body,
+                edited,
+                details == null ? null : json.writeValueAsString(details));
     }
 
     private void refreshEdit(long workspaceId, String teamId, String channelId, Message message) {

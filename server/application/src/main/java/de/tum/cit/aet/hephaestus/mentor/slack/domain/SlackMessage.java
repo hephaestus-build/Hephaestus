@@ -16,8 +16,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An ingested Slack message — the PII-bearing content surface. Stores rendered {@code text} only (data
- * minimization: no block payloads, reactions, or files). Workspace-scoped (scalar {@code workspaceId}), idempotent
+ * An ingested Slack message — the PII-bearing content surface. Stores text and bounded current details separately. Workspace-scoped (scalar {@code workspaceId}), idempotent
  * on {@code (workspaceId, slackTeamId, slackChannelId, slackTs)}. {@code editedAt}/{@code deletedAt} carry Slack
  * {@code message_changed}/{@code message_deleted} tombstones (GDPR Art. 17). {@code idx_slack_message_ingest}
  * drives the bounded-retention sweep; {@code idx_slack_message_thread} covers the {@code slack_thread_ts} branch
@@ -72,6 +71,10 @@ public class SlackMessage {
 
     @Column(name = "text", columnDefinition = "TEXT")
     private @Nullable String text;
+
+    @Column(name = "current_details", columnDefinition = "jsonb")
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    private @Nullable SlackMessageDetails currentDetails;
 
     @Column(name = "edited_at")
     private @Nullable Instant editedAt;

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelEvents;
@@ -53,6 +54,7 @@ class SlackMessageAdmission implements EventAdmission {
     private final SlackAnswerDeletions deletions;
     private final MessageTeams slack;
     private final SlackMonitoredChannelRepository channels;
+    private final SlackMessageRepository messages;
     private final SlackChannelConsentGate consent;
     private final SlackParticipantConsentGate participants;
     private final boolean conversationIngestEnabled;
@@ -62,6 +64,7 @@ class SlackMessageAdmission implements EventAdmission {
             SlackAnswerDeletions deletions,
             MessageTeams slack,
             SlackMonitoredChannelRepository channels,
+            SlackMessageRepository messages,
             SlackChannelConsentGate consent,
             SlackParticipantConsentGate participants,
             @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
@@ -69,6 +72,7 @@ class SlackMessageAdmission implements EventAdmission {
         this.deletions = deletions;
         this.slack = slack;
         this.channels = channels;
+        this.messages = messages;
         this.consent = consent;
         this.participants = participants;
         this.conversationIngestEnabled = conversationIngestEnabled;
@@ -97,6 +101,30 @@ class SlackMessageAdmission implements EventAdmission {
         var connected = slack.findActive(workspaceId).orElse(null);
         String team = connected == null ? null : connected.teamId();
         var body = envelope.path("event");
+        String type = body.path("type").asString("");
+        if (type.startsWith("reaction_") || type.startsWith("file_")) {
+            if (team != null && team.equals(text(envelope, "team_id"))) {
+                if (type.startsWith("reaction_")) {
+                    var item = body.path("item");
+                    var channel = text(item, "channel");
+                    var ts = text(item, "ts");
+                    if (channel != null
+                            && ID.matcher(channel).matches()
+                            && ts != null
+                            && TIMESTAMP.matcher(ts).matches()) {
+                        channels.invalidateDetails(workspaceId, team, channel);
+                        messages.clearDetails(workspaceId, team, channel, ts);
+                    }
+                } else {
+                    var file = text(body, "file_id");
+                    if (file != null && ID.matcher(file).matches()) {
+                        channels.invalidateDetails(workspaceId, team, null);
+                        messages.clearFile(workspaceId, team, file);
+                    }
+                }
+            }
+            return new Answer.StoreNothing();
+        }
         // A deletion can arrive while a history read is running. Record it before the inbox acknowledges Slack.
         if (connected != null
                 && connected.botUserId() != null
