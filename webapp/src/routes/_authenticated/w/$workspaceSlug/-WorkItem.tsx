@@ -308,10 +308,7 @@ function ObservationEvidence({
 	}
 	let note = claimCurrentnessNote(record);
 	if (record.currentness === "STALE") {
-		note =
-			record.endReason === "WORK_CHANGED"
-				? `The ${reference.noun.one} changed after this review.`
-				: "This observation is out of date.";
+		note = "This observation is out of date.";
 	}
 	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
 	const { explanationAt, ...passages } = additionalEvidence(

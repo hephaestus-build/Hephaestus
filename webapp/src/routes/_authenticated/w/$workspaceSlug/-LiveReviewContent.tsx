@@ -270,9 +270,7 @@ function Delivery({
 					</div>
 				);
 			})}
-			{(result.marks.length > 0 || result.endedAt !== null) && (
-				<SheetHistory events={resultHistory(result)} />
-			)}
+			{result.marks.length > 0 && <SheetHistory events={resultHistory(result)} />}
 		</div>
 	);
 }

@@ -529,6 +529,7 @@ const diff = (
 	quote: string,
 ): EvidenceCitation => ({
 	sourceKind: "scm.pull-request.diff",
+	hidden: null,
 	sourcePath: "inputs/context/change.json",
 	path,
 	side: "NEW",
@@ -545,6 +546,7 @@ const diff = (
 
 const cited = (sourceKind: string, path: string, quote: string, line = 1): EvidenceCitation => ({
 	sourceKind,
+	hidden: null,
 	sourcePath: `inputs/context/${sourceKind.replaceAll(".", "-")}.json`,
 	path,
 	side: null,
@@ -1830,6 +1832,7 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			endLine: hidden ? null : (place?.endLine ?? null),
 			side: hidden ? null : (place?.side ?? null),
 			sourceKind: hidden ? null : (place?.sourceKind ?? null),
+			hidden: null,
 			evidenceHidden: hidden,
 			currentness: result.currentness,
 			unverifiableReason: result.unverifiableReason,
@@ -2239,8 +2242,6 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		problems: toProblems(spec),
 		example: hidden ? null : (spec.example ?? null),
 		facts: hidden ? null : (spec.facts ?? null),
-		endedAt: null,
-		endReason: null,
 		marks: marksOf(resultId, spec),
 		feedback: feedbackFor(resultId).map(({ review: owner, item }) =>
 			boundFeedbackOf(toFeedback(owner, item)),
@@ -3102,7 +3103,7 @@ export const practiceReviewTiming: ReviewTiming = {
 
 const queueItem = (
 	index: number,
-	state: "running" | "waiting" | "held",
+	state: "running" | "waiting",
 	item: ItemRef,
 	minutes: number,
 ): ReviewQueueItem => ({
@@ -3110,7 +3111,6 @@ const queueItem = (
 	jobId: `0d0d0d0d-0000-4000-8000-${String(index).padStart(12, "0")}`,
 	status: state === "running" ? "RUNNING" : "QUEUED",
 	progress: null,
-	heldForBudget: state === "held",
 	item,
 	since: minutesBefore(minutes),
 });
@@ -3121,14 +3121,12 @@ export const reviewQueueHead = {
 	waitingLong: queueItem(3, "waiting", webhookRetryPullRequest, 4),
 	waitingShort: queueItem(4, "waiting", leagueColumnsPullRequest, 2),
 	waitingNew: queueItem(5, "waiting", invoiceBackfillMergeRequest, 1),
-	heldJob: queueItem(6, "held", gitlabMergeRequest, 1),
 };
 
 export const idleReviewQueue: ReviewQueue = {
 	asOf: new Date(STORY_NOW),
 	running: 0,
 	waiting: 0,
-	heldForBudget: 0,
 	oldestWaitingSince: null,
 	head: [],
 	finishedLastHour: 12,
@@ -3140,7 +3138,6 @@ export const busyReviewQueue: ReviewQueue = {
 	...idleReviewQueue,
 	running: 2,
 	waiting: 4,
-	heldForBudget: 1,
 	oldestWaitingSince: minutesBefore(4),
 	head: Object.values(reviewQueueHead),
 };

@@ -4,17 +4,20 @@ import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
 import type {
-	UpdateMentorProfileData,
-	UpdateMentorProfileErrors,
-	UpdateMentorProfileResponses,
+	SaveFeedbackPreferenceData,
+	SaveFeedbackPreferenceErrors,
+	SaveFeedbackPreferenceResponses,
 } from "../types.gen.js";
 
-export const updateMentorProfile = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateMentorProfileData, ThrowOnError>,
-): RequestResult<UpdateMentorProfileResponses, UpdateMentorProfileErrors, ThrowOnError> =>
+/**
+ * Save how you want feedback
+ */
+export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
+	options: Options<SaveFeedbackPreferenceData, ThrowOnError>,
+): RequestResult<SaveFeedbackPreferenceResponses, SaveFeedbackPreferenceErrors, ThrowOnError> =>
 	(options.client ?? client).put<
-		UpdateMentorProfileResponses,
-		UpdateMentorProfileErrors,
+		SaveFeedbackPreferenceResponses,
+		SaveFeedbackPreferenceErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -24,7 +27,7 @@ export const updateMentorProfile = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile",
+		url: "/user/mentor-profile/preferences/{id}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

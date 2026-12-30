@@ -120,23 +120,21 @@ export const ResettingKeepsTheScope = meta.story({
  * shows as a pill, and it is one of the tab's own filters, so "Clear" is offered.
  */
 export const QueueStateFromTheQueueCard = meta.story({
-	args: { search: { status: undefined, queueState: "HELD" }, total: 1 },
+	args: { search: { status: undefined, queueState: "WAITING" }, total: 1 },
 	play: async ({ canvas }) => {
 		canvas.getByText("1 review matches your filters.");
-		await expect(canvas.getByText("Queue now: On hold for budget")).toBeVisible();
+		await expect(canvas.getByText("Queue now: Waiting")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Clear" })).toBeVisible();
 	},
 });
 
 /** The pill's own remove clears the queue state alone. */
 export const RemovingTheQueueState = meta.story({
-	args: { search: { status: ["RUNNING"], queueState: "HELD" }, total: 1 },
+	args: { search: { status: ["RUNNING"], queueState: "WAITING" }, total: 1 },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Clear queue now filter (On hold for budget)" }),
-		);
+		await userEvent.click(canvas.getByRole("button", { name: "Clear queue now filter (Waiting)" }));
 		await expect(args.onPatch).toHaveBeenLastCalledWith({ queueState: undefined });
-		await expect(canvas.queryByText("Queue now: On hold for budget")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Queue now: Waiting")).not.toBeInTheDocument();
 		canvas.getByTitle("Status: Running");
 	},
 });

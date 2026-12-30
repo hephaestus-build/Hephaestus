@@ -316,6 +316,7 @@ export const CitedMergeRequest = meta.story({
 				citations: [
 					{
 						sourceKind: "scm.pull-request.diff",
+						hidden: null,
 						sourcePath: null,
 						commit: recordedDiff.version,
 						side: recordedDiff.side,
@@ -343,23 +344,6 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPanelOverflow(await settledDrawerPanel());
-	},
-});
-
-export const NoLongerCurrent = meta.story({
-	args: {
-		result: ready({
-			...resultDetail("bbbbbbbb-2222-2222-2222-222222222222"),
-			endedAt: hoursBefore(5),
-			endReason: "WORK_CHANGED",
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("Historical observation");
-		panel.getByText("No longer current");
-		panel.getByText("The work changed after this observation.");
-		await expect(panel.queryByRole("alert")).toBeNull();
 	},
 });
 

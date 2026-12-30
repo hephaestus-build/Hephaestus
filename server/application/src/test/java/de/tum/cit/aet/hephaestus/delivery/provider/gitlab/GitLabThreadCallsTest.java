@@ -256,7 +256,7 @@ class GitLabThreadCallsTest extends BaseUnitTest {
             if (hidden || !path.startsWith(ROOT)) return missing();
             String below = path.substring(ROOT.length());
             if (below.isEmpty()) return Mono.just(json(HttpStatus.OK, Map.of("id", 77, "iid", 7)));
-            if (request.method() == HttpMethod.GET) return read(below);
+            if (HttpMethod.GET.equals(request.method())) return read(below);
             return body(request).map(body -> {
                 writes.add(request.method() + " " + below);
                 var answer = write(request.method(), below, body.isEmpty() ? json.nullNode() : json.readTree(body));
@@ -321,7 +321,7 @@ class GitLabThreadCallsTest extends BaseUnitTest {
             if (!note.matches())
                 return ClientResponse.create(HttpStatus.NOT_FOUND).build();
             long id = Long.parseLong(note.group(1));
-            if (method == HttpMethod.DELETE) {
+            if (HttpMethod.DELETE.equals(method)) {
                 notes.remove(id);
                 return ClientResponse.create(HttpStatus.NO_CONTENT).build();
             }

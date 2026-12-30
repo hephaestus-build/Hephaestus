@@ -380,9 +380,9 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
                 return body(request).map(body -> json(HttpStatus.OK, graphQl(json.readTree(body))));
             if (hidden)
                 return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
-            if (method == HttpMethod.GET && path.equals("/repos/owner/repo/pulls/42"))
+            if (HttpMethod.GET.equals(method) && path.equals("/repos/owner/repo/pulls/42"))
                 return Mono.just(json(HttpStatus.OK, Map.of("id", 42)));
-            if (method != HttpMethod.GET) {
+            if (!HttpMethod.GET.equals(method)) {
                 HttpStatus refusal = refuseNextWrite;
                 refuseNextWrite = null;
                 if (refusal != null)
@@ -390,7 +390,7 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
             }
             var replies = REPLIES.matcher(path);
             var one = ONE.matcher(path);
-            if (method == HttpMethod.POST && replies.matches())
+            if (HttpMethod.POST.equals(method) && replies.matches())
                 return body(request).map(body -> {
                     writes.add("POST " + path);
                     long id = nextId++;
@@ -402,8 +402,8 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
             var comment = comments.get(Long.valueOf(one.group(1)));
             if (comment == null)
                 return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
-            if (method == HttpMethod.GET) return Mono.just(json(HttpStatus.OK, comment));
-            if (method == HttpMethod.DELETE) {
+            if (HttpMethod.GET.equals(method)) return Mono.just(json(HttpStatus.OK, comment));
+            if (HttpMethod.DELETE.equals(method)) {
                 writes.add("DELETE " + path);
                 comments.remove(Long.valueOf(one.group(1)));
                 return Mono.just(

@@ -4,17 +4,20 @@ import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
 import type {
-	SaveOrChangeAutomationData,
-	SaveOrChangeAutomationErrors,
-	SaveOrChangeAutomationResponses,
+	ChooseActionSettingData,
+	ChooseActionSettingErrors,
+	ChooseActionSettingResponses,
 } from "../types.gen.js";
 
-export const saveOrChangeAutomation = <ThrowOnError extends boolean = false>(
-	options: Options<SaveOrChangeAutomationData, ThrowOnError>,
-): RequestResult<SaveOrChangeAutomationResponses, SaveOrChangeAutomationErrors, ThrowOnError> =>
+/**
+ * Switch an action on or off
+ */
+export const chooseActionSetting = <ThrowOnError extends boolean = false>(
+	options: Options<ChooseActionSettingData, ThrowOnError>,
+): RequestResult<ChooseActionSettingResponses, ChooseActionSettingErrors, ThrowOnError> =>
 	(options.client ?? client).put<
-		SaveOrChangeAutomationResponses,
-		SaveOrChangeAutomationErrors,
+		ChooseActionSettingResponses,
+		ChooseActionSettingErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -24,7 +27,7 @@ export const saveOrChangeAutomation = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/mentor/automations/{id}",
+		url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
