@@ -84,7 +84,7 @@ public class ConnectionCatalog {
                 row == null ? null : row.state(),
                 managed,
                 row != null && !managed && row.credentialPresent(),
-                row == null ? null : problem(workspaceId, kind, row.problem()),
+                row == null ? null : problem(workspaceId, row.id(), kind, row.problem()),
                 row == null ? null : disconnectEffects(row, tokenEnds),
                 row == null ? null : row.eraseAfter(),
                 row == null
@@ -135,8 +135,8 @@ public class ConnectionCatalog {
     @Transactional(readOnly = true)
     public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
         return connectionRepository.findSummaryRows(workspaceId, tools.readableKinds()).stream()
-                .map(row ->
-                        ConnectionSummaryDTO.from(row, tokenEnds(row), problem(workspaceId, row.kind(), row.problem())))
+                .map(row -> ConnectionSummaryDTO.from(
+                        row, tokenEnds(row), problem(workspaceId, row.id(), row.kind(), row.problem())))
                 .toList();
     }
 
@@ -148,21 +148,21 @@ public class ConnectionCatalog {
         boolean tokenEnds = connection.getState() == ConnectionState.ACTIVE
                 && endingTokens.endsWith(id, connection.getKind(), connection.getConfig());
         return ConnectionDetailDTO.from(
-                connection, tokenEnds, problem(workspaceId, connection.getKind(), connection.problem()));
+                connection, tokenEnds, problem(workspaceId, id, connection.getKind(), connection.problem()));
     }
 
     private boolean disabled(IntegrationKind kind) {
         return kind.family() != IntegrationFamily.SCM && !connectable.all().contains(kind);
     }
 
-    /** The connection stores only the ids of projects. Their names belong to the workspace, which renames and erases them. */
+    /** Project IDs can repeat across sources. Resolve them on the connection that reported the problem. */
     private @Nullable ConnectionProblemDTO problem(
-            long workspaceId, IntegrationKind kind, @Nullable ConnectionProblem problem) {
+            long workspaceId, long connectionId, IntegrationKind kind, @Nullable ConnectionProblem problem) {
         Set<Long> projects = problem == null ? Set.of() : problem.projectIds();
         return ConnectionProblemDTO.from(
                 kind,
                 problem,
-                projects.isEmpty() ? List.of() : repositories.names(workspaceId, projects),
+                projects.isEmpty() ? List.of() : repositories.names(workspaceId, connectionId, projects),
                 disabled(kind));
     }
 }

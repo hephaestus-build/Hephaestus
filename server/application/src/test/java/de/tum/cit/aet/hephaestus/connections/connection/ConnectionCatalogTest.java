@@ -667,18 +667,18 @@ class ConnectionCatalogTest extends BaseUnitTest {
     @Test
     void shouldNameTheProjectsOfAProblemThatTheWorkspaceStillMonitors() {
         when(connectionRepository.findSummaryRows(eq(7L), anyCollection()))
-                .thenReturn(List.of(gitLabWithoutWebhooksOf(41L, 42L), gitLabWithoutWebhooksOf(43L)));
-        when(repositories.names(7L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
-        when(repositories.names(7L, Set.of(43L))).thenReturn(List.of());
+                .thenReturn(List.of(gitLabWithoutWebhooksOf(12L, 41L, 42L), gitLabWithoutWebhooksOf(13L, 41L, 42L)));
+        when(repositories.names(7L, 12L, Set.of(41L, 42L))).thenReturn(List.of("team/api"));
+        when(repositories.names(7L, 13L, Set.of(41L, 42L))).thenReturn(List.of());
 
         assertThat(catalog.listForWorkspace(7L))
                 .extracting(ConnectionSummaryDTO::problem)
                 .containsExactly(webhookMissingFor(List.of("team/api")), webhookMissingFor(List.of()));
     }
 
-    private static SummaryRow gitLabWithoutWebhooksOf(Long... projects) {
+    private static SummaryRow gitLabWithoutWebhooksOf(long connectionId, Long... projects) {
         return new SummaryRow(
-                12,
+                connectionId,
                 IntegrationKind.GITLAB,
                 ConnectionState.ACTIVE,
                 null,
