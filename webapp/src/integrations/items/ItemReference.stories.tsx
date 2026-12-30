@@ -52,12 +52,23 @@ export const QuietPlaces = meta.story({
 		<ItemScope items={[merge.place, mirror.place]}>
 			<div className="grid gap-3 text-sm">
 				<ItemReference
-					to={{ ...merge.place, url: "https://code.example.org/atlas/web" }}
+					to={{
+						...merge.place,
+						title: "web",
+						nativeLabel: undefined,
+						path: "atlas/web",
+						url: "https://code.example.org/atlas/web",
+					}}
 					level="named"
 					quiet
 					textOnly
 				/>
-				<ItemReference to={mirror.place} level="named" quiet textOnly />
+				<ItemReference
+					to={{ ...mirror.place, title: "web", nativeLabel: undefined, path: "atlas/web" }}
+					level="named"
+					quiet
+					textOnly
+				/>
 			</div>
 		</ItemScope>
 	),
@@ -65,6 +76,8 @@ export const QuietPlaces = meta.story({
 		const link = canvas.getByRole("link", { name: /code\.example\.org/u });
 		const button = canvas.getByRole("button", { name: /research\.example\.org/u });
 		for (const trigger of [link, button]) {
+			await expect(within(trigger).getByText("atlas/web")).toBeVisible();
+			await expect(trigger).not.toHaveTextContent(/GitLab|example\.org/u);
 			await expect(within(trigger).queryByRole("img", { hidden: true })).toBeNull();
 			await expect(getComputedStyle(trigger).textDecorationLine).toBe("none");
 			await userEvent.tab();

@@ -425,7 +425,7 @@ export function ItemReference({
 }: RefProps & {
 	/** Underline links in dense rows only on hover or keyboard focus. */
 	quiet?: boolean;
-	/** Omit the leading symbol at the named level when the heading already identifies the source. */
+	/** Show the place name or path alone when the heading already identifies the tool and host. */
 	textOnly?: boolean;
 }) {
 	const text = useTextLevel();
@@ -477,10 +477,22 @@ export function ItemReference({
 		isPerson(visible) &&
 		!description.needsOrigin &&
 		scope.byName.get(description.label)?.size === 1;
+	const words = omitSymbol
+		? {
+				...description,
+				label: visible.path ?? description.label,
+				suffix: visible.path ? undefined : description.suffix,
+				path: undefined,
+				tool: undefined,
+				server: undefined,
+			}
+		: nameAlone
+			? { ...description, suffix: undefined }
+			: description;
 	const spelling = (
 		<Spelling
 			textOnly={omitSymbol || beside}
-			description={nameAlone ? { ...description, suffix: undefined } : description}
+			description={words}
 			details={details}
 			interactive={interactive}
 		/>
