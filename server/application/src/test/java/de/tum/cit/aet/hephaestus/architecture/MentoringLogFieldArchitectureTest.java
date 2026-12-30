@@ -22,6 +22,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics;
+import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace;
@@ -36,7 +37,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Mentoring code uses the two typed telemetry emitters. Only the emitters use the telemetry libraries.
+ * Mentoring code uses the three typed telemetry emitters. Only the emitters use the telemetry libraries.
  *
  * <p>A producer may depend only on the packages and types that {@link #ALLOWED} names, minus the types that
  * {@link #JDK_WRITE_POINTS} refuses. It may not access {@code System.out} or {@code System.err}, or make an access that
@@ -306,6 +307,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
 
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
+        if (owner.isEquivalentTo(MentoringLog.class)) return targetPackage.startsWith("org.slf4j");
         if (owner.isEquivalentTo(MentoringTrace.class)) return targetPackage.equals("io.micrometer.tracing");
         return owner.isEquivalentTo(MentoringEventMetrics.class)
                 && targetPackage.equals("io.micrometer.core.instrument");
@@ -368,6 +370,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldOnlyExposeTypedEmitterInputs() {
+        checkEmitterInputs(classes.get(MentoringLog.class));
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
     }
