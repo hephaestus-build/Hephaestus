@@ -1,6 +1,9 @@
 import type { OutlineDetail } from "@/api/types.gen";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
 import { useNow } from "@/hooks/use-now";
-import { Passage } from "@/integrations/outline/items/document/Preview";
 import { asDate } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
@@ -55,7 +58,11 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 							</span>
 						)}
 					</div>
-					{hasBody && <Passage text={text} />}
+					{hasBody && (
+						<div className={UNTRUSTED_MARKDOWN_PROSE} dir="auto">
+							<UntrustedMarkdown headingLevel={level === 2 ? 3 : 4}>{text}</UntrustedMarkdown>
+						</div>
+					)}
 				</div>
 			</Surface>
 		</section>

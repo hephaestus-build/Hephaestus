@@ -32,7 +32,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Lena Ortiz").closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(
-			canvas.getByText(/Keep the same scale/u).closest("[data-agent-hidden]"),
+			(await canvas.findByText(/Keep the same scale/u)).closest("[data-agent-hidden]"),
 		).not.toBeNull();
 		await expect(canvas.getByRole("time")).toHaveAttribute("datetime", publishedAt.toISOString());
 		await expect(canvas.queryByText(/Revision/u)).toBeNull();
@@ -54,9 +54,14 @@ export const PublicationOnly = meta.story({
 
 export const TextOnly = meta.story({
 	args: {
-		detail: { text: 'Keep <img src="/chart.svg"> inside the example.\n[View chart](/chart)' },
+		detail: {
+			text: '# Test the chart\n\nKeep `<img src="/chart.svg">` inside the example.\n\n![Chart](https://example.invalid/chart.png)\n\n[View chart](/chart)',
+		},
 	},
 	play: async ({ canvas }) => {
+		await expect(
+			canvas.findByRole("heading", { name: "Test the chart", level: 3 }),
+		).resolves.toBeVisible();
 		await expect(canvas.getByText(/<img src=/u)).toBeVisible();
 		await expect(canvas.queryByRole("img")).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
@@ -76,11 +81,12 @@ export const Reflow = meta.story({
 	args: {
 		detail: {
 			author: { ...author, title: undefined, nativeLabel: "lena.ortiz" },
-			text: "See chart_axis_stays_fixed_when_the_release_series_is_hidden_and_restored.",
+			text: "See `chart_axis_stays_fixed_when_the_release_series_is_hidden_and_restored`.",
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("lena.ortiz")).toBeVisible();
+		await expect(canvas.findByText(/chart_axis_stays/u)).resolves.toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
