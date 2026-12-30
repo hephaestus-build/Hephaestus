@@ -24,7 +24,6 @@ import {
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
 import { PROFILE_VISIBILITY_DEFS } from "@/areas/practices/vocabulary/profile-visibility-defs";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
@@ -34,6 +33,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { FeedbackModeSourceNote } from "@/components/practice-vocabulary/FeedbackModeSourceNote";
 import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	DropdownMenu,

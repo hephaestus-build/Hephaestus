@@ -15,7 +15,6 @@ import {
 } from "@/areas/practices/admin/practices/WorkspaceCatalogOriginBadge";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -24,6 +23,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { practiceFormLevel } from "@/components/practice-vocabulary/practice-setup-address";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";

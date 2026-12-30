@@ -1,8 +1,8 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkOption } from "@/api/types.gen";
-import { mergeRequestOption } from "@/areas/practices/admin/practice-editor/fixtures";
 import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
 
 import { ITEM_KIND_VALUES } from "@/lib/item-kinds";
 
@@ -19,26 +19,21 @@ export const Default = meta.story();
 export const NativeAndSharedLabels = meta.story({
 	render: () => (
 		<div className="flex flex-col gap-2">
-			<WorkOptionsContext value={[mergeRequestOption]}>
-				<WorkTypeLabel itemKind={mergeRequestOption.kind} />
+			<WorkOptionsContext value={kinds.filter((option) => option.provider === "GITLAB")}>
+				<WorkTypeLabel itemKind="scm.pull_request" />
 			</WorkOptionsContext>
-			<WorkOptionsContext
-				value={[
-					mergeRequestOption,
-					{
-						...mergeRequestOption,
-						provider: "GITHUB",
-						name: { one: "pull request", many: "pull requests" },
-					},
-				]}
-			>
-				<WorkTypeLabel itemKind={mergeRequestOption.kind} />
+			<WorkOptionsContext value={kinds.filter((option) => option.provider !== "QUILLROOM")}>
+				<WorkTypeLabel itemKind="scm.pull_request" />
+				<WorkTypeLabel itemKind="chat.thread" label="Threads" />
 			</WorkOptionsContext>
 		</div>
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Merge request")).toBeVisible();
-		await expect(canvas.getByText("Code change")).toBeVisible();
+		await expect(canvas.getByText("Threads")).toBeVisible();
+		await expect(
+			canvas.getByText("Code change").parentElement?.querySelectorAll("svg"),
+		).toHaveLength(2);
 	},
 });
 

@@ -16,12 +16,12 @@ import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/Pract
 import { PracticeIntro } from "@/areas/practices/practice-guidance/PracticeIntro";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { describeCatalogWorkflow } from "@/areas/practices/vocabulary/catalog-workflow";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { Section } from "@/components/patterns/page/Section";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import {
 	Accordion,
 	AccordionContent,

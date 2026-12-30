@@ -7,7 +7,7 @@ import type {
 	ReviewedByKind,
 	ReviewOn,
 } from "@/api/types.gen";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { FieldError } from "@/components/ui/field";
 import { hasText } from "@/lib/text";
 
@@ -60,7 +60,11 @@ export function PracticeReviewSettingsEditor({
 		<div className="space-y-4">
 			<div className="space-y-1.5">
 				<p className="flex items-center gap-2 text-sm font-medium">
-					<WorkTypeLabel itemKind={itemType.kind} fallbackLabel={itemType.label} />
+					<WorkTypeLabel
+						itemKind={itemType.kind}
+						events={itemType.events}
+						fallbackLabel={itemType.label}
+					/>
 				</p>
 				<p className="text-sm text-muted-foreground">
 					{automated

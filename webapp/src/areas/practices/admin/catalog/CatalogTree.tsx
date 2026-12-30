@@ -7,9 +7,9 @@ import {
 	SortableCatalogTree,
 	UNASSIGNED_CATALOG_BUCKET,
 } from "@/areas/practices/admin/practice-editor/SortableCatalogTree";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {

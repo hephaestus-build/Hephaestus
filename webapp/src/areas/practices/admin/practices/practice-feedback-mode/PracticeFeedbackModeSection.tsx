@@ -18,7 +18,6 @@ import {
 import { PracticeTreeSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { WorkspaceFeedbackSendingSettings } from "@/areas/practices/admin/practices/WorkspaceFeedbackSendingSettings";
 import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { StickyBar } from "@/components/patterns/page/StickyBar";
@@ -33,6 +32,7 @@ import {
 	REVIEWED_BY_ORDER,
 	REVIEWED_BY_DESCRIPTIONS,
 } from "@/components/practice-vocabulary/reviewed-by-defs";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import {
 	Accordion,
 	AccordionContent,

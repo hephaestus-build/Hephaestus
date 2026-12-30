@@ -11,7 +11,6 @@ import {
 	CATALOG_AVAILABILITY_DEFS,
 } from "@/areas/practices/vocabulary/catalog-availability-defs";
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -20,6 +19,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import {
 	Accordion,
 	AccordionContent,

@@ -6,12 +6,12 @@ import {
 	UNKNOWN_CATALOG_AVAILABILITY_DEF,
 	CATALOG_AVAILABILITY_DEFS,
 } from "@/areas/practices/vocabulary/catalog-availability-defs";
-import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Section } from "@/components/patterns/page/Section";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	Item,
