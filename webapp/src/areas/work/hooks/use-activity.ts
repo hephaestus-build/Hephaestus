@@ -423,6 +423,9 @@ export function useSourceActivity({
 	const filter = { ...periodQuery(period), own, source, size: WORK_PAGE_SIZE };
 	const queryKey = getSourceActivityInfiniteQueryKey({ path, query: filter });
 	const query = useInfiniteQuery({
+		// Revoking a channel or disconnecting a source can erase work while this page is closed.
+		gcTime: 0,
+		staleTime: 0,
 		queryKey,
 		queryFn: async ({ pageParam, signal }) => {
 			const { data } = await getSourceActivity({

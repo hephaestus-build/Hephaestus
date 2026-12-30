@@ -74,6 +74,7 @@ function reviewServer() {
 	return [
 		// Read ahead for the sidebar's links: focus that rests on one for 50 ms loads its page.
 		http.get(`*/workspaces/${WORKSPACE}/teams`, () => HttpResponse.json([])),
+		http.get(`*/workspaces/${WORKSPACE}/work/sources`, () => HttpResponse.json([])),
 		http.get(`*/workspaces/${WORKSPACE}/activity/me`, () => HttpResponse.json(ownActivity)),
 		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
 		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),

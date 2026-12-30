@@ -413,6 +413,30 @@ describe("Your activity", () => {
 		expect(requests[0]?.searchParams.has("source")).toBe(false);
 	});
 
+	it("leaves no source history behind when the reader goes to settings", async () => {
+		const [thread] = atlasWeek.sourceItems;
+		assert(thread);
+		const source = thread.reference.origin.sourceKey;
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme/work/activity", () => HttpResponse.json({ content: [thread] })),
+		);
+		const { router, queryClient } = renderRouteAtWithRouter(
+			`/w/acme/work?view=yours&source=${encodeURIComponent(source)}`,
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
+		await screen.findByText("Which map should we cache offline?", undefined, ROUTE_RENDER_WAIT);
+		const key = getSourceActivityInfiniteQueryKey({
+			path: { workspaceSlug: "acme" },
+			query: { range: "90d", own: true, source, size: 30 },
+		});
+		expect(queryClient.getQueryData(key)).toBeDefined();
+		await act(async () => {
+			await router.navigate({ to: "/settings" });
+		});
+		await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
+	});
+
 	it("opens a board from a submission grant without a linked account", async () => {
 		const board = atlasWeek.sourceItems[2];
 		assert(board);

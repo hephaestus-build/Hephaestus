@@ -112,6 +112,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 									size: 1,
 								},
 							}),
+							gcTime: 0,
 							retry: false,
 						});
 						if (page.content.length > 0) {
