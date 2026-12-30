@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import type { GetWorkItemResponse, VisibleReference, WorkItem, WorkResult } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -17,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { ReviewedItem } from "@/integrations/citations/EvidenceFrame";
 import { FindingTargets } from "@/integrations/citations/FindingTarget";
-import type { ItemContent, ItemParts, ItemLinks } from "@/integrations/define-integration";
+import type { ItemParts, ItemLinks } from "@/integrations/define-integration";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -36,8 +35,6 @@ export type WorkItemState = PanelState<{
 	links: WorkLink[];
 	renderItem?: (parts: ItemParts) => ReactElement;
 	renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
-	content?: ItemContent;
-	sidebar?: ReactElement;
 	work?: WorkItem;
 	history?: ReactElement;
 	feedback?: ReactElement;
@@ -139,8 +136,7 @@ export function WorkItemDetails({
 				discussion?.messages.find((message) => !message.reply && message.ts === discussion.threadTs)
 					?.url;
 			const level = drawer ? 3 : 2;
-			const { review, content, sidebar } = state;
-			const hasSidebar = sidebar !== undefined || state.links.length > 0;
+			const { review } = state;
 			const feedback = (
 				<>
 					{review && (
@@ -190,54 +186,25 @@ export function WorkItemDetails({
 					/>
 				);
 			}
-			description = <ItemDescription state={state} open={open} now={now} />;
+			description = (
+				<ItemDescription state={state} open={openInFrame === true ? undefined : open} now={now} />
+			);
 			body = (
-				<div
-					className={cn(
-						"grid min-w-0 grid-cols-1 items-start gap-6",
-						hasSidebar && !drawer && "lg:grid-cols-[minmax(0,1fr)_clamp(15rem,25%,19rem)] lg:gap-8",
-					)}
-				>
-					<div className="grid min-w-0 grid-cols-1 gap-6">
-						{typeof content === "function" ? (
-							<Suspense fallback={<Skeleton className="h-16 w-full" />}>
-								{content(feedback)}
-							</Suspense>
-						) : (
-							<>
-								{feedback}
-								{content && (
-									<Suspense fallback={<Skeleton className="h-16 w-full" />}>{content}</Suspense>
-								)}
-							</>
-						)}
-						{messages && (
-							<Suspense fallback={null}>
-								<Section title="Thread" level={level} data-agent-hidden>
-									{messages}
-								</Section>
-							</Suspense>
-						)}
-						{state.history && (
-							<Section title="History" level={level} data-agent-hidden>
-								{state.history}
+				<div className="grid min-w-0 grid-cols-1 gap-6">
+					{feedback}
+					{messages && (
+						<Suspense fallback={null}>
+							<Section title="Thread" level={level} data-agent-hidden>
+								{messages}
 							</Section>
-						)}
-					</div>
-					{hasSidebar && (
-						<aside
-							aria-label="Work details"
-							className={cn(
-								"grid min-w-0 grid-cols-1 gap-6 border-t pt-5 text-sm wrap-anywhere",
-								!drawer && "lg:border-s lg:border-t-0 lg:ps-5 lg:pt-0",
-							)}
-						>
-							{sidebar && (
-								<Suspense fallback={<Skeleton className="h-16 w-full" />}>{sidebar}</Suspense>
-							)}
-							<LinkedWork links={state.links} level={level} />
-						</aside>
+						</Suspense>
 					)}
+					{state.history && (
+						<Section title="History" level={level} data-agent-hidden>
+							{state.history}
+						</Section>
+					)}
+					<LinkedWork links={state.links} level={level} />
 				</div>
 			);
 		}
@@ -350,7 +317,7 @@ function ItemReview({
 						<li
 							id={`result-${resultId}`}
 							key={resultId}
-							className="grid scroll-mt-4 gap-1 py-3 last:pb-0"
+							className="grid scroll-mt-4 gap-1 py-3 first:pt-0 last:pb-0"
 						>
 							<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 								{resultLink ? (
