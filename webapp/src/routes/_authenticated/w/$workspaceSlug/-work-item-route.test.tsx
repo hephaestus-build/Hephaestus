@@ -122,7 +122,12 @@ it("reads only the missing merger before the reader opens the other item and fol
 	const panel = within(await screen.findByRole("dialog", { name: "Work" }, ROUTE_RENDER_WAIT));
 	expect(panel.getByRole("link", { name: "Expand" }).getAttribute("href")).toBe(page);
 	expect(panel.queryByRole("link", { name: /Part of repository/u })).toBeNull();
-	const review = new URL(panel.getByRole<HTMLAnchorElement>("link", { name: "Open review" }).href);
+	const reviewLink = await panel.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: "Open review" },
+		ROUTE_RENDER_WAIT,
+	);
+	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
 	expect(router.state.location.maskedLocation?.pathname).toBe(page);
@@ -181,6 +186,7 @@ it("removes a discussion when the reader can still open the item but no longer r
 		ts: threadTs,
 		sentAt: new Date("2026-10-19T12:00:00Z"),
 		author: "U123",
+		url: "https://trail.slack.com/archives/CRIDE/p1793373500123456",
 		reply: false,
 		edited: false,
 		text: "I can reproduce it offline.",
@@ -208,15 +214,16 @@ it("removes a discussion when the reader can still open the item but no longer r
 	const client = renderRouteAt(page);
 	await screen.findByText(message.text, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("860 bytes · png");
-	const discussion = screen.getByRole("heading", { name: "Current discussion" }).closest("section");
+	const discussion = screen.getByRole("heading", { name: "Thread" }).closest("section");
 	expect(discussion?.textContent).toContain("Ali");
+	expect(discussion?.querySelector("a")?.getAttribute("href")).toBe(message.url);
 	expect(discussion?.textContent).not.toContain("U123");
 	server.use(http.get(path, () => HttpResponse.json({ ...current, discussion: null })));
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });
 	});
 	await waitFor(() => expect(screen.queryByText(message.text)).toBeNull());
-	expect(screen.queryByText("Current discussion")).toBeNull();
+	expect(screen.queryByRole("heading", { name: "Thread" })).toBeNull();
 	expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(thread.title);
 });
 
@@ -298,6 +305,9 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	expect(screen.getByText("route.test.ts:37").closest("[id^=result-]")?.id).toBe(
 		`result-${resultId}`,
 	);
+	expect(
+		screen.getByText("The tests do not reload the route.").closest('[data-slot="code-block"]'),
+	).toBe(screen.getByText("route.test.ts:37").closest('[data-slot="code-block"]'));
 	screen.getByText("The pull request changed after this review.");
 	screen.getByText("Check the last stop after a reload.");
 	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));

@@ -131,7 +131,7 @@ export function OwnObservationDetail({
 					</PracticeLead>
 				)
 			}
-			ownEvidence
+			ownEvidence={audience?.workspaceSlug === workspaceSlug}
 			result={result.data}
 			renderFeedback={(feedback) => (
 				<ObservationFeedback

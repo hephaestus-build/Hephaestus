@@ -78,13 +78,17 @@ export interface NativeActivity {
 	decisive: boolean;
 }
 
+/** Code hosts put the review between the request summary and the conversation. */
+export type ItemContent = ReactElement | ((afterSummary: ReactElement) => ReactElement);
+
 export interface Artwork {
 	workDetail?: (
 		response: GetWorkItemResponse,
 		level: 2 | 3,
 	) =>
 		| {
-				content: ReactElement;
+				content: ItemContent;
+				historyDetails?: ReactElement;
 				shownCommit?: string;
 				work?: WorkItem;
 		  }

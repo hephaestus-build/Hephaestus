@@ -102,3 +102,10 @@ export const IssueWithChangeData = meta.story({
 		await expect(canvas.queryByText("17bcf914")).toBeNull();
 	},
 });
+
+export const FeedbackOnly = meta.story({
+	args: { detail: { work, labels: [] }, afterSummary: <h2>Practice feedback</h2> },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Practice feedback" })).toBeVisible();
+	},
+});

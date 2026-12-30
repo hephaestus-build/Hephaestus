@@ -74,25 +74,6 @@ export function ItemScope({
 	return <ScopeContext value={scope}>{children}</ScopeContext>;
 }
 
-function Face({ to, compact }: { to: VisibleRef; compact: boolean }) {
-	if (compact) {
-		return (
-			<Avatar className="size-4" aria-hidden>
-				<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
-				<AvatarFallback className="text-2xs">
-					{getInitials(to.title, to.nativeLabel).at(0)}
-				</AvatarFallback>
-			</Avatar>
-		);
-	}
-	return (
-		<PersonAvatar
-			size="sm"
-			person={{ name: to.title, login: to.nativeLabel, avatarUrl: address(to.avatarUrl)?.href }}
-		/>
-	);
-}
-
 function isPerson(to: VisibleRef) {
 	return to.kind === "person" || to.kind === "account";
 }
@@ -447,7 +428,7 @@ export function ItemReference({
 	textOnly = false,
 }: RefProps & {
 	itemId?: string;
-	/** Use 16 px avatars in dense rows. Underline links on hover or keyboard focus. */
+	/** Underline links on hover or keyboard focus. */
 	quiet?: boolean;
 	/** Show the place name or path alone when the heading already identifies the tool and host. */
 	textOnly?: boolean;
@@ -551,7 +532,14 @@ export function ItemReference({
 	return beside ? (
 		<span className="min-w-0 wrap-anywhere">
 			<span className="me-1 inline-flex align-middle">
-				<Face to={visible} compact={quiet} />
+				<PersonAvatar
+					size="sm"
+					person={{
+						name: visible.title,
+						login: visible.nativeLabel,
+						avatarUrl: address(visible.avatarUrl)?.href,
+					}}
+				/>
 			</span>
 			{trigger}
 		</span>

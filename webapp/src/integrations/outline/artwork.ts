@@ -76,19 +76,34 @@ const WorkContent = lazy(async () => {
 	return { default: content.WorkContent };
 });
 
+const DocumentRevisions = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.DocumentRevisions };
+});
+
 export const adapter = {
 	workDetail({ outline, revision, item }, level) {
 		if (!outline || !isAvailableReference(item.reference)) {
 			return;
 		}
 		const detail = outline.revision === revision ? { ...outline, revision: undefined } : outline;
+		const { origin } = item.reference;
+		const revisions = outline.revisions.filter(
+			({ author }) =>
+				isAvailableReference(author) &&
+				author.origin.sourceKey === origin.sourceKey &&
+				author.origin.provider === origin.provider,
+		);
 		return {
+			historyDetails:
+				revisions.length > 0
+					? createElement(DocumentRevisions, { revisions, level, itemId: item.id })
+					: undefined,
 			content: createElement(WorkContent, {
 				detail,
 				level,
 				place: item.reference.place,
-				origin: item.reference.origin,
-				itemId: item.id,
+				origin,
 			}),
 		};
 	},

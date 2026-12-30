@@ -27,23 +27,20 @@ import styles from "@/integrations/outline/foundations/Colors.module.css";
 interface WorkContentProps {
 	detail: OutlineDetail;
 	origin: ProviderOrigin;
-	itemId: string;
+
 	place?: PlaceReference;
 	level: 2 | 3;
 }
 
-export function WorkContent({ detail, level, place, origin, itemId }: WorkContentProps) {
+export function WorkContent({ detail, level, place, origin }: WorkContentProps) {
 	const now = useNow();
-	const workspaceSlug = use(WorkWorkspace);
-	const Comparison = use(WorkComparison);
-	const [selected, setSelected] = useState<string>();
 	const sameSource = (person?: VisibleReference): person is VisibleReference =>
 		isAvailableReference(person) &&
 		person.origin.sourceKey === origin.sourceKey &&
 		person.origin.provider === origin.provider;
-	const { comments, revisions: versions } = detail;
+	const { comments } = detail;
 	const threads = commentThreads(comments.filter((entry) => sameSource(entry.author)));
-	const revisions = versions.filter((entry) => sameSource(entry.author)).sort(chronological);
+
 	const Subheading = level === 2 ? "h3" : "h4";
 	const { author, text, revision } = detail;
 	const hasAuthor =
@@ -58,15 +55,7 @@ export function WorkContent({ detail, level, place, origin, itemId }: WorkConten
 	const published = asDate(detail.publishedAt);
 	const hasRevision = hasText(revision?.trim());
 	const hasBody = text !== undefined && text.trim() !== "";
-	if (
-		!collection &&
-		!hasAuthor &&
-		!published &&
-		!hasRevision &&
-		!hasBody &&
-		threads.length === 0 &&
-		revisions.length === 0
-	) {
+	if (!collection && !hasAuthor && !published && !hasRevision && !hasBody && threads.length === 0) {
 		return null;
 	}
 	const Heading = level === 2 ? "h2" : "h3";
@@ -156,52 +145,75 @@ export function WorkContent({ detail, level, place, origin, itemId }: WorkConten
 							))}
 						</section>
 					)}
-					{revisions.length > 0 && (
-						<section className="mt-4 grid min-w-0 gap-2">
-							<Subheading className={styles.row}>
-								<History size={16} /> Revision history
-							</Subheading>
-							<ol className="space-y-2">
-								{revisions.map(({ id, author: editor, createdAt }, index) => {
-									const previous = revisions[index - 1];
-									const open = selected === id;
-									return (
-										<li key={id} className="min-w-0">
-											<Collapsible
-												open={open}
-												onOpenChange={(next) => setSelected(next ? id : undefined)}
-											>
-												<div className="flex flex-wrap items-center gap-2 text-sm">
-													<Timestamp at={createdAt} now={now} format="absolute" />
-													<ItemReference to={editor} level="named" quiet />
-													{Comparison && hasText(workspaceSlug) && previous && (
-														<CollapsibleSummary>
-															{open ? "Hide comparison" : "Compare with previous"}
-														</CollapsibleSummary>
-													)}
-												</div>
-												{Comparison && hasText(workspaceSlug) && previous && (
-													<CollapsibleContent>
-														<Comparison
-															workspaceSlug={workspaceSlug}
-															itemId={itemId}
-															from={previous.id}
-															to={id}
-														>
-															{(comparison) => <RevisionComparison comparison={comparison} />}
-														</Comparison>
-													</CollapsibleContent>
-												)}
-											</Collapsible>
-										</li>
-									);
-								})}
-							</ol>
-						</section>
-					)}
 				</div>
 			</Surface>
 		</section>
+	);
+}
+
+export function DocumentRevisions({
+	revisions,
+	itemId,
+	level,
+}: {
+	revisions: OutlineDetail["revisions"];
+	itemId: string;
+	level: 2 | 3;
+}) {
+	const now = useNow();
+	const Subheading = level === 2 ? "h3" : "h4";
+	const workspaceSlug = use(WorkWorkspace);
+	const Comparison = use(WorkComparison);
+	const [selected, setSelected] = useState<string>();
+
+	if (revisions.length === 0) {
+		return null;
+	}
+	const chronology = [...revisions].sort(chronological);
+	return (
+		<Surface register="native">
+			<section className="grid min-w-0 gap-2">
+				<Subheading className={styles.row}>
+					<History size={16} /> Revision history
+				</Subheading>
+				<ol className="space-y-2">
+					{chronology.map(({ id, author: editor, createdAt }, index) => {
+						const previous = chronology[index - 1];
+						const open = selected === id;
+						return (
+							<li key={id} className="min-w-0">
+								<Collapsible
+									open={open}
+									onOpenChange={(next) => setSelected(next ? id : undefined)}
+								>
+									<div className="flex flex-wrap items-center gap-2 text-sm">
+										<Timestamp at={createdAt} now={now} format="absolute" />
+										<ItemReference to={editor} level="named" quiet />
+										{Comparison && hasText(workspaceSlug) && previous && (
+											<CollapsibleSummary>
+												{open ? "Hide comparison" : "Compare with previous"}
+											</CollapsibleSummary>
+										)}
+									</div>
+									{Comparison && hasText(workspaceSlug) && previous && (
+										<CollapsibleContent>
+											<Comparison
+												workspaceSlug={workspaceSlug}
+												itemId={itemId}
+												from={previous.id}
+												to={id}
+											>
+												{(comparison) => <RevisionComparison comparison={comparison} />}
+											</Comparison>
+										</CollapsibleContent>
+									)}
+								</Collapsible>
+							</li>
+						);
+					})}
+				</ol>
+			</section>
+		</Surface>
 	);
 }
 

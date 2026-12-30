@@ -125,7 +125,8 @@ export const adapter = {
 		return {
 			shownCommit: gitlab.headSha,
 			work: gitlab.work,
-			content: createElement(WorkContent, { detail: gitlab, level }),
+			content: (afterSummary) =>
+				createElement(WorkContent, { detail: gitlab, level, afterSummary }),
 		};
 	},
 	...integration,

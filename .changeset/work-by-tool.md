@@ -4,6 +4,8 @@
 
 Work shows activity from your connected tools together. Select a tool to narrow the list. Trends keeps the counts for each tool separate. Open work shows the requests and issues that need you on each code host.
 
+Open a pull request or merge request to see reviewers, check results and file changes. You can compare document revisions from the history and follow a message back to Slack.
+
 Workspace admins can open the review history and request another review from the work item.
 
 Open an observation in its review and share the link. When you return to a previous item in the drawer, it keeps your place.

@@ -1,29 +1,71 @@
 import { GitCommitIcon, WorkflowIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import type { WorkCheckRuns } from "@/api/types.gen";
+import { CopyButton } from "@/components/ui/copy-button";
 import type { Register } from "@/integrations/define-integration";
 import { GitHubAnnotation, type GitHubAnnotationData } from "@/integrations/github/components/Diff";
+import { GitHubReference } from "@/integrations/github/components/Reference";
 import { checks } from "@/integrations/github/components/states";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { asDate, durationBetween, formatDateTime } from "@/lib/dates";
 import { GitHubJob, type GitHubJobData } from "./Job";
-import type { GitHubWorkflowData } from "./MergeBox";
+import { GitHubCheckGroups, type GitHubWorkflowData } from "./MergeBox";
 import { GitHubPullHeader, type GitHubPull } from "./Work";
 import c from "@/integrations/github/foundations/Layouts.module.css";
 import s from "@/integrations/github/foundations/Primer.module.css";
 
-export function GitHubChecks({
-	work,
-	run,
-	earlierRevision = false,
-	job,
-	annotations,
-	register = "native",
-}: {
+interface SnapshotProps {
+	snapshot: WorkCheckRuns;
+	headSha?: string;
+	commitUrl?: string;
+}
+function SnapshotChecks({ snapshot, headSha, commitUrl }: SnapshotProps) {
+	const { runs, sha, observedAt, complete } = snapshot;
+	const observed = asDate(observedAt);
+	return (
+		<div className={cn(s.base, s.stack)}>
+			<div className={cn(s.group, s.muted)}>
+				Checks for{" "}
+				<ProviderLink href={commitUrl}>
+					<GitHubReference
+						place={{
+							kind: "commit",
+							sha:
+								headSha !== sha && headSha?.slice(0, 7) === sha.slice(0, 7) ? sha : sha.slice(0, 7),
+						}}
+					/>
+				</ProviderLink>
+				<CopyButton value={sha} aria-label="Copy checked commit hash" />
+				{observed && <time dateTime={observed.toISOString()}>{formatDateTime(observed)}</time>}
+				{!complete && <span>Some checks may be missing.</span>}
+			</div>
+			{runs.length > 0 && (
+				<GitHubCheckGroups
+					runs={runs.map(({ name, state, group, url, startedAt, finishedAt, finished }) => {
+						const start = asDate(startedAt);
+						const end = asDate(finishedAt);
+						const duration =
+							finished && start && end && end >= start ? durationBetween(start, end) : undefined;
+						return { name, state: state.toUpperCase(), group, href: url, duration };
+					})}
+				/>
+			)}
+		</div>
+	);
+}
+interface WorkflowProps {
 	work: GitHubPull;
 	run: GitHubWorkflowData;
 	earlierRevision?: boolean;
 	job: GitHubJobData;
 	annotations?: readonly GitHubAnnotationData[];
 	register?: Register;
-}) {
+}
+export function GitHubChecks(props: SnapshotProps | WorkflowProps) {
+	if ("snapshot" in props) {
+		return <SnapshotChecks {...props} />;
+	}
+	const { work, run, earlierRevision = false, job, annotations, register = "native" } = props;
 	const jobs = run.stages.flatMap((stage) => stage.jobs);
 	return (
 		<div className={cn(s.base, s.stack, s.frame, c.checks)}>

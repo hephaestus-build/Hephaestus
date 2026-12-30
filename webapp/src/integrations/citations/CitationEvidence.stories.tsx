@@ -2,7 +2,7 @@ import { expect, fn, spyOn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { CitationEvidence } from "./CitationEvidence";
-import { discussion, messages, passage } from "./fixtures";
+import { board, discussion, messages, passage } from "./fixtures";
 import { first } from "./reviewed-examples";
 
 const fileUrl = "https://git.harbor.example/harbor/timetable/pull/93/files#diff-aa";
@@ -124,11 +124,41 @@ export const Document = meta.story({
 				piece: passage,
 			},
 		],
-		children: undefined,
+		children: <p>The document specifies where to show the date.</p>,
 	},
 	play: async ({ canvas }) => {
 		const marked = await canvas.findByText(passage.quote);
 		await expect(marked.tagName).toBe("MARK");
+		await expect(marked.closest("figure")).toHaveTextContent(
+			"The document specifies where to show the date.",
+		);
+	},
+});
+
+export const BoardSelection = meta.story({
+	args: {
+		reference: board.source,
+		citations: [
+			{
+				...citation,
+				sourceKind: "design.board",
+				path: null,
+				startLine: null,
+				endLine: null,
+				side: null,
+				commit: null,
+				quote: "Arrive 00:04 on Saturday",
+				piece: board,
+			},
+		],
+		children: <p>The arrival note includes the day.</p>,
+	},
+	play: async ({ canvas }) => {
+		const selected = await canvas.findByText("Cited element");
+		await expect(selected.closest("li")).toHaveTextContent("Arrive 00:04 on Saturday");
+		await expect(selected.closest("figure")).toHaveTextContent(
+			"The arrival note includes the day.",
+		);
 	},
 });
 

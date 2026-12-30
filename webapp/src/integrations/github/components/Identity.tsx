@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { Register } from "@/integrations/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
+import { getInitials } from "@/lib/avatar";
 import { firstNonBlank } from "@/lib/text";
 import { Label as Badge } from "./Label";
 import s from "@/integrations/github/foundations/Primer.module.css";
@@ -51,7 +52,11 @@ export function GitHubAvatar({
 		>
 			<AvatarImage alt="" src={actor.avatar} referrerPolicy="no-referrer" />
 			<AvatarFallback className="bg-transparent text-inherit">
-				<SymbolIcon size={size * 0.75} />
+				{actor.kind === "person" ? (
+					<span className={s.initials}>{getInitials(actor.name, actor.login)}</span>
+				) : (
+					<SymbolIcon size={size * 0.75} />
+				)}
 			</AvatarFallback>
 		</Avatar>
 	);

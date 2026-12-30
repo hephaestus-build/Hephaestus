@@ -64,7 +64,6 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 					<ItemContent>
 						<WorkRowContent
 							itemId={item.itemId}
-							latestEvent={events[0]?.label}
 							work={{
 								reference,
 								author: hasActivityName(item.author) ? { reference: item.author } : undefined,

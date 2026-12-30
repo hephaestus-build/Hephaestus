@@ -153,7 +153,8 @@ export const adapter = {
 		return {
 			shownCommit: github.headSha,
 			work: github.work,
-			content: createElement(WorkContent, { detail: github, level }),
+			content: (afterSummary) =>
+				createElement(WorkContent, { detail: github, level, afterSummary }),
 		};
 	},
 	...integration,

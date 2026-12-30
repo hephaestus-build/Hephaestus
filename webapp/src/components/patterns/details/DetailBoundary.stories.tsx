@@ -76,6 +76,7 @@ export const Open = meta.story({
 	play: async () => {
 		const item = await openItem();
 		item.getByRole("button", { name: "Close" });
+		await expect(item.queryByRole("button", { name: "Back" })).toBeNull();
 	},
 });
 const PendingContent = lazy(async () => deferred<{ default: () => null }>().promise);

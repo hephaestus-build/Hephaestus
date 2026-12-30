@@ -133,7 +133,7 @@ function SectionEntries({
 			? [{ box: element.bounds, number: index + 1, fill: stickyColor(element) }]
 			: [],
 	);
-	const layout = placed.length > 1;
+	const layout = placed.length > 1 || (placed.length === 1 && visibleBounds(bounds));
 	return (
 		<>
 			{layout && <BoardLayout placed={placed} bounds={bounds} />}

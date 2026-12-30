@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import {
 	GitLabMergeIcon,
 	GitLabCommentsIcon,
@@ -23,6 +24,7 @@ import tone from "@/integrations/gitlab/components/State.module.css";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface Reviewer {
+	label?: ReactNode;
 	actor: Actor;
 	verdict: keyof typeof review;
 }
@@ -74,16 +76,13 @@ export function GitLabReviewers({
 	return (
 		<div className={cn(css.base, css.reviewers, register === "compact" && css.dense)}>
 			<b>{reviewers.length === 1 ? "Reviewer" : `${formatNumber(reviewers.length)} Reviewers`}</b>
-			{reviewers.map(({ actor, verdict }) => {
+			{reviewers.map(({ actor, verdict, label }) => {
 				const value = review[verdict];
 				const Icon = value.icon;
 				return (
-					<div key={actor.handle} className={css.reviewer}>
-						<GitLabAvatar
-							actor={actor}
-							size={register === "compact" ? glSize.icon : glSize.large}
-						/>
-						<bdi className={css.grow}>{actor.name}</bdi>
+					<div key={actor.id ?? actor.handle} className={css.reviewer}>
+						<GitLabAvatar actor={actor} />
+						<bdi className={css.grow}>{label ?? actor.name}</bdi>
 						{register === "native" ? (
 							<StatusHint label={`${actor.name} · ${value.label}`}>
 								<Icon className={value.ink === tone.neutral ? css.strongInk : value.ink} />
