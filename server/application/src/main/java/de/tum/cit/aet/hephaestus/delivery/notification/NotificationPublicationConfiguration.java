@@ -31,8 +31,7 @@ import org.springframework.util.function.SingletonSupplier;
  * batch takes every pass, and without the exhausted ones ({@link NotificationRedeliveryJob#MAX_ATTEMPTS}). A row whose
  * event this release cannot read, because an upgrade removed or changed its type, spends an attempt before Modulith
  * marks it as resubmitted: Modulith reads the event only after that mark, and its stale-row check skips an unknown type,
- * so the row would keep an in-flight place for ever. It spends one attempt and not all of them, because a server of
- * another release, in a rolling upgrade or after a rollback, can still read it.
+ * so the row would keep an in-flight place for ever. It spends one attempt and waits for its next retry.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnServerRole

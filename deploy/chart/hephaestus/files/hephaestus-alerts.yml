@@ -1508,7 +1508,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: A due copy on the work waits for proof of a write that ended more than six hours ago
+          summary: A due post waits for proof of a post that ended more than six hours ago
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A thread that Hephaestus tried to resolve, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first

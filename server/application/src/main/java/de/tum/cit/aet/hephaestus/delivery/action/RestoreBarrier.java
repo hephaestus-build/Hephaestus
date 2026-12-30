@@ -60,14 +60,13 @@ public class RestoreBarrier implements RestoreBarrierHistory {
      * @return the new hold, or empty when the active one stays
      */
     @Transactional
-    public Optional<Raised> raiseForRestore(Instant restorePoint, List<ActionAdapter> adapters) {
+    public Optional<Raised> raiseForRestore(Instant restorePoint) {
         var row = barrier.findBarrier().orElse(null);
         boolean stays = row != null
                 && row.getHeldSince() != null
                 && row.getLiftedAt() == null
                 && restorePoint.equals(row.getRaisedForRestorePoint());
-        Optional<Raised> raised =
-                stays ? Optional.empty() : Optional.of(raiseAndMark(ActionAdmission.of(adapters), restorePoint));
+        Optional<Raised> raised = stays ? Optional.empty() : Optional.of(raiseAndMark(restorePoint));
         silentMode.turnOnAfterRestore(raised.isPresent());
         return raised;
     }
@@ -81,13 +80,13 @@ public class RestoreBarrier implements RestoreBarrierHistory {
      * @return the barrier's time and the number of actions it marked
      */
     @Transactional
-    public Raised raise(ActionAdmission admission) {
-        return raiseAndMark(admission, null);
+    public Raised raise() {
+        return raiseAndMark(null);
     }
 
-    private Raised raiseAndMark(ActionAdmission admission, @Nullable Instant raisedForRestorePoint) {
+    private Raised raiseAndMark(@Nullable Instant raisedForRestorePoint) {
         Instant heldSince = barrier.raise(raisedForRestorePoint);
-        return new Raised(heldSince, barrier.mark(heldSince, admission.json()));
+        return new Raised(heldSince, barrier.mark(heldSince, ActionKind.names()));
     }
 
     private static List<String> kinds(RestoreTreatment treatment) {

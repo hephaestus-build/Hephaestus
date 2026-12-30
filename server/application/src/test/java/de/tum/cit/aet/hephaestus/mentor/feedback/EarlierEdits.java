@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -24,15 +22,14 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * What an earlier release stored when the composer edited its own posted comments: new feedback that replaces the posted
- * one, a planned copy for each of its comments, and the send that writes them. Nothing stores an edit any more, but the
- * rows and a send that still waits stay.
+ * one, a planned copy for each of its comments, as stored in the ledger.
  */
 final class EarlierEdits {
 
     private EarlierEdits() {}
 
     /**
-     * Stores an edit of the posted {@code target} by {@code reviewId}, with its send queued. The summary rests on
+     * Stores an edit of the posted {@code target} by {@code reviewId}. The summary rests on
      * {@code summary} and each note on {@code note}. The review keeps the public history that the edit was composed on.
      */
     static UUID store(
@@ -150,8 +147,6 @@ final class EarlierEdits {
                         state.put("edits", edits).put("latest", id.toString());
                         feedback.updateComposition(workspaceId, rootId, state);
                     });
-                    context.getBean(FeedbackSendQueue.class)
-                            .queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
                     return id;
                 }));
     }

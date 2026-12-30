@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -32,7 +31,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
-import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -98,21 +96,6 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     /** The token holds no draft notes on the merge request. */
     private void noDrafts() {
         rest.answer(200, List.of());
-    }
-
-    @Test
-    void shouldRefuseAnEditWhileGitLabLimitsTheChangeOfNotes() {
-        var reader = new GitLabFeedbackCopyReader(ScmFeedbackFixtures.resolver(), gitlab);
-        reader.checkEditLimit(target());
-        rest.answer(200, Map.of("id", 1));
-        rest.answer(200, restNote(5303062, "DiffNote", posted(item("fix", "result:a:0")), 1));
-        rest.answer(429, "{\"message\":\"429 Too Many Requests\"}");
-        channel.retract(target(), List.of(copy("gid://gitlab/DiffNote/5303062")));
-        assertThat(rest.calls().getLast().method()).isEqualTo(HttpMethod.PUT);
-
-        assertThatThrownBy(() -> reader.checkEditLimit(target())).isInstanceOf(ProviderReply.ThrottleException.class);
-
-        assertThat(rest.calls()).as("the check asks GitLab nothing").hasSize(3);
     }
 
     @Test
@@ -273,37 +256,6 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1, original, EDITED", "2, original, WRITTEN_BY_ANOTHER_ACCOUNT", "1, different, UNSUPPORTED"})
-    void shouldEditOnlyTheRecordedBotNoteInItsDiscussion(long author, String key, CopyUpdateKind expected) {
-        var original = item("Old words", "original");
-        var replacement = item("Corrected words", "revision");
-        var copy = copy("gid://gitlab/DiffNote/5303062");
-        var stored = restNote(5303062, "DiffNote", posted(item("Old words", key)), author);
-        rest.answer(200, Map.of("id", 1, "username", "bot"));
-        rest.answer(200, stored);
-        if (expected == CopyUpdateKind.EDITED)
-            rest.answer(call -> ScriptedGitLabRest.respond(200, storedAs(stored, call)));
-
-        var result = channel.editOwn(
-                target(), List.of(new InlineCommentWriter.OwnedEdit(copy, original.writeKey(), replacement)));
-
-        assertThat(result)
-                .singleElement()
-                .satisfies(update -> assertThat(update.kind()).isEqualTo(expected));
-        if (expected == CopyUpdateKind.EDITED) {
-            assertThat(rest.calls()).hasSize(3);
-            var change = rest.calls().getLast();
-            assertThat(change.method()).isEqualTo(HttpMethod.PUT);
-            assertThat(change.path()).isEqualTo(NOTES + "5303062");
-            assertThat(change.json()).containsExactly(Map.entry("body", posted(replacement)));
-        } else {
-            assertThat(rest.calls())
-                    .extracting(ScriptedGitLabRest.Call::method)
-                    .containsExactly(HttpMethod.GET, HttpMethod.GET);
-        }
-    }
-
-    @ParameterizedTest
     @CsvSource({"DiscussionNote,DiscussionNote", "Note,", "Note,DiscussionNote"})
     void shouldWithdrawAnEarlierOverviewCopyThroughTheSameNotesEndpoint(String recorded, @Nullable String answered) {
         Map<String, Object> stored = restNote(987654, answered, posted(item("fix", "result:a:0")), 1);
@@ -419,6 +371,50 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                     .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.TRANSIENT));
         }
         assertThat(rest.calls()).extracting(ScriptedGitLabRest.Call::method).containsOnly(HttpMethod.GET);
+    }
+
+    @Test
+    void shouldReadTheEarlierNoteWithoutWriting() {
+        var note = item("fix", "result:a:0");
+        var address = copy("gid://gitlab/DiffNote/5303062");
+        rest.answer(200, Map.of("id", 1, "username", "bot"));
+        rest.answer(200, restNote(5303062, "DiffNote", posted(note), 1));
+
+        assertThat(channel.confirmEarlierComment(target(), address, note.writeMarker()))
+                .isEqualTo(address);
+        assertThat(rest.calls())
+                .extracting(ScriptedGitLabRest.Call::method, ScriptedGitLabRest.Call::path)
+                .containsExactly(tuple(HttpMethod.GET, "/api/v4/user"), tuple(HttpMethod.GET, NOTES + "5303062"));
+    }
+
+    @Test
+    void shouldNotConfirmAnEarlierNoteWithoutItsMarker() {
+        rest.answer(200, Map.of("id", 1, "username", "bot"));
+        rest.answer(200, restNote(5303062, "DiffNote", posted(item("other", "result:b:0")), 1));
+
+        assertThat(channel.confirmEarlierComment(
+                        target(),
+                        copy("gid://gitlab/DiffNote/5303062"),
+                        item("fix", "result:a:0").writeMarker()))
+                .isNull();
+    }
+
+    @Test
+    void shouldReadTheEarlierNoteOfAnIssue() {
+        var note = item("fix", "result:a:0");
+        var address = copy("gid://gitlab/Note/7");
+        var stored = restNote(7, null, posted(note), 1);
+        stored.put("noteable_type", "Issue");
+        stored.put("noteable_iid", 3);
+        rest.answer(200, Map.of("id", 1, "username", "bot"));
+        rest.answer(200, stored);
+        var issue = ScmFeedbackFixtures.target(TARGET.integration(), "group/project#3", null);
+
+        assertThat(channel.confirmEarlierComment(issue, address, note.writeMarker()))
+                .isEqualTo(address);
+        assertThat(rest.calls())
+                .extracting(ScriptedGitLabRest.Call::path)
+                .containsExactly("/api/v4/user", "/api/v4/projects/group%2Fproject/issues/3/notes/7");
     }
 
     @Test

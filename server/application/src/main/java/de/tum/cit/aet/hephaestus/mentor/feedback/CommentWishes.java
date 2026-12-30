@@ -59,8 +59,9 @@ class CommentWishes {
         long ws = row.getWorkspaceId();
         if (rows.otherFeedbackRecords(ws, row.getId(), Objects.requireNonNull(copy.getEditedRef()))) return false;
         if (explicit) return true;
-        var written = DeliveryKeys.workMarkerOf(Objects.requireNonNull(copy.getObservedMarker()))
-                .orElse(null);
+        String marker = copy.getObservedMarker();
+        if (marker == null) return false;
+        var written = DeliveryKeys.workMarkerOf(marker).orElse(null);
         Long item = row.getItemId();
         if (written == null || item == null) return false;
         return evidence.work(ws, item)
