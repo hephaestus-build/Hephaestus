@@ -122,22 +122,6 @@ export const zActivityOccurrence = z.object({
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
-/**
- * Counts by outcome code in this review, at the time of its last result.
- */
-export const zActivityOutcome = z.object({
-	counts: z.record(
-		z.string(),
-		z
-			.int()
-			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resultIds: z.array(z.uuid()),
-	reviewId: z.uuid(),
-});
-
 export const zActivitySparklineWeek = z.object({
 	contributions: z.int(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -5497,6 +5481,31 @@ export const zReviewedByInput = z.object({
 	by: zReviewedByKind,
 	humanReason: zReviewLimitInput.nullable(),
 	limits: z.array(zReviewLimitInput).min(0).max(100),
+});
+
+/**
+ * The same account reference Reviews shows the workspace administrator.
+ */
+export const zReviewedPerson = z.object({
+	displayName: z.string(),
+	id: z.string(),
+});
+
+/**
+ * Counts by outcome code in this review, at the time of its last result.
+ */
+export const zActivityOutcome = z.object({
+	counts: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultIds: z.array(z.uuid()),
+	reviewId: z.uuid(),
+	reviewedPerson: zReviewedPerson.optional(),
 });
 
 export const zReviewedPractice = z.object({

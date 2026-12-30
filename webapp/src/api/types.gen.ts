@@ -181,6 +181,7 @@ export type ActivityOutcome = {
 	recordedAt: Date;
 	resultIds: Array<string>;
 	reviewId: string;
+	reviewedPerson?: ReviewedPerson;
 };
 
 export type ActivityPeople = {
@@ -9690,6 +9691,14 @@ export type ReviewedByInput = {
 };
 
 export type ReviewedByKind = "HEPHAESTUS" | "PEOPLE" | "NOBODY";
+
+/**
+ * The same account reference Reviews shows the workspace administrator.
+ */
+export type ReviewedPerson = {
+	displayName: string;
+	id: string;
+};
 
 export type ReviewedPractice = {
 	group: GroupRef | null;

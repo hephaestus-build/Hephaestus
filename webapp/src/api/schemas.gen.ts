@@ -426,6 +426,9 @@ export const ActivityOutcomeSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		reviewedPerson: {
+			$ref: "#/components/schemas/ReviewedPerson",
+		},
 	},
 	required: ["counts", "recordedAt", "resultIds", "reviewId"],
 } as const;
@@ -21939,6 +21942,20 @@ export const ReviewedByInputSchema = {
 export const ReviewedByKindSchema = {
 	type: "string",
 	enum: ["HEPHAESTUS", "PEOPLE", "NOBODY"],
+} as const;
+
+export const ReviewedPersonSchema = {
+	type: "object",
+	description: "The same account reference Reviews shows the workspace administrator.",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+		},
+	},
+	required: ["displayName", "id"],
 } as const;
 
 export const ReviewedPracticeSchema = {
