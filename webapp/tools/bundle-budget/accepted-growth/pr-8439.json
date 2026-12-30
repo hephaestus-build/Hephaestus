@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/workflows.$workflow.tsx?tsr-split=component",
+			"growthBytes": 7907,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8439",
+			"reason": "The tab Tests of a workflow lists the test cases with their expected answers, and shows each test of a version beside the version in use."
+		}
+	]
+}
