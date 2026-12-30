@@ -1205,8 +1205,18 @@ BEGIN
   END IF;
   read_policy:=d->'reads';
   IF jsonb_typeof(read_policy)<>'object' OR NOT (read_policy ? 'sources')
-    OR read_policy - 'sources' <> '{}'::jsonb
+    OR read_policy - ARRAY['sources','extensions'] <> '{}'::jsonb
     OR jsonb_typeof(read_policy->'sources')<>'array' THEN RETURN false; END IF;
+  IF read_policy ? 'extensions' THEN
+    IF jsonb_typeof(read_policy->'extensions')<>'array'
+      OR jsonb_array_length(read_policy->'extensions') NOT BETWEEN 1 AND 64 THEN RETURN false; END IF;
+    seen:=ARRAY[]::text[];
+    FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'extensions') LOOP
+      IF jsonb_typeof(e)<>'string' OR length(e#>>'{}')>508 OR e#>>'{}' !~ '^[.][a-zA-Z0-9]+$'
+        OR e#>>'{}'=ANY(seen) THEN RETURN false; END IF;
+      seen:=array_append(seen,e#>>'{}');
+    END LOOP;
+  END IF;
   seen:=ARRAY[]::text[];
   FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'sources') LOOP
     IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['source','need']
