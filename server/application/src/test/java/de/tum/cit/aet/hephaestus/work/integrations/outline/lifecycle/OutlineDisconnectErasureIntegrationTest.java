@@ -199,6 +199,40 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
+    /** Another Outline can use the same numbers, so only the connection tells the two copies apart. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheSameDocumentOfTheOtherConnection(boolean endsTheSecond) {
+        var first = connection;
+        var second = connect("https://docs.example.org", "team-10");
+        long atFirst = document(first, "handbook", "same-document");
+        long atSecond = document(second, "handbook", "same-document");
+        Result ofFirst = resultOn(first, atFirst);
+        Result ofSecond = resultOn(second, atSecond);
+        connection = endsTheSecond ? second : first;
+        var kept = endsTheSecond ? first : second;
+
+        disconnect();
+
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(connections.findById(kept.getId()).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(storedDocuments())
+                .singleElement()
+                .extracting(OutlineDocument::getId, OutlineDocument::getConnectionId, OutlineDocument::getBodyMarkdown)
+                .containsExactly(endsTheSecond ? atFirst : atSecond, kept.getId(), "The handbook document.");
+        assertThat(collections.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
+                .singleElement()
+                .extracting(OutlineCollection::getConnectionId)
+                .isEqualTo(kept.getId());
+        assertThat(exists(endsTheSecond ? ofSecond : ofFirst)).isFalse();
+        assertThat(exists(endsTheSecond ? ofFirst : ofSecond)).isTrue();
+        assertThat(access.access(workspaceId, kept.getId())).isPresent();
+
+        // The same Outline comes back on its own row, beside the other one.
+        ConnectionFixtures.connect(connectionLifecycle, reloaded());
+        assertThat(access.active(workspaceId)).hasSize(2);
+    }
+
     @Test
     void shouldEraseOnlyTheRowsOfTheEndedConnectionAfterAnotherServerWasConnected() {
         long former = document(connection, "former", "same-document");

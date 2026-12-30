@@ -954,7 +954,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         connection(holder, "used-test-token", ConnectionState.ACTIVE);
         var caller = gitLabCallerWithMirror("second-owner");
 
-        String refusal = "Another workspace already uses this token. Create a separate token for this workspace, then"
+        String refusal = "Another connection already uses this token. Create a separate token for this connection, then"
                 + " enter that one.";
         webTestClient
                 .post()

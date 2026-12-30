@@ -35,10 +35,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequireAtLeastWorkspaceAdmin
 @RequiredArgsConstructor
 @Tag(name = "Connections", description = "Workspace integration connection management")
-@ApiResponse(
-        responseCode = "403",
-        description = "The account is not an admin of this workspace",
-        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
 public class ConnectionTokenController {
 
     private final ConnectionTokenReplacement tokens;
@@ -52,6 +48,10 @@ public class ConnectionTokenController {
             description = "Hephaestus asks the provider now. The answer says whether the provider still accepts the "
                     + "stored token and, if the token can read its own description, its name, expiry and last use.")
     @ApiResponse(responseCode = "200", description = "The state of the stored token")
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an admin of this workspace",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "The workspace has no active connection with this ID, or the connection has no token",
