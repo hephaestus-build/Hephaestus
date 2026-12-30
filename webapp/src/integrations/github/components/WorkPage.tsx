@@ -40,6 +40,7 @@ import { decisions, pulls, unseen } from "./states";
 import { Timestamp } from "./Timestamp";
 import { sidebarParts } from "./work-sidebar";
 
+import p from "./WorkPage.module.css";
 import c from "@/integrations/github/foundations/Layouts.module.css";
 import s from "@/integrations/github/foundations/Primer.module.css";
 import r from "@/integrations/github/items/pull-request/Checks.module.css";
@@ -415,7 +416,7 @@ export function WorkPage({
 	const Heading = `h${level}` as const;
 	const aside = <Aside detail={detail} level={level} links={links} />;
 	const conversation = (
-		<div className={w.columns} data-compact={density === "level" || undefined}>
+		<div className={p.columns}>
 			<div className={cn(s.stack, c.conversation)}>
 				<Heading className="sr-only">Description</Heading>
 				<GitHubComment
@@ -454,9 +455,9 @@ export function WorkPage({
 				<Tabs
 					value={view}
 					onValueChange={(value) => setView(value ?? "conversation")}
-					className={w.views}
+					className={p.views}
 				>
-					<div className={w.viewRow}>
+					<div className={p.viewRow}>
 						<TabsList variant="line" aria-label="Pull request views">
 							<TabsTrigger value="conversation">
 								<CommentDiscussionIcon aria-hidden />
