@@ -9,8 +9,11 @@ import {
 } from "@/components/ui/table";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
+import { count } from "@/integrations/items/phrasing";
+import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
+import { ActivityProvider } from "./activity-grammar";
 import { repositoryNoun } from "./activity-options";
 
 import { NoneMark } from "./ActionChip";
@@ -21,7 +24,7 @@ import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./
 export interface ActivityRepositoryRow {
 	rowKey: string;
 	repository: Pick<ActivityRepository, "key" | "reference">;
-	counts: PersonCounts;
+	counts: PersonCounts & { comments?: number };
 }
 
 export interface ActivityRepositoryTableProps {
@@ -42,52 +45,80 @@ export function ActivityRepositoryTable({ repositories }: ActivityRepositoryTabl
 				refText(b.repository.reference, "placed"),
 			),
 	);
+	const providers = new Set(
+		rows.map(({ repository }) =>
+			isAvailableReference(repository.reference) ? repository.reference.origin.provider : undefined,
+		),
+	);
+	const [source] = providers;
+
 	const noun = repositoryNoun(rows.map(({ repository }) => repository));
 	return (
-		<ItemScope items={rows.map(({ repository }) => repository.reference)}>
-			<Table
-				bordered
-				containerClassName="@container/repositories"
-				aria-label={capitalise(noun.many)}
-			>
-				<TableHeader>
-					<TableRow variant="static">
-						<TableHead className="sticky left-0 z-20 bg-card pl-3 text-muted-foreground">
-							{capitalise(noun.one)}
-						</TableHead>
-						<TableHead numeric className="w-px text-muted-foreground">
-							Contributions
-						</TableHead>
-						{CATEGORIES.map((category) => (
-							<TableHead key={category} numeric className="w-px text-muted-foreground last:pr-3">
-								<ActivityCountHeader category={category} />
+		<ActivityProvider value={providers.size === 1 ? source : undefined}>
+			<ItemScope items={rows.map(({ repository }) => repository.reference)}>
+				<Table
+					bordered
+					containerClassName="@container/repositories"
+					aria-label={capitalise(noun.many)}
+				>
+					<TableHeader>
+						<TableRow variant="static">
+							<TableHead className="sticky left-0 z-20 bg-card pl-3 text-muted-foreground">
+								{capitalise(noun.one)}
 							</TableHead>
-						))}
-					</TableRow>
-				</TableHeader>
-				<TableBody>
-					{rows.map((row) => {
-						const { repository, counts } = row;
-						return (
-							<TableRow key={row.rowKey} variant="static">
-								<TableCell className="sticky left-0 z-20 bg-card pl-3 font-medium">
-									<span className="block w-36 wrap-anywhere whitespace-normal @xl/repositories:w-auto @xl/repositories:min-w-36">
-										<ItemReference to={repository.reference} level="placed" />
-									</span>
-								</TableCell>
-								<TableCell numeric className="font-semibold">
-									{counts.contributions === 0 ? <NoneMark /> : formatNumber(counts.contributions)}
-								</TableCell>
-								{CATEGORIES.map((category) => (
-									<TableCell key={category} numeric className="last:pr-3">
-										<ActivityCountCell category={category} counts={counts} />
-									</TableCell>
-								))}
-							</TableRow>
-						);
-					})}
-				</TableBody>
-			</Table>
-		</ItemScope>
+							<TableHead numeric className="w-px text-muted-foreground">
+								Contributions
+							</TableHead>
+							{CATEGORIES.map((category) => (
+								<TableHead key={category} numeric className="w-px text-muted-foreground last:pr-3">
+									<ActivityCountHeader category={category} />
+								</TableHead>
+							))}
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						{rows.map((row) => {
+							const { repository, counts } = row;
+							return (
+								<ActivityProvider
+									key={row.rowKey}
+									value={
+										isAvailableReference(repository.reference)
+											? repository.reference.origin.provider
+											: undefined
+									}
+								>
+									<TableRow variant="static">
+										<TableCell className="sticky left-0 z-20 bg-card pl-3 font-medium">
+											<span className="block w-36 wrap-anywhere whitespace-normal @xl/repositories:w-auto @xl/repositories:min-w-36">
+												<ItemReference to={repository.reference} level="placed" />
+												<span className="block text-xs font-normal text-muted-foreground">
+													{count(counts.activeWeeks, { one: "active week", many: "active weeks" })}
+													{counts.comments !== undefined && (
+														<> · {count(counts.comments, { one: "comment", many: "comments" })}</>
+													)}
+												</span>
+											</span>
+										</TableCell>
+										<TableCell numeric className="font-semibold">
+											{counts.contributions === 0 ? (
+												<NoneMark />
+											) : (
+												formatNumber(counts.contributions)
+											)}
+										</TableCell>
+										{CATEGORIES.map((category) => (
+											<TableCell key={category} numeric className="last:pr-3">
+												<ActivityCountCell category={category} counts={counts} />
+											</TableCell>
+										))}
+									</TableRow>
+								</ActivityProvider>
+							);
+						})}
+					</TableBody>
+				</Table>
+			</ItemScope>
+		</ActivityProvider>
 	);
 }

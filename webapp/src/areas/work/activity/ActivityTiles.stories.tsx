@@ -1,5 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import type { ActivityAction } from "@/api/types.gen";
+import { ActivityProvider } from "./activity-grammar";
 
 import {
 	MONTH_OVERVIEW,
@@ -147,5 +149,38 @@ export const Failed = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+const approvals = [{ kind: "REVIEW_APPROVED", count: 2 }] satisfies ActivityAction[];
+const reviewWeek = { start: new Date("2026-03-09T00:00Z"), actions: approvals };
+export const IssuedReviews = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			stale: false,
+			span: { from: reviewWeek.start, to: new Date("2026-03-11T00:00Z") },
+			overview: {
+				...QUIET_OVERVIEW,
+				tally: { ...QUIET_OVERVIEW.tally, pullRequestsReviewed: 1, REVIEW_APPROVED: 2 },
+				actionSeries: { days: [reviewWeek], weeks: [reviewWeek] },
+			},
+		},
+	},
+	decorators: [
+		(Story) => (
+			<ActivityProvider value="GITLAB">
+				<Story />
+			</ActivityProvider>
+		),
+	],
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("tab", { name: "Reviews" }));
+		await expect(canvas.getByText("1 merge request reviewed")).toBeVisible();
+		await expect(canvas.getByRole("figure")).toHaveAccessibleName("2 reviews issued");
+		await expect(canvas.getByRole("link", { name: "Items in this chart" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("detail=activity:reviews"),
+		);
 	},
 });

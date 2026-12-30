@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
 import { useActivityGrammar } from "./activity-grammar";
+import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -36,6 +37,16 @@ export interface ActivityTilesProps {
  * level; one with nothing behind it opens nothing, since an empty list one press away is a dead end.
  */
 export function ActivityTiles({ state }: ActivityTilesProps) {
+	if (state.status === "ready" && !state.stale && state.overview.actionSeries) {
+		return (
+			<ActionTrends
+				key={state.span.from.getTime()}
+				series={state.overview.actionSeries}
+				span={state.span}
+				personal={{ tally: state.overview.tally, previous: state.previous }}
+			/>
+		);
+	}
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -113,7 +124,7 @@ function ActivityTile({
 			qualifier={def.headline.qualifier}
 			detail={delta !== undefined && <p className="text-xs text-muted-foreground">{delta}</p>}
 		>
-			{opens && overview.weeks.length > 0 && (
+			{headline > 0 && overview.weeks.length > 0 && (
 				<TileChart category={category} overview={overview} span={span} />
 			)}
 			{chips.length > 0 && <ActionChips actions={chips} display="labelled" />}

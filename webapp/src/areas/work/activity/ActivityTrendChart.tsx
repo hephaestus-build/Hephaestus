@@ -1,12 +1,14 @@
 import { useId } from "react";
 import { Bar, BarChart, ReferenceLine, XAxis, YAxis } from "recharts";
+import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import {
 	type DateSpan,
 	utcBucketLabel,
 	utcStartLabel,
 } from "@/components/patterns/metrics/time-buckets";
-import { definitionFor } from "@/components/patterns/status/status-def";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { count as describeCount } from "@/integrations/items/phrasing";
+import type { Interval } from "./activity-action-chart";
 import { useActivityGrammar } from "./activity-grammar";
 
 import { cn } from "cn";
@@ -31,13 +33,7 @@ import { capitalise, hasText } from "@/lib/text";
 import { BAR_RADIUS, BarTooltip, MAX_BAR_SIZE } from "@/components/patterns/metrics/bar-chart";
 import { averagePerBucket, busiestWeek, countedWeeksSummary } from "./activity-buckets";
 import type { ActivityCategoryChart, ActivityCategoryChartState } from "./activity-category-chart";
-import {
-	UNKNOWN_ACTIVITY_KIND_DEF,
-	activityCategory,
-	activityKind,
-	ACTIVITY_KIND_DEFS,
-	type ActivityCategoryDef,
-} from "./activity-kind-defs";
+import { activityCategory, activityKind, type ActivityCategoryDef } from "./activity-kind-defs";
 import { ACTIVITY_TONES } from "./activity-tones";
 
 export interface ActivityTrendChartProps {
@@ -55,8 +51,7 @@ export interface ActivityTrendChartProps {
  */
 export function ActivityTrendChart({ state }: ActivityTrendChartProps) {
 	const grammar = useActivityGrammar();
-	const nowMs = useNow();
-	const summaryId = useId();
+
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -81,35 +76,81 @@ export function ActivityTrendChart({ state }: ActivityTrendChartProps) {
 	const span = state.stale ? undefined : state.span;
 	const previous = state.stale ? undefined : state.previous;
 	const def: ActivityCategoryDef = activityCategory(chart.category, grammar);
+	return (
+		<TrendPlot
+			chart={{ ...chart, buckets: chart.weeks }}
+			interval="WEEK"
+			def={def}
+			stale={state.stale}
+			span={span}
+			previous={previous}
+			term={
+				grammar.adapter
+					? capitalise(def.headline.noun.many)
+					: capitalise(def.headline.qualifier ?? "total")
+			}
+		/>
+	);
+}
+
+type TrendChart = Omit<ActivityCategoryChart, "weeks"> & {
+	buckets: ActivityCategoryChart["weeks"];
+};
+
+export function TrendPlot({
+	chart,
+	interval,
+	def,
+	span,
+	previous,
+	stale,
+	term,
+	withHeadline = false,
+}: {
+	chart: TrendChart;
+	interval: Interval;
+	def: ActivityCategoryDef;
+	span: DateSpan | undefined;
+	previous?: { total: number; name: string };
+	stale: boolean;
+	term: string;
+	withHeadline?: boolean;
+}) {
+	const nowMs = useNow();
+	const summaryId = useId();
+	const unit = interval.toLowerCase();
+	const showHeadline = withHeadline && chart.total > 0;
+	const summary =
+		interval === "DAY"
+			? describeCount(chart.total, def.headline.noun)
+			: countedWeeksSummary(chart.total, chart.buckets, span, def.headline.noun);
 	const headline = chart.total;
-	const busiest = busiestWeek(chart.weeks);
+	const busiest = busiestWeek(chart.buckets);
 	const difference = previous && headline - previous.total;
 	const scaleMax = Math.max(
 		0,
-		...chart.weeks.flatMap((week) => week.kinds.map(({ count }) => count)),
+		...chart.buckets.flatMap((week) => week.kinds.map(({ count }) => count)),
 	);
 	const plottedKinds = chart.kinds
-		.filter(
-			({ kind, count }) =>
-				count !== 0 ||
-				chart.weeks.some((week) =>
-					week.kinds.some((value) => value.kind === kind && value.count !== 0),
-				),
+		.filter(({ kind }) =>
+			chart.buckets.some((week) =>
+				week.kinds.some((value) => value.kind === kind && value.count !== 0),
+			),
 		)
 		.map(({ kind }) => kind);
 	const lastPlottedKind = plottedKinds.at(-1);
-	const label = (start: Date) => capitalise(utcBucketLabel(start, "WEEK", span));
+	const label = (start: Date) => capitalise(utcBucketLabel(start, interval, span));
 	return (
-		<div aria-busy={state.stale || undefined} className="space-y-5" data-stale={state.stale}>
+		<div aria-busy={stale || undefined} className="space-y-5" data-stale={stale}>
 			<dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+				<Figure term={term} value={formatNumber(headline)} />
 				<Figure
-					term={capitalise(def.headline.qualifier ?? "total")}
-					value={formatNumber(headline)}
+					term={`Average per ${unit}`}
+					value={averagePerBucket(headline, chart.buckets.length)}
 				/>
-				<Figure term="Average per week" value={averagePerBucket(headline, chart.weeks.length)} />
 				{busiest && (
 					<Figure
-						term="Busiest week"
+						term={`Busiest ${unit}`}
 						value={formatNumber(busiest.count)}
 						note={label(busiest.week.start)}
 					/>
@@ -118,28 +159,44 @@ export function ActivityTrendChart({ state }: ActivityTrendChartProps) {
 					<Figure term={`vs ${previous.name}`} value={signed(difference)} />
 				)}
 			</dl>
-			<figure aria-labelledby={summaryId} className="space-y-4">
-				<p className="text-xs text-muted-foreground">Weeks use UTC.</p>
-				<ul className="space-y-4">
-					{chart.kinds.map((series) => (
-						<KindRow
-							key={series.kind}
-							series={series}
-							weeks={chart.weeks}
-							scaleMax={scaleMax}
-							label={label}
-							plot={plottedKinds.includes(series.kind)}
-							nowMs={nowMs}
-							last={series.kind === lastPlottedKind}
+			<figure aria-labelledby={summaryId} className="@container">
+				<div className={cn("grid items-start gap-4", showHeadline && "@2xl:grid-cols-[1fr_2fr]")}>
+					{showHeadline && (
+						<BucketBars
+							rows={chart.buckets.map(({ start, count }) => ({ start: start.getTime(), count }))}
+							bucket={interval}
+							span={span}
+							name={term}
+							fill={def.fill}
 						/>
-					))}
-				</ul>
-				{plottedKinds.length === 0 && <EmptyState variant="plain" title="None in this range" />}
+					)}
+					<div className="min-w-0 space-y-2">
+						{!showHeadline && (
+							<p className="text-xs text-muted-foreground">{capitalise(unit)}s use UTC.</p>
+						)}
+						<ul className="space-y-2">
+							{chart.kinds.map((series) => (
+								<KindRow
+									key={series.kind}
+									series={series}
+									buckets={chart.buckets}
+									interval={interval}
+									scaleMax={scaleMax}
+									label={label}
+									plot={plottedKinds.includes(series.kind)}
+									nowMs={nowMs}
+									last={series.kind === lastPlottedKind}
+								/>
+							))}
+						</ul>
+						{plottedKinds.length === 0 && <EmptyState variant="plain" title="None in this range" />}
+					</div>
+				</div>
 				<figcaption id={summaryId} className="sr-only">
-					{countedWeeksSummary(chart.total, chart.weeks, span, def.headline.noun)}
+					{summary}
 				</figcaption>
 			</figure>
-			<BucketTable def={def} chart={chart} span={span} />
+			<BucketTable def={def} chart={chart} span={span} interval={interval} />
 		</div>
 	);
 }
@@ -171,13 +228,14 @@ function Figure({ term, value, note }: { term: string; value: string; note?: str
 }
 
 /**
- * One kind's row: its icon, name and total, over its columns on the category's shared scale, with
+ * One kind's row: its icon, name and total, beside its columns on the category's shared scale, with
  * a hairline at zero and at the scale's top, the top's value beside it, and the dates under the
  * last row only.
  */
 function KindRow({
 	series,
-	weeks,
+	buckets,
+	interval,
 	scaleMax,
 	label,
 	plot,
@@ -185,7 +243,8 @@ function KindRow({
 	last,
 }: {
 	series: ActivityCategoryChart["kinds"][number];
-	weeks: ActivityCategoryChart["weeks"];
+	buckets: TrendChart["buckets"];
+	interval: Interval;
 	scaleMax: number;
 	label: (start: Date) => string;
 	plot: boolean;
@@ -194,7 +253,7 @@ function KindRow({
 }) {
 	const def = activityKind(series.kind, useActivityGrammar());
 	const Icon = def.icon;
-	const rows = weeks.flatMap((week) =>
+	const rows = buckets.flatMap((week) =>
 		week.kinds
 			.filter(({ kind }) => kind === series.kind)
 			.map(({ count }) => ({ start: week.start.getTime(), count })),
@@ -202,16 +261,23 @@ function KindRow({
 	const config = { count: { label: def.label, color: def.fill } } satisfies ChartConfig;
 	const total = series.count;
 	return (
-		<li className="space-y-1">
-			<p className="flex items-center gap-2 text-sm">
-				<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[def.tone])} />
+		<li
+			className={cn(
+				"grid gap-x-3 gap-y-1 @2xl:grid-cols-[12rem_minmax(0,1fr)]",
+				!plot && "text-muted-foreground",
+			)}
+		>
+			<p className="flex items-center gap-2 self-start pt-1 text-sm">
+				<Icon size={16} className={cn("shrink-0", plot && ACTIVITY_TONES[def.tone])} />
 				{def.label}
-				<span className="font-semibold text-foreground tabular-nums">{formatNumber(total)}</span>
+				<span className={cn("ml-auto tabular-nums", plot && "font-semibold text-foreground")}>
+					{formatNumber(total)}
+				</span>
 			</p>
 			{plot && (
 				<ChartContainer
 					config={config}
-					className={cn("aspect-auto w-full", last ? "h-24" : "h-16")}
+					className={cn("aspect-auto w-full", last ? "h-18" : "h-10")}
 					aria-hidden
 				>
 					<BarChart
@@ -232,7 +298,7 @@ function KindRow({
 								// The first tick carries the year when it is not this one, so a year of months
 								// never reads "Sep" … "Sep".
 								index === 0
-									? utcStartLabel(new Date(start), "WEEK", nowMs)
+									? utcStartLabel(new Date(start), interval, nowMs)
 									: formatUtcShortDay(new Date(start))
 							}
 						/>
@@ -267,42 +333,48 @@ function KindRow({
 }
 
 /**
- * The charts as a table, one row per week and one column per kind — and the headline's own column
+ * The charts as a table, one row per bucket and one column per kind — and the headline's own column
  * where it is not one of the kinds — for a reader who cannot or would rather not point at bars.
  */
 function BucketTable({
+	interval,
 	def,
 	chart,
 	span,
 }: {
 	def: ActivityCategoryDef;
-	chart: ActivityCategoryChart;
+	chart: TrendChart;
+	interval: Interval;
 	span: DateSpan | undefined;
 }) {
+	const grammar = useActivityGrammar();
+	const unit = interval.toLowerCase();
 	return (
 		<Collapsible>
 			<CollapsibleSummary>Show as table</CollapsibleSummary>
 			<CollapsibleContent className="pt-2">
-				<Table bordered aria-label={`${def.label} by week`}>
+				<Table bordered aria-label={`${def.label} by ${unit}`}>
 					<TableHeader>
 						<TableRow variant="static">
 							<TableHead pinned>
-								<span className="block min-w-28 wrap-anywhere whitespace-normal">Week</span>
+								<span className="block min-w-28 wrap-anywhere whitespace-normal">
+									{capitalise(unit)}
+								</span>
 							</TableHead>
 							{chart.kinds.map(({ kind }) => (
 								<TableHead key={kind} numeric>
-									{definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).label}
+									{activityKind(kind, grammar).label}
 								</TableHead>
 							))}
 							{hasText(def.headline.column) && <TableHead numeric>{def.headline.column}</TableHead>}
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{chart.weeks.map((week) => (
+						{chart.buckets.map((week) => (
 							<TableRow key={week.start.getTime()} variant="static">
 								<TableCell pinned>
 									<span className="block min-w-28 wrap-anywhere whitespace-normal">
-										{capitalise(utcBucketLabel(week.start, "WEEK", span))}
+										{capitalise(utcBucketLabel(week.start, interval, span))}
 									</span>
 								</TableCell>
 								{week.kinds.map(({ kind, count }) => (
