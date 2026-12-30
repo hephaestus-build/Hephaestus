@@ -48,31 +48,53 @@ function findPlace(places: readonly WherePlace[], key?: string): WherePlace | un
 	return undefined;
 }
 
+// A small picture gives its tool's mark room beside it: on the picture, the mark would hide the initials.
+// The mark names its size as a class, because a button around the picture sizes each unsized icon.
+const PICTURE = {
+	sm: { box: "h-6 w-8", face: "size-6", icon: 16, mark: "size-3", corner: "end-0 -bottom-1.5" },
+	default: {
+		box: "size-8",
+		face: "size-8",
+		icon: 24,
+		mark: "size-4",
+		corner: "-end-1.5 -bottom-1",
+	},
+	lg: { box: "size-10", face: "size-10", icon: 32, mark: "size-4", corner: "-end-1.5 -bottom-1" },
+} as const;
+
+/**
+ * The picture of a place: its own image or initials with the tool's mark on the corner, or the
+ * icon of its kind. The box has one width per size, so that the names after it line up.
+ */
 export function PlacePicture({
 	place,
 	size = "sm",
 }: {
-	place: WherePlace;
+	place: Pick<WherePlace, "name" | "icon" | "mark" | "avatarUrl">;
 	size?: "sm" | "default" | "lg";
 }) {
 	const Mark = place.mark;
-	if (place.avatarUrl === undefined && !Mark) {
-		return <place.icon size={{ sm: 16, default: 24, lg: 32 }[size]} aria-hidden />;
-	}
+	const { box, face, icon, mark, corner } = PICTURE[size];
 	return (
-		<span className="relative inline-flex shrink-0" aria-hidden>
-			<Avatar size={size} shape="square">
-				<AvatarImage src={place.avatarUrl} alt="" />
-				<AvatarFallback>{getInitials(place.name)}</AvatarFallback>
-			</Avatar>
+		<span className={cn("relative inline-flex shrink-0 items-center", box)} aria-hidden>
+			{place.avatarUrl === undefined && !Mark ? (
+				<span className={cn("inline-flex items-center justify-center", face)}>
+					<place.icon size={icon} />
+				</span>
+			) : (
+				<Avatar size={size} shape="square">
+					<AvatarImage src={place.avatarUrl} alt="" />
+					<AvatarFallback>{getInitials(place.name)}</AvatarFallback>
+				</Avatar>
+			)}
 			{Mark && (
 				<span
 					className={cn(
-						"absolute -end-1 -bottom-0.5 rounded-full bg-background p-px",
-						size !== "sm" && "-end-1.5",
+						"absolute inline-flex rounded-full bg-background ring-2 ring-background",
+						corner,
 					)}
 				>
-					<Mark size={size === "sm" ? 12 : 16} aria-hidden />
+					<Mark className={mark} aria-hidden />
 				</span>
 			)}
 		</span>
