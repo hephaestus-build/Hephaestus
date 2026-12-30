@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -1162,7 +1163,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"moved", "deleted", "stopped and deleted"})
+    @ValueSource(strings = {"moved", "deleted", "deleted without the public check", "stopped and deleted"})
     void shouldRemoveTheWorkOfAProjectThatIsGoneWithTheWordsItRetained(String gone) throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
@@ -1178,7 +1179,11 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         doReturn(moved ? Optional.of(reported(projectId, path)) : Optional.empty())
                 .when(projectSyncService)
                 .fetchProjectById(connected.getId(), projectId);
-        doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
+        if (gone.endsWith("check"))
+            doThrow(new IllegalStateException("GitLab unavailable"))
+                    .when(projectSyncService)
+                    .isPublicProjectMissing(projectId);
+        else doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
         groupIsNowAt(connected, GROUP);
         ObjectNode event = (ObjectNode) projectCreate(path, projectId);
         event.put("event_name", moved ? "project_transfer" : "project_destroy");

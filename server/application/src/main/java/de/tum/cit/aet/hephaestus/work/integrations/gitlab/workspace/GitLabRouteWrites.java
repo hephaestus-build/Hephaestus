@@ -359,21 +359,22 @@ public class GitLabRouteWrites {
                         .orElse(null)
                 : null;
         Instant checkedAt = project == null ? null : observations.databaseTime();
-        final boolean missing;
+        boolean missing = false;
         try {
             missing = checkedAt != null && projectSyncService.isPublicProjectMissing(nativeId);
         } catch (RuntimeException e) {
-            transaction.executeWithoutResult(status -> {
-                if (holdActive(route, read) && attempt.claim("gitlab.route.public-check-retry." + nativeId)) {
-                    syncTargetProvider.recordRepositoryLoss(metadata);
-                }
-            });
+            // GitLab reported the deletion and lists no such project. Whether others could read it does not keep the
+            // work.
+            if (unavailable) {
+                deferPublicCheck(route, read, metadata, attempt, e);
+                return;
+            }
             log.info(
-                    "Deferred public project check to scheduled sync: projectId={}, error={}",
+                    "Removed deleted project without its public check: projectId={}, error={}",
                     nativeId,
                     e.getClass().getSimpleName());
-            return;
         }
+        boolean publiclyMissing = missing;
         transaction.executeWithoutResult(status -> {
             String step = unavailable ? "gitlab.route.unavailable." : "gitlab.route.project.";
             if (!holdActive(route, read) || !attempt.claim(step + nativeId)) return;
@@ -382,7 +383,7 @@ public class GitLabRouteWrites {
             Optional<Long> removable = unavailable ? Optional.empty() : lockForRemoval(route, nativeId);
             // The scoped loss takes the repository observation lock first.
             if (unavailable) syncTargetProvider.recordRepositoryLoss(metadata);
-            if (missing && projectAdmission.hold(Objects.requireNonNull(project))) {
+            if (publiclyMissing && projectAdmission.hold(Objects.requireNonNull(project))) {
                 var current = projectAdmission.beginRepositoryReads(read).forRepository(nativeId);
                 if (Objects.equals(metadata.credential(), current.credential())
                         && Objects.equals(metadata.syncTargetId(), current.syncTargetId())) {
@@ -393,6 +394,24 @@ public class GitLabRouteWrites {
             if (!unavailable) removeProject(route, read, nativeId, removable, true);
         });
         log.info("Skipped GitLab project event: reason=projectNotReported, projectId={}", nativeId);
+    }
+
+    private void deferPublicCheck(
+            AdmittedRoute route,
+            GitLabProjectAdmission.ConnectionRead read,
+            ReadersRead metadata,
+            EventSteps attempt,
+            RuntimeException failure) {
+        long nativeId = metadata.repositoryNativeId();
+        transaction.executeWithoutResult(status -> {
+            if (holdActive(route, read) && attempt.claim("gitlab.route.public-check-retry." + nativeId)) {
+                syncTargetProvider.recordRepositoryLoss(metadata);
+            }
+        });
+        log.info(
+                "Deferred public project check to scheduled sync: projectId={}, error={}",
+                nativeId,
+                failure.getClass().getSimpleName());
     }
 
     /** The stored repository of the project, locked for {@link #removeProject}. */
@@ -407,8 +426,8 @@ public class GitLabRouteWrites {
     /**
      * Unlike a Stop, the workspace keeps no work of a project that left its group or that GitLab deleted, and no words of
      * it. A project that left can be in another connected group of the same workspace, so only this connection's work
-     * goes. A deleted project can have been stopped before, and then it has work but no monitor. Each connection gets its own
-     * event of a deletion.
+     * goes. A deleted project can have been stopped before, and then it has work but no monitor. Each connected
+     * group reports a deletion itself. An ended connection gets no report, and its work follows the rule of its end.
      */
     private void removeProject(
             AdmittedRoute route,
