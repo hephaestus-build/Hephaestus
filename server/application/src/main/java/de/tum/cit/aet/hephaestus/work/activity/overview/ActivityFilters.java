@@ -54,9 +54,9 @@ record ActivityFilters(long workspaceId, List<Repository> repositories, List<Act
                 .distinct()
                 .toList();
         if (connections.size() > 1) {
-            if (!paths.isEmpty() || team != null)
+            if (!sources.isEmpty() || !paths.isEmpty() || team != null)
                 throw new EntityNotFoundException("Repository", String.join(",", keys));
-            // The default and a public host shared by several connections each show one source.
+            // Only the initial view can choose a default. An explicit source must identify one import.
             var first = matches.stream()
                     .min(Comparator.comparing(Repository::selector)
                             .thenComparingLong(row -> row.grant().connectionId()))

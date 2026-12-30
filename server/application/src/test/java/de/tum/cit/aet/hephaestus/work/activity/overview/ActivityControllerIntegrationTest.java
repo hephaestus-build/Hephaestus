@@ -763,7 +763,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             openedOn(unconfirmed, monitored, pullRequest(ada, monitored, work -> work), ada, DAY.minusSeconds(1));
             openedOn(unconfirmed, monitored, pullRequest(zoe, monitored, work -> work), zoe, DAY.plusSeconds(1));
 
-            var result = page(uri -> uri.queryParam("repo", "source:public:GITHUB:github.com"));
+            var key = publishedSource();
+            var result = page(uri -> uri.queryParam("repo", "source:" + key));
             assertThat(result.coverage().totalRepositories()).isOne();
             assertThat(result.people()).singleElement().satisfies(person -> {
                 assertThat(person.login()).isEqualTo(ada.getLogin());
@@ -773,12 +774,40 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .isInstanceOfSatisfying(
                                 ProviderReference.Visible.class,
                                 reference -> assertThat(reference.origin().sourceKey())
-                                        .isEqualTo("public:GITHUB:github.com"));
+                                        .isEqualTo(key));
             });
             assertThat(personWork(ada, uri -> uri).content())
                     .extracting(PublicActivityWorkDTO::id)
                     .containsExactly("work:" + visible.getId());
             personRead(zoe, "", uri -> uri).isNotFound().expectBody(Void.class);
+
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                    workspace.getId(),
+                    unconfirmed);
+            var keys = page().repositories().stream()
+                    .map(repository -> ((ProviderReference.Visible) repository.reference())
+                            .origin()
+                            .sourceKey())
+                    .toList();
+            assertThat(keys).hasSize(2).doesNotHaveDuplicates().contains(key);
+            var peer = keys.stream()
+                    .filter(candidate -> !candidate.equals(key))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(page(uri -> uri.queryParam("repo", "source:" + peer)).people())
+                    .extracting(person -> person.login())
+                    .containsExactlyInAnyOrder(ada.getLogin(), zoe.getLogin());
+            assertThat(page(uri -> uri.queryParam("repo", "source:" + key)).people())
+                    .extracting(person -> person.login())
+                    .containsExactly(ada.getLogin());
+        }
+
+        private String publishedSource() {
+            return ((ProviderReference.Visible) page().repositories().getFirst().reference())
+                    .origin()
+                    .sourceKey();
         }
 
         @Test
@@ -923,9 +952,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                                     (ProviderReference.Visible) entry.work().reference();
                             assertThat(published.url()).isEqualTo(work.getHtmlUrl());
                             assertThat(published.id()).isEqualTo(monitored.getNameWithOwner() + "#" + work.getNumber());
-                            assertThat(published.origin().sourceKey())
-                                    .isEqualTo("public:" + type.name() + ":"
-                                            + published.origin().host());
+                            assertThat(published.origin().sourceKey()).matches("public:[0-9a-f]{64}");
                             assertThat(published.place())
                                     .isEqualTo(((ProviderReference.Visible)
                                                     entry.work().repository().reference())
@@ -1033,7 +1060,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldExposeRobotsChoiceWithoutInternalIdentifiersAndSupportHead() {
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             assertThat(page().allowSearchEngines()).isFalse();
-            var publicKey = "source:public:GITHUB:github.com";
+            var key = publishedSource();
+            var publicKey = "source:" + key;
             for (var selector : List.of(publicKey, "source:" + WorkspaceTestFixtures.sourceId(workspace.getId()))) {
                 webTestClient
                         .get()
@@ -1059,13 +1087,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .jsonPath("$.people[0].reference.id")
                     .isEqualTo(ada.getLogin())
                     .jsonPath("$.people[0].reference.origin.sourceKey")
-                    .isEqualTo("public:GITHUB:github.com")
+                    .isEqualTo(key)
                     .jsonPath("$.repositories[0].id")
                     .doesNotExist()
                     .jsonPath("$.repositories[0].reference.id")
                     .isEqualTo(monitored.getNameWithOwner())
                     .jsonPath("$.repositories[0].reference.origin.sourceKey")
-                    .isEqualTo("public:GITHUB:github.com")
+                    .isEqualTo(key)
                     .jsonPath("$.repositories[0].key")
                     .isEqualTo(monitored.getNameWithOwner());
             webTestClient
@@ -2063,7 +2091,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .containsExactly(ada.getLogin()));
             assertThat(person(ada).repositories())
                     .extracting(r -> r.rowKey())
-                    .containsExactly(monitored.getId().toString());
+                    .containsExactly(monitored.getNameWithOwner());
             jdbc.update(
                     "UPDATE repository_to_monitor SET native_id=? WHERE workspace_id=? AND name_with_owner=?",
                     monitored.getNativeId() + 1,

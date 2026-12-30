@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
@@ -94,15 +95,35 @@ public sealed interface ProviderReference {
             return new Origin(key, kind.name(), kind.displayName(), host);
         }
 
+        /** A published link names one import without exposing its database key or account path. */
+        public Origin published(SystemSecrets secrets) {
+            var key = secrets.mac("public-activity-source", provider + ":" + host + ":" + sourceKey);
+            return new Origin("public:" + key, provider, name, host);
+        }
+
+        /** Members can resolve a public link to their private source key without a second request. */
+        public Visible activityTool(@Nullable String title, SystemSecrets secrets) {
+            return tool(published(secrets).sourceKey(), title, false, null, null);
+        }
+
         public Visible tool(@Nullable String title, boolean disconnected) {
             return tool(title, disconnected, null, null);
         }
 
         public Visible tool(
                 @Nullable String title, boolean disconnected, @Nullable Place place, @Nullable String managementUrl) {
+            return tool(sourceKey, title, disconnected, place, managementUrl);
+        }
+
+        private Visible tool(
+                String id,
+                @Nullable String title,
+                boolean disconnected,
+                @Nullable Place place,
+                @Nullable String managementUrl) {
             return new Visible(
                     disconnected ? "REMOVED" : "AVAILABLE",
-                    sourceKey,
+                    id,
                     "tool",
                     this,
                     new Noun("tool", "tools"),

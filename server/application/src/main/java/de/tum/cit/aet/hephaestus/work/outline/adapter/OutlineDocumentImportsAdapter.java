@@ -20,10 +20,11 @@ public class OutlineDocumentImportsAdapter implements SourceItems.DocumentImport
     public List<Long> itemIds(Collection<Long> documentIds) {
         if (documentIds.isEmpty()) return List.of();
         // Another document adapter can use the same local numbers. A closed connection still owns its imports.
-        return jdbc.queryForList("""
+        return jdbc.query(
+                """
                 SELECT i.id FROM outline_document d JOIN item i
                   ON i.workspace_id=d.workspace_id AND i.connection_id=d.connection_id AND i.source_id=d.id
                 WHERE i.source_tool='OUTLINE' AND i.kind='docs.document' AND d.id=ANY(:ids)
-                """, Map.of("ids", new SqlArrayValue("bigint", documentIds.toArray())), Long.class);
+                """, Map.of("ids", new SqlArrayValue("bigint", documentIds.toArray())), (row, index) -> row.getLong(1));
     }
 }

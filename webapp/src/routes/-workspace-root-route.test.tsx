@@ -295,7 +295,8 @@ describe("the address of a workspace", () => {
 		expect(screen.queryByText("Ada Lovelace")).toBeNull();
 	});
 
-	it("keeps a public source and its project when a member opens the link", async () => {
+	it("keeps the exact source and its project on a shared host when a member opens the link", async () => {
+		const peerId = `public:${"b".repeat(64)}`;
 		server.use(
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
@@ -303,15 +304,15 @@ describe("the address of a workspace", () => {
 						activitySources: [
 							exampleReference({
 								provider: "GITLAB",
-								kind: "site",
-								id: "1",
+								kind: "tool",
+								id: `public:${"a".repeat(64)}`,
 								sourceKey: "17",
-								host: "other.test",
+								host: "gitlab.test",
 							}),
 							exampleReference({
 								provider: "GITLAB",
-								kind: "site",
-								id: "2",
+								kind: "tool",
+								id: peerId,
 								sourceKey: "18",
 								host: "gitlab.test",
 							}),
@@ -320,9 +321,7 @@ describe("the address of a workspace", () => {
 				]),
 			),
 		);
-		const { router } = renderRouteAtWithRouter(
-			"/w/acme?repo=source:public:GITLAB:gitlab.test&repo=acme/api",
-		);
+		const { router } = renderRouteAtWithRouter(`/w/acme?repo=source:${peerId}&repo=acme/api`);
 		await waitFor(
 			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
 			ROUTE_RENDER_WAIT,

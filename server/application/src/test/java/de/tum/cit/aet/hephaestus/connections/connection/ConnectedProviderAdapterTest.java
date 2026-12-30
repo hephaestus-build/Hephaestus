@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestSystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.LinkableConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider.Listing;
@@ -56,12 +58,17 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     @Mock
     private IntegrationCatalog tools;
 
+    private final SystemSecrets secrets = TestSystemSecrets.systemSecrets(TestSystemSecrets.DEFAULT_KEY);
     private ConnectedProviderAdapter adapter;
 
     @BeforeEach
     void setUp() {
         adapter = new ConnectedProviderAdapter(
-                sources, new RepositorySourceQuery(sources, identityProviders, connections, tools), connections, tools);
+                sources,
+                new RepositorySourceQuery(sources, identityProviders, connections, tools),
+                connections,
+                tools,
+                secrets);
         lenient().when(tools.readableKinds()).thenReturn(KINDS);
     }
 
@@ -139,9 +146,9 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         assertThat(listing.activitySources())
                 .containsExactlyInAnyOrder(
                         ProviderReference.Origin.connection(11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
-                                .tool("lab/robotics", false),
+                                .activityTool("lab/robotics", secrets),
                         ProviderReference.Origin.connection(12L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
-                                .tool("lab/graphics", false));
+                                .activityTool("lab/graphics", secrets));
     }
 
     @Test
@@ -159,7 +166,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         assertThat(listing.activitySources())
                 .containsExactly(
                         ProviderReference.Origin.connection(12L, IntegrationKind.GITLAB, "http://gitlab.example.org")
-                                .tool(null, false));
+                                .activityTool(null, secrets));
     }
 
     @Test

@@ -103,13 +103,12 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 		// these pages answers for it, as it does for every other address of the workspace.
 		if (workspaces === null || member !== undefined) {
 			if (source !== undefined) {
-				// PublicActivityDTO publishes the tool and host in place of the private connection ID.
-				const matches = activitySources(member?.activitySources ?? []).filter(
-					(origin) =>
-						origin.host !== undefined && `public:${origin.provider}:${origin.host}` === source,
+				const matches = (member?.activitySources ?? []).filter(
+					(reference) =>
+						isAvailableReference(reference) && reference.kind === "tool" && reference.id === source,
 				);
 				const [connection] = matches;
-				if (matches.length !== 1 || !connection) {
+				if (matches.length !== 1 || !isAvailableReference(connection)) {
 					throw notFound();
 				}
 				throw redirect({
@@ -118,7 +117,7 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 					search: {
 						...location.search,
 						view: "workspace",
-						source: connection.sourceKey,
+						source: connection.origin.sourceKey,
 						repo: nonEmpty(search.repo?.filter((key) => !key.startsWith("source:")) ?? []),
 					},
 					replace: true,

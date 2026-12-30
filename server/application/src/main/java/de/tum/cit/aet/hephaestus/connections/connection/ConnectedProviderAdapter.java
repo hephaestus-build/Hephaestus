@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     private final RepositorySources repositorySources;
     private final ConnectionRepository connections;
     private final IntegrationCatalog tools;
+    private final SystemSecrets secrets;
 
     @Override
     public List<Provider> activeSources(long workspaceId) {
@@ -45,7 +47,7 @@ class ConnectedProviderAdapter implements ConnectedProvider {
         return listings;
     }
 
-    private static Listing listing(List<WorkspaceConfigRow> active) {
+    private Listing listing(List<WorkspaceConfigRow> active) {
         var hosts = new HashSet<String>();
         var kinds = new HashSet<IntegrationKind>();
         var sites = new ArrayList<ProviderReference>();
@@ -57,10 +59,9 @@ class ConnectedProviderAdapter implements ConnectedProvider {
             row.config().sourceAccess().ifPresent(access -> {
                 kinds.add(row.kind());
                 ScmOrigin.serverUrl(access.serverUrl()).ifPresent(origin -> {
-                    var reference = ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin)
-                            .tool(row.accountPath(), false);
-                    activitySources.add(reference);
-                    if (origin.startsWith("https://")) sites.add(reference);
+                    var source = ProviderReference.Origin.connection(row.connectionId(), row.kind(), origin);
+                    activitySources.add(source.activityTool(row.accountPath(), secrets));
+                    if (origin.startsWith("https://")) sites.add(source.tool(row.accountPath(), false));
                 });
             });
         }

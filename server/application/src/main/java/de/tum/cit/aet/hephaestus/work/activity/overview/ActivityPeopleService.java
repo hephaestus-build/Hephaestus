@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
@@ -56,6 +57,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ActivityPeopleService {
     private final ActivityPeopleQueryRepository queries;
     private final ActivityScopeResolver scopes;
+    private final SystemSecrets secrets;
     private final ScmReferences references;
     private final Clock clock;
     private final PublicRepositoryVisibility visibility;
@@ -141,7 +143,7 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var pageSources = references.page(workspace);
+        var pageSources = references.page(workspace).published(secrets);
         var filters = publicFilters(workspace, pageSources);
         var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
         var source = scope.page(pageSources);
@@ -335,7 +337,7 @@ public class ActivityPeopleService {
             ActivityPeopleRangeParams params,
             Set<String> repositoryKeys,
             boolean contributorsWithoutAccount) {
-        var pageSources = references.page(workspace);
+        var pageSources = references.page(workspace).published(secrets);
         var filters = publicFilters(workspace, pageSources);
         var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
         var source = scope.page(pageSources);
@@ -353,7 +355,7 @@ public class ActivityPeopleService {
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page,
             boolean contributorsWithoutAccount) {
-        var pageSources = references.page(workspaceId);
+        var pageSources = references.page(workspaceId).published(secrets);
         var filters = publicFilters(workspaceId, pageSources);
         var scope = filters.select(null, repositoryKeys).published(withoutAccount(contributorsWithoutAccount));
         var source = scope.page(pageSources);

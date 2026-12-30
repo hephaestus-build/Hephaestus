@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO.WorkItem
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.NonNull;
 
 /** One piece of the selected person's published work; no account, author or other participant data. */
@@ -31,8 +30,7 @@ public record PublicActivityWorkDTO(
                     && work.place() instanceof ProviderReference.VisiblePlace parent
                     && parent.origin().equals(work.origin())
                     && repository.key().equals(parent.path())
-                    && place.origin().provider().equals(work.origin().provider())
-                    && Objects.equals(place.origin().host(), work.origin().host())) {
+                    && place.origin().equals(work.origin())) {
                 reference = new ProviderReference.Visible(
                         "AVAILABLE",
                         repository.key() + work.nativeLabel(),

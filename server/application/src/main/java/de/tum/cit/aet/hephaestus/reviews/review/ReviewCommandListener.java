@@ -77,14 +77,14 @@ public class ReviewCommandListener {
             refused(command, forbidden);
             return NotStarted.NOT_ALLOWED;
         } catch (ItemCaptureException failure) {
-            switch (failure.code()) {
+            return switch (failure.code()) {
                 case CAPTURE_FAILED, SOURCE_NOT_READY, CHECKOUT_UNVERIFIED -> throw new RetryCapture(failure);
                 default -> {
                     if (TransientFailures.isTransient(failure)) throw new RetryCapture(failure);
                     refused(command, failure);
-                    return NotStarted.WORK_UNREADABLE;
+                    yield NotStarted.WORK_UNREADABLE;
                 }
-            }
+            };
         } catch (EntityNotFoundException unreadable) {
             refused(command, unreadable);
             return NotStarted.WORK_UNREADABLE;
