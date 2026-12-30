@@ -1,5 +1,6 @@
 import { use, type ReactNode } from "react";
 import type {
+	Place,
 	EvidenceCitation,
 	EvidencePiece,
 	ProviderReference,
@@ -10,6 +11,12 @@ import {
 	DIFF_SIDE_LABELS,
 	evidenceSourceDef,
 } from "@/components/practice-vocabulary/evidence-source-defs";
+import {
+	CodeBlock,
+	CodeBlockHeader,
+	CodeBlockContent,
+	CodeBlockLine,
+} from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
 import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -124,14 +131,49 @@ export function TrialEvidence({ citations }: { citations: readonly TrialCitation
 	return citations.map((citation, index) => <StoredPassage key={index} citation={citation} />);
 }
 
-function StoredPassage({
+export function RunEvidence({ place, author }: { place: Place; author?: string }) {
+	const { source, path, line, endLine, label, quote, change } = place;
+	const sourceKind = source ?? "";
+	const def = evidenceSourceDef(sourceKind);
+	const location =
+		def.locator === "code" && path !== undefined && line !== undefined
+			? codeCitationLocator({ path, startLine: line, endLine })
+			: (label ?? path ?? def.label);
+	const changed =
+		change === "added" || change === "removed" || change === "unchanged" ? change : undefined;
+	const caption = [
+		location,
+		changed && { added: "Added", removed: "Removed", unchanged: "Unchanged" }[changed],
+		author !== undefined && `Written by ${author}`,
+	]
+		.filter(Boolean)
+		.join(" · ");
+	return (
+		<StoredPassage
+			citation={{
+				sourceKind,
+				path: path ?? null,
+				startLine: line ?? null,
+				endLine: endLine ?? null,
+				quote: quote ?? null,
+			}}
+			caption={caption}
+			change={changed}
+		/>
+	);
+}
+
+type Passage =
+	| (Pick<EvidenceCitation, "sourceKind" | "path" | "startLine" | "endLine" | "quote"> &
+			Partial<Pick<EvidenceCitation, "commit" | "side">>)
+	| TrialCitation;
+
+function PassageIcon({
 	citation,
 	reference,
-	children,
 }: {
-	citation: Citation | TrialCitation;
+	citation: Passage;
 	reference?: ProviderReference;
-	children?: ReactNode;
 }) {
 	const source = "sourceKind" in citation ? evidenceSourceDef(citation.sourceKind) : undefined;
 	const kind = source?.workKind;
@@ -143,7 +185,29 @@ function StoredPassage({
 			: undefined;
 	const Glyph = useWorkGlyph(kind ?? "", provider);
 	const Icon = provider === undefined && source ? source.icon : Glyph;
-	const tool = provider !== undefined ? byProvider.get(provider) : undefined;
+	const tool = provider === undefined ? undefined : byProvider.get(provider);
+	return (
+		<>
+			{tool && <tool.mark aria-hidden className="size-4 shrink-0" />}
+			<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+		</>
+	);
+}
+
+function StoredPassage({
+	caption,
+	change,
+	citation,
+	reference,
+	children,
+}: {
+	citation: Passage;
+	caption?: string;
+	change?: "added" | "removed" | "unchanged";
+	reference?: ProviderReference;
+	children?: ReactNode;
+}) {
+	const source = "sourceKind" in citation ? evidenceSourceDef(citation.sourceKind) : undefined;
 	const code = source === undefined || source.locator === "code";
 	const { path, startLine, endLine, quote } = citation;
 	const file = code && hasText(path) ? path.split("/").at(-1) : undefined;
@@ -160,63 +224,47 @@ function StoredPassage({
 			: undefined;
 	const label = "source" in citation ? citation.source : source?.label;
 	const title = location ?? (code ? "Location not recorded" : label);
+	const display = caption ?? title;
+	const variant = change === "added" || change === "removed" ? change : "highlighted";
 	return (
-		<figure
-			aria-label={title}
-			className="min-w-0 overflow-hidden rounded-lg border bg-card text-start text-sm text-foreground"
-		>
-			<figcaption className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/50 px-3 py-1.5 text-xs">
-				{tool && <tool.mark aria-hidden className="size-4 shrink-0" />}
-				<Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-				{"source" in citation && <span>{label}</span>}
-				{code ? (
-					<code dir="ltr" className="min-w-0 flex-1 wrap-anywhere">
-						{title}
-					</code>
-				) : (
-					<span className="min-w-0 flex-1 font-medium wrap-anywhere">{label}</span>
-				)}
-				{side && <span className="text-muted-foreground">{DIFF_SIDE_LABELS[side]}</span>}
+		<CodeBlock size="sm" role="figure" aria-label={display}>
+			<CodeBlockHeader>
+				<PassageIcon citation={citation} reference={reference} />
+				<span className="min-w-0 flex-1 wrap-anywhere text-foreground">
+					{"source" in citation && <>{label} · </>}
+					{code ? <code dir="ltr">{display}</code> : <span className="font-medium">{display}</span>}
+				</span>
+				{side && <span>{DIFF_SIDE_LABELS[side]}</span>}
 				{hasText(quote) && (
 					<CopyButton
 						value={quote}
 						aria-label={hasText(file) ? `Copy passage from ${file}` : "Copy passage"}
 					/>
 				)}
-			</figcaption>
+			</CodeBlockHeader>
 			{!hasText(quote) && (
 				<p className="p-3 text-muted-foreground">
-					{location !== undefined
-						? "Not quoted. The passage was withheld, so only its location was kept."
-						: "Not quoted. The passage was withheld."}
+					{location === undefined
+						? "Not quoted. The passage was withheld."
+						: "Not quoted. The passage was withheld, so only its location was kept."}
 				</p>
 			)}
 			{hasText(quote) && code && (
-				<pre
+				<CodeBlockContent
 					data-agent-hidden
-					dir="ltr"
-					className="max-h-60 overflow-auto border-s-2 border-brand bg-muted/50 py-1 text-xs leading-5"
+					className="max-h-60"
+					lineNumbers={location !== undefined && startLine !== null}
+					startLine={startLine ?? undefined}
 				>
-					<code>
-						{quote.split(/\r?\n/u).map((text, index) => {
-							const line =
-								location !== undefined && startLine !== null ? startLine + index : undefined;
-							return (
-								<span key={index} className="block min-h-5 px-3">
-									{line !== undefined && (endLine === null || line <= endLine) && (
-										<span
-											aria-hidden
-											className="me-3 inline-block min-w-6 text-right text-muted-foreground select-none"
-										>
-											{line}
-										</span>
-									)}
-									{text}
-								</span>
-							);
-						})}
-					</code>
-				</pre>
+					{quote
+						.replace(/\n$/u, "")
+						.split(/\r?\n/u)
+						.map((text, index) => (
+							<CodeBlockLine key={index} variant={variant}>
+								{text}
+							</CodeBlockLine>
+						))}
+				</CodeBlockContent>
 			)}
 			{hasText(quote) && !code && (
 				<blockquote data-agent-hidden dir="auto" className="p-3 wrap-anywhere whitespace-pre-wrap">
@@ -229,6 +277,6 @@ function StoredPassage({
 				</p>
 			)}
 			{rendersContent(children) && <div className="border-t p-3">{children}</div>}
-		</figure>
+		</CodeBlock>
 	);
 }

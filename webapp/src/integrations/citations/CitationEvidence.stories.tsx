@@ -97,7 +97,7 @@ export const QuoteOnly = meta.story({
 	args: { citations: [citation] },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("After")).toBeVisible();
-		await expect(canvas.getByText("43")).toBeVisible();
+		await expect(canvas.getByText("src/fares.ts:43")).toBeVisible();
 		await expect(canvas.getByText(/return size/u).closest("[data-agent-hidden]")).not.toBeNull();
 	},
 });

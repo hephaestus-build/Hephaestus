@@ -179,7 +179,7 @@ export const Delivered = meta.story({
 		await expect(checks.getAllByRole("heading", { level: 4 }).length).toBeGreaterThan(0);
 		const events = history(panelElement);
 		events.getByText("Summary posted");
-		await expect(events.getByRole("link", { name: /Open the comment/u })).toHaveAttribute(
+		await expect(events.getByRole("link", { name: /^Comment/u })).toHaveAttribute(
 			"href",
 			expect.stringContaining("#issuecomment-"),
 		);
