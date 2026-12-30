@@ -1,9 +1,13 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
-
 import { ADMINS_CAN_READ, FeedbackResponseForm } from "./FeedbackResponseForm";
+
+const REMOVE_COMMENT_CHOICE = {
+	label: "Remove the comment about this feedback",
+	description: "Others can see the removal. You cannot undo it.",
+	confirmLabel: "Disagree and remove",
+};
 
 const meta = preview.meta({
 	component: FeedbackResponseForm,

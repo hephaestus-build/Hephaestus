@@ -44,10 +44,6 @@ import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "@/components/practice-vocabulary/claim-currentness";
 import {
-	REMOVE_COMMENTS_CONFIRMATION,
-	removalChoice,
-} from "@/components/practice-vocabulary/comment-removal";
-import {
 	COPY_TITLE,
 	type CopySummary,
 	copySummaryText,
@@ -71,6 +67,7 @@ import {
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { PracticeInGroup } from "@/components/practice-vocabulary/PracticeInGroup";
+import { REMOVE_COMMENTS_CONFIRMATION, removalChoice } from "@/integrations/items/comment-removal";
 import { type WorkSeenIn, workKey, workSeenIn } from "@/integrations/items/feedback-work-kind";
 import { FeedbackText } from "@/integrations/items/FeedbackText";
 import { FeedbackWorkTimeline } from "@/integrations/items/FeedbackWorkTimeline";
@@ -645,11 +642,11 @@ function WordedCard({
 			/>
 			<span className="ml-auto inline-flex flex-wrap items-center gap-2">
 				{seenIn.length > 1 && <span className="text-xs text-muted-foreground">Recurring in</span>}
-				{seenIn.map((group) => (
+				{seenIn.map((occurrences) => (
 					<RecurringCount
 						compact={seenIn.length > 1}
-						key={group.key}
-						seenIn={group}
+						key={occurrences.key}
+						seenIn={occurrences}
 						headline={headline}
 						reviewedWork={reviewedWork}
 					/>

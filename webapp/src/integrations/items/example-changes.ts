@@ -5,7 +5,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 
 export type ExampleOption = Pick<WorkOption, "provider" | "kind" | "name">;
 
-const examples = Array.from(setupByProvider.values()).flatMap(({ scm }) => (scm ? [scm] : []));
+const examples = [...setupByProvider.values()].flatMap(({ scm }) => (scm ? [scm] : []));
 
 /** The public tutorial uses the first registered example. A workspace can supply its own nouns. */
 export function exampleChanges(

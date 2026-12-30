@@ -4,7 +4,6 @@ import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
 
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
@@ -32,6 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { REMOVE_COMMENT_CHOICE } from "@/integrations/items/comment-removal";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

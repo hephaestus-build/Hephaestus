@@ -6,6 +6,7 @@ export interface Guidance {
 	connectedWork?: string;
 	reviewComment?: string;
 	reviewRequest?: string;
+	commentRemoval?: string;
 	reviewScope?: string;
 	teamQuestions?: string;
 	answerContext?: string;

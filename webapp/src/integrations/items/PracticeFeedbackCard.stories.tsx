@@ -11,10 +11,10 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
-import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import type { CopySummary } from "@/components/practice-vocabulary/copy-on-the-work";
 import { text, work } from "@/components/practice-vocabulary/feedback-text";
 import { ADMINS_CAN_READ } from "@/components/practice-vocabulary/FeedbackResponseForm";
+import { REMOVE_COMMENT_CHOICE } from "@/integrations/items/comment-removal";
 import {
 	isCopyOnly,
 	PracticeFeedbackCard,
