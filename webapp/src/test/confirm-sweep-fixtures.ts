@@ -832,7 +832,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>

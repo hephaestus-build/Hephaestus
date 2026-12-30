@@ -77,7 +77,8 @@ class TokenChecks {
         return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, refused.reason());
     }
 
-    private static ErrorResponseException unanswered(Answer.Unanswered unanswered, String unchanged) {
+    /** @param unchanged what Hephaestus did or cannot do now, as the end of a sentence */
+    static ErrorResponseException unanswered(Answer.Unanswered unanswered, String unchanged) {
         String kept = unanswered.reason() + ", so Hephaestus " + unchanged + ". Try again ";
         ProviderReply.Throttled limit = unanswered.limit();
         if (limit == null) return new ResponseStatusException(HttpStatus.BAD_GATEWAY, kept + "in a moment.");

@@ -5,7 +5,7 @@ import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
 import {
 	getConnectionSyncStatusOptions,
 	getIntegrationCatalogQueryKey,
-	getOutlineApiKeyStatusQueryKey,
+	getConnectionTokenStateQueryKey,
 	getRepositoriesToMonitorQueryKey,
 	getSlackScopesQueryKey,
 	getStoppedGitLabProjectsQueryKey,
@@ -34,7 +34,7 @@ function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
 			listQueryKey({ path }),
 			listFailedEventsQueryKey({ path }),
 			listOutlineCollectionsQueryKey({ path }),
-			getOutlineApiKeyStatusQueryKey({ path }),
+			getConnectionTokenStateQueryKey({ path: connectionPath }),
 			getSlackScopesQueryKey({ path }),
 			listSlackChannelsQueryKey({ path }),
 			listSlackChannelCandidatesQueryKey({ path }),

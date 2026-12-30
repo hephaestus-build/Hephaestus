@@ -11,7 +11,7 @@ import {
 	deleteOutlineCollectionMutation,
 	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
-	getOutlineApiKeyStatusOptions,
+	getConnectionTokenStateOptions,
 	listOptions,
 	listOutlineCollectionCandidatesOptions,
 	listOutlineCollectionsOptions,
@@ -77,7 +77,9 @@ export function useOutlineIntegration(
 	const failedRead = catalogQuery.isError && !catalog ? catalogQuery : connectionsQuery;
 
 	const collectionsQueryOptions = listOutlineCollectionsOptions({ path: { workspaceSlug } });
-	const apiKeyStatusQueryOptions = getOutlineApiKeyStatusOptions({ path: { workspaceSlug } });
+	const apiKeyStatusQueryOptions = getConnectionTokenStateOptions({
+		path: { workspaceSlug, connectionId: connectionId ?? -1 },
+	});
 
 	const sync = useConnectionSync({
 		workspaceSlug,
