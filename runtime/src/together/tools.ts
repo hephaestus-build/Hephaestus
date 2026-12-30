@@ -122,6 +122,9 @@ const writer =
 export function together<C>(seat: Seat<C>) {
 	const tool = define<C>();
 	const write = writer(seat);
+	const mentee = seat.session.startsWith("mentor:")
+		? seat.session.slice(seat.session.indexOf("/") + 1)
+		: undefined;
 	const owned = async (id: string) => {
 		const inbox = await seat.call("inbox", { session: seat.session });
 		return inbox.tasks.find((task) => task.id === id);
@@ -226,7 +229,7 @@ export function together<C>(seat: Seat<C>) {
 		}),
 		brief: tool({
 			name: "brief",
-			description: `Give another session standing advice. It replaces your earlier briefing to that session whole, so give every point that still applies. Each point is about one person or one subject, and says in "rests_on" what it rests on, such as item:pr-7 or problem:P2. A point says how to work with the person, not what is open on one item. A work session uses a person's points each time it writes to that person. Never put in a point what a person should improve in their own reviews or comments: that is for the person only. If a point comes from a private conversation, the person is asked first and sees the exact words. ${forms}`,
+			description: `Give another session standing advice. It replaces your earlier briefing to that session whole, so give every point that still applies. Each point is about one person or one subject, and says in "rests_on" what it rests on, such as item:pr-7 or problem:P2. A point says how to work with the person, not what is open on one item. A work session uses a person's points each time it writes to that person. Never put in a point what a person should improve in their own reviews or comments: that is for the person only. Write a point as advice to the other session, without a word about who decides or what you will ask. If a point comes from a private conversation, the person is asked first and sees the exact words. Call this once for each receiver in a turn. ${forms}`,
 			parameters: obj({
 				to: str(),
 				points: arr(
@@ -243,13 +246,17 @@ export function together<C>(seat: Seat<C>) {
 				const to = receiver(a.to);
 				const points = each(a.points, (point) => {
 					const subject = point.subject === undefined ? undefined : ref(point.subject);
-					const about =
-						point.person === undefined ? subject && { subject } : { person: point.person };
+					// A Mentor speaks for its own person, so each of its points is about them.
+					const named = point.person ?? mentee;
+					if (mentee !== undefined && named !== mentee) {
+						return;
+					}
+					const about = named === undefined ? subject && { subject } : { person: named };
 					const sources = each(point.rests_on ?? [], ref);
 					return about && sources && { about, when: point.when ?? "", text: point.text, sources };
 				});
 				if (to === undefined || points === undefined) {
-					return `Refused: name the receiver, and for each point a person or a subject. ${forms}`;
+					return `Refused: name the receiver, and for each point a person or a subject. A Mentor writes only about its own person. ${forms}`;
 				}
 				const request = {
 					from: seat.session,
@@ -269,7 +276,7 @@ export function together<C>(seat: Seat<C>) {
 					return "Refused: a point rests on a result that is for one person only. That never goes into a briefing. Tell the person in private.";
 				}
 				return answer.proposal.state === "asked"
-					? `Not written yet. ${answer.proposal.person} must release these words first, because they come from a private conversation. Show them the exact points and ask: only this time, for this work, always, or no. Do not act as if the briefing exists.`
+					? `Proposed, not written yet. ${answer.proposal.person === mentee ? "The person you talk to" : answer.proposal.person} decides: they see the exact words beside your reply, with the choices. Do not call brief again for this in this turn. Do not repeat the words or the choices. Tell them in one sentence, as "you", that you would like to write this way on their work. Do not act as if it is decided.`
 					: "Refused: these words come from a conversation that the readers of the receiver may not open, and no one person can release them.";
 			},
 		}),

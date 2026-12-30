@@ -2,7 +2,7 @@
 // database transaction under the item's lock. The functions change the item in place;
 // a caller that must keep the old state clones it first.
 
-/** What a piece of news touches: `revision`, `result:<problem>`, `thread:<id>`, `briefing:<person>`, `advice:<person>`, `entry:<key>`. */
+/** What a piece of news touches: `revision`, `result:<problem>`, `thread:<id>`, `briefing:<person>`, `briefing` (about the item itself), `advice:<person>`, `entry:<key>`. */
 export type Touch = string;
 /** `always`: it makes a text wrong or not allowed. `once`: it is one more voice. `never`: it is only known. */
 export type Stops = "always" | "once" | "never";
@@ -18,7 +18,7 @@ export interface News {
 export type Place = "work" | "private";
 export interface Problem {
 	id: string;
-	/** The people it is told to. */
+	/** The people it is told to. `tool:<id>` is a tool account that no person has linked. */
 	people: string[];
 	/** About a person's own reviews or comments: for this person only, so it has no entry on the work. */
 	personal?: true;
@@ -87,6 +87,8 @@ export const entryKey = (problem: string, person: string, place: Place) =>
 	`${problem}|${person}|${place}`;
 export const mentorOf = (item: Pick<Item, "workspace">, person: string) =>
 	`mentor:${item.workspace}/${person}`;
+/** A tool account without a person has no Mentor, so nothing is planned for it in private. */
+const hasMentor = (person: string) => !person.startsWith("tool:");
 export function newItem(workspace: string, writer: string, revision: string): Item {
 	return {
 		n: 0,
@@ -126,7 +128,7 @@ export function arrive(item: Item, news: Omit<News, "n">) {
 }
 
 const touchesOf = (item: Item, covers: readonly string[], dependsOn: readonly Touch[]) => {
-	const touches = new Set<Touch>(["revision", ...dependsOn]);
+	const touches = new Set<Touch>(["revision", "briefing", ...dependsOn]);
 	for (const key of covers) {
 		const entry = item.entries[key];
 		if (entry) {
@@ -204,6 +206,9 @@ function plan(item: Item, problem: Problem) {
 		for (const place of problem.personal
 			? (["private"] as const)
 			: (["work", "private"] as const)) {
+			if (place === "private" && !hasMentor(person)) {
+				continue;
+			}
 			const key = entryKey(problem.id, person, place);
 			item.entries[key] ??=
 				place === "private" && item.gone[mentorOf(item, person)] === true
@@ -286,14 +291,17 @@ export function resultChanged(
 	return n;
 }
 
-/** A briefing about a person changed or ended, or the person said "please don't". */
-export function briefingChanged(item: Item, id: string, person: string) {
+/**
+ * A briefing changed or ended, or the person said "please don't". One about a person stops
+ * what is written to that person. One about the item, with no person, stops every text on it.
+ */
+export function briefingChanged(item: Item, id: string, by: string, person?: string) {
 	return arrive(item, {
 		id,
 		what: "briefing",
-		touches: [`briefing:${person}`],
+		touches: [person === undefined ? "briefing" : `briefing:${person}`],
 		stops: "always",
-		by: mentorOf(item, person),
+		by,
 	});
 }
 

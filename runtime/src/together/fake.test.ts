@@ -735,3 +735,50 @@ await test("a question that was read and not answered stays owed", () => {
 	db.call("end", { session: mayas, message: question.id, end: "declined", reason: "Not known." });
 	assert.deepEqual(db.call("inbox", { session: mayas }).owed, []);
 });
+
+await test("a briefing about the item stops every text on it that was decided before", () => {
+	const db = new Database(facts());
+	review(db);
+	const seen = db.items.get("pr-7")?.n ?? 0;
+	const say = (key: string, at: number) =>
+		db.call("say", {
+			item: "pr-7",
+			key,
+			by: work7,
+			kind: "tell",
+			covers: ["P1|maya|work"],
+			dependsOn: [],
+			seen: at,
+			action: { name: "comment", input: { text: "The retry has no test." } },
+		});
+	const answer = db.call("brief", {
+		from: "workspace:team",
+		to: work7,
+		conversation: { kind: "conversation", id: "team", readers: { workspace: "team" } },
+		points: [{ about: { subject: pr7 }, when: "", text: "Look at retries closely.", sources: [] }],
+	});
+	assert.equal(answer.ok, true);
+	assert.equal(say("comment-1", seen).ok, false);
+	// It is in front of the work session when it writes to a person on the item.
+	assert.deepEqual(
+		db
+			.call("person", { session: work7, item: "pr-7", person: "maya" })
+			.points.map((point) => point.text),
+		["Look at retries closely."],
+	);
+	assert.equal(say("comment-2", db.items.get("pr-7")?.n ?? 0).ok, true);
+});
+
+await test("a tool account without a person gets an entry on the work and none in private", () => {
+	const db = new Database(facts());
+	db.reviewCompleted("pr-7", "review-1", "A", [
+		{ problem: "P1", people: ["tool:41", "maya"], state: "open", text: "No test" },
+		{ problem: "P2", people: ["tool:41"], state: "open", text: "No reason", personal: true },
+	]);
+	assert.deepEqual(Object.keys(db.items.get("pr-7")?.entries ?? {}), [
+		"P1|tool:41|work",
+		"P1|maya|work",
+		"P1|maya|private",
+	]);
+	assert.ok(db.items.get("pr-7")?.problems.P2);
+});

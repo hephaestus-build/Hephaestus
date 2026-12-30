@@ -7,15 +7,27 @@ import { createHash } from "node:crypto";
 import * as protocol from "./protocol.ts";
 
 type Message =
-	| { to: "database"; what: "reply"; id: string }
+	| { to: "database"; what: "reply"; id: string; thread: string }
 	| { to: "tool"; what: "comment"; key: string; attempted: number }
 	| { to: "database"; what: "receipt"; key: string };
 interface Decision {
 	decidedOn: number;
 	covers: string[];
+	dependsOn: string[];
 	kind: protocol.Intent["kind"];
 }
+/** A Mentor's own object. `spoke` is its transcript; `holding` is lost in a crash. */
+interface MentorState {
+	alive: boolean;
+	up: boolean;
+	recovered: boolean;
+	holding?: string;
+	tokens: number;
+	spoke: string[];
+}
 export interface World {
+	/** The people on the item, each with a Mentor, and the number of threads. */
+	of: { people: string[]; threads: number };
 	db: protocol.Item;
 	/** Comments that the tool holds, by the marker that the sender wrote into them. */
 	tool: { marker: string; key: string }[];
@@ -26,21 +38,14 @@ export interface World {
 		seen: number;
 		view: string[];
 		calls: number;
-		waiting: boolean;
+		/** The people whose Mentor said "wait" when the work session read. */
+		waiting: string[];
 		reminded: boolean;
 		refused: number;
 		checked?: true;
 		last?: Parameters<typeof protocol.send>[1];
 	};
-	/** The Mentor's own object. `spoke` is its transcript; `holding` is lost in a crash. */
-	mentor: {
-		alive: boolean;
-		up: boolean;
-		recovered: boolean;
-		holding?: string;
-		tokens: number;
-		spoke: string[];
-	};
+	mentors: Record<string, MentorState>;
 	/** What really happened, kept apart from the protocol's own records so that the checks do not trust them. */
 	truth: {
 		decisions: Record<string, Decision>;
@@ -77,8 +82,15 @@ export type Fault =
 	| "every news stops always";
 export interface Scenario {
 	problems: number;
-	/** The Mentor has already said everything in private. Use it where the Mentor is not the subject: it keeps the number of states small. */
-	quiet?: true;
+	/** Two people: the first problem is for Maya, the second for Jonas. Each has a Mentor. */
+	people?: 2;
+	/** Two threads: the first problem is in the first thread, the others in the second. */
+	threads?: 2;
+	/**
+	 * The Mentors have already said everything in private: all of them, or only the first one.
+	 * Use it where a Mentor is not the subject: it keeps the number of states small.
+	 */
+	quiet?: true | 1;
 	budget: Partial<Budget>;
 	fault?: Fault;
 }
@@ -89,11 +101,16 @@ interface Step {
 	run: (world: World) => void;
 }
 
-const person = "maya";
+const everyone = ["maya", "jonas"];
 const workspace = "team";
-const mentor = protocol.mentorOf({ workspace }, person);
+const mentorOf = (person: string) => protocol.mentorOf({ workspace }, person);
 const writer = "work:pr-7";
-const thread = "thread:t1";
+const personOf = (entry: string) => entry.split("|")[1] ?? "";
+const problemOf = (entry: string) => entry.split("|")[0] ?? "";
+/** The thread in which a problem is discussed. */
+const threadOf = (world: Pick<World, "of">, problem: string) =>
+	world.of.threads === 2 && problem !== "P1" ? "t2" : "t1";
+const threadsOf = (world: Pick<World, "of">) => (world.of.threads === 2 ? ["t1", "t2"] : ["t1"]);
 const none: Budget = {
 	push: 0,
 	reply: 0,
@@ -111,6 +128,7 @@ const none: Budget = {
 };
 
 function start(scenario: Scenario): World {
+	const people = everyone.slice(0, scenario.people ?? 1);
 	const db = protocol.newItem(workspace, writer, "A");
 	protocol.reviewStarted(db, "review-1:started");
 	protocol.reviewCompleted(
@@ -119,30 +137,39 @@ function start(scenario: Scenario): World {
 		"A",
 		Array.from({ length: scenario.problems }, (_, index) => ({
 			problem: `P${index + 1}`,
-			people: [person],
+			people: [people[index % people.length] ?? ""],
 			state: "open" as const,
 		})),
 	);
-	if (scenario.quiet === true) {
-		protocol.take(db, mentor, "m", open(db, "private"));
-		protocol.spoken(db, mentor, "m", "said");
+	if (scenario.quiet !== undefined) {
+		for (const person of scenario.quiet === true ? people : people.slice(0, 1)) {
+			protocol.take(db, mentorOf(person), "m", open(db, "private", person));
+			protocol.spoken(db, mentorOf(person), "m", "said");
+		}
 	}
 	return {
+		of: { people, threads: scenario.threads ?? 1 },
 		db,
 		tool: [],
 		net: [],
-		work: { up: true, seen: 0, view: [], calls: 0, waiting: false, reminded: false, refused: 0 },
-		mentor: { alive: true, up: true, recovered: true, tokens: 0, spoke: [] },
+		work: { up: true, seen: 0, view: [], calls: 0, waiting: [], reminded: false, refused: 0 },
+		mentors: Object.fromEntries(
+			people.map((person) => [
+				person,
+				{ alive: true, up: true, recovered: true, tokens: 0, spoke: [] },
+			]),
+		),
 		truth: { decisions: {}, toldPrivately: {}, reviewed: 1 },
 		left: { ...none, ...scenario.budget },
 	};
 }
 
-const open = (db: protocol.Item, place: protocol.Place) =>
+const open = (db: protocol.Item, place: protocol.Place, person?: string) =>
 	Object.entries(db.entries)
 		.filter(
 			([, entry]) =>
 				entry.place === place &&
+				(person === undefined || entry.person === person) &&
 				(entry.state === "planned" || (entry.state === "said" && entry.owes === true)),
 		)
 		.map(([key]) => key);
@@ -169,7 +196,9 @@ function steps(world: World, fault: Fault | undefined): Step[] {
 	inFlight(world, fault, add, spend);
 	sender(world, fault, add, spend);
 	workSession(world, fault, add, spend);
-	theMentor(world, fault, add, spend);
+	for (const person of world.of.people) {
+		theMentor(world, person, fault, add, spend);
+	}
 	return out;
 }
 
@@ -189,28 +218,38 @@ function outside(world: World, add: Add, spend: Spend) {
 						next.db,
 						"review-2",
 						"B",
-						Object.keys(next.db.problems).map((problem) => ({
-							problem,
-							people: [person],
-							state: problem === "P1" && repaired ? ("repaired" as const) : ("open" as const),
+						Object.values(next.db.problems).map((problem) => ({
+							problem: problem.id,
+							people: problem.people,
+							state: problem.id === "P1" && repaired ? ("repaired" as const) : ("open" as const),
 						})),
 					);
 				},
 			);
 		}
 	}
-	spend("reply", "somebody replies in the thread", (next) => {
-		next.net.push({ to: "database", what: "reply", id: `reply-${String(next.left.reply)}` });
-	});
+	for (const thread of threadsOf(world)) {
+		spend("reply", `somebody replies in the thread ${thread}`, (next) => {
+			next.net.push({
+				to: "database",
+				what: "reply",
+				id: `reply-${String(next.left.reply)}`,
+				thread,
+			});
+		});
+	}
 	spend("withdraw", "another look withdraws P1", (next) => {
 		protocol.resultChanged(next.db, "look-withdraw", "P1", "withdrawn");
 	});
 	spend("change", "another look changes P1", (next) => {
 		protocol.resultChanged(next.db, `look-change-${String(next.left.change)}`, "P1", "changed");
 	});
-	spend("briefing", "the briefing about the person changes", (next) => {
-		protocol.briefingChanged(next.db, `briefing-${String(next.left.briefing)}`, person);
-	});
+	for (const person of [...world.of.people, undefined]) {
+		spend("briefing", `the briefing about ${person ?? "the item"} changes`, (next) => {
+			const by = person === undefined ? `workspace:${workspace}` : mentorOf(person);
+			protocol.briefingChanged(next.db, `briefing-${String(next.left.briefing)}`, by, person);
+		});
+	}
 }
 
 // Messages in flight. Any of them can arrive at any time, twice, or (the sender's own) not at all.
@@ -226,11 +265,11 @@ function inFlight(world: World, fault: Fault | undefined, add: Add, spend: Spend
 					protocol.arrive(next.db, {
 						id: message.id,
 						what: "reply",
-						touches: [thread],
+						touches: [`thread:${message.thread}`],
 						stops: "always",
 					});
 				} else {
-					protocol.reply(next.db, message.id, "t1");
+					protocol.reply(next.db, message.id, message.thread);
 				}
 			});
 		} else if (message.what === "comment") {
@@ -314,7 +353,7 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 		return;
 	}
 	spend("crashWork", "the work session crashes", (next) => {
-		next.work = { ...next.work, up: false, seen: 0, view: [], waiting: false };
+		next.work = { ...next.work, up: false, seen: 0, view: [], waiting: [] };
 		delete next.work.last;
 	});
 	// It decides on what it read. News can arrive between its reading and its send.
@@ -322,8 +361,9 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 		add("the work session reads", true, (next) => {
 			next.work.seen = next.db.n;
 			next.work.view = open(next.db, "work");
-			next.work.waiting =
-				!next.work.reminded && next.db.advice.some((advice) => advice.kind === "wait");
+			next.work.waiting = next.work.reminded
+				? []
+				: next.db.advice.filter((advice) => advice.kind === "wait").map((advice) => advice.person);
 		});
 	}
 	if (work.last !== undefined) {
@@ -335,89 +375,100 @@ function workSession(world: World, fault: Fault | undefined, add: Add, spend: Sp
 	if (work.view.length === 0) {
 		return;
 	}
-	if (work.waiting) {
-		if (fault !== "no reminder") {
-			add("the work session's reminder fires", true, (next) => {
-				next.work.waiting = false;
-				next.work.reminded = true;
-			});
-		}
-		return;
-	}
-	if (fault === "check and intent in two steps" && work.checked !== true) {
-		add("the work session compares the state", true, (next) => {
-			const probe = structuredClone(next.db);
-			const answer = protocol.send(probe, {
-				key: "probe",
-				by: writer,
-				kind: "tell",
-				covers: [],
-				dependsOn: [thread],
-				seen: next.work.seen,
-			});
-			if (answer.ok) {
-				next.work.checked = true;
-			} else {
-				next.work.seen = next.db.n;
-				next.work.view = open(next.db, "work");
-			}
+	if (fault !== "no reminder" && work.view.some((key) => work.waiting.includes(personOf(key)))) {
+		add("the work session's reminder fires", true, (next) => {
+			next.work.waiting = [];
+			next.work.reminded = true;
 		});
-		return;
 	}
-	add(
-		work.checked === true ? "the work session saves its intent" : "the work session sends",
-		true,
-		(next) => {
-			sendNow(next, fault);
-		},
-	);
+	// One text for each thread. A thread whose person is waited for stays until the reminder.
+	for (const thread of threadsOf(world)) {
+		const group = work.view.filter((key) => threadOf(world, problemOf(key)) === thread);
+		if (group.length === 0 || group.some((key) => work.waiting.includes(personOf(key)))) {
+			continue;
+		}
+		if (fault === "check and intent in two steps" && work.checked !== true) {
+			add("the work session compares the state", true, (next) => {
+				const probe = structuredClone(next.db);
+				const answer = protocol.send(probe, {
+					key: "probe",
+					by: writer,
+					kind: "tell",
+					covers: [],
+					dependsOn: [`thread:${thread}`],
+					seen: next.work.seen,
+				});
+				if (answer.ok) {
+					next.work.checked = true;
+				} else {
+					next.work.seen = next.db.n;
+					next.work.view = open(next.db, "work");
+				}
+			});
+			continue;
+		}
+		add(
+			work.checked === true
+				? "the work session saves its intent"
+				: `the work session sends in the thread ${thread}`,
+			true,
+			(next) => {
+				sendNow(next, fault, thread);
+			},
+		);
+	}
 }
 
-function theMentor(world: World, fault: Fault | undefined, add: Add, spend: Spend) {
+function theMentor(world: World, person: string, fault: Fault | undefined, add: Add, spend: Spend) {
 	const { db } = world;
-	const guide = world.mentor;
+	const mentor = mentorOf(person);
+	const guide = world.mentors[person];
+	if (guide === undefined) {
+		return;
+	}
+	const mine = (next: World) => next.mentors[person] ?? guide;
 	if (!guide.alive) {
 		if (db.gone[mentor] !== true) {
-			add("the database learns that the Mentor ended", true, (next) => {
+			add(`the database learns that the Mentor of ${person} ended`, true, (next) => {
 				protocol.ended(next.db, mentor);
 			});
 		}
 		return;
 	}
 	if (!guide.up) {
-		add("the Mentor restarts", true, (next) => {
-			next.mentor.up = true;
+		add(`the Mentor of ${person} restarts`, true, (next) => {
+			mine(next).up = true;
 		});
 		return;
 	}
 	if (!guide.recovered) {
-		add("the Mentor asks what it holds", true, (next) => {
+		add(`the Mentor of ${person} asks what it holds`, true, (next) => {
 			for (const { token } of protocol.held(next.db, mentor)) {
 				if (token !== undefined) {
 					protocol.spoken(
 						next.db,
 						mentor,
 						token,
-						next.mentor.spoke.includes(token) ? "said" : "free",
+						mine(next).spoke.includes(token) ? "said" : "free",
 					);
 				}
 			}
-			next.mentor.recovered = true;
+			mine(next).recovered = true;
 		});
 		return;
 	}
-	spend("die", "the Mentor ends for good", (next) => {
-		next.mentor.alive = false;
+	spend("die", `the Mentor of ${person} ends for good`, (next) => {
+		mine(next).alive = false;
 	});
-	spend("crashMentor", "the Mentor crashes", (next) => {
-		next.mentor.up = false;
-		next.mentor.recovered = false;
-		delete next.mentor.holding;
+	spend("crashMentor", `the Mentor of ${person} crashes`, (next) => {
+		mine(next).up = false;
+		mine(next).recovered = false;
+		delete mine(next).holding;
 	});
 	for (const kind of ["consider", "wait"] as const) {
 		for (const released of [true, false]) {
 			const how = released ? "" : " from private words, without a release";
-			spend("advise", `the Mentor says "${kind}"${how}`, (next) => {
+			spend("advise", `the Mentor of ${person} says "${kind}"${how}`, (next) => {
 				protocol.advise(
 					next.db,
 					`advice-${String(next.left.advise)}`,
@@ -429,41 +480,43 @@ function theMentor(world: World, fault: Fault | undefined, add: Add, spend: Spen
 	}
 	const token = guide.holding;
 	if (token === undefined) {
-		if (open(db, "private").length > 0) {
-			add("the Mentor takes what is open in private", true, (next) => {
-				const mine = `m${String(next.mentor.tokens)}`;
-				next.mentor.tokens += 1;
-				if (protocol.take(next.db, mentor, mine, open(next.db, "private")).ok) {
-					next.mentor.holding = mine;
+		if (open(db, "private", person).length > 0) {
+			add(`the Mentor of ${person} takes what is open in private`, true, (next) => {
+				const fresh = `m${String(mine(next).tokens)}`;
+				mine(next).tokens += 1;
+				if (protocol.take(next.db, mentor, fresh, open(next.db, "private", person)).ok) {
+					mine(next).holding = fresh;
 				}
 			});
 		}
 		return;
 	}
 	if (guide.spoke.includes(token)) {
-		add("the Mentor confirms what it said", true, (next) => {
+		add(`the Mentor of ${person} confirms what it said`, true, (next) => {
 			protocol.spoken(next.db, mentor, token, "said");
-			delete next.mentor.holding;
+			delete mine(next).holding;
 		});
 		return;
 	}
-	add("the Mentor's answer stands", true, (next) => {
-		next.mentor.spoke.push(token);
+	add(`the answer of the Mentor of ${person} stands`, true, (next) => {
+		mine(next).spoke.push(token);
 		for (const { key, token: holder } of protocol.held(next.db, mentor)) {
 			if (holder === token && next.db.entries[key]?.receipt === undefined) {
 				next.truth.toldPrivately[key] = (next.truth.toldPrivately[key] ?? 0) + 1;
 			}
 		}
 	});
-	spend("fail", "the Mentor's answer never comes", (next) => {
+	spend("fail", `the answer of the Mentor of ${person} never comes`, (next) => {
 		protocol.spoken(next.db, mentor, token, "free");
-		delete next.mentor.holding;
+		delete mine(next).holding;
 	});
 }
 
-function sendNow(world: World, fault: Fault | undefined) {
+function sendNow(world: World, fault: Fault | undefined, thread: string) {
 	const { db, work } = world;
-	const view = work.view.filter((key) => db.entries[key]?.place === "work");
+	const view = work.view.filter(
+		(key) => db.entries[key]?.place === "work" && threadOf(world, problemOf(key)) === thread,
+	);
 	const takeBack = view.filter((key) => db.entries[key]?.state === "said");
 	const covers = takeBack.length > 0 ? takeBack : view;
 	const kind = takeBack.length > 0 ? "takeBack" : "tell";
@@ -476,14 +529,19 @@ function sendNow(world: World, fault: Fault | undefined) {
 		by: writer,
 		kind,
 		covers,
-		dependsOn: [thread],
+		dependsOn: [`thread:${thread}`],
 		seen: unchecked ? db.n : work.seen,
 	} as const;
 	work.last = request;
 	const answer = protocol.send(db, request);
 	if (answer.ok) {
-		world.truth.decisions[key] = { decidedOn: work.seen, covers, kind };
-		work.view = [];
+		world.truth.decisions[key] = {
+			decidedOn: work.seen,
+			covers,
+			dependsOn: [...request.dependsOn],
+			kind,
+		};
+		work.view = work.view.filter((entry) => !covers.includes(entry));
 		work.refused = 0;
 		if (fault === "no claim") {
 			for (const entryId of covers) {
@@ -530,9 +588,12 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 		const decision = world.truth.decisions[message.key];
 		const touches = new Set([
 			"revision",
-			thread,
-			`briefing:${person}`,
-			...(decision?.covers ?? []).map((key) => `result:${key.split("|")[0] ?? ""}`),
+			"briefing",
+			...(decision?.dependsOn ?? []),
+			...(decision?.covers ?? []).flatMap((key) => [
+				`briefing:${personOf(key)}`,
+				`result:${problemOf(key)}`,
+			]),
 		]);
 		const missed = db.news.find(
 			(news) =>
@@ -569,7 +630,7 @@ function atRest(world: World): string | undefined {
 		}
 	}
 	for (const [id, problem] of Object.entries(db.problems)) {
-		const key = protocol.entryKey(id, person, "work");
+		const key = protocol.entryKey(id, problem.people[0] ?? "", "work");
 		const entry = db.entries[key];
 		if (entry === undefined) {
 			return `lost: ${id} has no entry on the work`;

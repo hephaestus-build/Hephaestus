@@ -74,6 +74,8 @@ export interface Inbox {
 	news: { item: Id; n: number; revision: string; news: News[] }[];
 	/** Briefings for it whose version changed. */
 	briefings: Briefing[];
+	/** How the person answered the briefings that this session proposed. */
+	proposals: Proposal[];
 }
 /** A message as its sender writes it. An answer names the message it answers; the database adds the question. */
 export type Draft = Omit<Message, "id" | "to" | "at" | "from" | "answers"> & {
@@ -85,6 +87,12 @@ export interface Together {
 	inbox: Pair<{ session: Address }, Inbox>;
 	/** The session has read these. The senders learn "read". A second call changes nothing. */
 	read: Pair<{ session: Address; messages: Id[]; items: { item: Id; n: number }[] }, { ok: true }>;
+	/**
+	 * A person removed a message in a conversation. The rows that name this message as a source
+	 * go. The conversation stays a source of what was written in it, so no text gets more readers.
+	 * A second call changes nothing.
+	 */
+	removed: Pair<{ session: Address; conversation: Id; message: Id }, { ok: true }>;
 	/**
 	 * Send a message. Each receiver gets it in the widest circle of readers that may open
 	 * its sources, or not at all. The answer says which, and the picture of each matter.
