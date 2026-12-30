@@ -2,10 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { readRetry } from "@/lib/panel-state";
 
-import {
-	publicUsageOptions,
-	usePublicUsagePublished,
-} from "@/areas/operations/hooks/use-public-usage-published";
+import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	PublicUsagePage,
 	type PublicUsagePageState,
@@ -25,15 +22,10 @@ function PublicUsageRoute() {
 	const options = publicUsageOptions();
 	const usage = useQuery(options);
 	useQueryReadRefusal(options.queryKey, usage.isError, usage.error);
-	const published = usePublicUsagePublished();
 	let state: PublicUsagePageState = { status: "loading" };
-	if (
-		problemStatusOf(usage.error) === 404 ||
-		(usage.isPending && usage.fetchStatus === "idle") ||
-		(!published && usage.isSuccess)
-	) {
+	if (problemStatusOf(usage.error) === 404 || (usage.isPending && usage.fetchStatus === "idle")) {
 		state = { status: "unavailable" };
-	} else if (published && usage.data !== undefined) {
+	} else if (usage.data !== undefined) {
 		state = { status: "ready", figures: usage.data.figures };
 	} else if (usage.isError) {
 		state = { status: "error", error: usage.error, ...readRetry(usage) };

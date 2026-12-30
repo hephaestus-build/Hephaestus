@@ -1,12 +1,14 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { getRestoreNoticeQueryKey } from "@/api/@tanstack/react-query.gen";
 import {
 	publication,
 	publicUsageOptions,
 	publicUsagePolicyOptions,
 } from "@/areas/operations/hooks/use-public-usage-published";
+import environment from "@/environment";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -175,6 +177,151 @@ describe("Statistics", () => {
 		expect(screen.queryByRole("link", { name: "Statistics" })).toBeNull();
 		expect(policy.requests).toHaveLength(1);
 		expect(figures.requests).toHaveLength(1);
+	});
+
+	it.each(["before", "after", "on cancellation"] as const)(
+		"withdraws cached totals on public read failure (%s)",
+		async (order) => {
+			const client = testQueryClient();
+			const figures = serve("get", "*/public/usage", ok(usage));
+			await client.query(publicUsageOptions());
+			const off = deferred<Response>();
+			const policy = serve("get", "*/admin/settings/public-usage", async () => off.promise);
+			const older = client.query(publicUsagePolicyOptions());
+			await waitFor(() => expect(policy.requests).toHaveLength(1));
+			const failure = deferred<Response>();
+			figures.answer = async () => failure.promise;
+			const newer = client.query(publicUsageOptions());
+			await waitFor(() => expect(figures.requests).toHaveLength(2));
+			async function withdraw() {
+				off.resolve(HttpResponse.json({ allowed: false }));
+				await older;
+				expect(client.getQueryData(publicUsageOptions().queryKey)).toBeUndefined();
+			}
+			async function fail() {
+				failure.resolve(HttpResponse.json({ status: 503 }, { status: 503 }));
+				await expect(newer).rejects.toMatchObject({ status: 503 });
+			}
+			async function cancel() {
+				await client.cancelQueries({ queryKey: publicUsageOptions().queryKey });
+				await expect(newer).rejects.toThrow("CancelledError");
+				failure.resolve(HttpResponse.json(usage));
+			}
+			const steps = {
+				before: [fail, withdraw],
+				after: [withdraw, fail],
+				"on cancellation": [withdraw, cancel],
+			};
+			for (const step of steps[order]) {
+				await step();
+			}
+			policy.answer = ok({ allowed: true });
+			await client.query(publicUsagePolicyOptions());
+			figures.answer = failed(503);
+			renderRouteAt("/usage", client);
+			await screen.findByText("We could not load the figures");
+			expect(screen.queryByText("18,412")).toBeNull();
+			expect(figures.requests).toHaveLength(3);
+			expect(policy.requests).toHaveLength(2);
+		},
+	);
+
+	it("accepts a newer public success after an older policy withdrawal", async () => {
+		const client = testQueryClient();
+		const off = deferred<Response>();
+		const policy = serve("get", "*/admin/settings/public-usage", async () => off.promise);
+		const older = client.query(publicUsagePolicyOptions());
+		await waitFor(() => expect(policy.requests).toHaveLength(1));
+		const totals = deferred<Response>();
+		const figures = serve("get", "*/public/usage", async () => totals.promise);
+		renderRouteAt("/usage", client);
+		await waitFor(() => expect(figures.requests).toHaveLength(1));
+		await act(async () => {
+			off.resolve(HttpResponse.json({ allowed: false }));
+			await older;
+		});
+		totals.resolve(HttpResponse.json(usage));
+		await screen.findByText("18,412");
+		expect(figures.requests).toHaveLength(1);
+	});
+
+	describe("after a restore", () => {
+		const seed = environment.publicUsage;
+		afterEach(() => {
+			environment.publicUsage = seed;
+			sessionStorage.clear();
+		});
+		it("keeps the active totals while the restore refreshes them without claiming withdrawal", async () => {
+			const notices = serve(
+				"get",
+				"*/user/restore-notice",
+				() => new HttpResponse(null, { status: 204 }),
+			);
+			const figures = serve("get", "*/public/usage", ok(usage));
+			const client = renderRouteAt("/usage");
+			await screen.findByText("18,412", undefined, ROUTE_RENDER_WAIT);
+			await waitFor(() => expect(notices.requests).toHaveLength(1));
+			const refresh = deferred<Response>();
+			figures.answer = async () => refresh.promise;
+			notices.answer = ok({
+				restoredAt: "2026-12-08T10:00:00Z",
+				restorePoint: "2026-12-07T23:00:00Z",
+				dismissed: true,
+			});
+			await act(async () => client.invalidateQueries({ queryKey: getRestoreNoticeQueryKey() }));
+			await waitFor(() => expect(figures.requests).toHaveLength(2));
+			expect(screen.queryByText("This server does not publish its figures.")).toBeNull();
+			screen.getByText("18,412");
+			refresh.resolve(HttpResponse.json({ status: 404 }, { status: 404 }));
+			await screen.findByText("This server does not publish its figures.");
+			expect(screen.queryByText("18,412")).toBeNull();
+			expect(figures.requests).toHaveLength(2);
+		});
+
+		it.each([true, false])(
+			"drops the document setting %s and waits for a new answer",
+			async (published) => {
+				environment.publicUsage = published;
+				const notices = serve(
+					"get",
+					"*/user/restore-notice",
+					() => new HttpResponse(null, { status: 204 }),
+				);
+				const policy = serve("get", "*/admin/settings/public-usage", ok({ allowed: !published }));
+				const figures = serve("get", "*/public/usage", ok(usage));
+				const client = renderRouteAt("/about");
+				await screen.findByText("Who makes Hephaestus", undefined, ROUTE_RENDER_WAIT);
+				await waitFor(() => expect(notices.requests).toHaveLength(1));
+				expect(screen.queryAllByRole("link", { name: "Statistics" })).toHaveLength(
+					Number(published),
+				);
+				await act(async () => {
+					await client.query(publicUsagePolicyOptions());
+				});
+				await waitFor(() =>
+					expect(screen.queryAllByRole("link", { name: "Statistics" })).toHaveLength(
+						Number(!published),
+					),
+				);
+				notices.answer = ok({
+					restoredAt: "2026-12-08T10:00:00Z",
+					restorePoint: "2026-12-07T23:00:00Z",
+					dismissed: true,
+				});
+				await act(async () => client.invalidateQueries({ queryKey: getRestoreNoticeQueryKey() }));
+				await waitFor(() =>
+					expect(client.getQueryData(publicUsagePolicyOptions().queryKey)).toBeUndefined(),
+				);
+				await waitFor(() => expect(screen.queryByRole("link", { name: "Statistics" })).toBeNull());
+				expect(policy.requests).toHaveLength(1);
+				expect(figures.requests).toHaveLength(0);
+				policy.answer = ok({ allowed: true });
+				await act(async () => {
+					await client.query(publicUsagePolicyOptions());
+				});
+				await screen.findByRole("link", { name: "Statistics" });
+			},
+		);
 	});
 
 	it("does not publish cached figures again when the refresh fails", async () => {

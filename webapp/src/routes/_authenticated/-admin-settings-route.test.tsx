@@ -559,6 +559,46 @@ describe("public activity pages", () => {
 });
 
 describe("Statistics", () => {
+	it("keeps the switch busy across a remount until the first save settles", async () => {
+		const user = userEvent.setup();
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		const reads = serve("get", USAGE, ok(usagePolicy(false)));
+		const delayed = deferred<Response>();
+		const changes = serve("put", USAGE, async () => delayed.promise);
+		const figures = serve("get", "*/public/usage", failed(503));
+		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
+		const control = { name: USAGE_SWITCH };
+		await user.click(await screen.findByRole("switch", control, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("button", { name: "Publish figures" }));
+		await waitFor(() => expect(changes.requests).toHaveLength(1));
+		await act(async () => router.navigate({ to: "/about" }));
+		reads.answer = ok(usagePolicy(true));
+		await act(async () => router.navigate({ to: "/admin/settings" }));
+		await waitFor(() => expect(isOn(USAGE_SWITCH)).toBe("true"));
+		const toggle = screen.getByRole("switch", control);
+		await user.click(toggle);
+		expect(toggle.getAttribute("aria-busy")).toBe("true");
+		expect(changes.requests).toHaveLength(1);
+		reads.answer = failed(503);
+		delayed.resolve(HttpResponse.json(usagePolicy(true)));
+		await screen.findByText("This setting may be out of date");
+		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+		expect(isOn(USAGE_SWITCH)).toBe("true");
+		changes.answer = ok(usagePolicy(false));
+		await user.click(screen.getByRole("switch", control));
+		await waitFor(() => expect(isOn(USAGE_SWITCH)).toBe("false"));
+		await readsSettled(queryClient);
+		await act(async () => router.navigate({ to: "/about" }));
+		await screen.findByText("Who makes Hephaestus");
+		expect(screen.queryByRole("link", { name: "Statistics" })).toBeNull();
+		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
+			{ allowed: true },
+			{ allowed: false },
+		]);
+		expect(reads.requests).toHaveLength(4);
+		expect(figures.requests).toHaveLength(0);
+	});
+
 	it("keeps a public success when a cached policy remounts and the refresh fails", async () => {
 		serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
