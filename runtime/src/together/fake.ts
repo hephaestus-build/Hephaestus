@@ -123,6 +123,8 @@ export class Database {
 	readonly comments: { item: Id; key: string; kind: protocol.Intent["kind"]; action: unknown }[] =
 		[];
 	wakes: Wake[] = [];
+	/** What the tool does with the next texts: it takes them, refuses them, or nobody learns it. */
+	tool: "takes" | "refuses" | "silent" = "takes";
 	/** `false` leaves saved intents with the sender until `flush()`. */
 	sendsAtOnce = true;
 
@@ -131,7 +133,10 @@ export class Database {
 	private readonly acknowledged = new Set<string>();
 	private readonly newsRead = new Map<string, number>();
 	private readonly sent = new Map<string, Response<"send">>();
-	private readonly actions = new Map<string, { item: Id; action: unknown; briefings: Id[] }>();
+	private readonly actions = new Map<
+		string,
+		{ item: Id; action: Request<"say">["action"]; briefings: Id[] }
+	>();
 	private readonly reactions = new Map<string, string>();
 	private readonly gone = new Set<Address>();
 	private tick = 0;
@@ -160,6 +165,7 @@ export class Database {
 			end: (r) => this.end(r),
 			brief: (r) => this.brief(r),
 			release: (r) => this.release(r),
+			quiet: (r) => this.quiet(r),
 			person: (r) => this.person(r),
 			look: (r) => this.look(r.session, r.matter),
 			start: (r) => this.start(r),
@@ -174,6 +180,7 @@ export class Database {
 			spoken: (r) => this.spoken(r),
 			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason),
 			say: (r) => this.say(r),
+			settle: (r) => this.settleIntent(r),
 		};
 		return run[op](request);
 	}
@@ -264,6 +271,7 @@ export class Database {
 			state: "open" | "repaired";
 			text: string;
 			personal?: true;
+			serious?: true;
 		}[],
 	) {
 		for (const result of results) {
@@ -342,25 +350,59 @@ export class Database {
 			}
 		}
 	}
-	/** Erasure of a person: everything that has them as a source ends in every session. */
+	/**
+	 * Erasure of a person: their briefings end in every session, and no row keeps their words,
+	 * also not an ended briefing, a proposal or the question that an answer quotes.
+	 */
 	erase(person: Id) {
+		const mentor = this.mentor(person);
+		const about = (point: Omit<Point, "id">) =>
+			"person" in point.about && point.about.person === person;
 		for (const briefing of this.briefings.values()) {
-			if (briefing.from === this.mentor(person) && briefing.ended === undefined) {
+			if (briefing.from === mentor && briefing.ended === undefined) {
 				this.endBriefing(briefing, "person left");
+			}
+			briefing.points = briefing.points.filter(
+				(point) => briefing.from !== mentor && !about(point),
+			);
+		}
+		for (const [id, proposal] of this.proposals) {
+			if (proposal.person === person || proposal.briefing.points.some(about)) {
+				this.proposals.delete(id);
+			}
+		}
+		const erased = new Set<Id>();
+		for (const message of this.messages.values()) {
+			if (message.for === person || message.from === mentor) {
+				message.text = "";
+				erased.add(message.id);
 			}
 		}
 		for (const message of this.messages.values()) {
-			if (message.for === person || message.from === this.mentor(person)) {
-				message.text = "";
+			if (message.answers !== undefined && erased.has(message.answers.message)) {
+				message.answers.question = "";
 			}
 		}
-		this.sessionEnded(this.mentor(person));
+		for (const key of this.reactions.keys()) {
+			if (key.split("|")[2] === person) {
+				this.reactions.delete(key);
+			}
+		}
+		this.sessionEnded(mentor);
 	}
 	/** The sender of saved intents: ask the door again, reach the tool, record the receipt. */
 	flush() {
 		for (const [id, item] of this.items) {
 			for (const intent of Object.values(item.intents)) {
 				if (intent.state === "saved" && protocol.attempt(item, intent.key).go) {
+					if (this.tool === "refuses") {
+						this.news(id, protocol.failed(item, intent.key, "403, the app may not write here"));
+						continue;
+					}
+					if (this.tool === "silent") {
+						this.news(id, protocol.uncertain(item, intent.key));
+						continue;
+					}
 					const saved = this.actions.get(intent.key);
 					this.comments.push({
 						item: id,
@@ -429,7 +471,7 @@ export class Database {
 			messages: waiting.flatMap((one) => this.messages.get(one.message) ?? []),
 			owed,
 			ends: ends.map(({ circle: _circle, ...delivery }) => delivery),
-			tasks,
+			tasks: tasks.map((task) => this.taskFor(session, task)),
 			news,
 			briefings: briefings.map((one) => ({
 				...one,
@@ -801,6 +843,40 @@ export class Database {
 					person === undefined || !("person" in point.about) || point.about.person === person,
 			);
 	}
+	private quiet({ key, mentor, until }: Request<"quiet">) {
+		this.quietFor(key, mentor, personOf(mentor), until);
+		return { ok: true } as const;
+	}
+	/** The time has come. Java's clock calls it. */
+	quietEnds(person: Id, key: string) {
+		this.quietFor(key, "the clock", person);
+	}
+	private quietFor(key: string, by: string, person: Id, until?: string) {
+		for (const [id, item] of this.items) {
+			const before = item.n;
+			protocol.quiet(item, key, by, person, until);
+			this.news(id, before + 1);
+		}
+	}
+	/** What a person was asked or told on other work that these readers may open, newest first. */
+	private askedElsewhere(person: Id, here: Id, readers: Id[]) {
+		return this.comments
+			.filter((comment) => comment.item !== here)
+			.flatMap((comment) => {
+				const intent = this.items.get(comment.item)?.intents[comment.key];
+				const entry = intent?.covers.find((key) => key.split("|")[1] === person);
+				const text = this.actions.get(comment.key)?.action.input.text;
+				if (entry === undefined || text === undefined) {
+					return [];
+				}
+				const answer = this.reactions.get(`${comment.item}|${entry}`);
+				const sources: Ref[] = [{ kind: "item", id: comment.item }];
+				return readers.every((reader) => sources.every((source) => this.opens(reader, source)))
+					? [{ text, sources, ...(answer === undefined ? {} : { answer }) }]
+					: [];
+			})
+			.toReversed();
+	}
 	private person({ session, item: id, person }: Request<"person">): PersonPicture {
 		const item = this.item(id);
 		const readers = this.people({ item: id });
@@ -810,6 +886,8 @@ export class Database {
 		);
 		return {
 			person,
+			...(item.quiet[person] === undefined ? {} : { quietUntil: item.quiet[person] }),
+			asked: this.askedElsewhere(person, id, readers),
 			points: this.points(session, person),
 			said: entries
 				.filter(([, entry]) => entry.state === "said" || entry.state === "saying")
@@ -826,6 +904,29 @@ export class Database {
 				readers.every((reader) => one.sources.every((source) => this.opens(reader, source))),
 			),
 			personal: personal.length,
+		};
+	}
+	/**
+	 * A task as a session may see it. That it runs is known to everybody on its subject, so nobody
+	 * starts it twice. Its words are shown only if each reader of the session may open them.
+	 */
+	private taskFor(session: Address, task: Task): Task {
+		const mine = this.people(circles(session)[0] ?? { people: [] });
+		const may = (sources: Source[]) =>
+			mine.every((person) => sources.every((source) => this.opens(person, source)));
+		const { by } = task.instruction;
+		const readers = typeof by === "string" ? circles(by)[0] : { people: [by.person] };
+		const { result, offered, waitsFor, ...rest } = task;
+		const shown =
+			by === session || may([{ kind: "conversation", id: "", readers: readers ?? { people: [] } }]);
+		return {
+			...rest,
+			...(shown ? {} : { instruction: { ...task.instruction, text: "" }, inputs: [] }),
+			...(offered === undefined ? {} : { offered: shown ? offered : { ...offered, why: "" } }),
+			...(waitsFor === undefined || !shown ? {} : { waitsFor }),
+			...(result === undefined || !(task.owner === session || may(result.sources))
+				? {}
+				: { result }),
 		};
 	}
 	look(session: Address, matter: Ref): Picture {
@@ -848,7 +949,9 @@ export class Database {
 			.filter((one) => one.deliveries.length > 0);
 		const picture: Picture = {
 			matter,
-			tasks: [...this.tasks.values()].filter((task) => about(task.matters)),
+			tasks: [...this.tasks.values()]
+				.filter((task) => about(task.matters))
+				.map((task) => this.taskFor(session, task)),
 			open,
 		};
 		const item = matter.kind === "item" ? this.items.get(matter.id) : undefined;
@@ -1074,7 +1177,13 @@ export class Database {
 	private take(request: Request<"take">): Response<"take"> {
 		const item = this.item(request.item);
 		const before = item.n;
-		const answer = protocol.take(item, request.mentor, request.token, request.entries);
+		const answer = protocol.take(
+			item,
+			request.mentor,
+			request.token,
+			request.entries,
+			request.asked,
+		);
 		if (!answer.ok) {
 			return answer;
 		}
@@ -1125,6 +1234,17 @@ export class Database {
 			this.flush();
 		}
 		return { ok: true, n: item.n, intent: answer.intent };
+	}
+
+	private settleIntent({ item: id, key, person, sent }: Request<"settle">): Response<"settle"> {
+		const item = this.item(id);
+		if (!this.people({ item: id }).includes(person)) {
+			return { ok: false, reason: "notYours", n: item.n, news: [] };
+		}
+		const before = item.n;
+		const n = protocol.settle(item, key, sent);
+		this.news(id, before + 1);
+		return { ok: true, n };
 	}
 
 	private wake(session: Address, urgency: Urgency, why: string) {

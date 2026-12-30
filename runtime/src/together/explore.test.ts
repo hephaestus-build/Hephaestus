@@ -29,6 +29,31 @@ const holds: Record<string, Scenario> = {
 		quiet: true,
 		budget: { crashWork: 1, again: 1, reply: 1 },
 	},
+	"a tool that refuses a comment, a withdrawal and a reply": {
+		problems: 1,
+		quiet: true,
+		budget: { refuse: 1, withdraw: 1, reply: 1 },
+	},
+	"a comment that nobody can prove, lost or not, and a withdrawal": {
+		problems: 1,
+		quiet: true,
+		budget: { unproven: 1, lose: 1, withdraw: 1 },
+	},
+	"a person who wants quiet, and a finding that can wait": { problems: 1, budget: { quiet: 1 } },
+	"a person who wants quiet, and a serious finding": {
+		problems: 1,
+		serious: true,
+		budget: { quiet: 1 },
+	},
+	"a serious finding, a Mentor whose answer never comes and a crash": {
+		problems: 1,
+		serious: true,
+		budget: { fail: 1, crashWork: 1 },
+	},
+	"one voice, a tool that refuses and a Mentor whose answer never comes": {
+		problems: 1,
+		budget: { refuse: 1, fail: 1 },
+	},
 	"a changed briefing, a reply and a crash": {
 		problems: 1,
 		quiet: true,
@@ -69,19 +94,30 @@ for (const [name, scenario] of Object.entries({
 
 // The exploration must be able to fail. Each broken protocol is found, with the sentence it breaks.
 const faults: [Fault, Scenario["budget"], RegExp][] = [
+	["two voices", {}, /two voices on one point/u],
+	["quiet is only a wish", { quiet: 1 }, /wants quiet/u],
+	["a preference keeps it off the work", { quiet: 1 }, /serious and was never told/u],
 	["no door", { push: 1 }, /sent on an outdated state/u],
 	["check and intent in two steps", { push: 1 }, /sent on an outdated state/u],
 	["no check before a repeat", { push: 1, lose: 1 }, /sent on an outdated state/u],
 	["no claim", { crashWork: 1 }, /said twice on the work/u],
 	["no marker", { timeout: 1 }, /said twice on the work/u],
+	["an unproven text is free again", { unproven: 1 }, /said twice on the work/u],
 	["no reminder", { advise: 1 }, /waits forever/u],
 	["no take-back", { withdraw: 1 }, /never corrected/u],
 	["no release needed", { advise: 1 }, /did not release/u],
 ];
 for (const [fault, budget, sentence] of faults) {
 	await test(`a protocol with ${fault} is found`, () => {
-		const quiet = fault !== "no reminder" && fault !== "no release needed";
-		const found = explore({ problems: 1, ...(quiet ? { quiet } : {}), budget, fault });
+		const talks: Fault[] = ["no release needed", "two voices"];
+		const serious = fault === "a preference keeps it off the work";
+		const found = explore({
+			problems: 1,
+			...(talks.includes(fault) || serious ? {} : { quiet: true }),
+			...(serious ? { serious } : {}),
+			budget,
+			fault,
+		});
 		assert.match(found.broken?.sentence ?? "held", sentence);
 	});
 }

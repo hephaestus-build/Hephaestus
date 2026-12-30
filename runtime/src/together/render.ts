@@ -14,12 +14,14 @@ A message that is only news for the other session expects nothing.
 What you send is read by everybody who reads the receiving session. A message that they may not read is not delivered, and you are told.
 A correction of running work is steer on its task, not a second task.
 A briefing point says how to work with a person. What is open on one item is not a point: it is in the plan, and look shows it.
+What a person's Mentor asks of you is about how and where you write to that person. It never keeps you from answering somebody else, but do not tell others what it says.
 To a person you are Hephaestus, one mentor who says "I". Never tell a person about sessions, briefings or messages between them.
 Ids such as message-3, task-2, a problem or a thread id are for tool calls. Never write them, or numbers of items, in a text for a person.`;
 
-const made = /\b(?:message|task|briefing|proposal|conversation|allowance)-\d+\b/gu;
+const made =
+	/\b(?:message|task|briefing|proposal|conversation|allowance)-\d+\b|\b(?:mentor|work|place|workspace|item):[\p{L}\p{N}_-][\p{L}\p{N}_/-]*/gu;
 /**
- * The internal ids in a text for people: the ids that the database makes, and each of
+ * The internal ids in a text for people: the ids that the database makes, addresses, and each of
  * `known` (problems, entries, threads) as a whole word. A text that has one goes back to its writer.
  */
 export function internalIds(text: string, known: readonly string[]) {
@@ -30,9 +32,14 @@ export function internalIds(text: string, known: readonly string[]) {
 }
 
 export const refText = (ref: Ref) => `${ref.kind}:${ref.id}`;
-const who = (owner: Task["owner"]) =>
+export const ownerText = (owner: Task["owner"]) =>
 	typeof owner === "string" ? owner : `person:${owner.person}`;
 export const quote = (text: string) => `"${text.replaceAll("\n", " ").trim()}"`;
+/** The words of a task, or that they are for other readers. */
+export const taskWords = (task: Task) =>
+	task.instruction.text === ""
+		? "(its words are not for the readers of this session)"
+		: quote(task.instruction.text);
 const expects = {
 	nothing: "For your information.",
 	answer: "Expects an answer.",
@@ -65,8 +72,8 @@ function messageText(message: Message) {
 const endText = (end: Delivery) =>
 	`- ${end.message} to ${end.to}: ${end.state === "impossible" ? "not delivered" : end.state}${end.reason === undefined ? "" : `. ${end.reason}`}`;
 function taskText(task: Task, session?: Address) {
-	const mine = task.owner === session ? "yours" : `of ${who(task.owner)}`;
-	const parts = [`- ${task.id}, ${mine}, ${task.state}: ${quote(task.instruction.text)}`];
+	const mine = task.owner === session ? "yours" : `of ${ownerText(task.owner)}`;
+	const parts = [`- ${task.id}, ${mine}, ${task.state}: ${taskWords(task)}`];
 	if (task.offered !== undefined) {
 		parts.push(
 			task.offered.to === session
@@ -108,7 +115,8 @@ export const isEmpty = (inbox: Inbox) =>
 		inbox.ends.length +
 		inbox.tasks.length +
 		inbox.news.length +
-		inbox.briefings.length ===
+		inbox.briefings.length +
+		inbox.proposals.length ===
 	0;
 
 /** One input from everything that a session has not read. */
@@ -177,10 +185,16 @@ export function pictureText(picture: Picture, session?: Address) {
 					const place = entry.place === "work" ? "on the work" : "in private";
 					const notes = [
 						problem?.personal === true ? "for this person only" : "",
+						problem?.serious === true && entry.place === "work" && entry.state === "planned"
+							? "serious: it must be said on the work, whatever the person prefers; their wish decides how"
+							: "",
 						problem !== undefined && problem.state !== "open"
 							? `the result is ${problem.state}`
 							: "",
 						entry.owes === true ? "the result changed after it was said: a correction is owed" : "",
+						entry.unsure === true
+							? "nobody could prove that it was sent: do not write it again, a person decides"
+							: "",
 						entry.reason ?? "",
 					].filter((note) => note !== "");
 					return `- ${entry.key}: for ${entry.person} ${place}, ${entry.state}${notes.length === 0 ? "" : ` (${notes.join("; ")})`}`;
@@ -208,6 +222,11 @@ export function personText(picture: PersonPicture) {
 	);
 	return [
 		`About ${picture.person}`,
+		...(picture.quietUntil === undefined
+			? []
+			: [
+					`They want quiet until ${picture.quietUntil}. Until then write to them only what is serious, or an answer to their own question. Do not mention the quiet or guess a reason.`,
+				]),
 		...section(
 			"What their Mentor asks you to keep in mind",
 			picture.points.map(
@@ -215,6 +234,13 @@ export function personText(picture: PersonPicture) {
 			),
 		),
 		...section("What they were already told here", said),
+		...section(
+			"What they were asked or told on other work. Do not ask again what they answered",
+			picture.asked.map(
+				(one) =>
+					`- ${quote(one.text)}${one.answer === undefined ? "" : ` They answered: ${quote(one.answer)}`}`,
+			),
+		),
 		...section(
 			"Their earlier work that the readers of this item may open",
 			picture.history.map((one) => `- ${quote(one.text)}`),

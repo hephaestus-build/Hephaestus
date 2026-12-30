@@ -138,6 +138,28 @@ await test("two sessions: a question, its answer, and nothing left unread", asyn
 	);
 });
 
+await test("an answer with a wrong id can be corrected; the same question again cannot", async () => {
+	const db = database();
+	const work = together<Turn>({
+		...seat(db, work7),
+		cause: async (turn) => ({ source: "event", id: turn.turn, root: "one event" }),
+	});
+	const ask = async (turn: string, answered?: string) =>
+		work.send.run(
+			{
+				to: [mayas],
+				about: ["item:pr-7"],
+				text: "Is it known?",
+				expects: "answer",
+				...(answered === undefined ? {} : { answers: answered }),
+			},
+			{ ...onWork, turn },
+		);
+	assert.match(await ask("w1", '["message-1"]'), /^Refused: .*Correct it and send again/u);
+	assert.match(await ask("w1"), /delivered/u);
+	assert.match(await ask("w2"), /^Refused: .*Do not send it again unless something is new/u);
+});
+
 await test("private words: not delivered as a message, and a briefing waits for the person", async () => {
 	const db = database();
 	const mentor = together(seat(db, mayas));
@@ -211,7 +233,7 @@ await test("a task: started once, offered, accepted, returned", async () => {
 	const second = { ...start, name: "explain-retry-shorter", text: "Explain it in two sentences." };
 	assert.match(
 		await work.start_task.run(second, onWork),
-		/^Nothing was started\. Your task-1 runs on this subject.*call steer/u,
+		/^Nothing was started\..*\n- task-1, yours: "Explain the retry rule to Maya\."\n.*call steer/u,
 	);
 	assert.equal(db.tasks.size, 1);
 	assert.equal(
@@ -250,6 +272,35 @@ await test("a task: started once, offered, accepted, returned", async () => {
 	assert.match(await work.steer.run({ task: "task-1", text: "Shorter." }, onWork), /^Refused/u);
 	assert.equal(await mentor.give_back.run({ task: "task-1" }, withMaya), "task-1 is returned.");
 	assert.match(await work.look.run({ about: "item:pr-7" }, onWork), /task-1, yours, givenBack/u);
+});
+
+await test("a task of another session is seen before the same work starts twice, without private words", async () => {
+	const db = database();
+	const work = together(seat(db, work7));
+	const mentor = together(seat(db, mayas));
+	const check = { about: ["item:pr-7"], name: "check", text: "Does the retry work?" };
+	await work.start_task.run(check, onWork);
+	const own = { about: ["item:pr-7"], name: "her-question", text: "SECRET: she is afraid of it." };
+	assert.match(
+		await mentor.start_task.run(own, withMaya),
+		/^Nothing was started\..*\n- task-1, of work:pr-7: "Does the retry work\?"\n.*ask that session/u,
+	);
+	assert.match(
+		await mentor.start_task.run({ ...own, besides: "task-1" }, withMaya),
+		/^Started task-2/u,
+	);
+	const task2 = db.tasks.get("task-2");
+	assert.ok(task2);
+	task2.result = {
+		text: "SECRET result",
+		sources: [{ kind: "conversation", id: "private-maya", readers: { people: ["maya"] } }],
+	};
+	const looked = await work.look.run({ about: "item:pr-7" }, onWork);
+	assert.match(looked, /task-2, of mentor:team\/maya, running: \(its words are not for/u);
+	const refused = await work.start_task.run({ ...check, name: "again" }, onWork);
+	await mentor.hand_over.run({ task: "task-2", to: "work:pr-7", why: "SECRET why" }, withMaya);
+	assert.doesNotMatch(looked + refused + wake(db, work7).text, /SECRET/u);
+	assert.match(await mentor.look.run({ about: "item:pr-7" }, withMaya), /SECRET: she is afraid/u);
 });
 
 await test("a form that is not right is refused in words, and nothing is written", async () => {
@@ -298,6 +349,11 @@ await test("internal ids in a text for people are found", () => {
 	]);
 	assert.deepEqual(internalIds("As in P1: the retry has no test.", known), ["P1"]);
 	assert.deepEqual(internalIds("The retry at line 14 has no test. PR1 is fine.", known), []);
+	assert.deepEqual(internalIds("I told work:pr-7, and mentor:17/7 knows.", known), [
+		"work:pr-7",
+		"mentor:17/7",
+	]);
+	assert.deepEqual(internalIds("In place: nothing. At work: one test.", known), []);
 });
 
 await test("a Mentor learns how its person answered, and has one open question at a time", async () => {
@@ -316,6 +372,7 @@ await test("a Mentor learns how its person answered, and has one open question a
 	);
 	assert.doesNotMatch(wake(db, mayas).text, /How the person answered/u);
 	db.call("release", { person: "maya", proposal: "proposal-2", answer: "work" });
+	assert.equal(isEmpty(db.call("inbox", { session: mayas })), false);
 	const told = wake(db, mayas);
 	assert.match(told.text, /Released for this work: "Only the question, nothing else\."/u);
 	told.done();
@@ -334,4 +391,19 @@ await test("a Mentor learns how its person answered, and has one open question a
 	await mentor.brief.run({ to: "work:pr-7", points: [{ text: "No jokes." }] }, withMaya);
 	db.call("release", { person: "maya", proposal: "proposal-3", answer: "no" });
 	assert.match(wake(db, mayas).text, /Not released\. Do not propose the same again: "No jokes\."/u);
+});
+
+await test("a Mentor passes on the day of the quiet and nothing else", async () => {
+	const db = database();
+	const mentor = mentorOnly(seat(db, mayas));
+	assert.match(
+		await mentor.quiet.run({ until: "until her mother is out of hospital" }, withMaya),
+		/^Refused: give the day/u,
+	);
+	assert.match(await mentor.quiet.run({ until: "2027-01-04" }, withMaya), /holds back until 2027/u);
+	const quiet = () =>
+		db.call("person", { session: work7, item: "pr-7", person: "maya" }).quietUntil;
+	assert.equal(quiet(), "2027-01-04");
+	await mentor.quiet.run({}, { ...withMaya, turn: "m2" });
+	assert.equal(quiet(), undefined);
 });

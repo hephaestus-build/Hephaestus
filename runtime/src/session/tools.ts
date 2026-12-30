@@ -111,7 +111,7 @@ export function shared(desk: Desk) {
 	return [
 		...togetherTools(seat(desk), java.person !== undefined),
 		defineTool({
-			name: "quiet",
+			name: "end",
 			description: "End this turn without words to a person here. Give the reason.",
 			parameters: obj({ reason: str() }),
 			replay: "safe",

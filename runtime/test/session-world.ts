@@ -73,8 +73,10 @@ export class World extends AsyncDisposableStack {
 	};
 	// Wakes that are held back, to choose the order of a scenario.
 	hold: (session: Address) => boolean = () => false;
-	script: (view: View, owner: string) => Call = () => ({
-		name: "quiet",
+	// The model answers after this. A script that returns "stop" stops the process instead.
+	thinks: Promise<unknown> = Promise.resolve();
+	script: (view: View, owner: string) => Call | "stop" = () => ({
+		name: "end",
 		arguments: { reason: "No script" },
 	});
 	private readonly dies = new Map<string, (() => void) | undefined>();
@@ -88,9 +90,9 @@ export class World extends AsyncDisposableStack {
 	private wakes = 0;
 	private last = "";
 
-	constructor(facts: Facts) {
+	constructor(facts: Facts, db = new Database(facts)) {
 		super();
-		this.db = new Database(facts);
+		this.db = db;
 		this.workspace = facts.workspace;
 	}
 	// The process stops when Java gets this call: before Java does it, or after it and before
@@ -107,11 +109,14 @@ export class World extends AsyncDisposableStack {
 		}
 		const then = this.dies.get(label);
 		this.dies.delete(label);
+		this.stop(then);
+		return true;
+	}
+	private stop(then?: () => void) {
 		this.down = this.kill().then(async () => {
 			then?.();
 			await this.start();
 		});
-		return true;
 	}
 	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {
 		switch (op) {
@@ -183,7 +188,7 @@ export class World extends AsyncDisposableStack {
 			}
 		}
 	}
-	private complete(raw: string): Call {
+	private complete(raw: string): Call | "stop" {
 		const { messages } = z.object({ messages: z.array(wireMessage) }).parse(JSON.parse(raw));
 		const texts = messages.map((message) => ({ role: message.role, text: textOf(message) }));
 		const last = texts.findLastIndex(
@@ -230,11 +235,17 @@ export class World extends AsyncDisposableStack {
 		const raw = await this.body(request);
 		const op = request.url?.split("/").at(-1) ?? "";
 		if (op === "completions") {
+			await this.thinks;
 			if (this.die("provider:before")) {
 				response.destroy();
 				return;
 			}
 			const call = this.complete(raw);
+			if (call === "stop") {
+				this.stop();
+				response.destroy();
+				return;
+			}
 			const chunk = {
 				id: "one",
 				created: 1,
@@ -334,10 +345,7 @@ export class World extends AsyncDisposableStack {
 	// The process stops without a warning and starts again on the same disk.
 	async restart(then?: () => void) {
 		await this.down;
-		this.down = this.kill().then(async () => {
-			then?.();
-			await this.start();
-		});
+		this.stop(then);
 		await this.down;
 	}
 	// Java repeats a request with the same key until it has an answer.
@@ -503,7 +511,7 @@ export class World extends AsyncDisposableStack {
 			}
 		}
 	}
-	// The session has no open turn, owes Java nothing and has read every wake.
+	// The session has no open turn, owes Java nothing and has read every wake that is not held.
 	async idle(address: Address) {
 		const status = await this.post(address, "control", "status", {
 			owner: { kind: "session", address },
@@ -514,7 +522,7 @@ export class World extends AsyncDisposableStack {
 		return (
 			status?.ok === true &&
 			status.value.state === "waiting" &&
-			!this.waking.some((wake) => wake.session === address)
+			!this.waking.some((wake) => wake.session === address && !this.hold(address))
 		);
 	}
 	// Waits until the condition holds. Wakes go out meanwhile, as Java sends them.

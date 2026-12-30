@@ -10,7 +10,7 @@ import { arr, bool, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi
 
 import type { Draft, Together } from "./contract.ts";
 import type { Address, Cause, Id, Ref, Role, Source, Until } from "./forms.ts";
-import { pictureText, quote, refText } from "./render.ts";
+import { ownerText, pictureText, quote, refText, taskWords } from "./render.ts";
 
 /** What the tools need from the session that carries them. */
 export interface Seat<C = ToolExecutionApi> {
@@ -144,10 +144,7 @@ export function together<C>(seat: Seat<C>) {
 		if (answer.ok) {
 			return done;
 		}
-		const owner =
-			answer.owner === undefined
-				? ""
-				: ` Its owner is ${typeof answer.owner === "string" ? answer.owner : `person:${answer.owner.person}`}.`;
+		const owner = answer.owner === undefined ? "" : ` Its owner is ${ownerText(answer.owner)}.`;
 		return `Refused: ${answer.reason}.${owner}`;
 	};
 	return {
@@ -214,7 +211,9 @@ export function together<C>(seat: Seat<C>) {
 					seat.call("send", { ...request, key }),
 				);
 				if (!answer.ok) {
-					return `Refused: ${answer.detail ?? answer.reason}. Do not send it again unless something is new.`;
+					return answer.reason === "loop"
+						? `Refused: ${answer.detail ?? answer.reason}. Do not send it again unless something is new.`
+						: `Refused: ${answer.detail ?? answer.reason}. In "answers", give only the id of a message that was sent to you, such as message-1. Correct it and send again.`;
 				}
 				const deliveries = answer.deliveries.map((one) =>
 					one.state === "impossible"
@@ -276,13 +275,13 @@ export function together<C>(seat: Seat<C>) {
 					return "Refused: a point rests on a result that is for one person only. That never goes into a briefing. Tell the person in private.";
 				}
 				return answer.proposal.state === "asked"
-					? `Proposed, not written yet. ${answer.proposal.person === mentee ? "The person you talk to" : answer.proposal.person} decides: they see the exact words beside your reply, with the choices. Do not call brief again for this in this turn. Do not repeat the words or the choices. Tell them in one sentence, as "you", that you would like to write this way on their work. Do not act as if it is decided.`
+					? `Proposed, not written yet. ${answer.proposal.person === mentee ? "The person you talk to" : answer.proposal.person} decides: they see the exact words beside your reply, with the choices. Do not call brief again for this in this turn. Do not repeat the words or the choices, and do not ask for permission in your reply. If they asked for this, say in a few words that you will write that way as soon as they confirm the words below. If it is your idea, say so. Do not act as if it is decided.`
 					: "Refused: these words come from a conversation that the readers of the receiver may not open, and no one person can release them.";
 			},
 		}),
 		start_task: tool({
 			name: "start_task",
-			description: `Start work that you own until it is done or handed over. Call look first: if the same work runs, do not start it again. To correct work of yours that runs, use steer. Set "besides" to the id of your running task only if this is different work on the same subject. ${forms}`,
+			description: `Start work that you own until it is done or handed over. Call look first: if the same work runs, do not start it again. To correct work of yours that runs, use steer. Set "besides" to the id of a running task, yours or of another session, only if this is different work on the same subject. ${forms}`,
 			parameters: obj({ about: arr(str()), text: str(), name: str(), besides: opt(str()) }),
 			run: async (a, api) => {
 				const matters = each(a.about, ref);
@@ -294,16 +293,20 @@ export function together<C>(seat: Seat<C>) {
 					matters.map(async (matter) => seat.call("look", { session: seat.session, matter })),
 				);
 				const tasks = pictures.flatMap((picture) => picture.tasks);
-				const running = tasks.some((task) => task.key === key)
-					? undefined
-					: tasks.find(
-							(task) =>
-								task.owner === seat.session &&
-								task.id !== a.besides &&
-								(task.state === "running" || task.state === "waiting"),
-						);
-				if (running !== undefined) {
-					return `Nothing was started. Your ${running.id} runs on this subject: ${quote(running.instruction.text)} To correct it, call steer. If this is different work, call start_task again with besides="${running.id}".`;
+				const running = tasks.filter(
+					(task) => task.state === "running" || task.state === "waiting",
+				);
+				// Another session's task counts too: it may already settle this question.
+				if (
+					running.length > 0 &&
+					!tasks.some((task) => task.key === key) &&
+					!running.some((task) => task.id === a.besides)
+				) {
+					const lines = running.map(
+						(task) =>
+							`- ${task.id}, ${task.owner === seat.session ? "yours" : `of ${ownerText(task.owner)}`}: ${taskWords(task)}`,
+					);
+					return `Nothing was started. This runs on the subject already:\n${[...new Set(lines)].join("\n")}\nTo correct a task of yours, call steer. If one of another session settles your question, ask that session with send. If yours is different work, call start_task again with besides set to one of these ids.`;
 				}
 				const request = {
 					by: seat.session,
@@ -314,12 +317,8 @@ export function together<C>(seat: Seat<C>) {
 					cause: await seat.cause(api),
 				};
 				const answer = await write(api, "start", request, async () => seat.call("start", request));
-				const owner =
-					typeof answer.task.owner === "string"
-						? answer.task.owner
-						: `person:${answer.task.owner.person}`;
 				return answer.existing
-					? `This work already exists as ${answer.task.id}, owned by ${owner}, ${answer.task.state}. Nothing was started.`
+					? `This work already exists as ${answer.task.id}, owned by ${ownerText(answer.task.owner)}, ${answer.task.state}. Nothing was started.`
 					: `Started ${answer.task.id}. You own it.`;
 			},
 		}),
@@ -491,6 +490,25 @@ export function mentorOnly<C>(seat: Seat<C>) {
 	const tool = define<C>();
 	const write = writer(seat);
 	return {
+		quiet: tool({
+			name: "quiet",
+			description:
+				'Your person said "not now". Give the day until which they want quiet, as YYYY-MM-DD, or leave "until" out when they want it no longer. Every session then writes to them only what is serious. The others learn the day and never the reason. Tell the person so.',
+			parameters: obj({ until: opt(str()) }),
+			run: async (a, api) => {
+				if (a.until !== undefined && !/^\d{4}-\d{2}-\d{2}$/u.test(a.until)) {
+					return "Refused: give the day as YYYY-MM-DD, and nothing else.";
+				}
+				const request = {
+					mentor: seat.session,
+					...(a.until === undefined ? {} : { until: a.until }),
+				};
+				await write(api, "quiet", request, async (key) => seat.call("quiet", { ...request, key }));
+				return a.until === undefined
+					? "The quiet is over for every session."
+					: `Every session holds back until ${a.until}. Only something serious still goes out.`;
+			},
+		}),
 		advise: tool({
 			name: "advise",
 			description:

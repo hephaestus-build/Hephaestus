@@ -121,12 +121,17 @@ function mentorScript(view: View, person: string): Call {
 			([key, one]) =>
 				one.place === "private" &&
 				one.person === person &&
-				one.state === "planned" &&
-				(key.startsWith("p9|") || (waits && key.startsWith("p4|"))),
+				((key.startsWith("p9|") && one.state === "planned") ||
+					(waits && key.startsWith("p4|") && (one.state === "planned" || one.elsewhere === true))),
 		);
 		return mine.length === 0
-			? call("quiet", { reason: "Nothing to tell now" })
-			: call("take", { item: "pr1", entries: mine.map(([key]) => key) });
+			? call("end", { reason: "Nothing to tell now" })
+			: call("take", {
+					item: "pr1",
+					entries: mine.map(([key]) => key),
+					// She asked for the look, so she gets the answer also when it stands on the work already.
+					...(waits ? { asked: true } : {}),
+				});
 	}
 	const earlier = /- retry[^\n]*: "(?<text>[^"]*)"/u.exec(view.now)?.groups?.text;
 	return call("reply", {
@@ -162,7 +167,7 @@ function workScript(view: View): Call {
 					expects: "nothing",
 					answers: request,
 				}),
-			][results.length] ?? call("quiet", { reason: "Took it over" })
+			][results.length] ?? call("end", { reason: "Took it over" })
 		);
 	}
 	const noted = /- jonas[^\n]*: "(?<text>[^"]*)"/u.exec(view.now)?.groups?.text;
@@ -175,13 +180,13 @@ function workScript(view: View): Call {
 					about: ["8"],
 					sources: [{ kind: "thread", id: "t1" }],
 				})
-			: call("quiet", { reason: "The work changed. I decide again after the next review." });
+			: call("end", { reason: "The work changed. I decide again after the next review." });
 	}
 	if (results.length === 0) {
 		return call("person", { person: "7" });
 	}
 	if (!input.includes("completed review")) {
-		return call("quiet", { reason: "Nothing to decide before the review" });
+		return call("end", { reason: "Nothing to decide before the review" });
 	}
 	if (noted?.startsWith("Jonas replied")) {
 		const answered =
@@ -209,7 +214,7 @@ function workScript(view: View): Call {
 		return call("leave", { entry: told[0], reason: "Told in private" });
 	}
 	if (planned.length === 0) {
-		return call("quiet", { reason: "Decided" });
+		return call("end", { reason: "Decided" });
 	}
 	const question = results[0]?.includes("Ask one question") ? "A question first: " : "";
 	return call("act", {

@@ -22,6 +22,8 @@ export interface Problem {
 	people: string[];
 	/** About a person's own reviews or comments: for this person only, so it has no entry on the work. */
 	personal?: true;
+	/** Severity MAJOR or CRITICAL. It is always told on the work: a wish decides how it is said there, never whether. */
+	serious?: true;
 	state: "open" | "repaired" | "withdrawn";
 	version: number;
 	revision: string;
@@ -37,6 +39,11 @@ export interface Entry {
 	/** The result changed after it was told here: the writer of this place owes the correction in words. */
 	owes?: true;
 	tookBack?: true;
+	/** Closed because the same person is told in the other place. It opens again if that text never comes. */
+	elsewhere?: true;
+	/** Nobody could prove whether the comment was sent. It stays held until a person says it. */
+	unsure?: true;
+	/** Why it is closed, or why the last try did not write it. */
 	reason?: string;
 }
 export interface Intent {
@@ -46,7 +53,9 @@ export interface Intent {
 	covers: string[];
 	dependsOn: Touch[];
 	seen: number;
-	state: "saved" | "attempting" | "confirmed" | "notAttempted";
+	/** `failed`: the tool refused it and wrote nothing. `uncertain`: nobody could prove what the try did. */
+	state: "saved" | "attempting" | "confirmed" | "notAttempted" | "failed" | "uncertain";
+	reason?: string;
 	receipt?: string;
 }
 export interface Advice {
@@ -72,12 +81,14 @@ export interface Item {
 	advice: Advice[];
 	/** The number at which a sender was last refused. One reading lets it pass news that stops once. */
 	pass: Record<string, number>;
+	/** The people who want quiet, and until when. No session learns the reason. Something serious still goes out. */
+	quiet: Record<string, string>;
 	/** The sessions whose private entries are free because they ended or failed. */
 	gone: Record<string, true>;
 }
 export interface Refusal {
 	ok: false;
-	reason: "stale" | "held" | "notYours" | "notReleased" | "unknown";
+	reason: "stale" | "held" | "notYours" | "notReleased" | "unknown" | "told" | "quiet" | "serious";
 	n: number;
 	news: News[];
 }
@@ -102,6 +113,7 @@ export function newItem(workspace: string, writer: string, revision: string): It
 		intents: {},
 		advice: [],
 		pass: {},
+		quiet: {},
 		gone: {},
 	};
 }
@@ -190,15 +202,61 @@ function release(item: Item, intent: Intent) {
 			continue;
 		}
 		delete entry.held;
-		const state = item.problems[entry.problem]?.state;
+		delete entry.unsure;
 		if (intent.kind === "takeBack") {
 			entry.state = "said";
-		} else if (state === "open") {
-			entry.state = "planned";
 		} else {
-			entry.state = "closed";
-			entry.reason = state;
+			reopen(item, entry);
 		}
+	}
+}
+const otherPlace = (item: Item, entry: Entry) =>
+	item.entries[entryKey(entry.problem, entry.person, entry.place === "work" ? "private" : "work")];
+const mustBeOnTheWork = (item: Item, entry: Entry) =>
+	entry.place === "work" && item.problems[entry.problem]?.serious === true;
+function closeElsewhere(entry: Entry) {
+	entry.state = "closed";
+	entry.elsewhere = true;
+	entry.reason = entry.place === "work" ? "told in private" : "told on the work";
+}
+/** One voice for one point: who takes an entry closes the same point in the other place. */
+function claim(item: Item, entry: Entry) {
+	const other = otherPlace(item, entry);
+	delete entry.elsewhere;
+	delete entry.reason;
+	if (other?.state === "planned" && !mustBeOnTheWork(item, other)) {
+		closeElsewhere(other);
+	}
+}
+/** The text of an entry never came. The point is free again, in both places. */
+function reopen(item: Item, entry: Entry) {
+	const other = otherPlace(item, entry);
+	const state = item.problems[entry.problem]?.state;
+	if (state !== "open") {
+		entry.state = "closed";
+		entry.reason = state;
+	} else if (
+		(other?.state === "saying" || other?.state === "said") &&
+		!mustBeOnTheWork(item, entry)
+	) {
+		closeElsewhere(entry);
+	} else {
+		entry.state = "planned";
+	}
+	freeAgain(item, other);
+}
+function freeAgain(item: Item, entry: Entry | undefined) {
+	if (entry?.elsewhere !== true) {
+		return;
+	}
+	const state = item.problems[entry.problem]?.state;
+	const gone = entry.place === "private" && item.gone[mentorOf(item, entry.person)] === true;
+	delete entry.elsewhere;
+	delete entry.reason;
+	if (state === "open" && !gone) {
+		entry.state = "planned";
+	} else {
+		entry.reason = gone ? "the Mentor ended" : state;
 	}
 }
 function plan(item: Item, problem: Problem) {
@@ -226,7 +284,13 @@ export function reviewCompleted(
 	item: Item,
 	id: string,
 	revision: string,
-	results: { problem: string; people: string[]; state: "open" | "repaired"; personal?: true }[],
+	results: {
+		problem: string;
+		people: string[];
+		state: "open" | "repaired";
+		personal?: true;
+		serious?: true;
+	}[],
 ) {
 	if (item.arrived[id] !== undefined) {
 		return item.n;
@@ -243,6 +307,7 @@ export function reviewCompleted(
 					version: 1,
 					revision,
 					...(result.personal ? { personal: true } : {}),
+					...(result.serious ? { serious: true } : {}),
 				};
 				item.problems[result.problem] = problem;
 				plan(item, problem);
@@ -306,6 +371,39 @@ export function briefingChanged(item: Item, id: string, by: string, person?: str
 }
 
 /**
+ * A person wants quiet until a time, or no longer (`until` absent: they said so, or the time has
+ * come). The caller has the clock. It reaches every item, so every session knows it.
+ */
+export function quiet(item: Item, id: string, by: string, person: string, until?: string) {
+	if (item.arrived[id] !== undefined) {
+		return item.n;
+	}
+	if (until === undefined) {
+		item.quiet = Object.fromEntries(Object.entries(item.quiet).filter(([one]) => one !== person));
+	} else {
+		item.quiet[person] = until;
+	}
+	const concerned = Object.values(item.entries).some(
+		(entry) => entry.person === person && (entry.state === "planned" || entry.state === "saying"),
+	);
+	return concerned
+		? arrive(item, {
+				id,
+				what:
+					until === undefined
+						? `${person} wants quiet no longer`
+						: `${person} wants quiet until ${until}`,
+				touches: [`briefing:${person}`],
+				stops: "always",
+				by,
+			})
+		: item.n;
+}
+/** What waits because its person wants quiet. Something serious does not wait. */
+export const waitsForQuiet = (item: Item, entry: Entry) =>
+	item.quiet[entry.person] !== undefined && item.problems[entry.problem]?.serious !== true;
+
+/**
  * What a Mentor adds after a review. It is read by everybody who reads the work session,
  * so it needs the person's release or sources that everybody on the work may open.
  */
@@ -346,6 +444,9 @@ export function leave(item: Item, by: string, key: string, reason: string): Ok<o
 	}
 	if (entry.state !== "planned") {
 		return refuse(item, "held");
+	}
+	if (mustBeOnTheWork(item, entry)) {
+		return refuse(item, "serious");
 	}
 	entry.state = "closed";
 	entry.reason = reason === "" ? "not here" : reason;
@@ -393,7 +494,10 @@ export function send(
 				? entry.state === "planned"
 				: entry.state === "said" && entry.owes === true;
 		if (!free) {
-			return refuse(item, "held");
+			return refuse(item, entry.elsewhere === true ? "told" : "held");
+		}
+		if (request.kind === "tell" && waitsForQuiet(item, entry)) {
+			return refuse(item, "quiet");
 		}
 	}
 	const news = unseen(
@@ -425,6 +529,9 @@ export function send(
 		if (entry) {
 			entry.state = "saying";
 			entry.held = request.key;
+			if (request.kind === "tell") {
+				claim(item, entry);
+			}
 		}
 	}
 	arrive(item, {
@@ -452,7 +559,7 @@ export function attempt(
 	tried?: { absent: "so far" | "for sure"; marker: boolean },
 ): { go: boolean; intent?: Intent } {
 	const intent = item.intents[key];
-	if (intent === undefined || intent.state === "confirmed" || intent.state === "notAttempted") {
+	if (intent === undefined || (intent.state !== "saved" && intent.state !== "attempting")) {
 		return { go: false, intent };
 	}
 	const news = unseen(
@@ -475,13 +582,77 @@ export function attempt(
 	return { go: true, intent };
 }
 
+/** The tool refused the comment and wrote nothing. Its entries are free again, with the reason. */
+export function failed(item: Item, key: string, reason: string) {
+	const intent = item.intents[key];
+	if (intent === undefined || (intent.state !== "saved" && intent.state !== "attempting")) {
+		return item.n;
+	}
+	release(item, intent);
+	intent.state = "failed";
+	intent.reason = reason;
+	for (const entryId of intent.covers) {
+		const entry = item.entries[entryId];
+		if (entry?.state === "planned") {
+			entry.reason = reason;
+		}
+	}
+	return arrive(item, {
+		id: `failed:${key}`,
+		what: `the tool refused the text: ${reason}`,
+		touches: intent.covers.map((entryId) => `entry:${entryId}`),
+		stops: "once",
+	});
+}
+
+/**
+ * The sender stopped looking and nobody could prove what the try did. The entries stay held,
+ * because a second comment is worse than a late one. A person who looks decides with `settle`;
+ * a receipt that still arrives decides it too.
+ */
+export function uncertain(item: Item, key: string) {
+	const intent = item.intents[key];
+	if (intent?.state !== "attempting") {
+		return item.n;
+	}
+	intent.state = "uncertain";
+	for (const entryId of intent.covers) {
+		const entry = item.entries[entryId];
+		if (entry?.held === key) {
+			entry.unsure = true;
+		}
+	}
+	return arrive(item, {
+		id: `uncertain:${key}`,
+		what: "not proven that the text was sent",
+		touches: intent.covers.map((entryId) => `entry:${entryId}`),
+		stops: "once",
+	});
+}
+export function settle(item: Item, key: string, sent: boolean) {
+	const intent = item.intents[key];
+	if (intent?.state !== "uncertain") {
+		return item.n;
+	}
+	if (sent) {
+		return receipt(item, key, "seen by a person");
+	}
+	release(item, intent);
+	return arrive(item, {
+		id: `settled:${key}`,
+		what: "a person saw that the text was not sent",
+		touches: intent.covers.map((entryId) => `entry:${entryId}`),
+		stops: "once",
+	});
+}
+
 /** The tool confirmed the comment. A result that changed meanwhile leaves the correction owed. */
 export function receipt(item: Item, key: string, native: string) {
 	const intent = item.intents[key];
 	if (intent === undefined || intent.state === "confirmed") {
 		return item.n;
 	}
-	const unexpected = intent.state === "notAttempted";
+	const unexpected = intent.state === "notAttempted" || intent.state === "failed";
 	intent.state = "confirmed";
 	intent.receipt = native;
 	if (unexpected) {
@@ -500,6 +671,7 @@ export function receipt(item: Item, key: string, native: string) {
 			continue;
 		}
 		delete entry.held;
+		delete entry.unsure;
 		entry.state = "said";
 		tell(item, entry, intent.kind, native, intent.seen);
 	}
@@ -542,6 +714,8 @@ export function take(
 	by: string,
 	token: string,
 	keys: string[],
+	/** The person asked about it in this turn, so a second voice is an answer. */
+	asked = false,
 ): Ok<{ token: string; takeBack: string[] }> | Refusal {
 	const takeBack: string[] = [];
 	for (const key of keys) {
@@ -557,8 +731,14 @@ export function take(
 		}
 		if (entry.state === "said" && entry.owes) {
 			takeBack.push(key);
+		} else if (entry.elsewhere === true) {
+			if (!asked) {
+				return refuse(item, "told");
+			}
 		} else if (entry.state !== "planned") {
 			return refuse(item, "held");
+		} else if (!asked && waitsForQuiet(item, entry)) {
+			return refuse(item, "quiet");
 		}
 	}
 	for (const key of keys) {
@@ -566,8 +746,12 @@ export function take(
 		if (entry === undefined || entry.held === token) {
 			continue;
 		}
+		const correction = entry.state === "said";
 		entry.state = "saying";
 		entry.held = token;
+		if (!correction) {
+			claim(item, entry);
+		}
 		arrive(item, {
 			id: `taken:${key}:${token}`,
 			what: "being said privately",
@@ -588,14 +772,10 @@ export function spoken(item: Item, by: string, token: string, outcome: "said" | 
 		delete entry.held;
 		const correction = entry.receipt !== undefined;
 		if (outcome === "free") {
-			const state = item.problems[entry.problem]?.state;
 			if (correction) {
 				entry.state = "said";
-			} else if (state === "open") {
-				entry.state = "planned";
 			} else {
-				entry.state = "closed";
-				entry.reason = state;
+				reopen(item, entry);
 			}
 			continue;
 		}
@@ -636,9 +816,13 @@ export function ended(item: Item, session: string) {
 			continue;
 		}
 		if (entry.state === "planned" || entry.state === "saying") {
+			const taken = entry.state === "saying";
 			delete entry.held;
 			entry.state = "closed";
 			entry.reason = "the Mentor ended";
+			if (taken) {
+				freeAgain(item, otherPlace(item, entry));
+			}
 		}
 		delete entry.owes;
 	}

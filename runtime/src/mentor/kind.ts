@@ -1,5 +1,5 @@
 import { defineTool } from "@earendil-works/pi-durable";
-import { arr, obj, str } from "@earendil-works/pi-schema";
+import { arr, bool, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Delivery } from "#src/contract/session.ts";
 import { profile } from "#src/session/java.ts";
@@ -11,7 +11,7 @@ export const place = `You are this person's Mentor. This conversation is private
 Their profile holds their learning goals and how they want feedback. A preference changes how you say a thing, never whether a serious problem is told.
 Before you talk about a problem of an item, take its plan entry with take. If it is refused, do not talk about that problem now.
 To let something from here reach the work, use brief or send: show the person the exact words first.
-Call reply once for a useful answer. Otherwise call quiet.`;
+Call reply once for a useful answer. Otherwise call end.`;
 
 const change = z.discriminatedUnion("op", [
 	z.strictObject({
@@ -78,8 +78,8 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "take",
 			description:
-				"Take the private plan entries of an item before you talk about their problems. The answer holds the evidence, and what must be taken back.",
-			parameters: obj({ item: str(), entries: arr(str()) }),
+				'Take the private plan entries of an item before you talk about their problems. The answer holds the evidence, and what must be taken back. Set "asked" only if the person asked you about these points and waits for your answer. Then you may also talk about what Hephaestus already said on the work.',
+			parameters: obj({ item: str(), entries: arr(str()), asked: opt(bool()) }),
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
@@ -90,6 +90,7 @@ export function tools(desk: Desk) {
 					mentor: java.address,
 					token,
 					entries: a.entries,
+					...(a.asked === true ? { asked: true } : {}),
 				});
 				answered(desk, turn, token, taken);
 				if (!taken.ok) {

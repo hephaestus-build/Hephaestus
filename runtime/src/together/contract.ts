@@ -34,6 +34,7 @@ type Done<T> = { ok: true } & T;
 /** What runs, what is open and what was said on a matter. Every write on a matter returns it. */
 export interface Picture {
 	matter: Ref;
+	/** Each task on the matter. Its words are empty if a reader of the asking session may not open them. */
 	tasks: Task[];
 	/** Questions and requests on the matter that have not ended, with who has them. */
 	open: { message: Message; deliveries: Delivery[] }[];
@@ -54,6 +55,10 @@ export interface PersonPicture {
 	person: Id;
 	/** The briefing points about this person that apply now. */
 	points: Point[];
+	/** They want quiet until then. Only what is serious is written to them. Nobody learns why. */
+	quietUntil?: string;
+	/** What they were asked or told on other work, newest first, and what they answered. */
+	asked: { text: string; answer?: string; sources: Ref[] }[];
 	/** What was already told to them on this item, where, and how they answered. */
 	said: { problem: Id; place: Entry["place"]; state: Entry["state"]; reaction?: string }[];
 	/** Their earlier work in the open, as far as the readers of this work may open it. */
@@ -124,6 +129,11 @@ export interface Together {
 		| { person: Id; end: Id },
 		{ ok: true; written: Id[] }
 	>;
+	/**
+	 * A person said "not now" to their Mentor. It holds for every session until the time comes or the
+	 * person ends it (`until` absent). Java has the clock and ends it. The reason is never a part of it.
+	 */
+	quiet: Pair<{ key: string; mentor: Address; until?: string }, { ok: true }>;
 	person: Pair<{ session: Address; item: Id; person: Id }, PersonPicture>;
 	look: Pair<{ session: Address; matter: Ref }, Picture>;
 	start: Pair<
@@ -177,7 +187,8 @@ export interface Together {
 	>;
 	/** A Mentor takes private entries before it talks about them, and gets the evidence. */
 	take: Pair<
-		{ item: Id; mentor: Address; token: string; entries: string[] },
+		/** `asked`: the person asked about it in this turn. Without it, a point that is told on the work is refused. */
+		{ item: Id; mentor: Address; token: string; entries: string[]; asked?: true },
 		| {
 				ok: true;
 				n: number;
@@ -201,6 +212,7 @@ export interface Together {
 	say: Pair<
 		{
 			item: Id;
+			/** 1 to 200 characters of `A-Z a-z 0-9 . _ : -`. It is also the key of the action. */
 			key: string;
 			by: Address;
 			/** A person in whose name a Mentor asked for it. The work session still decides and sends. */
@@ -209,9 +221,15 @@ export interface Together {
 			covers: string[];
 			dependsOn: Touch[];
 			seen: number;
-			action: { name: string; input: unknown };
+			/** The inputs by the names that the integration declares. */
+			action: { name: string; input: Record<string, string> };
 		},
 		{ ok: true; n: number; intent: Intent } | Refusal
+	>;
+	/** Nobody could prove whether a text was sent. A person who looked at the work says it. */
+	settle: Pair<
+		{ item: Id; key: string; person: Id; sent: boolean },
+		{ ok: true; n: number } | Refusal
 	>;
 }
 export type Operation = keyof Together;

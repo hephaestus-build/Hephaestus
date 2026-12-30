@@ -10,17 +10,9 @@ You never review. You receive results and decide what is said on the item, where
 Before you write to a person, call person: it holds how to say it to them, what was said and how they answered.
 Write on the item only with act. Name the plan entries that the action covers and what its text depends on. A refusal brings what changed: read it, decide again, and send again only what still holds.
 Say nothing twice. When a problem is repaired or withdrawn, take back or correct what was said.
-End the turn with quiet and the reason for what you did.`;
+End the turn with the tool "end" and the reason for what you did.`;
 
 const looked = z.strictObject({ review: z.string().min(1) });
-// Every text in the input of an action: what people will read.
-function words(input: unknown): string[] {
-	if (typeof input === "string") {
-		return [input];
-	}
-	return input !== null && typeof input === "object" ? Object.values(input).flatMap(words) : [];
-}
-
 export function tools(desk: Desk) {
 	const { storage, journal, java } = desk;
 	const item = parts(java.address).subject;
@@ -47,7 +39,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "act",
 			description:
-				'Do one action that the integration offers on this item, such as a comment or an answer in a thread. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is the action\'s input as JSON.',
+				'Do one action that the integration offers on this item, such as a comment or an answer in a thread. "covers" names the plan entries that it tells or takes back. "dependsOn" names what its text rests on: "revision", "result:<problem>", "thread:<id>", "briefing:<person>". "input" is the action\'s input as a JSON object of texts.',
 			parameters: obj({
 				kind: oneOf(["tell", "takeBack"]),
 				covers: arr(str()),
@@ -59,8 +51,8 @@ export function tools(desk: Desk) {
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn } = placed(desk, api);
-				const input = z.json().parse(JSON.parse(a.input));
-				const back = returned(desk, turn, words(input).join("\n"));
+				const input = z.record(z.string(), z.string()).parse(JSON.parse(a.input));
+				const back = returned(desk, turn, Object.values(input).join("\n"));
 				if (back) {
 					return back;
 				}
