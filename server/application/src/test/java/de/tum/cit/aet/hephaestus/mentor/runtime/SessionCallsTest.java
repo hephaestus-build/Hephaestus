@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.practices.contract.CatalogPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -43,6 +44,7 @@ class SessionCallsTest {
     private final FeedbackPractices practices = mock(FeedbackPractices.class);
     private final Workspaces workspaces = mock(Workspaces.class);
     private final SessionModel models = mock(SessionModel.class);
+    private final AnotherLook looks = mock(AnotherLook.class);
     private final WorkCallbacks work = new WorkCallbacks(
             members,
             Clock.systemUTC(),
@@ -53,7 +55,9 @@ class SessionCallsTest {
                     retention,
                     together,
                     practices,
-                    workspaces));
+                    workspaces),
+            looks,
+            new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     private ObjectNode call(String op) {
         return (ObjectNode) json.readTree("""
@@ -111,10 +115,35 @@ class SessionCallsTest {
                 .isInstanceOf(SecurityException.class);
         assertThatThrownBy(() -> work.invoke(WORK, "model", json.createObjectNode()))
                 .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> work.invoke(WORK, "review", json.readTree("""
+                        {"key":"k","item":"5","question":"Is it?","cause":{"source":"event","id":"e"}}
+                        """)))
+                .isInstanceOf(SecurityException.class);
+        verify(looks, never()).request(any());
         assertThatThrownBy(() -> work.pay(WORK, "reserve", route -> json.createObjectNode()))
                 .isInstanceOf(SecurityException.class);
         verify(together, never()).call(anyLong(), any(), any(), any(), any());
         verify(models, never()).route(anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldAskForAnotherLookAtItsOwnItemOnly() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        var look = (ObjectNode) json.readTree("""
+                {"key":"k","item":"5","question":"Is the retry safe?",
+                "cause":{"source":"person","id":"7","at":"2026-12-30T12:00:00Z","root":"message-1"}}
+                """);
+        when(looks.request(new AnotherLook.Look(11, 5, "work:5", "k", null, "Is the retry safe?", "message-1")))
+                .thenReturn(new AnotherLook.Answer.Refused("No practice reviews this item now."));
+        assertThat(work.invoke(WORK, "review", look))
+                .isEqualTo(json.readTree("{\"refused\":\"No practice reviews this item now.\"}"));
+
+        var foreign = look.deepCopy().put("item", "6");
+        assertThatThrownBy(() -> work.invoke(WORK, "review", foreign)).isInstanceOf(SecurityException.class);
+        // The id of a person never becomes the root of a review.
+        look.withObject("cause").remove("root");
+        assertThatThrownBy(() -> work.invoke(WORK, "review", look)).isInstanceOf(IllegalArgumentException.class);
+        verify(looks).request(any());
     }
 
     @ParameterizedTest

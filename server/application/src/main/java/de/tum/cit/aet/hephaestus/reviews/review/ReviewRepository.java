@@ -262,10 +262,29 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         SELECT count(r) > 0 FROM Review r
         WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.origin = 'REQUEST'
           AND r.createdAt >= :since
+          AND (r.causeSource IS NULL OR r.causeSource <> 'SESSION')
           AND (r.stopReason IS NULL OR r.stopReason <> 'PRACTICES_DISABLED')
         """)
     boolean existsRequestSince(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("since") Instant since);
+
+    /** The look of the item's session with the same item, revision and question that waits or runs. */
+    @Query("""
+        SELECT r.id FROM Review r
+        WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.requestDigest = :digest
+          AND r.causeSource = 'SESSION' AND r.status IN ('QUEUED', 'RUNNING') AND NOT r.cancelRequested
+        ORDER BY r.createdAt LIMIT 1
+        """)
+    Optional<UUID> findSameLook(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("digest") String digest);
+
+    @Query("""
+        SELECT count(r) FROM Review r
+        WHERE r.workspaceId = :workspaceId AND r.itemId = :itemId AND r.itemVersion = :version
+          AND r.kind = 'ITEM' AND r.causeSource = 'SESSION'
+        """)
+    long countLooks(
+            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("version") String version);
 
     boolean existsByWorkspaceIdAndItemIdAndStatusInAndKindNot(
             long workspaceId, long itemId, Collection<ReviewStatus> statuses, ReviewKind kind);
@@ -288,11 +307,14 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** The request of a board review ({@link BoardReviews}) or of a review with a question; empty for any other review. */
+    /**
+     * The request of a board review ({@link BoardReviews}) or of a review with a person's question; empty for any other
+     * review, also for one that a session asks for.
+     */
     @Query(
             value = "SELECT v.requested_by_id AS \"requestedById\" FROM review v"
                     + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND (" + BoardReviews.REVIEW_V
-                    + " OR v.question IS NOT NULL)",
+                    + " OR (v.question IS NOT NULL AND v.cause_source IS DISTINCT FROM 'SESSION'))",
             nativeQuery = true)
     Optional<BoardRequest> findBoardRequest(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 

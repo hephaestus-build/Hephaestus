@@ -154,6 +154,12 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery",
             "de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces",
+            // The question of a work session for one review. It carries ids and a reason, and no result.
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Asked",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Answer$Refused",
+            "de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook$Look",
             // What the attempt that wrote an answer read. It writes to no log, meter or span.
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis",
             "de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime",

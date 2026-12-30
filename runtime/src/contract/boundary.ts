@@ -214,6 +214,7 @@ export interface Java {
 		Delivery
 	>;
 	// Another look: a review of one revision with a question. The work session never runs it.
+	// A refusal carries its reason in words for the model.
 	review: Pair<
 		{
 			owner: Durable;
@@ -221,10 +222,9 @@ export interface Java {
 			item: string;
 			revision?: string;
 			question: string;
-			for?: string;
 			cause: Cause;
 		},
-		{ review: string }
+		{ review: string } | { refused: string }
 	>;
 	cancel: Pair<
 		{ owner: Session; input: { run: string }; key: string },

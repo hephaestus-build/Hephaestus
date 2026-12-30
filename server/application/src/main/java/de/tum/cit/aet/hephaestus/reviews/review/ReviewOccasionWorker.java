@@ -241,6 +241,7 @@ public class ReviewOccasionWorker {
             case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
             case REQUESTER_QUOTA_EXHAUSTED ->
                 throw new IllegalStateException("Only a board request counts its requester's quota so", refusal);
+            case LOOKS_USED -> throw new IllegalStateException("Only a session counts its looks", refusal);
             case MEMBER_AI_DECLINED ->
                 throw new IllegalStateException("Only the person who asks reads their own AI choice", refusal);
         };

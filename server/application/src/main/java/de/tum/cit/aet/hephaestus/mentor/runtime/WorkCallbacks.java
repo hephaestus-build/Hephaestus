@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.contract.AnotherLook;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
@@ -13,7 +14,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * What the session of one work item asks of Java. It acts for nobody: it goes on while the workspace is active and has
@@ -31,6 +34,8 @@ class WorkCallbacks implements SessionCallbacks {
     private final Clock clock;
     private final SessionModel models;
     private final SessionCalls calls;
+    private final AnotherLook reviews;
+    private final TransactionTemplate transactions;
 
     @Override
     public String kind() {
@@ -58,13 +63,38 @@ class WorkCallbacks implements SessionCallbacks {
     @Override
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         long workspace = b.workspace();
+        String session = b.owner().substring(OWNER.length());
+        if (op.equals("review")) return review(workspace, session, body);
         return calls.invoke(
-                new SessionCalls.Caller(
-                        workspace,
-                        b.owner().substring(OWNER.length()),
-                        () -> hold(workspace),
-                        go -> route(workspace, go)),
+                new SessionCalls.Caller(workspace, session, () -> hold(workspace), go -> route(workspace, go)),
                 op,
                 body);
+    }
+
+    /** Only the address of the session names its item. */
+    private JsonNode review(long workspace, String session, JsonNode body) {
+        String item = SessionCalls.text(body, "item");
+        if (!session.equals("work:" + item)) throw new SecurityException();
+        var cause = body.path("cause");
+        // The id of a person is no root: the act of the person is.
+        boolean first =
+                !cause.has("root") && !SessionCalls.text(cause, "source").equals("person");
+        var look = new AnotherLook.Look(
+                workspace,
+                Long.parseLong(item),
+                session,
+                SessionCalls.text(body, "key"),
+                body.has("revision") ? SessionCalls.text(body, "revision") : null,
+                SessionCalls.text(body, "question"),
+                SessionCalls.text(cause, first ? "id" : "root"));
+        // The review checks the workspace again when it is recorded. The provider can answer slowly, so no transaction
+        // stays open meanwhile.
+        transactions.executeWithoutResult(status -> hold(workspace));
+        var answer = JsonNodeFactory.instance.objectNode();
+        return switch (reviews.request(look)) {
+            case AnotherLook.Answer.Asked asked ->
+                answer.put("review", asked.review().toString());
+            case AnotherLook.Answer.Refused refused -> answer.put("refused", refused.reason());
+        };
     }
 }

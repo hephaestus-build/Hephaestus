@@ -87,9 +87,23 @@ class ReviewRequestAdmission {
             if (prior.isPresent())
                 return new Admission.Replay(prior.orElseThrow().getId());
         }
+        if (request.bySession()) {
+            var same = reviews.findSameLook(
+                    request.workspaceId(), request.itemId(), Objects.requireNonNull(request.requestDigest()));
+            if (same.isPresent()) return new Admission.Replay(same.orElseThrow());
+        }
         // A trial can name a draft. Only its plan knows whether the pinned version needs a model.
         if (request.kind() == ReviewKind.ITEM) requireReadyModel(workspace, request.origin());
-        if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
+        if (request.bySession()) {
+            // The person quota counts no look, so this ends the chain of a result, a question and the next result.
+            if (reviews.countLooks(
+                            request.workspaceId(),
+                            request.itemId(),
+                            Objects.requireNonNull(request.version()).value())
+                    >= SessionReviews.LOOKS_PER_REVISION)
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.LOOKS_USED, "This revision had all its looks.");
+        } else if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
             long requester = Objects.requireNonNull(request.requestedById());
             boolean board = items.find(request.workspaceId(), request.itemId())
                     .filter(item -> item.kind().isCapturedWork())
