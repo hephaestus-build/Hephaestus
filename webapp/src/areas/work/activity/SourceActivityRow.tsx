@@ -1,4 +1,4 @@
-import type { ActivityWork, VisibleReference } from "@/api/types.gen";
+import type { SourceActivity as StoredActivity } from "@/api/types.gen";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { ItemContent } from "@/components/ui/item";
 import { placeName, refText } from "@/integrations/items/ladder";
@@ -9,17 +9,7 @@ import { ActivityTimelineFrame, type ActivityTimelineFrameProps } from "./Activi
 import { withReview, type TimelineEvent } from "./timeline-events";
 import { WorkRowContent } from "./WorkRowContent";
 
-export interface SourceActivity {
-	reference: VisibleReference;
-	author?: VisibleReference;
-	itemId: string;
-	hasLinkedWork: boolean;
-	lastOccurredAt: Date;
-	occurrences: readonly { kind: string; occurredAt: Date; actor?: VisibleReference }[];
-	actions: readonly { kind: string; count: number }[];
-	omitted: number;
-	outcome?: ActivityWork["outcome"];
-}
+export type SourceActivity = StoredActivity & { lastOccurredAt: Date };
 
 type SourceActivityRowProps = Pick<
 	ActivityTimelineFrameProps,

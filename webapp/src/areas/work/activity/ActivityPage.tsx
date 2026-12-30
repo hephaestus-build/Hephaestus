@@ -75,6 +75,7 @@ export function ActivityPage({
 		return (
 			<PageLayout>
 				{header}
+				{sourcePicker}
 				<EmptyState
 					headingLevel={2}
 					icon={<UserRoundXIcon />}

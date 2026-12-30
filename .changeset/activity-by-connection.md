@@ -2,5 +2,5 @@
 "hephaestus": patch
 ---
 
-Open **Work** and select **By item** to see work from all your code sources together.
-Choose a source to see its trends, people or open work. GitHub pull requests and GitLab merge requests use their own names and icons in activity, practice reviews and settings.
+Open **Work** to see GitHub pull requests, GitLab merge requests, Slack threads, Outline documents and FigJam boards on one timeline.
+Expand a row to see what happened and when. Select a code source to see its trends, people or open work.

@@ -1,10 +1,11 @@
 ---
 title: Activity
-description: Follow work on GitHub and GitLab, find what needs you and see activity by day or week.
+description: Follow work across your connected tools, find what needs you and see activity by day or week.
 page_type: feature
 ---
 
-Use **Work** to see what happened on a GitHub pull request, a GitLab merge request or an issue.
+Use **Work** to follow a GitHub pull request, a GitLab merge request or an issue.
+The same timeline can show Slack threads, Outline documents and FigJam boards.
 You can also find work that needs you and prepare a record of your recent work.
 Every workspace member can use these views.
 
@@ -15,17 +16,19 @@ Select **Work** in the sidebar.
 - **Yours** shows your activity. Select **Open work** to see what needs you now.
 - **Workspace** shows activity across the workspace. Select **People** to see who worked on what.
 
-Both tabs open on **By item**.
-If several sites are available, **All sources** shows their work together.
-Select a site to focus on it. The site address helps distinguish two sites that use the same tool.
-**Trends** and **People** show one site at a time.
+Both tabs open on the timeline. If you have a code source, select **By item** to return to it.
+If several sources are available, **All sources** shows their work together.
+You can see a FigJam board you submitted even without a linked account.
+Select a source to focus on it. The site address helps distinguish two sites that use the same tool.
+
+**Trends**, **People** and **Open work** each show one code source at a time.
 For example, select GitHub to see **Pull requests** or GitLab to see **Merge requests**.
 
 You can see only work that Hephaestus can confirm you may read.
 Two members can see different counts.
 A GitHub repository or GitLab project counts if the site recently reported it as public.
 
-For private work, Hephaestus checks a recent, complete list of members.
+For private repositories and projects, Hephaestus checks a recent, complete list of members.
 You need a connected account on that site and a role that lets you read code.
 On GitLab, you need at least the Reporter role. A Guest cannot read code.
 The list includes access through a group invited to the project.
@@ -35,9 +38,9 @@ The work appears again when Hephaestus can confirm access.
 
 ## Follow an item
 
-1. On **Yours** or **Workspace**, select **By item**.
+1. Open **Yours** or **Workspace**. If you see a view switch, select **By item**.
 2. Choose a time range.
-3. Find the GitHub repository or GitLab project.
+3. Find the repository, project, channel, collection or board.
 4. Select the arrow at the start of the row to see the history.
 
 Each group starts with up to five items, newest activity first.
@@ -45,11 +48,16 @@ For example, **Show all 12** expands a group with 12 items already loaded.
 Select **Show fewer** to return to the newest five.
 Scroll down or select **Show earlier activity** to load older items.
 The counts beside each group cover the items loaded so far.
-**Other activity** groups work that Hephaestus cannot place in a repository or project.
+**Other activity** groups code activity that Hephaestus cannot place in a repository or project.
 
 An item can have several events in the range.
 For example, you might open GitHub pull request **#42** on Monday and merge it on Friday.
 On GitLab, you might comment on merge request **!18** and later approve it.
+
+A Slack thread shows when someone started it and when people replied.
+An Outline document shows its publication and saved revisions.
+A FigJam board shows when someone submitted a version.
+The timeline covers the events Hephaestus has stored. A name appears when the event identifies the person.
 
 The history lists up to 20 of the most recent events for each item, oldest first.
 If an item has more than 20 events, the count still includes the earlier ones.
@@ -174,13 +182,14 @@ Planning, pairing and help in chat do not appear here.
 
 ## Copy your timeline as text
 
-1. On **Yours** or **Workspace**, select **By item**.
+1. Open **Yours** or **Workspace**. If you see a view switch, select **By item**.
 2. Choose the range.
-3. Select **Copy as text**.
+3. Select **Copy as text** or **Copy code activity**.
 4. Check the preview.
 5. Select the button with the item count, such as **Copy 12 items**.
 
-The copy covers the whole range, including items you haven’t loaded or expanded.
+The copy includes GitHub and GitLab activity for the whole range, including items you haven’t loaded or expanded.
+Threads, documents and boards stay out of the copy.
 It starts with the range, the number of items, the time zone and any gaps in coverage.
 Each item has one line with its actions and a link when available.
 If the range has more than 1,000 items, Hephaestus copies nothing. Choose a shorter range.

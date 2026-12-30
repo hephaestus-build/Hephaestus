@@ -323,6 +323,24 @@ const sources = activitySources([
 	...atlasWeek.sourceItems.map(({ reference }) => reference),
 ]);
 
+export const UnlinkedCodeSource = meta.story({
+	args: {
+		account: { status: "none" },
+		sourcePicker: (
+			<ActivitySourcePicker
+				choices={sources}
+				selected={activitySources(atlasWeek.items.map(({ work }) => work.reference))[0]}
+				onChange={fn()}
+				onSelectAll={fn()}
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toBeVisible();
+		await expect(canvas.getByText("No code activity to show")).toBeVisible();
+	},
+});
+
 /** Maya sees all five sources. The copy includes the five code items. */
 export const AllSources = meta.story({
 	args: {

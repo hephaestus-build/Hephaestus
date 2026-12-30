@@ -5,11 +5,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { WORKSPACE_ACTIVITY_LEVEL_KINDS, type WorkSearch } from "./activity-search";
 
 /** Only an unfiltered timeline can combine connections. A person or category uses one account. */
-export function pageActivitySelection(
-	sites: readonly ProviderReference[],
-	search: WorkSearch,
-	otherSites: readonly ProviderReference[] = [],
-) {
+export function activityScope(search: WorkSearch) {
 	const own = search.view === "yours";
 	const details = parseDetailStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
 	const timeline = search.list === "timeline" || search.list === (own ? "people" : "open");
@@ -18,7 +14,16 @@ export function pageActivitySelection(
 		search.team !== undefined ||
 		(search.repo?.length ?? 0) > 0 ||
 		details.some(({ kind }) => kind !== "item");
-	const selection = activitySelection(sites, search.source, paths, timeline && !scoped, otherSites);
+	return { paths, scoped, combined: timeline && !scoped };
+}
+
+export function pageActivitySelection(
+	sites: readonly ProviderReference[],
+	search: WorkSearch,
+	otherSites: readonly ProviderReference[] = [],
+) {
+	const { paths, scoped, combined } = activityScope(search);
+	const selection = activitySelection(sites, search.source, paths, combined, otherSites);
 	// A shared path, team or login cannot identify which installation the sender meant.
 	const ambiguous = search.source === undefined && selection.choices.length > 1 && scoped;
 	return { ...selection, ambiguous };
@@ -55,8 +60,9 @@ export function activitySelection(
 	const sourceKey = requested ?? selected?.sourceKey;
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
+	const hideCodeFilters = all || !readCode;
 	function narrow(facets?: ActivityFacets) {
-		if (all || !readCode) {
+		if (hideCodeFilters) {
 			return { teams: [], repositories: [] };
 		}
 		if (!facets || sourceKey === undefined) {
@@ -69,12 +75,13 @@ export function activitySelection(
 	}
 	const filters =
 		sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])];
-	const repo = all || !readCode ? undefined : filters;
+	const repo = hideCodeFilters ? undefined : filters;
 	return {
 		all,
 		selected,
 		choices,
 		narrow,
+		hideCodeFilters,
 		canSelectAll,
 		sourceKey,
 		readCode,

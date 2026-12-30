@@ -19,6 +19,7 @@ import {
 	getOpenWorkOptions,
 	getWorkspaceSyncProgressOptions,
 	getOwnActivityQueryKey,
+	getSourceActivityInfiniteQueryKey,
 	getOwnActivityWorkInfiniteQueryKey,
 	getOwnActivityWorkListQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -27,6 +28,7 @@ import {
 	getOwnActivity,
 	getActivityPersonWork,
 	getActivityPersonWorkList,
+	getSourceActivity,
 	getOwnActivityWork,
 	getOwnActivityWorkList,
 	getActivityWork,
@@ -49,6 +51,7 @@ import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
 import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";
+import { isAvailableReference } from "@/lib/item-reference";
 import { panelState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -402,6 +405,61 @@ function useWorkCopy({
 			});
 		},
 	};
+}
+
+/** The other connected tools share one cursor, independent of the code history. */
+export function useSourceActivity({
+	workspaceSlug,
+	period,
+	own,
+	source,
+	enabled,
+}: Pick<ActivityScope, "workspaceSlug" | "period"> & {
+	own: boolean;
+	source?: string;
+	enabled: boolean;
+}): MemberWorkLogState | undefined {
+	const path = { workspaceSlug };
+	const filter = { ...periodQuery(period), own, source, size: WORK_PAGE_SIZE };
+	const queryKey = getSourceActivityInfiniteQueryKey({ path, query: filter });
+	const query = useInfiniteQuery({
+		queryKey,
+		queryFn: async ({ pageParam, signal }) => {
+			const { data } = await getSourceActivity({
+				path,
+				query: { ...filter, cursor: pageParam },
+				signal,
+				throwOnError: true,
+			});
+			return data;
+		},
+		enabled,
+		initialPageParam: firstCursor,
+		getNextPageParam: (last) => last.nextCursor,
+	});
+	useQueryReadRefusal(queryKey, query.isError, query.error);
+	const paused = usePausedNextPage(queryKey, query.fetchStatus);
+	if (!enabled) {
+		return undefined;
+	}
+	return infiniteListState(
+		query,
+		(pages) => ({
+			period,
+			workspaceSlug,
+			items: [],
+			sourceItems: pages.flatMap((page) =>
+				page.content.flatMap((item) => {
+					const latest = item.occurrences[0];
+					return latest && isAvailableReference(item.reference)
+						? [{ ...item, lastOccurredAt: latest.occurredAt }]
+						: [];
+				}),
+			),
+			stale: false,
+		}),
+		paused,
+	);
 }
 
 /** The timeline, one piece of work per row, newest first, a page at a time, and its copy as text. */

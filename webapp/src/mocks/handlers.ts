@@ -109,6 +109,7 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/connections/:connectionId/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
 	),
+	http.get("*/workspaces/:workspaceSlug/work/sources", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/sync/progress", () =>
 		HttpResponse.json({ syncing: false }),
 	),

@@ -5,6 +5,8 @@ import {
 	getOpenWorkOptions,
 	getOwnActivityOptions,
 	getOwnActivityWorkOptions,
+	getSourceActivityOptions,
+	getWorkSourcesOptions,
 	getWorkspaceOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodQuery } from "@/areas/work/activity/activity-period";
@@ -14,7 +16,11 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
-import { activitySources, pageActivitySelection } from "@/areas/work/activity/activity-source";
+import {
+	activityScope,
+	activitySources,
+	pageActivitySelection,
+} from "@/areas/work/activity/activity-source";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
@@ -59,17 +65,30 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	beforeLoad: async ({ context, params, search, location }) => {
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
-		const selection = pageActivitySelection(workspaceItem?.activitySources ?? [], search);
 		if (
-			selection.ambiguous ||
-			(search.source !== undefined && !selection.selected) ||
+			!workspaceItem ||
+			search.source === "" ||
 			search.repo?.some((key) => key.startsWith("source:")) === true
 		) {
 			throw notFound();
 		}
+		// A member can submit work without connecting an account. Neither list decides item access.
+		const grants = activityScope(search).combined
+			? await context.queryClient.query({
+					...getWorkSourcesOptions({ path: params }),
+					retry: false,
+				})
+			: [];
+		const selection = pageActivitySelection(workspaceItem.activitySources, search, [
+			...workspaceItem.workSources,
+			...grants,
+		]);
+		if (selection.ambiguous || (search.source !== undefined && !selection.selected)) {
+			throw notFound();
+		}
 		// Pin the default on shared links before a new connection can change which source comes first.
 		if (search.view !== undefined && search.source === selection.sourceKey) {
-			return;
+			return { grants };
 		}
 		const view =
 			search.view ??
@@ -82,7 +101,24 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 						...getWorkspaceOptions({ path: params }),
 						retry: false,
 					});
-					if (!workspace.hasScmIdentity) {
+					if (selection.readOther) {
+						const page = await context.queryClient.query({
+							...getSourceActivityOptions({
+								path: params,
+								query: {
+									...periodQuery(periodFromSearch(search)),
+									own: true,
+									source: selection.sourceKey,
+									size: 1,
+								},
+							}),
+							retry: false,
+						});
+						if (page.content.length > 0) {
+							return true;
+						}
+					}
+					if (!selection.readCode || !workspace.hasScmIdentity) {
 						return false;
 					}
 					if (selection.all) {
@@ -101,7 +137,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 							return true;
 						}
 						// Open work has no combined read. Only an empty history needs this check.
-						for (const site of activitySources(workspaceItem?.activitySources ?? [])) {
+						for (const site of activitySources(workspaceItem.activitySources)) {
 							if (await hasOpenWork(context.queryClient, params.workspaceSlug, site.sourceKey)) {
 								return true;
 							}

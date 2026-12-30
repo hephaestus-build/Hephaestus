@@ -131,6 +131,7 @@ export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 export const PAIRING_REQUEST = "4b8f0c1e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 
 export const WORK_ITEM_DETAIL = {
+	history: [],
 	item: { id: "901", kind: pull.kind, reference: pull },
 	asOf: minutesBefore(1),
 	relations: [{ kind: "CLOSES", item: { id: "902", kind: issue.kind, reference: issue } }],
@@ -324,6 +325,7 @@ export const accountHandlers = [
 				id: 2,
 				displayName: "LRZ",
 				sites: [],
+				workSources: [],
 				activitySources: [],
 				practicesEnabled: true,
 			}),

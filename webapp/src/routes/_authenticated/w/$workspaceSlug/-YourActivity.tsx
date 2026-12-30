@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
+import { combinedActivity } from "@/areas/work/activity/combined-activity";
 
 import { useActivitySource } from "./-use-activity-source";
 
@@ -23,7 +24,12 @@ import {
 import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
-import { useActivityPerson, useActivityWork, useOpenWork } from "@/areas/work/hooks/use-activity";
+import {
+	useActivityPerson,
+	useActivityWork,
+	useSourceActivity,
+	useOpenWork,
+} from "@/areas/work/hooks/use-activity";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
@@ -65,10 +71,7 @@ export function YourActivity() {
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const detailStack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
 	const view = search.list === "people" ? "timeline" : search.list;
-	const { selection, grammar, provider, sourcePicker } = useActivitySource(
-		workspace?.activitySources,
-		search,
-	);
+	const { selection, grammar, provider, sourcePicker } = useActivitySource(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
 	const account = accountOf(
@@ -86,7 +89,7 @@ export function YourActivity() {
 		period,
 		own: true as const,
 		repo: selection.repo,
-		enabled: account.status === "ready",
+		enabled: selection.readCode && account.status === "ready",
 	};
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
 	const singleAccount = scope.enabled && !selection.all;
@@ -96,12 +99,20 @@ export function YourActivity() {
 		enabled: singleAccount,
 	});
 	const overview = useActivityPerson({ ...scope, enabled: singleAccount });
-	const timeline = useActivityWork({
+	const code = useActivityWork({
 		...scope,
 		repo: selection.timelineRepo,
 		// Your own copy is headed by what it is; a member's or a team's names whose it is.
 		copy: { title: "Activity", people: false },
 	});
+	const other = useSourceActivity({
+		workspaceSlug,
+		period,
+		own: true,
+		source: selection.sourceKey,
+		enabled: selection.readOther && (account.status === "ready" || account.status === "none"),
+	});
+	const timeline = combinedActivity(scope.enabled ? code : undefined, other);
 	const categoryWorkLog = useActivityWork({
 		...scope,
 		kinds: category ? ACTIVITY_CATEGORY_DEFS[category].kinds : undefined,
@@ -176,6 +187,7 @@ export function YourActivity() {
 					void setSearch((previous) => ({ ...previous, list }), { state: true, replace: true });
 				}}
 				sourcePicker={sourcePicker}
+				itemsOnly={selection.readOther && (!selection.readCode || account.status === "none")}
 				reviewNow={
 					mayRequestReview
 						? {
@@ -218,7 +230,7 @@ export function YourActivity() {
 				renderItem={({ itemId, ...drawer }) => (
 					<WorkItem workspaceSlug={workspaceSlug} itemId={itemId} drawer={drawer} />
 				)}
-				stack={scope.enabled ? detailStack : []}
+				stack={scope.enabled || other ? detailStack : []}
 				onClose={stackControls.close}
 				pageLabel={entryLabel("activity")}
 				period={period}

@@ -2,10 +2,12 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { atlasWeek } from "@/stories/atlas-activity";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	getActivityFacetsQueryKey,
+	getSourceActivityInfiniteQueryKey,
 	getActivityPeopleQueryKey,
 	getActivityPersonWorkInfiniteQueryKey,
 	getActivityWorkInfiniteQueryKey,
@@ -338,6 +340,10 @@ function servePracticesOff(readerRole: WorkspaceMembership["role"]) {
 	);
 }
 
+const workSources = atlasWeek.sourceItems.map((item) => item.reference);
+const codeSources = atlasWeek.items.map(({ work }) => work.reference);
+const connectedWorkspace = workspaceListItem("acme", { activitySources: codeSources, workSources });
+
 describe("Your activity", () => {
 	let reads: URL[] = [];
 	const record = (request: Request) => {
@@ -381,6 +387,111 @@ describe("Your activity", () => {
 	});
 
 	const readsOf = (path: string) => reads.filter((url) => apiPathOf(url).endsWith(path));
+
+	it("shows connected tools in your timeline without a code account", async () => {
+		const requests: URL[] = [];
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...connectedWorkspace, hasScmIdentity: false }),
+			),
+			http.get("*/workspaces/acme/work/activity", ({ request }) => {
+				requests.push(new URL(request.url));
+				return HttpResponse.json({ content: atlasWeek.sourceItems });
+			}),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("No connected account")).toBeNull();
+		expect(screen.queryByRole("tab", { name: "Open work" })).toBeNull();
+		expect(screen.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		expect(readsOf("/activity/me/work")).toHaveLength(0);
+		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+		expect(requests).toHaveLength(1);
+		expect(requests[0]?.searchParams.get("own")).toBe("true");
+		expect(requests[0]?.searchParams.get("range")).toBe("90d");
+		expect(requests[0]?.searchParams.has("source")).toBe(false);
+	});
+
+	it("opens a board from a submission grant without a linked account", async () => {
+		const board = atlasWeek.sourceItems[2];
+		assert(board);
+		const source = board.reference.origin.sourceKey;
+		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...workspaceListItem("acme"), hasScmIdentity: false }),
+			),
+			http.get("*/workspaces/acme/work/sources", () => HttpResponse.json([board.reference])),
+			http.get("*/workspaces/acme/work/activity", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ content: [board] });
+			}),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
+		expect(router.state.location.search.source).toBe(source);
+		expect(
+			readsOf("/work/activity").map(({ searchParams }) => Object.fromEntries(searchParams)),
+		).toStrictEqual([{ own: "true", range: "90d", source, size: "30" }]);
+		expect(readsOf("/activity/me")).toHaveLength(0);
+		expect(readsOf("/activity/me/work")).toHaveLength(0);
+		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+	});
+
+	it("lists a linked source once alongside a separate submission grant", async () => {
+		const [thread, , board] = atlasWeek.sourceItems;
+		assert(thread);
+		assert(board);
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { workSources: [thread.reference] })]),
+			),
+			http.get("*/workspaces/acme/work/sources", () =>
+				HttpResponse.json([thread.reference, board.reference, { availability: "UNAVAILABLE" }]),
+			),
+			http.get("*/workspaces/acme/work/activity", () =>
+				HttpResponse.json({ content: [thread, board] }),
+			),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("combobox", { name: "Activity source" }));
+		await expect(screen.findAllByRole("option")).resolves.toHaveLength(3);
+		screen.getByRole("option", { name: "All sources" });
+		for (const { reference } of [thread, board]) {
+			screen.getByRole("option", { name: new RegExp(reference.origin.name, "u") });
+		}
+	});
+
+	it("does not fall back to another source after a refused grant lookup", async () => {
+		server.use(
+			http.get("*/workspaces/acme/work/sources", () => new HttpResponse(null, { status: 403 })),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await waitFor(() => expect(router.state.matches.at(-1)?.status).toBe("error"));
+		expect(readsOf("/activity/me")).toHaveLength(0);
+		expect(readsOf("/activity/me/work")).toHaveLength(0);
+		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+	});
+
+	it("selects your source history when opening Work without a chosen view", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([{ ...connectedWorkspace, activitySources: [] }]),
+			),
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...connectedWorkspace, hasScmIdentity: false }),
+			),
+			http.get("*/workspaces/acme/work/activity", () =>
+				HttpResponse.json({ content: atlasWeek.sourceItems }),
+			),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/work");
+		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
+		expect(router.state.location.search.view).toBe("yours");
+		expect(readsOf("/activity/me")).toHaveLength(0);
+	});
 
 	it.each(["source=missing", "source=", `source=${"a".repeat(129)}`, "repo=source:*"])(
 		"does not resolve an unknown source against another connection (%#)",
@@ -1682,6 +1793,99 @@ describe("Workspace activity", () => {
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(router.state.location.search.source).toBeUndefined());
 		expect(router.state.location.search.detail).toBeUndefined();
+	});
+
+	it("removes both histories after a refused source page and keeps them hidden through a later outage", async () => {
+		const requests: URL[] = [];
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme/activity/work", () =>
+				HttpResponse.json({ content: atlasWeek.items }),
+			),
+			http.get(
+				"*/workspaces/acme/work/activity",
+				({ request }) => {
+					requests.push(new URL(request.url));
+					return HttpResponse.json({ content: atlasWeek.sourceItems, nextCursor: "next-source" });
+				},
+				{ once: true },
+			),
+			http.get(
+				"*/workspaces/acme/work/activity",
+				({ request }) => {
+					requests.push(new URL(request.url));
+					return HttpResponse.json({ status: 403, title: "Access denied" }, { status: 403 });
+				},
+				{ once: true },
+			),
+			http.get("*/workspaces/acme/work/activity", () =>
+				HttpResponse.json({ status: 503, title: "Not now" }, { status: 503 }),
+			),
+		);
+		const user = userEvent.setup();
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("Keep routes offline");
+		await user.click(screen.getByRole("button", { name: "Show earlier activity" }));
+		await screen.findByText(/Ask a workspace admin or instance admin for access/u);
+		expect(requests[1]?.searchParams.get("cursor")).toBe("next-source");
+		expect(screen.queryByText("Keep routes offline")).toBeNull();
+		expect(screen.queryByText("Trail planning")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Copy code activity" })).toBeNull();
+		await act(async () => {
+			await queryClient.invalidateQueries({
+				queryKey: getSourceActivityInfiniteQueryKey({
+					path: { workspaceSlug: "acme" },
+					query: { range: "90d", own: false, size: 30 },
+				}),
+				exact: true,
+			});
+		});
+		await screen.findByRole("button", { name: /^Retry$/u });
+		expect(screen.queryByText("Trail planning")).toBeNull();
+		expect(screen.queryByText("Keep routes offline")).toBeNull();
+	});
+
+	it("combines all connected tools, then removes the code rows for a selected conversation source", async () => {
+		const requests: URL[] = [];
+		const [discussion] = atlasWeek.sourceItems;
+		assert(discussion);
+		const { origin } = discussion.reference;
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme/activity/work", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ content: atlasWeek.items });
+			}),
+			http.get(
+				"*/workspaces/acme/work/activity",
+				({ request }) => {
+					requests.push(new URL(request.url));
+					return HttpResponse.json({ content: atlasWeek.sourceItems });
+				},
+				{ once: true },
+			),
+			http.get("*/workspaces/acme/work/activity", ({ request }) => {
+				requests.push(new URL(request.url));
+				return HttpResponse.json({ content: [discussion] });
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
+		screen.getByText("Which map should we cache offline?");
+		screen.getByText("Keep routes offline");
+		expect(requests[0]?.searchParams.get("own")).toBe("false");
+		expect(requests[0]?.searchParams.has("source")).toBe(false);
+		expect(readsOf("/activity/work")[0]?.searchParams.getAll("repo")).toStrictEqual(["source:*"]);
+		await user.click(screen.getByRole("combobox", { name: "Activity source" }));
+		await user.click(await screen.findByRole("option", { name: new RegExp(origin.name, "u") }));
+		await waitFor(() => expect(requests.at(-1)?.searchParams.get("source")).toBe(origin.sourceKey));
+		await screen.findByText("Which map should we cache offline?");
+		expect(screen.queryByText("Keep routes offline")).toBeNull();
+		expect(screen.queryByText("Trail planning")).toBeNull();
+		expect(screen.queryByRole("tab", { name: "People" })).toBeNull();
+		expect(readsOf("/activity/work")).toHaveLength(1);
 	});
 
 	it("scopes a workspace path to one connection and resets it on switch", async () => {

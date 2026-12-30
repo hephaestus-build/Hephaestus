@@ -219,6 +219,7 @@ const sourceItems = [
 		exampleReference({
 			provider: "FIGMA",
 			kind: "design.board",
+			sourceKey: "submission:FIGMA",
 			id: "501",
 			title: "Trail planning",
 			noun: { one: "FigJam board", many: "FigJam boards" },

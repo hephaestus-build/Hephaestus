@@ -62,6 +62,7 @@ function GitLabWizardPage() {
 					...data,
 					publishesPublicActivity: false,
 					sites: [],
+					workSources: [],
 					activitySources: [],
 					onlyOwner: true,
 					linkHosts: [],

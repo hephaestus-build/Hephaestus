@@ -89,6 +89,7 @@ const WORKSPACE_LIST_ITEM = {
 	workspaceSlug: "acme",
 	accountLogin: "acme",
 	sites: [],
+	workSources: [],
 	activitySources: [],
 };
 const ACME = { path: { workspaceSlug: "acme" } };
