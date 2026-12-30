@@ -69,5 +69,6 @@ export interface LineFinding {
 }
 export const ReviewLines = createContext<{
 	changes: WorkChanges;
+	onNavigate?: () => void;
 	setFindings: Dispatch<SetStateAction<LineFinding[]>>;
 } | null>(null);

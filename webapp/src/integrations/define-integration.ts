@@ -98,13 +98,27 @@ export interface NativeActivity {
 /** Code hosts put the review between the request summary and the conversation. */
 export type ItemContent = ReactElement | ((afterSummary: ReactElement) => ReactElement);
 
+/** The integration places the review and navigation in the native reading order. */
+export interface ItemParts {
+	reference: VisibleReference;
+	level: 2 | 3;
+	asOf: Date;
+	revision?: string;
+	review: ReactElement;
+	links?: ReactElement;
+	history?: ReactElement;
+	discussion?: ReactElement;
+	open?: ReactElement;
+}
+
 export interface Artwork {
 	workDetail?: (
 		response: GetWorkItemResponse,
 		level: 2 | 3,
 	) =>
 		| {
-				content: ItemContent;
+				renderItem?: (parts: ItemParts) => ReactElement;
+				content?: ItemContent;
 				sidebar?: ReactElement;
 				historyDetails?: ReactElement;
 				discussions?: WorkDiscussions;

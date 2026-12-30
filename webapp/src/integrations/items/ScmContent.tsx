@@ -56,6 +56,7 @@ interface ScmContentProps {
 	review?: ReactElement;
 	children?: ReactNode;
 	afterSummary?: ReactNode;
+	onNavigate?: () => void;
 }
 
 export function ScmContent({
@@ -73,11 +74,12 @@ export function ScmContent({
 	review,
 	children,
 	afterSummary,
+	onNavigate,
 }: ScmContentProps) {
 	const today = new Date(useNow());
 	const { work, body } = detail;
 	const changes = work.type === "PULL_REQUEST" ? detail.changes : undefined;
-	const { findings, context } = useReviewLines(changes, renderDiff, renderFiles);
+	const { findings, context } = useReviewLines(changes, renderDiff, renderFiles, onNavigate);
 	if (!isAvailableReference(work.reference)) {
 		return null;
 	}
@@ -355,14 +357,15 @@ function branches(
 	};
 }
 
-function useReviewLines(
+export function useReviewLines(
 	changes: WorkChanges | undefined,
 	renderDiff: ScmContentProps["renderDiff"],
 	renderFiles: ScmContentProps["renderFiles"],
+	onNavigate?: () => void,
 ) {
 	const [findings, setFindings] = useState<LineFinding[]>([]);
 	const displayedChanges = (renderDiff ?? renderFiles) && changes;
-	const context = displayedChanges ? { changes: displayedChanges, setFindings } : null;
+	const context = displayedChanges ? { changes: displayedChanges, setFindings, onNavigate } : null;
 
 	return { findings, context };
 }
