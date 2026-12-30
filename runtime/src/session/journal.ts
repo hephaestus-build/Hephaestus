@@ -2,6 +2,7 @@ import type { Cause } from "#src/contract/review.ts";
 import type {
 	Act,
 	Conversation,
+	Copied,
 	Delivery,
 	Entry,
 	Envelope,
@@ -64,6 +65,7 @@ export interface Turn {
 	// Raised when the transcript is built again, and for each new try.
 	epoch: number;
 	try: number;
+	copied?: Copied;
 	// A text for a person went back to the model once, because it named what is internal.
 	returned?: true;
 }
@@ -110,6 +112,15 @@ function newerRevision(previous: Posted, revision: string, at: string) {
 // turn there knows only what was said there. A turn in the app knows the whole conversation.
 export const toolOf = (surface: Surface | undefined) =>
 	surface?.kind === "tool" ? surface.connection : undefined;
+// The transcript of a turn. A direct message of a tool has its own: the app's never gets there.
+export const transcriptOf = ({ room, asked }: Turn) => {
+	const place = toolOf(asked?.surface);
+	return place === undefined ? room : `${room}/${place}`;
+};
+const both = (one: Copied | undefined, other: Copied): Copied => ({
+	from: one && Date.parse(one.from) < Date.parse(other.from) ? one.from : other.from,
+	to: one && Date.parse(one.to) > Date.parse(other.to) ? one.to : other.to,
+});
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
 	`dm:${surface.connection}:${surface.channel}:${nativeId}`;
 
@@ -308,6 +319,21 @@ export class Journal {
 			return told === undefined || told === callId;
 		});
 	}
+	// The transcript of this turn took up a text of other work now, or a text that rests on one.
+	took(position: number, copied?: Copied) {
+		const turn = this.turn(position);
+		if (turn) {
+			const at = new Date().toISOString();
+			turn.copied = both(turn.copied, copied ?? { from: at, to: at });
+			this.save(turn);
+			const name = `pi:copied:${transcriptOf(turn)}`;
+			this.kv.put(name, both(this.kv.get<Copied>(name), turn.copied));
+		}
+	}
+	// What the words of this turn can hold a copy of.
+	copied(turn: Turn) {
+		return this.kv.get<Copied>(`pi:copied:${transcriptOf(turn)}`);
+	}
 	turn(position: number) {
 		return this.kv.get<Turn>(key("pending:", position));
 	}
@@ -448,6 +474,10 @@ export class Journal {
 		for (const message of messages) {
 			if ("position" in message && typeof message.position === "number") {
 				uses.add(message.position);
+				const { copied } = this.kv.get<Posted>(key("message:", message.position)) ?? {};
+				if (copied) {
+					this.took(turn.position, copied);
+				}
 			}
 		}
 		this.kv.put(name, [...uses]);
@@ -459,6 +489,7 @@ export class Journal {
 			position,
 			id: crypto.randomUUID(),
 			turnId: turn?.id,
+			copied: message.sender === self && turn ? this.copied(turn) : undefined,
 		});
 		if (uses) {
 			this.kv.put(key("uses:", position), uses);
@@ -776,6 +807,52 @@ export class Journal {
 			true,
 		);
 	}
+	// Removes each answer and ends each note that was written after a look in this time.
+	private uncopy(gone: Copied) {
+		const during = (copied: Copied | undefined) =>
+			copied !== undefined &&
+			Date.parse(copied.from) <= Date.parse(gone.to) &&
+			Date.parse(copied.to) >= Date.parse(gone.from);
+		// A converted answer has no time of its looks. What the tools gave its turn has one.
+		const turns = new Set<string>();
+		for (const [name, { at, kind, turn }] of this.kv.list<{
+			at: string;
+			kind?: string;
+			turn?: string;
+		}>({ prefix: "archive:" })) {
+			if (kind === "TOOL_RESULT" && during({ from: at, to: at })) {
+				this.kv.delete(name);
+				if (turn !== undefined) {
+					turns.add(turn);
+				}
+			}
+		}
+		for (const { id, copied } of this.memory.current()) {
+			if (during(copied)) {
+				this.memory.end(id, "source gone");
+			}
+		}
+		for (const turn of this.pending()) {
+			if (during(turn.copied)) {
+				// The turn goes on. What it did stays done, without the words.
+				const calls = turn.calls.map((call) =>
+					call.result === undefined
+						? call
+						: { ...call, request: {}, result: "Removed", late: undefined },
+				);
+				this.save({ ...turn, calls, copied: undefined });
+			}
+		}
+		this.remove(
+			this.rows<Posted>("message:").filter(
+				(m) =>
+					m.sender === self &&
+					(during(m.copied) ||
+						(m.imported === true && m.turnId !== undefined && turns.has(m.turnId))),
+			),
+			true,
+		);
+	}
 	// Erases what is older than the retention. The dates are Java's: `copies` for what a tool
 	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
 	// An answer goes at its own age, not with the question that it rests on.
@@ -920,6 +997,11 @@ export class Journal {
 			}
 			case "forget": {
 				this.forgetTool(body, at);
+				this.record(cause, body, at);
+				break;
+			}
+			case "uncopy": {
+				this.uncopy(body);
 				this.record(cause, body, at);
 				break;
 			}

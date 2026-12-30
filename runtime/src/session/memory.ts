@@ -4,7 +4,7 @@ import type { Readers, Ref } from "#src/together/forms.ts";
 import { opens } from "./readers.ts";
 
 export const refused = new Error("Rejected change");
-type Draft = Pick<Note, "id" | "text" | "sources" | "about" | "readers" | "by">;
+type Draft = Pick<Note, "id" | "text" | "sources" | "about" | "readers" | "by" | "copied">;
 
 // The notes of one session. An ended note keeps its id and its reason, never its words.
 export class Memory {

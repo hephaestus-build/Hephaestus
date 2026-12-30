@@ -8,7 +8,7 @@ import { accepted, World } from "./session-world.ts";
 
 await using world = new World({
 	workspace: "17",
-	members: ["6", "7", "8", "9"],
+	members: ["5", "6", "7", "8", "9"],
 	admins: [],
 	places: {},
 	items: {},
@@ -482,6 +482,86 @@ console.log("ok a direct message knows only what was said there");
 	await answered(5);
 }
 console.log("ok a tool that is disconnected");
+
+// A source ended that a tool can have shown, such as a channel. Nothing says which answer copied it.
+{
+	const amir = world.mentor("5");
+	const { script } = world;
+	world.script = (view, owner) => {
+		if (view.asked !== "Look at pr1") {
+			return script(view, owner);
+		}
+		const [first, second] = [
+			{ name: "read", arguments: { work: "pr1", request: '{"op":"source","scope":"discussion"}' } },
+			{
+				name: "note",
+				arguments: { text: "Copied into a note", about: [], sources: [] },
+			},
+		];
+		return [first, second][view.results.length] ?? script(view, owner);
+	};
+	const ask = async (id: string, text: string) =>
+		world.post(
+			amir,
+			"event",
+			id,
+			{ ...said(id, text, {}, "5"), to: amir, cause: cause(id, "5") },
+			"5",
+		);
+	const texts = async () =>
+		z
+			.object({ content: z.array(z.object({ text: z.string() })) })
+			.parse(await world.inspect(amir, { op: "entries", conversation: "main", size: 20 }, "5"))
+			.content.map((one) => one.text)
+			.toReversed();
+	const notes = async () =>
+		z
+			.array(z.object({ text: z.string() }))
+			.parse(await world.inspect(amir, { op: "notes", after: 0 }, "5"))
+			.map((one) => one.text);
+	const questions = ["Before the look", "Look at pr1", "After the look"];
+	for (const [n, text] of questions.entries()) {
+		await accepted(ask(`look-${String(n)}`, text));
+		await world.until(`answer ${String(n)}`, async () => {
+			const all = await texts();
+			return all.length === 2 * n + 2;
+		});
+	}
+	assert.deepEqual(await notes(), ["Copied into a note"]);
+	const uncopy = async (key: string, from: string, to: string, person?: string) =>
+		world.post(
+			amir,
+			"event",
+			key,
+			{ to: amir, at: to, cause: cause(key, "5"), body: { kind: "uncopy", from, to } },
+			person,
+		);
+	assert.deepEqual(await uncopy("mine", at, at, "5"), denied);
+	const before = await texts();
+	await accepted(uncopy("earlier", at, "2026-01-02T00:00:00Z"));
+	assert.deepEqual(await texts(), before);
+	const now = new Date().toISOString();
+	const first = await uncopy("channel", at, now);
+	assert.ok(first.ok);
+	assert.deepEqual(await uncopy("channel", at, now), first);
+	const kept = ["Before the look", "You said: Before the look", "Look at pr1", "After the look"];
+	assert.deepEqual(await texts(), kept);
+	assert.deepEqual(await notes(), []);
+	const stored = world.stored();
+	assert.ok(!stored.includes("Copied into a note"));
+	assert.ok(!stored.includes("You said: Look at pr1"));
+	// The conversation goes on, in a transcript that has not looked.
+	await accepted(ask("look-3", "And now?"));
+	await world.until("the next answer", async () => {
+		const all = await texts();
+		return all.length === 6;
+	});
+	assert.ok(!(world.prompts.at(-1)?.raw ?? "").includes("You said: After the look"));
+	await accepted(uncopy("again", at, new Date().toISOString()));
+	assert.deepEqual(await texts(), [...kept, "And now?", "You said: And now?"]);
+	world.script = script;
+}
+console.log("ok a source that a tool showed");
 
 // The conversion of an old conversation. A question that it answered is not asked again.
 {

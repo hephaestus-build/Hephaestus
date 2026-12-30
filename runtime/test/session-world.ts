@@ -207,6 +207,9 @@ export class World extends AsyncDisposableStack {
 			case "retention": {
 				return this.retention;
 			}
+			case "resolve": {
+				return { state: "unavailable" };
+			}
 			case "reply": {
 				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
 				return { state: "pending", reason: "Waiting for the tool" };

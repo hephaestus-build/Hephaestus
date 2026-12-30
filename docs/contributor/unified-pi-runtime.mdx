@@ -178,6 +178,13 @@ The session erases each message that came over this connection up to that time, 
 A message that arrives later but was written before that time is refused.
 A new connection to the same tool starts with no history.
 
+### What a tool showed [#copies]
+
+A session can repeat what it read in other work, and nothing says which of its sentences does.
+So each answer and each note keeps the time of the first and of the last look that its transcript had taken up (`copied`).
+The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time, and what rests on them.
+It builds its transcripts again, and an open turn goes on.
+
 ## Live updates
 
 The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorStreams`).

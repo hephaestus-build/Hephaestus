@@ -256,6 +256,7 @@ export function shared(desk: Desk) {
 							about: a.about,
 							readers: room.readers,
 							by: "session",
+							copied: journal.copied(turn),
 						},
 						old?.revision ?? null,
 					);

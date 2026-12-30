@@ -5,6 +5,7 @@ import {
 	hook,
 	type ConversationId,
 	type Harness,
+	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import type { Cause } from "#src/contract/review.ts";
@@ -29,9 +30,9 @@ import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, parts, profile } from "./java.ts";
-import { Journal, rejected, self, toolOf, type Turn } from "./journal.ts";
+import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
 import type { Posted } from "./timeline.ts";
-import { character, repeat, shared } from "./tools.ts";
+import { character, placed, repeat, shared } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -78,16 +79,13 @@ export function standing(address: Address): Conversation {
 		? { id: "main", readers: { item: parts(address).subject }, members: [], state: "open" }
 		: { id: "main", readers: { people: [person] }, members: [person], state: "open" };
 }
-// The transcript of a turn. A direct message of a tool has its own: the app's never gets there.
-const transcriptOf = ({ room, asked }: Turn) => {
-	const place = toolOf(asked?.surface);
-	return place === undefined ? room : `${room}/${place}`;
-};
 // A retry from the app gets a new timestamp from the server. The words decide.
 const timeless = (body: Envelope["body"]) =>
 	body.kind === "said" ? { ...body, message: { ...body.message, at: null } } : body;
 const digestOf = async ({ to, cause, body }: Envelope) =>
 	sha(JSON.stringify([to, { ...cause, at: null }, timeless(body)]));
+// The tools that show nothing of other work. `history` names the looks of each message that it shows.
+const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
 const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
@@ -630,10 +628,28 @@ export class Session extends Erasable<Env> {
 	}
 	private tools(java: Java) {
 		const desk = this.desk(java);
-		return [
+		const { storage, journal } = desk;
+		const all: ToolRegistration[] = [
 			...shared(desk),
 			...(java.person === undefined ? work.tools(desk) : mentor.tools(desk)),
 		];
+		// A look counts from its start: the answer of a call can be lost.
+		return all.map((tool) =>
+			sightless.has(tool.name)
+				? tool
+				: {
+						...tool,
+						execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
+							const { turn } = placed(desk, api);
+							storage.transactionSync(() => journal.took(turn.position));
+							try {
+								return await tool.execute(args, api, context);
+							} finally {
+								storage.transactionSync(() => journal.took(turn.position));
+							}
+						},
+					},
+		);
 	}
 	private async open(java: Java, sizes: Model) {
 		const { storage } = this.ctx;
@@ -704,6 +720,17 @@ export class Session extends Erasable<Env> {
 			? await journal.memory.select(room.readers, async (of) => java.opens(room.readers, of))
 			: [];
 		const rows = app ? await rowsOf(turn, java) : "Nothing of the app is here.";
+		this.ctx.storage.transactionSync(() => {
+			// The picture of an item is a look at work. The profile of a person is not.
+			if (java.person === undefined) {
+				journal.took(turn.position);
+			}
+			for (const { copied } of notes) {
+				if (copied) {
+					journal.took(turn.position, copied);
+				}
+			}
+		});
 		const late = turn.calls.filter((call) => call.late === true);
 		return [
 			"Now. This replaces every earlier copy.",
@@ -850,6 +877,13 @@ export class Session extends Erasable<Env> {
 				return;
 			}
 			journal.rests(turn, earlier, opens);
+			if (inbox && !isEmpty(inbox)) {
+				journal.took(turn.position);
+			}
+			if (turn.copied) {
+				// The transcript is new, and this turn has looked before.
+				journal.took(turn.position, turn.copied);
+			}
 			storage.kv.put(key, content);
 			return content;
 		});
