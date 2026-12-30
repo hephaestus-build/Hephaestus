@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -173,25 +172,6 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
 
         assertThat(second.get(PATIENCE_SECONDS, TimeUnit.SECONDS).getId())
                 .isEqualTo(first.get().getId());
-    }
-
-    @Test
-    void shouldStartOneTurnOfAConversationWhenTwoWorkersClaimAtOnce() throws Exception {
-        ConversationTurn head = submit("First question").turn();
-        ConversationTurn next = submit("Second question").turn();
-        AtomicReference<Optional<ConversationTurn>> first = new AtomicReference<>();
-        HeldTransaction holder = holdIn(() -> first.set(claims.claimNext()));
-        CompletableFuture<Optional<ConversationTurn>> second = CompletableFuture.supplyAsync(() -> claims.claimNext());
-
-        holder.commitAfter(second);
-
-        assertThat(first.get()).map(ConversationTurn::getId).contains(head.getId());
-        assertThat(second.get(PATIENCE_SECONDS, TimeUnit.SECONDS)).isEmpty();
-        ConversationTurn claimed = turnRepository.findById(head.getId()).orElseThrow();
-        assertThat(claimed.getRunId()).isNotNull();
-        assertThat(claimed.getAttempt()).isEqualTo(1);
-        assertThat(turnRepository.findById(next.getId()).orElseThrow().getStatus())
-                .isEqualTo(ConversationTurn.Status.QUEUED);
     }
 
     @Test

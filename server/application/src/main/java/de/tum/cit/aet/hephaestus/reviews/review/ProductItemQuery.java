@@ -184,13 +184,18 @@ public class ProductItemQuery {
         }
     }
 
+    /** Whether {@link #currentWorkVersion} can know the version of an item of this kind. */
+    static boolean hasWorkVersion(String kind) {
+        return WORK_KINDS.contains(kind);
+    }
+
     /**
      * The version of an issue's or a pull request's work as Hephaestus stores it now, read within the caller's
      * transaction. Any other kind is unknown without a read of its source. A capture failure propagates.
      */
     public CurrentWorkVersion currentWorkVersion(long workspaceId, long itemId) {
         var row = rows.items(workspaceId, Set.of(itemId)).stream().findFirst().orElseThrow();
-        if (!WORK_KINDS.contains(row.kind())) return CurrentWorkVersion.Unknown.INSTANCE;
+        if (!hasWorkVersion(row.kind())) return CurrentWorkVersion.Unknown.INSTANCE;
         if (row.removedAt() != null) return CurrentWorkVersion.Removed.INSTANCE;
         var item = ref(workspaceId, row);
         try {

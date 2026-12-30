@@ -362,7 +362,7 @@ BEGIN
         'scm.pull-request.diff', 'work/change/diff.patch', 'README.md', 'NEW', 12, 12, cited_line,
         encode(sha256(convert_to(cited_line, 'UTF8')), 'hex')
       FROM generate_series(0, 1) q WHERE f.ordinal = 1 OR (f.ordinal = 2 AND q = 0)
-      ON CONFLICT (result_id, ordinal) DO NOTHING;
+      ON CONFLICT (result_id, workspace_id, ordinal) DO NOTHING;
       UPDATE review_item SET state = 'JUDGED'
       WHERE review_item.review_id = this_review AND practice_id = 923100 + f.ordinal AND item_id = target.item_id
         AND state = 'LISTED';

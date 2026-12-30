@@ -2527,7 +2527,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     ScmEventPayload.IssueData.from(parent),
                     Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
-                    expired ? null : Instant.now(),
+                    Instant.now().minus(Duration.ofHours(expired ? 7 : 0)),
                     foundBySync(setup.fixture(), type)));
         });
 

@@ -26,6 +26,8 @@ CREATE TABLE public.workflow_head (
     CONSTRAINT ck_workflow_head_active CHECK (active_version_id IS NULL OR active_blocked_reason IS NULL),
     CONSTRAINT ck_workflow_head_draft CHECK (draft_version_id IS NULL OR draft_blocked_reason IS NULL)
 );
+CREATE INDEX idx_workflow_head_active ON public.workflow_head (workspace_id, workflow_key, active_version_id);
+CREATE INDEX idx_workflow_head_draft ON public.workflow_head (workspace_id, workflow_key, draft_version_id);
 
 -- A personal workspace purge runs with the owner's account binding. Keep the existing purge operation.
 CREATE OR REPLACE FUNCTION public.delete_practice_workflows(p_workspace bigint) RETURNS void
@@ -898,6 +900,7 @@ CREATE TABLE public.workflow_decision (
     PRIMARY KEY (workspace_id,workflow_key,revision),
     CONSTRAINT sfk_workflow_decision_head FOREIGN KEY (workspace_id,workflow_key) REFERENCES public.workflow_head(workspace_id,workflow_key) ON DELETE CASCADE
 );
+CREATE INDEX idx_workflow_decision_admin ON public.workflow_decision (admin_id);
 ALTER TABLE public.workflow_decision ENABLE ROW LEVEL SECURITY;
 CREATE POLICY workflow_decision_owner ON public.workflow_decision TO hephaestus_app
  USING(workspace_id=public.current_owner_workspace()) WITH CHECK(workspace_id=public.current_owner_workspace());
@@ -913,6 +916,7 @@ CREATE TABLE public.calibration_session (
     CONSTRAINT sfk_calibration_session_case FOREIGN KEY (case_id,workspace_id,account_id) REFERENCES public.calibration_capture(id,workspace_id,account_id) ON DELETE CASCADE
 );
 CREATE INDEX idx_calibration_session_owner ON public.calibration_session(account_id,workspace_id,case_id);
+CREATE INDEX idx_calibration_session_workspace ON public.calibration_session (workspace_id);
 ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
 CREATE POLICY calibration_session_owner ON public.calibration_session TO hephaestus_app
  USING(account_id=public.current_owner_account()) WITH CHECK(account_id=public.current_owner_account());
@@ -1168,6 +1172,9 @@ CREATE TABLE public.case_expectation (
 ALTER TABLE public.case_expectation
     ADD CONSTRAINT sfk_case_expectation_case FOREIGN KEY (case_id, workspace_id)
         REFERENCES public.calibration_capture(id, workspace_id) ON DELETE CASCADE;
+CREATE INDEX idx_case_expectation_version ON public.case_expectation (decided_at_version_id, practice_id, workspace_id);
+CREATE INDEX idx_case_expectation_about ON public.case_expectation (about_account_id);
+CREATE INDEX idx_case_expectation_changed_by ON public.case_expectation (changed_by);
 ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app
     USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());

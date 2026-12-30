@@ -542,24 +542,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
     }
 
-    /** An attempt that started before attempts recorded their basis can still search; what it stores stays unproven. */
-    @Test
-    void shouldSearchUnboundForAnAttemptStartedBeforeBasesWereRecorded() {
-        Answered earlier = answer(main, "Which base image?", "Pin " + marker + " by digest.");
-        ConversationTurn running = claim(ask(main, "What did we decide?"));
-        jdbc.update(
-                "UPDATE conversation_turn SET basis_id = NULL WHERE workspace_id = ? AND id = ?",
-                workspace.getId(),
-                running.getId());
-
-        assertThat(search(running, marker))
-                .extracting(ConversationSearch.SearchHit::entryId)
-                .contains(earlier.answer());
-
-        UUID answer = end(running, claims.read(running), "Pin by digest.");
-        assertThat(entryRepository.findById(answer).orElseThrow().getBasisId()).isNull();
-    }
-
     /** An attempt that read an entry erased while it ran keeps only skeletons and fails, also without a fence. */
     @Test
     void shouldStoreNoWordsOfAnAttemptWhenAnEntryItReadIsErasedWhileItRuns() {

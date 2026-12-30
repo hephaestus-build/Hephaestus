@@ -76,8 +76,7 @@ final class TableUses {
             "mentoring_plan",
             "mentoring_plan_person",
             "own_note",
-            "review_feedback",
-            "session");
+            "review_feedback");
 
     /**
      * The functions that a module offers to the modules above it, as a contract, and that module. A call from below counts
