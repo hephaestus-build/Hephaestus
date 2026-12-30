@@ -64,12 +64,19 @@ export interface OverviewLane extends WaitingLane {
 	query: string;
 }
 
+/** How one kind of work of one tool moves. Two tools are two flows, never one sum. */
 export interface OverviewFlow {
-	/** What moves: pull requests, merge requests. */
+	key: string;
+	/** What moves, as its tool names it: "Pull requests", "Merge requests". */
+	title: string;
 	noun: Noun;
-	provider?: string;
+	provider: string;
+	/** The kind of thing, for its icon: `scm.pull_request`. */
+	kind: string;
 	stages: readonly (FlowStage & { query?: string })[];
-	steps: readonly (FlowStep & { query?: string })[];
+	steps: readonly (FlowStep & { query?: string; waitingQuery?: string })[];
+	/** The last stage per week, oldest first, for the shape of twelve weeks beside its number. */
+	trend?: { label: string; weeks: readonly number[] };
 }
 
 /** One measure of one tool over the period, in that tool's own words. Never a sum across tools. */
@@ -159,7 +166,7 @@ export interface WorkOverviewData {
 	since?: OverviewSince;
 	now?: readonly OverviewNowRow[];
 	waiting?: { lanes: readonly OverviewLane[]; axis: string };
-	flow?: OverviewFlow;
+	flows?: readonly OverviewFlow[];
 	pace?: readonly OverviewMeasure[];
 	places?: OverviewPlaces;
 	reviewing?: OverviewReviewing;
