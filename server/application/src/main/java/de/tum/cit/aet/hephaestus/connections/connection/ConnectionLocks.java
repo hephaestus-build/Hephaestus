@@ -62,8 +62,11 @@ public interface ConnectionLocks {
     boolean shareStored(long workspaceId, IntegrationKind kind, String providerAccountId);
 
     /**
-     * For a caller that read nothing before: the newest active connection of the kind. Empty when there is none, or when
+     * For a caller that read nothing before: the sole active connection of the kind. Empty when there is none, or when
      * that connection ended during the wait.
      */
     Optional<LockedConnection> holdActive(long workspaceId, IntegrationKind kind);
+
+    /** Locks the named active connection and returns its current grant. */
+    Optional<LockedConnection> holdActive(long workspaceId, IntegrationKind kind, long connectionId);
 }

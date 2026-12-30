@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
@@ -34,17 +33,22 @@ import org.springframework.transaction.annotation.Transactional;
         })
 public class StoredCredentials {
     private final ConnectionRepository connections;
-    private final IntegrationCatalog tools;
     private final CredentialReader credentials;
     private final Workspaces workspaces;
 
-    /**
-     * The active connection of this kind and its token.
-     *
-     * @throws IllegalStateException when the workspace has two active source-control connections
-     */
+    /** No credential is read when several connections match. */
     public Optional<StoredCredential> find(long workspaceId, IntegrationKind kind, ConnectionPurpose purpose) {
-        return active(workspaceId, kind).flatMap(connection -> read(connection, purpose));
+        return connections.findActive(workspaceId, kind).flatMap(connection -> read(connection, purpose));
+    }
+
+    /** Check the workspace, state and client before reading this connection's credential. */
+    public Optional<StoredCredential> find(
+            long workspaceId, long connectionId, IntegrationKind kind, ConnectionPurpose purpose) {
+        return connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                .filter(connection -> connection.getKind().equals(kind))
+                .flatMap(connection -> read(connection, purpose));
     }
 
     /**
@@ -130,13 +134,6 @@ public class StoredCredentials {
     private boolean admits(ConnectionConfig config, long workspaceId, ConnectionPurpose purpose) {
         return config.purposesWhileInactive().contains(purpose)
                 || SourceConnectionReader.mayAsk(workspaces, workspaceId);
-    }
-
-    private Optional<Connection> active(long workspaceId, IntegrationKind kind) {
-        if (kind.family() != IntegrationFamily.SCM) return connections.findActive(workspaceId, kind);
-        return SourceConnectionReader.onlyActive(connections.findByWorkspaceIdAndStateAndKindIn(
-                        workspaceId, ConnectionState.ACTIVE, tools.sourceKinds()))
-                .filter(connection -> connection.getKind().equals(kind));
     }
 
     private Optional<StoredCredential> read(Connection connection, ConnectionPurpose purpose) {

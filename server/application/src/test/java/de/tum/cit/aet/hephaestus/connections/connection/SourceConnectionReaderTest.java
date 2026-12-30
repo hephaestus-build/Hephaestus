@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -73,7 +74,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 5L,
                 PAT,
                 null,
-                "course",
+                new Connection.Root(13L, AccountType.ORG, "course", null),
                 SINCE,
                 null,
                 Map.of());
@@ -84,6 +85,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         assertThat(sources.findActive(42L, IntegrationKind.GITHUB)).isEmpty();
         assertThat(sources.findForRequests(42L, 7L)).isEmpty();
         var source = sources.findForRequests(42L, 8L).orElseThrow();
+        assertThat(source.accountId()).isEqualTo(13L);
         assertThat(source.accountPath()).isEqualTo("course");
         assertThat(sources.isCurrent(42L, source.fencingToken())).isTrue();
         verifyNoInteractions(credentials);
@@ -279,6 +281,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 authMode,
                 serverUrl,
                 "instance",
+                null,
                 null,
                 SINCE,
                 Set.of(),

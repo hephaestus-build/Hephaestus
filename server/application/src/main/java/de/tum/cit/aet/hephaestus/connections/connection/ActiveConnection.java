@@ -19,6 +19,7 @@ import org.springframework.modulith.NamedInterface;
  * @param authMode          how the requests of the workspace sign in
  * @param serverUrl         the server as the connection stores it
  * @param providerAccountId the account at the provider that the connection stands for
+ * @param accountId         the native ID of the confirmed account, if known
  * @param accountPath       the confirmed login or group path, if known
  * @param since             when it last became active; null when no record names the time
  * @param problems          what is wrong with it now
@@ -32,6 +33,7 @@ public record ActiveConnection(
         AuthMode authMode,
         String serverUrl,
         @Nullable String providerAccountId,
+        @Nullable Long accountId,
         @Nullable String accountPath,
         @Nullable Instant since,
         Set<ConnectionProblemType> problems,

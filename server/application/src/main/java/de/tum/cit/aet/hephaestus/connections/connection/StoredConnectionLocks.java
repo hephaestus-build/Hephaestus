@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -116,8 +117,17 @@ class StoredConnectionLocks implements ConnectionLocks {
 
     @Override
     public Optional<LockedConnection> holdActive(long workspaceId, IntegrationKind kind) {
+        return lockActive(workspaceId, kind, null);
+    }
+
+    @Override
+    public Optional<LockedConnection> holdActive(long workspaceId, IntegrationKind kind, long connectionId) {
+        return lockActive(workspaceId, kind, connectionId);
+    }
+
+    private Optional<LockedConnection> lockActive(long workspaceId, IntegrationKind kind, @Nullable Long connectionId) {
         shareWorkspace(workspaceId);
-        return ConnectionRepository.unique(connections.lockActiveGrants(workspaceId, kind.name()))
+        return ConnectionRepository.unique(connections.lockActiveGrants(workspaceId, kind.name(), connectionId))
                 .map(row -> new LockedConnection(
                         new ConnectionFencingToken(
                                 row.getId(), kind, row.getLifecycleGeneration(), row.getCredentialsGeneration()),

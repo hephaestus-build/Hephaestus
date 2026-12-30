@@ -94,8 +94,7 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
 
     private boolean stillActive(Reference sender) {
         long workspaceId = sender.workspaceId();
-        var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
-                .filter(row -> row.fencingToken().connectionId() == sender.connectionId());
+        var held = locks.holdActive(workspaceId, IntegrationKind.GITLAB, sender.connectionId());
         if (held.isEmpty()) return false;
         var workspace = workspaces.findState(workspaceId).orElseThrow();
         if (WorkspaceStatus.SUSPENDED.name().equals(workspace.status())) throw new WorkspacePaused(workspaceId);
@@ -103,7 +102,7 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
         return workspace.active()
                 && scope.admitted(workspaceId).isPresent()
                 && held.get().fencingToken().lifecycleGeneration() == sender.lifecycle()
-                && sources.findActive(workspaceId, IntegrationKind.GITLAB)
+                && sources.findActive(workspaceId, sender.connectionId())
                         .filter(source -> source.isAt(instance.defaultServerUrl()))
                         .flatMap(GroupFacts::groupOf)
                         .filter(group -> group == sender.groupId())

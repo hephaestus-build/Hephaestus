@@ -37,6 +37,10 @@ public final class ConnectionFixtures {
 
     private ConnectionFixtures() {}
 
+    public static void confirmRoot(Connection connection, Connection.Root root) {
+        connection.confirmRoot(root);
+    }
+
     /**
      * A connection of a tool whose settings this server does not have, as after a downgrade. No query that loads its
      * settings works any more, also in other tests, so the caller ends with {@link #deleteUnreadable}.

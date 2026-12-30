@@ -136,7 +136,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
     public Optional<RecordedConnection> findLastActive(long workspaceId) {
         var all = findAll(workspaceId);
         var active = all.stream()
-                        .filter(connection -> connection.state() == ConnectionState.ACTIVE)
+                .filter(connection -> connection.state() == ConnectionState.ACTIVE)
                 .toList();
         return active.isEmpty() ? all.stream().findFirst() : ConnectionRepository.unique(active);
     }
@@ -167,7 +167,8 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
                 access.mode(),
                 access.serverUrl(),
                 row.providerAccountId(),
-                row.accountPath(),
+                row.root() == null ? null : row.root().nativeId(),
+                row.root() == null ? null : row.root().path(),
                 row.activatedAt(),
                 problems.stream().map(ConnectionProblem::type).collect(Collectors.toUnmodifiableSet()),
                 facts(row.config(), access));

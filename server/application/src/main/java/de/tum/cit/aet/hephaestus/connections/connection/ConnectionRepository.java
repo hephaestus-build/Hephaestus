@@ -84,7 +84,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long version,
             ConnectionConfig config,
             @Nullable String providerAccountId,
-            @Nullable String accountPath,
+            Connection.@Nullable Root root,
             @Nullable Instant activatedAt,
             @Nullable Instant rotationFailedAt,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
@@ -96,7 +96,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root.path, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -107,7 +107,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.root.path, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
+                c.providerAccountId, c.root, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
@@ -379,11 +379,12 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                credentials_generation AS "credentialsGeneration", version
         FROM connection
         WHERE workspace_id = :workspaceId AND kind = :kind AND state = 'ACTIVE'
+          AND (CAST(:connectionId AS bigint) IS NULL OR id = :connectionId)
         ORDER BY id
         LIMIT 2
         FOR UPDATE
         """)
-    List<ActiveGrantRow> lockActiveGrants(long workspaceId, String kind);
+    List<ActiveGrantRow> lockActiveGrants(long workspaceId, String kind, @Nullable Long connectionId);
 
     boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, ConnectionState state);
 
