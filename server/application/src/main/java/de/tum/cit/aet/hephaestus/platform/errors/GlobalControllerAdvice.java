@@ -28,6 +28,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -197,7 +198,22 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
                         "error.type",
                         exception.getMostSpecificCause().getClass().getName())
                 .log("External service request failed");
+        return unreachable();
+    }
 
+    @ExceptionHandler(ResourceAccessException.class)
+    ProblemDetail handleResourceAccessException(ResourceAccessException exception) {
+        // The message names the full URL, so only the type of the cause is logged.
+        log.atWarn()
+                .addKeyValue("event.name", "integration.request.failed")
+                .addKeyValue(
+                        "error.type",
+                        exception.getMostSpecificCause().getClass().getName())
+                .log("External service request failed");
+        return unreachable();
+    }
+
+    private static ProblemDetail unreachable() {
         return problem(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Service unavailable",
