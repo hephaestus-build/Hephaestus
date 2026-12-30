@@ -118,8 +118,9 @@ class SlackWorkApiIntegrationTest extends ToolWorkContract {
         link(stranger, provider, TEAM, "U2");
         var grant =
                 requests.findWithBot(ws, source, TEAM, ConnectionPurpose.WORK).orElseThrow();
-        when(slack.channelAccess(grant, CHANNEL, "U1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
-        when(slack.channelAccess(grant, CHANNEL, "U2")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
+        when(slack.channelAccess(grant, CHANNEL)).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
+        when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.standing(grant, "U2")).thenReturn(SlackMessageService.Standing.MEMBER);
         when(slack.memberPageOnce(grant, CHANNEL, null, 200))
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1"), null));
 

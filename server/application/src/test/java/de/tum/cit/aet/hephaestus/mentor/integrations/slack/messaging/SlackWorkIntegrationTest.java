@@ -22,10 +22,14 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRe
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackActivityReader;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ThreadReferences;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -79,6 +83,12 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private SourceOperations evidence;
 
+    @Autowired
+    private SlackActivityReader activity;
+
+    @Autowired
+    private ThreadReferences references;
+
     @Test
     void shouldShowWorkAndEvidenceOnlyToTheParticipantStillInThePrivateChannel() {
         var owner = persistUser("testuser");
@@ -96,8 +106,9 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         link(former, team, "U2");
         var grant = requests.findWithBot(ws, connection, team, ConnectionPurpose.WORK)
                 .orElseThrow();
-        when(slack.channelAccess(grant, "C1", "U1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
-        when(slack.channelAccess(grant, "C1", "U2")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
+        when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
+        when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.standing(grant, "U2")).thenReturn(SlackMessageService.Standing.MEMBER);
         when(slack.memberPageOnce(grant, "C1", null, 200))
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1"), null));
 
@@ -157,7 +168,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("This work is unavailable.");
-        verify(slack, atLeastOnce()).channelAccess(grant, "C1", "U2");
+        verify(slack, atLeastOnce()).standing(grant, "U2");
 
         var access = new SourceOperations.Access(ws, reader, "review", "1", 1, "PERSONAL");
         var snapshot = evidence.capture(access, id, null).orElseThrow();
@@ -173,6 +184,65 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(evidence.capture(denied, id, null)).isEmpty();
         assertThat(evidence.permits(denied, id, snapshot.revision(), snapshot.dependencies()))
                 .isFalse();
+    }
+
+    @Test
+    void shouldOpenAThreadToAnotherChannelMemberOnlyAfterTheChannelWasTold() {
+        var owner = persistUser("testuser");
+        var workspace = createWorkspace("launch", "Launch", "launch", AccountType.ORG, owner);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        long silent = accountId(owner);
+        long author = accountId(peer);
+        long ws = workspace.getId();
+        String team = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        long connection = connect(ws, team);
+        link(silent, team, "U1");
+        link(author, team, "U2");
+        var grant = requests.findWithBot(ws, connection, team, ConnectionPurpose.WORK)
+                .orElseThrow();
+        when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
+        when(slack.memberPageOnce(grant, "C1", null, 200))
+                .thenReturn(new SlackMessageService.MemberPage(List.of("U1", "U2"), null));
+        String root = "1798549200.000001";
+        messages.insertIfAbsent(ws, team, "C1", root, null, "U2", author, QUESTION);
+        threads.upsertOnMessage(ws, team, "C1", root, root, author);
+        var thread = threads.findByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackThreadTs(ws, team, "C1", root)
+                .orElseThrow();
+        var item =
+                items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null, null), connection);
+        var query = new SourceActivityReader.Query(
+                ws, silent, new TimeRange(Instant.EPOCH, Instant.now()), false, null, null, 20);
+
+        get(silent, ITEMS + "?tool=SLACK").expectBody().jsonPath("$.content").isEmpty();
+        assertThat(activity.activity(query)).isEmpty();
+
+        var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
+        channel.setReadersNoticeAt(Instant.now());
+        channels.saveAndFlush(channel);
+        get(silent, ITEMS + "?tool=SLACK")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content.length()")
+                .isEqualTo(1);
+        get(silent, ITEMS + "/" + item.itemId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.discussion.messages[0].text")
+                .isEqualTo(QUESTION);
+        assertThat(activity.activity(query))
+                .extracting(SourceActivityReader.Entry::item)
+                .containsExactly(item);
+        // Without an answer from Slack, only a person who wrote in the thread gets its label.
+        assertThat(references.references(ws, silent, List.of(item))).isEmpty();
+
+        when(slack.memberPageOnce(grant, "C1", null, 200))
+                .thenReturn(new SlackMessageService.MemberPage(List.of("U2"), null));
+        assertThat(activity.activity(query)).isEmpty();
+        get(silent, ITEMS + "/" + item.itemId()).expectStatus().isNotFound();
     }
 
     private WebTestClient.ResponseSpec get(long account, String path) {
