@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
@@ -7,12 +7,11 @@ import { PersonAvatar } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AccountRef } from "@/integrations/items/AccountRef";
 import { avatarOfSize } from "@/lib/avatar";
-import { projectHost } from "@/runtime/tool-navigation";
 
 interface ContributorGridProps {
 	contributors: readonly Contributor[];
+	renderLogin: (login: string) => ReactNode;
 	/** Reserve room for the first set of profiles. */
 	loading?: boolean;
 	/** `card` fits many people into a team card. `page` has the picture beside the name. */
@@ -46,6 +45,7 @@ const PICTURE_PIXELS = 96;
 /** Link each person to their provider profile. The name stays visible without a photo. */
 export function ContributorGrid({
 	contributors,
+	renderLogin,
 	loading = false,
 	layout = "card",
 	emptyState,
@@ -95,11 +95,7 @@ export function ContributorGrid({
 								{name}
 								<OutboundMark wordsOnly />
 							</span>
-							<AccountRef
-								provider={projectHost.provider}
-								name={`@${login}`}
-								className={cn("text-muted-foreground", layout === "card" && "justify-center")}
-							/>
+							<span className="text-muted-foreground">{renderLogin(login)}</span>
 						</span>
 					</a>
 				</li>

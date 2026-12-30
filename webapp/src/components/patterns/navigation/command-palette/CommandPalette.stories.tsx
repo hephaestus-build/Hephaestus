@@ -1,6 +1,7 @@
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { repositoryMark } from "@/stories/integrations/pattern-slots";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import { KeyboardShortcutsSheet } from "@/components/patterns/navigation/keyboard-shortcuts/KeyboardShortcutsSheet";
@@ -59,6 +60,7 @@ const lab = exampleReference({
 
 /** An admin's practices, each with its settings, and the workspace's repositories. */
 const adminDataPages = dataPages({
+	repositoryMark,
 	workspaceSlug: "acme",
 	isAdmin: true,
 	practicesEnabled: true,

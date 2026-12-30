@@ -50,7 +50,6 @@ import {
 	CommandShortcut,
 	createCommandController,
 } from "@/components/ui/command";
-import { ItemReference } from "@/integrations/items/ItemReference";
 import { COMMAND_GROUPS, type Command } from "@/lib/commands/command-list";
 import { shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
 import { andList } from "@/lib/text";
@@ -110,8 +109,8 @@ const DATA_PAGE_ICONS: Partial<Record<DataPageGroup, LucideIcon>> = {
 
 function CommandIcon({ command }: { command: Command | DataPage }) {
 	if (command.kind === "data-page") {
-		if (command.reference) {
-			return <ItemReference to={command.reference} level="mark" interactive={false} />;
+		if (command.mark != null) {
+			return command.mark;
 		}
 		const Icon = DATA_PAGE_ICONS[command.group];
 		return Icon ? <Icon aria-hidden /> : null;

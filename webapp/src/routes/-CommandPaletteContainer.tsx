@@ -21,6 +21,7 @@ import { practiceFormLevel } from "@/components/practice-vocabulary/practice-set
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
@@ -122,6 +123,9 @@ export default function CommandPaletteContainer({
 						level: practiceFormLevel(slug),
 					})),
 					sources,
+					repositoryMark: (reference) => (
+						<ItemReference to={reference} level="mark" interactive={false} />
+					),
 					repositories: searchCode && !codeFailed ? facets.data?.repositories : undefined,
 				});
 	const failed: DataPageGroup[] = [

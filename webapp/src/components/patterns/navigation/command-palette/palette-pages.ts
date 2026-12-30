@@ -1,4 +1,5 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
+import type { ReactElement } from "react";
 import { hasText } from "@/lib/text";
 
 import type { ActivityRepository, ProviderOrigin } from "@/api/types.gen";
@@ -33,7 +34,7 @@ export interface DataPage {
 	label: string;
 	group: DataPageGroup;
 	heading?: string;
-	reference?: ActivityRepository["reference"];
+	mark?: ReactElement;
 	keywords: readonly string[];
 	link: LinkOptions;
 }
@@ -57,6 +58,7 @@ export interface DataPageInputs {
 	practiceSettings?: readonly PracticeDestination[];
 	/** Activity supplies the paths this reader can see. The workspace supplies their destinations. */
 	repositories?: readonly ActivityRepository[];
+	repositoryMark?: (reference: ActivityRepository["reference"]) => ReactElement;
 	sources?: readonly (ProviderOrigin & { connectionId?: number })[];
 }
 
@@ -72,6 +74,7 @@ export function dataPages({
 	practices = [],
 	practiceSettings = [],
 	repositories = [],
+	repositoryMark,
 	sources = [],
 }: DataPageInputs): DataPage[] {
 	const params = { workspaceSlug };
@@ -128,7 +131,7 @@ export function dataPages({
 			label: repository,
 			group: "Source control",
 			heading,
-			reference,
+			mark: repositoryMark?.(reference),
 			keywords: [noun.one, noun.many, origin.name, ...(hasText(origin.host) ? [origin.host] : [])],
 			link: linkOptions({
 				to: "/w/$workspaceSlug/admin/integrations/scm",

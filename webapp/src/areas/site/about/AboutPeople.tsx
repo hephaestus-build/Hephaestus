@@ -10,9 +10,11 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { providerGrammar } from "@/integrations/items/grammar";
 import { getInitials } from "@/lib/avatar";
 import type { LoadState } from "@/lib/panel-state";
+import { projectHost } from "@/runtime/tool-navigation";
 
 import type { TeamMember } from "./team";
 
@@ -46,6 +48,7 @@ export function Contributors({
 		<Section size="label" level={3} title="Contributors">
 			<ContributorGrid
 				layout="page"
+				renderLogin={(login) => <AccountRef provider={projectHost.provider} name={`@${login}`} />}
 				contributors={contributors}
 				loading={contributorsState.status === "loading"}
 			/>

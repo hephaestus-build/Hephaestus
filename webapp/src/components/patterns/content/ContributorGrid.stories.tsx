@@ -2,6 +2,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectFocusRing } from "@/stories/focus";
+import { contributorLogin } from "@/stories/integrations/pattern-slots";
 import {
 	STORY_CONTRIBUTOR,
 	STORY_CONTRIBUTORS,
@@ -14,7 +15,10 @@ import { ContributorGrid } from "./ContributorGrid";
 const meta = preview.meta({
 	component: ContributorGrid,
 	parameters: { layout: "padded" },
-	args: { contributors: [...STORY_CONTRIBUTORS.slice(0, 5), STORY_LONG_NAME_CONTRIBUTOR] },
+	args: {
+		renderLogin: contributorLogin,
+		contributors: [...STORY_CONTRIBUTORS.slice(0, 5), STORY_LONG_NAME_CONTRIBUTOR],
+	},
 });
 
 /** Small portraits for a team card. Each link has a visible focus ring and announces that it opens in a new tab. */
