@@ -1,0 +1,70 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"growthBytes": 11126,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/integrations/figma/artwork.ts",
+			"growthBytes": 7935,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/integrations/figma/items/board/Preview.tsx",
+			"growthBytes": 24396,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/integrations/github/artwork.ts",
+			"growthBytes": 23491,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/integrations/gitlab/artwork.ts",
+			"growthBytes": 18951,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/integrations/outline/artwork.ts",
+			"growthBytes": 22038,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/integrations/slack/artwork.ts",
+			"growthBytes": 3912,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/integrations/slack/items/thread/ThreadMessages.tsx",
+			"growthBytes": 8974,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
+			"growthBytes": 9193,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
+			"growthBytes": 14441,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
+			"growthBytes": 34947,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		}
+	]
+}
