@@ -34,10 +34,10 @@ class CandidateAssignments {
                 || assignment.item().itemId() != c.itemId()
                 || !jobId.equals(member.getJobId())
                 || c.practiceVersionId() != assignment.practice().practiceVersionId()
-                || !c.itemVersion().equals(assignment.version().value())
-                || (c.developerId() == null
+                || !c.revision().equals(assignment.version().value())
+                || (c.about().isWork()
                         ? !assignment.people().isEmpty()
-                        : !assignment.people().contains(c.developerId())))
+                        : !assignment.people().contains(c.about().accountId())))
             throw conflict("The candidate does not match its frozen assignment.");
         return member;
     }

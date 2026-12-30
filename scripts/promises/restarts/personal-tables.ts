@@ -36,7 +36,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"llm_usage_event",
 		"mentor_board_owner",
 		"person_evidence_copy",
-		"problem_lineage",
 		"review_attempt_input",
 		"review_item_copied_identity",
 		"review_job",

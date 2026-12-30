@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultValidity;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -45,6 +45,7 @@ public class ResultFreshness implements FreshnessRead {
 
     private final ReviewPracticeRepository practices;
     private final ProductItemQuery items;
+    private final ResultRepository results;
 
     /**
      * Runs {@code read} as one read of the workspace's sources: a later check of a piece of work takes the answer of an
@@ -91,29 +92,15 @@ public class ResultFreshness implements FreshnessRead {
                         result.getWorkspaceId(),
                         result.getReviewId(),
                         result.getPracticeId(),
-                        result.getItemId(),
-                        result.getEndReason() == null
-                                ? null
-                                : result.getEndReason().name()))
+                        result.getItemId()))
                 .toList();
     }
 
-    /** Only these identity and lifecycle fields are needed when a query filters freshness before pagination. */
-    public record Claim(
-            UUID id,
-            long workspaceId,
-            UUID reviewId,
-            long practiceId,
-            long itemId,
-            @Nullable String endReason) {
+    /** Only these identity fields are needed when a query filters freshness before pagination. */
+    public record Claim(UUID id, long workspaceId, UUID reviewId, long practiceId, long itemId) {
         static Claim of(ResultFacts result) {
             return new Claim(
-                    result.id(),
-                    result.workspaceId(),
-                    result.reviewId(),
-                    result.practiceId(),
-                    result.itemId(),
-                    result.endReason() == null ? null : result.endReason().name());
+                    result.id(), result.workspaceId(), result.reviewId(), result.practiceId(), result.itemId());
         }
     }
 
@@ -166,13 +153,16 @@ public class ResultFreshness implements FreshnessRead {
                     result.id(), decision.map(ResultFreshness::fingerprints).orElse(Map.of()));
             decision.map(ResultFreshness::decidedAt).ifPresent(at -> capturedAt.put(result.id(), at));
         }
-        // Only a live result of work that still exists compares its sources. An ended result is stale. Read all the
-        // kinds that share an item, occasion and submitted version together. Each
+        var replaced = Set.copyOf(results.findReplacedIds(
+                workspaceId, rows.stream().map(Claim::id).distinct().toArray(UUID[]::new)));
+        // Only the newest result of work that still exists compares its sources. A result that a newer one replaced
+        // no longer holds, whatever its sources say. Read all the kinds that share an item, occasion and submitted
+        // version together. Each
         // kind's fingerprint is independent. If the combined read leaves a result's kind unanswered, read just that
         // result's kinds so a source failure affects only the results that compare it.
         var kindsByRead = new LinkedHashMap<WorkRead, Set<SourceKind>>();
         for (var result : rows)
-            if (result.endReason() == null && refs.containsKey(result.itemId()))
+            if (!replaced.contains(result.id()) && refs.containsKey(result.itemId()))
                 kindsByRead
                         .computeIfAbsent(Objects.requireNonNull(workByResult.get(result.id())), read -> new HashSet<>())
                         .addAll(Objects.requireNonNull(expected.get(result.id()))
@@ -183,11 +173,9 @@ public class ResultFreshness implements FreshnessRead {
         var states = new HashMap<UUID, Freshness>();
         for (var result : rows) {
             var readAt = capturedAt.get(result.id());
-            if (result.endReason() != null || !refs.containsKey(result.itemId())) {
-                var reason = result.endReason() == null
-                        ? ResultEndReason.REMOVED
-                        : ResultEndReason.valueOf(result.endReason());
-                states.put(result.id(), Freshness.ended(reason, readAt));
+            if (replaced.contains(result.id()) || !refs.containsKey(result.itemId())) {
+                var reason = refs.containsKey(result.itemId()) ? NoLongerHolds.NEWER_RESULT : NoLongerHolds.WORK_GONE;
+                states.put(result.id(), Freshness.lapsed(reason, readAt));
                 continue;
             }
             var compared = expected.getOrDefault(result.id(), Map.of());

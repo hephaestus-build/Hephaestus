@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CapturedEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewEvidence;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
@@ -343,7 +344,13 @@ public class ReviewAnswers {
                     assignment.practice().practiceVersionId(),
                     assignment.item().itemId(),
                     assignment.version().value(),
-                    account,
+                    // Only a practice about a role lists people, so each person holds that role.
+                    account == null
+                            ? About.WORK
+                            : About.account(
+                                    account,
+                                    Objects.requireNonNull(assignment.practice().about())
+                                            .name()),
                     result.outcome(),
                     summary(reason),
                     reason,

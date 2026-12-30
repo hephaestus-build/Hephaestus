@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
@@ -181,7 +182,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 32,
                 2,
                 "docs:one",
-                5L,
+                About.account(5L, "AUTHOR"),
                 ResultOutcome.MET,
                 "Names",
                 "The names are clear.",

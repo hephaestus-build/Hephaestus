@@ -59,7 +59,7 @@ public class ResultQueryService {
     public ResultDetailDTO ownResult(long ws, UUID id) {
         long developer = this.developer.currentDeveloperIdElseThrow();
         var r = results.findShown(id, ws)
-                .filter(row -> Objects.equals(row.getDeveloperId(), developer))
+                .filter(row -> Objects.equals(row.getAboutAccountId(), developer))
                 .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
         var view = views.views(ws, List.of(r.facts())).getFirst();
         return authorization.asOneRead(ws, () -> {

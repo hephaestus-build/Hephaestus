@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -55,7 +55,7 @@ public class WorkflowFeedbackStore {
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
     private final ResultRepository results;
-    private final ProblemRepository problems;
+    private final SightingRepository sightings;
     private final ReviewRepository reviews;
     private final Clock clock;
     private final Removals removals;
@@ -183,13 +183,14 @@ public class WorkflowFeedbackStore {
                 .map(input -> {
                     var result = byId.get(input.resultId());
                     if (result == null) throw conflict("A result that this feedback rests on does not exist.");
-                    if (!Objects.equals(result.getDeveloperId(), draft.developerId()))
+                    if (!Objects.equals(result.getAboutAccountId(), draft.developerId()))
                         throw conflict("Feedback basis belongs to another developer.");
                     UUID problemId = input.problemId();
                     if (problemId != null
-                            && problems.findByIdAndWorkspaceId(problemId, draft.workspaceId())
-                                    .filter(problem -> problem.getResultId().equals(result.getId()))
-                                    .isEmpty()) throw conflict("A cited problem does not belong to the result.");
+                            && sightings.findSeen(draft.workspaceId(), List.of(result.getId())).stream()
+                                    .noneMatch(
+                                            sighting -> sighting.getProblemId().equals(problemId)))
+                        throw conflict("A cited problem does not belong to the result.");
                     if (input.ordinal() < 0) throw new IllegalArgumentException("Basis order must be nonnegative.");
                     return TextSource.builder()
                             .id(FeedbackIds.basis(draft.id(), input.resultId(), problemId))
@@ -261,10 +262,17 @@ public class WorkflowFeedbackStore {
                 feedback.findByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow());
     }
 
-    /** The copy deadline starts at preparation or at an earlier seal. */
-    private static Instant copyDeadline(Review review, Instant preparedAt) {
-        Instant sealedAt = review.getSealedAt();
-        return OnWorkCopyDeadline.of(sealedAt != null && sealedAt.isBefore(preparedAt) ? sealedAt : preparedAt);
+    /** The copy deadline starts at preparation, or when the review recorded its first result if that was earlier. */
+    private Instant copyDeadline(Review review, Instant preparedAt) {
+        var firstResultAt =
+                results
+                        .findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(review.getWorkspaceId(), review.getId())
+                        .stream()
+                        .findFirst()
+                        .map(Result::getRecordedAt)
+                        .orElse(null);
+        return OnWorkCopyDeadline.of(
+                firstResultAt != null && firstResultAt.isBefore(preparedAt) ? firstResultAt : preparedAt);
     }
 
     private FeedbackCopy planned(FeedbackDraft draft, FeedbackCopyInput input) {

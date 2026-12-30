@@ -113,7 +113,7 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
             groups(workspaceId, rows, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)
                     .forEach((item, group) -> {
                         if (candidates.contains(item)
-                                && Objects.equals(group.getFirst().getDeveloperId(), reader))
+                                && Objects.equals(group.getFirst().getAboutAccountId(), reader))
                             visible.put(item, new Group(group, null));
                     });
         }
@@ -137,13 +137,13 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
         var people = references.developers(
                 ws,
                 groups.values().stream()
-                        .map(group -> group.getFirst().getDeveloperId())
+                        .map(group -> group.getFirst().getAboutAccountId())
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         var visible = new HashMap<Long, Group>();
         groups.forEach((item, group) -> {
             var row = group.getFirst();
-            var subject = row.getDeveloperId();
+            var subject = row.getAboutAccountId();
             if (subject == null || subject == reader || !item.equals(allowed.get(row.getReviewId()))) return;
             var person = people.get(subject);
             if (person == null
@@ -163,7 +163,7 @@ class ActivityResultAdapter implements ActivityOutcomes, WorkResults {
             var first = group.getFirst();
             return !group.stream()
                     .allMatch(row -> row.getWorkspaceId() == workspaceId
-                            && Objects.equals(row.getDeveloperId(), first.getDeveloperId())
+                            && Objects.equals(row.getAboutAccountId(), first.getAboutAccountId())
                             && row.getReviewId().equals(first.getReviewId())
                             && row.isAdmissibleProof()
                             && admitted.contains(row.getId()));

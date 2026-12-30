@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
@@ -289,7 +290,7 @@ class AnswerAdmissionTest extends BaseUnitTest {
                 32,
                 2,
                 "docs:one",
-                5L,
+                About.account(5L, "AUTHOR"),
                 ResultOutcome.MET,
                 "Names",
                 "The names are clear.",

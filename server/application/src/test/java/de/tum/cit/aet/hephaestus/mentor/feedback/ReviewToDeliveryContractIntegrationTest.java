@@ -79,6 +79,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultsNow;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -89,7 +90,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -741,20 +742,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEndAnObservationWhenTheWorkMovesBeforeItIsSaved() {
+    void shouldNoLongerHoldAnObservationWhenTheWorkMovesBeforeItIsSaved() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var pull = pullRequests.findById(review.pullRequestId()).orElseThrow();
             pull.setHeadRefOid("d".repeat(40));
             pullRequests.saveAndFlush(pull);
             saveAnswers(review.identity(), request(review));
             assertThat(admission.sealIfComplete(review.identity())).isTrue();
-            assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
-                            review.workspaceId(), review.reviewId()))
-                    .singleElement()
-                    .satisfies(value -> {
-                        assertThat(value.getEndedAt()).isNotNull();
-                        assertThat(value.getEndReason()).isEqualTo(ResultEndReason.WORK_CHANGED);
-                    });
+            var saved = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
+                    review.workspaceId(), review.reviewId());
+            assertThat(saved).hasSize(1);
+            assertThat(context.getBean(ResultsNow.class).lapsed(review.workspaceId(), saved))
+                    .containsExactlyEntriesOf(Map.of(saved.getFirst().getId(), NoLongerHolds.WORK_CHANGED));
         }
     }
 
@@ -1578,10 +1577,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             feedbackWriter.check(attempt, work.id(), workAnswer, () -> {});
 
             if (losesAuthority) {
-                jdbc.update(
-                        "UPDATE result SET ended_at=clock_timestamp(),end_reason='WORK_CHANGED' WHERE id=? AND workspace_id=?",
-                        oldId,
-                        current.workspaceId());
+                assertThat(jdbc.update("""
+                        INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                          || jsonb_build_object('id', gen_random_uuid(), 'outcome', 'MET',
+                            'recorded_at', r.recorded_at + interval '1 second'))).*
+                        FROM result r WHERE r.id=? AND r.workspace_id=?
+                        """, oldId, current.workspaceId())).isOne();
             }
             feedbackWriter.store(
                     attempt,

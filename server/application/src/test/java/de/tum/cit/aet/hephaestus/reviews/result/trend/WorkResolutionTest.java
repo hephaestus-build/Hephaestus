@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.result.trend;
 
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.ended;
 import static de.tum.cit.aet.hephaestus.reviews.result.trend.TrendResults.clean;
 import static de.tum.cit.aet.hephaestus.reviews.result.trend.TrendResults.noVerdict;
 import static de.tum.cit.aet.hephaestus.reviews.result.trend.TrendResults.problem;
@@ -8,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -43,7 +41,6 @@ class WorkResolutionTest {
         UUID secondRun = UUID.randomUUID();
         UUID otherWork = UUID.randomUUID();
         var prior = clean(11L, firstRun, "2026-05-02T09:00:00Z");
-        prior = ended(prior, ResultEndReason.REPLACED, Instant.parse("2026-05-03T09:00:00Z"));
         WorkResolution resolution = resolve(List.of(
                 prior, clean(11L, secondRun, "2026-05-03T09:00:00Z"), clean(12L, otherWork, "2026-05-04T09:00:00Z")));
 

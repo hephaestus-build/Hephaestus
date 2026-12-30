@@ -48,7 +48,7 @@ public final class ConversationFeedbackRows {
 
     /** A claim whose basis is a result the turn's developer can read. */
     public static UUID claimedWithReadableSupport(JdbcTemplate jdbc, Result result, UUID turnId, String body) {
-        long developerAccountId = Objects.requireNonNull(result.getDeveloperId());
+        long developerAccountId = Objects.requireNonNull(result.getAboutAccountId());
         UUID feedback = claim(
                 jdbc,
                 result.getWorkspaceId(),

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -130,15 +131,11 @@ class DeliveredWorkFeedbackServiceTest extends BaseUnitTest {
                 null,
                 7,
                 null,
-                3L,
+                About.account(3, "AUTHOR"),
                 ResultOutcome.NOT_MET,
-                null,
                 null,
                 false,
                 Instant.EPOCH,
-                null,
-                null,
-                false,
                 false,
                 null);
     }

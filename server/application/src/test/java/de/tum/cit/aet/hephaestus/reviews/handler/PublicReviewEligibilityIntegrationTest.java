@@ -227,10 +227,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(reviewId);
         return eligibility.publicResultIds(
-                job,
-                Stream.of(admitted)
-                        .map(result -> ReviewIntegrationData.admitted(result, result.getDeveloperId()))
-                        .toList());
+                job, Stream.of(admitted).map(ReviewIntegrationData::admitted).toList());
     }
 
     private Feedback onWork(Result... support) {

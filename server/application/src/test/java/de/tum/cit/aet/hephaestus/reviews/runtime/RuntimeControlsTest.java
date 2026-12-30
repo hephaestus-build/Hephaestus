@@ -41,7 +41,7 @@ class RuntimeControlsTest {
             .requestedById(13L)
             .build();
     private final ReviewRun run =
-            new ReviewRun(5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), Instant.EPOCH);
+            new ReviewRun(5, review.getId(), RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
 
     private RuntimeControls.Command command(boolean erase) {
         when(tx.writeOfWorkspace(eq(5L), any()))

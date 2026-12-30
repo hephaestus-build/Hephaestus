@@ -47,11 +47,12 @@ class RuntimeStartsTest {
                 evidence,
                 client,
                 outcomes,
+                mock(KnownWork.class),
                 Clock.systemUTC(),
                 json);
         var review = Review.builder().workspaceId(7).id(UUID.randomUUID()).build();
         var version = json.createObjectNode().put("blocked", "NO_EQUIVALENT");
-        var run = new ReviewRun(7, review.getId(), version, json.createArrayNode(), Instant.EPOCH);
+        var run = new ReviewRun(7, review.getId(), version, json.createArrayNode(), null, Instant.EPOCH);
         var held = new RunAuthority.Locked(review, run, List.of(), Map.of(), Set.of());
         when(tx.writeOfWorkspace(eq(7L), any()))
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());

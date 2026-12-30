@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +34,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
               AND m.workspace_id=:ws AND m.item_kind LIKE :kinds
               AND (:everySource OR m.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT r.review_id FROM result r
-            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.person_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
+            WHERE ((CAST(:person AS bigint) IS NULL AND CAST(:copied AS jsonb) IS NULL) OR r.about_account_id=CAST(:person AS bigint)) AND r.workspace_id=:ws AND r.item_kind LIKE :kinds
               AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))
              UNION SELECT q.id FROM review q
               JOIN review_item_copied_identity copy ON copy.workspace_id=q.workspace_id AND copy.review_id=q.id
@@ -82,9 +81,32 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:ws AND r.item_kind LIKE :kinds"
                     + " AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[])))"
-                    + " AND (CAST(:person AS bigint) IS NULL OR r.person_account_id=CAST(:person AS bigint))",
+                    + " AND (CAST(:person AS bigint) IS NULL OR r.about_account_id=CAST(:person AS bigint))",
             nativeQuery = true)
     List<UUID> resultIds(long ws, String kinds, boolean everySource, Long[] itemIds, @Nullable Long person);
+
+    /**
+     * Ends the text of each quote that the account wrote and that a result of this work still holds, also in a result
+     * about somebody else. The row and its digest stay.
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE evidence e SET quote=NULL
+        WHERE e.workspace_id=:ws AND e.author_account_id=:person AND e.quote IS NOT NULL
+          AND EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=e.workspace_id AND r.id=e.result_id
+            AND r.item_kind LIKE :kinds AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
+        """, nativeQuery = true)
+    int endQuotesBy(long ws, String kinds, boolean everySource, Long[] itemIds, long person);
+
+    /**
+     * Ends the text of each quote of these items that a result of other work still holds. The row and its digest stay.
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE evidence e SET quote=NULL
+        WHERE e.workspace_id=:ws AND e.item_id=ANY(CAST(:itemIds AS bigint[])) AND e.quote IS NOT NULL
+        """, nativeQuery = true)
+    int endQuotesOf(long ws, Long[] itemIds);
 
     @Modifying
     @Query(value = """
@@ -106,6 +128,21 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
     int deleteResults(long ws, UUID[] ids);
 
+    /** The problems that these results say something about, seen or not. */
+    @Query(
+            value = "SELECT DISTINCT s.problem_id FROM sighting s"
+                    + " WHERE s.workspace_id=:ws AND s.result_id=ANY(CAST(:ids AS uuid[]))",
+            nativeQuery = true)
+    List<UUID> sightedProblems(long ws, UUID[] ids);
+
+    /** A problem goes with the last result that says something about it. */
+    @Modifying
+    @Query(value = """
+        DELETE FROM problem p WHERE p.workspace_id=:ws AND p.id=ANY(CAST(:problems AS uuid[]))
+          AND NOT EXISTS(SELECT 1 FROM sighting s WHERE s.workspace_id=p.workspace_id AND s.problem_id=p.id)
+        """, nativeQuery = true)
+    int deleteProblemsWithoutSighting(long ws, UUID[] problems);
+
     /** Locks the workspace's reviews in id order, the order result retention takes them in. */
     @Query(value = "SELECT id FROM review WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceReviews(long ws);
@@ -122,6 +159,11 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceResults(long ws);
 
+    /** A problem belongs to its item and to no result, so no deletion of a result takes it. */
+    @Modifying
+    @Query(value = "DELETE FROM problem WHERE workspace_id=:ws", nativeQuery = true)
+    int deleteWorkspaceProblems(long ws);
+
     @Modifying
     @Query(value = "DELETE FROM review WHERE workspace_id=:ws", nativeQuery = true)
     int deleteWorkspaceReviews(long ws);
@@ -137,35 +179,52 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @WorkspaceAgnostic("Locks attribution for two globally locked, verified accounts during absorption")
     @Query(
             value =
-                    "SELECT id FROM result WHERE person_account_id IN (:claimed,:unclaimed) ORDER BY id::text FOR UPDATE",
+                    "SELECT id FROM result WHERE about_account_id IN (:claimed,:unclaimed) ORDER BY id::text FOR UPDATE",
             nativeQuery = true)
     List<UUID> lockAccountResults(long claimed, long unclaimed);
 
-    @WorkspaceAgnostic("Resolves overlapping current claims before verified account attribution is combined")
-    @Modifying
-    @Query(value = """
-        WITH ranked AS (
-         SELECT r.id,ROW_NUMBER() OVER(PARTITION BY r.workspace_id,r.practice_id,r.item_id ORDER BY v.ordered_at DESC,r.recorded_at DESC,v.id::text DESC) AS ordinal
-         FROM result r JOIN review v ON v.id=r.review_id AND v.workspace_id=r.workspace_id
-         WHERE r.person_account_id IN (:claimed,:unclaimed) AND r.ended_at IS NULL
-        ) UPDATE result r SET ended_at=GREATEST(:at,r.recorded_at),end_reason='OUTRANKED'
-        FROM ranked WHERE ranked.id=r.id AND ranked.ordinal>1
-        """, nativeQuery = true)
-    int endOverlappingClaims(long claimed, long unclaimed, Instant at);
-
+    /**
+     * Two results of the two accounts for one item, practice, role and workflow need no rule here: the newer one
+     * replaces the other as soon as both name the claimed account.
+     */
     @WorkspaceAgnostic("Moves immutable result attribution between two globally locked, verified accounts")
     @Modifying
-    @Query(
-            value = "UPDATE result SET person_account_id=:claimed WHERE person_account_id=:unclaimed",
-            nativeQuery = true)
+    @Query(value = "UPDATE result SET about_account_id=:claimed WHERE about_account_id=:unclaimed", nativeQuery = true)
     int reassignResults(long claimed, long unclaimed);
+
+    /**
+     * Both accounts can hold a problem of one item, practice and role under one key. They were found as two problems
+     * and stay two: the moved one keeps its sightings and gets a key that no workflow gives.
+     */
+    @WorkspaceAgnostic("Moves the subject of each problem between two globally locked, verified accounts")
+    @Modifying
+    @Query(value = """
+        UPDATE problem u SET about_account_id=:claimed,
+          key=CASE WHEN EXISTS(SELECT 1 FROM problem c WHERE c.workspace_id=u.workspace_id AND c.item_id=u.item_id
+              AND c.practice_id=u.practice_id AND c.about_account_id=:claimed
+              AND c.about_role IS NOT DISTINCT FROM u.about_role AND c.key=u.key)
+            THEN u.key || '~account-' || CAST(:unclaimed AS text) ELSE u.key END
+        WHERE u.about_account_id=:unclaimed
+        """, nativeQuery = true)
+    int reassignProblems(long claimed, long unclaimed);
+
+    @WorkspaceAgnostic("Moves the author of each quote between two globally locked, verified accounts")
+    @Modifying
+    @Query(
+            value = "UPDATE evidence SET author_account_id=:claimed WHERE author_account_id=:unclaimed",
+            nativeQuery = true)
+    int reassignQuotes(long claimed, long unclaimed);
 
     @WorkspaceAgnostic("Locks all affected reviews and moves their members under a verified account claim")
     @Query(value = "SELECT public.reassign_review_people(:claimed,:unclaimed)", nativeQuery = true)
     int reassignMembers(long claimed, long unclaimed);
 
     @WorkspaceAgnostic("Verifies that the absorbed global account no longer owns result attribution")
-    @Query(value = "SELECT EXISTS(SELECT 1 FROM result WHERE person_account_id=:account)", nativeQuery = true)
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM result WHERE about_account_id=:account)
+          OR EXISTS(SELECT 1 FROM problem WHERE about_account_id=:account)
+          OR EXISTS(SELECT 1 FROM evidence WHERE author_account_id=:account)
+        """, nativeQuery = true)
     boolean hasAccountResults(long account);
 
     @Query(value = """

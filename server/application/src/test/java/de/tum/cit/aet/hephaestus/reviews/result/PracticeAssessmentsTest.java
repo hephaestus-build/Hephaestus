@@ -50,7 +50,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
     @Test
     void shouldReportAWithheldObservationWhenTheHistoryHasNoMoreRows() {
         var withheld = mock(ResultHistoryEntry.class);
-        when(withheld.developerAccountId()).thenReturn(2L);
+        when(withheld.aboutAccountId()).thenReturn(2L);
         when(withheld.item()).thenReturn(new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null));
         when(withheld.origin()).thenReturn(ReviewOrigin.REQUEST);
         when(history.forDeveloper(1, 2, Instant.EPOCH, 2)).thenReturn(List.of(withheld));
@@ -123,7 +123,7 @@ class PracticeAssessmentsTest extends BaseUnitTest {
         when(history.findOfProblem(1, problemId, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(Optional.of(result));
         when(result.copyAuthorityComplete()).thenReturn(true);
-        when(result.developerAccountId()).thenReturn(ownerId);
+        when(result.aboutAccountId()).thenReturn(ownerId);
         if (ownerId == 2)
             when(result.item()).thenReturn(new ItemRef(workspaceId, 41, new ItemKind("scm.pull_request"), 421L, null));
         if (workspaceId == 1 && ownerId == 2) when(result.origin()).thenReturn(origin);

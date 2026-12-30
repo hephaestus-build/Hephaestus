@@ -214,7 +214,7 @@ class ResultAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
 
     private long owner(Link link) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT person_account_id FROM result WHERE id=? AND workspace_id=?",
+                "SELECT about_account_id FROM result WHERE id=? AND workspace_id=?",
                 Long.class,
                 link.result(),
                 link.workspace()));

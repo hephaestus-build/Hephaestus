@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -64,14 +63,9 @@ class ResultRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
     void shouldFinishRetentionAndThePurgeWhenTheyRunOnTheSameWorkspaceAtOnce() throws Exception {
         var scenario = data.scenario();
         long ws = scenario.workspace().getId();
-        // PostgreSQL keeps microseconds and rounds, so a finer time could be stored after the end that reuses it.
-        Instant recorded = Instant.now().minus(Duration.ofDays(2)).truncatedTo(ChronoUnit.MICROS);
+        Instant recorded = Instant.now().minus(Duration.ofDays(2));
         var created = new ArrayList<Result>();
-        for (int i = 0; i < 3; i++) {
-            var result = data.result(scenario, ResultOutcome.MET, recorded);
-            data.end(result, recorded);
-            created.add(result);
-        }
+        for (int i = 0; i < 3; i++) created.add(data.result(scenario, ResultOutcome.MET, recorded));
         // Named by the id order of their reviews, the order in which both paths lock reviews.
         created.sort(Comparator.comparing(r -> r.getReviewId().toString()));
         Result last = created.get(2);
@@ -123,7 +117,11 @@ class ResultRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
                 meetings.meet(Tx.stopping(() -> hold(ws, ids), "markedIncorrect"), Tx.running(() -> purgeExpired(ws)));
 
         assertThat(outcome.secondWaited()).isTrue();
-        assertThat(outcome.first()).hasSize(3).containsOnly(new Results.Held.Ended(ResultEndReason.REPLACED));
+        assertThat(outcome.first())
+                .containsExactlyInAnyOrder(
+                        new Results.Held.Lapsed(NoLongerHolds.NEWER_RESULT),
+                        new Results.Held.Lapsed(NoLongerHolds.NEWER_RESULT),
+                        new Results.Held.Stands());
         assertThat(hold(ws, ids)).hasSize(3).containsOnly(new Results.Held.Deleted());
     }
 
@@ -159,15 +157,12 @@ class ResultRetentionPurgeLockOrderIntegrationTest extends BaseIntegrationTest {
         assertThat(held.join()).hasSize(3).containsOnly(new Results.Held.Deleted());
     }
 
-    /** Three ended results that retention deletes, in id order. */
+    /** Three results of the same work that retention deletes, in id order. The newest replaced the other two. */
     private List<UUID> expired(ReviewIntegrationData.Scenario scenario) {
-        Instant recorded = Instant.now().minus(Duration.ofDays(2)).truncatedTo(ChronoUnit.MICROS);
+        Instant recorded = Instant.now().minus(Duration.ofDays(2));
         var ids = new ArrayList<UUID>();
-        for (int i = 0; i < 3; i++) {
-            var result = data.result(scenario, ResultOutcome.MET, recorded);
-            data.end(result, recorded);
-            ids.add(result.getId());
-        }
+        for (int i = 0; i < 3; i++)
+            ids.add(data.result(scenario, ResultOutcome.MET, recorded).getId());
         ids.sort(Comparator.comparing(UUID::toString));
         return ids;
     }

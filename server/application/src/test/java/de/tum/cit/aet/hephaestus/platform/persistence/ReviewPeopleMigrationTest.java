@@ -103,7 +103,10 @@ class ReviewPeopleMigrationTest {
         NativePracticeFixture.seed(database, "result-parent.sql");
         PracticeMigrationFixture.execute(
                 database,
-                NativePracticeFixture.insertResult("MET", "'{}'").replace("summary,facts", "summary,coverage"));
+                NativePracticeFixture.insertResult("MET", "'{}'")
+                        .replace("summary,facts", "summary,coverage")
+                        .replace("revision,about_account_id,about_role", "item_version,person_account_id")
+                        .replace("978003,'AUTHOR'", "978003"));
         PracticeMigrationFixture.execute(database, """
             INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,completed_at,version_kind,audience)
             SELECT x.id::uuid,v.workspace_id,v.item_id,v.item_kind,v.kind,v.item_version,v.origin,

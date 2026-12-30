@@ -462,7 +462,10 @@ final class PersonErasureAllStoresFixture {
                 "settled_at",
                 now);
         UUID problemId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM problem WHERE result_id=? AND workspace_id=?", UUID.class, person.result(), workspace));
+                "SELECT problem_id FROM sighting WHERE result_id=? AND workspace_id=?",
+                UUID.class,
+                person.result(),
+                workspace));
         seeded.add(new SeededRow("problem", Map.of("id", problemId)));
         // The capture of the person's review copied the person's own words: a copied identity of its review item.
         Long copiedIdentity = jdbc.queryForObject("""
@@ -488,8 +491,8 @@ final class PersonErasureAllStoresFixture {
                 """, Long.class, person.feedback(), workspace, account);
         seeded.add(new SeededRow(
                 "feedback_copied_identity", Map.of("id", Objects.requireNonNull(feedbackCopiedIdentity))));
-        // Lineage compares two results of the person: an ended copy of the subject's result stands for the earlier one.
-        // A review admits one claim per practice, item and developer, so the earlier result has a review of its own.
+        // An earlier result of the person saw the same problem: a copy of the subject's result, with a review of its
+        // own.
         UUID priorReview = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
@@ -506,47 +509,40 @@ final class PersonErasureAllStoresFixture {
                   || jsonb_build_object('review_id', ?::text, 'state', 'LISTED', 'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id=(SELECT review_id FROM result WHERE id=? AND workspace_id=?)
                 """, priorReview.toString(), person.result(), workspace);
-        // One statement: a judged result must hold its problem when the statement ends.
+        // One statement: a Not met result must have its sighting and its quotes when the statement ends.
         UUID priorResult = UUID.randomUUID();
-        UUID priorProblem = UUID.randomUUID();
         jdbc.update(
                 """
                 WITH copied AS (
                   INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                    || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'ended_at', r.recorded_at,
-                      'end_reason', 'REPLACED'))).*
-                  FROM result r WHERE r.id=? AND r.workspace_id=? RETURNING id)
-                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                  || jsonb_build_object('id', ?::text, 'result_id', (SELECT id FROM copied)::text))).*
-                FROM problem p WHERE p.result_id=? AND p.workspace_id=?
+                    || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'target_id', NULL,
+                      'recorded_at', r.recorded_at - interval '1 hour'))).*
+                  FROM result r WHERE r.id=? AND r.workspace_id=? RETURNING id),
+                seen AS (
+                  INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
+                    || jsonb_build_object('result_id', (SELECT id FROM copied)::text))).*
+                  FROM sighting s WHERE s.result_id=? AND s.workspace_id=? RETURNING result_id)
+                INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
+                  || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', (SELECT id FROM copied)::text))).*
+                FROM evidence e WHERE e.result_id=? AND e.workspace_id=?
                 """,
                 priorResult.toString(),
                 priorReview.toString(),
                 person.result(),
                 workspace,
-                priorProblem.toString(),
+                person.result(),
+                workspace,
                 person.result(),
                 workspace);
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
-        seeded.add(new SeededRow("result", Map.of("id", priorResult)));
-        seeded.add(new SeededRow("problem", Map.of("id", priorProblem)));
+        for (UUID result : List.of(person.result(), priorResult)) {
+            if (result.equals(priorResult)) seeded.add(new SeededRow("result", Map.of("id", result)));
+            seeded.add(new SeededRow("sighting", Map.of("result_id", result, "problem_id", problemId)));
+            for (UUID quote : jdbc.queryForList(
+                    "SELECT id FROM evidence WHERE result_id=? AND workspace_id=?", UUID.class, result, workspace))
+                seeded.add(new SeededRow("evidence", Map.of("id", quote)));
+        }
         seedMigratedResult(person);
-        row(
-                "problem_lineage",
-                "workspace_id",
-                workspace,
-                "result_id",
-                person.result(),
-                "prior_result_id",
-                priorResult,
-                "problem_id",
-                problemId,
-                "prior_problem_id",
-                priorProblem,
-                "comparison",
-                "UNCHANGED",
-                "recorded_at",
-                Timestamp.from(Instant.now()));
         row(
                 "text_source",
                 "workspace_id",
@@ -925,9 +921,9 @@ final class PersonErasureAllStoresFixture {
         jdbc.update(
                 """
                 INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
-                  'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'item_version', ?::text,
-                  'person_account_id', NULL, 'outcome', 'MET', 'severity', NULL, 'summary', ?::text, 'explanation', NULL,
-                  'evidence', NULL, 'example', NULL))).*
+                  'id', ?::text, 'review_id', ?::text, 'target_id', NULL, 'item_id', ?::bigint, 'revision', ?::text,
+                  'about_account_id', NULL, 'about_role', NULL, 'outcome', 'MET', 'summary', ?::text, 'explanation', NULL,
+                  'example_note', NULL, 'warrants', NULL))).*
                 FROM result r WHERE r.id = ? AND r.workspace_id = ?
                 """,
                 result.toString(),
@@ -1533,24 +1529,34 @@ final class PersonErasureAllStoresFixture {
     }
 
     /**
-     * A result of migrated history, of no developer, in the person's workspace, with a mark. It has no copy record,
-     * so the erasure clears its text and its mark's text and keeps the rows.
+     * A result of migrated history, about nobody, in the person's workspace, with a quote and a mark. It has no copy
+     * record, so the erasure clears the text of all three and keeps the rows.
      */
     private void seedMigratedResult(Subject person) {
         UUID migrated = UUID.randomUUID();
         UUID mark = UUID.randomUUID();
+        UUID quote = UUID.randomUUID();
         new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
                 .executeWithoutResult(status -> {
                     // Only the 1.0 upgrade wrote migrated results, past the guard that refuses a new one.
                     jdbc.execute("SET LOCAL session_replication_role=replica");
                     jdbc.update("""
                             INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                              || jsonb_build_object('id', ?::text, 'review_id', gen_random_uuid(), 'person_account_id', NULL, 'outcome', 'MET',
-                                'severity', NULL, 'summary', ?::text, 'explanation', ?::text,
-                                'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
-                                'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                              || jsonb_build_object('id', ?::text, 'review_id', gen_random_uuid(), 'target_id', NULL,
+                                'about_account_id', NULL, 'about_role', NULL, 'outcome', 'MET',
+                                'summary', ?::text, 'explanation', ?::text, 'example_note', NULL, 'warrants', NULL,
+                                'evidence_version', 0))).*
                             FROM result r WHERE r.id=? AND r.workspace_id=?
-                            """, migrated.toString(), CANARY, CANARY, CANARY, person.result(), person.workspace());
+                            """, migrated.toString(), CANARY, CANARY, person.result(), person.workspace());
+                    jdbc.update(
+                            "INSERT INTO evidence(id,workspace_id,result_id,ordinal,use,source,path,quote,digest)"
+                                    + " VALUES (?,?,?,0,'CLAIM','scm',?,?,?)",
+                            quote,
+                            person.workspace(),
+                            migrated,
+                            CANARY,
+                            CANARY,
+                            "a".repeat(64));
                     jdbc.update(
                             "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at)"
                                     + " VALUES (?,?,?,'INCORRECT',?,now())",
@@ -1560,6 +1566,7 @@ final class PersonErasureAllStoresFixture {
                             CANARY);
                 });
         seeded.add(new SeededRow("result", Map.of("id", migrated)));
+        seeded.add(new SeededRow("evidence", Map.of("id", quote)));
         seeded.add(new SeededRow("result_mark", Map.of("id", mark)));
     }
 

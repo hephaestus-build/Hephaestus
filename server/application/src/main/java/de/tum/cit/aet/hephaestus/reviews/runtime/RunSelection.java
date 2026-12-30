@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
+
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
@@ -83,6 +85,10 @@ class RunSelection {
                             version,
                             pinned.map(p -> p.content().required("dependencies"))
                                     .orElseGet(JsonNodeFactory.instance::arrayNode),
+                            review.getKind() == ReviewKind.TRIAL || pinned.isEmpty()
+                                    ? null
+                                    : runs.earlier(ws, review.getItemId(), id, text(version, "workflow"))
+                                            .orElse(null),
                             clock.instant())));
             if (practice.about() == null) {
                 targets.save(new ReviewTarget(

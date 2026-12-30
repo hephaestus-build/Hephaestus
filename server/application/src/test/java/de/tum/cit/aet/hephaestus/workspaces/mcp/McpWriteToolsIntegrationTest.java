@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
@@ -634,7 +635,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 row.version(),
                 row.item(),
                 "v1",
-                accountId,
+                About.account(accountId, "AUTHOR"),
                 ResultOutcome.NOT_MET,
                 "Summary",
                 "Explanation",
