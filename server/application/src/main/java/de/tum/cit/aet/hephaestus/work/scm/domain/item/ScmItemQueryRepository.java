@@ -20,9 +20,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         FROM item i JOIN issue work ON work.id=i.source_id AND work.issue_type='PULL_REQUEST'
         JOIN identity_provider_view p ON p.id=work.provider_id
         JOIN workspace_source_provider s ON s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id AND s.provider_id=work.provider_id
-        WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:pullRequestId
+        WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:pullRequestId AND p.type=i.source_tool
         """, nativeQuery = true)
-    Optional<PullRequestItem> pullRequestItem(long workspaceId, String kind, long pullRequestId);
+    List<PullRequestItem> pullRequestItems(long workspaceId, String kind, long pullRequestId);
 
     interface PullRequestItem {
         long getId();
@@ -195,10 +195,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
             AND root.connection_id=i.connection_id AND root.source_tool=i.source_tool
         JOIN repository r ON r.id=root.source_id
+        JOIN identity_provider_view provider ON provider.id=r.provider_id AND provider.type=i.source_tool
         JOIN
         """ + ACTIVE_MONITORS + """
         monitor ON monitor.workspace_id=root.workspace_id AND monitor.connection_id=root.connection_id
-            AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id
+            AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id AND monitor.name_with_owner=r.name_with_owner
         WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
             AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
               OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (

@@ -170,6 +170,32 @@ class ScmReferencesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNeverUseASiblingImportsGrantForAPreview() {
+        connect(IntegrationKind.GITHUB);
+        when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
+        var queries = mock(ScmItemQueryRepository.class);
+        var access = mock(RepositoryReadAccess.class);
+        var source = new ScmItemReferences(queries, access, references);
+        var row = mock(ScmItemQueryRepository.ReferenceRow.class);
+        when(row.getId()).thenReturn(41L);
+        when(row.getRepositoryId()).thenReturn(51L);
+        when(row.getConnectionId()).thenReturn(9L);
+        when(row.getProviderId()).thenReturn(7L);
+        when(row.getPath()).thenReturn("group/project");
+        when(row.getKind()).thenReturn(ScmItemEvents.REPOSITORY.value());
+        when(queries.references(4L, List.of(41L), ScmItemAccess.KINDS)).thenReturn(List.of(row));
+        when(access.confirmedByConnection(4L, 1L))
+                .thenReturn(Map.of(8L, Set.of(51L)))
+                .thenReturn(Map.of(9L, Set.of(51L)));
+        var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 9L, "GITHUB");
+        assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
+        var reference = (Visible) source.preview(4L, 1L, List.of(item)).get(41L).reference();
+        assertThat(reference.origin().sourceKey()).isEqualTo("9");
+        var stale = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 8L, "GITHUB");
+        assertThat(source.preview(4L, 1L, List.of(stale))).isEmpty();
+    }
+
+    @Test
     void shouldResolveAWholePageWithOneRepositoryAccessCheckAndNoPrivateFieldsOnRefusal() {
         connect(IntegrationKind.GITHUB);
         var queries = mock(ScmItemQueryRepository.class);

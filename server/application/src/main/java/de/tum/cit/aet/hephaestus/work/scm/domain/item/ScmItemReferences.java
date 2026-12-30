@@ -40,7 +40,23 @@ class ScmItemReferences implements ItemReferenceSource {
                 .filter(item -> item.workspaceId() == workspaceId && ScmItemEvents.ALL.contains(item.kind()))
                 .map(ItemRef::itemId)
                 .toList();
-        return readIds(workspaceId, accountId, ids, currentOnly);
+        var visible = readIds(workspaceId, accountId, ids, currentOnly);
+        var result = new HashMap<Long, Preview>();
+        for (var item : items) {
+            var preview = visible.get(item.itemId());
+            if (item.workspaceId() != workspaceId
+                    || item.connectionId() == null
+                    || preview == null
+                    || !(preview.reference() instanceof ProviderReference.Visible reference)
+                    || !reference.kind().equals(item.kind().value())
+                    || !reference.origin().provider().equals(item.sourceTool())
+                    || !reference
+                            .origin()
+                            .sourceKey()
+                            .equals(item.connectionId().toString())) continue;
+            result.put(item.itemId(), preview);
+        }
+        return result;
     }
 
     Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {

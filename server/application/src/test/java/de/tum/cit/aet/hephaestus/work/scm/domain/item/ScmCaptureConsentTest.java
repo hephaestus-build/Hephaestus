@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -71,6 +72,30 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class ScmCaptureConsentTest extends BaseUnitTest {
+    @Test
+    void shouldRequireEveryCommitterAndRefuseErasureWithoutRecordingACopy() {
+        var provider = new IdentityProvider(IdentityProviderType.GITLAB, "https://code.example");
+        provider.setId(1L);
+        var copies = mock(PersonDataCopyRecorder.class);
+        var removals = mock(Removals.class);
+        var consent = new ScmCaptureConsent(
+                mock(PersonIdentityResolver.class), mock(People.class), removals, copies, providers(provider));
+        var users = mock(UserRepository.class);
+        var range = mock(ScmRangeAuthors.class);
+        var reviewed =
+                new ReviewRepositoryPreparer.PreparedReview(new RepositoryKey(2L, 3L), "a".repeat(40), "b".repeat(40));
+        var contributors = new ScmCaptureContributors(users, consent, mock(ScmContributorQueryRepository.class), range);
+        when(range.of(reviewed))
+                .thenReturn(new ScmRangeAuthors.People(Set.of(5L), Set.of(5L), false))
+                .thenReturn(new ScmRangeAuthors.People(Set.of(5L), Set.of(5L), true));
+        when(users.findAllById(List.of(5L))).thenReturn(List.of(person(provider, 11L)));
+        when(removals.isRemoved(1L, "11", null)).thenReturn(false, true);
+        assertThat(contributors.changeAuthors(reviewed)).isEmpty();
+        assertThat(contributors.changeAuthors(reviewed)).contains(Set.of(new PersonIdentity(1L, "11", null)));
+        assertThat(contributors.changeAuthors(reviewed)).isEmpty();
+        verifyNoInteractions(copies);
+    }
+
     @Test
     void shouldKeepExactContributorOriginsWhenNativeIdsCoincide() {
         var first = new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example");

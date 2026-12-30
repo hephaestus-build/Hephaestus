@@ -16,17 +16,18 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
 import java.util.List;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 class ScmRepositorySnapshotTest extends BaseUnitTest {
-    @Test
-    void shouldRejectALabelFromAnotherWorkspacesConnection() {
+    @ParameterizedTest
+    @CsvSource({"4,1,GITHUB", "1,2,GITHUB", "1,1,GITLAB"})
+    void shouldRejectALabelFromAnotherConnection(long workspace, long connection, IntegrationKind kind) {
         var items = ScmLabelFixtures.items();
         var ref = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null, 1L, "GITHUB");
-        var other = new WorkspaceConnectionRef(IntegrationKind.GITHUB, 4, null, 1L);
+        var other = new WorkspaceConnectionRef(kind, workspace, null, connection);
         assertThatThrownBy(() -> items.label(ref, other, null, "owner/repository", null, null))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,

@@ -150,7 +150,9 @@ public class ScmItemAccess {
             String title,
             @Nullable String container,
             @Nullable String url) {
-        if (item.workspaceId() != integration.workspaceId()) throw invisible();
+        if (item.workspaceId() != integration.workspaceId()
+                || connectionId(item) != integration.connectionId()
+                || !integration.kind().name().equals(item.sourceTool())) throw invisible();
         return label(item.itemId(), integration.kind(), item.kind(), number, title, container, url);
     }
 
