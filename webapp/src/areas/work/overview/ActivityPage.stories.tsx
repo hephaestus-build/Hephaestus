@@ -1,14 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { expect, fn, screen } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { board, notes, thread } from "@/stories/integrations/examples";
 
+import { openWorkTableState } from "@/areas/work/open-work-table";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	GITLAB_OPEN_WORK,
 	GITLAB_OVERVIEW,
 	GITLAB_WORK_LOG,
 	NOTHING_OPEN,
+	ONLY_WAITING,
 	OPEN_WORK,
 	OVERVIEW,
 	QUIET_OVERVIEW,
@@ -18,17 +21,25 @@ import {
 } from "@/stories/activity-story-data";
 import { atlasReaderId, atlasWeek, atlasPage } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
+import {
+	CHAT_SUMMARY,
+	CHAT_YEAR,
+	NO_CODE_SUMMARY,
+	NO_CODE_YEAR,
+	noCodeSources,
+	overviewOf,
+} from "@/stories/overview-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
-import { ActivityProvider } from "./activity-grammar";
-import { periodLabel } from "./activity-period";
-import { activitySources } from "./activity-source";
+import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
+import { periodLabel } from "@/areas/work/activity/activity-period";
+import { activitySources } from "@/areas/work/activity/activity-source";
+import { ActivityToolFilter } from "@/areas/work/activity/ActivityToolFilter";
+import type { CopyWorkActionProps } from "@/areas/work/activity/CopyWorkAction";
+import { sourceActivityMarkdown } from "@/areas/work/activity/work-log-markdown";
 import { ActivityPage } from "./ActivityPage";
-import { ActivityToolFilter } from "./ActivityToolFilter";
-import type { CopyWorkActionProps } from "./CopyWorkAction";
-import { sourceActivityMarkdown } from "./work-log-markdown";
 
 const onRetry = fn();
 const copy: CopyWorkActionProps = {
@@ -112,6 +123,15 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		view: "timeline",
+		charts: overviewOf({}),
+		groupings: [
+			{
+				key: "type",
+				label: "Type",
+				link: <DetailStackLink entry={{ kind: "list", id: "type" }} />,
+			},
+		],
+		rowItemLink: (id) => <DetailStackLink entry={{ kind: "item", id }} />,
 		onViewChange: fn(),
 		account: { status: "ready" },
 		period: { kind: "preset", preset: "90d" },
@@ -461,5 +481,135 @@ export const FailedTools = meta.story({
 	args: {
 		...TrendsWithoutCode.input.args,
 		summary: { status: "error", error: new Error("Unavailable"), pending: false, onRetry },
+	},
+});
+
+/** The page at its own address: the charts, then the open work by type with what waits for the reader first. */
+export const Overview = meta.story({
+	args: {
+		view: "overview",
+		charts: overviewOf({ summary: CHAT_SUMMARY, year: CHAT_YEAR }),
+		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("heading", { name: "Overview" })).toAppearBefore(
+			canvas.getByRole("table", { name: "Work" }),
+		);
+		const table = within(canvas.getByRole("table", { name: "Work" }));
+		await expect(table.getByRole("columnheader", { name: "Type" })).toBeVisible();
+		// What waits for the reader is first, then one group per type in the words of the tool.
+		await expect(
+			table
+				.getAllByRole("button", { name: /^(?:Needs your attention|Pull requests|Issues)$/u })
+				.map((group) => group.getAttribute("aria-label")),
+		).toEqual(["Needs your attention", "Pull requests", "Issues"]);
+		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
+		await userEvent.click(table.getByRole("button", { name: "Needs your attention" }));
+		// Each row says why it waits, in the words of its tool.
+		const [reason] = await table.findAllByText("Review requested");
+		await expect(reason).toBeVisible();
+	},
+});
+
+/** No tool with code: the charts of the other tools, and no table, no account prompt and no code words. */
+export const OverviewWithoutCode = meta.story({
+	args: {
+		view: "overview",
+		itemsOnly: true,
+		account: { status: "none" },
+		toolFilter: <ActivityToolFilter choices={noCodeSources} onChange={fn()} />,
+		charts: overviewOf({ summary: NO_CODE_SUMMARY, year: NO_CODE_YEAR }),
+	},
+	play: async ({ canvas, userEvent }) => {
+		// The charts stand behind the cards of the tools.
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		const activity = within(await canvas.findByRole("table", { name: "Activity" }));
+		await expect(activity.getByText("Replies")).toBeVisible();
+		await expect(activity.getByText("Documents updated")).toBeVisible();
+		await expect(canvas.queryByRole("table", { name: "Work" })).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No connected account")).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("heading", { name: "Trends" })).not.toBeInTheDocument();
+	},
+});
+
+/** Open work and none of it waits for the reader: the page says so, and the types follow. */
+export const OverviewNothingWaits = meta.story({
+	args: {
+		view: "overview",
+		table: openWorkTableState({ status: "ready", openWork: [ONLY_WAITING] }),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
+	},
+});
+
+/** No open work: one line, and no empty table. */
+export const OverviewNoOpenWork = meta.story({
+	args: {
+		view: "overview",
+		table: openWorkTableState({ status: "ready", openWork: [NOTHING_OPEN] }),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
+		await expect(canvas.queryByRole("table", { name: "Work" })).not.toBeInTheDocument();
+	},
+});
+
+export const OverviewLoading = meta.story({
+	args: { view: "overview", overview: { status: "loading" }, table: { status: "loading" } },
+	play: async ({ canvas }) => {
+		canvas.getByText("Loading work…");
+		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
+	},
+});
+
+export const OverviewFailed = meta.story({
+	args: {
+		view: "overview",
+		table: { status: "error", error: new Error("Network down"), pending: false, onRetry },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("We could not load work")).toBeVisible();
+		// A failed read is no claim that there is nothing.
+		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
+		await expect(onRetry).toHaveBeenCalled();
+	},
+});
+
+/** A read of the charts failed: the page says so, and the table stays. */
+export const OverviewChartsFailed = meta.story({
+	args: {
+		view: "overview",
+		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
+		chartsError: { error: new Error("Network down"), pending: false, onRetry },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load all charts")).toBeVisible();
+		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
+	},
+});
+
+/** The read cut a list: the page says that the table does not hold all open work. */
+export const OverviewCut = meta.story({
+	args: {
+		view: "overview",
+		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
+		tableCut: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Only the most recently updated work is included."),
+		).toBeVisible();
+	},
+});
+
+export const OverviewPhone = meta.story({
+	args: Overview.input.args,
+	globals: { viewport: { value: "phone390", isRotated: false } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
