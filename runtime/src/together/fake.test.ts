@@ -5,7 +5,7 @@ import type { Draft } from "./contract.ts";
 import { Database, type Facts } from "./fake.ts";
 import type { Address, Ref, Source } from "./forms.ts";
 import * as protocol from "./protocol.ts";
-import { personText, pictureText } from "./render.ts";
+import { personText, pictureText, unsaidText } from "./render.ts";
 
 // Invented people. Maya wrote pull request 7. Jonas reviews it. Lea reads the repository.
 // Ada administers the workspace. Tom is in the workspace and cannot open the repository.
@@ -987,7 +987,13 @@ await test("not now: every session holds back until the day, and something serio
 		state: "closed",
 		reason: "The team knows it and repairs it today.",
 	});
+	// Unsaid, it gives one reminder; left out or said, none. The small finding P1 never gives one.
+	const now = () => protocol.unsaid(db.items.get("pr-7") ?? other);
+	assert.deepEqual(now(), [{ entry: p2, key: `unsaid:${p2}:1` }]);
+	assert.deepEqual(protocol.unsaid(other), []);
+	assert.match(unsaidText(now().map((one) => one.entry)), /P2\|maya\|work/u);
 	assert.equal(tell(db, "w2", [p2]).ok, true);
+	assert.deepEqual(now(), []);
 	db.takeWakes();
 	db.quietEnds("maya", "q1:ends");
 	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
