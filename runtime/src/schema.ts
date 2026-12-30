@@ -75,7 +75,12 @@ export const target = z.strictObject({
 	),
 	earlier: z.strictObject({ run: id, target: id, revision: id, problems: z.array(id) }).optional(),
 });
-export const cause = z.strictObject({ source: id, id, at: z.iso.datetime() });
+export const cause = z.strictObject({
+	source: id,
+	id,
+	at: z.iso.datetime(),
+	root: id.optional(),
+});
 export const question = z.strictObject({ words: text, sources: z.array(ref) });
 const base = z.strictObject({
 	run: id,
