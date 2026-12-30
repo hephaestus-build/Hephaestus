@@ -12153,6 +12153,11 @@ export const PersonSchema = {
 			type: "string",
 			description: "The member's name, else the name or handle of the account. It can be empty",
 		},
+		workspaceRole: {
+			$ref: "#/components/schemas/MembershipWorkspaceRole",
+			description:
+				"The member's role in this workspace. Only workspace admins get it. Absent without a member",
+		},
 	},
 	required: ["accounts", "key", "name"],
 } as const;

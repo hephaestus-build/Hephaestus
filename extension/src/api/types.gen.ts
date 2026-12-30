@@ -6199,6 +6199,10 @@ export type Person = {
 	 * The member's name, else the name or handle of the account. It can be empty
 	 */
 	name: string;
+	/**
+	 * The member's role in this workspace. Only workspace admins get it. Absent without a member
+	 */
+	workspaceRole?: MembershipWorkspaceRole;
 };
 
 export type PersonAccount = {
