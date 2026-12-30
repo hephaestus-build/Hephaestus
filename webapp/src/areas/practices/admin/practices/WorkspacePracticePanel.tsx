@@ -101,7 +101,12 @@ export function WorkspacePracticePanel({
 				current={PRACTICE_SETUP_LEVEL_LABELS.practice}
 				mark={<GroupPill size="lg" slug={practice.groupSlug} name={groupName} />}
 				title={definition.name}
-				description={<WorkTypeLabel itemKind={practice.kind} />}
+				description={
+					<WorkTypeLabel
+						itemKind={practice.kind}
+						events={definitionOptions.itemTypes.find((type) => type.kind === practice.kind)?.events}
+					/>
+				}
 			/>
 
 			<DrawerBody>

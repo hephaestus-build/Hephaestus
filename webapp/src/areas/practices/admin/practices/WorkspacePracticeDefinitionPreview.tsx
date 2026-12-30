@@ -128,7 +128,7 @@ export function WorkspacePracticeDefinitionPreview({
 			<section aria-label="Review settings">
 				<DescriptionList>
 					<DescriptionListRow label="Reviews">
-						<WorkTypeLabel itemKind={kind} />
+						<WorkTypeLabel itemKind={kind} events={itemType?.events} />
 					</DescriptionListRow>
 					<DescriptionListRow label="Review on">
 						<Lines lines={reviewOnLines(definition.reviewOn, itemType)} />

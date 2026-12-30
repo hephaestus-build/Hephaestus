@@ -16,6 +16,7 @@ export interface FacetOption<TValue extends string | number = string> {
 	/** Noninteractive display of the label. Keep the text for search and accessible names. */
 	content?: ReactNode;
 	description?: string;
+	descriptionContent?: ReactNode;
 	/**
 	 * The same icon the value's badge carries elsewhere, so a filter reads as the thing it filters.
 	 * Options built from a status registry get this for free; see `statusFacetOptions`.
@@ -163,7 +164,9 @@ export function FacetMultiSelect<TValue extends string | number>({
 							<span className="min-w-0 wrap-anywhere whitespace-normal">
 								{option.content ?? option.label}
 								{hasText(option.description) && (
-									<span className="ml-1.5 text-xs text-muted-foreground">{option.description}</span>
+									<span className="ml-1.5 text-xs text-muted-foreground">
+										{option.descriptionContent ?? option.description}
+									</span>
 								)}
 							</span>
 						</SelectItem>

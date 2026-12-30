@@ -98,7 +98,12 @@ export function WorkspacePracticeAdoptionPanel({
 				}
 				title={preview.definition.name}
 				chips={availability.badged && <StatusBadge def={availability} />}
-				description={<WorkTypeLabel itemKind={preview.kind} />}
+				description={
+					<WorkTypeLabel
+						itemKind={preview.kind}
+						events={definitionOptions.itemTypes.find((type) => type.kind === preview.kind)?.events}
+					/>
+				}
 			/>
 
 			<DrawerBody className="space-y-6">

@@ -4,6 +4,7 @@ import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -57,6 +58,7 @@ export interface WorkflowSetup {
 	practiceSlug: string;
 	current: null | {
 		title: string;
+		itemKind: string;
 		description: string;
 		blockedReason?: string;
 		testState: keyof typeof testStatus;
@@ -537,7 +539,15 @@ function CurrentWorkflow({
 							<StatusBadge def={testStatus[current.testState]} />
 						)}
 					</div>
-					<p>{current.description}</p>
+					<p>
+						<WorkTypeLabel itemKind={current.itemKind} />
+						{current.description && (
+							<>
+								{" "}
+								· <span>{current.description}</span>
+							</>
+						)}
+					</p>
 					{current.blockedReason !== undefined && <p>{current.blockedReason}</p>}
 				</>
 			) : (

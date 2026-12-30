@@ -10,6 +10,7 @@ import {
 	reviewReasonSentence,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
@@ -17,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import type { PanelState } from "@/lib/panel-state";
 
 export interface WorkspaceWorkflowTestProps {
+	itemKind: string;
 	result?: PanelState<{
 		trial: Pick<
 			Trial,
@@ -35,6 +37,7 @@ export interface WorkspaceWorkflowTestProps {
 }
 
 export function WorkspaceWorkflowTest({
+	itemKind,
 	result,
 	refusal,
 	pending,
@@ -50,7 +53,7 @@ export function WorkspaceWorkflowTest({
 			<Field>
 				<FieldLabel>Work URL</FieldLabel>
 				<FieldDescription>
-					Use a code change or an issue. A test uses the workspace’s AI budget and sends no
+					<WorkTypeLabel itemKind={itemKind} /> · A test uses the workspace’s AI budget and sends no
 					feedback.
 				</FieldDescription>
 				<Input

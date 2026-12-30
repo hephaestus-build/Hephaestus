@@ -377,7 +377,7 @@ export const FormattedChoice = meta.story({
 		],
 		selected: ["ROLE_CHANGED"],
 	},
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("combobox", { name: "Event" });
 		await expect(trigger.querySelector("strong")).toBeVisible();
 		await userEvent.click(trigger);

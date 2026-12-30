@@ -6,7 +6,10 @@ import { useWorkOptions } from "@/lib/work-options";
 
 import { cn } from "cn";
 import type { Practice, PracticeGroup } from "@/api/types.gen";
-import { practiceKindFilters } from "@/areas/practices/admin/practice-editor/constants";
+import {
+	type CatalogWorkType,
+	practiceKindFilters,
+} from "@/areas/practices/admin/practice-editor/constants";
 import { GroupVisualPicker } from "@/areas/practices/admin/practice-editor/GroupVisualPicker";
 import {
 	type CatalogEntryMoveActions,
@@ -86,7 +89,7 @@ export interface PracticeLibrary {
 }
 
 export interface WorkspacePracticeCatalogProps {
-	itemTypes?: readonly { kind: string }[];
+	itemTypes?: readonly CatalogWorkType[];
 	waiting?: ReadonlySet<string>;
 	workspaceSlug: string;
 	groups: PracticeGroup[];
@@ -276,6 +279,7 @@ export function WorkspacePracticeCatalog({
 				)}
 				renderEntryContent={(row) => (
 					<PracticeRowDetails
+						itemType={itemTypes?.find((type) => type.kind === row.practice.kind)}
 						waiting={waiting?.has(row.slug)}
 						practice={row.practice}
 						inheritedFrom={inheritedFromFor(row.practice)}
@@ -383,7 +387,13 @@ function CatalogToolbar({
 			<FilterToggle
 				className="sm:shrink-0"
 				label="Filter by kind of work"
-				options={filters}
+				options={filters.map((option) => ({
+					...option,
+					content:
+						"events" in option ? (
+							<WorkTypeLabel itemKind={option.value} label={option.label} events={option.events} />
+						) : undefined,
+				}))}
 				value={focusFilter}
 				onChange={(filter) => onFocusFilterChange(filter)}
 			/>
@@ -635,11 +645,13 @@ function PracticeActions({
 }
 
 function PracticeRowDetails({
+	itemType,
 	waiting,
 	practice,
 	title,
 	inheritedFrom,
 }: {
+	itemType?: CatalogWorkType;
 	practice: Practice;
 	title: ReactNode;
 	waiting?: boolean;
@@ -655,7 +667,7 @@ function PracticeRowDetails({
 			<ItemDescription>
 				<MetaRow
 					captions={[
-						<WorkTypeLabel key="work" itemKind={practice.kind} />,
+						<WorkTypeLabel key="work" itemKind={practice.kind} events={itemType?.events} />,
 						...(practice.state === "STOPPED" && script !== null
 							? [<span key="script">Its script needs to become a workflow</span>]
 							: []),

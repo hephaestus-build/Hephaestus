@@ -1,6 +1,8 @@
 import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ModelAssignment, PracticeReviewScopePreview } from "@/api/types.gen";
+import { RefGroup } from "@/integrations/items/ItemReference";
+import { accounts } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { pending } from "@/test/async";
 import { expectGenuinelyDisabled } from "@/test/controls";
@@ -149,6 +151,34 @@ export const SelectedScope = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 selected · 3 monitored repositories")).toBeVisible();
 		await expect(canvas.getByText("1 of 8 eligible people")).toBeVisible();
+	},
+});
+
+export const ConnectedAccounts = meta.story({
+	args: {
+		policy: { ...policy, settings: selectedSettings },
+		scope: {
+			...scope,
+			people: {
+				status: "ready",
+				options: [
+					{
+						value: "7",
+						label: "Ari Rowan",
+						description: "@ari-r, @arowan",
+						descriptionContent: <RefGroup items={accounts} level="placed" interactive={false} />,
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const token = canvas.getByTitle("Ari Rowan");
+		await expect(token).toHaveTextContent(/ari-r.*arowan/u);
+		await userEvent.click(canvas.getByRole("combobox", { name: "Choose people" }));
+		const option = await screen.findByRole("option", { name: /Ari Rowan/u });
+		await expect(option).toHaveTextContent(/ari-r.*arowan/u);
+		await expect(within(option).queryByRole("link")).toBeNull();
 	},
 });
 

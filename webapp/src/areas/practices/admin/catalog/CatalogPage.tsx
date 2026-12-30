@@ -1,9 +1,13 @@
 import { Plus, RotateCcw, Shapes } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 
 import { cn } from "cn";
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
-import { practiceKindFilters } from "@/areas/practices/admin/practice-editor/constants";
+import {
+	type CatalogWorkType,
+	practiceKindFilters,
+} from "@/areas/practices/admin/practice-editor/constants";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { ConfirmDialogContent, ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -27,7 +31,7 @@ import { CatalogSummary } from "./CatalogSummary";
 import { CatalogTree } from "./CatalogTree";
 
 export interface CatalogPageProps {
-	itemTypes?: readonly { kind: string }[];
+	itemTypes?: readonly CatalogWorkType[];
 	groups: readonly CatalogGroup[];
 	practices: readonly CatalogPractice[];
 	search: CatalogSearch;
@@ -158,6 +162,7 @@ export function CatalogPage({
 	} else {
 		catalog = (
 			<CatalogTree
+				itemTypes={itemTypes}
 				groups={groups}
 				practices={practices}
 				visibleGroupSlugs={visibleGroupSlugs}
@@ -309,21 +314,15 @@ function CatalogFilters({
 					</SegmentedControlItem>
 				))}
 			</SegmentedControl>
-			<Select
+			<WorkTypeSelect
 				items={kinds}
 				value={kind}
-				onValueChange={requireSelection((value) =>
-					onSearchChange({
-						...search,
-						kind: value === "ALL" ? undefined : value,
-					}),
-				)}
-			>
-				<SelectTrigger className="w-full lg:w-52" aria-label="Filter by kind of work">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent aria-label="Filter by kind of work" />
-			</Select>
+				aria-label="Filter by kind of work"
+				className="w-full lg:w-52"
+				onChange={(value) =>
+					onSearchChange({ ...search, kind: value === "ALL" ? undefined : value })
+				}
+			/>
 		</div>
 	);
 }

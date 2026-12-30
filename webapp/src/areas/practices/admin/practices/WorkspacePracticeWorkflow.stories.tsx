@@ -49,7 +49,8 @@ export const StoppedAfterUpdate = meta.story({
 			...workflow,
 			current: {
 				title: "Version 3 · Practice script",
-				description: "Pull requests and merge requests",
+				itemKind: "scm.pull_request",
+				description: "",
 				testState: "NOT_NEEDED",
 				blockedReason:
 					"An update could not convert this version, because its script does not load. Save new instructions or a corrected workflow package, then publish and use that version. After that, resume the practice.",
@@ -114,6 +115,7 @@ export const Manual = meta.story({
 			previous: undefined,
 			current: {
 				title: "Version 2 · Manual review",
+				itemKind: "scm.pull_request",
 				description: "Team leads check the demo because it needs a device.",
 				testState: "NOT_NEEDED",
 			},
@@ -132,6 +134,7 @@ export const GuideOnly = meta.story({
 			previous: undefined,
 			current: {
 				title: "Version 1 · Guide",
+				itemKind: "scm.pull_request",
 				description: "This practice has no check.",
 				testState: "NOT_NEEDED",
 			},
@@ -243,7 +246,7 @@ export const Package = meta.story({
 			current: {
 				...workflow.current,
 				title: "Version 3 · Review notes 2",
-				description: "From this workspace. Checks pull requests.",
+				description: "From this workspace.",
 			},
 			standard: undefined,
 			onCode: fn(),

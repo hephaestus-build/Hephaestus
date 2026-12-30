@@ -6,9 +6,11 @@ import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
+import { WorkTypeSelect } from "@/areas/practices/vocabulary/WorkTypeSelect";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -200,12 +202,14 @@ function EstimateSection({
 							One kind at a time, so the estimate means one thing.
 						</FieldDescription>
 					</FieldContent>
-					<Select items={kinds} value={itemKind} onValueChange={requireSelection(setSelected)}>
-						<SelectTrigger id="batch-kind" className="w-full @md/field-group:w-56">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent aria-labelledby="batch-kind-label" />
-					</Select>
+					<WorkTypeSelect
+						items={kinds}
+						value={itemKind}
+						onChange={setSelected}
+						id="batch-kind"
+						className="w-full @md/field-group:w-56"
+						aria-labelledby="batch-kind-label"
+					/>
 				</Field>
 			</FieldGroup>
 
@@ -257,7 +261,10 @@ function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionPro
 				<div>
 					<p className="text-sm text-muted-foreground">Work to review</p>
 					<p className="text-2xl type-display">
-						{countOf(batch.estimatedItems, batch.itemKind, options)}
+						<WorkTypeLabel
+							itemKind={batch.itemKind}
+							label={countOf(batch.estimatedItems, batch.itemKind, options)}
+						/>
 					</p>
 				</div>
 				<div>
@@ -334,8 +341,12 @@ function ActiveBatchSection({ batch, pending, onChangeStatus }: BatchSectionProp
 			<div className="space-y-2">
 				<Progress value={percent} aria-label="Progress of the review of past work" />
 				<p className="text-sm text-muted-foreground">
-					{formatNumber(walked)} of {countOf(total, batch.itemKind, options)} looked at.{" "}
-					{formatNumber(batch.submittedCount)} sent for review.
+					{formatNumber(walked)} of{" "}
+					<WorkTypeLabel
+						itemKind={batch.itemKind}
+						label={countOf(total, batch.itemKind, options)}
+					/>{" "}
+					looked at. {formatNumber(batch.submittedCount)} sent for review.
 					{batch.failedCount > 0
 						? ` ${batch.failedCount} could not be read, so were not reviewed.`
 						: ""}
@@ -411,7 +422,10 @@ function HistorySection({
 					<Item key={batch.id} variant="outline">
 						<ItemContent>
 							<ItemTitle>
-								{itemKindLabel(batch.itemKind, 2, options)}
+								<WorkTypeLabel
+									itemKind={batch.itemKind}
+									label={itemKindLabel(batch.itemKind, 2, options)}
+								/>
 								{": "}
 								{formatWindow(batch)}
 							</ItemTitle>

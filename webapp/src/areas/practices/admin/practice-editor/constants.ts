@@ -1,4 +1,4 @@
-import type { WorkOption } from "@/api/types.gen";
+import type { ItemEventOption, WorkOption } from "@/api/types.gen";
 import { ITEM_KIND, workKindFilterLabel, itemKindRank } from "@/lib/item-kinds";
 
 const ITEM_KIND_HINTS: Record<string, string> = {
@@ -14,12 +14,17 @@ export function itemKindHint(kind: string): string | undefined {
 	return ITEM_KIND_HINTS[kind];
 }
 
+export interface CatalogWorkType {
+	kind: string;
+	events?: readonly ItemEventOption[];
+}
+
 /** Include a saved filter even when the last practice of that kind has gone. */
 export function practiceKindFilters(
 	practices: readonly { kind: string }[],
 	selected: string,
 	options: readonly WorkOption[],
-	itemTypes: readonly { kind: string }[] = [],
+	itemTypes: readonly CatalogWorkType[] = [],
 ) {
 	const kinds = new Set([...itemTypes, ...practices].map(({ kind }) => kind));
 	if (selected !== "ALL") {
@@ -29,7 +34,11 @@ export function practiceKindFilters(
 		{ value: "ALL", label: "All work", shortLabel: "All", srSuffix: "work" },
 		...[...kinds]
 			.sort((a, b) => itemKindRank(a) - itemKindRank(b))
-			.map((kind) => ({ value: kind, label: workKindFilterLabel(kind, options) })),
+			.map((kind) => ({
+				value: kind,
+				label: workKindFilterLabel(kind, options),
+				events: itemTypes.find((type) => type.kind === kind)?.events,
+			})),
 	];
 }
 

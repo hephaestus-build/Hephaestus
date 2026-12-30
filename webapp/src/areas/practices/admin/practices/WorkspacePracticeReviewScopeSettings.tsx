@@ -160,6 +160,12 @@ export function WorkspacePracticeReviewScopeSettings({
 					status: "ready",
 					options: rows.map(({ id, reference, name, details, removed }) => ({
 						description: details,
+						content: isVisibleReference(reference) ? (
+							<>
+								<ItemReference to={reference} level="named" interactive={false} />
+								{removed && !isRemovedReference(reference) && " (removed)"}
+							</>
+						) : undefined,
 						value: id,
 						label: removed && !isRemovedReference(reference) ? `${name} (removed)` : name,
 					})),
@@ -180,21 +186,32 @@ export function WorkspacePracticeReviewScopeSettings({
 	);
 
 	const personById = new Map(personOptions.map((option) => [option.value, option]));
-	function selectedPersonLabel(accountId: string) {
+	function selectedPerson(accountId: string) {
 		const person = personById.get(accountId);
 		if (!person) {
-			return `Member ${accountId}`;
+			return { label: `Member ${accountId}` };
 		}
 		const namesakes = personOptions.filter(
 			(other) => other.value !== accountId && other.label === person.label,
 		);
-		if (namesakes.length === 0) {
-			return person.label;
-		}
 		const distinct =
 			person.description !== undefined &&
 			namesakes.every((other) => other.description !== person.description);
-		return `${person.label} (${distinct && person.description !== undefined ? person.description : `Member ${accountId}`})`;
+		if (namesakes.length > 0 && !distinct) {
+			return { label: `${person.label} (Member ${accountId})` };
+		}
+		return {
+			label:
+				namesakes.length > 0 && person.description !== undefined
+					? `${person.label} (${person.description})`
+					: person.label,
+			content:
+				person.descriptionContent == null ? undefined : (
+					<>
+						{person.label} ({person.descriptionContent})
+					</>
+				),
+		};
 	}
 
 	// A selection counts as selected whatever its repository's state: the server decides what of it
@@ -319,29 +336,31 @@ export function WorkspacePracticeReviewScopeSettings({
 								onRetry={repositories.onRetry}
 							/>
 						) : null}
-						<FacetMultiSelect
-							id="scope-repositories"
-							title="Choose repositories"
-							variant="field"
-							options={repositoryOptions}
-							selected={repositoryIds}
-							onChange={(ids) => {
-								const byId = new Map(
-									draft.selectedRepositories.map((repository) => [
-										repository.repositoryItemId,
-										repository,
-									]),
-								);
-								setDraft({
-									...draft,
-									selectedRepositories: ids.map(
-										(id) => byId.get(id) ?? { repositoryItemId: id, baseBranches: [] },
-									),
-								});
-							}}
-							disabled={busy || repositories.status !== "ready"}
-							emptyLabel="No repositories"
-						/>
+						<ItemScope items={references}>
+							<FacetMultiSelect
+								id="scope-repositories"
+								title="Choose repositories"
+								variant="field"
+								options={repositoryOptions}
+								selected={repositoryIds}
+								onChange={(ids) => {
+									const byId = new Map(
+										draft.selectedRepositories.map((repository) => [
+											repository.repositoryItemId,
+											repository,
+										]),
+									);
+									setDraft({
+										...draft,
+										selectedRepositories: ids.map(
+											(id) => byId.get(id) ?? { repositoryItemId: id, baseBranches: [] },
+										),
+									});
+								}}
+								disabled={busy || repositories.status !== "ready"}
+								emptyLabel="No repositories"
+							/>
+						</ItemScope>
 						{draft.selectedRepositories.length === 0 ? (
 							<EmptySelection noun="repositories" allLabel="all monitored repositories" />
 						) : (
@@ -425,10 +444,11 @@ export function WorkspacePracticeReviewScopeSettings({
 						) : (
 							<ul className="flex flex-wrap gap-2">
 								{draft.accountIds.map((accountId) => {
-									const label = selectedPersonLabel(accountId);
+									const { label, content } = selectedPerson(accountId);
 									return (
 										<li key={accountId}>
 											<RemovableToken
+												content={content}
 												label={label}
 												removeLabel={`Remove ${label} from the review scope`}
 												disabled={busy}

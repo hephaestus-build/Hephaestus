@@ -14,7 +14,7 @@ export function useWorkflowTest(
 	practiceSlug: string,
 	practiceVersionId: string | undefined,
 	lastTrialId?: string,
-): WorkspaceWorkflowTestProps {
+): Omit<WorkspaceWorkflowTestProps, "itemKind"> {
 	const refresh = useRefreshPractices(workspaceSlug);
 	const start = useMutation({
 		gcTime: 0,
