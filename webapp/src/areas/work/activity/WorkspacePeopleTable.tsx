@@ -10,6 +10,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import {
 	Drawer,
 	DrawerBody,
+	DrawerClose,
 	DrawerHeader,
 	DrawerTitle,
 	DrawerContent,
@@ -495,7 +496,12 @@ export function WorkspacePeopleTable({ data }: { data: WorkspacePeople }) {
 			>
 				<DrawerContent size="detail">
 					<DrawerHeader>
-						<DrawerTitle>{selected ? "Work" : person?.name}</DrawerTitle>
+						<div className="flex items-center justify-between gap-2">
+							<DrawerTitle>{selected ? "Work" : person?.name}</DrawerTitle>
+							<DrawerClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
+								<XIcon aria-hidden />
+							</DrawerClose>
+						</div>
 					</DrawerHeader>
 					<DrawerBody>
 						{selected && person && (
@@ -522,7 +528,7 @@ export function WorkspacePeopleTable({ data }: { data: WorkspacePeople }) {
 											.map((reference) => ({
 												reference,
 												label: "Related",
-												link: <Button variant="ghost" onClick={() => setItem(reference)} />,
+												link: <InlineLink className="w-full" onClick={() => setItem(reference)} />,
 											})) ?? [],
 								}}
 							/>
