@@ -56,7 +56,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	/** Verified server metadata for instance administration, never an entry in the membership switcher. */
 	/** The verified target identity remains even while its metadata is pending or refused. */
 	administrationWorkspaceSlug?: string;
-	administrationWorkspace?: Pick<Workspace, "displayName" | "providerType">;
+	administrationWorkspace?: Pick<Workspace, "displayName">;
 	/** Why the administration workspace's details did not load, and how to read them again. Read only without those details. */
 	administrationWorkspaceError?: { error: unknown; onRetry: () => void; pending: boolean };
 	onWorkspaceChange?: (workspace: WorkspaceListItem) => void;

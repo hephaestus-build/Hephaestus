@@ -250,7 +250,7 @@ export function PeopleScreen(props: ScreenProps) {
 						title: "People",
 						tabs: null,
 						actions:
-							adminRole && hasRoster === false ? (
+							adminRole ? (
 								<Button
 									render={
 										<Link

@@ -134,7 +134,12 @@ class RepositoryConnectionMigrationTest {
             INSERT INTO account(id,display_name) VALUES (981001,'Maintainer'),(981002,'Contributor');
             INSERT INTO membership(workspace_id,account_id,role,role_source)
             VALUES (981001,981001,'OWNER','PERSON'),(981001,981002,'MEMBER','PROVIDER'),
-                   (981004,981001,'OWNER','PERSON');
+                   (981004,981001,'OWNER','PERSON'),(981007,981002,'MEMBER','PROVIDER');
+            INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+            VALUES (981016,'monitor-981016','Monitors','lab','ORG','PURGED');
+            INSERT INTO workspace_join_link(workspace_id,created_at,expires_at,token)
+            VALUES (981001,now(),now()+interval '1 day',repeat('y',43)),
+                   (981007,now(),now()+interval '1 day',repeat('z',43));
             INSERT INTO workspace_join_link(workspace_id,created_at,expires_at,token)
             VALUES (981004,now(),now()+interval '1 day',repeat('x',43));
             INSERT INTO provider_event(workspace_id,provider,subject,scope_key,delivery_key,payload,state,attempt,failures,
@@ -245,6 +250,42 @@ class RepositoryConnectionMigrationTest {
                 AND left_at IS NULL ORDER BY workspace_id,account_id
                 """))
                 .containsExactly("981001:OWNER", "981001:MEMBER", "981004:OWNER");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id || ':' || array_to_string(member_connection_ids,',') FROM workspace
+                WHERE id IN (981001,981004,981007,981008,981016) ORDER BY id
+                """))
+                .as("only the connection that supplied the members of an organization lets people join")
+                .containsExactly("981001:981001", "981004:", "981007:981007", "981008:", "981016:");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT workspace_id || ':' || account_id || ':' || array_to_string(listed_by_connection_ids,',') || ':'
+                    || joined_directly FROM membership WHERE workspace_id IN (981001,981004,981007)
+                ORDER BY workspace_id,account_id
+                """))
+                .as("what holds each membership; the one that ended is held by nothing")
+                .containsExactly(
+                        "981001:981001:981001:false",
+                        "981001:981002:981001:false",
+                        "981004:981001::true",
+                        "981004:981002::false",
+                        "981007:981002:981007:false");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT workspace_id::text FROM workspace_join_link WHERE workspace_id IN (981001,981007)
+                """))
+                .as("a link that worked before still works, and one that was blocked is gone")
+                .containsExactly("981007");
+        PracticeMigrationFixture.execute(owner, """
+            INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths,chosen_to_act)
+            VALUES (981001,981020,981002,42,'lab/api','[]',true);
+            UPDATE repository_to_monitor SET chosen_to_act=true WHERE id=981001;
+            """);
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
+            INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths,chosen_to_act)
+            VALUES (981001,981021,981002,42,'lab/api','[]',true);
+            """))
+                .as("one project number on two servers takes two choices, and one project takes one")
+                .hasStackTraceContaining("uk_repository_to_monitor_chosen");
+        PracticeMigrationFixture.execute(
+                owner, "DELETE FROM repository_to_monitor WHERE workspace_id=981001 AND connection_id=981020");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT delivery_key || ':' || coalesce(connection_id::text,'unbound')
                 FROM provider_event WHERE workspace_id=981001 ORDER BY delivery_key

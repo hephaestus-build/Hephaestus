@@ -133,8 +133,8 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .filteredOn(entry -> connection.getId().equals(entry.connectionId()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(problem);
-        assertThat(get("/connections", ConnectionSummaryDTO[].class))
-                .extracting(ConnectionSummaryDTO::problem)
+        assertThat(get("/connections", ConnectionDetailDTO[].class))
+                .extracting(ConnectionDetailDTO::problem)
                 .containsExactly(problem);
 
         take(problem.action(), connection);
@@ -164,8 +164,8 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .filteredOn(entry -> connection.getId().equals(entry.connectionId()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(found);
-        assertThat(get("/connections", ConnectionSummaryDTO[].class))
-                .extracting(ConnectionSummaryDTO::problem)
+        assertThat(get("/connections", ConnectionDetailDTO[].class))
+                .extracting(ConnectionDetailDTO::problem)
                 .containsExactly(found);
 
         connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(first), true);

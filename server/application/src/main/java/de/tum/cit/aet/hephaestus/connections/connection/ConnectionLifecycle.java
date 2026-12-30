@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.End;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Ending;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.KeptData;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberConnections;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -50,6 +51,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final ProviderResourceAdoption adoption;
     private final ProviderResourceRegistrations resourceRegistrations;
     private final ConnectionErasures erasures;
+    private final MemberConnections memberConnections;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -65,7 +67,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             ProviderResourceAdoption adoption,
             ProviderResourceRegistrations resourceRegistrations,
             ConnectionErasures erasures,
-            IntegrationCatalog tools) {
+            IntegrationCatalog tools,
+            MemberConnections memberConnections) {
         this.connectionRepository = connectionRepository;
         this.history = history;
         this.credentialConverter = credentialConverter;
@@ -77,6 +80,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.resourceRegistrations = resourceRegistrations;
         this.erasures = erasures;
         this.tools = tools;
+        this.memberConnections = memberConnections;
     }
 
     /**
@@ -128,13 +132,20 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     }
 
     /**
-     * Ends the connection because the workspace now uses another one.
+     * Ends the connection because the workspace now uses another one to the same account. The people of the connection
+     * stay members through the other one.
      *
+     * @param by the connection that takes its place
      * @return whether this call ended it
      */
     @Transactional
-    public boolean replace(Connection connection, Cause cause) {
-        return end(connection, cause, new Ending.Replaced(), locked -> {}, locked -> {});
+    public boolean replace(Connection connection, Cause cause, long by) {
+        return end(
+                connection,
+                cause,
+                new Ending.Replaced(),
+                locked -> {},
+                locked -> memberConnections.replace(locked.getWorkspaceId(), locked.getId(), by));
     }
 
     /**
@@ -351,6 +362,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             }
             case ChangedSinceRead _ -> throw changedSinceRead(connection);
             case End.Finish finish -> {
+                // Under the workspace row that coordinateEnding locked. A purge deletes the memberships itself, and a
+                // replacement moves them.
+                if (!(ending instanceof Ending.Erased) && !(ending instanceof Ending.Replaced))
+                    memberConnections.release(workspaceId, connection.getId());
                 finish(connection, cause, finish, beforeEnding);
                 yield true;
             }

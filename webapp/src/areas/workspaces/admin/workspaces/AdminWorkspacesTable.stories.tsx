@@ -12,7 +12,6 @@ const activeWorkspace: AdminWorkspaceView = {
 	displayName: "AET",
 	status: "ACTIVE",
 	accountLogin: "aet-org",
-	providerType: "GITHUB",
 	ownerLogin: "octocat",
 	hasOwner: true,
 	memberCount: 42,
@@ -25,7 +24,6 @@ const suspendedWorkspace: AdminWorkspaceView = {
 	displayName: "Intro Course",
 	status: "SUSPENDED",
 	accountLogin: "ase/ios",
-	providerType: "GITLAB",
 	hasOwner: true,
 	memberCount: 3,
 	createdAt: new Date("2026-03-01T00:00:00Z"),
@@ -37,7 +35,6 @@ const closedWorkspace: AdminWorkspaceView = {
 	workspaceSlug: "spring-school",
 	displayName: "Spring School",
 	accountLogin: "spring-school",
-	providerType: "GITHUB",
 	closingAt: new Date("2026-06-01T00:00:00Z"),
 };
 

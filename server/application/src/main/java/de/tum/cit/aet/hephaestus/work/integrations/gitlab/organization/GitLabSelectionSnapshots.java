@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MemberConnections;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import jakarta.persistence.EntityManager;
@@ -69,6 +70,7 @@ class GitLabSelectionSnapshots {
     private final SyncRunFence fence;
     private final ActiveConnections sources;
     private final RepositorySources repositorySources;
+    private final MemberConnections memberConnections;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -81,7 +83,8 @@ class GitLabSelectionSnapshots {
             ConnectionLocks locks,
             SyncRunFence fence,
             ActiveConnections sources,
-            RepositorySources repositorySources) {
+            RepositorySources repositorySources,
+            MemberConnections memberConnections) {
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.states = states;
@@ -90,21 +93,22 @@ class GitLabSelectionSnapshots {
         this.fence = fence;
         this.sources = sources;
         this.repositorySources = repositorySources;
+        this.memberConnections = memberConnections;
     }
 
     /**
      * The workspace's selection, connection and monitors, read in the caller's transaction, or the outcome that asks
      * GitLab nothing.
+     *
+     * @param onlyIfPeopleJoin whether to ask GitLab nothing for a connection whose people cannot join
      */
-    Capture capture(long workspaceId) {
+    Capture capture(long workspaceId, boolean onlyIfPeopleJoin) {
         ActiveConnection source = ScmReadTarget.active(sources, workspaceId, IntegrationKind.GITLAB)
                 .orElse(null);
         var workspace = workspaceLookup.refreshTeam(workspaceId).orElse(null);
         if (source == null
                 || workspace == null
-                || providerAccounts
-                        .providerAccount(workspaceId, source.connectionId())
-                        .isEmpty()
+                || (onlyIfPeopleJoin && !memberConnections.of(workspaceId).contains(source.connectionId()))
                 || source.accountPath() == null
                 || !states.followsSelectedOnly(workspaceId, source.connectionId())) {
             return Capture.skip(Outcome.NOT_SELECTED);
@@ -169,9 +173,7 @@ class GitLabSelectionSnapshots {
                         .filter(source -> source.serverUrl().equals(snapshot.serverUrl()))
                         .isPresent()
                 && states.followsSelectedOnly(workspaceId, snapshot.grant().connectionId())
-                && providerAccounts
-                        .providerAccount(workspaceId, snapshot.grant().connectionId())
-                        .isPresent()
+                && memberConnections.of(workspaceId).contains(snapshot.grant().connectionId())
                 && ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
                         .filter(providerId -> providerId == snapshot.providerId())
                         .isPresent()

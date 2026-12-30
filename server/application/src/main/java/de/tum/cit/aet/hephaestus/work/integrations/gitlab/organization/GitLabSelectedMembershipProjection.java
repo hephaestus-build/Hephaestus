@@ -102,23 +102,41 @@ public class GitLabSelectedMembershipProjection {
      * @return what changed; only {@link Outcome#APPLIED} changed a membership
      */
     public Outcome project(long workspaceId) {
-        Capture capture = Objects.requireNonNull(transactionTemplate.execute(status -> snapshots.capture(workspaceId)));
+        Capture capture =
+                Objects.requireNonNull(transactionTemplate.execute(status -> snapshots.capture(workspaceId, true)));
         Snapshot snapshot = capture.snapshot();
         return snapshot == null ? capture.outcome() : readAndApply(snapshot);
     }
 
-    private Outcome readAndApply(Snapshot snapshot) {
-        long workspaceId = snapshot.workspaceId();
-        Optional<Collection<GitLabUserLookup>> granted;
+    /**
+     * The people whom {@link #project} would let join, read from GitLab now without a change. Call it for the connection
+     * that {@code WorkReadTarget} names. Empty when GitLab or a monitor did not say who is granted access.
+     */
+    public Optional<List<PersonIdentity>> listed(long workspaceId) {
+        Snapshot snapshot = Objects.requireNonNull(
+                        transactionTemplate.execute(status -> snapshots.capture(workspaceId, false)))
+                .snapshot();
+        if (snapshot == null) return Optional.empty();
+        return tryReadGrants(snapshot)
+                .map(granted -> granted.stream()
+                        .flatMap(person -> userService.identity(person, snapshot.providerId()).stream())
+                        .toList());
+    }
+
+    private Optional<Collection<GitLabUserLookup>> tryReadGrants(Snapshot snapshot) {
         try {
-            granted = readGrants(snapshot);
+            return readGrants(snapshot);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Outcome.UNKNOWN;
         } catch (RuntimeException e) {
-            log.warn("Failed selected membership read: workspaceId={}", workspaceId, e);
-            return Outcome.UNKNOWN;
+            log.warn("Failed selected membership read: workspaceId={}", snapshot.workspaceId(), e);
         }
+        return Optional.empty();
+    }
+
+    private Outcome readAndApply(Snapshot snapshot) {
+        long workspaceId = snapshot.workspaceId();
+        Optional<Collection<GitLabUserLookup>> granted = tryReadGrants(snapshot);
         if (granted.isEmpty()) {
             log.warn("Skipped selected membership changes: reason=incompleteListing, workspaceId={}", workspaceId);
             return Outcome.UNKNOWN;

@@ -786,7 +786,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private void listByATeam(Workspace workspace, long accountId) {
-        workspaceMembershipRepository.insertIfAbsent(workspace.getId(), accountId, WorkspaceRole.MEMBER.name(), false);
+        workspaceMembershipRepository.insertIfAbsent(
+                workspace.getId(), accountId, WorkspaceRole.MEMBER.name(), false, true);
     }
 
     private static Map<PersonIdentity, String> identityOf(User user) {

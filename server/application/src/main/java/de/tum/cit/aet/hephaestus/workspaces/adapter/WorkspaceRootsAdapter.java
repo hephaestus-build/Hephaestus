@@ -68,8 +68,8 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Long> findRosterWorkspaceId(long connectionId) {
-        return workspaces.findRosterWorkspaceId(connectionId);
+    public Optional<Long> findMemberWorkspaceId(long connectionId) {
+        return workspaces.findMemberWorkspaceId(connectionId);
     }
 
     @Override
@@ -158,6 +158,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
         Workspace workspace = locked(workspaceId);
         if (workspace.getAccountType() == AccountType.ORG && workspace.getMembershipConnectionId() == null) {
             workspace.setMembershipConnectionId(connectionId);
+            workspace.letMembersJoinFrom(connectionId, true);
         }
     }
 
