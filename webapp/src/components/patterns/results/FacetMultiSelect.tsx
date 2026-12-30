@@ -105,7 +105,10 @@ export function FacetMultiSelect<TValue extends string | number>({
 											<Badge
 												key={option.value}
 												variant="secondary"
-												className="hidden max-w-36 min-w-0 shrink sm:inline-flex"
+												className={cn(
+													"hidden min-w-0 shrink sm:inline-flex",
+													selectedOptions.length === 1 ? "max-w-56" : "max-w-36",
+												)}
 											>
 												{option.icon && (
 													<option.icon aria-hidden className={option.iconClassName} />

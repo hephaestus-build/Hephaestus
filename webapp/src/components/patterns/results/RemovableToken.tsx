@@ -20,15 +20,15 @@ export function RemovableToken({
 }: RemovableTokenProps) {
 	return (
 		<ButtonGroup>
-			<ButtonGroupText className={cn("h-8 max-w-[60vw] min-w-0 sm:max-w-xs", className)}>
-				<span className="truncate" title={label}>
+			<ButtonGroupText className={cn("min-h-8 max-w-xs min-w-0 py-1", className)}>
+				<span className="line-clamp-2 wrap-anywhere whitespace-normal" title={label}>
 					{label}
 				</span>
 			</ButtonGroupText>
 			<Button
 				variant="outline"
 				size="sm"
-				className="h-8"
+				className="shrink-0!"
 				aria-label={removeLabel}
 				disabled={disabled}
 				onClick={onRemove}
