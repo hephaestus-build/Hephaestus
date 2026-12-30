@@ -1,8 +1,7 @@
 import { cn } from "cn";
-import type { SourceActivity } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
-import type { NativeWorkProps } from "@/integrations/define-integration";
+import type { NativeSourceProps } from "@/integrations/define-integration";
 import { symbolFor } from "@/integrations/figma/artwork";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
@@ -12,8 +11,7 @@ import { firstNonBlank } from "@/lib/text";
 import { Timestamp } from "./Timestamp";
 import styles from "@/integrations/figma/foundations/tokens.module.css";
 
-// The shared file will export this shape as `NativeSourceProps`.
-export type SourceSummaryProps = Omit<NativeWorkProps, "item"> & { activity?: SourceActivity };
+export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 
 /** A board in a list, on a card or in a sentence: its name, its project, and how many notes it has. */
 export function SourceSummary({

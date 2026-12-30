@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import type { SourceActivity, VisibleReference } from "@/api/types.gen";
+import type { VisibleReference } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
-import type { NativeWorkProps } from "@/integrations/define-integration";
+import type { NativeSourceProps } from "@/integrations/define-integration";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
 import { channelOf } from "@/integrations/slack/artwork";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
@@ -18,8 +18,7 @@ import { Avatar } from "./Avatar";
 import { Timestamp } from "./Timestamp";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
-// The shared file will export this shape as `NativeSourceProps`.
-export type SourceSummaryProps = Omit<NativeWorkProps, "item"> & { activity?: SourceActivity };
+export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 
 function person(actor: VisibleReference): Person {
 	const name = isAvailableReference(actor)

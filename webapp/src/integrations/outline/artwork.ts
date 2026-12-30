@@ -86,6 +86,10 @@ const DocumentRevisions = lazy(async () => {
 });
 
 export const adapter = {
+	sourceSummary: lazy(async () => {
+		const { SourceSummary } = await import("./components/SourceSummary");
+		return { default: SourceSummary };
+	}),
 	workDetail({ outline, item }, level) {
 		if (!outline || !isAvailableReference(item.reference)) {
 			return;

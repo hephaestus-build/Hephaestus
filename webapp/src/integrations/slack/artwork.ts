@@ -95,6 +95,10 @@ const ThreadPage = lazy(async () => {
 });
 
 export const adapter = {
+	sourceSummary: lazy(async () => {
+		const { SourceSummary } = await import("./components/SourceSummary");
+		return { default: SourceSummary };
+	}),
 	workDetail({ discussion, item, history }) {
 		const { reference } = item;
 		if (!discussion || discussion.messages.length === 0 || !isAvailableReference(reference)) {
