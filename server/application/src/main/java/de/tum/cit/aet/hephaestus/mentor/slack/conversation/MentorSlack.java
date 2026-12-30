@@ -68,49 +68,43 @@ public class MentorSlack implements SessionReplies {
         }
     }
 
-    private ObjectNode place(String team, String channel) {
-        return operations.input("tool").put("connection", team).put("channel", channel);
+    /** One message in the direct message, as Slack names it. */
+    public record Message(String team, String channel, String ts) {
+        private String key() {
+            return "slack:" + team + ":" + channel + ":" + ts;
+        }
     }
 
-    public void submit(
-            long workspace,
-            long account,
-            String team,
-            String channel,
-            String ts,
-            @Nullable String thread,
-            String text) {
-        var at = Objects.requireNonNull(SlackTs.toInstant(ts));
-        var input = operations.said(account, CONVERSATION, place(team, channel), ts, at, text);
-        var message = input.withObject("message").put("revision", ts);
+    private ObjectNode place(Message said) {
+        return operations.input("tool").put("connection", said.team()).put("channel", said.channel());
+    }
+
+    public void submit(long workspace, long account, Message said, @Nullable String thread, String text) {
+        var at = Objects.requireNonNull(SlackTs.toInstant(said.ts()));
+        var input = operations.said(account, CONVERSATION, place(said), said.ts(), at, text);
+        var message = input.withObject("message").put("revision", said.ts());
         if (thread != null) message.put("replyTo", thread);
-        operations.submit(workspace, account, "slack:" + team + ":" + channel + ":" + ts, at, input);
+        operations.submit(workspace, account, said.key(), at, input);
     }
 
     /** The person edited or deleted a message in the direct message. {@code text} is null for a deletion. */
     public void revise(
-            long workspace,
-            String team,
-            String channel,
-            String user,
-            String ts,
-            @Nullable String edit,
-            @Nullable String text) {
-        var original = SlackTs.toInstant(ts);
-        if (original == null || !channel.startsWith("D")) return;
+            long workspace, Message said, String user, @Nullable String edit, @Nullable String text) {
+        var original = SlackTs.toInstant(said.ts());
+        if (original == null || !said.channel().startsWith("D")) return;
         var at = edit == null ? original : SlackTs.toInstant(edit);
         if (at == null) return;
         var linked = user.isBlank()
                 ? null
-                : identities.resolveActiveAccountId(workspace, team, user).orElse(null);
+                : identities.resolveActiveAccountId(workspace, said.team(), user).orElse(null);
         if (linked == null && text != null) return;
-        var account = delivery.withdrawMentor(workspace, team, channel, ts, linked);
+        var account = delivery.withdrawMentor(workspace, said.team(), said.channel(), said.ts(), linked);
         if (account == null) return;
         String revision = Objects.requireNonNullElse(edit, "deleted");
-        var input = operations.input("edited").put("nativeId", ts).put("revision", revision);
-        input.set("surface", place(team, channel));
+        var input = operations.input("edited").put("nativeId", said.ts()).put("revision", revision);
+        input.set("surface", place(said));
         input.put("text", text == null || text.isBlank() ? null : text);
-        operations.submit(workspace, account, "slack:" + team + ":" + channel + ":" + ts + "/" + revision, at, input);
+        operations.submit(workspace, account, said.key() + "/" + revision, at, input);
     }
 
     /** Whether the answer may still go out: to the same connection, the same person and their direct message. */

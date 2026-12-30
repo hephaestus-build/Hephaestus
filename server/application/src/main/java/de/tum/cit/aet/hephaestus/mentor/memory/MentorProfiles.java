@@ -10,15 +10,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileDTO.FeedbackPreferenceDTO;
 import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileDTO.LearningGoalDTO;
 import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileDTO.OwnNoteDTO;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveFeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveFeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveOwnNoteDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -45,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 @ErasesColumns({"learning_goal.account_id", "feedback_preference.account_id", "own_note.account_id"})
 @RequiredArgsConstructor
 @Transactional
-public class MentorProfiles implements MentorAccountErasure, RestoredRecordDeletions, MentorContent {
+public class MentorProfiles implements MentorAccountErasure, MentorContent {
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
@@ -61,11 +63,20 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
         return view(owners.fromPrincipal(PersonAct.fromPrincipal()));
     }
 
-    /** The session's door has checked that the Mentor belongs to this account. */
+    /**
+     * What the Mentor of this account reads. The session's door has checked that it is theirs. An ended goal stays on the
+     * person's page, and no model gets it.
+     */
     @Transactional(readOnly = true)
     public MentorProfileDTO forSession(long account) {
         owners.ofJob(account);
-        return view(account);
+        var all = view(account);
+        return new MentorProfileDTO(
+                all.goals().stream()
+                        .filter(goal -> goal.state() != LearningGoal.State.ENDED)
+                        .toList(),
+                all.preferences(),
+                all.note());
     }
 
     private MentorProfileDTO view(long account) {
@@ -105,17 +116,29 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
         return new ResponseStatusException(HttpStatus.CONFLICT, "Your profile changed. Open it again before you save.");
     }
 
+    /** The ID is the server's, so a new record never has the ID of a deleted one. */
+    public MentorProfileDTO saveNewGoal(AddLearningGoalDTO value) {
+        long account = lockOwn();
+        boolean there = goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
+                .anyMatch(goal -> goal.getState() == LearningGoal.State.ACTIVE
+                        && goal.getWords().equals(value.words()));
+        if (!there) {
+            goals.saveAndFlush(newGoal(
+                    UUID.randomUUID(),
+                    account,
+                    LearningGoal.StartedBy.PERSON,
+                    value.words(),
+                    LearningGoal.State.ACTIVE));
+        }
+        return view(account);
+    }
+
     public MentorProfileDTO saveGoal(UUID id, SaveLearningGoalDTO value) {
         long account = lockOwn();
-        var goal = goals.findByIdAndAccountId(id, account).orElse(null);
-        if (goal == null) {
-            if (value.revision() != 0) throw changed();
-            goals.saveAndFlush(newGoal(id, account, LearningGoal.StartedBy.PERSON, value.words(), value.state()));
-        } else {
-            if (goal.getRevision() != value.revision()) throw changed();
-            goal.change(value.words(), value.state());
-            goals.saveAndFlush(goal);
-        }
+        var goal = goals.findByIdAndAccountId(id, account).orElseThrow(MentorProfiles::changed);
+        if (goal.getRevision() != value.revision()) throw changed();
+        goal.change(value.words(), value.state());
+        goals.saveAndFlush(goal);
         return view(account);
     }
 
@@ -127,26 +150,22 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
 
     public MentorProfileDTO removeGoal(UUID id, long revision) {
         long account = lockOwn();
-        goals.findByIdAndAccountId(id, account).ifPresent(goal -> {
-            if (goal.getRevision() != revision) throw changed();
-            goals.delete(goal);
-            goals.flush();
-            removed(account, id);
-        });
+        goals.findByIdAndAccountId(id, account)
+                .ifPresentOrElse(
+                        goal -> {
+                            if (goal.getRevision() != revision) throw changed();
+                            goals.delete(goal);
+                            goals.flush();
+                            removed(id);
+                        },
+                        () -> confirmRemoved(id));
+        audit.requestedByOwner(account);
         return view(account);
     }
 
-    public MentorProfileDTO savePreference(UUID id, SaveFeedbackPreferenceDTO value) {
+    public MentorProfileDTO savePreference(SaveFeedbackPreferenceDTO value) {
         long account = lockOwn();
-        requireTarget(value.onKind(), value.onId());
-        var same = preference(account, value.onKind(), value.onId());
-        if (same.isPresent() && !same.get().getId().equals(id)) throw changed();
-        var own = preferences.findByAccountIdOrderById(account).stream()
-                .filter(one -> one.getId().equals(id))
-                .findFirst();
-        // What a preference applies to never changes. Another target is another preference.
-        if (own.isPresent() && same.isEmpty()) throw changed();
-        put(id, account, value.onKind(), value.onId(), value.words(), same.orElse(null));
+        put(UUID.randomUUID(), account, value.onKind(), value.onId(), value.words());
         return view(account);
     }
 
@@ -156,16 +175,13 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
                 .findFirst();
     }
 
-    private void put(
-            UUID id,
-            long account,
-            @Nullable String kind,
-            @Nullable String target,
-            String words,
-            @Nullable FeedbackPreference current) {
-        if (current == null) current = new FeedbackPreference(id, account, kind, target, words);
-        else current.change(words);
-        preferences.saveAndFlush(current);
+    /** One preference for one target. The ID is for a new one. */
+    private void put(UUID id, long account, @Nullable String kind, @Nullable String target, String words) {
+        requireTarget(kind, target);
+        var one = preference(account, kind, target)
+                .orElseGet(() -> new FeedbackPreference(id, account, kind, target, words));
+        one.change(words);
+        preferences.saveAndFlush(one);
     }
 
     private static void requireTarget(@Nullable String kind, @Nullable String target) {
@@ -178,84 +194,109 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
         long account = lockOwn();
         preferences.findByAccountIdOrderById(account).stream()
                 .filter(one -> one.getId().equals(id))
-                .forEach(one -> {
-                    preferences.delete(one);
-                    preferences.flush();
-                    removed(account, id);
-                });
+                .findFirst()
+                .ifPresentOrElse(this::delete, () -> confirmRemoved(id));
+        audit.requestedByOwner(account);
+        return view(account);
+    }
+
+    private void delete(FeedbackPreference one) {
+        preferences.delete(one);
+        preferences.flush();
+        removed(one.getId(), one.getJoinedIds());
+    }
+
+    public MentorProfileDTO saveNewNote(AddOwnNoteDTO value) {
+        long account = lockOwn();
+        var note = notes.findByAccountId(account).orElse(null);
+        if (note == null) notes.saveAndFlush(new OwnNote(UUID.randomUUID(), account, value.text()));
+        else if (!note.getText().equals(value.text())) throw changed();
         return view(account);
     }
 
     public MentorProfileDTO saveNote(UUID id, SaveOwnNoteDTO value) {
         long account = lockOwn();
-        var note = notes.findByAccountId(account).orElse(null);
-        if (note == null) {
-            if (value.revision() != 0) throw changed();
-            note = new OwnNote(id, account, value.text());
-        } else {
-            if (!note.getId().equals(id) || note.getRevision() != value.revision()) throw changed();
-            note.change(value.text());
-        }
+        var note = note(account, id).orElseThrow(MentorProfiles::changed);
+        if (note.getRevision() != value.revision()) throw changed();
+        note.change(value.text());
         notes.saveAndFlush(note);
         return view(account);
     }
 
+    private Optional<OwnNote> note(long account, UUID id) {
+        return notes.findByAccountId(account).filter(note -> note.getId().equals(id));
+    }
+
     public MentorProfileDTO removeNote(UUID id, long revision) {
         long account = lockOwn();
-        notes.findByAccountId(account).filter(note -> note.getId().equals(id)).ifPresent(note -> {
-            if (note.getRevision() != revision) throw changed();
-            notes.delete(note);
-            notes.flush();
-            removed(account, id);
-        });
+        note(account, id)
+                .ifPresentOrElse(
+                        note -> {
+                            if (note.getRevision() != revision) throw changed();
+                            notes.delete(note);
+                            notes.flush();
+                            removed(id, note.getJoinedIds());
+                        },
+                        () -> confirmRemoved(id));
+        audit.requestedByOwner(account);
         return view(account);
     }
 
-    /** After a restore, the same record is deleted again. */
-    private void removed(long account, UUID id) {
-        journal.record(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
-        audit.requestedByOwner(account);
+    /** After a restore, the same record is deleted again, and with it each record that it took in. */
+    private void removed(UUID id, UUID... joined) {
+        Stream.concat(Stream.of(id), Stream.of(joined))
+                .forEach(one -> journal.record(one, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", one)));
     }
 
     /**
-     * A goal that the Mentor writes after the person asked for it or agreed. A name that is no goal of this person
-     * starts a new one. Its ID comes from the call, so a repeated call finds the goal that it made.
+     * A lost reply or a pending journal write can retry the same exact deletion. It is confirmed only when the journal
+     * has it, also while a newer record exists.
      */
-    public void mentorSetsGoal(long account, String name, String key, String words, String stateName) {
+    private void confirmRemoved(UUID id) {
+        if (!wasRemoved(id)) throw changed();
+    }
+
+    private boolean wasRemoved(UUID id) {
+        return journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
+    }
+
+    /** The ID of what the Mentor makes comes from its call, so a repeated call never makes it twice. */
+    private static UUID madeBy(long account, String key) {
+        return UUID.nameUUIDFromBytes((account + "/" + key).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * A goal that the Mentor writes after the person asked for it or agreed. Without an ID it starts a new goal. A goal
+     * that the person removed stays removed, so the call can change nothing.
+     */
+    public void mentorSetsGoal(long account, @Nullable UUID id, String key, String words, String stateName) {
         var state = LearningGoal.State.valueOf(stateName.toUpperCase(Locale.ROOT));
         owners.ofJob(account);
         lock(account);
-        var made = UUID.nameUUIDFromBytes((account + "/" + key).getBytes(StandardCharsets.UTF_8));
-        var goal = goals.findByAccountIdOrderByCreatedAtAscIdAsc(account).stream()
-                .filter(one ->
-                        one.getId().toString().equals(name) || one.getId().equals(made))
-                .findFirst()
-                .orElseGet(() -> newGoal(made, account, LearningGoal.StartedBy.MENTOR, words, state));
-        goal.change(words, state);
-        goals.saveAndFlush(goal);
+        if (id == null) {
+            var made = madeBy(account, key);
+            if (goals.findByIdAndAccountId(made, account).isPresent() || wasRemoved(made)) return;
+            goals.saveAndFlush(newGoal(made, account, LearningGoal.StartedBy.MENTOR, words, state));
+            return;
+        }
+        goals.findByIdAndAccountId(id, account).ifPresent(goal -> {
+            goal.change(words, state);
+            goals.saveAndFlush(goal);
+        });
     }
 
-    public void mentorSetsPreference(long account, @Nullable String kind, @Nullable String target, String words) {
+    public void mentorSetsPreference(
+            long account, @Nullable String kind, @Nullable String target, String key, String words) {
         owners.ofJob(account);
         lock(account);
-        requireTarget(kind, target);
-        put(
-                UUID.randomUUID(),
-                account,
-                kind,
-                target,
-                words,
-                preference(account, kind, target).orElse(null));
+        var made = madeBy(account, key);
+        if (!wasRemoved(made)) put(made, account, kind, target, words);
     }
 
     public void mentorRemovesPreference(long account, @Nullable String kind, @Nullable String target) {
         owners.ofJob(account);
         lock(account);
-        preference(account, kind, target).ifPresent(one -> {
-            preferences.delete(one);
-            preferences.flush();
-            journal.record(one.getId(), PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", one.getId()));
-        });
+        preference(account, kind, target).ifPresent(this::delete);
     }
 
     @Override
@@ -276,8 +317,8 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
         notes.findByAccountId(accountId).ifPresent(notes::delete);
     }
 
-    @Override
-    public void deleteAgain(long accountId, Set<UUID> recordIds) {
+    /** A backup can bring back what the person removed. */
+    public void removeAgain(long accountId, Set<UUID> recordIds) {
         owners.ofJob(accountId);
         goals.lockOwner(accountId);
         exports.changed(accountId);

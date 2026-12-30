@@ -1,13 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.together.SessionWoken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -24,6 +28,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 public class SessionWakes {
     private final RuntimeClient runtime;
     private final MentorAbsorption absorption;
+    private final Members members;
+    private final WorkspaceLocks workspaces;
+    private final Removals removals;
     private final SessionRecordRepository sessions;
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
@@ -34,12 +41,15 @@ public class SessionWakes {
         long workspace = woken.workspaceId();
         String session = woken.session();
         var person = person(workspace, session);
-        // While the conversations of an account move, neither of its Mentors takes news.
-        if (person != null) absorption.check(workspace, person);
-        transactions.executeWithoutResult(status -> {
+        boolean there = Boolean.TRUE.equals(transactions.execute(status -> {
+            // An erasure or a purge that starts now waits, so it finds the row of a store that this wake makes.
+            if (person == null ? !workspaces.holdActive(workspace) : !admits(workspace, person)) return false;
             owners.ofWorkspaceJob(workspace);
-            sessions.record(session, workspace, person);
-        });
+            sessions.record(session, workspace, person, clock.instant());
+            return true;
+        }));
+        // The workspace is closed, or the person left it. A later wake finds what still waits.
+        if (!there) return;
         String id = woken.id().toString();
         var input = JsonNodeFactory.instance.objectNode().put("kind", "wake");
         try {
@@ -56,6 +66,19 @@ public class SessionWakes {
             // The session is erased, so nobody waits for this.
             if (failure.getStatusCode().value() != 403) throw failure;
         }
+    }
+
+    private boolean admits(long workspace, long person) {
+        if (!removals.holdForAccount(person, Removals.AccountWrite.CONTENT)) return false;
+        return switch (members.tryHold(workspace, person)) {
+            case ACTIVE -> {
+                // While the conversations of an account move, neither of its Mentors takes news.
+                absorption.check(workspace, person);
+                yield true;
+            }
+            case INACTIVE -> false;
+            case BUSY -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        };
     }
 
     private static @Nullable Long person(long workspace, String session) {

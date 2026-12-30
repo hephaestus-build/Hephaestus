@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -106,20 +107,27 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MentorAbsorption absorption;
 
+    @Autowired
+    private OwnerScope owners;
+
     @Test
-    void shouldFenceBothAccountsInTheSourceWorkspacesUntilThePublicationCompletes() {
+    void shouldFenceBothAccountsWhereTheAbsorbedOneHadASessionUntilThePublicationCompletes() {
         var shared = workspace("absorb-shared");
-        var former = workspace("absorb-left");
+        var former = workspace("absorb-without-membership");
         var unrelated = workspace("absorb-other");
         long claimed = claimedAccount("Claimed developer");
         long unclaimed = unclaimedSlackAccount();
         member(shared, claimed);
         member(shared, unclaimed);
-        member(former, unclaimed);
-        jdbc.update(
-                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
-                former.getId(),
-                unclaimed);
+        for (long workspace : List.of(shared.getId(), former.getId())) {
+            owners.inWorkspaceJob(
+                    workspace,
+                    () -> jdbc.update(
+                            "INSERT INTO session (address, workspace_id, account_id) VALUES (?, ?, ?)",
+                            "mentor:" + workspace + "/" + unclaimed,
+                            workspace,
+                            unclaimed));
+        }
 
         people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identityOf(unclaimed)));
 

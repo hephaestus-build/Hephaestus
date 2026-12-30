@@ -46,7 +46,8 @@ The server checks access before it sends a command.
 The runtime checks the owner and the workspace again.
 
 Roster sync can create an unclaimed account.
-When a person claims it, `MentorAbsorption` publishes a transfer for each workspace of that account.
+When a person claims it, `SessionAbsorptionContributor` publishes a transfer for each `session` row of that account.
+A row names one store, also in a workspace where the account has no membership.
 The transfer names the workspace and both accounts.
 An open transfer blocks conversation reads and exports for both accounts in that workspace.
 

@@ -79,12 +79,12 @@ class MentorSlackTest {
                 .thenReturn(Optional.of(8L))
                 .thenReturn(Optional.of(7L));
 
-        slack.revise(11, "T", "D", "U", TS, "1700000001.000001", "Not mine");
+        slack.revise(11, new MentorSlack.Message("T", "D", TS), "U", "1700000001.000001", "Not mine");
         verify(actions, never()).withdrawWithKeyPrefix(11, prefix);
         verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
 
-        slack.revise(11, "T", "D", "U", TS, "1700000001.000001", "Corrected");
-        slack.revise(11, "T", "D", "", TS, null, null);
+        slack.revise(11, new MentorSlack.Message("T", "D", TS), "U", "1700000001.000001", "Corrected");
+        slack.revise(11, new MentorSlack.Message("T", "D", TS), "", null, null);
         var sent = ArgumentCaptor.forClass(ObjectNode.class);
         var keys = ArgumentCaptor.forClass(String.class);
         verify(operations, times(2)).submit(eq(11L), eq(7L), keys.capture(), any(), sent.capture());

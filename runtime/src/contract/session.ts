@@ -149,6 +149,6 @@ export interface Profile {
 	note?: OwnNote;
 }
 export type ProfileChange =
-	| { op: "goal"; goal: LearningGoal }
-	| { op: "preference"; preference: FeedbackPreference; remove?: true }
-	| { op: "note"; expectedRevision: number | null; text: string | null };
+	// Without an id it starts a new goal. A goal that the person removed stays removed.
+	| { op: "goal"; goal: { id?: Id; words: string; state: LearningGoal["state"] } }
+	| { op: "preference"; preference: FeedbackPreference; remove?: true };

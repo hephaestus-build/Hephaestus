@@ -84,7 +84,7 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 			"Learning goals",
 			goals.map(
 				(goal) =>
-					`${quote(goal.words)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,
+					`${goal.id}: ${quote(goal.words)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,
 			),
 		),
 		...lines(
@@ -211,6 +211,8 @@ export class Session extends Erasable<Env> {
 	private readonly active = new Set<number>();
 	// The cause of the turn behind a model request, found by the message that carries the rows of now.
 	private readonly causes = new WeakMap<object, Cause>();
+	// The same message, where the rows of now could not be read.
+	private readonly unread = new WeakSet<object>();
 	private closing?: Promise<void>;
 	private sizes?: Model;
 	private merging = false;
@@ -606,13 +608,16 @@ export class Session extends Erasable<Env> {
 							if (!turn) {
 								return;
 							}
-							await repeat(desk, turn);
-							const now = {
-								role: "user" as const,
-								content: await this.now(turn, java),
-								timestamp: api.now(),
-							};
+							const now = { role: "user" as const, content: "", timestamp: api.now() };
 							this.causes.set(now, turn.cause);
+							try {
+								await repeat(desk, turn);
+								now.content = await this.now(turn, java);
+							} catch {
+								// The harness goes on after a failed hook. The request below stops instead: the
+								// model never decides without the rows of now.
+								this.unread.add(now);
+							}
 							return { messages: [...messages, now] };
 						},
 					}),
@@ -622,14 +627,19 @@ export class Session extends Erasable<Env> {
 		const models = () =>
 			sessionModels(
 				"session",
-				async (request, call, _model, context) =>
-					metered(
+				async (request, call, _model, context) => {
+					const last = requested.parse(context).messages.at(-1) ?? {};
+					if (this.unread.has(last)) {
+						throw new Error("The rows of now are missing");
+					}
+					return metered(
 						this.env,
 						storage,
 						java.binding,
 						call,
-						this.causes.get(requested.parse(context).messages.at(-1) ?? {}),
-					)(request),
+						this.causes.get(last),
+					)(request);
+				},
 				{ contextWindow: sizes.context, maxTokens: sizes.maxOutput },
 			);
 		const harness = await openSession(storage, {

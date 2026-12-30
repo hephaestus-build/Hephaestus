@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles;
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Locale;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -27,7 +28,8 @@ class SessionProfile {
         switch (text(change, "op")) {
             case "goal" -> {
                 var goal = change.path("goal");
-                profiles.mentorSetsGoal(account, text(goal, "id"), key, text(goal, "words"), text(goal, "state"));
+                var id = goal.has("id") ? UUID.fromString(text(goal, "id")) : null;
+                profiles.mentorSetsGoal(account, id, key, text(goal, "words"), text(goal, "state"));
             }
             case "preference" -> {
                 var preference = change.path("preference");
@@ -36,7 +38,7 @@ class SessionProfile {
                 var kind = always ? null : text(on, "kind");
                 var target = always ? null : text(on, "id");
                 if (change.path("remove").asBoolean(false)) profiles.mentorRemovesPreference(account, kind, target);
-                else profiles.mentorSetsPreference(account, kind, target, text(preference, "words"));
+                else profiles.mentorSetsPreference(account, kind, target, key, text(preference, "words"));
             }
             // Only the person writes their own note.
             default -> throw new IllegalArgumentException("unsupported");

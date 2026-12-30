@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.memory;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
@@ -29,10 +30,16 @@ class LearningGoal {
     }
 
     @Schema(name = "LearningGoalState")
-    enum State {
+    enum State implements Lifecycle<State> {
         ACTIVE,
         REACHED,
-        ENDED
+        ENDED;
+
+        /** The person can take up each goal again. */
+        @Override
+        public boolean canTransitionTo(State next) {
+            return next != this;
+        }
     }
 
     @Id

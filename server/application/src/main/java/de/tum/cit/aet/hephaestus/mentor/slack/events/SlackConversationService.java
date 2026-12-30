@@ -216,7 +216,8 @@ public class SlackConversationService {
             return;
         }
         if (mentor != null) {
-            mentor.submit(workspaceId, accountId, teamId, channelId, messageTs, replyTs, text);
+            mentor.submit(
+                    workspaceId, accountId, new MentorSlack.Message(teamId, channelId, messageTs), replyTs, text);
             writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
             return;
         }
@@ -289,7 +290,11 @@ public class SlackConversationService {
         if (recipient != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
             writes.storedWorkspace(teamId)
                     .ifPresent(ws -> recipient.revise(
-                            ws, teamId, channelId, slackUserId, edited.ts(), edited.editedTs(), edited.text()));
+                            ws,
+                            new MentorSlack.Message(teamId, channelId, edited.ts()),
+                            slackUserId,
+                            edited.editedTs(),
+                            edited.text()));
         if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
         writes.source(teamId)
                 .ifPresent(source -> inputGuard
@@ -371,7 +376,9 @@ public class SlackConversationService {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
         writes.storedWorkspace(teamId).ifPresent(workspaceId -> {
             writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
-            if (mentor != null) mentor.revise(workspaceId, teamId, channelId, slackUserId, deletedTs, null, null);
+            if (mentor != null) 
+                mentor.revise(
+                        workspaceId, new MentorSlack.Message(teamId, channelId, deletedTs), slackUserId, null, null);
         });
         // The signed deletion identifies the original message even when Slack omits the author or the DM was rebound.
         originalMessage(teamId, channelId, deletedTs)
