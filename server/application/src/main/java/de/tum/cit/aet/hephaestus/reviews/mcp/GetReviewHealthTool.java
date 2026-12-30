@@ -31,15 +31,16 @@ class GetReviewHealthTool implements McpTool {
     private static final String OUTPUT_SCHEMA = """
         {"type": "object", "additionalProperties": false, "required": ["problems"],
          "properties": {
-           "problems": {"type": "array", "maxItems": 9,
+           "problems": {"type": "array", "maxItems": 10,
              "items": {"type": "object", "additionalProperties": false,
                "required": ["code", "severity", "evidence", "drillDown"],
                "properties": {
-                 "code": {"type": "string", "enum": ["QUEUE_STALLED", "QUEUE_HELD_FOR_BUDGET", "REVIEWS_OFF", "AUTOMATIC_REVIEWS_OFF", "NO_MODEL", "UNOFFERED_CAPABILITIES", "UNCAPTURABLE_READS", "DELIVERY_PAUSED", "FEEDBACK_OFF", "NOTHING_IN_SCOPE"],
+                 "code": {"type": "string", "enum": ["RUN_STALLED", "QUEUE_STALLED", "QUEUE_HELD_FOR_BUDGET", "REVIEWS_OFF", "AUTOMATIC_REVIEWS_OFF", "NO_MODEL", "UNOFFERED_CAPABILITIES", "UNCAPTURABLE_READS", "DELIVERY_PAUSED", "FEEDBACK_OFF", "NOTHING_IN_SCOPE"],
                    "description": "REVIEWS_OFF: no review of the practices can start. Practice reviews are off, or the switch that a practice needs is off: a practice without a review event starts only when requested reviews are on. AUTOMATIC_REVIEWS_OFF: work activity does not start the practices, but requested, scheduled and backfill reviews do. NO_MODEL: no review model is ready. An admin changes these three in the web app: the first two on Review settings, the model on AI models. UNOFFERED_CAPABILITIES: the item kind does not offer an event or the About role that the practice names. UNCAPTURABLE_READS: Hephaestus cannot read a source that the practice declares for its item kind. These two stop reviews of an item of that kind. A scan of repository files can still use the practice. For these two, change the definition of each practice named in the evidence."},
                  "severity": {"type": "string", "enum": ["CRITICAL", "WARNING"]},
                  "drillDown": {"type": "string", "enum": ["get_review_queue", "get_review_settings", "get_feedback_settings", "list_practices"]},
                  "evidence": {"oneOf": [
+                   {"type": "object", "additionalProperties": false,"required":["stalledRuns"],"properties":{"stalledRuns":{"type":"integer"}}},
                    {"type": "object", "additionalProperties": false,
                     "required": ["waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds", "dispatch"],
                     "properties": {

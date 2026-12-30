@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttempt;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
@@ -547,17 +548,19 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                         jdbc.update(
                                 "UPDATE review_job SET status = 'CANCELLED', completed_at = now() WHERE id = ?", ends);
                         jdbc.update(
-                                "UPDATE agent_run SET state = 'LEASED', lease_epoch = lease_epoch + 1, hold_reason = NULL,"
-                                        + " started_at = now(), leased_until = now() + interval '10 minutes'"
-                                        + " WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
+                                "UPDATE agent_run SET state = 'LEASED', lease_epoch = lease_epoch + 1, hold_reason ="
+                                    + " NULL, started_at = now(), leased_until = now() + interval '10 minutes' WHERE"
+                                    + " id = (SELECT run_id FROM review_job WHERE id = ?)",
                                 claimed);
                         jdbc.update(
-                                "UPDATE review_job SET status = 'RUNNING', attempt = 0, started_at = now() WHERE id = ?",
+                                "UPDATE review_job SET status = 'RUNNING', attempt = 0, started_at = now() WHERE id ="
+                                        + " ?",
                                 claimed);
                     });
                     return read;
                 });
         var adapter = new ReviewRuntimeQueryAdapter(
+                mock(RunStatistics.class),
                 mock(ReviewJobRepository.class),
                 repository,
                 runsBeforeTheWrite,
@@ -618,12 +621,12 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         var run = RuntimeJobTestData.insertRun(
                 JdbcClient.create(jdbc), workspace.getId(), review, status, 0, availableAt);
         jdbc.update("""
-                INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at,
-                    completed_at, trace_id, input, config_snapshot)
-                SELECT ?, r.id, r.workspace_id, a.id, a.lease_epoch - 1, now(), ?, a.started_at, ?, 'trace',
-                    jsonb_build_object('itemId', r.item_id, 'assignments', '[]'::jsonb), '{}'
-                  FROM agent_run a, review r WHERE a.id = ? AND r.id = ?
-                """, job, status, completedAt == null ? null : Timestamp.from(completedAt), run, review);
+            INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at,
+                completed_at, trace_id, input, config_snapshot)
+            SELECT ?, r.id, r.workspace_id, a.id, a.lease_epoch - 1, now(), ?, a.started_at, ?, 'trace',
+                jsonb_build_object('itemId', r.item_id, 'assignments', '[]'::jsonb), '{}'
+              FROM agent_run a, review r WHERE a.id = ? AND r.id = ?
+            """, job, status, completedAt == null ? null : Timestamp.from(completedAt), run, review);
         return job;
     }
 
@@ -651,6 +654,7 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
             return claims;
         });
         var adapter = new ReviewRuntimeQueryAdapter(
+                mock(RunStatistics.class),
                 mock(ReviewJobRepository.class),
                 repository,
                 claimsBeforeTheWrite,
@@ -665,16 +669,16 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     private UUID claimedReview(Workspace workspace, UUID review) {
         var job = UUID.randomUUID();
         jdbc.update("""
-                WITH run AS (
-                  INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
-                      leased_until, available_at, created_at, started_at)
-                  VALUES (gen_random_uuid(), ?, 'REVIEW', 'BATCH', ?, 'LEASED', 0, 1,
-                      now() + interval '10 minutes', now(), now(), now())
-                  RETURNING id)
-                INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at, trace_id,
-                    input, config_snapshot)
-                SELECT ?, ?, ?, run.id, 0, now(), 'RUNNING', now(), 'trace', '{}', '{}' FROM run
-                """, workspace.getId(), "review:" + review, job, review, workspace.getId());
+            WITH run AS (
+              INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
+                  leased_until, available_at, created_at, started_at)
+              VALUES (gen_random_uuid(), ?, 'REVIEW', 'BATCH', ?, 'LEASED', 0, 1,
+                  now() + interval '10 minutes', now(), now(), now())
+              RETURNING id)
+            INSERT INTO review_job(id, review_id, workspace_id, run_id, attempt, submitted_at, status, started_at, trace_id,
+                input, config_snapshot)
+            SELECT ?, ?, ?, run.id, 0, now(), 'RUNNING', now(), 'trace', '{}', '{}' FROM run
+            """, workspace.getId(), "review:" + review, job, review, workspace.getId());
         return job;
     }
 
@@ -710,14 +714,17 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void review(Workspace workspace, UUID id) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now()) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,now())"
+                        + " RETURNING id",
                 Long.class,
                 workspace.getId(),
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
         jdbc.update(
-                "INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at,"
-                        + "version_kind,audience) VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND workspace_id=?),'ITEM','bulk-version','REQUEST','COMPLETE',now(),now(),now(),now(),"
-                        + "'ITEM_REVISION','PERSONAL')",
+                "INSERT INTO"
+                    + " review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,created_at,admitted_at,completed_at,version_kind,audience)"
+                    + " VALUES (?,?,?,(SELECT kind FROM item WHERE id=? AND"
+                    + " workspace_id=?),'ITEM','bulk-version','REQUEST','COMPLETE',now(),now(),now(),now(),"
+                    + "'ITEM_REVISION','PERSONAL')",
                 id,
                 workspace.getId(),
                 item,

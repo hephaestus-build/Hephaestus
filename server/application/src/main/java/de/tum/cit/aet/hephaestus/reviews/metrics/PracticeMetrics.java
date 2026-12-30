@@ -12,6 +12,7 @@ public final class PracticeMetrics {
     public static final String AGENT_JOB_SERVER_ERROR = "agent.job.server.error";
 
     public static final String REVIEW_OCCASION_FAILURES = "practice.review.occasion.failures";
+    public static final String REVIEW_RUN_AGE = "practice.review.run.age_seconds";
     public static final String REVIEW_WAKE_AGE = "practice.review.wake.age_seconds";
     /**
      * How long a review waited for the answer whether it may go on, by {@code form} ({@code plain}, or {@code held} for

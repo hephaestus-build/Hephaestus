@@ -4798,6 +4798,24 @@ tests:
         alertname: HephaestusConversationModelWaitLong
         exp_alerts: []
 
+  - name: a review run stops reporting progress
+    interval: 1m
+    input_series:
+      - series: 'practice_review_run_age_seconds{job="hephaestus"}'
+        values: "0+60x40"
+    alert_rule_test:
+      - eval_time: 34m
+        alertname: HephaestusReviewRunStalled
+        exp_alerts: []
+      - eval_time: 36m
+        alertname: HephaestusReviewRunStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: A Review run has made no progress for more than 30 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: an unfinished review wake outlives the retry interval
     interval: 1m
     input_series:

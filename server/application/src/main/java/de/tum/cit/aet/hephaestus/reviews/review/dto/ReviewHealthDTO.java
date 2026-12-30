@@ -23,6 +23,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
 
     @Schema(name = "ReviewHealthCode")
     public enum Code {
+        RUN_STALLED,
         QUEUE_STALLED,
         QUEUE_HELD_FOR_BUDGET,
         REVIEWS_OFF,
@@ -44,6 +45,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
     @Schema(
             name = "ReviewHealthEvidenceDTO",
             oneOf = {
+                RunStallEvidenceDTO.class,
                 QueueStallEvidenceDTO.class,
                 QueueBudgetEvidenceDTO.class,
                 StoppedPracticesEvidenceDTO.class,
@@ -52,12 +54,16 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
                 ScopeEvidenceDTO.class
             })
     public sealed interface Evidence
-            permits QueueStallEvidenceDTO,
+            permits RunStallEvidenceDTO,
+                    QueueStallEvidenceDTO,
                     QueueBudgetEvidenceDTO,
                     StoppedPracticesEvidenceDTO,
                     DeliveryEvidenceDTO,
                     FeedbackModeEvidenceDTO,
                     ScopeEvidenceDTO {}
+
+    public record RunStallEvidenceDTO(
+            @Schema(requiredMode = RequiredMode.REQUIRED) long stalledRuns) implements Evidence {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record QueueStallEvidenceDTO(

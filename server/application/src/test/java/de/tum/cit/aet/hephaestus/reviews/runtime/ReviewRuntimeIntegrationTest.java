@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,24 +65,24 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private record Change(String base, String head, String title, Map<String, String> diffs) {}
 
     private static final String WORKFLOW = """
-            export default async ({targets, each, read}) => each("check", targets, async target => {
-              if (target.practice.key === "second-check") throw new Error("failed branch");
-              const {pages} = await read("change", {op: "source", scope: "change"});
-              const cite = (path, line, count) => {
-                const {source, revision, text} = pages.find(page => page.path === path);
-                const lines = text.split("\\n");
-                const start = lines.findIndex(row => row.startsWith(line + "\\t+"));
-                return {source, revision, from: start + 1, to: start + count,
-                  quote: lines.slice(start, start + count).join("\\n")};
-              };
-              return {kind: "result", judgment: {
-                outcome: "MET", summary: "The change includes a test for a late read.",
-                evidence: [{kind: "observed", statement: "The test checks that a settled read still decides the story.",
-                  quotes: [cite("scripts/check-story-plays.ts", 355, 1),
-                    cite("scripts/check-story-plays.test.ts", 386, 2)]}]
-              }};
-            });
-            """;
+        export default async ({targets, each, read}) => each("check", targets, async target => {
+          if (target.practice.key === "second-check") throw new Error("failed branch");
+          const {pages} = await read("change", {op: "source", scope: "change"});
+          const cite = (path, line, count) => {
+            const {source, revision, text} = pages.find(page => page.path === path);
+            const lines = text.split("\\n");
+            const start = lines.findIndex(row => row.startsWith(line + "\\t+"));
+            return {source, revision, from: start + 1, to: start + count,
+              quote: lines.slice(start, start + count).join("\\n")};
+          };
+          return {kind: "result", judgment: {
+            outcome: "MET", summary: "The change includes a test for a late read.",
+            evidence: [{kind: "observed", statement: "The test checks that a settled read still decides the story.",
+              quotes: [cite("scripts/check-story-plays.ts", 355, 1),
+                cite("scripts/check-story-plays.test.ts", 386, 2)]}]
+          }};
+        });
+        """;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -141,9 +143,29 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .expectBody(Void.class);
     }
 
+    @Autowired
+    private RunHistory history;
+
+    @Autowired
+    private ReviewDetailQueryService details;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private BundledPracticeCatalogLoader catalog;
+
     @Test
-    void shouldAcceptTheCitedResultWhenTheOtherPracticeFails(
-            @Autowired JsonMapper json, @Autowired BundledPracticeCatalogLoader catalog) throws IOException {
+    void shouldAcceptTheCitedResultWhenTheOtherPracticeFails() throws IOException {
+        exercise(ReviewAudience.PERSONAL);
+    }
+
+    @Test
+    void shouldOpenTheOperationalReviewWhenTheOtherPracticeFails() throws IOException {
+        exercise(ReviewAudience.OPERATIONAL);
+    }
+
+    private void exercise(ReviewAudience audience) throws IOException {
         var change = json.readValue(new ClassPathResource("reviews/6891.json").getContentAsByteArray(), Change.class);
         var practice = catalog.catalog().practices().stream()
                 .filter(entry -> entry.slug().equals("ships-tests-with-the-change"))
@@ -178,6 +200,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .itemId(item)
                 .origin(ReviewOrigin.REQUEST)
                 .kind(ReviewKind.ITEM)
+                .audience(audience)
                 .requestedById(author)
                 .practiceIds(List.of(first.getId(), second.getId()))
                 .build());
@@ -185,7 +208,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 transactions.writeOfWorkspace(workspace, () -> runs.findByWorkspaceIdAndReviewId(workspace, review));
         assertThat(assignments).hasSize(1);
         var run = assignments.getFirst().getRunId();
-        supplyDiff(workspace, author, item, review, run, change);
+        supplyDiff(workspace, author, item, review, run, change, audience);
 
         // The result was flushed by the writer. Its inserting transaction must also publish the event.
         var atomic = new AtomicBoolean();
@@ -195,9 +218,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     && event.reviewId().equals(review)) {
                 atomic.set(Boolean.TRUE.equals(
                         jdbc.queryForObject("""
-                        SELECT xmin = pg_current_xact_id()::xid FROM result
-                        WHERE workspace_id=? AND review_id=? AND id=?
-                        """, Boolean.class, workspace, review, event.resultId())));
+                            SELECT xmin = pg_current_xact_id()::xid FROM result
+                            WHERE workspace_id=? AND review_id=? AND id=?
+                            """, Boolean.class, workspace, review, event.resultId())));
             }
         };
         multicaster.addApplicationListener(publication);
@@ -256,44 +279,56 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                                 .extracting(c -> c.path("quote").asString())
                                 .containsExactlyInAnyOrder(
                                         "355\t+\t\tif (snapshot === TIMED_OUT) {",
-                                        "386\t+\tconst settled = await awaitOutcome(lateRead([rendered, finished]), STORY, 20, 5);\n"
+                                        "386\t+\tconst settled = await awaitOutcome(lateRead([rendered, finished]),"
+                                                + " STORY, 20, 5);\n"
                                                 + "387\t+\tassert.equal(settled.outcome, \"passed\");");
                         assertThat(result.citations()).allSatisfy(citation -> {
                             assertThat(citation.path("commit").asString()).isEqualTo(change.head());
                             assertThat(citation.at("/verification/status").asString())
                                     .isEqualTo("VERIFIED");
                         });
-                        assertThat(events.of(ResultAccepted.class, ResultAccepted::reviewId, review))
-                                .containsExactly(new ResultAccepted(workspace, review, result.getId(), author));
+                        if (audience == ReviewAudience.PERSONAL)
+                            assertThat(events.of(ResultAccepted.class, ResultAccepted::reviewId, review))
+                                    .containsExactly(new ResultAccepted(workspace, review, result.getId(), author));
                     });
-            assertThat(atomic)
-                    .as("The transaction that wrote the result also published ResultAccepted")
-                    .isTrue();
+            if (audience == ReviewAudience.PERSONAL)
+                assertThat(atomic)
+                        .as("The transaction that wrote the result also published ResultAccepted")
+                        .isTrue();
             return true;
         });
+        if (audience == ReviewAudience.OPERATIONAL)
+            ReviewRunFixture.export(json, details, history, workspace, author, review, run);
+        else {
+            var detail = details.detailForRequester(workspace, review, author);
+            assertThat(detail.outcomes()).isEmpty();
+            assertThat(detail.runs()).isEmpty();
+        }
     }
 
     private void publish(long workspace) {
         transactions.writeOfWorkspace(
-                workspace, () -> jdbc.update("""
-                WITH published AS (
-                    INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
-                    SELECT ?, 'default', COALESCE(MAX(version), 0) + 1, ?, jsonb_build_object('workflow.ts', ?::text),
-                        jsonb_build_object('source', ?::text, 'nodes', '["check","change"]'::jsonb,
-                            'roles', '[]'::jsonb, 'dependencies', '[]'::jsonb), now()
-                    FROM workflow_version WHERE workspace_id=? AND workflow_key='default'
-                    RETURNING workspace_id, workflow_key, id
-                )
-                INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
-                SELECT workspace_id, workflow_key, id, 1 FROM published
-                ON CONFLICT (workspace_id, workflow_key) DO UPDATE
-                SET active_version_id=EXCLUDED.active_version_id, setting_revision=workflow_head.setting_revision + 1
-                """, workspace, CanonicalDigest.sha256Hex(WORKFLOW), WORKFLOW, WORKFLOW, workspace));
+                workspace,
+                () -> jdbc.update("""
+                    WITH published AS (
+                        INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
+                        SELECT ?, 'default', COALESCE(MAX(version), 0) + 1, ?, jsonb_build_object('workflow.ts', ?::text),
+                            jsonb_build_object('source', ?::text, 'nodes', '["check","change"]'::jsonb,
+                                'roles', '[]'::jsonb, 'dependencies', '[]'::jsonb), now()
+                        FROM workflow_version WHERE workspace_id=? AND workflow_key='default'
+                        RETURNING workspace_id, workflow_key, id
+                    )
+                    INSERT INTO workflow_head(workspace_id, workflow_key, active_version_id, setting_revision)
+                    SELECT workspace_id, workflow_key, id, 1 FROM published
+                    ON CONFLICT (workspace_id, workflow_key) DO UPDATE
+                    SET active_version_id=EXCLUDED.active_version_id, setting_revision=workflow_head.setting_revision + 1
+                    """, workspace, CanonicalDigest.sha256Hex(WORKFLOW), WORKFLOW, WORKFLOW, workspace));
     }
 
-    private void supplyDiff(long workspace, long author, long item, UUID review, UUID run, Change change) {
-        var owner = new SourceOperations.Access(workspace, author, "review", review.toString(), 1, "PERSONAL");
-        var reader = new SourceOperations.Access(workspace, author, "run", run.toString(), 1, "PERSONAL");
+    private void supplyDiff(
+            long workspace, long author, long item, UUID review, UUID run, Change change, ReviewAudience audience) {
+        var owner = new SourceOperations.Access(workspace, author, "review", review.toString(), 1, audience.name());
+        var reader = new SourceOperations.Access(workspace, author, "run", run.toString(), 1, audience.name());
         String work = Long.toString(item);
         var dependencies = List.of("diff/" + work);
         var entries = change.diffs().entrySet().stream()

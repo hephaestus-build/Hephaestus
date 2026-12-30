@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
@@ -461,7 +462,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 .param("review", scan.getId())
                 .update();
         var adapter = new ReviewRuntimeQueryAdapter(
-                jobs, runtimeRows, agentRuns, modelUsage, mock(ReviewTimingFactsQuery.class));
+                mock(RunStatistics.class),
+                jobs,
+                runtimeRows,
+                agentRuns,
+                modelUsage,
+                mock(ReviewTimingFactsQuery.class));
         when(runtime.jobCounts(scan.getWorkspaceId(), List.of(scan.getId())))
                 .thenAnswer(call -> adapter.jobCounts(scan.getWorkspaceId(), List.of(scan.getId())));
         when(runtime.usage(scan.getWorkspaceId(), scan.getId()))
@@ -488,8 +494,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.moveJob(
                 jdbcTemplate,
                 active,
-                () -> jdbc.sql(
-                                "UPDATE review_job SET status='QUEUED',completed_at=NULL,cancellation_reason=NULL WHERE workspace_id=:ws AND id=:id")
+                () -> jdbc.sql("UPDATE review_job SET status='QUEUED',completed_at=NULL,cancellation_reason=NULL"
+                                + " WHERE workspace_id=:ws AND id=:id")
                         .param("ws", scan.getWorkspaceId())
                         .param("id", active)
                         .update());
@@ -622,16 +628,16 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         RuntimeJobTestData.moveJob(
                 jdbcTemplate,
                 first,
-                () -> jdbc.sql(
-                                "UPDATE review_job SET status='FAILED',completed_at=now() WHERE workspace_id=:ws AND id=:job")
+                () -> jdbc.sql("UPDATE review_job SET status='FAILED',completed_at=now() WHERE workspace_id=:ws AND"
+                                + " id=:job")
                         .param("ws", scan.getWorkspaceId())
                         .param("job", first)
                         .update());
         RuntimeJobTestData.moveJob(
                 jdbcTemplate,
                 next,
-                () -> jdbc.sql(
-                                "UPDATE review_job SET status='QUEUED',completed_at=NULL,cancellation_reason=NULL WHERE workspace_id=:ws AND id=:job")
+                () -> jdbc.sql("UPDATE review_job SET status='QUEUED',completed_at=NULL,cancellation_reason=NULL"
+                                + " WHERE workspace_id=:ws AND id=:job")
                         .param("ws", scan.getWorkspaceId())
                         .param("job", next)
                         .update());
@@ -651,10 +657,11 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         var id = UUID.randomUUID();
         var run = RuntimeJobTestData.insertRun(jdbc, workspaceId, reviewId, status.name(), 0);
         jdbc.sql("INSERT INTO"
-                        + " review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)"
-                        + " VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,CASE WHEN"
-                        + " :status='QUEUED' THEN NULL ELSE CAST(:at AS timestamptz) END,CASE WHEN :status='FAILED' THEN CAST(:at"
-                        + " AS timestamptz) ELSE NULL END)")
+            + " review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at,completed_at)"
+            + " VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE"
+            + " id=:run),'PENDING',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,CASE WHEN :status='QUEUED' THEN NULL"
+            + " ELSE CAST(:at AS timestamptz) END,CASE WHEN :status='FAILED' THEN CAST(:at AS timestamptz) ELSE NULL"
+            + " END)")
                 .param("id", id)
                 .param("run", run)
                 .param("review", reviewId)
@@ -688,7 +695,12 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                 scenario.file().getId());
         assignments.bind(running.getWorkspaceId(), running.getId(), job, List.of(file));
         var recorded = new ReviewRuntimeQueryAdapter(
-                jobs, runtimeRows, agentRuns, modelUsage, mock(ReviewTimingFactsQuery.class));
+                mock(RunStatistics.class),
+                jobs,
+                runtimeRows,
+                agentRuns,
+                modelUsage,
+                mock(ReviewTimingFactsQuery.class));
         when(runtime.activeJobIds(anyLong(), any()))
                 .thenAnswer(call -> recorded.activeJobIds(call.getArgument(0), call.getArgument(1)));
         when(runtime.unsettledJobIds(anyLong(), any()))
@@ -970,11 +982,11 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         null,
                         json.createObjectNode())));
         assertThat(jdbc.sql("""
-                        SELECT count(*) AS requested,
-                          count(*) FILTER (WHERE detail->>'captureStatus' = 'READY') AS possible,
-                          count(*) FILTER (WHERE state='JUDGED') AS covered
-                        FROM review_item WHERE workspace_id=:ws AND review_id=:review
-                        """)
+            SELECT count(*) AS requested,
+              count(*) FILTER (WHERE detail->>'captureStatus' = 'READY') AS possible,
+              count(*) FILTER (WHERE state='JUDGED') AS covered
+            FROM review_item WHERE workspace_id=:ws AND review_id=:review
+            """)
                         .param("ws", scan.getWorkspaceId())
                         .param("review", scan.getId())
                         .query((row, n) ->
@@ -1680,8 +1692,8 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero();
-        assertThat(jdbc.sql(
-                                "SELECT count(*) FROM review_item_copied_identity WHERE review_id=:review AND subject=:subject")
+        assertThat(jdbc.sql("SELECT count(*) FROM review_item_copied_identity WHERE review_id=:review AND"
+                                + " subject=:subject")
                         .param("review", scan.getId())
                         .param("subject", "outline-person")
                         .query(Long.class)

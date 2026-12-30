@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -35,7 +36,12 @@ class ReviewUsageBulkReadTest extends BaseUnitTest {
     private final AgentRuns runs = mock(AgentRuns.class);
     private final RunModelUsage modelUsage = mock(RunModelUsage.class);
     private final ReviewRuntimeQueryAdapter adapter = new ReviewRuntimeQueryAdapter(
-            mock(ReviewJobRepository.class), runtime, runs, modelUsage, mock(ReviewTimingFactsQuery.class));
+            mock(RunStatistics.class),
+            mock(ReviewJobRepository.class),
+            runtime,
+            runs,
+            modelUsage,
+            mock(ReviewTimingFactsQuery.class));
 
     @Test
     void shouldKeepEveryAttemptAndUnknownPricingWithoutCountingReasoningTwice() {

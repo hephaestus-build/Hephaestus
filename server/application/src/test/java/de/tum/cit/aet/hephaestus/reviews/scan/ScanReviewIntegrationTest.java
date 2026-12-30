@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -476,7 +477,8 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                                 false)));
         when(facts.facts(workspace.getId(), List.of(first.getReviewId(), retained), from, to))
                 .thenReturn(new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of(), 0, 0));
-        var adapter = new ReviewRuntimeQueryAdapter(jobs, runtimeRows, agentRuns, modelUsage, facts);
+        var adapter = new ReviewRuntimeQueryAdapter(
+                mock(RunStatistics.class), jobs, runtimeRows, agentRuns, modelUsage, facts);
         var timing = adapter.timing(workspace.getId(), from, to, at.plusSeconds(10));
         assertThat(Objects.requireNonNull(timing.stages().get("ASKED")).count()).isEqualTo(2);
         assertThat(timing.waitingLong()).isZero();

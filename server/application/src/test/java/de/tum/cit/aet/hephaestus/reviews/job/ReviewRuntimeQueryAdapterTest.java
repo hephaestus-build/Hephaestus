@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFact;
@@ -43,7 +44,12 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     private final AgentRuns runs = mock(AgentRuns.class);
     private final Map<UUID, AgentRunFacts> runFacts = new HashMap<>();
     private final ReviewRuntimeQueryAdapter adapter = new ReviewRuntimeQueryAdapter(
-            mock(ReviewJobRepository.class), runtime, runs, mock(RunModelUsage.class), facts);
+            mock(RunStatistics.class),
+            mock(ReviewJobRepository.class),
+            runtime,
+            runs,
+            mock(RunModelUsage.class),
+            facts);
 
     @Test
     void shouldExcludeUnknownIntervalsWhenPublicCompletionPredatesTheRunningContinuation() {

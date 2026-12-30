@@ -171,7 +171,39 @@ final class RuntimeProtocol {
                     }
                     default -> throw new IllegalArgumentException("invalid");
                 };
-                fields(step, "node path attempt at counts childRun detail state" + variant);
+                fields(step, "node path attempt at counts childRun detail state operation calls" + variant);
+                if (step.has("operation"))
+                    require(
+                            Set.of(
+                                            "step",
+                                            "read",
+                                            "agent",
+                                            "each",
+                                            "parallel",
+                                            "pipeline",
+                                            "child",
+                                            "log",
+                                            "waitFor",
+                                            "wait",
+                                            "group",
+                                            "begin",
+                                            "finish",
+                                            "fail",
+                                            "expected")
+                                    .contains(text(step, "operation")),
+                            "invalid");
+                if (step.has("calls")) {
+                    var calls = step.path("calls");
+                    require(
+                            "agent".equals(step.path("operation").asString(""))
+                                    && calls.isArray()
+                                    && calls.size() <= 64
+                                    && calls.valueStream()
+                                            .allMatch(call -> call.isString()
+                                                    && call.asString().matches("[0-9a-f]{64}"))
+                                    && calls.valueStream().distinct().count() == calls.size(),
+                            "invalid");
+                }
                 if (step.has("childRun")) text(step, "childRun");
                 if (step.has("detail")) {
                     fields(step.path("detail"), "id digest");

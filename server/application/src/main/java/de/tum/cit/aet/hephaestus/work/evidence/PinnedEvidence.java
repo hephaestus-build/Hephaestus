@@ -28,6 +28,9 @@ public interface PinnedEvidence {
     /** Recheck after verification, in the same transaction that saves the result. */
     boolean permits(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin);
 
+    /** Check the original capture and the current reader against every dependency before disclosing a trace. */
+    String availability(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, long reader);
+
     default boolean verify(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode closure) {
         return verified(access, reviewId, runId, closure).isPresent();
     }

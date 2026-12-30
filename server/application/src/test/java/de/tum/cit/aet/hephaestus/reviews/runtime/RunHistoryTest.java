@@ -1,0 +1,172 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+
+@Tag("unit")
+class RunHistoryTest {
+    private static final String STEP = "b".repeat(64);
+    private final UUID run = UUID.randomUUID();
+    private final UUID review = UUID.randomUUID();
+    private final RunHistory.Reader reader = new RunHistory.Reader(9, 8, null, true);
+    private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
+    private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
+    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final McpWorkspaceDirectory access = mock(McpWorkspaceDirectory.class);
+    private final RuntimeClient client = mock(RuntimeClient.class);
+    private final PinnedEvidence evidence = mock(PinnedEvidence.class);
+    private final DefaultListableBeanFactory factory = new DefaultListableBeanFactory();
+    private final RunHistory history = new RunHistory(
+            transactions,
+            runs,
+            mock(ReviewTargetRepository.class),
+            mock(RunHistoryRepository.class),
+            reviews,
+            mock(StandingWorkspaceAccess.class),
+            access,
+            mock(ReviewLiveQueryService.class),
+            mock(SavedTrialInputs.class),
+            mock(WorkReadAccess.class),
+            evidence,
+            factory.getBeanProvider(RuntimeClient.class));
+
+    private void assigned(ReviewAudience audience, ReviewKind kind) {
+        var row = Review.builder()
+                .workspaceId(9)
+                .id(review)
+                .requestedById(8L)
+                .audience(audience)
+                .kind(kind)
+                .itemId(100L)
+                .runtimePin(RuntimeProtocol.object())
+                .build();
+        when(reviews.findByIdAndWorkspaceId(review, 9)).thenReturn(Optional.of(row));
+    }
+
+    @BeforeEach
+    void prepare() {
+        factory.registerSingleton("client", client);
+        when(transactions.writeOfWorkspace(anyLong(), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(runs.review(9, run)).thenReturn(Optional.of(review));
+        assigned(ReviewAudience.OPERATIONAL, ReviewKind.ITEM);
+        when(access.hasAdminMembership(8, 9)).thenReturn(true);
+        var event = RuntimeProtocol.object();
+        event.putObject("progress")
+                .putObject("detail")
+                .put("id", STEP)
+                .put("digest", CanonicalDigest.sha256Hex("original"));
+        when(runs.step(9, run, STEP)).thenReturn(Optional.of(new RunEvent(9, run, 1, "hash", event)));
+        when(evidence.availability(any(), eq(review), eq(run), any(), eq(8L))).thenReturn("available");
+    }
+
+    private void respond(String text) {
+        when(client.post(
+                        eq("inspect"),
+                        eq(9L),
+                        eq("run:" + run),
+                        eq("account:8"),
+                        eq(1L),
+                        eq("OPERATIONAL"),
+                        any(),
+                        any()))
+                .thenReturn(RuntimeProtocol.object().put("ok", true).put("value", text));
+    }
+
+    @Test
+    void shouldReturnOnlyTheOriginalBytesWhenTheReferenceIsCurrent() {
+        respond("original");
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
+        respond("different");
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
+    }
+
+    @Test
+    void shouldWithholdDetailWhenTheReaderLosesAccessDuringTheRead() {
+        respond("original");
+        when(access.hasAdminMembership(8, 9)).thenReturn(true, false);
+        assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldRefuseForeignOrUnrecordedStepsAndPrivateContentBeforeReadingTheRuntime() {
+        assertThatThrownBy(() -> history.step(reader, UUID.randomUUID(), STEP))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> history.step(reader, run, "a".repeat(64))).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> history.step(reader, run, "../")).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> history.events(reader, run, "-1", 1)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> history.events(reader, run, null, 101)).isInstanceOf(InvalidInputException.class);
+        assigned(ReviewAudience.PERSONAL, ReviewKind.ITEM);
+        assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+        assigned(ReviewAudience.BOARD, ReviewKind.ITEM);
+        assertThatThrownBy(() -> history.step(reader, run, STEP)).isInstanceOf(EntityNotFoundException.class);
+        assigned(ReviewAudience.OPERATIONAL, ReviewKind.TRIAL);
+        assertThatThrownBy(() -> history.step(new RunHistory.Reader(9, 8, null, false), run, STEP))
+                .isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void shouldReportTombstonesWhenTheOriginalPinHasExpiredOrWasDeleted() {
+        when(evidence.availability(any(), eq(review), eq(run), any(), eq(8L))).thenReturn("expired", "deleted");
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("expired", null));
+        assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void shouldMeasureOverdueProgressFromTheScheduledWakeWhenWaiting() {
+        var due = Instant.EPOCH.plusSeconds(3600);
+        var active = new RunStatistics.Active(run, review, 50, true, Instant.EPOCH, due);
+        assertThat(RunStatistics.ageSeconds(active, due.minusSeconds(1))).isZero();
+        assertThat(RunStatistics.ageSeconds(active, due.plusSeconds(20))).isEqualTo(20);
+    }
+
+    @Test
+    void shouldRejectDuplicateOrMalformedModelCallReferences() {
+        var event = RuntimeProtocol.object().put("kind", "progress");
+        var step = event.putObject("progress")
+                .put("node", "check")
+                .put("attempt", 1)
+                .put("at", Instant.EPOCH.toString())
+                .put("state", "finished")
+                .put("operation", "agent");
+        step.putArray("path").add("check");
+        var calls = step.putArray("calls").add(STEP);
+        RuntimeProtocol.event(event);
+        calls.add(STEP);
+        assertThatThrownBy(() -> RuntimeProtocol.event(event)).isInstanceOf(IllegalArgumentException.class);
+        step.putArray("calls").add("invalid");
+        assertThatThrownBy(() -> RuntimeProtocol.event(event)).isInstanceOf(IllegalArgumentException.class);
+    }
+}

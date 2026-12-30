@@ -294,6 +294,30 @@ class EvidenceService implements PinnedEvidence {
         }
     }
 
+    @Override
+    public String availability(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, long reader) {
+        try {
+            var key = request(reviewId, Long.parseLong(EvidenceQuery.text(pin, "work")));
+            var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
+            if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))) return "unavailable";
+            if ("deleted".equals(row.state())) return "deleted";
+            if ("expired".equals(row.state()) || !clock.instant().isBefore(row.expiresAt())) return "expired";
+            if (!permits(access, reviewId, runId, pin)) return "unavailable";
+            check(
+                    new PinnedSources.Access(
+                            access.workspaceId(),
+                            reader,
+                            access.ownerKind(),
+                            access.ownerId(),
+                            access.generation(),
+                            access.audience()),
+                    Optional.ofNullable(row.metadata()).orElseThrow(SecurityException::new));
+            return "available";
+        } catch (SecurityException | IllegalArgumentException denied) {
+            return "unavailable";
+        }
+    }
+
     private <T> T use(
             PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, Function<PinnedRead, T> read) {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString()))

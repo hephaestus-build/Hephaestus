@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrati
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
@@ -105,7 +106,12 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         // The runtime answers from the rows, as in production.
         var rows = new ReviewRuntimeQueryAdapter(
-                jobRows, runtimeRows, agentRuns, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
+                mock(RunStatistics.class),
+                jobRows,
+                runtimeRows,
+                agentRuns,
+                mock(RunModelUsage.class),
+                mock(ReviewTimingFactsQuery.class));
         when(runtime.runtime(anyLong(), any()))
                 .thenAnswer(call -> rows.runtime(call.getArgument(0), call.getArgument(1)));
         when(runtime.activeJobIds(anyLong(), any()))

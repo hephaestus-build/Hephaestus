@@ -1,0 +1,208 @@
+package de.tum.cit.aet.hephaestus.reviews.runtime;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewLiveQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.JsonNode;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class RunHistory {
+    private final ReviewRequestTransactions transactions;
+    private final ReviewRunRepository runs;
+    private final ReviewTargetRepository targets;
+    private final RunHistoryRepository history;
+    private final ReviewRepository reviews;
+    private final StandingWorkspaceAccess access;
+    private final McpWorkspaceDirectory memberships;
+    private final ReviewLiveQueryService live;
+    private final SavedTrialInputs trials;
+    private final WorkReadAccess work;
+    private final PinnedEvidence evidence;
+    private final ObjectProvider<RuntimeClient> clients;
+
+    public record Reader(
+            long workspace, long account, @Nullable UUID ownReview, boolean trialAccess) {}
+
+    public record Summary(List<RunOutcomeDTO> outcomes, List<RunSummaryDTO> runs) {}
+
+    public OffsetPageDTO<RunSummaryDTO> list(long workspace, long account, @Nullable UUID review, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) throw new InvalidInputException("Choose a page of 1 to 100 runs.");
+        return transactions.readOfWorkspace(workspace, () -> {
+            long count = history.countVisible(workspace, account, review);
+            var rows = history.page(workspace, account, review, size, (long) page * size);
+            return new OffsetPageDTO<>(rows, page, size, count, Math.toIntExact(Math.ceilDiv(count, size)));
+        });
+    }
+
+    /** The review already passed the page's audience check. Never expose a person's observations here. */
+    public Summary summary(Review review, long account) {
+        long workspace = review.getWorkspaceId();
+        if (review.getAudience() != ReviewAudience.OPERATIONAL
+                || !memberships.hasAdminMembership(account, workspace)
+                || (review.getKind() == ReviewKind.TRIAL && !Objects.equals(review.getRequestedById(), account)))
+            return new Summary(List.of(), List.of());
+        return transactions.readOfWorkspace(workspace, () -> {
+            var id = review.getId();
+            var rows = history.page(workspace, account, id, 100, 0);
+            if (rows.isEmpty()
+                    || !work.readable(workspace, Set.of(review.getItemId()), account)
+                            .contains(review.getItemId())) return new Summary(List.of(), List.of());
+            return new Summary(history.outcomes(workspace, id), rows);
+        });
+    }
+
+    public CursorPageDTO<RunEventDTO> events(Reader reader, UUID run, @Nullable String cursor, int size) {
+        if (size < 1 || size > 100 || (cursor != null && !cursor.matches("[0-9]{1,18}")))
+            throw new InvalidInputException("Choose a valid event position and a page of 1 to 100 events.");
+        long after = cursor == null ? 0 : Long.parseLong(cursor);
+        return transactions.writeOfWorkspace(reader.workspace(), () -> {
+            var review = require(reader, run);
+            if (!availability(reader, run, review).equals("available")) throw missing();
+            var rows = history.events(reader.workspace(), run, after, size + 1);
+            var calls = rows.stream()
+                    .limit(size)
+                    .flatMap(row -> row.getEvent().at("/progress/calls").valueStream())
+                    .map(n -> n.asString())
+                    .distinct()
+                    .toList();
+            var attempts =
+                    calls.isEmpty() ? List.<RunAttemptDTO>of() : history.attempts(reader.workspace(), run, calls);
+            var content = rows.stream()
+                    .limit(size)
+                    .map(row -> RunEventDTO.of(row, attempts))
+                    .toList();
+            return new CursorPageDTO<>(
+                    content,
+                    rows.size() > size ? Long.toString(content.getLast().position()) : null);
+        });
+    }
+
+    private Review require(Reader reader, UUID run) {
+        long ws = reader.workspace();
+        long account = reader.account();
+        var id = runs.review(ws, run).orElseThrow(RunHistory::missing);
+        var review = reviews.findByIdAndWorkspaceId(id, ws).orElseThrow(RunHistory::missing);
+        var own = reader.ownReview();
+        if (own != null) {
+            if (!id.equals(own) || review.getAudience() != ReviewAudience.PERSONAL || !access.isMember(ws, account))
+                throw missing();
+            var named = live.requireOwn(ws, review.getItemId(), id, account).practices();
+            // The step can contain inputs of sibling targets. Every target must belong to this reader.
+            var selected = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id).stream()
+                    .filter(t -> t.getRunId().equals(run))
+                    .toList();
+            if (selected.isEmpty()
+                    || selected.stream()
+                            .anyMatch(
+                                    t -> !Objects.equals(t.getPerson(), account) || !named.contains(t.getPracticeId())))
+                throw missing();
+        } else {
+            if (review.getAudience() != ReviewAudience.OPERATIONAL || !memberships.hasAdminMembership(account, ws))
+                throw missing();
+            if (review.getKind() == ReviewKind.TRIAL
+                    && (!reader.trialAccess()
+                            || !Objects.equals(review.getRequestedById(), account)
+                            || !trials.available(review))) throw missing();
+        }
+        work.requireReadable(ws, Set.of(review.getItemId()), account);
+        return review;
+    }
+
+    private String availability(Reader reader, UUID run, Review review) {
+        var pin = review.getRuntimePin();
+        if (pin == null) return "unavailable";
+        return evidence.availability(
+                RuntimeBinding.of(review, run).access("run", run), review.getId(), run, pin, reader.account());
+    }
+
+    private static EntityNotFoundException missing() {
+        return new EntityNotFoundException("Run", "unavailable");
+    }
+
+    private record Reference(RuntimeBinding binding, String state, String digest) {}
+
+    private Reference reference(Reader reader, UUID run, String id) {
+        return transactions.writeOfWorkspace(reader.workspace(), () -> {
+            var review = require(reader, run);
+            var event = runs.step(reader.workspace(), run, id).orElseThrow(RunHistory::missing);
+            var ref = event.getEvent().at("/progress/detail");
+            if (!id.equals(ref.path("id").asString(""))) throw missing();
+            return new Reference(
+                    RuntimeBinding.of(review, run),
+                    availability(reader, run, review),
+                    RuntimeProtocol.text(ref, "digest"));
+        });
+    }
+
+    public RunDetailDTO step(Reader reader, UUID run, String id) {
+        if (!id.matches("[0-9a-f]{64}")) throw new InvalidInputException("Use the detail ID of a step.");
+        var ref = reference(reader, run, id);
+        if (!ref.state().equals("available")) return new RunDetailDTO(ref.state(), null);
+        var client = clients.getIfAvailable();
+        if (client == null) return unavailable();
+        var body = RuntimeProtocol.object().put("op", "detail").put("id", id).put("digest", ref.digest());
+        body.putObject("owner").put("kind", "run").put("id", run.toString());
+        var binding = ref.binding();
+        JsonNode reply;
+        try {
+            reply = client.post(
+                    "inspect",
+                    reader.workspace(),
+                    binding.owner(),
+                    binding.principal(),
+                    binding.generation(),
+                    binding.audience(),
+                    run + "/inspect/" + id,
+                    body);
+        } catch (RestClientException unavailable) {
+            return unavailable();
+        }
+        var value = reply.path("value");
+        if (!reply.path("ok").isBoolean()
+                || !reply.path("ok").asBoolean()
+                || !value.isString()
+                || !CanonicalDigest.sha256Hex(value.asString()).equals(ref.digest())) return unavailable();
+        var current = reference(reader, run, id);
+        return ref.equals(current) ? new RunDetailDTO("available", value.asString()) : unavailable();
+    }
+
+    private static RunDetailDTO unavailable() {
+        return new RunDetailDTO("unavailable", null);
+    }
+
+    public RunDetailDTO evidence(Reader reader, UUID run, UUID target) {
+        return transactions.writeOfWorkspace(reader.workspace(), () -> {
+            var review = require(reader, run);
+            var closure = history.closure(reader.workspace(), run, target).orElseThrow(RunHistory::missing);
+            var state = availability(reader, run, review);
+            if (!state.equals("available")) return new RunDetailDTO(state, null);
+            return new RunDetailDTO("available", closure);
+        });
+    }
+}

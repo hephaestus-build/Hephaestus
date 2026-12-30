@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
@@ -55,6 +56,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final DefaultListableBeanFactory dispatch = new DefaultListableBeanFactory();
     private final FeedbackSending sending = mock(FeedbackSending.class);
     private final ReviewHealthService health = new ReviewHealthService(
+            mock(RunStatistics.class),
             queue,
             timing,
             settings,

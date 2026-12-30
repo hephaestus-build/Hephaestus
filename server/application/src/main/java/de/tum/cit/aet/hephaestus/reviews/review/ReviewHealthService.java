@@ -13,8 +13,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackMode
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.RunStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
@@ -37,6 +39,7 @@ public class ReviewHealthService {
     private static final Duration MINIMUM_STALL_WAIT = Duration.ofMinutes(30);
     private static final Duration QUEUE_TIMING_WINDOW = Duration.ofDays(7);
 
+    private final RunStatistics runs;
     private final ReviewQueueService queue;
     private final ReviewTimingService timing;
     private final ReviewSettingsService settings;
@@ -54,6 +57,10 @@ public class ReviewHealthService {
         var config = settings.getSettings(context);
         var problems = new ArrayList<Problem>();
 
+        var withoutProgress = runs.stalled(workspaceId, snapshot.asOf());
+        if (withoutProgress > 0)
+            problems.add(new Problem(
+                    Code.RUN_STALLED, Severity.CRITICAL, new RunStallEvidenceDTO(withoutProgress), "get_review_queue"));
         var stall = stalled(workspaceId, totals);
         if (stall != null) {
             problems.add(stall);

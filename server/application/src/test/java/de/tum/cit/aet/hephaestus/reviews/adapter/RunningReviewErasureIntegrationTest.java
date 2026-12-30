@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -187,7 +188,12 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
         // The runtime answers from the rows, as in production.
         var rows = new ReviewRuntimeQueryAdapter(
-                jobRows, runtimeRows, agentRuns, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
+                mock(RunStatistics.class),
+                jobRows,
+                runtimeRows,
+                agentRuns,
+                mock(RunModelUsage.class),
+                mock(ReviewTimingFactsQuery.class));
         when(runtime.runtime(anyLong(), any()))
                 .thenAnswer(call -> rows.runtime(call.getArgument(0), call.getArgument(1)));
         when(runtime.activeJobIds(anyLong(), any()))
@@ -267,7 +273,8 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     void shouldWithholdAnOrdinaryThreadResultWhileTheChannelIsPaused() {
         var review = reviewOfOldThread();
         jdbc.update(
-                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND slack_channel_id='C-OLD'",
+                "UPDATE slack_monitored_channel SET consent_state='PAUSED' WHERE workspace_id=? AND"
+                        + " slack_channel_id='C-OLD'",
                 workspace);
         var refused = new AtomicReference<@Nullable RuntimeException>();
         storeResult(review, refused, () -> {});
@@ -354,16 +361,17 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         keepCopies(ended);
         if (kind.equals("scm.pull_request")) {
             sql.sql("""
-                    UPDATE review_job SET capture = jsonb_build_object('unreadIssues',
-                      '[{"reference":"org/docs#7","reason":"NOT_OPENED"},{"reference":"org/api#2","reason":"NO_ACCESS"}]'::jsonb)
-                    WHERE id=:job
-                    """).param("job", ended.jobId()).update();
+                UPDATE review_job SET capture = jsonb_build_object('unreadIssues',
+                  '[{"reference":"org/docs#7","reason":"NOT_OPENED"},{"reference":"org/api#2","reason":"NO_ACCESS"}]'::jsonb)
+                WHERE id=:job
+                """).param("job", ended.jobId()).update();
             var notes = new ReviewIssueNotes(runtimeRows);
             var id = ended.review().getId();
             assertThat(notes.forReview(workspace, id, true))
                     .containsExactly(
                             "Hephaestus has no access to org/api#2 in this workspace.",
-                            "Hephaestus does not open issues of other repositories. org/docs#7 belongs to a repository of this workspace.");
+                            "Hephaestus does not open issues of other repositories. org/docs#7 belongs to a repository"
+                                    + " of this workspace.");
             assertThat(notes.forReview(workspace, id, false))
                     .containsExactly("Hephaestus did not read org/api#2.", "Hephaestus did not read org/docs#7.");
             assertThat(notes.forReview(workspace + 1, id, true)).isEmpty();
@@ -708,9 +716,9 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private int copies(ReviewAdmissionData.Pending pending) {
         return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
                 .queryForObject("""
-                        SELECT (SELECT COUNT(*) FROM review_job WHERE workspace_id=? AND id=? AND output IS NOT NULL)
-                             + (SELECT COUNT(*) FROM review_step WHERE workspace_id=? AND job_id=? AND content IS NOT NULL)
-                        """, Integer.class, workspace, pending.jobId(), workspace, pending.jobId()));
+                    SELECT (SELECT COUNT(*) FROM review_job WHERE workspace_id=? AND id=? AND output IS NOT NULL)
+                         + (SELECT COUNT(*) FROM review_step WHERE workspace_id=? AND job_id=? AND content IS NOT NULL)
+                    """, Integer.class, workspace, pending.jobId(), workspace, pending.jobId()));
     }
 
     private Tuple member(ReviewAdmissionData.Pending pending) {

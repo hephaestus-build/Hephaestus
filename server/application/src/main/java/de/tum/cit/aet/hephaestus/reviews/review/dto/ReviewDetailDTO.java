@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunOutcomeDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -112,7 +114,10 @@ public record ReviewDetailDTO(
         @Schema(
                 description =
                         "Issues of other repositories that the review did not read, while the capture is available.")
-        List<String> linkedIssueNotes) {
+        List<String> linkedIssueNotes,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RunOutcomeDTO> outcomes,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<RunSummaryDTO> runs) {
     public ReviewDetailDTO {
         practices = List.copyOf(practices);
         coverage = List.copyOf(coverage);

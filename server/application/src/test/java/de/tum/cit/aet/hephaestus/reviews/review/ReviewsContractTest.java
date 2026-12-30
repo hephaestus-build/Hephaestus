@@ -441,6 +441,8 @@ class ReviewsContractTest {
                 summary.coverage(),
                 summary.change(),
                 live(summary),
+                List.of(),
+                List.of(),
                 List.of());
     }
 
