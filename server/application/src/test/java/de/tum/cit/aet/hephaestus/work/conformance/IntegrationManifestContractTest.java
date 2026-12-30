@@ -15,10 +15,12 @@ import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** Subclasses supply manifests and descriptors; inherited assertions exercise {@link ReviewContractValidator} rather than duplicating its rules. */
@@ -76,6 +78,17 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                     .as("%s declares INLINE_FEEDBACK but names no item it would anchor them" + " to", manifest.kind())
                     .contains(CopyCapability.LINE_NOTE);
         }
+    }
+
+    @Test
+    void shouldNameOneTypeForEachKindOfWorkThatTheToolHas() {
+        var manifest = manifest();
+        assertThat(manifest.workTypes())
+                .extracting(WorkType::kind)
+                .containsExactlyInAnyOrderElementsOf(Stream.concat(
+                                manifest.reviewContribution().observes().stream(), manifest.submittedKinds().stream())
+                        .collect(Collectors.toSet()));
+        assertThat(manifest.workTypes()).extracting(WorkType::code).doesNotHaveDuplicates();
     }
 
     @Test

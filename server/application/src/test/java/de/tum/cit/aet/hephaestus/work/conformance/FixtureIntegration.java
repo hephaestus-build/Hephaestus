@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.work.spi.OccasionKind;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
@@ -170,6 +171,11 @@ final class FixtureIntegration {
             @Override
             public ReviewContribution reviewContribution() {
                 return contribution;
+            }
+
+            @Override
+            public List<WorkType> workTypes() {
+                return List.of(new WorkType("widget", WIDGET));
             }
         };
     }

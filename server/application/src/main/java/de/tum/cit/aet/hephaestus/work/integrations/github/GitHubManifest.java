@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -168,6 +169,16 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
                                 new PlaceKind.Role("MEMBER", "Member"))),
                 new PlaceKind(
                         "REPOSITORY", new ItemDescriptor.Words("repository", "repositories"), Set.of("ORGANIZATION")));
+    }
+
+    @Override
+    public List<WorkType> workTypes() {
+        return List.of(
+                new WorkType("pull_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Checks failed")),
+                ScmManifest.issues(),
+                new WorkType("pull_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
+                new WorkType("repository", ScmItemEvents.REPOSITORY),
+                new WorkType("file", ScmItemEvents.FILE));
     }
 
     @Override

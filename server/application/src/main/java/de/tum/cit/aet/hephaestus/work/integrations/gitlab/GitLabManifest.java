@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -182,6 +183,17 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
+    public List<WorkType> workTypes() {
+        return List.of(
+                new WorkType(
+                        "merge_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Pipeline failed")),
+                ScmManifest.issues(),
+                new WorkType("merge_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
+                new WorkType("project", ScmItemEvents.REPOSITORY),
+                new WorkType("file", ScmItemEvents.FILE));
+    }
+
+    @Override
     public List<ActivityWord> activityWords() {
         return ScmManifest.activityWords(new ItemDescriptor.Words("merge request", "merge requests"));
     }
@@ -195,13 +207,6 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         Capability.FEEDBACK_DELIVERY,
                         Capability.INLINE_FEEDBACK),
                 Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitLab."));
-    }
-
-    @Override
-    public String workType(ItemKind kind) {
-        return kind.equals(ScmItemEvents.PULL_REQUEST)
-                ? kind().path() + ".merge_request"
-                : ScmManifest.super.workType(kind);
     }
 
     @Override

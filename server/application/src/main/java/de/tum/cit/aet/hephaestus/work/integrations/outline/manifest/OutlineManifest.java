@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,6 +43,14 @@ public class OutlineManifest implements SourceOperationManifest {
                 new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()),
                 new PlaceKind(
                         "COLLECTION", new ItemDescriptor.Words("collection", "collections"), Set.of("WORKSPACE")));
+    }
+
+    @Override
+    public List<WorkType> workTypes() {
+        return List.of(new WorkType(
+                "document",
+                DocumentEvents.DOCUMENT,
+                List.of(WorkType.Status.open("unresolved", "Unresolved comments", WorkType.WaitsFor.AUTHOR))));
     }
 
     @Override
