@@ -63,13 +63,17 @@ export const PullRequest = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("All checks have passed")).toBeVisible();
 		await expect(canvas.getByText("Changes approved")).toBeVisible();
-		await expect(canvas.getByText("ari-r").closest("[data-agent-hidden]")).not.toBeNull();
+		await expect(canvas.getByText("Ari Rowan").closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(
 			await canvas.findByRole("heading", { name: "How to check", level: 3 }),
 		).toBeVisible();
 	},
 });
 export const Issue = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(detail.sourceBranch)).toBeNull();
+		await expect(canvas.queryByText(detail.targetBranch)).toBeNull();
+	},
 	args: {
 		detail: {
 			work: {
@@ -82,6 +86,8 @@ export const Issue = meta.story({
 				createdAt: hoursBefore(2),
 			},
 			labels,
+			sourceBranch: detail.sourceBranch,
+			targetBranch: detail.targetBranch,
 			body: "After I save a route and reload the page, the last stop disappears. I can reproduce this with two stops.",
 		},
 		level: 3,

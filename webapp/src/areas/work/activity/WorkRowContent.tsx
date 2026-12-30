@@ -50,7 +50,7 @@ export function WorkRowContent({
 								{[
 									capitalise(ref.to.noun.one),
 									...richDetails(ref).flatMap(({ kind, text }) =>
-										kind === "state" && text === latestEvent ? [] : [text],
+										kind === "time" || (kind === "state" && text === latestEvent) ? [] : [text],
 									),
 								].join("\u00A0·\u00A0")}
 							</span>

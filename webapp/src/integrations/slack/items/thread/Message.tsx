@@ -35,7 +35,7 @@ export interface PostedMessage {
 	selectedThread?: boolean;
 	highlight?: boolean;
 	author?: Person;
-	time?: string;
+	time?: string | Date;
 	text: Body;
 	reactions?: readonly ReactionInfo[];
 	replies?: Replies;

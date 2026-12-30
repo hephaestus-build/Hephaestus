@@ -17,6 +17,9 @@ export function coverageNote(
 	}
 	const total = count(totalRepositories, noun);
 	if (since === undefined) {
+		if (totalRepositories === 1) {
+			return `The history of this ${noun.one} is not complete yet, so the counts can be low.`;
+		}
 		const which =
 			completeRepositories === 0 ? `the ${total}` : `${formatNumber(incomplete)} of ${total}`;
 		return `The history of ${which} is not complete yet, so the counts can be low.`;

@@ -59,6 +59,10 @@ export interface LibraryAdapter {
 	scopeKind?: string;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;
+	/** A product can name a specific editor for its own work links. */
+	openIn?: (kind: string) => string | undefined;
+	/** Internal storage states need not be states in the tool. */
+	hideState?: (kind: string, code: string) => boolean;
 	/** Tools configured in General instead of the workspace connection catalog. */
 	generalSettings?: readonly string[];
 	artwork?: () => Promise<Artwork>;

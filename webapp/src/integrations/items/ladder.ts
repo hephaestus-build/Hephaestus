@@ -95,21 +95,30 @@ export function refKey(to: Visible) {
 	return JSON.stringify([to.origin.sourceKey, to.kind, to.id]);
 }
 
+function channelName(kind: string | undefined, name: string | undefined) {
+	return hasText(name) && (kind === "chat.channel" || kind === "channel") && !name.startsWith("#")
+		? `#${name}`
+		: name;
+}
+
 export function placeName(to: VisibleRef) {
 	const { place } = to;
 	if (place !== undefined && !isVisibleReference(place)) {
 		return;
 	}
-	return firstNonBlank(place?.path, place?.nativeLabel, place?.title, to.path);
+	return channelName(
+		place?.kind,
+		firstNonBlank(place?.path, place?.nativeLabel, place?.title, to.path),
+	);
 }
 
 function names(to: VisibleRef) {
 	const fallbackPath =
 		to.place !== undefined && !isVisibleReference(to.place) ? undefined : to.path;
 	const path = placeName(to);
-	const explicit = firstNonBlank(to.nativeLabel, to.title, fallbackPath);
+	const explicit = channelName(to.kind, firstNonBlank(to.nativeLabel, to.title, fallbackPath));
 	const local = explicit ?? capitalise(to.noun.one);
-	const title = firstNonBlank(to.title, local) ?? local;
+	const title = channelName(to.kind, firstNonBlank(to.title)) ?? local;
 	const place = path === title || path === local ? undefined : path;
 	const numbered = isNumbered(to);
 	const named = title === local ? title : `${title} ${local}`;

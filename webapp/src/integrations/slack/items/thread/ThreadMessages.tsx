@@ -1,5 +1,5 @@
 import type { GetWorkItemResponse } from "@/api/types.gen";
-import { formatDateTime } from "@/lib/dates";
+import { formatDate, formatTime, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { SlackFile } from "./File";
 import { SlackMessage, SlackReactions } from "./Message";
@@ -18,8 +18,10 @@ export function ThreadMessages({ discussion }: { discussion: Discussion }) {
 					<SlackMessage
 						message={{
 							state: edited ? "edited" : "sent",
-							author: { name: author },
-							time: formatDateTime(sentAt),
+							author: {
+								name: !author.trim() || /^[UW][A-Z0-9]+$/u.test(author) ? "Someone" : author,
+							},
+							time: sentAt,
 							text,
 						}}
 					>
@@ -46,8 +48,11 @@ export function ThreadMessages({ discussion }: { discussion: Discussion }) {
 								))}
 								<small className="text-muted-foreground">
 									As of{" "}
-									<time dateTime={details.observedAt.toISOString()}>
-										{formatDateTime(details.observedAt)}
+									<time
+										dateTime={details.observedAt.toISOString()}
+										title={formatDateTime(details.observedAt)}
+									>
+										{formatDate(details.observedAt)}, {formatTime(details.observedAt)}
 									</time>
 								</small>
 							</div>

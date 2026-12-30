@@ -29,6 +29,14 @@ export const Default = meta.story({
 	},
 });
 
+export const MissingProfile = meta.story({
+	args: { discussion: { ...discussion, messages: [{ ...message, author: "USAM" }] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Someone")).toBeVisible();
+		await expect(canvas.queryByText("USAM")).toBeNull();
+	},
+});
+
 export const Partial = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	args: {

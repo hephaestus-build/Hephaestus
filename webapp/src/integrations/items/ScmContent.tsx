@@ -6,7 +6,7 @@ import {
 } from "@/components/patterns/content/UntrustedMarkdown";
 import { Section } from "@/components/patterns/page/Section";
 import { useNow } from "@/hooks/use-now";
-import { asDate, formatDayTime } from "@/lib/dates";
+import { asDate, formatDayTime, formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
 
@@ -57,8 +57,10 @@ export function ScmContent({
 	});
 	const created = asDate(work.createdAt);
 	const updated = asDate(work.updatedAt);
-	const source = hasText(sourceBranch) ? renderBranch(sourceBranch) : undefined;
-	const target = hasText(targetBranch) ? renderBranch(targetBranch) : undefined;
+	const source =
+		work.type === "PULL_REQUEST" && hasText(sourceBranch) ? renderBranch(sourceBranch) : undefined;
+	const target =
+		work.type === "PULL_REQUEST" && hasText(targetBranch) ? renderBranch(targetBranch) : undefined;
 	const hasBody = hasText(body) && body.trim() !== "";
 	const hasAuthorOrDates = byline !== undefined || created !== undefined || updated !== undefined;
 	const hasBranchesOrLabels = source !== undefined || target !== undefined || tags.length > 0;
@@ -77,12 +79,18 @@ export function ScmContent({
 					)}
 					{created && (
 						<span>
-							Opened <time dateTime={created.toISOString()}>{formatDayTime(created, today)}</time>
+							Opened{" "}
+							<time title={formatDateTime(created)} dateTime={created.toISOString()}>
+								{formatDayTime(created, today)}
+							</time>
 						</span>
 					)}
 					{updated && updated.getTime() !== created?.getTime() && (
 						<span>
-							Updated <time dateTime={updated.toISOString()}>{formatDayTime(updated, today)}</time>
+							Updated{" "}
+							<time title={formatDateTime(updated)} dateTime={updated.toISOString()}>
+								{formatDayTime(updated, today)}
+							</time>
 						</span>
 					)}
 				</div>

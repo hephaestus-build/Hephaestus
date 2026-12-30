@@ -11,15 +11,16 @@ import {
 	startOfDay,
 	subDays,
 } from "date-fns";
-import type { ActivityWork, ProviderOrigin } from "@/api/types.gen";
+import type { ProviderOrigin } from "@/api/types.gen";
 import { refKey } from "@/integrations/items/ladder";
 import { formatDayRange } from "@/lib/dates";
 import { isVisibleReference, type Visible } from "@/lib/item-reference";
 import type { ActivityPeriod } from "./activity-period";
 import { ACTIVITY_RANGE_DEFS } from "./activity-range";
 import type { SourceActivity } from "./SourceActivityRow";
+import type { TimelineRow } from "./timeline-events";
 
-type TimelineItem = ActivityWork | SourceActivity;
+type TimelineItem = TimelineRow["item"] | SourceActivity;
 
 export interface PlaceActivity {
 	key: string;
@@ -62,7 +63,7 @@ export function byLatestPlace(items: readonly TimelineItem[]) {
 
 /** The latest review can fall outside the selected history. Discard it before sorting or drawing the axis. */
 export function memberActivity(
-	source: readonly ActivityWork[],
+	source: readonly TimelineRow["item"][],
 	period: ActivityPeriod,
 	today: Date,
 	sourceItems: readonly SourceActivity[] = [],

@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeLegend } from "@/components/practice-vocabulary/OutcomeStrip";
 import { Badge } from "@/components/ui/badge";
+import { CopyButton } from "@/components/ui/copy-button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
@@ -19,8 +20,8 @@ import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder"
 import { usePresentation } from "@/integrations/items/presentation";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { useWorkReference } from "@/integrations/items/work-reference";
-import { useArtwork } from "@/integrations/registry";
-import { formatDateTime } from "@/lib/dates";
+import { byProvider, useArtwork } from "@/integrations/registry";
+import { formatDateTime, formatTime, formatDate } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
@@ -36,7 +37,7 @@ export type WorkItemState = PanelState<{
 	history?: ReactElement;
 	review?: Pick<NonNullable<GetWorkItemResponse["outcome"]>, "recordedAt" | "counts"> & {
 		link: ReactElement;
-		results?: readonly WorkResult[];
+		results?: readonly (WorkResult & { evidence?: ReactElement })[];
 	};
 	discussion?: GetWorkItemResponse["discussion"];
 }>;
@@ -80,6 +81,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 	const Discussion = useArtwork(item?.origin.provider)?.discussion;
 	const subject = item && describeRef(item, "named", emptyScope);
 	const title = subject?.text ?? "Work";
+	const tool = item && byProvider.get(item.origin.provider);
 	let description: ReactNode;
 	const drawer = "path" in frame;
 	let body: ReactNode;
@@ -107,21 +109,35 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 			break;
 		}
 		case "ready": {
+			const { revision, reference } = state;
+			const commit =
+				reference.kind === "scm.pull_request" &&
+				revision !== undefined &&
+				/^[a-f0-9]{7,64}$/iu.test(revision);
 			description = (
 				<div data-agent-hidden className="grid gap-2">
 					<ItemSource item={state.reference} work={state.work} />
 					<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs wrap-anywhere text-muted-foreground">
-						{hasText(state.revision) && (
+						{commit && (
+							<span className="inline-flex items-center gap-1">
+								Commit <code>{revision.slice(0, 7)}</code>
+								<CopyButton value={revision} aria-label="Copy commit hash" />
+							</span>
+						)}
+						{reference.kind === "docs.document" && hasText(revision) && (
 							<span>
-								Revision <bdi>{state.revision}</bdi>
+								Revision <bdi>{revision}</bdi>
 							</span>
 						)}
 						<span>
-							As of <time dateTime={state.asOf.toISOString()}>{formatDateTime(state.asOf)}</time>
+							As of{" "}
+							<time title={formatDateTime(state.asOf)} dateTime={state.asOf.toISOString()}>
+								{formatDate(state.asOf)}, {formatTime(state.asOf)}
+							</time>
 						</span>
 						{subject?.href !== undefined && (
 							<InlineLink href={subject.href} external>
-								Open in {state.reference.origin.name}
+								Open in {tool?.openIn?.(reference.kind) ?? reference.origin.name}
 							</InlineLink>
 						)}
 					</div>
@@ -141,18 +157,16 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 							</Section>
 						</Suspense>
 					)}
-					{state.history && (
-						<Section title="History" level={level} data-agent-hidden>
-							{state.history}
-						</Section>
-					)}
 					{review && (
 						<Section
 							title="Your latest review"
 							level={level}
 							description={
-								<time dateTime={review.recordedAt.toISOString()}>
-									{formatDateTime(review.recordedAt)}
+								<time
+									title={formatDateTime(review.recordedAt)}
+									dateTime={review.recordedAt.toISOString()}
+								>
+									{formatDate(review.recordedAt)}, {formatTime(review.recordedAt)}
 								</time>
 							}
 							actions={
@@ -172,19 +186,27 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 							/>
 							{review.results && review.results.length > 0 && (
 								<ul aria-label="Practice results" className="divide-y text-sm">
-									{review.results.map(({ resultId, practiceName, outcome, explanation }) => (
-										<li key={resultId} className="grid gap-1 py-3 last:pb-0">
-											<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-												<span className="font-medium wrap-anywhere">{practiceName}</span>
-												<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
-											</div>
-											{hasText(explanation) && (
-												<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
-											)}
-										</li>
-									))}
+									{review.results.map(
+										({ resultId, practiceName, outcome, explanation, evidence }) => (
+											<li key={resultId} className="grid gap-1 py-3 last:pb-0">
+												<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+													<span className="font-medium wrap-anywhere">{practiceName}</span>
+													<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
+												</div>
+												{hasText(explanation) && (
+													<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
+												)}
+												{evidence}
+											</li>
+										),
+									)}
 								</ul>
 							)}
+						</Section>
+					)}
+					{state.history && (
+						<Section title="History" level={level} data-agent-hidden>
+							{state.history}
 						</Section>
 					)}
 					<LinkedWork links={state.links} level={level} />

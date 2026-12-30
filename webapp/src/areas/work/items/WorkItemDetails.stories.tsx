@@ -65,7 +65,7 @@ const ready = {
 	work: detail.work,
 	content: <WorkContent detail={detail} level={2} />,
 	asOf: minutesBefore(7),
-	revision: "7b398e1",
+	revision: "7b398e1aedca01a839b286373166cb00c9acc123",
 	history: <WorkHistory provider={merge.origin.provider} events={events} />,
 	review: {
 		recordedAt: minutesBefore(18),
@@ -138,9 +138,11 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByText("Lina Hoff")).toBeVisible();
 		await expect(canvas.getByText(/I tried a reload/u)).toBeVisible();
-		await expect(history).toAppearBefore(
-			canvas.getByRole("heading", { name: "Your latest review" }),
+		await expect(canvas.getByRole("heading", { name: "Your latest review" })).toAppearBefore(
+			history,
 		);
+		await expect(canvas.getByText("7b398e1")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy commit hash" })).toBeVisible();
 		const findings = within(canvas.getByRole("list", { name: "Practice results" }));
 		const problem = findings.getByText("Test the reported problem").closest("li");
 		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);

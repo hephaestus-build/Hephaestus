@@ -8,6 +8,7 @@ import {
 import { cn } from "cn";
 import type { Register } from "@/integrations/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
+import { firstNonBlank } from "@/lib/text";
 import { Label as Badge } from "./Label";
 import s from "@/integrations/github/foundations/Primer.module.css";
 
@@ -21,6 +22,7 @@ const symbols = {
 export interface GitHubActor {
 	kind: keyof typeof symbols;
 	login: string;
+	name?: string;
 	avatar?: string;
 	role?:
 		| "Author"
@@ -66,7 +68,7 @@ export function GitHubIdentity({
 	return (
 		<span className={cn(s.base, s.who, register === "compact" && s.compact)}>
 			<GitHubAvatar actor={actor} size={register === "compact" ? metrics.icon : metrics.avatar} />
-			<bdi>{actor.login}</bdi>
+			<bdi>{firstNonBlank(actor.name?.trim(), actor.login)}</bdi>
 			{badge && <Badge text={badge} tone="secondary" />}
 			{actor.role && <Badge text={actor.role} tone="secondary" />}
 		</span>

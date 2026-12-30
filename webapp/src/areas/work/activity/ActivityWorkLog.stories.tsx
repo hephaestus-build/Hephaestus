@@ -588,7 +588,7 @@ const channel = exampleReference({
 	sourceKey: thread.origin.sourceKey,
 	kind: "chat.channel",
 	id: "51",
-	nativeLabel: "#maps",
+	title: "maps",
 });
 const collection = exampleReference({
 	provider: notes.origin.provider,

@@ -3,18 +3,21 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getOwnResultQueryKey, getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
+import { detailResult } from "@/stories/practice-detail-story-mock-data";
+import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
 import {
 	loadRouteCode,
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
 	renderRouteAtWithRouter,
+	testQueryClient,
 } from "@/test/router-harness";
 
 const timeline = "/w/acme/work?view=workspace&list=timeline";
@@ -22,6 +25,7 @@ const path = "*/workspaces/:workspaceSlug/work/items/:itemId";
 const request = { id: "9007199254740993", kind: pull.kind, reference: pull };
 const page = `/w/acme/work/items/${request.id}`;
 const bug = { id: "902", kind: issue.kind, reference: issue };
+const resultPath = "*/workspaces/acme/practices/results/:resultId";
 const queryKey = getWorkItemQueryKey({ path: { workspaceSlug: "acme", itemId: request.id } });
 const reviewId = "6a3f581d-338a-473c-9037-28ca4c36c17a";
 const detail = {
@@ -76,6 +80,7 @@ beforeAll(async () => loadRouteCode(timeline, page), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
+		http.get(resultPath, () => HttpResponse.json({ status: 404 }, { status: 404 })),
 		http.get("*/workspaces/acme/activity/facets", () =>
 			HttpResponse.json({ teams: [], repositories: [] }),
 		),
@@ -87,7 +92,7 @@ beforeEach(() => {
 	);
 });
 
-it("reads the admitted item on demand and follows its peer in the same workspace", async () => {
+it("reads only the missing merger before the reader opens the other item and follows its peer", async () => {
 	const reads: string[] = [];
 	server.use(
 		http.get("*/workspaces/acme/activity/work", () =>
@@ -111,7 +116,7 @@ it("reads the admitted item on demand and follows its peer in the same workspace
 		{ name: /^Linked work for /u },
 		ROUTE_RENDER_WAIT,
 	);
-	expect(reads).toStrictEqual([]);
+	await waitFor(() => expect(reads).toStrictEqual(["acme/903"]));
 	const user = userEvent.setup();
 	await user.click(trigger);
 	const panel = within(
@@ -136,7 +141,7 @@ it("reads the admitted item on demand and follows its peer in the same workspace
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	expect(screen.queryByText("retain-stops")).toBeNull();
 	expect(router.state.location.pathname).toBe("/w/acme/work/items/902");
-	expect(reads).toStrictEqual([`acme/${request.id}`, "acme/902"]);
+	expect(reads).toStrictEqual(["acme/903", `acme/${request.id}`, "acme/902"]);
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 });
 
@@ -203,12 +208,21 @@ it("removes a discussion when the reader can still open the item but no longer r
 });
 
 it("keeps a denied item out of a directly opened drawer", async () => {
+	const access = deferred();
 	server.use(
 		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
-		http.get(path, () => HttpResponse.json({ title: "Forbidden", status: 403 }, { status: 403 })),
+		http.get(path, async () => {
+			await access.promise;
+			return HttpResponse.json({ title: "Forbidden", status: 403 }, { status: 403 });
+		}),
 	);
-	const client = renderRouteAt(`${timeline}&detail=item:${request.id}`);
+	const client = testQueryClient();
+	client.setQueryData(queryKey, detail);
+	renderRouteAt(`${timeline}&detail=item:${request.id}`, client);
 	const panel = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	const previous = panel.queryByText("Cover the regression");
+	access.resolve();
+	expect(previous).toBeNull();
 	await panel.findByText("You do not have access to this work", {}, ROUTE_RENDER_WAIT);
 	expect(panel.queryByRole("link")).toBeNull();
 	expect(panel.queryByRole("button", { name: "Retry" })).toBeNull();
@@ -225,3 +239,115 @@ it.each(["work:123", "12345678901234567890"])(
 		expect(reads).toStrictEqual([]);
 	},
 );
+
+it("shows only the evidence and suggestion for the admitted review on this work", async () => {
+	const resultId = "14ba0646-d504-483f-af7d-a09ad34b2c31";
+	const record = {
+		...detailResult,
+		currentness: "STALE",
+		endReason: "WORK_CHANGED",
+		item: request,
+		id: resultId,
+		reviewId,
+		problems: detailResult.problems.map((problem) => ({
+			...problem,
+			resultId,
+			nextStep: "Check the last stop after a reload.",
+			citations: [
+				{
+					...problem.citations[0],
+					path: "route.test.ts",
+					startLine: 37,
+					quote: "expect(route).toBeDefined()",
+					verification: { status: "VERIFIED", itemSha256: "a".repeat(64) },
+				},
+			],
+		})),
+	};
+	server.use(
+		http.get(path, () => HttpResponse.json(detail)),
+		http.get(resultPath, () => HttpResponse.json(record)),
+	);
+	const client = renderRouteAt(page);
+	await screen.findByText("expect(route).toBeDefined()", {}, ROUTE_RENDER_WAIT);
+	screen.getByText("route.test.ts:37");
+	screen.getByText("The pull request changed after this review.");
+	screen.getByText("Check the last stop after a reload.");
+	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
+	await act(async () => {
+		await client.invalidateQueries({
+			queryKey: getOwnResultQueryKey({ path: { workspaceSlug: "acme", resultId } }),
+		});
+	});
+	await waitFor(() => expect(screen.queryByText("Check the last stop after a reload.")).toBeNull());
+	expect(screen.queryByText("expect(route).toBeDefined()")).toBeNull();
+});
+
+it("takes the state of a linked issue from its own admitted work", async () => {
+	const reference = { ...issue, state: undefined };
+	const item = { ...bug, reference };
+	server.use(
+		http.get("*/workspaces/acme/work/items/902", () =>
+			HttpResponse.json({
+				item,
+				asOf: detail.asOf,
+				history: [],
+				relations: [],
+				github: {
+					work: { ...detail.github.work, type: "ISSUE", state: "CLOSED", reference },
+					labels: [],
+				},
+			}),
+		),
+		http.get(path, () => HttpResponse.json({ ...detail, relations: [{ kind: "CLOSES", item }] })),
+	);
+	renderRouteAt(page);
+	const link = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
+	await within(link).findByText("Closed");
+});
+
+it("names the merger only for an exact match in the item history", async () => {
+	const actor = {
+		...pull,
+		kind: "person",
+		id: "8",
+		title: "Morgan Lee",
+		nativeLabel: "activity-admin",
+		place: undefined,
+		state: undefined,
+		url: undefined,
+		noun: { one: "person", many: "people" },
+	};
+	const occurrence = { kind: "PULL_REQUEST_MERGED", occurredAt: detail.asOf };
+	const row = {
+		...WORK_LOG[0],
+		work: detail.github.work,
+		itemId: request.id,
+		hasLinkedWork: true,
+		occurrences: [{ ...occurrence, actorId: 4 }],
+		lastOccurredAt: detail.asOf,
+	};
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [row] })),
+		http.get(path, () => HttpResponse.json({ ...detail, history: [{ ...occurrence, actor }] })),
+	);
+	const client = renderRouteAt(timeline);
+	const event = await screen.findByRole(
+		"button",
+		{ name: /Events for.*Merged.*Morgan Lee/u },
+		ROUTE_RENDER_WAIT,
+	);
+	expect(event.textContent).not.toContain("activity-admin");
+	server.use(
+		http.get(path, () =>
+			HttpResponse.json({
+				...detail,
+				history: [{ ...occurrence, actor, occurredAt: new Date(detail.asOf.getTime() - 1) }],
+			}),
+		),
+	);
+	await act(async () => {
+		await client.invalidateQueries({ queryKey });
+	});
+	await waitFor(() => expect(screen.queryByText("Morgan Lee")).toBeNull());
+});

@@ -258,8 +258,8 @@ function Spelling({
 				<span
 					className={cn(expanded && !needsOrigin && "@max-[15rem]/ref:sr-only print:not-sr-only")}
 				>
-					{" "}
-					· <bdi dir="ltr">{server}</bdi>
+					{hasText(path) || hasText(tool) ? " · " : firstSeparator}
+					<bdi dir="ltr">{server}</bdi>
 				</span>
 			)}
 			{hasText(ordinal) && (

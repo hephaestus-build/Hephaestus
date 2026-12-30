@@ -373,9 +373,9 @@ export const AllSources = meta.story({
 		);
 		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
 		await expect(canvas.getAllByRole("list")).toHaveLength(5);
-		await userEvent.click(canvas.getByRole("button", { name: "Copy code activity" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
 		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
-		const dialog = await screen.findByRole("dialog", { name: "Copy code activity" });
+		const dialog = await screen.findByRole("dialog", { name: "Copy as text" });
 		await expect(dialog).toHaveTextContent("Copy 5 items");
 		await expect(dialog).toHaveTextContent("Keep routes offline");
 		await expect(dialog).not.toHaveTextContent("Trail planning");

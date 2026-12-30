@@ -2,12 +2,14 @@ import {
 	hashKey,
 	skipToken,
 	useInfiniteQuery,
+	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import {
+	getWorkItemOptions,
 	getActivityFacetsOptions,
 	getActivityPeopleOptions,
 	getActivityPeopleQueryKey,
@@ -34,9 +36,9 @@ import {
 	getActivityWork,
 	getActivityWorkList,
 } from "@/api/sdk.gen";
-import type { ActivityPeople } from "@/api/types.gen";
+import type { VisibleReference, ActivityWork, ActivityPeople } from "@/api/types.gen";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
-import type { ActivityKind } from "@/areas/work/activity/activity-kind-defs";
+import { activityKind, type ActivityKind } from "@/areas/work/activity/activity-kind-defs";
 import {
 	type ActivityPeriod,
 	periodDays,
@@ -49,6 +51,7 @@ import type { MemberWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
+import { refKey } from "@/integrations/items/ladder";
 import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -465,6 +468,53 @@ export function useSourceActivity({
 	);
 }
 
+/** Activity credits a merge or closure to the author. Only item history identifies who did it. */
+function useLatestActors(workspaceSlug: string, items: ActivityWork[]) {
+	const targets = items.flatMap((item) => {
+		const [latest] = item.occurrences;
+		const reference = item.work?.reference;
+		if (!latest || item.itemId === undefined || !isAvailableReference(reference)) {
+			return [];
+		}
+		const def = activityKind(latest.kind);
+		return "credit" in def && def.credit === "author"
+			? [{ itemId: item.itemId, latest, reference }]
+			: [];
+	});
+	const details = useQueries({
+		queries: targets.map(({ itemId }) => ({
+			...getWorkItemOptions({ path: { workspaceSlug, itemId } }),
+			retry: false,
+			staleTime: 0,
+			gcTime: 0,
+		})),
+	});
+	const actors = new Map<string, VisibleReference>();
+	for (const [index, { itemId, latest, reference }] of targets.entries()) {
+		const result = details[index];
+		if (result?.isSuccess !== true || result.isFetching) {
+			continue;
+		}
+		const { item, history } = result.data;
+		if (
+			item.id !== itemId ||
+			!isAvailableReference(item.reference) ||
+			refKey(item.reference) !== refKey(reference)
+		) {
+			continue;
+		}
+		const events = history.filter(
+			(event) =>
+				event.kind === latest.kind && event.occurredAt.getTime() === latest.occurredAt.getTime(),
+		);
+		const actor = events.length === 1 ? events[0]?.actor : undefined;
+		if (isAvailableReference(actor) && actor.origin.sourceKey === reference.origin.sourceKey) {
+			actors.set(itemId, actor);
+		}
+	}
+	return actors;
+}
+
 /** The timeline, one piece of work per row, newest first, a page at a time, and its copy as text. */
 export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 	const { userId, own = false, workspace = false, kinds, enabled = true } = work;
@@ -530,6 +580,12 @@ export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 			loadedPages(query.data).every((page) => page.content.length === 0),
 	);
 
+	const actors = useLatestActors(
+		workspaceSlug,
+		enabled && subjectKnown && query.isSuccess && !query.isPlaceholderData
+			? loadedPages(query.data).flatMap((page) => page.content)
+			: [],
+	);
 	const pausedNextPage = usePausedNextPage(reader.infiniteKey, query.fetchStatus);
 	if (!enabled || !subjectKnown) {
 		return { status: "loading" };
@@ -539,7 +595,12 @@ export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 		(pages) => ({
 			period: work.period,
 			workspaceSlug,
-			items: pages.flatMap((page) => page.content),
+			items: pages.flatMap((page) =>
+				page.content.map((item) => ({
+					...item,
+					latestActor: item.itemId === undefined ? undefined : actors.get(item.itemId),
+				})),
+			),
 			stale: query.isPlaceholderData,
 			copy,
 			syncing,

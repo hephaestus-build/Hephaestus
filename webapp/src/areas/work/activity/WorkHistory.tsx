@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/timeline";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { count } from "@/integrations/items/phrasing";
-import { formatDateTime } from "@/lib/dates";
+import { formatDate, formatDateTime, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 export function WorkHistory({
@@ -42,6 +42,10 @@ export function WorkHistory({
 							: grammar.artwork?.activity?.(kind);
 						const Icon = event?.icon ?? HistoryIcon;
 						const stamp = occurredAt.toISOString();
+						const sameMinute = (other?: SourceOccurrence) =>
+							other?.kind === kind &&
+							other.occurredAt.toISOString().slice(0, 16) === stamp.slice(0, 16);
+						const repeated = sameMinute(events[index - 1]) || sameMinute(events[index + 1]);
 						return (
 							<TimelineItem key={`${stamp}-${kind}-${index}`}>
 								<TimelineMarker variant="icon">
@@ -57,7 +61,13 @@ export function WorkHistory({
 										</>
 									)}
 								</TimelineTitle>
-								<TimelineTime dateTime={stamp}>{formatDateTime(occurredAt)}</TimelineTime>
+								<TimelineTime
+									dateTime={stamp}
+									title={repeated ? stamp : formatDateTime(occurredAt)}
+								>
+									{formatDate(occurredAt)}, {formatTime(occurredAt)}
+									{repeated && <> · Event {events.length - index + omitted}</>}
+								</TimelineTime>
 								{hasText(text) && (
 									<TimelineDescription>
 										<span className="wrap-anywhere whitespace-pre-wrap">{text}</span>

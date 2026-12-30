@@ -28,7 +28,7 @@ export interface TimelineEvent {
 }
 
 export interface TimelineRow {
-	item: ActivityWork;
+	item: ActivityWork & { latestActor?: VisibleReference };
 	events: TimelineEvent[];
 	omitted: number;
 	cutoff?: Date;
@@ -88,15 +88,18 @@ export function withReview(events: TimelineEvent[], outcome: ActivityWork["outco
 }
 
 export function timelineRow(
-	item: ActivityWork,
+	item: TimelineRow["item"],
 	grammar: ActivityGrammar,
 	personSource?: string,
 ): TimelineRow {
 	const total = item.actions.reduce((sum, action) => sum + action.count, 0);
 	const omitted = Math.max(0, total - item.occurrences.length);
-	const events = item.occurrences.map(({ kind, occurredAt, actorId }) => {
+	const events = item.occurrences.map(({ kind, occurredAt, actorId }, index) => {
 		const credited = item.people.find((person) => person.id === actorId);
 		const event = activityEvent(kind, occurredAt, credited, grammar);
+		if (index === 0 && !event.actor && hasActivityName(item.latestActor)) {
+			return { ...event, actor: { reference: item.latestActor } };
+		}
 		if (
 			credited &&
 			isAvailableReference(event.actor?.reference) &&

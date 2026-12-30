@@ -1940,7 +1940,7 @@ describe("Workspace activity", () => {
 		expect(requests[1]?.searchParams.get("cursor")).toBe("next-source");
 		expect(screen.queryByText("Keep routes offline")).toBeNull();
 		expect(screen.queryByText("Trail planning")).toBeNull();
-		expect(screen.queryByRole("button", { name: "Copy code activity" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Copy as text" })).toBeNull();
 		await act(async () => {
 			await queryClient.invalidateQueries({
 				queryKey: getSourceActivityInfiniteQueryKey({

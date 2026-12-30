@@ -13,6 +13,7 @@ import type { ActivityPeriod } from "./activity-period";
 import { memberActivity, type PlaceActivity, type TimelineColumn } from "./activity-timeline";
 import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
 import { SourceActivityRow, type SourceActivity } from "./SourceActivityRow";
+import type { TimelineRow } from "./timeline-events";
 
 import type { ActivityWork, UserInfo } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
@@ -56,7 +57,7 @@ export type ActivityWorkLogState = PanelState<
 		| {
 				period: ActivityPeriod;
 				workspaceSlug: string;
-				items: ActivityWork[];
+				items: TimelineRow["item"][];
 				sourceItems?: readonly SourceActivity[];
 		  }
 		| { period?: undefined; items: ActivityWorkLogItem[] }
@@ -321,7 +322,11 @@ function PlaceGroup({
 								...(item.author ? [item.author] : []),
 								...item.occurrences.flatMap((event) => (event.actor ? [event.actor] : [])),
 							]
-						: [...workLogReferences([item]), ...item.people.map((person) => person.reference)],
+						: [
+								...workLogReferences([item]),
+								...item.people.map((person) => person.reference),
+								...(item.latestActor ? [item.latestActor] : []),
+							],
 				)}
 			>
 				<ol className="divide-y" aria-labelledby={labelId}>

@@ -17,7 +17,7 @@ import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-ev
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
-import { formatDate, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
+import { formatDate, formatDateTime, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
@@ -245,7 +245,7 @@ function Stamp({ at, today }: { at: Date; today: Date }) {
 	return (
 		<time
 			className="text-xs text-muted-foreground tabular-nums"
-			title={formatDayTime(at, today)}
+			title={formatDateTime(at)}
 			dateTime={at.toISOString()}
 		>
 			{at.getFullYear() === today.getFullYear() ? formatShortDay(at) : formatDate(at)},{" "}
@@ -422,7 +422,10 @@ export function ActivityTimelineFrame({
 								{totals}
 								<span className="text-xs text-muted-foreground">
 									Last activity ·{" "}
-									<time dateTime={lastOccurredAt.toISOString()}>
+									<time
+										title={formatDateTime(lastOccurredAt)}
+										dateTime={lastOccurredAt.toISOString()}
+									>
 										{formatDayTime(lastOccurredAt, today)}
 									</time>
 								</span>

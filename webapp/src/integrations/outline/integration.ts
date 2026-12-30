@@ -3,6 +3,7 @@ import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
 
 export const adapter = {
 	provider: "OUTLINE",
+	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",
 	name: "Outline",
 	mark: OutlineIcon,

@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { formatTime } from "@/lib/dates";
+import { formatTime, formatDateTime } from "@/lib/dates";
 import { messageState } from "./states";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 import p from "@/integrations/slack/foundations/tokens.module.css";
@@ -10,7 +10,9 @@ export function Timestamp({ time }: { time: string | Date }) {
 			{typeof time === "string" ? (
 				time
 			) : (
-				<time dateTime={time.toISOString()}>{formatTime(time).toUpperCase()}</time>
+				<time dateTime={time.toISOString()} title={formatDateTime(time)}>
+					{threadTime(time)}
+				</time>
 			)}
 		</small>
 	);

@@ -135,6 +135,10 @@ describe("reference levels", () => {
 				nativeLabel: "#river",
 			},
 		};
+		expect(refText({ ...message.place, nativeLabel: undefined, title: "river" }, "named")).toBe(
+			"#river",
+		);
+		expect(refText(message.place, "named")).toBe("#river");
 		expect(refText(message, "short")).toBe("Message in #river");
 		expect(refText(message, "named")).toBe("Message in #river");
 		expect(supportsLevel(message, "number")).toBe(false);

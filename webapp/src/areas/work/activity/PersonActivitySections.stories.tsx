@@ -157,7 +157,7 @@ export const NoOtherItems = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Copy code activity" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
 		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
 	},
 });

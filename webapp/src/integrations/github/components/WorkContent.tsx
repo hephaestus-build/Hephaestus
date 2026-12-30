@@ -18,7 +18,9 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 		<ScmContent
 			detail={detail}
 			level={level}
-			renderAuthor={({ login }) => <GitHubIdentity actor={{ kind: "person", login }} />}
+			renderAuthor={({ login, title }) => (
+				<GitHubIdentity actor={{ kind: "person", login, name: title }} />
+			)}
 			renderBranch={(name) => <GitHubBranch name={name} />}
 			renderLabel={(label) => <RepositoryLabel label={label} />}
 			checks={rollup && <State state={rollup} />}
