@@ -48,7 +48,7 @@ const detail = {
 		updatedAt: hoursBefore(3),
 		checks: "SUCCESS",
 		reviewDecision: "APPROVED",
-		commitUrl: "https://code.example.org/routes/commit/d8be241",
+
 		requestedTeams: [
 			{
 				id: 3,
@@ -82,6 +82,8 @@ const detail = {
 			},
 		],
 	},
+	headSha: "d8be241",
+	commitUrl: "https://code.example.org/routes/commit/d8be241",
 	changedFiles: 3,
 	additions: 14,
 	deletions: 0,
@@ -97,7 +99,7 @@ const detail = {
 				finished: true,
 				startedAt: minutesBefore(9),
 				finishedAt: minutesBefore(7),
-				href: "https://code.example.org/routes/runs/312",
+				url: "https://code.example.org/routes/runs/312",
 			},
 			{ name: "Lint", state: "success", finished: true },
 		],
@@ -130,7 +132,7 @@ export const PullRequest = meta.story({
 		);
 		await expect(canvas.getByRole("link", { name: /d8be241/u })).toHaveAttribute(
 			"href",
-			detail.work.commitUrl,
+			detail.commitUrl,
 		);
 		await expect(canvas.getByText("Successful in 2 min")).toBeVisible();
 		await expect(canvas.getByTitle("Approved")).toBeVisible();
@@ -145,14 +147,15 @@ export const PartialChecks = meta.story({
 	args: {
 		detail: {
 			...detail,
-			work: { ...detail.work, checks: undefined, commitUrl: undefined },
+			work: { ...detail.work, checks: undefined },
+			commitUrl: undefined,
 			changedFiles: undefined,
 			additions: undefined,
 			checkRuns: {
 				...detail.checkRuns,
 				complete: false,
 				runs: [
-					{ name: "Lint", state: "in_progress", finished: false, href: "/relative/check" },
+					{ name: "Lint", state: "in_progress", finished: false, url: "/relative/check" },
 					{ name: "Analysis", state: "unrecognized", finished: false },
 				],
 			},
@@ -217,6 +220,13 @@ export const Reflow = meta.story({
 		await expect(
 			await canvas.findByRole("heading", { name: "How to check", level: 4 }),
 		).toBeVisible();
+		await expect(
+			canvas.getByText("d8be241fd1b37e592f8b1b79782be0f2c4662879").closest("a"),
+		).toBeNull();
+		await expect(canvas.getByRole("link", { name: /d8be241/u })).toHaveAttribute(
+			"href",
+			detail.commitUrl,
+		);
 		await expectNoPageOverflow();
 	},
 });

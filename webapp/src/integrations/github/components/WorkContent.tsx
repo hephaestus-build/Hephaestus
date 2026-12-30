@@ -48,7 +48,7 @@ function CheckRuns({
 						<summary>
 							{formatNumber(runs.length)} {runs.length === 1 ? "check" : "checks"}
 						</summary>
-						{runs.map(({ name, state, group, href, startedAt, finishedAt, finished }, index) => {
+						{runs.map(({ name, state, group, url, startedAt, finishedAt, finished }, index) => {
 							const start = asDate(startedAt);
 							const end = asDate(finishedAt);
 							const duration =
@@ -56,7 +56,7 @@ function CheckRuns({
 							return (
 								<GitHubCheckRun
 									key={index}
-									run={{ name, state: state.toUpperCase(), group, href, duration }}
+									run={{ name, state: state.toUpperCase(), group, href: url, duration }}
 								/>
 							);
 						})}
@@ -95,6 +95,7 @@ export interface WorkContentProps {
 
 export function WorkContent({ detail, level }: WorkContentProps) {
 	const { checks, reviewDecision, reviewers, requestedTeams, type } = detail.work;
+	const { headSha, commitUrl } = detail;
 	const people: GitHubReviewer[] = [];
 	if (type === "PULL_REQUEST") {
 		for (const {
@@ -137,6 +138,7 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 		type === "PULL_REQUEST" &&
 		(detail.changedFiles != null || detail.additions != null || detail.deletions != null);
 	const snapshot = type === "PULL_REQUEST" ? detail.checkRuns : undefined;
+	const showHead = type === "PULL_REQUEST" && headSha !== undefined && headSha !== snapshot?.sha;
 	const rollup = checks && adapter.state("scm.check_rollup", checks);
 	const decision = reviewDecision && adapter.state("scm.review_decision", reviewDecision);
 	return (
@@ -155,11 +157,24 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 			checks={rollup && <State state={rollup} />}
 			review={decision && <State state={decision} />}
 		>
-			{changes || people.length > 0 || snapshot ? (
+			{changes || people.length > 0 || snapshot || showHead ? (
 				<>
 					{changes && <ChangedFiles {...detail} />}
 					{people.length > 0 ? <GitHubReviewers people={people} /> : null}
-					{snapshot && <CheckRuns snapshot={snapshot} commitUrl={detail.work.commitUrl} />}
+					{showHead && (
+						<div className={cn(s.base, s.group)}>
+							<b>Latest commit</b>
+							<ProviderLink href={commitUrl}>
+								<GitHubReference place={{ kind: "commit", sha: headSha }} />
+							</ProviderLink>
+						</div>
+					)}
+					{snapshot && (
+						<CheckRuns
+							snapshot={snapshot}
+							commitUrl={headSha === snapshot.sha ? commitUrl : undefined}
+						/>
+					)}
 				</>
 			) : null}
 		</ScmContent>
