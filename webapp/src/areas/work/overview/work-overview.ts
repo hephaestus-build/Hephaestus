@@ -154,9 +154,10 @@ export interface OverviewPlace {
 	open?: number;
 	/** Open work whose review is requested. Left out where the kind has no reviews. */
 	reviewRequested?: number;
-	/** How many people were active there in the period, and the latest few. */
-	peopleCount: number;
-	people: readonly UserInfo[];
+	/** How many people were active there in the period. Left out where no read counts them. */
+	peopleCount?: number;
+	/** The latest few of them, where the read names them. */
+	people?: readonly UserInfo[];
 	lastActivityAt?: Date;
 }
 

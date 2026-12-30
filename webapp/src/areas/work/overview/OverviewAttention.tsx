@@ -20,9 +20,9 @@ export interface OverviewAttentionProps extends Pick<OverviewLinks, "listLink"> 
  */
 export function OverviewAttention({ attention, listLink }: OverviewAttentionProps) {
 	return (
-		<ul className="grid grid-cols-1 gap-3 @lg:grid-cols-2 @4xl:grid-cols-4">
+		<ul className="flex flex-wrap gap-3">
 			{attention.map((entry) => (
-				<li key={entry.key}>
+				<li key={entry.key} className="min-w-64 flex-1 @2xl:flex-none">
 					<Entry entry={entry} listLink={listLink} />
 				</li>
 			))}
