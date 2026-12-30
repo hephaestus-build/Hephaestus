@@ -274,6 +274,7 @@ function toPlace(definition: PlaceSeed, parent: WorldPlace | undefined): WorldPl
 		readable: definition.closed !== true,
 		weight: definition.weight ?? 0,
 		memberIds: [],
+		repositoryIds: [],
 	};
 }
 

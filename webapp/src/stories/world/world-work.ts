@@ -112,7 +112,8 @@ interface NewItem {
 export function newItem(draft: Draft, start: NewItem): WorldItem {
 	const sequence = draft.items.length + 1;
 	const item: WorldItem = {
-		id: `${start.kind.split(".")[1] ?? "item"}-${sequence}`,
+		// A decimal string, as the API identifies work.
+		id: String(sequence),
 		sequence,
 		tool: start.tool,
 		kind: start.kind,
@@ -315,7 +316,7 @@ function assistantReview(draft: Draft, random: Random, item: WorldItem, course: 
 	}
 	item.reviewCount += 1;
 	item.commentCount += notes;
-	item.reviewers.push({ personId: reviewer.id, state: "COMMENTED" });
+	item.reviewers.push({ personId: reviewer.id, state: "COMMENTED", requestedAt: item.createdAt });
 }
 
 function reviewerCount(
@@ -431,7 +432,14 @@ function reviewBy(
 		}
 		cursor += random.logNormal(6, 1.4) * HOUR;
 	}
-	item.reviewers.push({ personId: reviewer.id, state });
+	item.reviewers.push({
+		personId: reviewer.id,
+		state,
+		requestedAt: new Date(
+			Math.min(draft.now, item.createdAt.getTime() + random.int(1, 40) * 60_000),
+		),
+		requestedById: item.authorId,
+	});
 	return state;
 }
 
@@ -739,6 +747,10 @@ function courseMoment(draft: Draft, random: Random, week: number): number {
 	return momentIn(draft, random, week);
 }
 
+/** The course team that fell silent, or the only one there is. */
+export const quietTeamOf = (draft: Draft): string | undefined =>
+	draft.places.teamPlaceIds[4] ?? draft.places.teamPlaceIds[0];
+
 /** One week of the course on GitLab: 12 teams, each in its own project. */
 export function courseWeek(draft: Draft, random: Random, week: number): void {
 	if (week < 9) {
@@ -749,6 +761,10 @@ export function courseWeek(draft: Draft, random: Random, week: number): void {
 		(person) => person.role === "tutor" && person.handles.GITLAB !== undefined,
 	);
 	for (const teamPlaceId of draft.places.teamPlaceIds) {
+		// One team stopped: nothing new in its project in the last three weeks.
+		if (week >= 23 && teamPlaceId === quietTeamOf(draft)) {
+			continue;
+		}
 		const team = placeOf(draft, teamPlaceId);
 		const members = draft.people.filter((person) => person.teamPlaceId === teamPlaceId);
 		for (let index = countFor(random, 0.75 * team.weight * load); index > 0; index -= 1) {
