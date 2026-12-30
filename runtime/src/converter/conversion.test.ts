@@ -20,6 +20,11 @@ await test("recognize each complete package by digest even if its key changes", 
 	assert.deepEqual(
 		[...shipped.keys()].toSorted(),
 		[
+			"changes-dependencies-deliberately",
+			"defers-review-asks-into-tracked-work",
+			"commits-are-atomic-and-cohesive",
+			"links-the-change-to-its-issue",
+			"plans-the-work-in-an-issue-first",
 			"default",
 			"engaging-with-inline-review-comments",
 			"commit-subjects-explain-each-change",

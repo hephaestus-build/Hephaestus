@@ -80,6 +80,11 @@ export const catalog: ReadonlyMap<string, string> = new Map([
 // These files belong to the one-time conversion. Later revisions go through adoption.
 // A release missing a reviewed replacement must fail before it can change any selection.
 const replacements = [
+	"changes-dependencies-deliberately",
+	"defers-review-asks-into-tracked-work",
+	"commits-are-atomic-and-cohesive",
+	"links-the-change-to-its-issue",
+	"plans-the-work-in-an-issue-first",
 	"default",
 	"commit-subjects-explain-each-change",
 	"engaging-with-inline-review-comments",

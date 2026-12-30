@@ -15,9 +15,14 @@ import type {
 } from "#src/contract/kit.ts";
 import { investigate, tools } from "#src/investigate.ts";
 import { parseAnswer, read as readSchema } from "#src/schema.ts";
+import dependencies from "./workflows/changes-dependencies-deliberately.ts";
 import subjects from "./workflows/commit-subjects-explain-each-change.ts";
+import atomic from "./workflows/commits-are-atomic-and-cohesive.ts";
 import standard from "./workflows/default.ts";
+import deferred from "./workflows/defers-review-asks-into-tracked-work.ts";
 import comments from "./workflows/engaging-with-inline-review-comments.ts";
+import links from "./workflows/links-the-change-to-its-issue.ts";
+import plans from "./workflows/plans-the-work-in-an-issue-first.ts";
 
 const failure = new Error("Model unavailable");
 const pin: Pin = {
@@ -203,7 +208,7 @@ async function run(
 	};
 }
 await test("a missing capture cannot pass any shipped check", async () => {
-	for (const key of [comments, subjects, standard]) {
+	for (const key of [comments, subjects, standard, plans, links, atomic, deferred, dependencies]) {
 		const missing = Object.fromEntries(
 			["record", "commits", "discussion", "issues", "change", "document", "decisions"].map(
 				(scope) => [scope, "withheld"],
@@ -393,9 +398,113 @@ await test("supply the earlier retry evidence alongside later fallback and conti
 await test("a later complete receipt cannot restore a skipped match on an earlier page", async () => {
 	const body = page("item/description.md", "First");
 	const continuation = page("second", "Last");
-	for (const workflow of [comments, subjects, standard]) {
+	for (const workflow of [
+		comments,
+		subjects,
+		standard,
+		plans,
+		links,
+		atomic,
+		deferred,
+		dependencies,
+	]) {
 		const result = await run(workflow, { record: [body, continuation] }, undefined, [target], true);
 		assert.equal(result.outcome, "partial");
 		assert.equal(result.calls.length, 0);
+	}
+});
+
+await test("match dependency locks in ancestors, plus nested Swift resolutions", async () => {
+	const paths = [
+		"ios/Package.swift",
+		"ios/App.xcodeproj/Package.resolved",
+		"other/Package.resolved",
+		"app/ui/package.json",
+		"app/yarn.lock",
+		"app/example/yarn.lock",
+	];
+	const result = await run(dependencies, { change: paths.map((path) => page(path, "changed")) });
+	const { prompt } = result.calls[0] ?? { prompt: "" };
+	assert.ok(prompt.includes(JSON.stringify({ path: paths[0], lockPaths: [paths[1]] })));
+	assert.ok(prompt.includes(JSON.stringify({ path: paths[3], lockPaths: [paths[4]] })));
+});
+
+await test("a deferred request retains discussion, decisions, changed files and linked issues", async () => {
+	const parts = [
+		page("discussion", "Please fix this later."),
+		page("decisions", "Waiver withdrawn"),
+		page("issues", "Follow up in #3"),
+		page("code.ts", "changed"),
+	];
+	const result = await run(deferred, {
+		discussion: parts.slice(0, 1),
+		decisions: parts.slice(1, 2),
+		issues: parts.slice(2, 3),
+		change: parts.slice(3),
+	});
+	assert.deepEqual(result.calls[0]?.pages, [record, ...parts]);
+});
+
+await test("atomicity uses each commit's files, including renames and counts, separately from final paths", async () => {
+	const merge = page("merge", { sha: "m", parents: ["a", "b"], message: "Merge" });
+	const data = {
+		sha: "c",
+		parents: ["a"],
+		message: "Fix time\nBody",
+		files: [{ path: "new", oldPath: "old", additions: 3, deletions: 1, status: "renamed" }],
+	};
+	const commit = page("commit", data);
+	const empty = await run(atomic, { commits: [merge] });
+	assert.equal(empty.outcome, "DOES_NOT_APPLY");
+	const invalid = await run(atomic, { commits: [page("bad", { ...data, files: null })] });
+	assert.equal(invalid.outcome, "partial");
+	const result = await run(atomic, { commits: [merge, commit], change: [page("final", "diff")] });
+	assert.equal(result.calls.length, 1);
+	assert.deepEqual(result.calls[0]?.pages, [commit]);
+	assert.match(result.calls[0].prompt, /final/u);
+});
+
+await test("references retain source offsets, unmatched links and indices including withheld issues", async () => {
+	const reference = { field: "title", start: 4, end: 6, number: 4, local: true };
+	const issues = page("issues", {
+		items: [
+			{ number: 4, local: false },
+			{ number: 4, local: true, leftOut: true },
+		],
+		references: [reference],
+	});
+	const commit = page("commit", {
+		sha: "c",
+		message: "🍀 #9",
+		references: [{ local: true, number: 9, start: 3, end: 5 }],
+	});
+	const result = await run(links, { issues: [issues], commits: [commit] });
+	const prompt = result.calls[0]?.prompt ?? "";
+	assert.match(prompt, /"text":"#4","target":1/u);
+	assert.match(prompt, /"text":"#9"\}/u);
+	assert.deepEqual(result.calls[0]?.pages, [record, issues, commit]);
+	const corrupt = page("bad", { items: [], references: [{ ...reference, end: 10 }] });
+	const broken = await run(links, { issues: [corrupt] });
+	assert.equal(broken.outcome, "partial");
+});
+
+await test("compare against the first authored date only if every commit is dated", async () => {
+	const issues = page("issues", {
+		items: [{ createdAt: "2026-01-02" }],
+		unresolved: [4],
+		otherRepositories: ["other"],
+	});
+	const late = page("late", { sha: "b", authoredAt: "2026-01-03" });
+	const early = page("early", { sha: "a", authoredAt: "2026-01-01" });
+	const missing = page("missing", { sha: "c" });
+	for (const [commits, expected] of [
+		[[late], true],
+		[[late, early], false],
+		[[late, early, missing], null],
+	] as const) {
+		const result = await run(plans, { issues: [issues], commits: [...commits] });
+		const prompt = result.calls[0]?.prompt ?? "";
+		assert.ok(prompt.includes(`"openedNoLaterThanFirstCommit":${JSON.stringify(expected)}`));
+		assert.match(prompt, /"unresolved":\[4\],"otherRepositories":\["other"\]/u);
 	}
 });
