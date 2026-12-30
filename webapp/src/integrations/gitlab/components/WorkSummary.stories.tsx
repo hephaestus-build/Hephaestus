@@ -14,7 +14,6 @@ const meta = preview.meta({
 	args: {
 		item: request,
 		reference: merge,
-		viewer: "member",
 		size: "row",
 		link: <a href="#work-18" />,
 	},
