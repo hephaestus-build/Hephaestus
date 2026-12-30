@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDTO;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
@@ -95,10 +96,11 @@ class MentorTimeline {
                 page.path("nextCursor").asString(null));
     }
 
-    /** The session names no tool, and Slack is the only one with a direct message to the Mentor. */
     private static ObjectNode shown(ObjectNode row) {
         row.remove("room");
-        if ("TOOL".equals(row.path("surface").asString(""))) row.put("surface", "SLACK");
-        return row;
+        return row.put(
+                "surface",
+                ConversationEntry.Surface.ofSession(row.required("surface").asString())
+                        .name());
     }
 }
