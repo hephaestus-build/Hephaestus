@@ -1,6 +1,8 @@
 -- The old release can have comments without any remaining send.
 INSERT INTO workspace (id,slug,display_name,account_login,account_type,status)
 VALUES (984100,'comments-984100','Comments','comments-984100','ORG','ACTIVE');
+INSERT INTO account (id,display_name) VALUES (984100,'Earlier feedback developer');
+INSERT INTO membership (workspace_id,account_id,role) VALUES (984100,984100,'MEMBER');
 -- The review and the result need no input from a provider.
 SET session_replication_role = replica;
 INSERT INTO item (id, workspace_id, kind, source_id)
