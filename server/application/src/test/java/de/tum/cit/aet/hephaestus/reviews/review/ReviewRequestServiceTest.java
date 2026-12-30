@@ -73,7 +73,10 @@ class ReviewRequestServiceTest extends BaseUnitTest {
             descriptors,
             admission,
             new ReviewRequestTransactions(
-                    mock(ConversationContextShare.class), mock(ItemIndexService.class), mock(OwnerScope.class)));
+                    mock(ConversationContextShare.class),
+                    mock(ItemIndexService.class),
+                    mock(OwnerScope.class),
+                    mock(ReviewOccasionRepository.class)));
 
     @Test
     void repeatChecksCurrentAuthorshipWithoutAdminFallbackAndPinsOnePractice() {
