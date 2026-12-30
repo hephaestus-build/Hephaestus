@@ -180,3 +180,44 @@ void test("only the chosen host pages are visible to a model", async () => {
 	assert.throws(() => selectPages([full], { receipt: "other", pages: ["a"] }), /UNAVAILABLE/u);
 	assert.throws(() => selectPages([full], { receipt: "r", pages: ["c"] }), /UNAVAILABLE/u);
 });
+
+void test("a diff presents exact citation coordinates both initially and after a read", async () => {
+	const text = "355\t+\tif (changed) {\n356\t+\t  check();";
+	const diff = {
+		...original,
+		pages: [{ ...page, from: 12, to: 13, text, plain: text }],
+	};
+	const requests: string[] = [];
+	await investigate(
+		options,
+		[diff],
+		async () => diff,
+		async (messages, index) => {
+			requests.push(messages.at(-1)?.content ?? "");
+			if (index === 0) {
+				return JSON.stringify({ op: "read", query });
+			}
+			return JSON.stringify({
+				...good,
+				evidence: [
+					{
+						kind: "observed",
+						statement: "Checked.",
+						quotes: [{ ...citation, from: 12, to: 13, quote: text }],
+					},
+				],
+			});
+		},
+	);
+	assert.equal(requests.length, 2);
+	for (const request of requests) {
+		assert.ok(
+			request.includes(
+				JSON.stringify([
+					[12, "355\t+\tif (changed) {"],
+					[13, "356\t+\t  check();"],
+				]),
+			),
+		);
+	}
+});
