@@ -210,9 +210,10 @@ class EvidenceService implements PinnedEvidence {
                     access.ownerKind().equals("review") ? UUID.fromString(access.ownerId()) : null);
             var store = storage();
             check(access, metadata);
+            var last = snapshot.asOf().plus(LONGEST);
+            var expires = snapshot.expiresAt().isBefore(last) ? snapshot.expiresAt() : last;
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
-            if (!index.begin(workspace, key, id, snapshot.expiresAt(), metadata))
-                throw new IllegalStateException("Capture pending");
+            if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
             String version = store.put(workspace, id, bytes);
             check(access, metadata);
             if (!index.publish(workspace, id, version)) throw new SecurityException();
