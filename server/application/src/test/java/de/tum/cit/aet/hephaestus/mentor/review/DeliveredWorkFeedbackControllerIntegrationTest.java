@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.review;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;

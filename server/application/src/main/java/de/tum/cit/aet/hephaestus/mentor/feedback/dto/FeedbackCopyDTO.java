@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;

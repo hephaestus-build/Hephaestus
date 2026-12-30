@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectFailure;
 import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.models.OpenAPI;

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.AccountController;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
+import de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
@@ -25,10 +26,9 @@ import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationController;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackController;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationClaimController;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationController;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationClaimController;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabTokenValidationController;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
-import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
@@ -107,11 +107,12 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
      * Package prefixes that are inherently workspace-agnostic.
      *
      * <p>The source-control packages hold the mirror of a provider: its entities, its ports, the sync and the handlers of
-     * GitHub and GitLab. They work on the identifiers of the provider and reach a workspace through the relationships of
-     * the entities, so the domain above them filters by workspace.
+     * GitHub and GitLab in the folders below {@code integrations.<tool>}. They work on the identifiers of the provider and
+     * reach a workspace through the relationships of the entities, so the domain above them filters by workspace. The
+     * public list of contributors is no such code, so it is not exempt.
      */
-    static final Pattern SOURCE_CONTROL = Pattern.compile(
-            Pattern.quote(BASE_PACKAGE) + "\\.(?:[a-z]+\\.scm|connections\\.provider\\.git(?:hub|lab))(?:\\..*)?");
+    static final Pattern SOURCE_CONTROL = Pattern.compile(Pattern.quote(BASE_PACKAGE)
+            + "\\.[a-z]+\\.(?:scm(?:\\..*)?|integrations\\.git(?:hub|lab)\\.(?!contributors\\.).+)");
 
     /**
      * The SQL of a {@code @Query} or {@code @NativeQuery} method. ArchUnit exposes only directly declared

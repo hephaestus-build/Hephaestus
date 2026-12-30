@@ -364,7 +364,7 @@ export const FilteredByName = meta.story({
 		await expect(await workspaceNames(canvas)).toHaveLength(10);
 		await expect(canvas.queryByRole("navigation", { name: /pagination/iu })).toBeNull();
 
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(await workspaceNames(canvas)).toHaveLength(25);
 	},
 });

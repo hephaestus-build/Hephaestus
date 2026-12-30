@@ -153,7 +153,7 @@ function ObservationHistory({
 	);
 	const openId = openOnArrival(shown, asked);
 	const filtered = hasObservationFilter(filter) || asked !== undefined;
-	// Reset and its clear-the-filters twin let go of the tab's own filters only; the timeframe has
+	// Clear and its twin in the empty state let go of the tab's own filters only; the timeframe has
 	// its own control in the tab row.
 	const ownFiltered = hasOwnObservationFilter(filter) || asked !== undefined;
 	const clearOwn = () => onFilterChange?.({ since: filter.since });

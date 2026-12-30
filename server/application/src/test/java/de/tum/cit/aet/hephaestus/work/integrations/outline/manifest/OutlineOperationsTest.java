@@ -1,0 +1,111 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.manifest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineDocumentPermission;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("unit")
+class OutlineOperationsTest {
+    private final Outline sources = mock();
+    private final OutlineReaders viewers = mock();
+    private final OutlineDocumentRepository documents = mock();
+    private final OutlineCollectionRepository collections = mock();
+    private final OutlineDocumentPermission permission = mock();
+    private final AccountIdentityQuery identities = mock();
+    private final OutlineOperations operations =
+            new OutlineOperations(sources, viewers, documents, collections, permission, identities);
+
+    @Test
+    void shouldProveThePinnedReaderAndRevisionWithoutLoadingTheBodyAndRefuseAnExpiredGrant() {
+        var access = new Access(7, 5, "mentor", "turn", 1, "PERSONAL");
+        var item = new ItemRef(7, 41, DocumentEvents.DOCUMENT, 19L, null, null, 21L, "OUTLINE");
+        var source = new Outline.Server(
+                new Connection(7, 21, "outline", "team"),
+                true,
+                "https://wiki.example.com",
+                "https://wiki.example.com",
+                null);
+        var now = Instant.parse("2026-12-29T05:00:00Z");
+        var viewer = new OutlineReaders.Reader(List.of("reader"), now.minus(OutlineReaders.MAX_AGE), now, 3, 4);
+        var selection = new OutlineCollection();
+        selection.setId(11L);
+        selection.setCollectionId("handbook");
+        selection.recordTeamAccess(selection.selection(), now, "read");
+        selection.confirmReader(selection.selection(), "reader", 3, 4);
+        var doc = new OutlineDocument();
+        doc.setId(19L);
+        doc.setDocumentId("native");
+        doc.setCollectionId("handbook");
+        doc.setContentHash("hash");
+        doc.setPublishedAt(now);
+        doc.setVersion(2L);
+        doc.setOutlineRevision(4L);
+        doc.setBodyMarkdown("First line");
+        doc.setCreatedBySubject("writer");
+        var snapshot = OutlineDocumentSnapshot.of(doc);
+        var version = snapshot.itemVersion("hash");
+        when(sources.recorded(7, 21)).thenReturn(Optional.of(source));
+        when(viewers.viewer(7, 5, source)).thenReturn(Optional.of(viewer));
+        when(documents.readableIds(7, source, viewer, List.of(19L))).thenReturn(List.of(19L));
+        when(documents.snapshot(7, 21, 19)).thenReturn(Optional.of(snapshot));
+        when(viewers.permitted(source, List.of(19L))).thenReturn(Set.of(19L));
+        when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
+        when(identities.resolveActiveAccountIds(1L, List.of("writer"), "team")).thenReturn(Map.of("writer", 6L));
+        when(collections.findByWorkspaceIdAndConnectionIdAndCollectionId(7L, 21L, "handbook"))
+                .thenReturn(Optional.of(selection));
+        var proof = operations.authorize(access, item, version.value()).orElseThrow();
+        assertThat(proof.accounts()).containsExactly(5L, 6L);
+        assertThat(proof.expiresAt()).isEqualTo(now.plus(OutlineReaders.MAX_AGE));
+        assertThat(operations.authorize(access, item, "earlier")).isEmpty();
+        assertThat(operations.authorize(new Access(7, 5, "mentor", "turn", 1, "WORKSPACE"), item, version.value()))
+                .isEmpty();
+        verify(documents, never()).forReader(7, source, viewer, 19);
+        var pinned = mock(ItemSnapshot.class);
+        when(pinned.item()).thenReturn(item);
+        when(pinned.version()).thenReturn(version);
+        when(documents.forReader(7, source, viewer, 19)).thenReturn(Optional.of(doc));
+        var body = operations.read(access, pinned).getFirst().entries().getFirst();
+        assertThat(body.path()).isEqualTo("item/document.md");
+        assertThat(body.side()).isNull();
+        assertThat(body.text()).isEqualTo("First line");
+        when(permission.identities(7, 19))
+                .thenReturn(List.of(new PersonIdentity(1, "writer", "team"), new PersonIdentity(1, "peer", "team")));
+        when(identities.resolveActiveAccountIds(1L, List.of("writer", "peer"), "team"))
+                .thenReturn(Map.of("writer", 6L));
+        assertThat(operations.authorize(access, item, version.value())).isEmpty();
+        when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
+        doc.setOutlineRevision(5L);
+        assertThat(operations.read(access, pinned)).isEmpty();
+        selection.recordTeamAccess(selection.selection(), now, "read");
+        selection.confirmReader(selection.selection(), "reader", 3, 5);
+        assertThat(operations.authorize(access, item, version.value())).isEmpty();
+        selection.recordTeamAccess(selection.selection(), viewer.since(), "read");
+        selection.confirmReader(selection.selection(), "reader", 3, 4);
+        assertThat(operations.authorize(access, item, version.value())).isEmpty();
+    }
+}

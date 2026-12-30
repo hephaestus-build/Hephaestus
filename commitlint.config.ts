@@ -10,11 +10,11 @@ const TYPES = ["feat", "fix", "docs", "refactor", "perf", "test", "build", "ci",
 // in the web app. `pull-request-policy.test.ts` holds this list to the server's packages.
 export const MODULE_SCOPES = [
 	"accounts",
+	"actions",
 	"agent-runs",
 	"ai-models",
 	"calibration",
 	"connections",
-	"delivery",
 	"mentor",
 	"operations",
 	"platform",

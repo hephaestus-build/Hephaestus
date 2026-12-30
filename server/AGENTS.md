@@ -112,7 +112,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 - **Build every HTTP client from the builder Spring injects** (`WebClient.Builder`, `RestClient.Builder`,
   `RestTemplateBuilder`), so the application's codecs, observation and customizers apply. Set the client's own
   connector, request factory or codecs on that builder. `HttpClientConstructionArchTest` enforces it.
-- **Call a provider only through its client** in `connections/provider/<tool>/client`: `ProviderClientsArchTest`.
+- **Call a provider only through its client** in `connections/integrations/<tool>/client`: `ProviderClientsArchTest`.
 - **Transactions follow [Transactions and side effects](../docs/contributor/transactions.mdx).** It owns the
   boundary, the after-commit, the network-call and the locking rules. `SpringCorrectnessArchitectureTest` enforces the ones a test can see.
 - **Keep proxied methods overridable.** Spring's class-based proxies and Hibernate entity proxies

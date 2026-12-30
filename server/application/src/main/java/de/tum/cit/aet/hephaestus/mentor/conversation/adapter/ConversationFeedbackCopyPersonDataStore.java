@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySour
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import java.util.HashMap;
 import java.util.List;

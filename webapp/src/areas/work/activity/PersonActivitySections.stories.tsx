@@ -81,7 +81,7 @@ export const Dark = meta.story({ globals: { theme: "dark" } });
 /** A public projection supplies one real repository and work without private account fields. */
 export const PublicReads = meta.story({
 	args: {
-		summary: <p>Published activity in this range</p>,
+		summary: <p>Published activity in this period</p>,
 		repositories: {
 			status: "ready",
 			stale: false,

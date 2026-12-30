@@ -10,23 +10,23 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
-import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.actions.action.ActionKind;
+import de.tum.cit.aet.hephaestus.actions.contract.Messages;
+import de.tum.cit.aet.hephaestus.actions.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateReceipt;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteFence;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyWriteResult;
+import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNotice;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
@@ -71,11 +71,11 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
 
     private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation.";
     private static final String CONVERSATION_SPI = BASE_PACKAGE + ".mentor.conversation.spi.";
-    private static final String CORE_ACTION = BASE_PACKAGE + ".delivery.action.";
+    private static final String CORE_ACTION = BASE_PACKAGE + ".actions.action.";
     private static final String DELIVERY = BASE_PACKAGE + ".mentor.feedback.";
-    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".delivery.adapter.";
+    private static final String DELIVERY_ADAPTER = BASE_PACKAGE + ".actions.adapter.";
 
-    private static final String SLACK = BASE_PACKAGE + ".mentor.slack.";
+    private static final String SLACK = BASE_PACKAGE + ".mentor.integrations.slack.";
     private static final String WORK_ITEMS = BASE_PACKAGE + ".work.scm.domain.item.";
 
     /**

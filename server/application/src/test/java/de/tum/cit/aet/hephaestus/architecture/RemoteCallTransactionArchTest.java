@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
-import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import java.io.IOException;
 import java.lang.classfile.ClassFile;
@@ -43,7 +43,7 @@ class RemoteCallTransactionArchTest extends HephaestusArchitectureTest {
     /** Every interface that a provider client implements is here, because a caller names the interface. */
     private static final Set<String> EGRESS_TYPES = classes.stream()
             .filter(type -> type.isAnnotatedWith(OutboundEgressGateway.class)
-                    || type.getPackageName().matches(".*\\.connections\\.provider\\.[a-z]+\\.client"))
+                    || type.getPackageName().matches(".*\\.connections\\.integrations\\.[a-z]+\\.client"))
             .flatMap(type -> type.getAllClassesSelfIsAssignableTo().stream())
             .map(JavaClass::getName)
             .filter(name -> name.startsWith(BASE_PACKAGE + "."))

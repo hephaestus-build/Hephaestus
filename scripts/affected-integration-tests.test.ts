@@ -175,7 +175,7 @@ void test("a changed fragment selects the database tests only when a repository 
 	const changes = (file: string) =>
 		affected([main(file)], testFiles, repositories, durations).repository;
 	assert.equal(changes("reviews/result/ProblemStandingQueriesImpl.java"), true);
-	assert.equal(changes("delivery/action/ActionSinkImpl.java"), false);
+	assert.equal(changes("actions/action/ActionSinkImpl.java"), false);
 	assert.equal(
 		changes("reviews/result/ProblemStandingImpl.java"),
 		false,

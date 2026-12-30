@@ -176,7 +176,7 @@ export const SharedWorkFilter = meta.story({
 		const filters = within(screen.getByRole("group", { name: "Filters" }));
 		await expect(filters.getAllByText(/Pull requests and merge requests/u)[0]).toBeVisible();
 		await expectNoPanelOverflow(panel);
-		await userEvent.click(screen.getByRole("button", { name: /^Reset/u }));
+		await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 		await expect(args.onKindChange).toHaveBeenCalledWith(undefined);
 	},
 });
@@ -200,7 +200,7 @@ export const Filtered = meta.story({
 			}),
 		).toHaveAttribute("aria-checked", "true");
 		await expect(screen.queryByText("Latest review")).toBeNull();
-		await userEvent.click(screen.getByRole("button", { name: /^Reset/u }));
+		await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 		await expect(args.onKindChange).toHaveBeenCalledWith(undefined);
 		await expect(args.onSinceChange).toHaveBeenCalledWith(undefined);
 	},
@@ -534,7 +534,7 @@ export const FilteredByStatus = meta.story({
 		await expect(
 			screen.getByText("Only reviews that recorded something about your work appear here."),
 		).toBeVisible();
-		await userEvent.click(screen.getByRole("button", { name: /^Reset/u }));
+		await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 		await expect(args.onStatusChange).toHaveBeenCalledWith(undefined);
 		await expect(args.onTrack).toHaveBeenCalledWith(undefined);
 	},

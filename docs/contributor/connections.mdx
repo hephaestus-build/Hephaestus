@@ -50,7 +50,7 @@ Each part has its own package in the server:
 | Part | Its responsibility | Package |
 | --- | --- | --- |
 | Connection | Keeps each connection with its credential, its webhooks and its problems. It is the only part that starts or ends a connection. | `connections.connection` |
-| Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `connections.provider` and the memory of limits in `connections.provider.calls`. | `connections.provider.<name>` |
+| Provider Adapter | Knows one provider: how it connects, calls, signs its webhooks and deletes. The adapters share the contracts in `connections.integrations` and the memory of limits in `connections.integrations.calls`. | `connections.integrations.<name>` |
 | Provider Resource Cleanup | Removes the webhooks and the access that Hephaestus no longer needs at a provider. It keeps its own list, because the connection or the workspace can already be gone. | `connections.cleanup` |
 | Webhook Receiver | Refuses a request that does not come from the provider, before anything is stored | `connections.webhook` |
 | Event Inbox | Stores an event at most once for each workspace that gets it, and an event about a GitHub installation once without a workspace. If a handler fails, it can hand the event on again. It does not store an event that nothing reads. | `connections.inbox` |

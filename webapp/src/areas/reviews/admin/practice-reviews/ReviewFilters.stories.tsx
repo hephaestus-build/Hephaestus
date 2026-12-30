@@ -47,7 +47,7 @@ const meta = preview.meta({
 export const Unfiltered = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("7 reviews.");
-		await expect(canvas.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 	},
 });
 
@@ -59,7 +59,7 @@ export const Filtered = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("2 reviews match your filters.");
 		canvas.getByRole("button", { name: "Created: 28 Jul – 29 Jul 2026" });
-		canvas.getByRole("button", { name: /Reset/u });
+		canvas.getByRole("button", { name: "Clear" });
 	},
 });
 
@@ -99,13 +99,13 @@ export const ResettingKeepsTheScope = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByTitle("Status: Failed");
-		await userEvent.click(canvas.getByRole("button", { name: /Reset/u }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(args.onReset).toHaveBeenCalledTimes(1);
 		await expect(canvas.queryByTitle("Status: Failed")).not.toBeInTheDocument();
 		await expect(
 			canvas.getByRole("button", { name: "Created: 28 Jul – 29 Jul 2026" }),
 		).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /Reset/u })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 		canvas.getByText("2 reviews match your filters.");
 
 		await userEvent.click(canvas.getByRole("button", { name: "Clear scope" }));
@@ -117,14 +117,14 @@ export const ResettingKeepsTheScope = meta.story({
 
 /**
  * A figure of the queue card opened the list at its queue state. It has no control in the row, so it
- * shows as a pill, and it is one of the tab's own filters, so "Reset" is offered.
+ * shows as a pill, and it is one of the tab's own filters, so "Clear" is offered.
  */
 export const QueueStateFromTheQueueCard = meta.story({
 	args: { search: { status: undefined, queueState: "HELD" }, total: 1 },
 	play: async ({ canvas }) => {
 		canvas.getByText("1 review matches your filters.");
 		await expect(canvas.getByText("Queue now: On hold for budget")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /Reset/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Clear" })).toBeVisible();
 	},
 });
 
@@ -141,12 +141,12 @@ export const RemovingTheQueueState = meta.story({
 	},
 });
 
-/** "Reset" clears the queue state too: it is one of the tab's own filters. */
+/** "Clear" removes the queue state too: it is one of the tab's own filters. */
 export const ResettingClearsTheQueueState = meta.story({
 	args: { search: { status: undefined, queueState: "WAITING" }, total: 4 },
 	play: async ({ args, canvas, userEvent }) => {
 		canvas.getByText("Queue now: Waiting");
-		await userEvent.click(canvas.getByRole("button", { name: /Reset/u }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(args.onReset).toHaveBeenCalledTimes(1);
 		await expect(canvas.queryByText("Queue now: Waiting")).not.toBeInTheDocument();
 	},
@@ -160,7 +160,7 @@ export const RepositoryReviewsFromTheSettingsLink = meta.story({
 	args: { search: { status: undefined, kind: "SCAN" }, total: 2 },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Kind: Repository reviews")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /Reset/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Clear" })).toBeVisible();
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Clear kind filter (Repository reviews)" }),
 		);

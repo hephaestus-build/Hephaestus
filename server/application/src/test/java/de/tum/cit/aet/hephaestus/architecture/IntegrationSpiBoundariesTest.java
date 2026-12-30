@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * would silently re-introduce the per-vendor coupling the unification fixed:
  * <ul>
  *   <li>{@link #spiHasNoVendorSdkDependencies} — no port that providers share imports a vendor SDK. {@code
- *       connections.provider.slack} publishes Slack's own calls to the Slack code of the other modules, so they name
+ *       connections.integrations.slack} publishes Slack's own calls to the Slack code of the other modules, so they name
  *       the methods of its SDK, and nothing that builds a client.
  *   <li>{@link #agentDoesNotReadProviderConstants} — agent/** must dispatch via the SPI
  *       registry (a {@code Map<IntegrationKind, …Channel>} keyed by {@code channel.kind()}),
@@ -44,7 +44,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
 
     @Test
     void spiHasNoVendorSdkDependencies() {
-        String slack = "..connections.provider.slack";
+        String slack = "..connections.integrations.slack";
         noClasses()
                 .that(PublishedTypes.PORTS)
                 .and()
