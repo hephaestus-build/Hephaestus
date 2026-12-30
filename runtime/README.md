@@ -1,7 +1,7 @@
 # Review runtime
 
 Run `node --test runtime/test/workerd.ts` from the repository root after the workspace install.
-The test builds the workers. It uses synthetic data and starts local services on ports 18620 through 18622.
+The test builds the workers. It uses synthetic data and starts local services on ports that the operating system assigns.
 It checks the Java protocol with a test server. It does not need a database or model credentials.
 
 ## Processes and storage

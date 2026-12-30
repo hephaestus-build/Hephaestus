@@ -68,4 +68,9 @@ async function serve(socket: Socket) {
 const server = createServer((socket) => {
 	void serve(socket);
 });
-server.listen(Number(env.PORT ?? 8790), "127.0.0.1");
+server.listen(Number(env.PORT ?? 8790), "127.0.0.1", () => {
+	const address = server.address();
+	if (address !== null && typeof address === "object") {
+		process.send?.(address.port);
+	}
+});

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempDisposableSync, writeFileSync, readFileSync, unlinkSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createRequire } from "node:module";
-import { env, execPath, platform, argv } from "node:process";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { platform, argv } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
+import { Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -37,7 +38,7 @@ function workflow() {
 		return `import {env} from "cloudflare:workers";
  export default async ({targets,each})=>each("targets",targets,async target=>{
  if(Object.keys(env??{}).length!==0)throw new Error("MODEL_UNBOUND"); if(typeof process!=="undefined" && Object.keys(process.env??{}).length>0)throw new Error("UNAVAILABLE")
- try{await fetch("http://127.0.0.1:18621/forbidden")}catch{return {kind:"unchecked",reason:"WITHHELD"}}
+ try{await fetch("http://127.0.0.1:${callback}/forbidden")}catch{return {kind:"unchecked",reason:"WITHHELD"}}
  throw new Error("UNSUPPORTED")
  })`;
 	}
@@ -73,6 +74,14 @@ function workflow() {
  ${fault === "limit" ? "tools:{maxCalls:1,maxInputTokens:64000}" : ""}})
 })`;
 }
+await using server = createServer((req, res) => {
+	void handle(req, res);
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const address = server.address();
+assert.ok(address !== null && typeof address === "object");
+const callback = address.port;
 const source = workflow();
 version.digest = digest(source);
 const pin = {
@@ -116,12 +125,10 @@ async function interrupt(point: string) {
 		return false;
 	}
 	interrupted = true;
-	const exited = once(host, "exit");
-	host.kill("SIGKILL");
+	const exited = once(host.worker, "exit");
+	host.worker.kill("SIGKILL");
 	await exited;
-	host = engine();
-	await once(host, "spawn");
-	await delay(350);
+	host = await engine();
 	assert.match(JSON.stringify(await post(assignment)), /"ok":true/u);
 	return true;
 }
@@ -361,72 +368,39 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 		res.destroy();
 	}
 }
-const server = createServer((req, res) => {
-	void handle(req, res);
-});
-server.listen(18_621, "127.0.0.1");
-function installed() {
-	const pkg: unknown = createRequire(import.meta.url)("workerd");
-	assert.ok(
-		pkg !== null && typeof pkg === "object" && "default" in pkg && typeof pkg.default === "string",
-	);
-	return pkg.default;
-}
-const binary = env.WORKERD ?? installed();
-const disk = `state-${run}`;
-mkdirSync(disk);
+using disk = mkdtempDisposableSync(path.join(tmpdir(), "review-state-"));
+await using workers = new Workers();
+const config = `smoke-${run}`;
 writeFileSync(
-	"dist/smoke.capnp",
+	`dist/${config}.capnp`,
 	readFileSync("dist/engine.capnp", "utf8").replace(
 		/\(name="provider",network=.*\),/u,
-		'(name="provider",external=(address="127.0.0.1:18621",http=())),',
+		`(name="provider",external=(address="127.0.0.1:${callback}",http=())),`,
 	),
 );
-const engine = () =>
-	spawn(
-		binary,
-		[
-			"serve",
-			"--experimental",
-			"-I",
-			"dist",
-			"--socket-addr=h=127.0.0.1:18620",
-			"--external-addr=java=127.0.0.1:18621",
-			"--external-addr=executor=127.0.0.1:18622",
-			`--directory-path=do-storage=${disk}`,
-			"dist/smoke.capnp",
-		],
-		{
-			stdio: "inherit",
-			env: {
-				HEPHAESTUS_RUNTIME_TOKEN: token,
-				MODEL_BINDINGS: JSON.stringify({
-					"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
-				}),
-			},
-		},
-	);
+workers.defer(() => unlinkSync(`dist/${config}.capnp`));
 const executor =
 	platform === "darwin" || fault === "sibling"
-		? spawn(
-				binary,
-				[
-					"serve",
-					"--experimental",
-					"-I",
-					"dist",
-					"--socket-addr=h=127.0.0.1:18622",
-					"dist/loader.capnp",
-				],
-				{ stdio: "inherit", env: {} },
-			)
-		: spawn(execPath, ["supervisor.ts"], {
-				stdio: "inherit",
-				env: { ...env, PORT: "18622", WORKERD: binary },
-			});
-let host = engine();
+		? await workers.serve("loader")
+		: await workers.supervise();
+const engine = async () =>
+	workers.serve(
+		config,
+		[
+			`--external-addr=java=127.0.0.1:${callback}`,
+			`--external-addr=executor=127.0.0.1:${executor.port}`,
+			`--directory-path=do-storage=${disk.path}`,
+		],
+		{
+			HEPHAESTUS_RUNTIME_TOKEN: token,
+			MODEL_BINDINGS: JSON.stringify({
+				"instance:17": { model: "test", url: "https://provider/v1/chat/completions" },
+			}),
+		},
+	);
+let host = await engine();
 async function post(body: unknown, auth = headers) {
-	const r = await fetch("http://127.0.0.1:18620/internal/runtime/start", {
+	const r = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/start`, {
 		method: "POST",
 		headers: auth,
 		body: JSON.stringify({ op: "start", key: run, workspace: "17", body }),
@@ -444,7 +418,7 @@ async function signal(id: string, author: string, thread: string) {
 			event: { kind: "reply", pin: { ...pin, asOf: "2026-02-01T00:00:00Z" } },
 		},
 	};
-	const response = await fetch("http://127.0.0.1:18620/internal/runtime/event", {
+	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/event`, {
 		method: "POST",
 		headers: { ...headers, "x-runtime-thread": thread, "x-runtime-author": author },
 		body: JSON.stringify(event),
@@ -458,7 +432,7 @@ async function control(
 	principal = "system",
 	audience = "PERSONAL",
 ) {
-	const req = await fetch("http://127.0.0.1:18620/internal/runtime/control", {
+	const req = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/control`, {
 		method: "POST",
 		headers: {
 			...headers,
@@ -491,7 +465,7 @@ async function erasure() {
 	assert.deepEqual(await post(assignment), { ok: false, reason: "gone" });
 	const late = randomUUID();
 	assert.deepEqual(await control("erase", late), absent);
-	const req = await fetch("http://127.0.0.1:18620/internal/runtime/start", {
+	const req = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/start`, {
 		method: "POST",
 		headers: { ...headers, "x-runtime-owner": `run:${late}` },
 		body: JSON.stringify({
@@ -515,7 +489,7 @@ async function resultEvent(
 		cause: { source: "review", id: key, at: "2026-02-01T00:00:00Z" },
 		event: { kind: "result", review, result },
 	};
-	const response = await fetch("http://127.0.0.1:18620/internal/runtime/event", {
+	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/event`, {
 		method: "POST",
 		headers: {
 			...headers,
@@ -561,9 +535,7 @@ async function wake() {
 	assert.ok(!received.includes("end"));
 	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 3 } });
 }
-try {
-	await once(host, "spawn");
-	await delay(500);
+async function exercise() {
 	assert.deepEqual(await post(assignment, { ...headers, "x-runtime-workspace": "18" }), {
 		ok: false,
 		reason: "denied",
@@ -579,7 +551,7 @@ try {
 			await delay(50);
 		}
 		assert.deepEqual(calls, ["a=WITHHELD"]);
-		executor.kill("SIGKILL");
+		executor.worker.kill("SIGKILL");
 	}
 	if (fault === "wait") {
 		await wake();
@@ -607,6 +579,10 @@ try {
 	if (fault === "trial") {
 		assert.match(records.at(-1) ?? "", /"finished"/u);
 	}
+	assertCalls();
+}
+
+function assertCalls() {
 	if (fault === "isolated") {
 		assert.deepEqual(calls.toSorted(), ["a=WITHHELD", "b=WITHHELD"]);
 	} else if (fault === "sibling") {
@@ -633,40 +609,42 @@ try {
 			fault === "timeout" ? "a=WAIT_EXPIRED" : "a=INELIGIBLE",
 		]);
 	} else {
-		if (
-			fault !== undefined &&
-			fault !== "known" &&
-			fault !== "truncated" &&
-			fault !== "reject" &&
-			fault !== "trial" &&
-			!nested
-		) {
-			assert.ok(interrupted);
-		}
-		const uncertain = fault === "provider" || fault === "after-dispatch";
-		if (fault === undefined) {
-			assert.deepEqual(queries, [
-				{ op: "source", scope: "record" },
-				{ op: "source", scope: "record", cursor: "other" },
-			]);
-		}
-		assert.deepEqual(calls, [
-			"b=WORKFLOW_FAILED",
-			...(failFirstCall ? ["reserve", "dispatch", "model", "failed"] : []),
-			"reserve",
-			"dispatch",
-			...(fault === "after-dispatch" ? [] : ["model"]),
-			uncertain ? "uncertain" : "usable",
-			...(fault === "reject"
-				? ["rejected", "a=INVALID_ANSWER"]
-				: [uncertain ? "a=UNCERTAIN" : "a=MET"]),
+		assertModelCalls();
+	}
+}
+
+function assertModelCalls() {
+	if (
+		fault !== undefined &&
+		fault !== "known" &&
+		fault !== "truncated" &&
+		fault !== "reject" &&
+		fault !== "trial" &&
+		!nested
+	) {
+		assert.ok(interrupted);
+	}
+	const uncertain = fault === "provider" || fault === "after-dispatch";
+	if (fault === undefined) {
+		assert.deepEqual(queries, [
+			{ op: "source", scope: "record" },
+			{ op: "source", scope: "record", cursor: "other" },
 		]);
 	}
-} finally {
-	host.kill();
-	executor.kill();
-	server.close();
+	assert.deepEqual(calls, [
+		"b=WORKFLOW_FAILED",
+		...(failFirstCall ? ["reserve", "dispatch", "model", "failed"] : []),
+		"reserve",
+		"dispatch",
+		...(fault === "after-dispatch" ? [] : ["model"]),
+		uncertain ? "uncertain" : "usable",
+		...(fault === "reject"
+			? ["rejected", "a=INVALID_ANSWER"]
+			: [uncertain ? "a=UNCERTAIN" : "a=MET"]),
+	]);
 }
+
+await exercise();
 
 function parseRequest(raw: string) {
 	const packet: unknown = JSON.parse(raw);
