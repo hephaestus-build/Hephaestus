@@ -52,7 +52,7 @@ export function BucketBars({
 	const tracked = trackRows(rows);
 	const first = rows.at(0);
 	const today = new Date(nowMs).setUTCHours(0, 0, 0, 0);
-	// A span that ends before today, a custom range, names its last day instead of "Today".
+	// A span that ends before today, a custom period, names its last day instead of "Today".
 	let lastDay = "Today";
 	if (span !== undefined && span.to.getTime() <= today) {
 		const end = new Date(span.to.getTime() - 1);

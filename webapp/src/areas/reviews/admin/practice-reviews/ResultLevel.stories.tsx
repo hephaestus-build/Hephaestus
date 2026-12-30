@@ -617,7 +617,7 @@ export const Loading = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName(
-			"Loading observation",
+			"Loading observation…",
 		);
 		panel.getByRole("button", { name: "Practice reviews" });
 		await expect(panel.queryByText("We could not load this observation")).not.toBeInTheDocument();

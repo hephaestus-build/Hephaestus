@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { periodFromSearch, periodQuery, periodSearch, previousPeriod } from "./activity-period";
 
 describe("periodFromSearch", () => {
-	it("reads a custom range only when both days are valid and in order", () => {
+	it("reads a custom period only when both days are valid and in order", () => {
 		expect(periodFromSearch({ range: "1y", from: "2026-03-01", to: "2026-03-31" })).toStrictEqual({
 			kind: "custom",
 			from: new Date(2026, 2, 1),
@@ -21,7 +21,7 @@ describe("periodFromSearch", () => {
 });
 
 describe("periodSearch", () => {
-	it("writes a custom range as its days and clears the preset, and the other way round", () => {
+	it("writes a custom period as its days and clears the preset, and the other way round", () => {
 		const custom = {
 			kind: "custom",
 			from: new Date(2026, 2, 1),
@@ -41,7 +41,7 @@ describe("periodSearch", () => {
 });
 
 describe("periodQuery", () => {
-	it("leaves a preset to the server and ends a custom range at the night after its last day", () => {
+	it("leaves a preset to the server and ends a custom period at the night after its last day", () => {
 		expect(periodQuery({ kind: "preset", preset: "90d" })).toStrictEqual({ range: "90d" });
 		expect(
 			periodQuery({ kind: "custom", from: new Date(2026, 2, 1), to: new Date(2026, 2, 31) }),
@@ -63,7 +63,7 @@ describe("previousPeriod", () => {
 		});
 	});
 
-	it("names a custom range's days and has nothing before all of the history", () => {
+	it("names a custom period's days and has nothing before all of the history", () => {
 		const custom = {
 			kind: "custom",
 			from: new Date(2026, 8, 1),
