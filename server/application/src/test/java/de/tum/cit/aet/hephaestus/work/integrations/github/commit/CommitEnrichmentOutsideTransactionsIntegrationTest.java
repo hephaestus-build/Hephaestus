@@ -286,7 +286,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         answer(stored, commitData(stored));
         // PostgreSQL stores no NUL character: the metadata update of this commit fails.
         var unstorable = new HashMap<>(commitData(refused));
-        unstorable.put("url", "https://github.com/\u0000");
+        unstorable.put("url", "https://github.com/\u0000/commit");
         answer(refused, unstorable);
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);

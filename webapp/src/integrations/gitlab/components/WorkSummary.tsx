@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { WorkItem, ReviewDecision } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
-import type { NativeState, NativeWorkProps } from "@/integrations/define-integration";
+import type { NativeState, NativeWorkProps, WorkReason } from "@/integrations/define-integration";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
 import { workMetadata } from "@/integrations/items/work-list-links";
@@ -22,6 +22,18 @@ const decisions = {
 	REVIEW_REQUIRED: review.REQUESTED,
 } satisfies Record<ReviewDecision, NativeState>;
 
+const ofPipeline = (status: NativeState) => ({
+	...status,
+	label: `Pipeline ${status.label.toLowerCase()}`,
+});
+
+/** Why work waits for its reader, as the state that GitLab shows for it. */
+const reasons = {
+	requests: { ...review.REQUESTED, label: "Review requested" },
+	changes: review.CHANGES_REQUESTED,
+	failed: ofPipeline(headChecks.FAILURE),
+} satisfies Record<WorkReason, NativeState>;
+
 function stateOf({ type, state, isDraft }: WorkItem) {
 	if (type === "PULL_REQUEST") {
 		return isDraft && state === "OPEN" ? mergeRequest.DRAFT : mergeRequest[state];
@@ -33,8 +45,7 @@ function pipelineOf({ type, checks }: WorkItem) {
 	if (type !== "PULL_REQUEST" || !checks || checks === "NONE" || checks === "NO_PIPELINE") {
 		return;
 	}
-	const status = headChecks[checks];
-	return { ...status, label: `Pipeline ${status.label.toLowerCase()}` };
+	return ofPipeline(headChecks[checks]);
 }
 
 function rowState({ item: data, reference }: NativeWorkProps) {
@@ -56,7 +67,7 @@ function rowState({ item: data, reference }: NativeWorkProps) {
  * It names a person only by the name that the tool sent.
  */
 export function WorkSummary(props: NativeWorkProps) {
-	const { item: data, reference, link, aside, size } = props;
+	const { item: data, reference, link, reason, aside, size } = props;
 	const listed = "tool" in data ? data : undefined;
 	const item = "isDraft" in data ? data : undefined;
 
@@ -92,7 +103,7 @@ export function WorkSummary(props: NativeWorkProps) {
 			</InlineLink>
 		);
 	}
-	const { address, attribution, extra } = workMetadata(
+	const { address, attribution, extra, requested } = workMetadata(
 		props,
 		title,
 		(name) => (
@@ -132,6 +143,12 @@ export function WorkSummary(props: NativeWorkProps) {
 					</div>
 					<div className={cn(css.row, css.subtle)}>
 						{address}
+						{reason && (
+							<span className={css.pair}>
+								<Badge value={reasons[reason]} register="compact" />
+								{requested}
+							</span>
+						)}
 						{attribution(author?.name, "created")}
 						{extra}
 					</div>

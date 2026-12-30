@@ -90,6 +90,7 @@ describe("creating a workspace", () => {
 		]);
 		await user.click(await screen.findByRole("link", { name: "Add organization to GitHub" }));
 		await waitFor(() => expect(router.state.location.search.detail).toBe("add:GITHUB"));
+		await screen.findByRole("dialog", { name: "Add organization" });
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 

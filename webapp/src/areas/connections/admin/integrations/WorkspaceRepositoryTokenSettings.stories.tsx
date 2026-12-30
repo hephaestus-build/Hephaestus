@@ -53,13 +53,32 @@ const meta = preview.meta({
 	},
 });
 
+/** A token that works is one row. */
 export const Empty = meta.story({
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Replace token" })).toBeEnabled();
+		await expect(canvas.queryByLabelText("New personal access token")).toBeNull();
+	},
+});
+
+/** The same button opens the form and closes it, so focus stays on it. */
+export const OpenedAndCanceled = meta.story({
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		const cancel = canvas.getByRole("button", { name: "Cancel" });
+		await expect(cancel).toHaveFocus();
 		await expect(canvas.getByLabelText("New personal access token")).toHaveAttribute(
 			"type",
 			"password",
 		);
 		await expect(canvas.getByRole("button", { name: "Replace token" })).toBeDisabled();
+		await userEvent.type(canvas.getByLabelText("New personal access token"), "draft");
+		await userEvent.click(cancel);
+		await expect(canvas.queryByLabelText("New personal access token")).toBeNull();
+		const open = canvas.getByRole("button", { name: "Replace token" });
+		await expect(open).toHaveFocus();
+		await userEvent.click(open);
+		await expect(canvas.getByLabelText("New personal access token")).toHaveValue("");
 	},
 });
 
@@ -123,7 +142,7 @@ export const SaveError = meta.story({
 });
 
 export const UnreadableGitLabToken = meta.story({
-	args: { entry: gitlab },
+	args: { entry: gitlab, mustReplace: true },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<div className="space-y-4">
@@ -141,7 +160,7 @@ export const UnreadableGitLabToken = meta.story({
 });
 
 const GITHUB_EXPIRY_UNKNOWN =
-	"The token expiry is not available for this connection. Check the token in GitHub and replace it below if it has expired or been revoked.";
+	"The token expiry is not available for this connection. Check the token in GitHub and replace it if it has expired or been revoked.";
 
 /** A check time without an expiry date proves "no expiry" only for GitLab. */
 export const GitHubExpiryUnknown = meta.story({
@@ -149,7 +168,6 @@ export const GitHubExpiryUnknown = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(GITHUB_EXPIRY_UNKNOWN)).toBeVisible();
 		await expect(canvas.queryByText("The token has no expiry.")).toBeNull();
-		await expect(canvas.getByLabelText("New personal access token")).toBeEnabled();
 	},
 });
 
@@ -166,11 +184,11 @@ export const GitHubExpiryError = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Couldn’t load the token expiry.")).toBeVisible();
 		await expect(canvas.queryByText(GITHUB_EXPIRY_UNKNOWN)).toBeNull();
-		await expect(canvas.getByLabelText("New personal access token")).toBeEnabled();
 	},
 });
 
 export const UnreadableGitHubToken = meta.story({
+	args: { mustReplace: true },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<div className="space-y-4">
@@ -212,11 +230,20 @@ export const FailedReplacementKeepsDraft = meta.story({
 	},
 });
 
+/** The form closes with the replacement, and focus goes back to the button that opened it. */
 export const SuccessfulReplacement = meta.story({
 	play: async ({ canvas }) => {
-		const input = canvas.getByLabelText("New personal access token");
-		await userEvent.type(input, "replacement-token{Enter}");
-		await waitFor(async () => expect(input).toHaveValue(""));
+		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
+		await userEvent.type(
+			canvas.getByLabelText("New personal access token"),
+			"replacement-token{Enter}",
+		);
+		await waitFor(async () =>
+			expect(canvas.queryByLabelText("New personal access token")).toBeNull(),
+		);
+		await waitFor(async () =>
+			expect(canvas.getByRole("button", { name: "Replace token" })).toHaveFocus(),
+		);
 	},
 });
 
@@ -249,7 +276,6 @@ export const GitLabExpiryError = meta.story({
 	args: { entry: gitlab, tokenMetadataError: new Error("Unavailable") },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Couldn’t load the token expiry.")).toBeVisible();
-		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 	},
 });
 
@@ -268,6 +294,7 @@ export const ConfirmAccess = meta.story({
 		</CredentialChallenge>
 	),
 	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
 		await userEvent.type(canvas.getByLabelText("New personal access token"), "example-token");
 		await userEvent.click(canvas.getByRole("button", { name: "Replace token" }));
 		await expectCredentialChallenge();

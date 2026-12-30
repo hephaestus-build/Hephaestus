@@ -88,6 +88,32 @@ function followSyncJob(
 	);
 }
 
+function ConnectionToken({
+	workspaceSlug,
+	scm,
+	required,
+}: {
+	workspaceSlug: string;
+	scm: ReturnType<typeof useRepositoryConnection>;
+	required: boolean;
+}) {
+	const { kind } = scm;
+	if (
+		!(scm.isConnectionActive || scm.reconnectsWithToken) ||
+		kind === undefined ||
+		scm.isManagedAtProvider
+	) {
+		return null;
+	}
+	return (
+		<WorkspaceRepositoryTokenSettings
+			key={`${workspaceSlug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
+			{...scm.tokenSettingsProps}
+			mustReplace={required}
+		/>
+	);
+}
+
 export interface ConnectionLevelProps {
 	workspaceSlug: string;
 	/** Absent while a tool with one connection has none yet. */
@@ -143,7 +169,13 @@ export function RepositoryConnection({
 		}
 	}
 	const cleanupId = scm.cleanupConnectionId ?? selectedId;
-	const { kind, label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
+	const { label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
+	// A token that must be replaced stands under the message that says so. A healthy one is a row
+	// after what the connection reads.
+	const tokenRequired = scm.reconnectsWithToken || scm.problem?.action === "REPLACE_TOKEN";
+	const token = confirmation ?? (
+		<ConnectionToken workspaceSlug={slug} scm={scm} required={tokenRequired} />
+	);
 
 	if (scm.selectionMissing) {
 		return <MissingConnection workspaceSlug={slug} connectionId={selectedId} header={level} />;
@@ -160,6 +192,7 @@ export function RepositoryConnection({
 				{hasConnection && scm.entry && (
 					<WorkspaceConnectionStateNotice problem={scm.problem} entry={scm.entry} />
 				)}
+				{tokenRequired && token}
 
 				<WorkspaceSyncStatusHeader
 					label={label}
@@ -181,17 +214,6 @@ export function RepositoryConnection({
 				/>
 
 				{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
-
-				{confirmation}
-				{!confirmation &&
-					(isConnectionActive || scm.reconnectsWithToken) &&
-					kind &&
-					!isManagedAtProvider && (
-						<WorkspaceRepositoryTokenSettings
-							key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
-							{...scm.tokenSettingsProps}
-						/>
-					)}
 
 				{scm.gitHubReconnectProps && <WorkspaceGitHubReconnect {...scm.gitHubReconnectProps} />}
 
@@ -232,6 +254,8 @@ export function RepositoryConnection({
 						<WorkspaceStoppedGitLabProjects {...scm.stoppedProjectsProps} />
 					)}
 				</Fragment>
+
+				{!tokenRequired && token}
 
 				{hasConnection && (
 					<section id={SYNC_HISTORY_ID} aria-label="Sync history">

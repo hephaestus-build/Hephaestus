@@ -445,7 +445,52 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     }
 
     @Test
-    void schemaQualifiedTableIsUnqualifiedBeforeLookup() {
+    void aTableOfAnotherSchemaNeverTakesTheRuleOfItsNamesake() {
+        // public.group is global here, gitlab.group is not, and the workspace of one must not excuse the other.
+        when(scopedTables.isScoped("gitlab.group")).thenReturn(true);
+        lenient().when(scopedTables.isScoped("group")).thenReturn(false);
+        String sql = "SELECT g.name FROM \"gitlab\".\"group\" g JOIN \"group\" p ON p.name = g.name";
+        newInspector().inspect(sql);
+        assertThat(reported).containsExactly(new Report(sql, Set.of("gitlab.group")));
+    }
+
+    /** The fast paths ask about the table with its schema: a key of the namesake in {@code public} opens nothing. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "SELECT n.body FROM gitlab.note n WHERE n.issue_id = ?",
+                "DELETE FROM gitlab.note WHERE issue_id = ?",
+                "UPDATE gitlab.note SET body = ? WHERE issue_id = ?"
+            })
+    void aKeyOfTheNamesakeDoesNotOpenATableOfAnotherSchema(String sql) {
+        when(scopedTables.isScoped("gitlab.note")).thenReturn(true);
+        lenient()
+                .when(scopedTables.isSingleKeyColumn(eq("note"), eq("issue_id"), anyBoolean()))
+                .thenReturn(true);
+        newInspector().inspect(sql);
+        assertThat(reported).containsExactly(new Report(sql, Set.of("gitlab.note")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "SELECT n.body FROM gitlab.note n WHERE n.id = ?",
+                "SELECT n.body FROM \"gitlab\".\"note\" n WHERE n.id IN (?, ?)",
+                "DELETE FROM gitlab.note WHERE id = ?",
+                "UPDATE gitlab.note SET body = ? WHERE id = ?",
+                "DELETE FROM gitlab.issue_label WHERE issue_id = ? AND label_id = ?",
+                "SELECT l.label_id FROM gitlab.issue_label l WHERE (l.issue_id, l.label_id) IN ((?, ?))"
+            })
+    void aTableOfAnotherSchemaIsReachedByItsOwnKey(String sql) {
+        lenient().when(scopedTables.isScoped(anyString())).thenReturn(true);
+        lenient().when(scopedTables.isManyToManyJoinTable("gitlab.issue_label")).thenReturn(true);
+        lenient().when(scopedTables.primaryKeyColumns("gitlab.issue_label")).thenReturn(Set.of("issue_id", "label_id"));
+        newInspector().inspect(sql);
+        assertThat(reported).isEmpty();
+    }
+
+    @Test
+    void thePublicSchemaIsLeftOutOfATableName() {
         WorkspaceStatementInspector inspector = newInspector();
         when(scopedTables.isScoped("pull_request")).thenReturn(true);
         inspector.inspect("SELECT * FROM public.pull_request");
@@ -798,7 +843,7 @@ class WorkspaceStatementInspectorTest extends BaseUnitTest {
     void malformedSingleQuotedTableIdentifierStillEnforced() {
         // A malformed single open-quote identifier ("practice with no closing quote) must not slip
         // past the
-        // scoped lookup: unqualify strips every stray quote char so the lowercase name still
+        // scoped lookup: every stray quote char goes, so the lowercase name still
         // resolves to the
         // scoped set (degrade toward OVER-reporting, never under-reporting).
         WorkspaceStatementInspector inspector = newInspector();

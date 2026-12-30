@@ -95,6 +95,8 @@ export const Mixed = meta.story({
 		await expect(canvas.getAllByRole("time").map((time) => time.getAttribute("datetime"))).toEqual(
 			mixed.page.content.map((item) => item.lastEventAt?.toISOString()),
 		);
+		// Every row tells its time in one way: how long ago, with the exact time behind it.
+		await expect(canvas.getAllByText(/^\d+ (?:minutes|days?) ago$/u)).toHaveLength(6);
 		await canvas.findByRole("img", { name: /Merge request/u });
 		await waitFor(async () => {
 			const titles = canvas
@@ -104,6 +106,16 @@ export const Mixed = meta.story({
 			await expect(new Set(titles.map((title) => title.getBoundingClientRect().left)).size).toBe(1);
 		});
 		await expectNoPageOverflow();
+	},
+});
+/** A list in another order than time: a row has no time of the list. */
+export const WithoutTime = meta.story({
+	args: { state: mixed, hideTime: true },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("link", { name: /Where did the stops go/u }),
+		).toBeVisible();
+		await expect(canvas.queryByText("Last change")).toBeNull();
 	},
 });
 export const PullRequests = meta.story({
@@ -225,26 +237,14 @@ export const LoadingMore = meta.story({
 });
 
 const yours = ready([openPull, thread, notes]);
-const reasons = new Map([
-	[openPull.id, "Review requested from you"],
-	[thread.id, "2 replies in your thread"],
-]);
 for (const item of yours.page.content) {
-	item.reason = reasons.get(item.reference.id);
+	if (item.reference.id === openPull.id) {
+		item.reason = "requests";
+	}
 }
 export const Yours = meta.story({
 	args: { state: yours },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Review requested from you")).toBeVisible();
-		await expect(await canvas.findByText("2 replies in your thread")).toBeVisible();
-	},
-});
-export const YoursFiltered = meta.story({
-	args: {
-		state: { status: "ready", page: { content: yours.page.content.slice(0, 1) } },
-		typeFilter: pullFilter,
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Review requested from you")).toBeVisible();
+		await expect(await canvas.findByText("Review requested")).toBeVisible();
 	},
 });

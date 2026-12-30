@@ -17,14 +17,14 @@ function ready(...openWork: (typeof OPEN_WORK)[]) {
 }
 
 describe("openWorkTableState", () => {
-	it("puts what waits for the reader first, each row with the reason in the words of its tool", () => {
+	it("puts what waits for the reader first, each row with its reason", () => {
 		const { pinned } = ready(OPEN_WORK);
 		expect(pinned?.name).toBe("Needs your attention");
 		expect(rowsOf(pinned).map((row) => row.reason)).toStrictEqual([
-			"Review requested",
-			"Review requested",
-			"Checks failing",
-			"Changes requested",
+			"requests",
+			"requests",
+			"failed",
+			"changes",
 		]);
 	});
 
