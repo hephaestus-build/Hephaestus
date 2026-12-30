@@ -197,7 +197,7 @@ export const NoList = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
-		await expect(dialog).toHaveAccessibleDescription(/We could not read the list/u);
+		await expect(dialog).toHaveAccessibleDescription(/The list of affected data is unavailable/u);
 		await expect(within(dialog).queryByText("Erased now")).toBeNull();
 	},
 });

@@ -41,7 +41,7 @@ export function DisconnectDialog({
 			title={() => (ended ? `Erase ${name} data now?` : `Disconnect ${name}?`)}
 			description={
 				effects === undefined
-					? `${before}This erases the data that Hephaestus stored from ${name}, and you cannot undo this. We could not read the list of that data. Reload the page to see it before you ${ended ? "erase it" : "disconnect"}.`
+					? `${before}This permanently erases the data Hephaestus stored from ${name}. You cannot undo this. The list of affected data is unavailable. Reload the page to review the list before you ${ended ? "erase the data" : "disconnect"}.`
 					: `${before}${erases} the data below. You cannot undo this.`
 			}
 			details={(subject) => (
