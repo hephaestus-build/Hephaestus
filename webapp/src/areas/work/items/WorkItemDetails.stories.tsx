@@ -124,7 +124,7 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(
 			await canvas.findByRole(
 				"heading",
@@ -140,7 +140,11 @@ export const Default = meta.story({
 			"href",
 			"#4101",
 		);
-		const reviewHeading = await canvas.findByRole("heading", { name: "Review" }, { timeout: 5000 });
+		const reviewHeading = await canvas.findByRole(
+			"heading",
+			{ name: "Hephaestus review" },
+			{ timeout: 5000 },
+		);
 		await expect(canvas.getByText("routes/restore-on-reload")).toAppearBefore(reviewHeading);
 		await expect(await canvas.findByRole("heading", { name: "Test plan" })).toBeVisible();
 		const findings = within(
@@ -150,6 +154,13 @@ export const Default = meta.story({
 		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);
 		await expect(canvas.queryByRole("list", { name: "Observations in this review" })).toBeNull();
 		await expect(canvas.getByText("Not met")).toBeVisible();
+		const toggle = canvas.getByRole("button", { name: "1 practice met" });
+		await expect(problem).toAppearBefore(toggle);
+		await expect(canvas.queryByText("Describe the change")).toBeNull();
+		await userEvent.click(toggle);
+		await expect(await canvas.findByText("Describe the change")).toBeVisible();
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		const sidebar = canvas.getByRole("complementary");
 		await expect(sidebar).toContainElement(canvas.getByRole("link", { name: /Closes.*#41/u }));
 		if (window.matchMedia("(min-width: 1024px)").matches) {
@@ -176,7 +187,7 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Linked work")).toBeNull();
-		await expect(canvas.queryByText("Review")).toBeNull();
+		await expect(canvas.queryByText("Hephaestus review")).toBeNull();
 		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
 		await expect(canvas.queryByText("History")).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Thread" })).toBeNull();
@@ -254,7 +265,9 @@ export const InDrawer = meta.story({
 		await expect(
 			within(panel).getByRole("heading", { level: 2, name: /Keep the route after a reload/u }),
 		).toBeVisible();
-		await expect(within(panel).getByRole("heading", { level: 3, name: "Review" })).toBeVisible();
+		await expect(
+			within(panel).getByRole("heading", { level: 3, name: "Hephaestus review" }),
+		).toBeVisible();
 		await expect(within(panel).getByRole("link", { name: "Open review" })).toHaveAttribute(
 			"href",
 			"#review",
@@ -309,7 +322,7 @@ export const PartialDiscussion = meta.story({
 		await expect(canvas.getByText("I can reproduce it offline.")).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "eyes" })).toBeVisible();
 		await expect(canvas.getByText("860 bytes · png")).toBeVisible();
-		await expect(canvas.queryByText("Review")).toBeNull();
+		await expect(canvas.queryByText("Hephaestus review")).toBeNull();
 		await expectNoPageOverflow();
 	},
 });
@@ -507,10 +520,8 @@ export const StaffReview = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { name: "Review of Sam Rivera’s work" }),
-		).toBeVisible();
-		await expect(canvas.queryByText("Review")).toBeNull();
+		await expect(canvas.getByText(/Review of Sam Rivera’s work/u)).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Hephaestus review" })).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
 		await expect(
 			canvas.getByRole("list", { name: "Observations in this review" }),
@@ -774,5 +785,16 @@ export const LongTitle = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByRole("heading", { level: 1 }, { timeout: 5000 })).toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+
+export const LinkedFinding = meta.story({
+	args: { state: lineState, partLink: (anchor) => <a href={`#${anchor}`} /> },
+	play: async ({ canvas }) => {
+		const results = within(await canvas.findByRole("list", { name: "Practice results" }));
+		await expect(await results.findByRole("link", { name: /route.ts:24/u })).toHaveAttribute(
+			"href",
+			`#${line}`,
+		);
 	},
 });

@@ -19,6 +19,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ItemLinks } from "@/integrations/define-integration";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
 import { ReviewLines, citedLine } from "@/integrations/items/scm-conversation";
@@ -35,6 +36,7 @@ const Content = lazy(async () => {
 	return { default: module.Content };
 });
 
+export const FindingLink = createContext<ItemLinks["partLink"]>(undefined);
 export const ReviewedItem = createContext<VisibleReference | undefined>(undefined);
 
 export function sameItem(item: VisibleReference | undefined, source: ProviderReference) {
@@ -106,12 +108,25 @@ function LineFinding({
 		setFindings((previous) => [...previous, { id, line, note }]);
 		return () => setFindings((previous) => previous.filter((entry) => entry.id !== id));
 	}, [id, line, children, setFindings, piece.omissions]);
-	return (
-		<Jump id={id} onNavigate={lines?.onNavigate}>
+	const partLink = use(FindingLink);
+	const label = (
+		<>
 			<code dir="ltr" className="text-xs wrap-anywhere">
 				{codeCitationLocator(piece)}
 			</code>
 			{piece.side === "OLD" && <> · {DIFF_SIDE_LABELS.OLD}</>}
+		</>
+	);
+	return partLink ? (
+		<InlineLink
+			tone="action"
+			render={partLink(`file:${piece.path}:${piece.side}:${piece.endLine}`)}
+		>
+			{label}
+		</InlineLink>
+	) : (
+		<Jump id={id} onNavigate={lines?.onNavigate}>
+			{label}
 		</Jump>
 	);
 }

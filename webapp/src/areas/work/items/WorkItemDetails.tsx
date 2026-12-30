@@ -10,12 +10,13 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeLegend } from "@/components/practice-vocabulary/OutcomeStrip";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
-import { ReviewedItem } from "@/integrations/citations/EvidenceFrame";
+import { ReviewedItem, FindingLink } from "@/integrations/citations/EvidenceFrame";
 import { FindingTargets } from "@/integrations/citations/FindingTarget";
 import type { ItemParts, ItemLinks } from "@/integrations/define-integration";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
@@ -260,35 +261,37 @@ function NativeItem({
 				</LoadingRegion>
 			}
 		>
-			<FindingTargets revision={parts.revision}>
-				{content && result ? (
-					<div className="@container">
-						<div className="grid min-w-0 grid-cols-1 items-start gap-4 @3xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-							<div className="min-w-0">{content}</div>
-							<Section
-								title={<ReviewTitle />}
-								level={parts.level}
-								className={reviewSurface}
-								size="sm"
-							>
-								<div className="grid gap-2 text-sm">
-									<ResultTitle result={result} resultLink={parts.resultLink} />
-									{hasText(result.explanation) && (
-										<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
-									)}
-									{lineResult.history != null && (
-										<div className="text-xs wrap-anywhere text-muted-foreground">
-											{lineResult.history}
-										</div>
-									)}
-								</div>
-							</Section>
+			<FindingLink value={parts.partLink}>
+				<FindingTargets revision={parts.revision}>
+					{content && result ? (
+						<div className="@container">
+							<div className="grid min-w-0 grid-cols-1 items-start gap-4 @3xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+								<div className="min-w-0">{content}</div>
+								<Section
+									title={<ReviewTitle />}
+									level={parts.level}
+									className={reviewSurface}
+									size="sm"
+								>
+									<div className="grid gap-2 text-sm">
+										<ResultTitle result={result} resultLink={parts.resultLink} />
+										{hasText(result.explanation) && (
+											<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
+										)}
+										{lineResult.history != null && (
+											<div className="text-xs wrap-anywhere text-muted-foreground">
+												{lineResult.history}
+											</div>
+										)}
+									</div>
+								</Section>
+							</div>
 						</div>
-					</div>
-				) : (
-					(content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>)
-				)}
-			</FindingTargets>
+					) : (
+						(content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>)
+					)}
+				</FindingTargets>
+			</FindingLink>
 		</Suspense>
 	);
 	return frame === "panel" ? (
@@ -346,22 +349,46 @@ function ItemReview({
 	reference: VisibleReference;
 }) {
 	const now = useNow();
+	const results = review.results ?? [];
+	const met = results.filter((result) => result.outcome === "MET");
+	const open = results.filter((result) => result.outcome !== "MET");
+	function rows(items: typeof results, label: string) {
+		return (
+			<ul aria-label={label} className="divide-y text-sm">
+				{items.map((result) => (
+					<li
+						id={`result-${result.resultId}`}
+						key={result.resultId}
+						className="grid scroll-mt-4 gap-1 py-3 first:pt-0 last:pb-0"
+					>
+						<ResultTitle result={result} resultLink={resultLink} />
+						{!result.evidence && hasText(result.explanation) && (
+							<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
+						)}
+						<ReviewedItem value={reference}>{result.evidence}</ReviewedItem>
+					</li>
+				))}
+			</ul>
+		);
+	}
 	const showCounts =
 		(review.results?.length ?? 0) <
 		Object.values(review.counts).reduce((sum, total) => sum + total, 0);
 	return (
 		<Section
-			title={
-				review.reviewedPerson ? `Review of ${review.reviewedPerson.displayName}’s work` : "Review"
-			}
+			title={<ReviewTitle />}
+			className={reviewSurface}
 			level={level}
 			description={
-				<time
-					title={`${formatDate(review.recordedAt)}, ${formatTime(review.recordedAt)}`}
-					dateTime={review.recordedAt.toISOString()}
-				>
-					{timeAgo(review.recordedAt, now)}
-				</time>
+				<>
+					{review.reviewedPerson && <>Review of {review.reviewedPerson.displayName}’s work · </>}
+					<time
+						title={`${formatDate(review.recordedAt)}, ${formatTime(review.recordedAt)}`}
+						dateTime={review.recordedAt.toISOString()}
+					>
+						{timeAgo(review.recordedAt, now)}
+					</time>
+				</>
 			}
 			actions={
 				<InlineLink render={review.link} tone="action" size="sm">
@@ -380,25 +407,14 @@ function ItemReview({
 					}))}
 				/>
 			)}
-			{review.results && review.results.length > 0 && (
-				<ul aria-label="Practice results" className="divide-y text-sm">
-					{review.results.map((result) => {
-						const { resultId, explanation, evidence } = result;
-						return (
-							<li
-								id={`result-${resultId}`}
-								key={resultId}
-								className="grid scroll-mt-4 gap-1 py-3 first:pt-0 last:pb-0"
-							>
-								<ResultTitle result={result} resultLink={resultLink} />
-								{!evidence && hasText(explanation) && (
-									<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
-								)}
-								<ReviewedItem value={reference}>{evidence}</ReviewedItem>
-							</li>
-						);
-					})}
-				</ul>
+			{open.length > 0 && rows(open, "Practice results")}
+			{met.length > 0 && (
+				<Collapsible>
+					<CollapsibleSummary>
+						{met.length === 1 ? "1 practice met" : `${met.length} practices met`}
+					</CollapsibleSummary>
+					<CollapsibleContent>{rows(met, "Practices met")}</CollapsibleContent>
+				</Collapsible>
 			)}
 		</Section>
 	);
