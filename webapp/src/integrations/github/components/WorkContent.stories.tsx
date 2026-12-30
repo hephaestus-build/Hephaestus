@@ -303,9 +303,16 @@ export const FilesChanged = meta.story({
 	play: async ({ canvas }) => {
 		const section = canvas.getByRole("region", { name: "Files changed" });
 		await expect(section).toHaveTextContent("save(stops);");
-		await expect(
-			section.querySelector('a[href="https://git.example.org/atlas/web/pull/18/files#routeR24"]'),
-		).toHaveTextContent("24");
+		const line = section.querySelector(
+			'a[href="https://git.example.org/atlas/web/pull/18/files#routeR24"]',
+		);
+		await expect(line).toHaveTextContent("24");
+		if (!line?.firstChild) {
+			throw new Error("Missing linked line number");
+		}
+		const digits = document.createRange();
+		digits.selectNodeContents(line.firstChild);
+		await expect(digits.getClientRects()).toHaveLength(1);
 		await expect(
 			section.querySelector('a[href="https://git.example.org/atlas/web/pull/18/files#legacyL6"]'),
 		).toHaveTextContent("6");
