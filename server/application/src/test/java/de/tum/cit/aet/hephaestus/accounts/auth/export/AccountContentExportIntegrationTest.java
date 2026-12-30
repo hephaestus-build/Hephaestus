@@ -301,7 +301,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                 file,
                 "schemaVersion generatedAt account identities workspaceMemberships featureFlags preferences authEvents"
                         + " aiChoice? notificationPreferences passkeys conversationMessages feedbackReceived feedbackResponses feedbackCalls"
-                        + " personalGoal? personalGoalWorkspace? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
+                        + " personalGoal? personalGoalWorkspace? mentorProfile? mentorHistory? slackPersonalContext capturedWork boardReviewObservations mentoringPlanMilestones");
         fields(
                 file.path("account"),
                 "id displayName primaryEmail? timeZone? status createdAt passkeyProtectionEnabled");

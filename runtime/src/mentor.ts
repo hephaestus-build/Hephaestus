@@ -207,7 +207,7 @@ export class Mentor extends DurableObject<Env> {
 			if (op === "export") {
 				const page = Array.from(storage.kv.list({ startAfter: cursor, limit: 50 }));
 				const rows = page.filter(([key]) =>
-					/^(room|message|activity|note|task|rule|read|basis|metadata|archive):/u.test(key),
+					/^(room|message|activity|note|task|rule|read):/u.test(key),
 				);
 				return success({
 					state: "finished",

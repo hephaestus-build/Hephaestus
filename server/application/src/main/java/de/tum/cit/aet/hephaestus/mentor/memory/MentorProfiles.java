@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.memory;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -81,7 +82,10 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
 
     @Override
     public List<Section> sections(long accountId, ObjectMapper mapper) {
-        return List.of(new Section("mentorProfile", mapper.valueToTree(view(accountId))));
+        var current = view(accountId);
+        return List.of(new Section(
+                PortableField.MENTOR_PROFILE,
+                current.revision().equals("0") ? mapper.nullNode() : mapper.valueToTree(current)));
     }
 
     @Override
