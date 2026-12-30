@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 import { ItemGroup } from "@/components/ui/item";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import { exampleReference } from "@/stories/integrations/test-data";
+import { settledPopup } from "@/stories/overlay";
 
 import {
 	ada,
@@ -37,12 +38,17 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		// Someone else's work names its author; a failing check and each review are named, not only coloured.
 		const author = canvas.getByRole("link", { name: /^Bob Brenner/u });
 		await expect(author).toBeVisible();
 		// The author's preview can render its heading beside the trigger in the top layer.
-		await expect(author.closest("p")).toBeNull();
+		await userEvent.hover(author);
+		const previewPanel = await settledPopup();
+		await expect(previewPanel).toHaveTextContent("Bob Brenner");
+		await expect(previewPanel.closest("p")).toBeNull();
+		await userEvent.unhover(author);
+		await userEvent.keyboard("{Escape}");
 		await expect(await canvas.findByText("Some checks were not successful")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Pull request.*Open/u })).toBeVisible();
 		await expect(
