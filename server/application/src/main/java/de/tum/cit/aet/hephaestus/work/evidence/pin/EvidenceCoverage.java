@@ -14,6 +14,7 @@ import tools.jackson.databind.JsonNode;
 final class EvidenceCoverage {
     private final PinnedRead work;
     private final Map<String, SourceOperations.Entry> entries = new HashMap<>();
+    private final Map<String, String> located = new HashMap<>();
     private final Set<JsonNode> searches = new HashSet<>();
     private final List<Span> presented = new ArrayList<>();
     private final Map<String, PinnedSources.Entry> cited = new HashMap<>();
@@ -80,6 +81,9 @@ final class EvidenceCoverage {
             boolean list = query.path("op").asString().equals("list");
             for (var page : replay.path("pages")) {
                 Span span = Span.of(page);
+                if (!entries.containsKey(span.source())
+                        && receipt.path("scope").asString("").equals("repository"))
+                    located.put(span.source(), EvidenceQuery.text(page, "path"));
                 returned.add(span);
                 if (!list) citable.add(span);
             }
@@ -142,7 +146,12 @@ final class EvidenceCoverage {
 
     private boolean quote(JsonNode node) {
         var span = Span.of(node);
-        var entry = entries.get(span.source());
+        var path = located.get(span.source());
+        var entry = path == null
+                ? entries.get(span.source())
+                : entries.computeIfAbsent(
+                        span.source(),
+                        source -> work.original("repository", path, source).orElse(null));
         if (entry == null || !entry.revision().equals(span.revision()) || !span.in(presented)) return false;
         if (!node.path("quote").isString()) return false;
         var source = PinnedSources.Entry.of(entry);

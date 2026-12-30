@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.provider.github;
+package de.tum.cit.aet.hephaestus.work.provider.scm;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource.DIFF;
 
@@ -21,13 +21,14 @@ import org.eclipse.jgit.patch.FileHeader;
 import org.eclipse.jgit.patch.Patch;
 import tools.jackson.databind.ObjectMapper;
 
-final class GitHubChange {
-    static final Section UNAVAILABLE = new Section("change", "unavailable", List.of(), List.of());
+public final class ChangeFiles {
+    static final Section UNAVAILABLE = new Section(
+            "change", "unavailable", List.of(), List.of("The changed files between the base and the reviewed commit"));
 
-    private GitHubChange() {}
+    private ChangeFiles() {}
 
-    static List<Section> sections(GitHubActivity.Snapshot current, CaptureContribution capture, ObjectMapper mapper) {
-        var range = ScmVersion.parse(current.version()).orElseThrow();
+    public static List<Section> sections(ChangeSections.Place place, CaptureContribution capture, ObjectMapper mapper) {
+        var range = ScmVersion.parse(place.version()).orElseThrow();
         var bytes = capture.files().get(PullRequestContentSource.CHANGE_FILE);
         if (bytes == null
                 || capture.stateOverrides().containsKey(DIFF)
@@ -71,7 +72,7 @@ final class GitHubChange {
                 continue;
             }
             patches.add(entry(
-                    current,
+                    place,
                     "change",
                     deleted ? file.getOldPath() : file.getNewPath(),
                     text,
@@ -92,16 +93,17 @@ final class GitHubChange {
                 omissions.add("UNVERIFIED_ENCODING");
                 continue;
             }
-            files.add(entry(current, "repository", text.path(), original, head, base, CitationSide.NEW));
+            files.add(entry(place, "repository", text.path(), original, head, base, CitationSide.NEW));
         }
         var section = omissions.isEmpty()
                 ? new Section("change", "complete", patches, List.of())
                 : new Section("change", "partial", patches, List.copyOf(omissions));
-        return List.of(section, new Section("repository", "partial", files, List.of("CHANGED_FILES_ONLY")));
+        return List.of(
+                section, new Section("repository", "partial", files, List.of("Files that the change does not touch")));
     }
 
     private static Entry entry(
-            GitHubActivity.Snapshot current,
+            ChangeSections.Place place,
             String scope,
             String path,
             String text,
@@ -109,14 +111,7 @@ final class GitHubChange {
             String base,
             CitationSide side) {
         var source = ScmVersion.ofContentDigest(
-                        current.connectionEpoch(),
-                        current.grant().dependency(),
-                        scope,
-                        path,
-                        revision,
-                        base,
-                        side.name(),
-                        text)
+                        place.connection(), place.grant(), scope, path, revision, base, side.name(), text)
                 .value();
         return new Entry(source, revision, path, text, null, base, null, List.of(), DIFF, side);
     }

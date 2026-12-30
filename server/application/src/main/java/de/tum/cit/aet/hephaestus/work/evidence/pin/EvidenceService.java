@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -9,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -35,6 +38,16 @@ class EvidenceService implements PinnedEvidence {
     private final @Nullable EvidenceObjects objects;
     private final PersonDataCopyFence fence;
     private final Clock clock;
+    /** Answers from an immutable commit. Each use passes the access checks before and after, as every other read. */
+    private final Cache<List<Object>, JsonNode> repositoryReads = Caffeine.newBuilder()
+            .maximumWeight(64L * 1024 * 1024)
+            .weigher((List<Object> key, JsonNode value) -> 1024
+                    + value.path("pages")
+                            .valueStream()
+                            .mapToInt(page -> 2 * page.path("text").asString("").length())
+                            .sum())
+            .expireAfterWrite(Duration.ofMinutes(15))
+            .build();
 
     EvidenceService(
             @Nullable SourceOperations sources,
@@ -526,7 +539,14 @@ class EvidenceService implements PinnedEvidence {
                 .add(access.ownerKind())
                 .add(access.ownerId())
                 .hex();
-        return new PinnedRead(pin, binding, snapshot);
+        return new PinnedRead(
+                pin,
+                binding,
+                snapshot,
+                tree -> operations()
+                        .files(access.authority(), EvidenceQuery.text(pin, "work"), snapshot.revision(), tree)
+                        .orElseThrow(SecurityException::new),
+                repositoryReads);
     }
 
     private ArtifactIndex.Metadata permitted(PinnedSources.Access access, String authority, ArtifactIndex.Stored row) {

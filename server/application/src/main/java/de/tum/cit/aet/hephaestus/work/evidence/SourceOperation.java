@@ -85,7 +85,9 @@ record SourceOperation(
             switch (section.status()) {
                 case "stale", "unavailable", "withheld", "unsupported" -> {
                     var status = section.status().equals("stale") ? "unavailable" : section.status();
-                    admitted.add(new Section(scope, status, List.of(), List.of()));
+                    // The name of what is missing is the adapter's own words. A refusal and a stale copy give none.
+                    boolean named = Set.of("unavailable", "unsupported").contains(section.status());
+                    admitted.add(new Section(scope, status, List.of(), named ? section.omissions() : List.of()));
                     continue;
                 }
                 case "complete" -> {
@@ -104,6 +106,11 @@ record SourceOperation(
                     return Optional.empty();
                 }
             }
+            var tree = section.tree();
+            if (tree != null
+                    && (!scope.equals("repository")
+                            || !outputs.containsKey(tree.kind())
+                            || tree.revision().isBlank())) return Optional.empty();
             if (section.entries().size() > MAX_ENTRIES - occurrences.size()) return Optional.empty();
             for (var entry : section.entries()) {
                 if (!occurrences.add(entry.source())

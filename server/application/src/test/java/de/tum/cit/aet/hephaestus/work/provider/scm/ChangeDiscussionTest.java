@@ -1,12 +1,13 @@
-package de.tum.cit.aet.hephaestus.work.provider.github;
+package de.tum.cit.aet.hephaestus.work.provider.scm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import org.junit.jupiter.api.Test;
 
-class GitHubActivityTest extends BaseUnitTest {
+class ChangeDiscussionTest extends BaseUnitTest {
     @Test
     void keepsTheRangeAtTheReviewedRevisionAfterALineMoves() {
         var comment = new PullRequestReviewComment();
@@ -20,8 +21,8 @@ class GitHubActivityTest extends BaseUnitTest {
         comment.setStartSide(PullRequestReviewComment.Side.LEFT);
         comment.setSide(PullRequestReviewComment.Side.RIGHT);
         comment.setOutdated(true);
-        assertThat(GitHubActivity.position(comment))
-                .isEqualTo(new GitHubActivity.Position(
+        assertThat(ChangeDiscussion.position(comment, IntegrationKind.GITHUB))
+                .isEqualTo(new ChangeDiscussion.Position(
                         "src/Example.java",
                         "b".repeat(40),
                         9,
@@ -29,8 +30,8 @@ class GitHubActivityTest extends BaseUnitTest {
                         PullRequestReviewComment.Side.LEFT,
                         PullRequestReviewComment.Side.RIGHT));
         comment.setOriginalLine(0);
-        assertThat(GitHubActivity.position(comment)).isNull();
+        assertThat(ChangeDiscussion.position(comment, IntegrationKind.GITHUB)).isNull();
         comment.setOriginalLine(8);
-        assertThat(GitHubActivity.position(comment)).isNull();
+        assertThat(ChangeDiscussion.position(comment, IntegrationKind.GITHUB)).isNull();
     }
 }

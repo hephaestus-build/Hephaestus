@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -78,6 +79,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private final IssueEvidenceVersion issueVersions;
     private final ObjectMapper mapper;
     private final ScmWorkCapture workCapture;
+    private final ScmGitTree tree;
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final ScmItemTransactions transactions;
     private final Clock clock;
@@ -381,23 +383,51 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 workCapture.fetchDiffVersion(reviewed, preparation);
         }
         if (workCapture.readsDiscussion(item.kind(), request)) {
-            // An unpinned integration never equals the authorized one below.
-            var integration = pinned.integration();
-            if (integration == null) throw ScmItemAccess.invisible();
-            var target = transactions.read(() -> {
-                items.require(item);
-                // A submitted review shares its pull request's discussion, even for a retained occasion.
-                var parent = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
-                        ? items.parent(item, ScmItemEvents.PULL_REQUEST)
-                        : item;
-                var work = workLookup.current(parent).work();
-                if (!authorize(parent, work).equals(integration)) throw ScmItemAccess.invisible();
-                return workCapture.missingDiscussion(work, integration.kind());
-            });
-            target.ifPresent(work -> workLookup.readDiscussion(
-                    item.workspaceId(), integration.connectionId(), integration.kind(), work));
+            readMissingDiscussion(pinned);
         }
         return captureEach(pinned, List.of(request), preparation).getFirst();
+    }
+
+    private boolean readMissingDiscussion(ItemSnapshot pinned) {
+        var item = pinned.item();
+        var integration = pinned.integration();
+        if (integration == null) throw ScmItemAccess.invisible();
+        var target = transactions.read(() -> {
+            items.require(item);
+            // A submitted review shares its pull request's discussion, even for a retained occasion.
+            var parent = item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)
+                    ? items.parent(item, ScmItemEvents.PULL_REQUEST)
+                    : item;
+            var work = workLookup.current(parent).work();
+            if (!authorize(parent, work).equals(integration)) throw ScmItemAccess.invisible();
+            return workCapture.missingDiscussion(work, integration.kind());
+        });
+        target.ifPresent(work ->
+                workLookup.readDiscussion(item.workspaceId(), integration.connectionId(), integration.kind(), work));
+        return target.isPresent();
+    }
+
+    /**
+     * Fetches the discussion and the reviewed range of a pull request that this server's mirror lacks. A provider that
+     * fails leaves the gap as it was, for the caller to name.
+     *
+     * @return whether it asked the provider
+     */
+    public boolean fetchMissing(ItemSnapshot pinned) {
+        if (!pinned.item().kind().equals(ScmItemEvents.PULL_REQUEST)) return false;
+        boolean asked = readMissingDiscussion(pinned);
+        if (!workCapture.readsCommits(pinned.item().kind())) return asked;
+        var reviewed = transactions.read(() -> workCapture.reviewedRepository(pinned, null));
+        try {
+            return workCapture.fetchMissing(reviewed) || asked;
+        } catch (ItemCaptureException | GitOperationException unavailable) {
+            log.warn(
+                    "Reviewed range is not fetched: workspaceId={}, itemId={}",
+                    pinned.item().workspaceId(),
+                    pinned.item().itemId(),
+                    unavailable);
+            return true;
+        }
     }
 
     /** The people of the pinned change, without a provider call or a copy of their work. */
@@ -411,6 +441,19 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         } catch (ItemCaptureException | GitOperationException unavailable) {
             return Optional.empty();
         }
+    }
+
+    /**
+     * The files at the reviewed commit of a pull request, from the mirror. It fetches only if the mirror lost the
+     * commit, so the caller holds no transaction.
+     */
+    public SourceOperations.Files reviewedFiles(ItemSnapshot pinned) {
+        var reviewed = transactions.read(() -> {
+            ScmWorkCapture.requireUnchanged(pinned, pinItem(pinned.item(), pinned.version()));
+            return workCapture.reviewedRepository(pinned, null);
+        });
+        workCapture.fetchMissing(reviewed);
+        return tree.files(reviewed.key(), ScmVersion.reviewedHead(pinned.version()));
     }
 
     /** Reads only the current pinned diff that this server's mirror already holds. */

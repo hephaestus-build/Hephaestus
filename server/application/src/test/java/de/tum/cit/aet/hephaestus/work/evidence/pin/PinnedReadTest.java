@@ -7,9 +7,12 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -70,6 +73,168 @@ class PinnedReadTest {
         assertThat(read.at("/pages/0/author").asString()).isEqualTo("author");
         assertThat(read.at("/pages/0/revision").asString()).isEqualTo("rev");
         assertThat(read.at("/receipt/status").asString()).isEqualTo("complete");
+    }
+
+    private static final class Commit implements SourceOperations.Files {
+        private final Map<String, String> texts = new TreeMap<>();
+        private final Map<String, String> unreadable = new HashMap<>();
+
+        @Override
+        public List<SourceOperations.TreeFile> list() {
+            return texts.entrySet().stream()
+                    .map(file -> new SourceOperations.TreeFile(
+                            file.getKey(),
+                            "blob-" + file.getKey(),
+                            file.getValue().length(),
+                            !file.getKey().endsWith(".png"),
+                            unreadable.get(file.getKey())))
+                    .toList();
+        }
+
+        @Override
+        public @Nullable String text(SourceOperations.TreeFile file) {
+            assertThat(unreadable).doesNotContainKey(file.path());
+            return texts.get(file.path());
+        }
+    }
+
+    private static PinnedRead repository(Commit commit) {
+        var kind = new SourceKind("scm.repository.tree");
+        var changed = new SourceOperations.Entry(
+                "changed", "head", "src/Reader.java", "int read() {}\n", null, "base", null, List.of(), kind, null);
+        commit.texts.put("src/Reader.java", changed.text());
+        return new PinnedRead(
+                PIN,
+                "binding",
+                new SourceOperations.Snapshot(
+                        "head",
+                        Instant.EPOCH,
+                        Instant.MAX,
+                        List.of("origin"),
+                        List.of(3L),
+                        List.of(new SourceOperations.Section(
+                                "repository",
+                                "complete",
+                                List.of(changed),
+                                List.of(),
+                                new SourceOperations.Tree(kind, "head"))),
+                        "proof"),
+                tree -> commit,
+                null);
+    }
+
+    @Test
+    void shouldFindACallerAndATestThatTheChangeDoesNotTouch() {
+        var commit = new Commit();
+        commit.texts.put("src/Caller.java", "x\n".repeat(200) + "new Reader().read();\n" + "y\n".repeat(200));
+        commit.texts.put("test/ReaderTest.java", "new Reader().read();\n");
+        commit.texts.put("docs/logo.png", "");
+        commit.unreadable.put("docs/logo.png", "binary file");
+        var work = repository(commit);
+
+        var read = work.read(search().put("pattern", "Reader().read"));
+
+        assertThat(read.at("/receipt/status").asString()).isEqualTo("complete");
+        assertThat(read.at("/receipt/total").asInt()).isEqualTo(4);
+        assertThat(read.path("pages")
+                        .valueStream()
+                        .map(page -> page.path("path").asString()))
+                .containsExactly("src/Caller.java", "test/ReaderTest.java");
+        var caller = read.at("/pages/0");
+        assertThat(caller.path("from").asInt()).isEqualTo(189);
+        assertThat(caller.path("to").asInt()).isEqualTo(213);
+        var span = JSON.createObjectNode()
+                .put("source", caller.path("source").asString())
+                .put("revision", "head")
+                .put("from", 201)
+                .put("to", 201);
+        var step = JSON.createObjectNode().put("step", "check");
+        step.putArray("receipts").add(read.path("receipt"));
+        step.putArray("read").add(span.deepCopy());
+        step.putArray("presented").add(span.deepCopy());
+        step.putArray("omitted");
+        var closure = JSON.createObjectNode().put("kind", "checked");
+        closure.set("pin", PIN);
+        closure.putArray("coverage").add(step);
+        var quote = span.deepCopy().put("quote", "new Reader().read();");
+        closure.putArray("evidence")
+                .addObject()
+                .put("kind", "observed")
+                .put("statement", "The caller reads.")
+                .putArray("quotes")
+                .add(quote);
+        var coverage = new EvidenceCoverage(work);
+        assertThat(coverage.verifies(closure)).isTrue();
+        assertThat(coverage.cited().values())
+                .extracting(PinnedSources.Entry::path)
+                .containsExactly("src/Caller.java");
+        quote.put("quote", "new Writer().write();");
+        assertThat(work.verifies(closure)).isFalse();
+    }
+
+    @Test
+    void shouldNameTheOneFileThatASearchCouldNotRead() {
+        var commit = new Commit();
+        commit.texts.put("data/huge.sql", "");
+        commit.unreadable.put("data/huge.sql", "larger than 8 MB");
+        var work = repository(commit);
+
+        var all = work.read(search().put("pattern", "absent")).path("receipt");
+        assertThat(all.path("status").asString()).isEqualTo("partial");
+        assertThat(all.at("/omitted/0/source").asString()).isEqualTo("data/huge.sql: larger than 8 MB");
+        assertThat(all.has("cursor")).isFalse();
+        var narrow = work.read(search().put("pattern", "absent").put("glob", "src/**"))
+                .path("receipt");
+        assertThat(narrow.path("status").asString()).isEqualTo("complete");
+        var overview = work.read(JSON.createObjectNode().put("op", "source").put("scope", "repository"));
+        assertThat(overview.at("/receipt/status").asString()).isEqualTo("complete");
+        assertThat(overview.at("/pages/0/text").asString()).contains("data/huge.sql", "larger than 8 MB");
+    }
+
+    @Test
+    void shouldListAndSearchALargeRepositoryToItsEnd() {
+        var commit = new Commit();
+        for (int i = 0; i < 20_000; i++)
+            commit.texts.put("module/src/main/java/org/example/feature/Type%05d.java".formatted(i), TEXT);
+        var work = repository(commit);
+        var query = JSON.createObjectNode().put("op", "list").put("root", ".").put("glob", "**/src/main/**/*.java");
+        long paths = 0;
+        for (JsonNode read = work.read(query); ; read = work.read(query)) {
+            paths += read.path("pages")
+                    .valueStream()
+                    .mapToLong(page -> page.path("text").asString().lines().count())
+                    .sum();
+            if (!read.path("receipt").has("cursor")) {
+                assertThat(read.at("/receipt/status").asString()).isEqualTo("complete");
+                break;
+            }
+            query.put("cursor", read.at("/receipt/cursor").asString());
+        }
+        assertThat(paths).isEqualTo(20_000);
+        var first = work.read(search()).path("receipt");
+        assertThat(first.path("matches").asInt()).isEqualTo(64);
+        var next = work.read(search().put("cursor", first.path("cursor").asString()));
+        assertThat(next.at("/pages/0/path").asString()).endsWith("Type00064.java");
+        assertThat(work.read(search().put("mode", "regex").put("pattern", "^absent.*$"))
+                        .at("/receipt/status")
+                        .asString())
+                .isEqualTo("complete");
+    }
+
+    @Test
+    void shouldNameEachGapOfAPartialSection() {
+        var section = new SourceOperations.Section(
+                "discussion", "partial", List.of(), List.of("2 comments that Hephaestus may not read"));
+        var work = new PinnedRead(
+                PIN,
+                "binding",
+                new SourceOperations.Snapshot(
+                        "head", Instant.EPOCH, Instant.MAX, List.of("origin"), List.of(3L), List.of(section), "proof"));
+        var receipt = work.read(JSON.createObjectNode().put("op", "source").put("scope", "discussion"))
+                .path("receipt");
+        assertThat(receipt.path("omitted")).hasSize(1);
+        assertThat(receipt.at("/omitted/0/source").asString()).isEqualTo("2 comments that Hephaestus may not read");
+        assertThat(receipt.at("/omitted/0/reason").asString()).isEqualTo("INCOMPLETE");
     }
 
     @Test

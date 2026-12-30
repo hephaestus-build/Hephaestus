@@ -5,12 +5,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.provider.scm.ChangeDiscussion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -23,33 +24,23 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,11 +55,9 @@ public class GitHubActivity {
     private final IssueRepository issues;
     private final PullRequestRepository pulls;
     private final PullRequestReviewRepository reviews;
-    private final PullRequestReviewCommentRepository comments;
-    private final ItemIndexService index;
+    private final ChangeDiscussion discussions;
     private final IdentityProviderLookup providers;
     private final ScmCaptureConsent consent;
-    private final DeliveredPullRequestCommentLookup deliveries;
     private final ClasspathSourceCatalogRegistry catalog;
 
     public record Origin(
@@ -91,7 +80,7 @@ public class GitHubActivity {
 
     public record ClosingCheck(ConnectionFencingToken token, String url, Instant updatedAt) {}
 
-    public sealed interface Detail permits Ticket, Pull, Decision {}
+    public sealed interface Detail permits Ticket, Pull, Submitted {}
 
     public record Ticket(
             long nativeId,
@@ -117,43 +106,14 @@ public class GitHubActivity {
             @Nullable String mergeCommit,
             @Nullable ReviewDecision reviewDecision,
             @Nullable HeadCheckRuns checks,
-            List<Decision> decisions,
-            List<Inline> discussion,
+            ChangeDiscussion.Said said,
             List<Closing> closing)
             implements Detail {}
 
+    /** One submitted review as a piece of work of its own. */
+    public record Submitted(ChangeDiscussion.Decision decision) implements Detail {}
+
     public record Closing(long itemId, int number, String revision) {}
-
-    public record Decision(
-            long nativeId,
-            String author,
-            long authorId,
-            Instant submittedAt,
-            String commitId,
-            PullRequestReview.State state,
-            boolean dismissed,
-            @Nullable String body)
-            implements Detail {}
-
-    public record Position(
-            String path,
-            String commit,
-            @Nullable Integer startLine,
-            @Nullable Integer line,
-            PullRequestReviewComment.@Nullable Side startSide,
-            PullRequestReviewComment.@Nullable Side side) {}
-
-    public record Inline(
-            long nativeId,
-            String author,
-            Instant createdAt,
-            @Nullable Instant updatedAt,
-            String body,
-            @Nullable String thread,
-            PullRequestReviewThread.@Nullable State resolution,
-            @Nullable Boolean outdated,
-            @Nullable Position position,
-            @Nullable Long replyToFeedback) {}
 
     /** A current observation. Retained occasions must be read from their own capture. */
     @Transactional(readOnly = true)
@@ -198,9 +158,9 @@ public class GitHubActivity {
                 if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
                 var review = reviews.findById(id).orElse(null);
                 if (review == null) return Optional.empty();
-                var decision = decision(review, provider, writers);
+                var decision = discussions.decision(review, provider, IntegrationKind.GITHUB, writers);
                 if (decision == null) return Optional.empty();
-                detail = decision;
+                detail = new Submitted(decision);
             } else {
                 var pull = pulls.findById(id).orElse(null);
                 if (pull == null
@@ -234,8 +194,6 @@ public class GitHubActivity {
                         Long.toString(active.version()),
                         Long.toString(item.itemId()),
                         Boolean.toString(changeAvailable),
-                        closingCheck == null ? null : closingCheck.url(),
-                        closingCheck == null ? null : closingCheck.updatedAt().toString(),
                         pin.version().value())
                 .value();
         return Optional.of(new Snapshot(
@@ -248,6 +206,11 @@ public class GitHubActivity {
                 Set.copyOf(related),
                 changeAvailable,
                 closingCheck));
+    }
+
+    boolean readsRepository() {
+        return catalog.isSourceUsePermitted(
+                RepositoryTreeContentSource.KIND, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW);
     }
 
     private static Ticket ticket(Issue issue) {
@@ -276,62 +239,9 @@ public class GitHubActivity {
             Set<PersonIdentity> writers,
             Set<Long> related) {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
-        var posted = deliveries.findForPullRequest(item.workspaceId(), pull.getId(), ScmItemEvents.PULL_REQUEST);
-        List<Decision> decisions = new ArrayList<>();
-        if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
-            var recent = reviews.findRecentByPullRequestIdWithAuthor(
-                    pull.getId(), false, Set.of(PullRequestReview.State.PENDING), Pageable.ofSize(LIMIT));
-            var admitted = admitted(
-                    item,
-                    ScmItemEvents.PULL_REQUEST_REVIEW,
-                    item.itemId(),
-                    recent.stream().map(PullRequestReview::getId).toList(),
-                    purpose);
-            for (var review : recent) {
-                var target = admitted.get(review.getId());
-                if (target == null || posted.reviews().contains(review.getNativeId())) continue;
-                Decision value = decision(review, provider, writers);
-                if (value != null) {
-                    decisions.add(value);
-                    related.add(target.itemId());
-                }
-            }
-        }
-        List<Inline> discussion = new ArrayList<>();
-        if (catalog.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
-            for (var comment :
-                    comments.findRecentWithContextByPullRequestId(pull.getId(), false, Pageable.ofSize(LIMIT))) {
-                var at = comment.getCreatedAt();
-                var body = comment.getBody();
-                var author = comment.getAuthor();
-                if (at == null
-                        || body == null
-                        || comment.isAuthoredTextErased()
-                        || ReviewCommand.matches(body)
-                        || posted.inline().contains(comment.getNativeId())
-                        || !admit(author, provider, writers)) continue;
-                var thread = comment.getThread();
-                if (thread != null && !Objects.equals(pull, thread.getPullRequest())) continue;
-                var parent = comment.getInReplyTo();
-                Long reply = parent != null
-                                && Objects.equals(pull, parent.getPullRequest())
-                                && parent.getProviderId().equals(pull.getProviderId())
-                                && posted.inlineFeedback().contains(parent.getNativeId())
-                        ? parent.getNativeId()
-                        : null;
-                discussion.add(new Inline(
-                        comment.getNativeId(),
-                        author.getLogin(),
-                        at,
-                        comment.getUpdatedAt(),
-                        body,
-                        thread == null ? null : thread.getNodeId(),
-                        thread == null ? null : thread.getState(),
-                        comment.getOutdated(),
-                        position(comment),
-                        reply));
-            }
-        }
+        var said = discussions.read(item, pull, provider, IntegrationKind.GITHUB, purpose);
+        writers.addAll(said.writers());
+        related.addAll(said.related());
         List<Closing> closing = new ArrayList<>();
         if (catalog.isSourceUsePermitted(LinkedWorkItemContentSource.KIND, purpose)) {
             var targets = pull.getClosingIssues().stream()
@@ -342,7 +252,7 @@ public class GitHubActivity {
                     .limit(LIMIT)
                     .toList();
             long repositoryItem = Objects.requireNonNull(item.parentId());
-            var admitted = admitted(
+            var admitted = discussions.admitted(
                     item,
                     ScmItemEvents.ISSUE,
                     repositoryItem,
@@ -377,57 +287,8 @@ public class GitHubActivity {
                                 && catalog.isSourceUsePermitted(PullRequestContentSource.CHECKS, purpose)
                         ? checks
                         : null,
-                List.copyOf(decisions),
-                List.copyOf(discussion),
+                said,
                 List.copyOf(closing));
-    }
-
-    private Map<Long, ItemRef> admitted(
-            ItemRef owner, ItemKind kind, long parent, List<Long> sources, SourceUsePurpose purpose) {
-        if (sources.isEmpty()) return Map.of();
-        var requested = sources.stream()
-                .map(id -> new ItemIndexService.Source(kind.value(), id, Objects.requireNonNull(owner.connectionId())))
-                .toList();
-        var ids = index.idsOfSources(owner.workspaceId(), requested);
-        var refs = index.findAllIndexed(owner.workspaceId(), ids.keySet()).values().stream()
-                .filter(row -> !row.removed())
-                .map(ItemIndexService.IndexedItem::ref)
-                .filter(ref -> Objects.equals(ref.parentId(), parent)
-                        && Objects.equals(ref.connectionId(), owner.connectionId())
-                        && IntegrationKind.GITHUB.name().equals(ref.sourceTool())
-                        && kind.equals(ref.kind()))
-                .toList();
-        Map<Long, ItemRef> allowed = new HashMap<>();
-        var checks = access.prepareChecks(refs, purpose, SourceReadAudience.PROCESSING);
-        for (var ref : refs) {
-            var check = checks.get(ref);
-            if (check != null && check.getAsBoolean()) allowed.put(Objects.requireNonNull(ref.sourceId()), ref);
-        }
-        return allowed;
-    }
-
-    private @Nullable Decision decision(
-            PullRequestReview review, IdentityProviderLookup.Provider provider, Set<PersonIdentity> writers) {
-        var submitted = review.getSubmittedAt();
-        var commit = review.getCommitId();
-        var author = review.getAuthor();
-        if (submitted == null
-                || commit == null
-                || commit.isBlank()
-                || author == null
-                || review.isAuthoredTextErased()
-                || review.getState() == PullRequestReview.State.PENDING
-                || ReviewCommand.matches(review.getBody())
-                || !admit(author, provider, writers)) return null;
-        return new Decision(
-                review.getNativeId(),
-                author.getLogin(),
-                author.getNativeId(),
-                submitted,
-                commit,
-                review.getState(),
-                review.isDismissed() || review.getState() == PullRequestReview.State.DISMISSED,
-                review.getBody());
     }
 
     private boolean admit(
@@ -435,21 +296,5 @@ public class GitHubActivity {
         if (author == null || !consent.mayRead(author, provider)) return false;
         writers.add(new PersonIdentity(provider.id(), Long.toString(author.getNativeId()), null));
         return true;
-    }
-
-    static @Nullable Position position(PullRequestReviewComment comment) {
-        String revision = comment.reviewedRevision(IntegrationKind.GITHUB);
-        if (revision == null) return null;
-        boolean original = revision.equals(comment.getOriginalCommitId());
-        int line = original ? comment.getOriginalLine() : comment.getLine();
-        Integer start = original ? comment.getOriginalStartLine() : comment.getStartLine();
-        if (line <= 0 || (start != null && (start <= 0 || start > line))) return null;
-        return new Position(
-                comment.getPath(),
-                revision,
-                start,
-                line,
-                start == null ? null : comment.getStartSide(),
-                comment.getSide());
     }
 }

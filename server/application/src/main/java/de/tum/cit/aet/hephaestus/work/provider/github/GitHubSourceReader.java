@@ -8,15 +8,17 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.provider.scm.ChangeDiscussion;
+import de.tum.cit.aet.hephaestus.work.provider.scm.ChangeSections;
+import de.tum.cit.aet.hephaestus.work.provider.scm.CommentErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.ArrayList;
@@ -41,6 +43,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     private final ObjectMapper mapper;
     private final ScmItemService items;
     private final GitHubClosingInventory inventory;
+    private final ChangeSections change;
 
     @Override
     public Optional<SourceOperationManifest.Proof> authorize(
@@ -52,15 +55,15 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         var dependencies = new TreeSet<String>();
         dependencies.add(current.connectionEpoch());
         dependencies.add(ScmVersion.contentHash(mapper.writeValueAsBytes(current.origin())));
-        dependencies.add(ScmVersion.contentHash(mapper.writeValueAsBytes(current.detail())));
         for (var id : current.relatedItems()) dependencies.add(SourceDependencies.item(item.workspaceId(), id));
         if (current.detail() instanceof GitHubActivity.Pull pull) {
-            for (var comment : pull.discussion()) {
-                dependencies.add(GitHubInlineErasure.key(item.workspaceId(), item.itemId(), comment.nativeId()));
+            for (var comment : pull.said().inline()) {
+                dependencies.add(CommentErasure.key(item.workspaceId(), item.itemId(), comment.nativeId()));
                 if (comment.replyToFeedback() != null)
-                    dependencies.add(
-                            GitHubInlineErasure.key(item.workspaceId(), item.itemId(), comment.replyToFeedback()));
+                    dependencies.add(CommentErasure.key(item.workspaceId(), item.itemId(), comment.replyToFeedback()));
             }
+            for (var comment : pull.said().general())
+                dependencies.add(CommentErasure.generalKey(item.workspaceId(), item.itemId(), comment.nativeId()));
         }
         for (var writer : current.contributors()) {
             var account = identities.accountFor(writer);
@@ -85,10 +88,10 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             if (contributors.contains(id)) dependencies.add(choice);
             else viewer = choice;
         }
-        var content = new CanonicalDigest();
+        // The keys say who may read. The content says what another reader must see to share a result.
+        var content = new CanonicalDigest().add(ScmVersion.contentHash(mapper.writeValueAsBytes(current.detail())));
         dependencies.forEach(content::add);
         if (viewer != null) dependencies.add(viewer);
-        dependencies.add(current.grant().dependency());
         return Optional.of(new SourceOperationManifest.Proof(
                 current.grant().expiresAt(), List.copyOf(dependencies), List.copyOf(accounts), content.hex()));
     }
@@ -108,6 +111,11 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     }
 
     @Override
+    public boolean prepare(SourceOperations.Access access, ItemSnapshot pinned) {
+        return items.fetchMissing(pinned);
+    }
+
+    @Override
     public List<SourceOperations.Section> read(SourceOperations.Access access, ItemSnapshot pinned) {
         var current = load(access, pinned.item(), pinned.version()).orElse(null);
         if (current == null || !current.version().equals(pinned.version())) return List.of();
@@ -120,48 +128,33 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
             result.add(new SourceOperations.Section("issues", "complete", List.of(), List.of()));
         }
         if (current.changeAvailable()) {
-            var request = ItemSource.recordRequest(PullRequestContentSource.DIFF, null);
-            var capture = items.captureChange(pinned, request);
-            var cleanup = capture.cleanup();
-            try (cleanup) {
-                result.addAll(GitHubChange.sections(current, capture, mapper));
-            } catch (Exception failure) {
-                throw new IllegalStateException("Cannot read the captured change", failure);
-            }
+            result.addAll(change.change(place(current), pinned, activity.readsRepository()));
         } else {
-            result.add(GitHubChange.UNAVAILABLE);
+            result.addAll(ChangeSections.unavailable(pull.head()));
         }
         return List.copyOf(result);
+    }
+
+    @Override
+    public Optional<SourceOperations.Files> files(
+            SourceOperations.Access access, ItemRef item, String revision, SourceOperations.Tree tree) {
+        if (access.ownerKind().equals("mentor") || !tree.kind().equals(RepositoryTreeContentSource.KIND))
+            return Optional.empty();
+        var pinned = items.pin(item, new ItemVersion(revision, null));
+        if (!ScmVersion.reviewedHead(pinned.version()).equals(tree.revision())) return Optional.empty();
+        return Optional.of(items.reviewedFiles(pinned));
     }
 
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {
         List<SourceOperations.Section> result = new ArrayList<>();
         switch (current.detail()) {
-            case GitHubActivity.Decision review -> result.add(decisions(current, List.of(review)));
+            case GitHubActivity.Submitted review -> result.add(decision(current, review.decision()));
             case GitHubActivity.Ticket issue -> result.add(record(current, issue, null));
             case GitHubActivity.Pull pull -> {
                 result.add(record(current, pull.ticket(), pull));
-                result.add(decisions(current, pull.decisions()));
-                if (pull.checks() != null) {
-                    result.add(partial(
-                            "tests",
-                            List.of(entry(
-                                    current,
-                                    PullRequestContentSource.CHECKS,
-                                    "item/checks.json",
-                                    mapper.writeValueAsString(pull.checks()),
-                                    null))));
-                }
-                result.add(partial(
-                        "discussion",
-                        pull.discussion().stream()
-                                .map(comment -> entry(
-                                        current,
-                                        PullRequestContentSource.COMMENTS,
-                                        "item/comments/" + comment.nativeId() + ".json",
-                                        mapper.writeValueAsString(comment),
-                                        comment.author()))
-                                .toList()));
+                result.add(change.decisions(place(current), pull.said()));
+                result.add(change.checks(place(current), pull.checks(), pull.head(), "GitHub"));
+                result.add(change.discussion(place(current), pull.said()));
                 if (!pull.closing().isEmpty()) {
                     var issues = pull.closing().stream()
                             .map(link -> Map.of("number", link.number(), "revision", link.revision()))
@@ -204,25 +197,21 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         return new SourceOperations.Section("record", "complete", entries, List.of());
     }
 
-    private SourceOperations.Section decisions(
-            GitHubActivity.Snapshot current, List<GitHubActivity.Decision> decisions) {
-        if (decisions.isEmpty()) return partial("decisions", List.of());
-        String text = mapper.writeValueAsString(Map.of("decisions", decisions, "decisionHistoryComplete", false));
-        return partial(
-                "decisions",
-                List.of(entry(current, ReviewThreadContentSource.KIND, "item/decisions.json", text, null)));
+    private SourceOperations.Section decision(GitHubActivity.Snapshot current, ChangeDiscussion.Decision decision) {
+        return partial("decisions", List.of(change.decisions(place(current), List.of(decision))));
     }
 
     private static SourceOperations.Section partial(String scope, List<SourceOperations.Entry> entries) {
         return new SourceOperations.Section(scope, "partial", entries, List.of("INCOMPLETE"));
     }
 
+    private static ChangeSections.Place place(GitHubActivity.Snapshot current) {
+        return new ChangeSections.Place(
+                current.connectionEpoch(), current.grant().dependency(), current.version());
+    }
+
     private static SourceOperations.Entry entry(
             GitHubActivity.Snapshot current, SourceKind kind, String path, String text, @Nullable String author) {
-        String source = ScmVersion.ofContentDigest(
-                        current.connectionEpoch(), current.grant().dependency(), kind.value(), path, text)
-                .value();
-        return new SourceOperations.Entry(
-                source, current.version().value(), path, text, author, null, null, List.of(), kind, null);
+        return place(current).entry(kind, path, text, author);
     }
 }
