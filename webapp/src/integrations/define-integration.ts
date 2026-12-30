@@ -1,6 +1,7 @@
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
 import type {
 	GetWorkItemResponse,
+	SourceActivity,
 	WorkItem,
 	WorkNoun,
 	VisibleReference,
@@ -129,7 +130,12 @@ export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLi
 	aside?: ReactNode;
 }
 
+export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
+	activity?: SourceActivity;
+}
+
 export interface Artwork {
+	sourceSummary?: ComponentType<NativeSourceProps>;
 	workSummary?: ComponentType<NativeWorkProps>;
 	workDetail?: (
 		response: GetWorkItemResponse,
