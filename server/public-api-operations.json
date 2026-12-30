@@ -84,6 +84,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{id}",
 		"access": "internal"
 	},
@@ -714,6 +718,18 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
 		"access": "internal"
 	},
 	{
@@ -1749,6 +1765,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
 		"access": "internal"
 	},
 	{

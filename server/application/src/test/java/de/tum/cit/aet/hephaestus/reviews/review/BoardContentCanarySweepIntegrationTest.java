@@ -245,7 +245,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/connections/{connectionId}/channels/{nativeId}/consent-events",
                     "A Slack channel's consent events; no review content."),
-            Map.entry(W + "/connections/{connectionId}/opt-outs", "Senders who opted out; no review content."));
+            Map.entry(W + "/connections/{connectionId}/opt-outs", "Senders who opted out; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/repositories", "Repository names and states; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/repositories/available", "A repository name; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/repositories/{nativeId}",
+                    "The name and state of a repository; no review content."));
 
     /**
      * Probed GET routes that serve no review content, by path below the API prefix, with the reason. The sweep still
