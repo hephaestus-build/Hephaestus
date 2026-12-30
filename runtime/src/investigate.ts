@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Read, Query, Quote, Target, Claim, Span } from "#src/contract/kit.ts";
 import { WorkflowError } from "./channel.ts";
-import { query, quote, checked, observed, verifyQuotes } from "./schema.ts";
+import { answer, query, quote, checked, observed, verifyQuotes } from "./schema.ts";
 
 export const tools = z.union([
 	z.literal(false),
@@ -202,23 +202,36 @@ export async function investigate(
 			throw new WorkflowError(issue);
 		}
 		corrected = true;
-		next = {
-			correction: `The draft failed validation (${issue}). Correct the answer with exact original spans.`,
-		};
+		next = { correction: correction(issue, options.format, value) };
 	}
 	throw new WorkflowError("RESOURCE_LIMIT");
+}
+function correction(issue: string, format: Options["format"], value: unknown) {
+	if (issue === "BAD_QUOTE") {
+		return "BAD_QUOTE. Copy the page source and revision. Use the citation numbers for from and to. Join the original lines with newlines, preserving tabs and diff markers.";
+	}
+	if (issue === "UNPROVEN_ABSENCE") {
+		return "UNPROVEN_ABSENCE. A missing claim requires a complete literal search receipt with zero matches in the claimed scope.";
+	}
+	if (value === null || format !== "answer") {
+		return "INVALID_ANSWER. Return one valid JSON value matching jsonSchema. Omit Markdown and surrounding prose.";
+	}
+	const parsed = answer.safeParse(value);
+	// Issue messages and extra keys can quote arbitrary model output.
+	const fields = parsed.error?.issues.slice(0, 4).map((error) => error.path.join(".") || "root");
+	return `INVALID_ANSWER. Check ${fields?.join(", ") ?? "kind"} against jsonSchema. A practice verdict needs kind "result" and a nested judgment with outcome and summary. Put claims in problems for NOT_MET and evidence for the other outcomes.`;
 }
 function validate(options: Options, value: unknown, sources: Read[], observations: Observation[]) {
 	let issue: "BAD_QUOTE" | "INVALID_ANSWER" | "UNPROVEN_ABSENCE" | undefined;
 	if (options.format === "answer") {
-		const answer = checked(value, sources);
+		const result = checked(value, sources);
 		if (
-			answer.kind === "unchecked" &&
-			(answer.reason === "BAD_QUOTE" ||
-				answer.reason === "INVALID_ANSWER" ||
-				answer.reason === "UNPROVEN_ABSENCE")
+			result.kind === "unchecked" &&
+			(result.reason === "BAD_QUOTE" ||
+				result.reason === "INVALID_ANSWER" ||
+				result.reason === "UNPROVEN_ABSENCE")
 		) {
-			issue = answer.reason;
+			issue = result.reason;
 		}
 		const parsed = z
 			.object({

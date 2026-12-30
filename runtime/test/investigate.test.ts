@@ -154,6 +154,28 @@ void test("a read outside the allowlist and an exhausted allowance cannot reach 
 	assert.equal(reads, 0);
 	assert.equal(calls, 1);
 });
+void test("a malformed judgment gets a field-specific correction without copying the draft", async () => {
+	const requests: string[] = [];
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (messages, index) => {
+			requests.push(messages.at(-1)?.content ?? "");
+			if (index === 0) {
+				return JSON.stringify({
+					kind: "result",
+					judgment: { outcome: "MET", extra: "untrusted draft" },
+				});
+			}
+			return JSON.stringify(good);
+		},
+	);
+	assert.deepEqual(result.value, good);
+	assert.equal(requests.length, 2);
+	assert.match(requests[1] ?? "", /judgment\.summary/u);
+	assert.doesNotMatch(requests[1] ?? "", /untrusted draft/u);
+});
 void test("a quote from a different revision triggers one correction", async () => {
 	let calls = 0;
 	const result = await investigate(
