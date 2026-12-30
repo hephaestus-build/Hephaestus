@@ -124,10 +124,7 @@ export const Default = meta.story({
 			"href",
 			merge.url,
 		);
-		await expect(canvas.getByText("5 minutes ago")).toHaveAttribute(
-			"title",
-			expect.stringMatching(/^\d+ \w+ \d{4}, \d+:\d\d [ap]m$/u),
-		);
+		await expect(canvas.queryByText(/As of/u)).toBeNull();
 		const tabs = within(canvas.getByRole("tablist", { name: "Merge request sections" }));
 		await expect(tabs.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
 			"Overview3",

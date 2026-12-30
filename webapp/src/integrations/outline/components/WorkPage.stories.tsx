@@ -44,7 +44,7 @@ export const Default = meta.story({
 		const header = within(title.closest("header") ?? title);
 		await expect(header.getByText("Lena Ortiz")).toBeVisible();
 		await expect(header.getByText("6 days ago")).toBeVisible();
-		await expect(header.getByText("1 hour ago")).toBeVisible();
+		await expect(header.queryByText(/As of/u)).toBeNull();
 		// The publication line says that the document is published. No second state repeats it.
 		await expect(header.queryByText("Published")).toBeNull();
 		await expect(canvas.getByRole("link", { name: /Open in Outline/u })).toBeVisible();
