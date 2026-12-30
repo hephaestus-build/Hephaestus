@@ -1219,6 +1219,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/items",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/items/{itemId}",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /admin/llm/connections/{id}",
 		"access": "internal"
 	},
