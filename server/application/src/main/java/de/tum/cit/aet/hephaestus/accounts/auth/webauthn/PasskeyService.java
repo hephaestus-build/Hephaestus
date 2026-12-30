@@ -11,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -24,12 +23,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.webauthn.api.AuthenticatorAssertionResponse;
 import org.springframework.security.web.webauthn.api.AuthenticatorAttestationResponse;
 import org.springframework.security.web.webauthn.api.Bytes;
 import org.springframework.security.web.webauthn.api.PublicKeyCredential;
 import org.springframework.security.web.webauthn.management.ImmutableRelyingPartyRegistrationRequest;
-import org.springframework.security.web.webauthn.management.RelyingPartyAuthenticationRequest;
 import org.springframework.security.web.webauthn.management.RelyingPartyPublicKey;
 import org.springframework.security.web.webauthn.management.WebAuthnRelyingPartyOperations;
 import org.springframework.stereotype.Service;
@@ -45,9 +42,9 @@ public class PasskeyService {
     private final PasskeySecurityEvents securityEvents;
     private final AccountRepository accounts;
     private final PasskeyCredentialRepository credentials;
-    private final PasskeyChallengeRepository challenges;
+    private final PasskeyChallengeStore challenges;
+    private final PasskeyAssertions assertions;
     private final PasskeyRecoveryCodeRepository recoveryCodes;
-    private final PasskeyChallengeStore challengeStore;
     private final WebAuthnRelyingPartyOperations operations;
     private final PasskeyJson json;
     private final PasskeyAssurancePolicy assurance;
@@ -113,13 +110,15 @@ public class PasskeyService {
     @Transactional
     public PasskeyOptionsDTO registrationOptions(Long accountId) {
         Account account = enrollmentAccount(accountId);
-        return options(
-                account, "REGISTER", operations.createPublicKeyCredentialCreationOptions(() -> authentication()));
+        return challenges.issue(
+                account,
+                CurrentAccount.requireJti(),
+                "REGISTER",
+                operations.createPublicKeyCredentialCreationOptions(() -> authentication()));
     }
 
     @Transactional
-    public void register(Long accountId, UUID challengeId, String credentialJson, String label) {
-        String options = challengeStore.consume(challengeId, accountId, CurrentAccount.requireJti(), "REGISTER");
+    public void register(Long accountId, String options, String credentialJson, String label) {
         Account account = enrollmentAccount(accountId);
         PublicKeyCredential<AuthenticatorAttestationResponse> credential =
                 json.read(credentialJson, new TypeReference<>() {});
@@ -137,34 +136,25 @@ public class PasskeyService {
         if (credentials.findByAccountId(accountId).isEmpty()) {
             throw new PasskeyRequiredException();
         }
-        return options(account, "VERIFY", operations.createCredentialRequestOptions(() -> authentication()));
+        return challenges.issue(
+                account,
+                CurrentAccount.requireJti(),
+                "VERIFY",
+                operations.createCredentialRequestOptions(() -> authentication()));
     }
 
     @Transactional
     public void verify(
             Long accountId,
-            UUID challengeId,
+            String options,
             String credentialJson,
             HttpServletRequest request,
             HttpServletResponse response) {
-        String options = challengeStore.consume(challengeId, accountId, CurrentAccount.requireJti(), "VERIFY");
         Account account = sessionLifecycle.lock(accountId);
-        PublicKeyCredential<AuthenticatorAssertionResponse> credential =
-                json.read(credentialJson, new TypeReference<>() {});
-        PasskeyCredential row = credentials
-                .findById(credential.getRawId().toBase64UrlString())
-                .orElseThrow(PasskeyRequiredException::new);
-        if (!Objects.equals(row.getAccount().getId(), accountId)) {
-            throw new PasskeyRequiredException();
-        }
-        var user =
-                operations.authenticate(new RelyingPartyAuthenticationRequest(json.readRequest(options), credential));
-        if (!user.getName().equals(accountId.toString())) {
-            throw new PasskeyRequiredException();
-        }
+        String credentialId = assertions.verify(accountId, options, assertions.read(credentialJson));
         account.setPasskeyRecoveryRequired(false);
         accounts.save(account);
-        sessionLifecycle.rotate(accountId, clock.instant(), row.getId(), request, response, false);
+        sessionLifecycle.rotate(accountId, clock.instant(), credentialId, request, response, false);
         securityEvents.verified(accountId);
     }
 
@@ -188,7 +178,7 @@ public class PasskeyService {
             throw new PasskeyRequiredException();
         }
         boolean last = credentials.findByAccountId(accountId).size() <= 1;
-        // The last passkey returns the account to first enrollment, which rests on a recent OAuth sign-in again.
+        // The last passkey returns the account to first enrollment, which rests on a recent sign-in again.
         // Only the owner who turned personal protection off may choose that; recovery must finish with a passkey.
         if (last && account.isPasskeyProtectionEnabled()) {
             throw new ResponseStatusException(
@@ -201,7 +191,7 @@ public class PasskeyService {
         credentials.delete(row);
         if (last) {
             recoveryCodes.deleteByAccountId(accountId);
-            challenges.deleteByAccountId(accountId);
+            challenges.discard(accountId);
         }
         sessionLifecycle.rotate(accountId, null, null, request, response, true);
         securityEvents.changed(account, last ? "last_removed" : "removed");
@@ -234,20 +224,9 @@ public class PasskeyService {
         accounts.save(account);
         credentials.deleteByAccountId(accountId);
         recoveryCodes.deleteByAccountId(accountId);
-        challenges.deleteByAccountId(accountId);
+        challenges.discard(accountId);
         sessionLifecycle.rotate(accountId, null, null, request, response, true);
         securityEvents.changed(account, "recovery_started");
-    }
-
-    private PasskeyOptionsDTO options(Account account, String purpose, Object options) {
-        challenges.deleteByExpiresAtBefore(clock.instant());
-        PasskeyChallenge challenge = challenges.save(new PasskeyChallenge(
-                account,
-                CurrentAccount.requireJti(),
-                purpose,
-                json.write(options),
-                clock.instant().plus(Duration.ofMinutes(5))));
-        return new PasskeyOptionsDTO(challenge.getId(), challenge.getOptionsJson());
     }
 
     private Account enrollmentAccount(Long accountId) {

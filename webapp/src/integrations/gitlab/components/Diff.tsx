@@ -1,20 +1,25 @@
 import { cn } from "cn";
-import type { ReactElement } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
-import type { Register } from "@/integrations/define-integration";
+import type { Register, ItemLinks } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { GitLabLineRange, validRange, type Selection } from "./LineRange";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface Diff {
 	text: string;
 	lines?: readonly EvidenceLine[];
+	notes?: LineNotes;
 	url?: string;
 	linkSide?: "OLD" | "NEW";
 	location?: string;
 	selection?: Selection;
+	/** Facts about the file at the end of its bar, such as its status and its line counts. */
+	meta?: ReactNode;
 }
 
 // A suggestion can supply the start lines. Other excerpts need a hunk header before we number them.
@@ -52,12 +57,14 @@ function diffLines(input: string, offsets?: { old: number; next: number }) {
 }
 
 export function GitLabDiff({
+	partLink,
 	diff,
 	register,
 	offsets,
 	children,
 }: {
 	children?: ReactElement;
+	partLink?: ItemLinks["partLink"];
 	diff: Diff;
 	register: Register;
 	offsets?: { old: number; next: number };
@@ -86,6 +93,32 @@ export function GitLabDiff({
 				(line) => (selection.side === "NEW" ? line.next : line.old) === selection.endLine,
 			)
 		: -1;
+	function numberLink(side: "OLD" | "NEW", line: (typeof lines)[number]) {
+		const value = side === "OLD" ? line.old : line.next;
+		if (value === undefined) {
+			return null;
+		}
+		if (partLink && diff.location !== undefined && diff.lines?.[line.index]) {
+			return (
+				<InlineLink
+					render={partLink(`file:${diff.location}:${side}:${value}`)}
+					aria-label={`${side === "OLD" ? "Original" : "New"} line ${value}`}
+					tone="inherit"
+					className="inline-flex min-h-6 min-w-6 items-center justify-end whitespace-nowrap"
+				>
+					{value}
+				</InlineLink>
+			);
+		}
+		return (
+			<ProviderLink
+				className="justify-end whitespace-nowrap"
+				href={side === targetSide ? diff.lines?.[line.index]?.url : undefined}
+			>
+				{value}
+			</ProviderLink>
+		);
+	}
 	function renderLines(rows: typeof lines) {
 		return (
 			<code dir="ltr" className={css.code} style={{ "--linked-gutter": gutter }}>
@@ -96,34 +129,41 @@ export function GitLabDiff({
 						data-selection={selected(line.old, line.next)}
 						key={line.index}
 					>
-						<span>
-							<ProviderLink
-								className="justify-end whitespace-nowrap"
-								href={
-									line.old !== undefined && targetSide === "OLD"
-										? diff.lines?.[line.index]?.url
-										: undefined
-								}
-							>
-								{line.old}
-							</ProviderLink>
-						</span>
-						<span>
-							<ProviderLink
-								className="justify-end whitespace-nowrap"
-								href={
-									line.next !== undefined && targetSide === "NEW"
-										? diff.lines?.[line.index]?.url
-										: undefined
-								}
-							>
-								{line.next}
-							</ProviderLink>
-						</span>
+						<span>{numberLink("OLD", line)}</span>
+						<span>{numberLink("NEW", line)}</span>
 						<span>{line.text}</span>
 					</span>
 				))}
 			</code>
+		);
+	}
+	function annotatedLines() {
+		if (!diff.notes || diff.notes.size === 0 || !diff.lines) {
+			return renderLines(lines);
+		}
+		const parts: ReactNode[] = [];
+		let start = 0;
+		for (const [index, row] of diff.lines.entries()) {
+			const comments = diff.notes.get(row);
+			if (!comments) {
+				continue;
+			}
+			parts.push(
+				<Fragment key={index}>
+					{renderLines(lines.slice(start, index + 1))}
+					<div className={css.discussion}>{comments}</div>
+				</Fragment>,
+			);
+			start = index + 1;
+		}
+		if (start === 0) {
+			return renderLines(lines);
+		}
+		return (
+			<>
+				{parts}
+				{start < lines.length && renderLines(lines.slice(start))}
+			</>
 		);
 	}
 	const split = children && end >= 0 ? end + 1 : lines.length;
@@ -135,14 +175,21 @@ export function GitLabDiff({
 						<>
 							<DocCode />
 							<bdi className={css.strong}>
-								<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+								{partLink ? (
+									<InlineLink render={partLink(`file:${diff.location}`)} tone="inherit">
+										{diff.location}
+									</InlineLink>
+								) : (
+									<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+								)}
 							</bdi>
 						</>
 					)}
 					{!children && validRange(selection) && <GitLabLineRange selection={selection} />}
+					{diff.meta}
 				</div>
 			)}
-			{renderLines(lines.slice(0, split))}
+			{children ? renderLines(lines.slice(0, split)) : annotatedLines()}
 			{children && (
 				<div className={css.discussion}>
 					{validRange(selection) && (

@@ -140,19 +140,18 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStillAskForAiSetupAfterThePublicStepAtRevisionZero() {
+    void shouldAskForAiSetupAtRevisionZeroUntilTheMemberSawIt() {
         member();
         var policy = enabledPolicy();
         policy.setRevision(0);
-        var publicStep = new Membership();
+        var membership = new Membership();
 
-        publicStep.setPublicActivitySeen(true);
-        when(members.findByWorkspace_IdAndId_AccountId(1L, 10L)).thenReturn(Optional.of(publicStep));
+        when(members.findByWorkspace_IdAndId_AccountId(1L, 10L)).thenReturn(Optional.of(membership));
         when(links.options(1L, 10L, List.of())).thenReturn(List.of(OPEN_SLACK));
         assertThat(service.state(context, 10L).needsSetup()).isTrue();
         chose(AiChoice.NO_AI);
         assertThat(service.state(context, 10L).needsSetup()).isTrue();
-        publicStep.setOnboardingSeenRevision(0L);
+        membership.setOnboardingSeenRevision(0L);
         assertThat(service.state(context, 10L).needsSetup()).isFalse();
     }
 

@@ -108,8 +108,6 @@ public class WorkspaceScopedTables {
             // Who runs this server, and when its database was last restored; one row each for the instance
             "operator_statement",
             "database_restore",
-            // Whether workspaces of this instance may publish their activity page; one row for the instance
-            "public_activity_policy",
             // How far the next webhook redelivery run reads back in the delivery list of the instance's one GitHub
             // App; no tenant dimension exists
             "github_webhook_redelivery_position",
@@ -184,6 +182,7 @@ public class WorkspaceScopedTables {
             "repository",
             "repository_collaborator",
             "team",
+            "team_inherited_member",
             "team_membership",
             "team_repository_permission");
 

@@ -16,6 +16,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.Index;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.JoinColumn;
@@ -26,6 +28,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -46,6 +49,7 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Table(
         name = "issue",
+        indexes = @Index(name = "idx_issue_closed_by_id", columnList = "closed_by_id"),
         uniqueConstraints = {
             // GitLab numbers issues and merge requests in separate sequences, so one id can name one of each.
             @UniqueConstraint(
@@ -110,6 +114,24 @@ public class Issue extends BaseGitServiceEntity {
     private boolean isLocked;
 
     private @Nullable Instant closedAt;
+
+    /** Who closed the work at {@link #closedAt}. Null for a merge and where no event named them. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "closed_by_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_issue_closed_by"))
+    @Setter(AccessLevel.NONE)
+    @ToString.Exclude
+    private @Nullable User closedBy;
+
+    /** Who closed the work then. Work that was closed again since names only its last closer. */
+    public @Nullable User closedByAt(Instant at) {
+        return closedAt != null && closedAt.truncatedTo(ChronoUnit.SECONDS).equals(at.truncatedTo(ChronoUnit.SECONDS))
+                ? closedBy
+                : null;
+    }
 
     private @Nullable Integer commentsCount;
 

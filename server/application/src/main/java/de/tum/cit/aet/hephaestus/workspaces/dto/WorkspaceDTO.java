@@ -26,9 +26,6 @@ public record WorkspaceDTO(
         @NonNull @Schema(description = "Human-readable name of the workspace")
         String displayName,
 
-        @NonNull @Schema(description = "Whether this workspace has enabled its public activity page")
-        Boolean publicActivityEnabled,
-
         @NonNull @Schema(description = "Current lifecycle status of the workspace")
         WorkspaceStatus status,
 
@@ -105,7 +102,6 @@ public record WorkspaceDTO(
                 workspace.getWorkspaceSlug(),
                 workspaceAddress,
                 workspace.getDisplayName(),
-                workspace.getPublicActivityEnabled(),
                 workspace.getStatus(),
                 workspace.getClosingAt(),
                 workspace.getEraseAfter(),

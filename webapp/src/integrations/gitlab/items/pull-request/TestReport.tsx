@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { WorkTestReport } from "@/api/types.gen";
 import type { Register } from "@/integrations/define-integration";
 import { GitLabAlert } from "@/integrations/gitlab/components/Alert";
 import { Code } from "@/integrations/gitlab/components/Code";
@@ -32,8 +33,26 @@ export type TestReport = { total: number; passed: number } & (
 	| { baseline?: never; changes: readonly (TestCase & { result: "unknown" })[] }
 );
 
-export function GitLabTestReport({ report, register }: { report: TestReport; register: Register }) {
-	const { total, passed, changes, baseline } = report;
+function Counts({ counts }: { counts: Pick<WorkTestReport, "failed" | "skipped" | "errors"> }) {
+	return (
+		<span className={css.row}>
+			<span>{formatNumber(counts.failed)} failed</span>
+			<span>{formatNumber(counts.skipped)} skipped</span>
+			<span>
+				{formatNumber(counts.errors)} {counts.errors === 1 ? "error" : "errors"}
+			</span>
+		</span>
+	);
+}
+
+export function GitLabTestReport({
+	report,
+	register,
+}: {
+	report: TestReport | WorkTestReport;
+	register: Register;
+}) {
+	const { total, passed } = report;
 	return (
 		<div className={cn(css.base, css.panel, register === "compact" && css.dense)}>
 			<div className={css.bar}>
@@ -44,6 +63,37 @@ export function GitLabTestReport({ report, register }: { report: TestReport; reg
 				</span>
 				<Progress count={passed} total={total} label="Tests passed" />
 			</div>
+			{"suites" in report ? (
+				<>
+					<div className={css.inset}>
+						<Counts counts={report} />
+					</div>
+					{report.partial && (
+						<GitLabAlert variant="info" text="Only some test suites are available." />
+					)}
+					{report.suites.map((suite, index) => (
+						<div key={index} className={css.rule}>
+							<bdi className="wrap-anywhere">{suite.name}</bdi>
+							<div className={css.row}>
+								<span>
+									{formatNumber(suite.passed)} of {formatNumber(suite.total)} passed
+								</span>
+								<Counts counts={suite} />
+							</div>
+						</div>
+					))}
+				</>
+			) : (
+				<ComparedTests report={report} />
+			)}
+		</div>
+	);
+}
+
+function ComparedTests({ report }: { report: TestReport }) {
+	const { changes, baseline } = report;
+	return (
+		<>
 			{baseline === undefined ? (
 				<GitLabAlert
 					variant="info"
@@ -82,6 +132,6 @@ export function GitLabTestReport({ report, register }: { report: TestReport; reg
 						))}
 				</div>
 			))}
-		</div>
+		</>
 	);
 }

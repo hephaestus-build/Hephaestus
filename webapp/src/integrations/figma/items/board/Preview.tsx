@@ -241,7 +241,7 @@ export function NativeEvidence({ to, facts }: NativeProps) {
 
 export const citations = {
 	/** The selection records relationships and order. The editor does not supply canvas coordinates. */
-	Selection({ byId, section, selectedId }) {
+	Selection({ byId, section, selectedId, annotation }) {
 		function label(id: string | undefined) {
 			const entry = hasText(id) ? byId.get(id) : undefined;
 			if (!entry) {
@@ -255,7 +255,12 @@ export const citations = {
 		}
 		return (
 			<JamCanvas>
-				{section.element.id === selectedId && <strong>Cited section</strong>}
+				{section.element.id === selectedId && (
+					<>
+						<strong>Cited section</strong>
+						{annotation}
+					</>
+				)}
 				<JamSection name={firstNonBlank(section.text)}>
 					<ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-3">
 						{Array.from(byId.values(), ({ element, text, parentId, fromId, toId }) => {
@@ -283,6 +288,7 @@ export const citations = {
 										<ItemReference to={element} level="named" interactive={false} />
 									)}
 									{to && <span>To {to}</span>}
+									{selected && annotation}
 								</li>
 							);
 						})}

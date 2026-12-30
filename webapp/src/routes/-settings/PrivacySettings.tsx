@@ -5,10 +5,7 @@ import {
 	getConsentStatusQueryKey,
 	getProductFeedbackSharingOptions,
 	getProductFeedbackSharingQueryKey,
-	getPublicActivityChoiceOptions,
-	getPublicActivityChoiceQueryKey,
 	updateProductFeedbackSharingMutation,
-	updatePublicActivityChoiceMutation,
 	updateResearchConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
@@ -19,20 +16,14 @@ import {
 	ProductFeedbackSharingSetting,
 	type ProductFeedbackSharingSettingProps,
 } from "@/areas/accounts/settings/ProductFeedbackSharingSetting";
-import {
-	PublicActivitySetting,
-	type PublicActivitySettingProps,
-} from "@/areas/accounts/settings/PublicActivitySetting";
 import { ResearchSetting } from "@/areas/accounts/settings/ResearchSetting";
 import { SettingsGroup } from "@/areas/accounts/settings/SettingsGroup";
 import { SlackPreferencesSection } from "@/areas/accounts/settings/SlackPreferencesSection";
-import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
 import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { queryLoadState, readRetry } from "@/lib/panel-state";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { rememberConsent } from "@/runtime/auth/guard";
-import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-activity";
 
 import type { SettingsPaneProps } from "./settings-pane";
 import { useSlackPreferences } from "./use-slack-preferences";
@@ -83,38 +74,6 @@ export function PrivacySettings({
 			},
 		});
 
-	const publicActivityQuery = useQuery(getPublicActivityChoiceOptions({}));
-	const publicActivityMutation = useMutation({
-		...updatePublicActivityChoiceMutation(),
-		onSuccess: (data) => {
-			queryClient.setQueryData(getPublicActivityChoiceQueryKey({}), data);
-			void refreshPublicActivity(queryClient);
-			announcePublicActivityChoice(data.visible);
-		},
-		onError: () => {
-			toast.error("We could not save your choice. Try again.");
-		},
-		onSettled: () => {
-			void queryClient.invalidateQueries({ queryKey: getPublicActivityChoiceQueryKey({}) });
-		},
-	});
-
-	let publicActivityState: PublicActivitySettingProps["state"] = { status: "loading" };
-	if (publicActivityQuery.isError) {
-		publicActivityState = {
-			status: "error",
-			error: publicActivityQuery.error,
-			...readRetry(publicActivityQuery),
-		};
-	} else if (publicActivityQuery.data !== undefined) {
-		publicActivityState = {
-			status: "ready",
-			visible: publicActivityQuery.data.visible,
-			pending: publicActivityMutation.isPending,
-			onVisibleChange: (visible) => publicActivityMutation.mutate({ body: { visible } }),
-		};
-	}
-
 	const sharingQuery = useQuery(getProductFeedbackSharingOptions());
 	const sharingMutation = useMutation({
 		...filedUnder(SHARING_SAVE_KEY, updateProductFeedbackSharingMutation()),
@@ -151,12 +110,11 @@ export function PrivacySettings({
 
 	return (
 		<>
-			<SettingsGroup title="What everyone can see">
-				<PublicActivitySetting state={publicActivityState} />
-				{hasProductFeedbackSharing(productFeedbackSharingState) && (
+			{hasProductFeedbackSharing(productFeedbackSharingState) && (
+				<SettingsGroup title="What everyone can see">
 					<ProductFeedbackSharingSetting state={productFeedbackSharingState} />
-				)}
-			</SettingsGroup>
+				</SettingsGroup>
+			)}
 			{hasSlack && <SlackSettings returnTo={returnTo} />}
 			{hasResearch && (
 				<ResearchSetting

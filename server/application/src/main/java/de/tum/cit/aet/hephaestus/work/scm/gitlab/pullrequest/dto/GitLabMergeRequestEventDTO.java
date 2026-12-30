@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -25,7 +27,40 @@ public record GitLabMergeRequestEventDTO(
         @JsonProperty("object_attributes") @Nullable ObjectAttributes objectAttributes,
         @Nullable List<GitLabWebhookLabel> labels,
         @Nullable List<GitLabWebhookUser> assignees,
-        @Nullable List<GitLabMergeRequestReviewerDTO> reviewers) {
+        @Nullable List<GitLabMergeRequestReviewerDTO> reviewers,
+        @Nullable Changes changes) {
+
+    /** What an update moved. Only the reviewers are read. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Changes(@Nullable ReviewersChange reviewers) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ReviewersChange(
+            @Nullable List<GitLabMergeRequestReviewerDTO> previous,
+            @Nullable List<GitLabMergeRequestReviewerDTO> current) {}
+
+    /**
+     * The people whom this webhook's user asked for a review: every reviewer of a new merge request, then each one that
+     * an update added. GitLab marks a repeated request of a standing reviewer itself, from 18.6 on.
+     *
+     * @see <a href="https://gitlab.com/gitlab-org/gitlab/-/blob/v18.6.0-ee/app/models/concerns/issuable.rb#L589-L611">GitLab's reviewer changes</a>
+     */
+    public List<GitLabWebhookUser> askedReviewers() {
+        if (objectAttributes == null || objectAttributes.isSystemInitiated()) return List.of();
+        if (actionType() == GitLabEventAction.OPEN) {
+            return currentReviewers().stream()
+                    .map(GitLabMergeRequestReviewerDTO::user)
+                    .toList();
+        }
+        var change = changes == null ? null : changes.reviewers();
+        if (change == null || change.current() == null) return List.of();
+        Set<Long> before = new HashSet<>();
+        if (change.previous() != null) change.previous().forEach(reviewer -> before.add(reviewer.id()));
+        return change.current().stream()
+                .filter(reviewer -> !before.contains(reviewer.id()) || Boolean.TRUE.equals(reviewer.reRequested()))
+                .map(GitLabMergeRequestReviewerDTO::user)
+                .toList();
+    }
 
     /**
      * The assignees now. GitLab leaves the key out of every merge request webhook when there are none, so an absent

@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -64,6 +65,19 @@ public class TeamMembership implements Persistable<TeamMembership.Id> {
     @Column(length = 32)
     @Enumerated(EnumType.STRING)
     private Role role;
+
+    @Nullable
+    private String nativeRole;
+
+    @Nullable
+    private String membershipOrigin;
+
+    /** The provider's id of the GitLab group that grants the membership; null where no single group was named. */
+    @Nullable
+    private Long grantedByGroupId;
+
+    @Nullable
+    private Instant expiresAt;
 
     /**
      * Tracks whether this entity is new (not yet persisted).

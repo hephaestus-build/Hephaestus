@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackRefusal;
@@ -91,11 +90,6 @@ class SlackJoinAdapter implements ActionAdapter {
         return ActionKind.SLACK_JOIN;
     }
 
-    @Override
-    public ActionVariants variants() {
-        return ActionVariants.one(SlackChannelJoin.class);
-    }
-
     /** A join that ends has no way back, so it waits for the resume. */
     @Override
     public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
@@ -161,7 +155,7 @@ class SlackJoinAdapter implements ActionAdapter {
     public CheckResult check(ActionCheck check) {
         Long workspace = check.workspaceId();
         if (workspace == null) return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
-        var join = mapper.treeToValue(check.payload(), SlackChannelJoin.class);
+        var join = ActionCheck.decode(() -> mapper.treeToValue(check.payload(), SlackChannelJoin.class));
         if (!wanted(workspace, join)) return new CheckResult.Unprovable(ActionStopReason.WITHDRAWN.name());
         var client = clients.getIfAvailable();
         if (client == null) return new CheckResult.Unprovable(ActionStopReason.NOT_CONFIGURED.name());

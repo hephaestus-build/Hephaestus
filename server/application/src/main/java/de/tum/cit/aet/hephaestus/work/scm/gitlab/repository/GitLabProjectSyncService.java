@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractEntityId;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
@@ -206,6 +209,54 @@ public class GitLabProjectSyncService {
                     && error.path("message").isString()
                     && "404 Project Not Found".equals(error.path("message").asString());
         }
+    }
+
+    /** A project can show its issues, its merge requests or its files to its members only, also when everyone may open it. */
+    public void syncFeatureAccess(long scopeId, ProjectRead read) {
+        Instant askedAt = observations.databaseTime();
+        FeatureLevels levels;
+        try {
+            levels = GitLabReadTarget.access(gitlab, scopeId)
+                    .read(gitLabProperties.graphqlTimeout(), FeatureLevels.class, "/projects/{id}", read.nativeId())
+                    .getBody();
+        } catch (SyncRunLostException lost) {
+            throw lost;
+        } catch (RuntimeException e) {
+            log.info(
+                    "Feature access of a project is unknown: projectId={}, error={}",
+                    read.nativeId(),
+                    e.getClass().getSimpleName());
+            levels = null;
+        }
+        var known = levels != null && Objects.equals(levels.id(), read.nativeId()) ? levels : null;
+        admission.runWrite(
+                read,
+                () -> observations.featureAccess(
+                        read.repositoryId(),
+                        known == null ? null : level(known.issues()),
+                        known == null ? null : level(known.mergeRequests()),
+                        known == null ? null : level(known.files()),
+                        askedAt));
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record FeatureLevels(
+            @Nullable Long id,
+            @JsonProperty("issues_access_level") @Nullable String issues,
+
+            @JsonProperty("merge_requests_access_level") @Nullable
+            String mergeRequests,
+
+            @JsonProperty("repository_access_level") @Nullable
+            String files) {}
+
+    private static Repository.@Nullable FeatureAccess level(@Nullable String reported) {
+        return switch (reported) {
+            case "enabled" -> Repository.FeatureAccess.ENABLED;
+            case "private" -> Repository.FeatureAccess.PRIVATE;
+            case "disabled" -> Repository.FeatureAccess.DISABLED;
+            case null, default -> null;
+        };
     }
 
     /** Rechecks an unavailable monitor during scheduled sync, independent of webhook delivery order. */

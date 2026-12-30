@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
 import { pull } from "@/stories/integrations/examples";
 import { LinkedWorkAction } from "./LinkedWorkAction";
 
@@ -7,6 +8,13 @@ const item = { itemId: "9401", work: { reference: pull }, hasLinkedWork: true };
 const meta = preview.meta({
 	component: LinkedWorkAction,
 	args: { item },
+	decorators: [
+		(Story) => (
+			<WorkWorkspace value="acme">
+				<Story />
+			</WorkWorkspace>
+		),
+	],
 	parameters: { layout: "centered" },
 });
 

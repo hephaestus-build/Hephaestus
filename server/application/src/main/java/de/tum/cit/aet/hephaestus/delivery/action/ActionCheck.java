@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.delivery.action;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -23,4 +25,22 @@ public record ActionCheck(
         @Nullable String readbackRef,
         @Nullable PersonIdentity nativeRecipient,
         Instant barrierHeldSince,
-        boolean mayHaveWritten) {}
+        boolean mayHaveWritten) {
+
+    /** Decodes stored action content before a provider read. */
+    public static <T> T decode(Supplier<T> read) {
+        @Nullable T content;
+        try {
+            content = read.get();
+        } catch (JacksonException | IllegalArgumentException unreadable) {
+            // The parser's message can quote the stored content, so it does not travel with the refusal.
+            content = null;
+        }
+        if (content == null) throw new UnreadableContent();
+        return content;
+    }
+
+    static final class UnreadableContent extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+}

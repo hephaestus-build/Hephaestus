@@ -27,7 +27,7 @@ export function ProviderLink({
 			revealArrowOnIntent={!explicit}
 			tone="inherit"
 			className={cn(
-				"inline-flex min-h-6 max-w-full min-w-6 items-center align-middle pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+				"inline-flex min-h-6 max-w-full min-w-6 items-center align-middle pointer-coarse:min-h-11 pointer-coarse:min-w-11 [&>span[aria-hidden]]:inline-flex [&>span[aria-hidden]]:items-center",
 				className,
 			)}
 		>

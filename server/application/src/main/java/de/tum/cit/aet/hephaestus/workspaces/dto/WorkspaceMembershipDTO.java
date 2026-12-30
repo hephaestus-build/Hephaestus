@@ -36,10 +36,4 @@ public record WorkspaceMembershipDTO(
                         + " is eligible, and the people scope is all eligible members or selects them. The repository"
                         + " part of the scope still decides which of their repository work is reviewed. It says nothing"
                         + " of the member's own settings.")
-        boolean inReviewScope,
-
-        @Schema(
-                description = "What the member answered to the public activity question. Null unless the reader is a"
-                        + " workspace admin, the workspace publishes public activity, and the member has not left.")
-        @Nullable
-        PublicActivityAnswer publicActivity) {}
+        boolean inReviewScope) {}

@@ -14,9 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.PublicActivityChoice;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSettingsService;
 import jakarta.persistence.EntityManager;
 import java.util.Comparator;
 import java.util.List;
@@ -43,9 +41,6 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private MembershipService membershipService;
-
-    @Autowired
-    private WorkspaceSettingsService settingsService;
 
     @Autowired
     private ConfigAuditEventRepository repository;
@@ -164,30 +159,6 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE).stream()
                         .filter(ConfigAuditAction.CREATED::equals))
                 .hasSize(3);
-    }
-
-    @Test
-    @Transactional
-    void togglingPublicVisibilityIsRecorded() {
-        Workspace workspace = workspace("audit-producer-visibility");
-
-        settingsService.updatePublicActivity(workspace.getId(), new PublicActivityChoice(true, false, false));
-
-        assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_VISIBILITY))
-                .containsExactly(ConfigAuditAction.UPDATED);
-    }
-
-    @Test
-    @Transactional
-    void aNoOpVisibilityUpdateIsNotRecorded() {
-        Workspace workspace = workspace("audit-producer-noop");
-        settingsService.updatePublicActivity(workspace.getId(), new PublicActivityChoice(true, false, false));
-
-        settingsService.updatePublicActivity(workspace.getId(), new PublicActivityChoice(true, false, false));
-
-        assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_VISIBILITY))
-                .as("re-submitting a form unchanged must not add a row that says nothing")
-                .containsExactly(ConfigAuditAction.UPDATED);
     }
 
     private Workspace workspace(String slug) {

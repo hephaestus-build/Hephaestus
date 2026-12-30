@@ -2,20 +2,15 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.dto.PublicActivityAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
@@ -26,9 +21,18 @@ import org.springframework.stereotype.Component;
 public class MembershipViews {
     private final MembershipService memberships;
     private final AccountReferenceService accounts;
-    private final AccountPublicActivity publicActivityChoices;
     private final MembershipReviewSelection selections;
     private final MemberReviewScope memberScope;
+
+    /** The members who are here now and whom the workspace does not hide, by account ID. */
+    public Map<Long, AccountRefDTO> shown(long workspaceId) {
+        return accounts.references(workspaceId, memberships.directoryAccountIds(workspaceId));
+    }
+
+    /** The accounts that no list of this workspace may show, also of people who left or never joined. */
+    public Set<Long> hidden(long workspaceId) {
+        return memberships.hiddenAccountIds(workspaceId);
+    }
 
     public Page<WorkspaceMembershipDTO> page(long workspaceId, Page<Membership> page) {
         var accountIds = page.getContent().stream()
@@ -37,14 +41,12 @@ public class MembershipViews {
         var references = accounts.references(workspaceId, accountIds);
         var selectable = selections.selectableAccountIds(workspaceId, accountIds);
         var inScope = memberScope.admittedAccountIds(workspaceId, selectable);
-        var publicActivity = publicActivity(workspaceId, page.getContent());
         return page.map(member -> view(
                 member,
                 member.getRole(),
                 Objects.requireNonNull(references.get(member.getAccountId())),
                 selectable.contains(member.getAccountId()),
-                inScope.contains(member.getAccountId()),
-                publicActivity.get(Objects.requireNonNull(member.getAccountId()))));
+                inScope.contains(member.getAccountId())));
     }
 
     WorkspaceMembershipDTO one(long workspaceId, Membership member, WorkspaceRole role) {
@@ -55,30 +57,11 @@ public class MembershipViews {
                 role,
                 accounts.reference(workspaceId, accountId),
                 selectable.contains(accountId),
-                memberScope.admittedAccountIds(workspaceId, selectable).contains(accountId),
-                publicActivity(workspaceId, List.of(member)).get(accountId));
-    }
-
-    private Map<Long, PublicActivityAnswer> publicActivity(long workspaceId, List<Membership> members) {
-        var answered = memberships.publicActivityAnswered(workspaceId, members);
-        var shown = publicActivityChoices.visibleAmong(answered.keySet());
-        return answered.entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        member -> !member.getValue()
-                                ? PublicActivityAnswer.NOT_ANSWERED
-                                : shown.contains(member.getKey())
-                                        ? PublicActivityAnswer.SHOWN
-                                        : PublicActivityAnswer.HIDDEN));
+                memberScope.admittedAccountIds(workspaceId, selectable).contains(accountId));
     }
 
     private static WorkspaceMembershipDTO view(
-            Membership member,
-            WorkspaceRole role,
-            AccountRefDTO account,
-            boolean eligible,
-            boolean inScope,
-            @Nullable PublicActivityAnswer publicActivity) {
+            Membership member, WorkspaceRole role, AccountRefDTO account, boolean eligible, boolean inScope) {
         return new WorkspaceMembershipDTO(
                 account,
                 role,
@@ -87,7 +70,6 @@ public class MembershipViews {
                 member.getLeftAt(),
                 member.isHidden(),
                 eligible,
-                inScope,
-                publicActivity);
+                inScope);
     }
 }

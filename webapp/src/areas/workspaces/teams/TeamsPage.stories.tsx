@@ -1,6 +1,6 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import type { TeamInfo } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
@@ -11,7 +11,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { TeamsPage } from "./TeamsPage";
 
 const mockTeams: TeamInfo[] = [
-	{
+	exampleTeam({
 		id: 1,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -57,8 +57,8 @@ const mockTeams: TeamInfo[] = [
 			},
 		],
 		hidden: false,
-	},
-	{
+	}),
+	exampleTeam({
 		id: 2,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -91,8 +91,8 @@ const mockTeams: TeamInfo[] = [
 			},
 		],
 		hidden: false,
-	},
-	{
+	}),
+	exampleTeam({
 		id: 3,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -111,8 +111,8 @@ const mockTeams: TeamInfo[] = [
 		labels: [],
 		members: [],
 		hidden: false,
-	},
-	{
+	}),
+	exampleTeam({
 		id: 4,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -145,8 +145,8 @@ const mockTeams: TeamInfo[] = [
 			},
 		],
 		hidden: true,
-	},
-	{
+	}),
+	exampleTeam({
 		id: 5,
 		reference: exampleReference({
 			provider: "GITHUB",
@@ -180,7 +180,7 @@ const mockTeams: TeamInfo[] = [
 			},
 		],
 		hidden: false,
-	},
+	}),
 ];
 
 const meta = preview.meta({

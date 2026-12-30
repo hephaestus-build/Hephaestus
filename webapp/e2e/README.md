@@ -107,12 +107,6 @@ After the block ends, the page's Reload button loads the app.
 
 ## Reading the result
 
-`public-activity.spec.ts` uses the isolated `e2e-public` workspace in `seed.sql`.
-It reads real public activity from the packaged server, including private-repository and hidden-person exclusions.
-It covers drawer history and sign-in return at desktop, plus one touch viewport.
-The seed refreshes repository visibility confirmations; load it before each run.
-It uses synthetic GitHub records and needs no provider token.
-
 The coverage reporter prints actual test outcomes and lists every selected live-provider check and
 skipped test with its skip reason. CI also appends this report to the job summary. A skipped check
 is not a pass; the ordinary packaged-server suite does not prove that live GitHub or GitLab

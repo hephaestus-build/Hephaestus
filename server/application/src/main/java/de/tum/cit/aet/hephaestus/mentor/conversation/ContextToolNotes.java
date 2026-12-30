@@ -17,7 +17,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * A context tool's result holds a note that the server writes, never the tool's output (ADR 0154). The server writes
- * the note whatever the agent sent, so no release of the agent can store output, also during a rolling upgrade.
+ * the note whatever the agent sent, so no release of the agent can store output.
  */
 final class ContextToolNotes {
 

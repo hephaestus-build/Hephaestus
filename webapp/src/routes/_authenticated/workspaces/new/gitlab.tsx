@@ -57,10 +57,9 @@ function GitLabWizardPage() {
 		onSuccess: (data) => {
 			queryClient.setQueryData<WorkspaceListItem[]>(listWorkspacesQueryKey(), (workspaces) => [
 				...(workspaces ?? []),
-				// Nothing is public yet, and the creator is its first owner; the refetch below says what the server reads.
+				// The creator is its first owner; the refetch below says what the server reads.
 				{
 					...data,
-					publishesPublicActivity: false,
 					sites: [],
 					workSources: [],
 					activitySources: [],

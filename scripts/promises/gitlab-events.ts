@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { eventually, marker, type Person, SERVER_URL } from "./server.ts";
 import { STAND_IN, webhookOf } from "./stand-in.ts";
-import { type MergeRequest, missesItsWebhook, type TeamWorkspace } from "./state.ts";
+import { listedReaders, type MergeRequest, missesItsWebhook, type TeamWorkspace } from "./state.ts";
 
 type Member = TeamWorkspace["people"][number];
 
@@ -81,6 +81,7 @@ export async function connectWebhook(workspace: TeamWorkspace, owner: Person) {
 		const { text } = await owner.request("GET", connections);
 		return text.includes("WEBHOOK_UNAVAILABLE") ? undefined : webhookOf(workspace.project);
 	});
+	await listedReaders(workspace);
 	return async (event: Readonly<Record<string, unknown>>) => {
 		const { status } = await fetch(`${SERVER_URL}${new URL(webhook.url).pathname}`, {
 			method: "POST",

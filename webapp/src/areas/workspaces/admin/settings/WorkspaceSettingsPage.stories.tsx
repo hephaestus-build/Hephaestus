@@ -14,22 +14,6 @@ import {
 	type WorkspaceSettingsPageProps,
 } from "./WorkspaceSettingsPage";
 
-const publicActivity = {
-	workspaceName: "AET",
-	address: "https://hephaestus.build/w/ase",
-	state: {
-		status: "ready",
-		enabled: false,
-		allowSearchEngines: false,
-		contributorsWithoutAccount: false,
-		live: false,
-		pending: undefined,
-	},
-	onEnabledChange: fn(),
-	onSearchEnginesChange: fn(),
-	onContributorsWithoutAccountChange: fn(),
-} satisfies WorkspaceSettingsPageProps["publicActivity"];
-
 const hiddenPeople = {
 	state: {
 		status: "ready",
@@ -68,7 +52,6 @@ const meta = preview.meta({
 		workspaceSlug: "ase",
 		practicesEnabled: true,
 		boardReviews: { status: "ready", enabled: false, pending: false, onChange: fn() },
-		publicActivity,
 		hiddenPeople,
 		dangerZone: {
 			ownerCheck: { status: "known", owner: true },
@@ -89,7 +72,6 @@ export const Default = meta.story({
 		// Activity and Hephaestus have no switch here: this card only says where each is decided.
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
 		await expect(capabilities.queryByRole("switch")).not.toBeInTheDocument();
-		await expect(canvas.getByRole("switch", { name: "Publish the page" })).not.toBeChecked();
 		await expect(canvas.getByRole("link", { name: /AI models/u })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/models",

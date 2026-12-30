@@ -1,6 +1,9 @@
 # ADR 0093: Members see activity, and a workspace can publish its public work
 
 **Status:** Accepted
+
+> **Note (2026-12-30):** The public activity page was removed on 30 December 2026. It may return later.
+
 **Date:** 2026-11-10
 **Authors:** Felix T.J. Dietrich
 **Amended by:** [ADR 0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md)
@@ -17,7 +20,7 @@ ADR 0052 reversed the "never ranks" rule of ADR 0045. ADR 0051 carried five upda
 Some text no longer held. The **Show me** default, the notice, the public fields, the visibility check and the anonymous endpoint count had changed.
 This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decision of 2026-11-11.
 
-[Privacy](../user/privacy.mdx), [Public activity page](../user/public-activity.mdx) and [Public activity pages](../admin/public-activity.mdx) are the reader pages. [Activity people aggregate](../contributor/activity-people-aggregate.mdx) keeps the design.
+[Privacy](../user/privacy.mdx), [Public activity page](https://github.com/hephaestus-build/Hephaestus/blob/7a463624063c3943b0c1d0fef1cbac32992e910c/docs/user/public-activity.mdx) and [Public activity pages](https://github.com/hephaestus-build/Hephaestus/blob/7a463624063c3943b0c1d0fef1cbac32992e910c/docs/admin/public-activity.mdx) are the reader pages. [Activity people aggregate](../contributor/activity-people-aggregate.mdx) keeps the design.
 
 ## Decision drivers
 
@@ -38,7 +41,7 @@ This ADR states at 1.0 who sees what, as rules. Rule 9 records a product decisio
 1. **Activity needs a workspace membership.** It shows a repository only when the server can confirm that every current member may read it on the provider (`RepositoryReadAccess`).
    Open work shows no counts of people, so it follows the signed-in member alone.
    Enforced by: `ActivityControllerIntegrationTest#shouldDenyEveryAnonymousActivityReadEvenWhenTheWorkspacePublicActivityEnabled`.
-2. **Counts, never a score.** **Contributions** adds pull requests opened, pull requests reviewed and issues opened. Each reviewed pull request counts once. No count has a weight, and no other total exists. Reviews of one's own work and bots never count. An outcome counts for the author.
+2. **Counts, never a score.** **Contributions** adds pull requests opened, pull requests reviewed and issues opened. Each reviewed pull request counts once. No count has a weight, and no other total exists. Reviews of one's own work and bots never count. An outcome counts for the author. The event itself names the person who merged or closed the work, if the provider named them.
    Enforced by: `ActivityControllerIntegrationTest#shouldCountDistinctWorkAcrossReviewsAndWeeksWhenContributorReviewsRepeatedly`, `#shouldExcludeOwnReviewsAndUnmonitoredRepositoriesWhenCountingPeople` and `#shouldSeparateBotsAndIncludeOutsideContributorsWhenMembershipIsNotRequired`.
 3. **Every count opens its list,** and the list follows the rules of its count. Charts are weekly, never a daily calendar.
    Enforced by: `ActivityControllerIntegrationTest#shouldAddUpToTheSummaryWhenEveryPageOfWorkspaceWorkIsWalked`. Weekly only: not enforced. Review catches a daily series in a DTO.

@@ -3,7 +3,7 @@
  * keyboard only, in the built app. The overlays nest here: an alert dialog inside a drawer level over
  * the page. Stories prove each level alone (`ReviewLevel` › `CancelByKeyboard`); this proves what a
  * reader meets across the route: the order Tab reaches the controls in, what is announced, where focus
- * goes after each overlay, and the drawer in both themes, at 320 CSS pixels, and with reduced motion.
+ * goes after each overlay, and the drawer in both themes with reduced motion, and the review page at 320 CSS pixels.
  *
  * The API is the synthetic workspace of the user-guide screenshots, with the review fixtures of the
  * route tests, so it needs no review runtime.
@@ -277,10 +277,12 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 	});
 
 	await test.step("the level and the list under it pass axe in the dark theme and fit 320 px", async () => {
-		// The theme follows the system from the page's load, so the level opens again from its address.
+		// A direct visit opens the full page. Use the same link to test the drawer over the list.
 		await page.emulateMedia({ colorScheme: "dark" });
-		await page.goto(levelUrl);
 		await expect(page.locator("html")).toHaveClass(/dark/u);
+		await expect(opener).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(page).toHaveURL(levelUrl);
 		await expect(level).toBeVisible();
 		await settled(page);
 		expect(await axeViolations(page)).toEqual([]);
@@ -288,8 +290,6 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 			contentType: "image/png",
 			body: await page.screenshot(),
 		});
-		await page.setViewportSize({ width: 320, height: 640 });
-		await expect.poll(async () => sideways(page.locator("html")), "the page").toBe(0);
 		await expect
 			.poll(async () => sideways(level.locator('[data-slot="drawer-body"]')), "the level's body")
 			.toBe(0);
@@ -298,12 +298,38 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 				level.evaluate((element) => element.getBoundingClientRect().right <= window.innerWidth),
 			)
 			.toBe(true);
+		// At phone width the router replaces the drawer with the same review on its own page.
+		await page.setViewportSize({ width: 320, height: 640 });
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		const reviewPage = page.locator('[data-slot="page"]').filter({
+			has: page.getByRole("heading", { name: "Review", level: 1, exact: true }),
+		});
+		await expect(reviewPage.getByRole("button", { name: "Request another review" })).toBeVisible();
+		await expect(page).toHaveURL(levelUrl);
+		await expect.poll(async () => sideways(page.locator("html")), "the page").toBe(0);
+		await expect.poll(async () => sideways(reviewPage), "the review at 320 px").toBe(0);
+		await expect
+			.poll(async () =>
+				reviewPage.evaluate(
+					(element) => element.getBoundingClientRect().right <= window.innerWidth,
+				),
+			)
+			.toBe(true);
 		expect(await axeViolations(page)).toEqual([]);
-		await testInfo.attach("review level, 320 px, dark", {
+		await testInfo.attach("review page, 320 px, dark", {
 			contentType: "image/png",
 			body: await page.screenshot(),
 		});
-		// The level covers the list, so the list's own rows are read with the level closed.
+		// A direct visit has no in-app history. Its Back link names the parent list.
+		await page.goto(`/w/${WORKSPACE}/admin/practices/reviews`);
+		await page.goto(levelUrl);
+		await expect(
+			page.getByRole("heading", { name: "Review", level: 1, exact: true }),
+		).toBeVisible();
+		await expect(page.getByRole("link", { name: "Back to Practice reviews" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Request another review" })).toBeVisible();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		// Check the list itself at the same width.
 		await page.goto(`/w/${WORKSPACE}/admin/practices/reviews`);
 		await settled(page);
 		expect(await axeViolations(page)).toEqual([]);

@@ -70,16 +70,16 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         when(bucket.store(any(), any())).thenReturn(false);
         var accountId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Test account")).getId());
-        client.put()
-                .uri("/user/public-activity")
+        client.post()
+                .uri("/user/settings")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId))
-                .bodyValue(Map.of("visible", true))
+                .bodyValue(Map.of("practiceFeedbackDeliveryEnabled", false))
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.visible")
-                .isEqualTo(true);
+                .jsonPath("$.practiceFeedbackDeliveryEnabled")
+                .isEqualTo(false);
         verifyNoInteractions(bucket);
     }
 

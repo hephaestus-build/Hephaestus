@@ -86,6 +86,7 @@ function actorFor(person?: ProviderReference): GitHubActor | undefined {
 				? kind
 				: "person",
 		login,
+		name: person.title,
 		avatar: address(person.avatarUrl)?.href,
 	};
 }
@@ -276,7 +277,7 @@ export const citations = {
 		return (
 			<GitHubComment
 				comment={{
-					author: { kind: "person", login: author.nativeLabel, avatar: photo },
+					author: { kind: "person", login: author.nativeLabel, name: author.title, avatar: photo },
 					when,
 					whenUrl: message.url,
 					edited,
@@ -298,6 +299,7 @@ export const citations = {
 									login:
 										firstNonBlank(turn.author.nativeLabel, turn.author.title) ??
 										turn.author.noun.one,
+									name: turn.author.title,
 									avatar: address(turn.author.avatarUrl)?.href,
 								},
 								when: turn.sent && formatDateTime(turn.sent),

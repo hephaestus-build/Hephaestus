@@ -127,8 +127,8 @@ public class FeedbackDeliveryPolicy {
             // The piece has a copy that rests on no marked result; the others end, as a later mark ends them.
             if (marked) copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
             var automatic = check(row, FeedbackCheckStage.AUTOMATIC);
-            if (automatic.allowed()) sendQueue.queueBySeal(row, deadline);
-            else withhold(row, Objects.requireNonNull(automatic.reason()));
+            if (!automatic.allowed()) withhold(row, Objects.requireNonNull(automatic.reason()));
+            else if (!sendQueue.queueBySeal(row, deadline)) withhold(row, FeedbackStopReason.ITEM_NOT_VISIBLE);
         }
     }
 }

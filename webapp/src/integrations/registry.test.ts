@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { useArtwork } from "./registry";
+import { byProvider, useArtwork } from "./registry";
 
 const loaded = vi.hoisted(() => new Set<string>());
 vi.mock(import("./github/artwork"), async (load) => {
@@ -31,4 +31,12 @@ it("loads artwork for each displayed tool and leaves unknown history neutral", a
 	expect(view.result.current).toBeUndefined();
 	view.unmount();
 	other.unmount();
+});
+
+it("names review requests and failed checks in each tool", () => {
+	expect(byProvider.get("GITHUB")?.reviewSections?.requests).toBe("Review requested");
+	expect(byProvider.get("GITLAB")?.reviewSections?.requests).toBe("Review requested");
+	expect(byProvider.get("GITHUB")?.reviewSections?.failed).toBe("Checks failing");
+	expect(byProvider.get("GITLAB")?.reviewSections?.failed).toBe("Failed pipelines");
+	expect(byProvider.get("SLACK")?.reviewSections).toBeUndefined();
 });

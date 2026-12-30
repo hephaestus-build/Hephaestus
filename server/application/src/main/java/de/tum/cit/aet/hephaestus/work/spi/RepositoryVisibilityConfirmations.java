@@ -37,5 +37,6 @@ public interface RepositoryVisibilityConfirmations {
             long connectionId,
             long generation,
             @Nullable Instant publicAt,
-            @Nullable Instant readersAt) {}
+            @Nullable Instant readersAt,
+            boolean gitLab) {}
 }

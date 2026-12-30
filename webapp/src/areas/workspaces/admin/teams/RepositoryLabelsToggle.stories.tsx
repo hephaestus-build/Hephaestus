@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
@@ -23,7 +23,7 @@ const mockRepo: RepositoryInfo = {
 	hiddenFromContributions: false,
 };
 
-const mockTeam: TeamInfo = {
+const mockTeam: TeamInfo = exampleTeam({
 	id: 1,
 	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "1", title: "Team Alpha" }),
 	hidden: false,
@@ -40,7 +40,7 @@ const mockTeam: TeamInfo = {
 			repository: mockRepo,
 		},
 	],
-};
+});
 
 const catalog: LabelInfo[] = [
 	{

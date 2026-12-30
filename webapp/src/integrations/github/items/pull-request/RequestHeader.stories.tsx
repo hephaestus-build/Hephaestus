@@ -41,4 +41,12 @@ export const NarrowHeader = meta.story({
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	render: () => <Sample ids={[311]} register="compact" />,
+	play: async ({ canvas, userEvent }) => {
+		const views = canvas.getByRole("group", { name: "Pull request views" });
+		const viewport = views.querySelector("[data-slot=scroll-area-viewport]");
+		await waitFor(async () => expect(viewport).toHaveAttribute("tabindex", "0"));
+		await userEvent.tab();
+		await expect(viewport).toHaveFocus();
+		await expectNoPageOverflow();
+	},
 });

@@ -35,6 +35,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimeline;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
@@ -113,6 +115,7 @@ public class GitHubPullRequestSyncService {
     private final PullRequestRepository pullRequestRepository;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubPullRequestProcessor pullRequestProcessor;
+    private final GitHubTimelineRecorder timelines;
     private final GitHubClosingIssueClient closingIssueClient;
     private final GitHubPullRequestReviewSyncService reviewSyncService;
     private final GitHubPullRequestReviewCommentSyncService reviewCommentSyncService;
@@ -661,6 +664,7 @@ public class GitHubPullRequestSyncService {
         }
         Instant fetchedAt;
         GitHubPullRequestDTO dto;
+        GitHubTimeline timeline;
         try {
             var args = new Arguments(
                     Map.of(
@@ -691,6 +695,7 @@ public class GitHubPullRequestSyncService {
             if (pull != null && result.missingItem()) pull.setClosingIssuesReferences(new GHIssueConnection());
             else closingIssueClient.completeReferences(() -> grant, waiter, pull);
             dto = GitHubPullRequestDTO.fromPullRequest(pull);
+            timeline = GitHubTimeline.of(pull);
             if (dto == null) {
                 log.debug(
                         "Skipped pull request refresh: reason=notFound, repoName={}, prNumber={}",
@@ -719,11 +724,14 @@ public class GitHubPullRequestSyncService {
             if (repo == null) {
                 return false;
             }
-            return store.apply(
-                            dto,
-                            ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
-                                    .withObservedAt(fetchedAt))
-                    != null;
+            ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
+                    .withObservedAt(fetchedAt);
+            PullRequest stored = store.apply(dto, context);
+            if (stored == null) {
+                return false;
+            }
+            timelines.record(stored, timeline, context);
+            return true;
         });
     }
 
@@ -811,6 +819,7 @@ public class GitHubPullRequestSyncService {
             if (entity == null) {
                 continue;
             }
+            timelines.record(entity, prWithReviews.timeline(), context);
             prsSynced++;
 
             // Process embedded conversation comments through the shared issue-comment processor —

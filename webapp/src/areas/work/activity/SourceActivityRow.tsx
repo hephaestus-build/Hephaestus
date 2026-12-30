@@ -3,11 +3,11 @@ import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { ItemContent } from "@/components/ui/item";
 import { placeName, refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
+import { WorkRow } from "@/integrations/items/WorkRow";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { ActivityItemFacts } from "./ActivityItemFacts";
 import { ActivityTimelineFrame, type ActivityTimelineFrameProps } from "./ActivityTimeline";
 import { hasActivityName, withReview, type TimelineEvent } from "./timeline-events";
-import { WorkRowContent } from "./WorkRowContent";
 
 export type SourceActivity = StoredActivity & { lastOccurredAt: Date };
 
@@ -62,19 +62,11 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 			title={
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
-						<WorkRowContent
-							itemId={item.itemId}
-							latestEvent={events[0]?.label}
-							work={{
-								reference,
-								author: hasActivityName(item.author) ? { reference: item.author } : undefined,
-							}}
-							inPlace={inPlace || placeName(reference) === undefined}
-							captions={[]}
+						<WorkRow
+							item={item}
+							hidePlace={inPlace || placeName(reference) === undefined}
+							aside={item.scm && <ActivityItemFacts item={item} />}
 						/>
-						<div className="ps-5 empty:hidden">
-							<ActivityItemFacts item={item} />
-						</div>
 					</ItemContent>
 					<LinkedWorkAction
 						item={{ itemId: item.itemId, hasLinkedWork: item.hasLinkedWork, work: { reference } }}

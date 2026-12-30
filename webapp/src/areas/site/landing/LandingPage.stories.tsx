@@ -9,18 +9,20 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LandingPage } from "./LandingPage";
 
-const meta = preview.meta({
-	component: LandingPage,
-	tags: ["page"],
-	parameters: { docs: isolatedDocs, layout: "fullscreen" },
-	args: { onSignIn: fn() },
-	render: (args: ComponentProps<typeof LandingPage>) => (
+const directSignIn = fn();
+
+function LandingStory({
+	showPasskey,
+	...args
+}: ComponentProps<typeof LandingPage> & { showPasskey: boolean }) {
+	return (
 		<>
 			<SkipToContent />
 			<PublicHeader
 				session="signed-out"
 				sessionRetryPending={false}
 				onSignIn={args.onSignIn}
+				passkey={showPasskey ? { pending: false, onSignIn: directSignIn } : undefined}
 				onRetrySession={fn()}
 			/>
 			<main id="main-content" tabIndex={-1}>
@@ -28,10 +30,30 @@ const meta = preview.meta({
 			</main>
 			<PublicFooter />
 		</>
-	),
+	);
+}
+
+const meta = preview.meta({
+	component: LandingPage,
+	tags: ["page"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
+	args: { onSignIn: fn() },
+	render: (args) => <LandingStory {...args} showPasskey />,
 });
 
 export const Default = meta.story();
+
+export const WithoutPasskey = meta.story({
+	render: (args) => <LandingStory {...args} showPasskey={false} />,
+});
+
+export const DirectSignIn = meta.story({
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Sign in with a passkey" }));
+		await expect(directSignIn).toHaveBeenCalledOnce();
+		await expect(args.onSignIn).not.toHaveBeenCalled();
+	},
+});
 
 export const Phone = meta.story({
 	parameters: { chromatic: { viewports: [375] } },
@@ -73,6 +95,7 @@ export const KeyboardPath = meta.story({
 		const links = [
 			canvas.getByRole("link", { name: "Skip to main content" }),
 			header.getByRole("link", { name: "Hephaestus home" }),
+			header.getByRole("button", { name: "Sign in with a passkey" }),
 			header.getByRole("button", { name: "Sign in" }),
 			canvas.getByRole("link", { name: /^What can I ask/u }),
 			canvas.getByRole("link", { name: /^Run it yourself/u }),

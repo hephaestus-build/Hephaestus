@@ -234,7 +234,10 @@ public class PullRequestContentSource {
             }
         }
         if (selectedKinds.contains(COMMENTS)) {
-            CommentCapture comments = loadComments(capture.workspaceId(), pullRequestId);
+            CommentCapture comments = loadComments(
+                    capture.workspaceId(),
+                    pullRequestId,
+                    Objects.requireNonNull(capture.pinned().integration()).kind());
             storeComments(files, comments, capture);
             var limitation = capture.discussionLimitation(pullRequest);
             List<String> missing = new ArrayList<>();
@@ -517,15 +520,18 @@ public class PullRequestContentSource {
         if (instant != null) node.put(field, instant.toString());
     }
 
-    private CommentCapture loadComments(long workspaceId, long pullRequestId) {
+    private CommentCapture loadComments(long workspaceId, long pullRequestId, IntegrationKind kind) {
         var posted = deliveredCommentLookup.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
-        return loadComments(pullRequestId, Pageable.unpaged(), posted);
+        return loadComments(pullRequestId, Pageable.unpaged(), posted, kind);
     }
 
     private CommentCapture loadComments(
-            long pullRequestId, Pageable limit, DeliveredPullRequestCommentLookup.CommentIds posted) {
-        var comments =
-                new ArrayList<>(reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, limit));
+            long pullRequestId,
+            Pageable limit,
+            DeliveredPullRequestCommentLookup.CommentIds posted,
+            IntegrationKind kind) {
+        var comments = new ArrayList<>(reviewCommentRepository.findRecentWithContextByPullRequestId(
+                pullRequestId, kind.equals(IntegrationKind.GITLAB), limit));
         comments.removeIf(comment -> ReviewCommand.matches(comment.getBody())
                 || (comment.getNativeId() != null && posted.inline().contains(comment.getNativeId())));
         comments.sort(Comparator.comparing(
@@ -538,7 +544,7 @@ public class PullRequestContentSource {
         // Looking up delivery receipts would also load unrelated discussions. If capture excluded a
         // delivered comment, this record differs and the reader rejects its fingerprint.
         var posted = new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of());
-        return buildReviewComments(loadComments(pullId, Pageable.ofSize(48), posted), kind, leftOut);
+        return buildReviewComments(loadComments(pullId, Pageable.ofSize(48), posted, kind), kind, leftOut);
     }
 
     private JsonNode buildReviewComments(

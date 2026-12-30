@@ -52,7 +52,9 @@ public class OutlineComparisonController {
         try {
             item = Long.parseLong(itemId);
         } catch (NumberFormatException invalid) {
-            throw new EntityNotFoundException("Item", itemId);
+            var missing = new EntityNotFoundException("Item", itemId);
+            missing.initCause(invalid);
+            throw missing;
         }
         if (item <= 0 || !Long.toString(item).equals(itemId) || from.equals(to))
             throw new EntityNotFoundException("Item", itemId);

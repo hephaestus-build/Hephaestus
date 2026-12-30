@@ -83,23 +83,6 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         """, nativeQuery = true)
     int retainPublicActivityObjections(@Param("accountId") long accountId);
 
-    @Modifying
-    @Query(value = """
-        DELETE FROM identity_restriction o USING identity l
-        WHERE l.account_id = :accountId AND l.provider_id = o.provider_id AND l.provider_user_key = o.provider_user_key AND l.provider_team_id = o.provider_team_id AND o.kind = 'HIDE_PUBLIC'
-        """, nativeQuery = true)
-    int clearLinkedPublicActivityObjections(@Param("accountId") long accountId);
-
-    /**
-     * Forgets that the upgrade hid this account only because it never answered: from now on its value
-     * is its own choice, which a rollback of that upgrade must not overwrite.
-     */
-    @Modifying
-    @Query(
-            value = "DELETE FROM account_public_activity_hidden_by_default WHERE account_id = :accountId",
-            nativeQuery = true)
-    int forgetPublicActivityHiddenByDefault(@Param("accountId") long accountId);
-
     @Override
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices$RestoreNoticeState(

@@ -16,7 +16,6 @@ import {
 	ProductFeedbackSharingSetting,
 	type ProductFeedbackSharingSettingProps,
 } from "@/areas/accounts/settings/ProductFeedbackSharingSetting";
-import { PublicActivitySetting } from "@/areas/accounts/settings/PublicActivitySetting";
 import { ResearchSetting } from "@/areas/accounts/settings/ResearchSetting";
 import { SessionsSection } from "@/areas/accounts/settings/SessionsSection";
 import { SettingsDialog, type SettingsDialogProps } from "@/areas/accounts/settings/SettingsDialog";
@@ -77,6 +76,7 @@ const PANES = {
 						providerType: "GITHUB",
 						use: "SIGN_IN",
 						reference: ada.reference,
+						canDisconnect: false,
 						subject: "583231",
 						username: ada.login,
 						displayName: ada.reference.title ?? ada.login,
@@ -237,13 +237,6 @@ const PANES = {
 	privacy: (
 		<>
 			<SettingsGroup title="What everyone can see">
-				<Stateful<boolean> initial>
-					{(visible, setVisible) => (
-						<PublicActivitySetting
-							state={{ status: "ready", visible, pending: false, onVisibleChange: setVisible }}
-						/>
-					)}
-				</Stateful>
 				<ProductFeedbackSharingSetting state={SHARING} />
 			</SettingsGroup>
 			<SlackPreferencesSection

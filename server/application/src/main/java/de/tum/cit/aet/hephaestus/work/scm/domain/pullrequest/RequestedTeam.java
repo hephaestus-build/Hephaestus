@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -13,6 +15,7 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
+import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -31,7 +34,10 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "pull_request_requested_team",
-        indexes = @Index(name = "idx_pull_request_requested_team_team", columnList = "team_id"))
+        indexes = {
+            @Index(name = "idx_pull_request_requested_team_team", columnList = "team_id"),
+            @Index(name = "idx_requested_team_requested_by", columnList = "requested_by_id")
+        })
 @Getter
 @NoArgsConstructor
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
@@ -62,6 +68,19 @@ public class RequestedTeam {
     @OnDelete(action = OnDeleteAction.CASCADE)
     @ToString.Exclude
     private Team team;
+
+    /** When the request that stands now was made. Null where no event of the provider named it. */
+    @Column(name = "requested_at", insertable = false, updatable = false)
+    private @Nullable Instant requestedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+            name = "requested_by_id",
+            insertable = false,
+            updatable = false,
+            foreignKey = @ForeignKey(name = "fk_requested_team_requested_by"))
+    @ToString.Exclude
+    private @Nullable User requestedBy;
 
     /** Both must already be stored: the pair is the row's key. */
     public RequestedTeam(PullRequest pullRequest, Team team) {

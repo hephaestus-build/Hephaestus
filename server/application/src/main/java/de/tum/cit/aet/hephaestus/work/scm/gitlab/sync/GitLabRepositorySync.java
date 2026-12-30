@@ -682,6 +682,8 @@ public class GitLabRepositorySync {
                 listReaders(session.scopeId(), rtmId, repo, read);
                 if (!current(read)) continue;
             }
+            syncFeatureAccess(session.scopeId(), repo, read);
+            if (!current(read)) continue;
 
             // Commits — the JGit backfill provides diff stats and file changes; the REST sync
             // runs only when no backfill bean exists.
@@ -953,6 +955,17 @@ public class GitLabRepositorySync {
             throw stop;
         } catch (Exception e) {
             log.warn("Failed reader listing: scopeId={}, repo={}", scopeId, project.getNameWithOwner(), e);
+        }
+    }
+
+    /** The rest of the project's sync goes on without it. */
+    private void syncFeatureAccess(Long scopeId, Repository project, GitLabProjectAdmission.ProjectRead start) {
+        try {
+            projectSyncService.syncFeatureAccess(scopeId, admission.renewed(start));
+        } catch (SyncRunLostException stop) {
+            throw stop;
+        } catch (RuntimeException e) {
+            log.warn("Failed feature access sync: scopeId={}, repo={}", scopeId, project.getNameWithOwner(), e);
         }
     }
 

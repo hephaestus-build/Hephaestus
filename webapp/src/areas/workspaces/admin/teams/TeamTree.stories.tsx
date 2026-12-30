@@ -1,6 +1,6 @@
 import { fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
 
@@ -40,7 +40,7 @@ const bug: LabelInfo = {
 	repository: repoA,
 };
 
-const child: TeamInfo = {
+const child: TeamInfo = exampleTeam({
 	id: 2,
 	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "2", title: "Frontend" }),
 	hidden: false,
@@ -50,9 +50,9 @@ const child: TeamInfo = {
 	repositories: [repoB],
 	labels: [],
 	members: [],
-};
+});
 
-const parent: TeamInfo = {
+const parent: TeamInfo = exampleTeam({
 	id: 1,
 	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "1", title: "Platform" }),
 	hidden: false,
@@ -75,7 +75,7 @@ const parent: TeamInfo = {
 	],
 	repositories: [repoA],
 	labels: [bug],
-};
+});
 
 const childrenMap = new Map<number, TeamInfo[]>([[1, [child]]]);
 const displaySet = new Set<number>([1, 2]);

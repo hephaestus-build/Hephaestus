@@ -55,9 +55,8 @@ class ActionRequestTest extends BaseUnitTest {
     void shouldAskForAnOperationOfExactlyACommentOnTheWork() {
         var notNeeded = RestoreScope.NotNeeded.INSTANCE;
 
-        assertThat(request(ActionKind.WORK_COMMENT, FeedbackSendAction.EDIT, notNeeded)
-                        .operation())
-                .isEqualTo(FeedbackSendAction.EDIT);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> request(ActionKind.WORK_COMMENT, FeedbackSendAction.EDIT, notNeeded));
         assertThatIllegalArgumentException().isThrownBy(() -> request(ActionKind.WORK_COMMENT, null, notNeeded));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> request(ActionKind.EMAIL, FeedbackSendAction.EDIT, notNeeded));
@@ -65,10 +64,12 @@ class ActionRequestTest extends BaseUnitTest {
 
     /** An edit and a removal can repeat, so only a post and its read back name the target of a restore check. */
     @ParameterizedTest
-    @EnumSource(FeedbackSendAction.class)
+    @EnumSource(
+            value = FeedbackSendAction.class,
+            names = {"POST", "RETRACT"})
     void shouldAskForATargetOfExactlyTheCommentsThatARestoreChecks(FeedbackSendAction operation) {
         var target = new RestoreScope.Target("work:1", Instant.EPOCH);
-        boolean checked = operation == FeedbackSendAction.POST || operation == FeedbackSendAction.READBACK;
+        boolean checked = operation == FeedbackSendAction.POST;
         RestoreScope accepted = checked ? target : RestoreScope.NotNeeded.INSTANCE;
         RestoreScope refused = checked ? RestoreScope.NotNeeded.INSTANCE : target;
 

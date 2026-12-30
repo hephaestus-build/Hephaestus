@@ -126,6 +126,32 @@ public class Repository extends BaseGitServiceEntity {
     @Column(insertable = false, updatable = false)
     private @Nullable Instant readersListedAt;
 
+    /**
+     * Who may open the issues of a GitLab project: everyone who may open the project, or only its members. Null is
+     * unknown, and then counts as limited. Only {@link RepositoryObservationStore#featureAccess} writes these fields.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable FeatureAccess issuesAccess;
+
+    /** As {@link #issuesAccess}, for merge requests. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable FeatureAccess mergeRequestsAccess;
+
+    /** As {@link #issuesAccess}, for the files of the repository. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable FeatureAccess repositoryAccess;
+
+    /** When the levels were read last. */
+    @Column(insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant featureAccessReadAt;
+
     /** A listing must still hold the generation it saw before the provider read. */
     @Column(nullable = false, insertable = false, updatable = false)
     @ColumnDefault("0")
@@ -166,6 +192,12 @@ public class Repository extends BaseGitServiceEntity {
     /** Whether only people with a grant read it, so that the provider can list them all. */
     public boolean isPrivateOnProvider() {
         return visibility == Visibility.PRIVATE;
+    }
+
+    public enum FeatureAccess {
+        ENABLED,
+        PRIVATE,
+        DISABLED
     }
 
     public enum Visibility {

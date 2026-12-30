@@ -58,7 +58,6 @@ public final class WorkspaceTestFixtures {
         workspace.setDisplayName("Workspace " + slug);
         workspace.setAccountLogin(slug + "-org");
         workspace.setAccountType(AccountType.ORG);
-        workspace.setPublicActivityEnabled(true);
         workspace.resume();
         return workspace;
     }
@@ -191,6 +190,14 @@ public final class WorkspaceTestFixtures {
                         JOIN repository r ON r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
                         WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))
                         """, (row, index) -> row.getLong(1), workspaceId, excluded), Duration.ZERO);
+    }
+
+    /** A project whose latest sync observed all three GitLab features enabled. */
+    public static void enabledGitLabFeatures(JdbcTemplate jdbc, long repositoryId) {
+        jdbc.update("""
+                UPDATE repository SET issues_access = 'ENABLED', merge_requests_access = 'ENABLED',
+                    repository_access = 'ENABLED', feature_access_read_at = statement_timestamp() WHERE id = ?
+                """, repositoryId);
     }
 
     /**
@@ -433,7 +440,6 @@ public final class WorkspaceTestFixtures {
             workspace.setDisplayName("Workspace " + installationId);
             workspace.setAccountLogin(login);
             workspace.setAccountType(AccountType.ORG);
-            workspace.setPublicActivityEnabled(false);
         }
 
         public WorkspaceBuilder withStatus(Workspace.WorkspaceStatus status) {
@@ -469,7 +475,6 @@ public final class WorkspaceTestFixtures {
             workspace.setDisplayName("GitLab " + groupPath);
             workspace.setAccountLogin(groupPath);
             workspace.setAccountType(AccountType.ORG);
-            workspace.setPublicActivityEnabled(false);
         }
 
         public GitLabWorkspaceBuilder withSlug(String slug) {

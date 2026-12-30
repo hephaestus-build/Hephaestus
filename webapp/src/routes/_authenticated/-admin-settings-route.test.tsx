@@ -7,22 +7,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import {
 	adminGetPublicAddressQueryKey,
 	adminGetSilentModeQueryKey,
-	getPublicActivityPolicyQueryKey,
 	getPublicUsagePolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type {
-	PublicActivityPolicy,
-	PublicAddress,
-	PublicUsagePolicy,
-	RestoreHoldRaised,
-} from "@/api/types.gen";
+import type { PublicAddress, PublicUsagePolicy, RestoreHoldRaised } from "@/api/types.gen";
 import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { deferred } from "@/test/async";
 import { dismissConfirmAccess } from "@/test/confirm-access";
 import { ObserverStub } from "@/test/observers";
-import { testReadRetry } from "@/test/read-retry";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
@@ -51,10 +44,6 @@ async function readsSettled(queryClient: QueryClient) {
 	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 }
 
-function activityPolicy(allowed: boolean, etag = '"1"'): PublicActivityPolicy {
-	return { allowed, etag };
-}
-
 /** Each state of silent mode has a tag of its own. Only the time tells which one is newer. */
 const changedAt = (change: number) => `2026-08-03T08:00:0${change}Z`;
 
@@ -67,19 +56,6 @@ function engaged(change: number) {
 		changedByAccountId: 42,
 	};
 }
-
-testReadRetry({
-	path: "/admin/settings",
-	endpoint: "*/admin/settings/public-activity",
-	heading: "Public activity pages",
-	loaded: { role: "switch", name: "Allow public activity pages" },
-	refusalTitle: "You do not have access to the public activity setting",
-	retrySubject: "public activity setting",
-	prepare: () => {
-		serve("get", "*/admin/settings/silent-mode", ok(engaged(1)));
-	},
-	success: () => HttpResponse.json(activityPolicy(true)),
-});
 
 const off = (change: number, accountId = 7) => ({
 	engaged: false,
@@ -291,7 +267,6 @@ describe("silent mode", () => {
 	it("withdraws refused settings from the page and the banner, also through a later outage and an accepted change, and shows only a fresh read", async () => {
 		const user = userEvent.setup();
 		const reads = serve("get", SILENT_MODE, ok(engaged(1)));
-		serve("get", "*/admin/settings/public-activity", ok(activityPolicy(false)));
 		const accepted = deferred();
 		const changes = serve("patch", SILENT_MODE, async () => {
 			await accepted.promise;
@@ -309,7 +284,7 @@ describe("silent mode", () => {
 		expectSettingsWithdrawn();
 		expect(screen.queryByRole("button", { name: "Retry (instance settings)" })).toBeNull();
 		screen.getByRole("button", { name: "Send test email" });
-		await screen.findByRole("switch", { name: "Allow public activity pages" });
+		await screen.findByRole("switch", { name: "Publish statistics" });
 
 		reads.answer = failed(503);
 		await rereadSilentMode(queryClient);
@@ -378,8 +353,6 @@ describe("silent mode", () => {
 	});
 });
 
-const ACTIVITY = "*/admin/settings/public-activity";
-const ACTIVITY_SWITCH = "Allow public activity pages";
 const USAGE = "*/admin/settings/public-usage";
 const USAGE_SWITCH = "Publish statistics";
 
@@ -394,24 +367,13 @@ const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute
 describe("the operator statement", () => {
 	it("saves the whole statement with the newest revision and keeps the edit, also after another setting changes", async () => {
 		const user = userEvent.setup();
-		// The public usage switch and the public activity choice are stored apart from the statement, so neither changes its
-		// revision.
+		// The public usage switch is stored apart from the statement, so it does not change its revision.
 		let version = 1;
-		let activityVersion = 1;
 		let usageAllowed = true;
-		let allowed = false;
 		serve("get", USAGE, () => HttpResponse.json(usagePolicy(usageAllowed)));
 		serve("put", USAGE, () => {
 			usageAllowed = false;
 			return HttpResponse.json(usagePolicy(usageAllowed));
-		});
-		serve("get", ACTIVITY, () =>
-			HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`)),
-		);
-		const activityChanges = serve("put", ACTIVITY, () => {
-			allowed = true;
-			activityVersion += 1;
-			return HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`));
 		});
 		const saved = { name: "Example University" };
 		const reads = serve("get", "*/admin/settings/operator", () =>
@@ -440,9 +402,6 @@ describe("the operator statement", () => {
 		await save();
 		await screen.findByText("The statement did not arrive.");
 
-		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
-		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
-		await readsSettled(queryClient);
 		saves.answer = ok({ name: "Example University Lab", etag: '"3"' });
 		await save();
 		await screen.findByText(/Statement saved/u);
@@ -457,104 +416,6 @@ describe("the operator statement", () => {
 			['"2"', statement],
 			['"2"', statement],
 		]);
-		expect(activityChanges.requests.map(({ ifMatch }) => ifMatch)).toStrictEqual(['"1"']);
-	});
-});
-
-describe("public activity pages", () => {
-	it("change with the revision that was read, show the instance's choice, and ask for a fresh sign-in", async () => {
-		const user = userEvent.setup();
-		const reads = serve("get", ACTIVITY, ok(activityPolicy(false, '"4"')));
-		const changes = serve("put", ACTIVITY, () => {
-			reads.answer = ok(activityPolicy(false, '"5"'));
-			return HttpResponse.json(
-				{ status: 412, title: "Changed", detail: "Reload this page." },
-				{ status: 412 },
-			);
-		});
-		const queryClient = renderRouteAt("/admin/settings");
-
-		await user.click(
-			await screen.findByRole("switch", { name: ACTIVITY_SWITCH }, ROUTE_RENDER_WAIT),
-		);
-		await screen.findByText(/^The public activity setting changed\. Check the current state/u);
-		await readsSettled(queryClient);
-		expect(isOn(ACTIVITY_SWITCH)).toBe("false");
-
-		changes.answer = () => {
-			reads.answer = ok(activityPolicy(true, '"6"'));
-			return HttpResponse.json(activityPolicy(true, '"6"'));
-		};
-		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
-		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
-		await readsSettled(queryClient);
-
-		changes.answer = signInAgain;
-		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
-		await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(changes.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
-			['"4"', { allowed: true }],
-			['"5"', { allowed: true }],
-			['"6"', { allowed: false }],
-		]);
-	});
-
-	it("withdraw a refused setting, also when an earlier change is accepted, and keep the last one through an outage", async () => {
-		const user = userEvent.setup();
-		const reads = serve("get", ACTIVITY, ok(activityPolicy(false)));
-		const accepted = deferred();
-		const changes = serve("put", ACTIVITY, async () => {
-			await accepted.promise;
-			return HttpResponse.json(activityPolicy(true));
-		});
-		const queryClient = renderRouteAt("/admin/settings");
-		const rereadPolicy = async () => reread(queryClient, getPublicActivityPolicyQueryKey());
-		const retry = { name: "Retry (public activity setting)" };
-		const refused = "You do not have access to the public activity setting";
-
-		await user.click(
-			await screen.findByRole("switch", { name: ACTIVITY_SWITCH }, ROUTE_RENDER_WAIT),
-		);
-		await waitFor(() => expect(changes.requests).toHaveLength(1));
-		reads.answer = failed(403);
-		await rereadPolicy();
-		expect(reads.requests).toHaveLength(2);
-		await screen.findByText(refused);
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
-		expect(screen.queryByText("Off. No workspace can publish a page.")).toBeNull();
-		expect(screen.queryByRole("button", retry)).toBeNull();
-
-		accepted.resolve();
-		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
-		screen.getByText(refused);
-
-		// After a refusal, an outage has no last answer to keep.
-		reads.answer = failed(503);
-		await rereadPolicy();
-		await screen.findByText("We could not load the public activity setting");
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
-		expect(screen.queryByText("This setting may be out of date")).toBeNull();
-
-		const before = reads.requests.length;
-		reads.answer = ok(activityPolicy(true));
-		await user.click(screen.getByRole("button", retry));
-		await screen.findByText("On. Workspaces can publish their page.");
-		expect(isOn(ACTIVITY_SWITCH)).toBe("true");
-		expect(reads.requests).toHaveLength(before + 1);
-
-		reads.answer = failed(503);
-		await rereadPolicy();
-		await screen.findByText("This setting may be out of date");
-		expect(isOn(ACTIVITY_SWITCH)).toBe("true");
-		screen.getByText("On. Workspaces can publish their page.");
-
-		reads.answer = ok(activityPolicy(false));
-		await user.click(screen.getByRole("button", retry));
-		await screen.findByText("Off. No workspace can publish a page.");
-		expect(screen.queryByText("This setting may be out of date")).toBeNull();
-		expect(reads.requests).toHaveLength(before + 3);
-		expect(changes.requests.map(({ body }) => body)).toStrictEqual([{ allowed: true }]);
 	});
 });
 
@@ -917,7 +778,7 @@ describe("public address of this server", () => {
 
 	it("is confirmed with the address and the revision that were read, and changes can be held again", async () => {
 		const user = userEvent.setup();
-		const policy = serve("get", ACTIVITY, failed(503));
+		const policy = serve("get", USAGE, failed(503));
 		const settings = serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", ADDRESS, failed(503));
 		const confirms = serve("put", ADDRESS, failed(503));
@@ -932,10 +793,10 @@ describe("public address of this server", () => {
 			);
 
 		// Two reads fail, and each Retry names and starts only its own.
-		const retryPolicy = { name: "Retry (public activity setting)" };
+		const retryPolicy = { name: "Retry (Statistics setting)" };
 		await screen.findByRole("button", retryPolicy, ROUTE_RENDER_WAIT);
-		screen.getByText("We could not load the public activity setting");
-		expect(screen.queryByRole("switch", { name: ACTIVITY_SWITCH })).toBeNull();
+		screen.getByText("We could not load the Statistics setting");
+		expect(screen.queryByRole("switch", { name: USAGE_SWITCH })).toBeNull();
 		const retryAddress = await screen.findByRole("button", { name: "Retry (public address)" });
 		reads.answer = ok(moved);
 		await user.click(retryAddress);

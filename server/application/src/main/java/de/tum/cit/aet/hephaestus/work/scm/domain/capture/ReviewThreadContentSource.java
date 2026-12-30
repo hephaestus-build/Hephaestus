@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -149,6 +150,8 @@ public class ReviewThreadContentSource {
                 if (t == null
                         || isHephaestusThread(t, posted.inlineFeedback())
                         || t.getComments().stream()
+                                .filter(comment ->
+                                        IntegrationKind.GITLAB.equals(kind) || submitted(comment, pullRequestId))
                                 .allMatch(comment -> ReviewCommand.matches(comment.getBody())
                                         || delivered(posted.inline(), comment.getNativeId()))) {
                     continue;
@@ -259,6 +262,17 @@ public class ReviewThreadContentSource {
 
     private static boolean delivered(Set<Long> posted, @Nullable Long nativeId) {
         return nativeId != null && posted.contains(nativeId);
+    }
+
+    private static boolean submitted(PullRequestReviewComment comment, long pullRequestId) {
+        var review = comment.getReview();
+        if (review == null || !Objects.equals(review.getProviderId(), comment.getProviderId())) return false;
+        var pull = review.getPullRequest();
+        return pull != null
+                && Objects.equals(pull.getId(), pullRequestId)
+                && review.getState() != null
+                && review.getState() != PullRequestReview.State.PENDING
+                && review.getState() != PullRequestReview.State.UNKNOWN;
     }
 
     private static boolean isHephaestusThread(PullRequestReviewThread thread, Set<Long> posted) {

@@ -3,27 +3,26 @@ import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
 import { useActivityGrammar } from "./activity-grammar";
-import { personLevel } from "./activity-search";
+
 import { ActivityItemFacts } from "./ActivityItemFacts";
 import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
 
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
+import { WorkRow } from "@/integrations/items/WorkRow";
 import { formatDate, formatDateTime, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import { ActionChips } from "./ActionChip";
 import { cellEvents, type TimelineColumn } from "./activity-timeline";
-import { WorkRowContent } from "./WorkRowContent";
 
 interface TimelineProps {
 	columns: TimelineColumn[];
@@ -180,7 +179,7 @@ function EventStrip({
 }
 
 function EventText({
-	event: { actor, label, reviewId, reviewedPerson, person },
+	event: { actor, label, reviewId, reviewedPerson },
 	subjectId,
 	workspaceSlug,
 }: {
@@ -204,14 +203,8 @@ function EventText({
 			</InlineLink>
 		);
 	}
-	const link = workspaceSlug !== undefined && person !== undefined;
 	const name = actor && (
-		<ItemReference
-			to={actor.reference}
-			quiet
-			level="named"
-			interactive={workspaceSlug !== undefined && !link}
-		/>
+		<ItemReference to={actor.reference} quiet level="named" interactive={false} />
 	);
 	return (
 		<span
@@ -222,21 +215,7 @@ function EventText({
 		>
 			{label}
 			{actor && <span>·</span>}
-			{link ? (
-				<InlineLink
-					tone="prose"
-					render={
-						<DetailStackLink
-							entry={personLevel(person.login)}
-							levelSearch={{ source: person.source }}
-						/>
-					}
-				>
-					{name}
-				</InlineLink>
-			) : (
-				name
-			)}
+			{name}
 		</span>
 	);
 }
@@ -320,14 +299,13 @@ function History({
 export function ActivityTimelineRow({
 	item,
 	inPlace = true,
-	personSource,
 	...props
-}: TimelineProps & { item: TimelineRow["item"]; inPlace?: boolean; personSource?: string }) {
+}: TimelineProps & { item: TimelineRow["item"]; inPlace?: boolean }) {
 	const { work } = item;
 	const grammar = useActivityGrammar(
 		isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined,
 	);
-	const { events, omitted, cutoff } = timelineRow(item, grammar, personSource);
+	const { events, omitted, cutoff } = timelineRow(item, grammar);
 	return (
 		<ActivityTimelineFrame
 			{...props}
@@ -344,18 +322,12 @@ export function ActivityTimelineRow({
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
 						{work && (
-							<WorkRowContent
+							<WorkRow
+								item={item.activity ?? work}
 								itemId={item.itemId}
-								latestEvent={events[0]?.label}
-								inPlace={inPlace}
-								work={work}
-								captions={[]}
+								hidePlace={inPlace}
+								aside={item.activity?.scm && <ActivityItemFacts item={item.activity} />}
 							/>
-						)}
-						{item.activity && (
-							<div className="ps-5 empty:hidden">
-								<ActivityItemFacts item={item.activity} />
-							</div>
 						)}
 					</ItemContent>
 					<LinkedWorkAction item={item} />

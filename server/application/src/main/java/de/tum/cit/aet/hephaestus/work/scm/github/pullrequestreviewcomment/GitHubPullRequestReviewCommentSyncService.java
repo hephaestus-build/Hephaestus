@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCommentAuthorAs
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentState;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThreadConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO;
@@ -171,9 +172,12 @@ public class GitHubPullRequestReviewCommentSyncService {
             return ThreadSync.NOTHING;
         }
 
-        var graphQlComments = commentsConnection.getNodes();
+        // A personal token can see its owner's draft. Do not derive even the thread identity from it.
+        var graphQlComments = commentsConnection.getNodes().stream()
+                .filter(comment -> comment != null && comment.getState() == GHPullRequestReviewCommentState.SUBMITTED)
+                .toList();
         if (graphQlComments.isEmpty()) {
-            return ThreadSync.NOTHING;
+            return new ThreadSync(0, read);
         }
 
         var firstComment = graphQlComments.get(0);

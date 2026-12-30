@@ -57,6 +57,9 @@ public class FeedbackRestoreCheck {
     private record KeyPart(String key, String part) {}
 
     public CheckResult check(ActionCheck check) {
+        // This send only reads. It runs after the restore check and writes nothing that the check could find.
+        if (check.payload().path(FeedbackSendQueue.CHECK_EARLIER_COMMENT).asBoolean(false))
+            return new CheckResult.Absent();
         Long workspaceId = check.workspaceId();
         if (workspaceId == null) return new CheckResult.Unknown();
         var reader = this.reader;
@@ -174,7 +177,6 @@ public class FeedbackRestoreCheck {
         var recovered = new HashMap<>(withheld);
         for (String part : snapshot.expectedParts()) {
             var marker = exact.get(part);
-            if (marker == null && !exact.isEmpty()) marker = newest.get(part);
             if (marker != null) recovered.put(part, marker);
         }
         if (!exact.isEmpty() && exact.keySet().containsAll(snapshot.expectedParts())) {
@@ -189,7 +191,8 @@ public class FeedbackRestoreCheck {
                     recovered,
                     null);
         }
-        if (exact.isEmpty() && !newest.isEmpty() && snapshot.startedParts().isEmpty()) {
+        newest.keySet().removeAll(exact.keySet());
+        if (!newest.isEmpty() && snapshot.startedParts().isEmpty()) {
             boolean missingThread = newest.entrySet().stream()
                     .anyMatch(entry -> entry.getValue().threadRef() == null
                             && (entry.getKey().startsWith("line-")

@@ -7,7 +7,8 @@ import type { Source } from "@/integrations/items/grammar";
 import { groupCount } from "@/integrations/items/phrasing";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { ReferencedWork } from "@/integrations/items/work-reference";
-import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { WorkRow } from "@/integrations/items/WorkRow";
+import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import type { ActivityPeriod } from "./activity-period";
 import { memberActivity, type PlaceActivity, type TimelineColumn } from "./activity-timeline";
@@ -40,7 +41,6 @@ import { useActivityGrammar } from "./activity-grammar";
 import { goneWork, requestNoun } from "./activity-kind-defs";
 import { ActivityEmpty } from "./ActivityEmpty";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
-import { WorkRowContent } from "./WorkRowContent";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<
@@ -53,8 +53,8 @@ export type ActivityWorkLogItem = Pick<
 
 /**
  * A work log once its first page is in: the work loaded so far, the paging, whether it is the
- * previous range's standing in while the range just chosen loads. A supplied `copy` offers the whole
- * range as text; without it, the region offers no copy action.
+ * previous range's standing in while the range just chosen loads. A supplied `copy` offers the
+ * timeline as text; without it, the region offers no copy action.
  */
 export type ActivityWorkLogState = PanelState<
 	(
@@ -344,11 +344,6 @@ function PlaceGroup({
 								<ActivityTimelineRow
 									key={item.id}
 									subjectId={subject.people === "several" ? undefined : subject.userId}
-									personSource={
-										subject.people === "several" && isAvailableReference(item.work.reference)
-											? item.work.reference.origin.sourceKey
-											: undefined
-									}
 									item={item}
 									{...frame}
 								/>
@@ -405,7 +400,7 @@ export function WorkLogRow({
 		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
 				{work ? (
-					<WorkRowContent itemId={item.itemId} work={work} captions={[actions]} />
+					<WorkRow item={work} itemId={item.itemId} aside={actions} />
 				) : (
 					<>
 						<ItemTitle className="text-muted-foreground">

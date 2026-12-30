@@ -383,13 +383,16 @@ void test("a push runs the checks only when it sends a commit the remote does no
 		return result.stderr;
 	};
 	// The commit-msg hook calls `vp` too, so count only the push checks.
-	const checks = () =>
+	const pushChecks = () =>
 		readFileSync(calls, "utf8")
 			.split("\n")
-			.filter((line) => line === "run check:push").length;
+			.filter((line) => line.startsWith("run check:push"));
+	const checks = () => pushChecks().length;
 
 	push("HEAD:refs/heads/probe");
 	assert.equal(checks(), 1, "a new commit is checked");
+	assert.equal(pushChecks().at(-1), "run check:push", "a new branch compares with main");
+	const remoteHead = git("rev-parse", "HEAD").trim();
 
 	// Pushed again, as a second tool does after a gated push: Git sends no ref line at all.
 	assert.match(push("HEAD:refs/heads/probe"), /remote already has what this push sends/u);
@@ -405,6 +408,11 @@ void test("a push runs the checks only when it sends a commit the remote does no
 	git("-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "--message", "next");
 	push("HEAD:refs/heads/probe");
 	assert.equal(checks(), 3, "a new commit on the ref is checked");
+	assert.equal(
+		pushChecks().at(-1),
+		`run check:push --since ${remoteHead}`,
+		"a branch that the remote has is checked from the remote's head",
+	);
 });
 
 void test("through the dispatcher, a push skips the checks with --no-verify and for a remote that is not GitHub", () => {

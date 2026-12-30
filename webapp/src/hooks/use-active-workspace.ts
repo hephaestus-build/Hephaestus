@@ -29,18 +29,18 @@ export function useActiveWorkspaceSlug() {
 		(workspace) => workspace.workspaceSlug === chromeContext,
 	);
 	const urlSlug = useParams({ strict: false, select: (params) => params.workspaceSlug });
-	// The only address of an unlisted workspace that renders is its public activity page, which the
-	// account reads as a visitor. A workspace it has no part in is no active workspace: its
-	// members-only reads, the Hephaestus chat and the feedback menu would all be refused.
-	const visiting =
+	// An instance admin administers a workspace that the list leaves out. A workspace the account has
+	// no part in is no active workspace: its members-only reads, the Hephaestus chat and the feedback
+	// menu would all be refused.
+	const unlisted =
 		urlSlug !== undefined &&
 		query.isSuccess &&
 		!workspaces.some((item) => item.workspaceSlug === urlSlug);
-	const workspaceSlug = visiting ? undefined : urlSlug;
+	const workspaceSlug = unlisted ? undefined : urlSlug;
 	// Global settings and instance administration carry member chrome in validated URL context.
 	// `workspaceSlug` stays the only source for workspace-scoped data; an unknown context cannot
 	// select another member workspace.
-	const chromeWorkspaceSlug = visiting
+	const chromeWorkspaceSlug = unlisted
 		? undefined
 		: (workspaceSlug ??
 			(chromeContext === undefined

@@ -1,6 +1,7 @@
 import { cn } from "cn";
-import { lazy, type ReactNode } from "react";
+import { lazy, type ReactElement, type ReactNode } from "react";
 import type { EvidenceDiff, EvidencePiece, EvidenceTurn } from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
@@ -9,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { adapters } from "@/integrations/registry";
-import { asDate, formatDate, formatDateTime } from "@/lib/dates";
+import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
@@ -41,14 +42,18 @@ function Turn({
 	views: CitationViews;
 }) {
 	const { author, text, sent } = turn;
-	const when = sent && formatDateTime(sent);
+
 	const byline = (
 		<div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
 			<ItemReference to={author} level="named" interactive={hasText(author.url)} />
 			{sent && (
 				<ProviderLink href={turn.message.url}>
-					<time className="text-xs text-muted-foreground" dateTime={sent.toISOString()}>
-						{when}
+					<time
+						className="text-xs text-muted-foreground"
+						title={`${formatDate(sent)}, ${formatTime(sent)}`}
+						dateTime={sent.toISOString()}
+					>
+						<RelativeTime value={sent} tooltip={false} />
 					</time>
 				</ProviderLink>
 			)}
@@ -85,7 +90,7 @@ function Diff({
 	views,
 }: {
 	piece: EvidenceDiff;
-	annotation?: ReactNode;
+	annotation?: ReactElement;
 	children?: ReactNode;
 	views: CitationViews;
 }) {
@@ -151,7 +156,7 @@ function Diff({
 interface ContentProps {
 	piece: Exclude<EvidencePiece, { kind: "UNAVAILABLE" | "QUOTE" }>;
 	discussionLink?: ReactNode;
-	annotation?: ReactNode;
+	annotation?: ReactElement;
 }
 
 const renderers = new Map(
@@ -203,11 +208,16 @@ function Excerpt({
 				piece.selected === -1 &&
 				piece.omissions.length > 0
 			) {
-				return null;
+				return annotation ?? null;
 			}
 			const turns = piece.turns.map((turn) => visibleTurn(turn, sourceKey));
 			if (!turns[piece.selected]) {
-				return <Unavailable />;
+				return (
+					<>
+						<Unavailable />
+						{annotation}
+					</>
+				);
 			}
 			const authors = turns.flatMap((turn) => (turn ? [turn.author] : []));
 			const list = (expanded: boolean) => (
@@ -241,6 +251,7 @@ function Excerpt({
 										<ItemReference to={turn.message} level="short" />
 									</div>
 								)}
+								{selected && annotation}
 							</li>
 						);
 					})}
@@ -282,27 +293,30 @@ function Excerpt({
 		}
 		case "PASSAGE": {
 			if (views.Passage) {
-				const document =
-					source.place && !isAvailableReference(source.place)
-						? { ...source, path: undefined }
-						: source;
 				return (
 					<views.Passage
-						to={document}
 						headings={piece.headings}
 						text={piece.text}
 						quote={piece.quote}
+						annotation={annotation}
 					/>
 				);
 			}
 			return (
-				<blockquote dir="auto" className="whitespace-pre-wrap">
-					{piece.text}
-				</blockquote>
+				<>
+					<blockquote dir="auto" className="whitespace-pre-wrap">
+						{piece.text}
+					</blockquote>
+					{annotation}
+				</>
 			);
 		}
 		case "SECTION": {
-			return views.Selection ? <BoardSelection piece={piece} Selection={views.Selection} /> : null;
+			return views.Selection ? (
+				<BoardSelection piece={piece} Selection={views.Selection} annotation={annotation} />
+			) : (
+				(annotation ?? null)
+			);
 		}
 		case "HEADER": {
 			return (
@@ -344,8 +358,13 @@ function Excerpt({
 					<span className="text-xs font-medium">
 						{sent ? (
 							<>
-								Hephaestus sent feedback on{" "}
-								<time dateTime={sent.toISOString()}>{formatDateTime(sent)}</time>
+								Hephaestus sent feedback{" "}
+								<time
+									title={`${formatDate(sent)}, ${formatTime(sent)}`}
+									dateTime={sent.toISOString()}
+								>
+									<RelativeTime value={sent} tooltip={false} />
+								</time>
 							</>
 						) : (
 							"Preview of feedback from Hephaestus"

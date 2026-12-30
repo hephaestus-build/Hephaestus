@@ -235,13 +235,6 @@ class AdminActionTest extends BaseUnitTest {
                         null,
                         "{'engaged':true}"),
                 new Entry(
-                        new AdminAction.PublicActivityChanged(42, true),
-                        "PUBLIC_ACTIVITY_CHANGED",
-                        Write.STAGED,
-                        null,
-                        null,
-                        "{'allowed':true}"),
-                new Entry(
                         new AdminAction.OperatorStatementChanged(42),
                         "OPERATOR_STATEMENT_CHANGED",
                         Write.STAGED,

@@ -9,11 +9,11 @@ import { useSearchPatch } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 import { ReviewDetailContent } from "./-review-detail";
-import { reviewSearch, type ReviewPlace } from "./-review-search";
+import { reviewPageSearch, type ReviewPlace } from "./-review-search";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/reviews/$reviewId")({
 	head: pageHead("Review"),
-	validateSearch: reviewSearch,
+	validateSearch: reviewPageSearch,
 	beforeLoad: async ({ params, search, context }) => {
 		if (!z.guid().safeParse(params.reviewId).success) {
 			throw notFound();

@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { Register } from "@/integrations/define-integration";
 import { metrics } from "@/integrations/github/foundations/metrics";
+import { getInitials } from "@/lib/avatar";
 import { firstNonBlank } from "@/lib/text";
 import { Label as Badge } from "./Label";
 import s from "@/integrations/github/foundations/Primer.module.css";
@@ -19,8 +20,10 @@ const symbols = {
 	organization: OrganizationIcon,
 	bot: HubotIcon,
 	app: AppsIcon,
+	unknown: PersonIcon,
 };
 export interface GitHubActor {
+	/** `unknown` is an account that the tool no longer names. Its `login` is the text to show. */
 	kind: keyof typeof symbols;
 	login: string;
 	name?: string;
@@ -46,12 +49,16 @@ export function GitHubAvatar({
 		<Avatar
 			aria-hidden
 			className={cn(s.base, s.avatar)}
-			data-square={actor.kind !== "person" || undefined}
+			data-square={(actor.kind !== "person" && actor.kind !== "unknown") || undefined}
 			style={{ "--face": `${size}px` }}
 		>
 			<AvatarImage alt="" src={actor.avatar} referrerPolicy="no-referrer" />
 			<AvatarFallback className="bg-transparent text-inherit">
-				<SymbolIcon size={size * 0.75} />
+				{actor.kind === "person" ? (
+					<span className={s.initials}>{getInitials(actor.name, actor.login)}</span>
+				) : (
+					<SymbolIcon size={size * 0.75} />
+				)}
 			</AvatarFallback>
 		</Avatar>
 	);

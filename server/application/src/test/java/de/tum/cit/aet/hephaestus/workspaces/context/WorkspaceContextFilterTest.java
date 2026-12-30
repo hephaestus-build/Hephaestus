@@ -154,6 +154,8 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
         assertThatThrownBy(() ->
                         filter.doFilter(get("/workspaces/team/context-echo"), new MockHttpServletResponse(), (_, _) -> {
                             assertThat(elevation.reached(701L)).isTrue();
+                            assertThat(CurrentScmIdentityHolder.getAccountActors())
+                                    .isEmpty();
                             assertThat(elevation.reached(702L)).isFalse();
                             throw failure;
                         }))
