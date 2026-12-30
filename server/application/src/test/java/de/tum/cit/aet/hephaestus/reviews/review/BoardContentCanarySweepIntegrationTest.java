@@ -313,6 +313,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/work/outline/documents/{itemId}/comparison",
                     "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/slack/channels", "SlackChannelDTO: names and sync state of Slack channels."),
+            Map.entry(
+                    W + "/work/slack/channels/{channelId}/members", "SlackChannelMembersDTO: people of the workspace."),
             Map.entry(W + "/work/slack/threads", "Slack threads that the member may list; no board is one."),
             Map.entry(
                     W + "/work/slack/threads/{itemId}",

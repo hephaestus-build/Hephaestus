@@ -46,7 +46,7 @@ public final class SlackConsentBlocks {
             "Hephaestus shows a thread only if Slack confirms the reader can open this channel. It checks every time, "
                     + "including for admins. Guests and anyone reading a private channel must be channel members.",
             "Hephaestus stores channel messages and replies. It may use them in reviews and answers for those readers. "
-                    + "Hephaestus will use the channel member list to show readers which members use Hephaestus. "
+                    + "It checks the channel member list to show which members use Hephaestus. "
                     + "It does not reply here.");
 
     /** For a person who joins a channel that did not get the notice about its readers yet. */

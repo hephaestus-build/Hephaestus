@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackActivityRepository.Cursor;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackActivityRepository.Window;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRows;
@@ -61,6 +60,7 @@ import org.springframework.transaction.support.TransactionOperations;
 @RequiredArgsConstructor
 public class SlackThreads {
     private final ChannelReaders readers;
+    private final SlackChannels readable;
     private final MessageTeams teams;
     private final SlackMonitoredChannelRepository channels;
     private final SlackThreadRepository threads;
@@ -138,7 +138,9 @@ public class SlackThreads {
         var match = match(workspaceId, accountId, filter);
         // One question to Slack for the whole page. A channel that it does not open never reaches a query.
         var open = readers.open(workspaceId, accountId);
-        var chosen = channels(workspaceId, accountId, open);
+        var chosen = readable.of(workspaceId, accountId, open).stream()
+                .map(SlackChannels.OpenChannel::channel)
+                .collect(Collectors.toCollection(ArrayList::new));
         if (filter.channel() != null) {
             for (var id : filter.channel())
                 if (chosen.stream()
@@ -194,28 +196,6 @@ public class SlackThreads {
         if (!cursor.matches("[0-9]{10}[.][0-9]{6}"))
             throw new InvalidInputException("The cursor is not valid. Reload the thread and try again.");
         return cursor;
-    }
-
-    /** The open channels in which this reader can read a thread. */
-    private List<SlackMonitoredChannel> channels(long workspaceId, long accountId, ChannelReaders.Open open) {
-        if (open.channels().isEmpty()) return new ArrayList<>();
-        return Objects.requireNonNull(transactions.execute(status -> {
-            var written = new HashMap<Long, Set<String>>();
-            return channels.findByWorkspaceIdAndConsentState(workspaceId, ConsentState.ACTIVE).stream()
-                    .filter(channel -> channel.getConnectionId() != null
-                            && open.channels()
-                                    .contains(new ChannelReaders.Channel(
-                                            channel.getConnectionId(),
-                                            channel.getSlackTeamId(),
-                                            channel.getSlackChannelId())))
-                    // Until the channel was told, a reader sees only the threads that they wrote in.
-                    .filter(channel -> channel.getReadersNoticeAt() != null
-                            || written.computeIfAbsent(
-                                            channel.getConnectionId(),
-                                            id -> Set.copyOf(rows.written(workspaceId, id, accountId)))
-                                    .contains(channel.getSlackChannelId()))
-                    .collect(Collectors.toCollection(ArrayList::new));
-        }));
     }
 
     /** Null if nothing can match, because none of the people is a member. Only a member can link a Slack account. */
