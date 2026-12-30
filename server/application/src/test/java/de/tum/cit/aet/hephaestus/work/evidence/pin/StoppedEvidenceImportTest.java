@@ -327,7 +327,7 @@ class StoppedEvidenceImportTest {
                 CREATE TEMP TABLE review(workspace_id bigint,id uuid,item_id bigint,item_version text,requested_by_id bigint,audience text);
                 CREATE TEMP TABLE review_person(workspace_id bigint,review_id uuid,account_id bigint);
                 CREATE TEMP TABLE review_item_copied_identity(workspace_id bigint,review_id uuid,item_id bigint,provider_type text,provider_origin text,subject text,team_id text);
-                CREATE TEMP TABLE result(workspace_id bigint,id uuid,review_id uuid,evidence_copy_id uuid,person_account_id bigint);
+                CREATE TEMP TABLE result(workspace_id bigint,id uuid,review_id uuid,evidence_copy_id uuid,about_account_id bigint);
                 CREATE TEMP TABLE review_attempt_input(workspace_id bigint,job_id uuid,copy_id uuid,path text,sha256 text,permissions text,content bytea);
                 CREATE TEMP TABLE review_step(workspace_id bigint,id uuid,job_id uuid,evidence_copy_id uuid,content jsonb,content_bytes int,reader_id bigint,reader_key uuid);
                 CREATE TEMP TABLE item(workspace_id bigint,id bigint,source_id bigint,connection_id bigint,source_tool text,removed_at timestamptz);
