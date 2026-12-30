@@ -253,7 +253,7 @@ function ScopePills({
 					level={record.facet === "review" ? "short" : "placed"}
 					interactive={false}
 				/>
-				{record.time && <> · {record.time}</>}
+				{record.time !== undefined && <> · {record.time}</>}
 			</>
 		),
 		onClear: () => onChange({ reviewId: undefined, resultId: undefined, itemId: undefined }),

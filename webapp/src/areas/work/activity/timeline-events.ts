@@ -24,6 +24,7 @@ export interface TimelineEvent {
 	icon: Glyph;
 	ink?: string;
 	reviewId?: string;
+	reviewedPerson?: NonNullable<ActivityWork["outcome"]>["reviewedPerson"];
 	person?: { login: string; source: string };
 }
 
@@ -64,6 +65,7 @@ export function activityEvent(
 
 function reviewEvent({
 	reviewId,
+	reviewedPerson,
 	recordedAt,
 	counts,
 }: NonNullable<ActivityWork["outcome"]>): TimelineEvent {
@@ -73,10 +75,16 @@ function reviewEvent({
 	});
 	return {
 		at: recordedAt,
+		reviewedPerson,
 		reviewId,
 		decisive: true,
 		icon: HephaestusMark,
-		label: ["Your review", totals.join(", ")].filter(Boolean).join(" · "),
+		label: [
+			reviewedPerson ? `Review of ${reviewedPerson.displayName}’s work` : "Your review",
+			totals.join(", "),
+		]
+			.filter(Boolean)
+			.join(" · "),
 	};
 }
 

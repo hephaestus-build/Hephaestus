@@ -17,17 +17,14 @@ interface ActivityToolFilterProps {
 const allTools = { value: "", label: "All tools" };
 
 export function ActivityToolFilter({ choices, selected, onChange }: ActivityToolFilterProps) {
-	if (choices.length < 2) return null;
+	if (choices.length < 2) {return null;}
 	const options = choices.map((origin) => {
 		const tool = byProvider.get(origin.provider);
 		const related = choices.filter((item) => item.provider === origin.provider);
 		const peers = related.filter((item) => item.host === origin.host && item.name === origin.name);
 		const ordinal = peers.findIndex((item) => item.sourceKey === origin.sourceKey) + 1;
-		const name =
-			peers.length > 1
-				? `${origin.name} (${ordinal})`
-				: related.length > 1
-					? origin.name
+        const base=related.length > 1 ? origin.name : (tool?.name ?? origin.name);
+        const name = peers.length > 1 ? `${base} (${ordinal})` : base;
 					: (tool?.name ?? origin.name);
 		const server = related.length > 1 ? origin.host : undefined;
 		return {

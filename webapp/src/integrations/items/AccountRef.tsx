@@ -42,7 +42,7 @@ export function AccountRef({
 				</>
 			)}
 			<bdi className="min-w-0 wrap-anywhere">{label}</bdi>
-			{handle && (
+			{hasText(handle) && (
 				<bdi dir="ltr" className="min-w-0 font-normal wrap-anywhere text-muted-foreground">
 					{kind === "person" && !handle.startsWith("@") ? "@" : ""}
 					{handle}

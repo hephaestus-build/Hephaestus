@@ -1,5 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { ThreadMessages } from "./ThreadMessages";
@@ -68,5 +69,18 @@ export const Partial = meta.story({
 		await expect(canvas.queryByRole("img", { name: "Add reaction" })).toBeNull();
 		await expect(canvas.getByText("120 bytes · png")).toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+
+export const KnownProfile = meta.story({
+	args: {
+		discussion: { ...discussion, messages: [{ ...message, author: "USAM" }] },
+		actors: [
+			exampleReference({ provider: "SLACK", kind: "person", id: "USAM", title: "Sam Rivera" }),
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Sam Rivera")).toBeVisible();
+		await expect(canvas.queryByText("USAM")).toBeNull();
 	},
 });

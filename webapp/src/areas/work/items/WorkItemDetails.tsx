@@ -18,7 +18,7 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
-import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { useWorkReference } from "@/integrations/items/work-reference";
 import { byProvider, useArtwork } from "@/integrations/registry";
 import { formatDateTime, formatTime, formatDate } from "@/lib/dates";
@@ -35,10 +35,14 @@ export type WorkItemState = PanelState<{
 	content?: ReactElement;
 	work?: WorkItem;
 	history?: ReactElement;
-	review?: Pick<NonNullable<GetWorkItemResponse["outcome"]>, "recordedAt" | "counts"> & {
+	review?: Pick<
+		NonNullable<GetWorkItemResponse["outcome"]>,
+		"recordedAt" | "counts" | "reviewedPerson"
+	> & {
 		link: ReactElement;
 		results?: readonly (WorkResult & { evidence?: ReactElement })[];
 	};
+	discussionActors?: readonly VisibleReference[];
 	discussion?: GetWorkItemResponse["discussion"];
 }>;
 
@@ -49,10 +53,10 @@ interface WorkItemDetailsProps {
 
 function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem }) {
 	const reference = useWorkReference(work ? { ...work, reference: item } : { reference: item });
-	const { origin } = item;
+
 	const {
 		icon: Icon,
-		mark,
+		mark: Mark,
 		ink,
 		label,
 	} = usePresentation(isAvailableReference(reference) ? reference : item);
@@ -70,8 +74,12 @@ function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem })
 				)}
 				{capitalise(item.noun.one)}
 			</span>
-			<SourceLabel source={{ ...origin, server: origin.host, mark, connectionId: undefined }} />
-			{hasText(place) && <bdi>{place}</bdi>}
+			{Mark && <Mark size={16} aria-hidden />}
+			{hasText(place) && (
+				<ProviderLink href={isAvailableReference(item.place) ? item.place.url : undefined}>
+					<bdi>{place}</bdi>
+				</ProviderLink>
+			)}
 		</div>
 	);
 }
@@ -136,9 +144,9 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 							</time>
 						</span>
 						{subject?.href !== undefined && (
-							<InlineLink href={subject.href} external>
+							<ProviderLink href={subject.href} explicit>
 								Open in {tool?.openIn?.(reference.kind) ?? reference.origin.name}
-							</InlineLink>
+							</ProviderLink>
 						)}
 					</div>
 				</div>
@@ -147,19 +155,13 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 			const { review, discussion } = state;
 			body = (
 				<>
-					{state.content && (
-						<Suspense fallback={<Skeleton className="h-16 w-full" />}>{state.content}</Suspense>
-					)}
-					{Discussion && discussion && discussion.messages.length > 0 && (
-						<Suspense fallback={null}>
-							<Section title="Current discussion" level={level} data-agent-hidden>
-								<Discussion discussion={discussion} />
-							</Section>
-						</Suspense>
-					)}
 					{review && (
 						<Section
-							title="Your latest review"
+							title={
+								review.reviewedPerson
+									? `Review of ${review.reviewedPerson.displayName}’s work`
+									: "Your latest review"
+							}
 							level={level}
 							description={
 								<time
@@ -203,6 +205,16 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 								</ul>
 							)}
 						</Section>
+					)}
+					{state.content && (
+						<Suspense fallback={<Skeleton className="h-16 w-full" />}>{state.content}</Suspense>
+					)}
+					{Discussion && discussion && discussion.messages.length > 0 && (
+						<Suspense fallback={null}>
+							<Section title="Current discussion" level={level} data-agent-hidden>
+								<Discussion discussion={discussion} actors={state.discussionActors} />
+							</Section>
+						</Suspense>
 					)}
 					{state.history && (
 						<Section title="History" level={level} data-agent-hidden>

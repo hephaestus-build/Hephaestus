@@ -65,25 +65,31 @@ const request: ActivityWork = {
 function ActivityTimelineStory({
 	columns: axis,
 	own,
+	staff,
 }: {
 	columns: ComponentProps<typeof ActivityTimeline>["columns"];
 	own: boolean;
+	staff?: boolean;
 }) {
-	const item: ActivityWork = own
-		? {
-				...request,
-				outcome: {
-					reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
-					resultIds: [
-						"9114548c-5874-458a-afaf-86429f0ab101",
-						"9114548c-5874-458a-afaf-86429f0ab102",
-						"9114548c-5874-458a-afaf-86429f0ab103",
-					],
-					recordedAt: stamp(24, 17),
-					counts: { MET: 2, NOT_MET: 1 },
-				},
-			}
-		: request;
+	const item: ActivityWork =
+		own || staff === true
+			? {
+					...request,
+					outcome: {
+						reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
+						reviewedPerson: staff === true ? { id: "17", displayName: "Sam Rivera" } : undefined,
+						resultIds: staff
+							? []
+							: [
+									"9114548c-5874-458a-afaf-86429f0ab101",
+									"9114548c-5874-458a-afaf-86429f0ab102",
+									"9114548c-5874-458a-afaf-86429f0ab103",
+								],
+						recordedAt: stamp(24, 17),
+						counts: { MET: 2, NOT_MET: 1 },
+					},
+				}
+			: request;
 	return (
 		<ActivityTimeline columns={axis}>
 			<ItemGroup variant="outline" render={<ol />}>
@@ -343,5 +349,20 @@ export const CurrentState = meta.story({
 		);
 		await expect(canvas.getAllByText("by")).toHaveLength(current.length);
 		await expectNoPageOverflow();
+	},
+});
+
+export const StaffReview = meta.story({
+	render: (args) => <ActivityTimelineStory columns={args.columns} own={false} staff />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: /Events for.*Review of Sam Rivera/u }),
+		);
+		const link = await canvas.findByRole("link", { name: /Review of Sam Rivera/u });
+		await expect(link).toHaveAttribute(
+			"href",
+			expect.stringMatching(/admin\/practices\/reviews.*2204bb23/u),
+		);
+		await expect(canvas.queryByText(/Your review ·/u)).toBeNull();
 	},
 });

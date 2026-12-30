@@ -2,11 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
+import { reviewAddress } from "@/areas/work/activity/review-address";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
@@ -180,7 +179,7 @@ function EventStrip({
 }
 
 function EventText({
-	event: { actor, label, reviewId, person },
+	event: { actor, label, reviewId, reviewedPerson, person },
 	subjectId,
 	workspaceSlug,
 }: {
@@ -192,13 +191,7 @@ function EventText({
 		return (
 			<InlineLink
 				tone="prose"
-				render={
-					<Link
-						to="/w/$workspaceSlug/practices"
-						params={{ workspaceSlug }}
-						search={{ view: "yours", ...detailSearch(reviewLevel(reviewId)) }}
-					/>
-				}
+				render={<Link {...reviewAddress(workspaceSlug, { reviewId, reviewedPerson })} />}
 			>
 				{label}
 			</InlineLink>

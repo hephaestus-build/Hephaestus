@@ -318,3 +318,24 @@ export const PartialDiscussion = meta.story({
 		await expectNoPageOverflow();
 	},
 });
+
+export const StaffReview = meta.story({
+	args: {
+		state: {
+			...ready,
+			review: {
+				...ready.review,
+				reviewedPerson: { id: "17", displayName: "Sam Rivera" },
+				results: undefined,
+				link: <a href="#reviews" />,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { name: "Review of Sam Rivera’s work" }),
+		).toAppearBefore(canvas.getByRole("heading", { name: "Description" }));
+		await expect(canvas.queryByText("Your latest review")).toBeNull();
+		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
+	},
+});

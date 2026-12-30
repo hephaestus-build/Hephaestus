@@ -176,7 +176,7 @@ it("removes a discussion when the reader can still open the item but no longer r
 	const message = {
 		ts: threadTs,
 		sentAt: new Date("2026-10-19T12:00:00Z"),
-		author: "Ali",
+		author: "U123",
 		reply: false,
 		edited: false,
 		text: "I can reproduce it offline.",
@@ -191,13 +191,22 @@ it("removes a discussion when the reader can still open the item but no longer r
 		item,
 		asOf: detail.asOf,
 		relations: [],
-		history: [],
+		history: [
+			{
+				kind: "CREATED",
+				occurredAt: message.sentAt,
+				actor: { ...thread, id: "U123", kind: "person", title: "Ali", nativeLabel: undefined },
+			},
+		],
 		discussion: { threadTs, partial: false, messages: [message] },
 	} satisfies GetWorkItemResponse;
 	server.use(http.get(path, () => HttpResponse.json(current)));
 	const client = renderRouteAt(page);
 	await screen.findByText(message.text, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("860 bytes · png");
+	const discussion = screen.getByRole("heading", { name: "Current discussion" }).closest("section");
+	expect(discussion?.textContent).toContain("Ali");
+	expect(discussion?.textContent).not.toContain("U123");
 	server.use(http.get(path, () => HttpResponse.json({ ...current, discussion: null })));
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });
@@ -350,4 +359,54 @@ it("names the merger only for an exact match in the item history", async () => {
 		await client.invalidateQueries({ queryKey });
 	});
 	await waitFor(() => expect(screen.queryByText("Morgan Lee")).toBeNull());
+});
+
+it("links a staff review to Reviews without requesting the author's personal results", async () => {
+	const ownReads: string[] = [];
+	const outcome = {
+		...detail.outcome,
+		reviewedPerson: { id: "17", displayName: "Sam Rivera" },
+		resultIds: [],
+	};
+	server.use(
+		http.get(path, () => HttpResponse.json({ ...detail, outcome, results: undefined })),
+		http.get(resultPath, ({ request: read }) => {
+			ownReads.push(read.url);
+			return HttpResponse.json({}, { status: 404 });
+		}),
+	);
+	const client = renderRouteAt(page);
+	const link = await screen.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: "Open review" },
+		ROUTE_RENDER_WAIT,
+	);
+	const address = new URL(link.href);
+	expect(address.pathname).toBe("/w/acme/admin/practices/reviews");
+	expect(address.searchParams.get("detail")).toBe(`review:${reviewId}`);
+	screen.getByRole("heading", { name: "Review of Sam Rivera’s work" });
+	expect(screen.queryByText("Your latest review")).toBeNull();
+	expect(screen.queryByText("Cover the regression")).toBeNull();
+	// Even a stray result from the personal response cannot change the audience.
+	server.use(
+		http.get(path, () =>
+			HttpResponse.json({
+				...detail,
+				outcome: { ...outcome, resultIds: detail.outcome.resultIds },
+			}),
+		),
+	);
+	await act(async () => {
+		await client.invalidateQueries({ queryKey });
+	});
+	expect(screen.queryByText("Cover the regression")).toBeNull();
+	expect(ownReads).toStrictEqual([]);
+	server.use(
+		http.get(path, () => HttpResponse.json({ ...detail, outcome: undefined, results: undefined })),
+	);
+	await act(async () => {
+		await client.invalidateQueries({ queryKey });
+	});
+	await waitFor(() => expect(screen.queryByRole("link", { name: "Open review" })).toBeNull());
+	expect(screen.queryByText(/Sam Rivera/u)).toBeNull();
 });

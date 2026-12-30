@@ -69,7 +69,7 @@ export function ReviewSelectionBar({ kind, name, trace, onClear, note }: ReviewS
 										level={kind === "review" ? "short" : "placed"}
 										interactive={false}
 									/>
-									{name.time && <> · {name.time}</>}
+									{name.time !== undefined && <> · {name.time}</>}
 								</>
 							) : (
 								shown

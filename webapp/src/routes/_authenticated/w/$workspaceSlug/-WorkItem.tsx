@@ -2,13 +2,13 @@ import { useQuery, useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkResult, VisibleReference } from "@/api/types.gen";
+import { reviewAddress } from "@/areas/work/activity/review-address";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
-import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
-import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { refKey } from "@/integrations/items/ladder";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -115,33 +115,40 @@ export function WorkItem({
 			status: "ready",
 			reference: item.reference,
 			asOf,
+			discussionActors: discussion
+				? history.flatMap(({ actor }) =>
+						isAvailableReference(actor) &&
+						actor.kind === "person" &&
+						actor.origin.provider === item.reference.origin.provider &&
+						actor.origin.sourceKey === item.reference.origin.sourceKey
+							? [actor]
+							: [],
+					)
+				: undefined,
 			revision: revision ?? undefined,
 			discussion,
 			review: outcome
 				? {
 						recordedAt: outcome.recordedAt,
 						counts: outcome.counts,
-						results: results
-							?.filter((result) => outcome.resultIds.includes(result.resultId))
-							.map((result) => ({
-								...result,
-								evidence: (
-									<ObservationEvidence
-										workspaceSlug={workspaceSlug}
-										result={result}
-										reviewId={outcome.reviewId}
-										itemId={item.id}
-										reference={item.reference}
-									/>
-								),
-							})),
-						link: (
-							<Link
-								to="/w/$workspaceSlug/practices"
-								params={{ workspaceSlug }}
-								search={{ view: "yours", ...detailSearch(reviewLevel(outcome.reviewId)) }}
-							/>
-						),
+						reviewedPerson: outcome.reviewedPerson,
+						results: outcome.reviewedPerson
+							? undefined
+							: results
+									?.filter((result) => outcome.resultIds.includes(result.resultId))
+									.map((result) => ({
+										...result,
+										evidence: (
+											<ObservationEvidence
+												workspaceSlug={workspaceSlug}
+												result={result}
+												reviewId={outcome.reviewId}
+												itemId={item.id}
+												reference={item.reference}
+											/>
+										),
+									})),
+						link: <Link {...reviewAddress(workspaceSlug, outcome)} />,
 					}
 				: undefined,
 			links: relations.flatMap(({ kind, item: peer }) => {
@@ -220,29 +227,25 @@ function ObservationEvidence({
 				: "This observation is out of date.";
 	}
 	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
-	const citations = [
-		...(record.evidence?.citations ?? []),
-		...problems.flatMap((problem) => problem.citations),
-	];
-	const citation = citations.find(
-		(entry) => entry.verification?.status === "VERIFIED" && hasText(entry.quote),
-	);
-	const suggestion = problems.find((problem) => hasText(problem.nextStep))?.nextStep;
 	return (
 		<div className="grid min-w-0 gap-2 wrap-anywhere">
 			{hasText(note) && <p className="text-xs text-muted-foreground">{note}</p>}
-			{citation && (
-				<figure className="my-1 border-s-2 ps-3">
-					{hasText(citation.path) && (
-						<figcaption className="mb-1 font-mono text-xs text-muted-foreground">
-							{citation.path}
-							{citation.startLine !== null && <>:{citation.startLine}</>}
-						</figcaption>
-					)}
-					<blockquote className="whitespace-pre-wrap">{citation.quote}</blockquote>
-				</figure>
-			)}
-			{hasText(suggestion) && <p>{suggestion}</p>}
+			<CitationEvidence
+				reference={reference}
+				resultId={result.resultId}
+				citations={record.evidence?.citations ?? []}
+			/>
+			{problems.map((problem) => (
+				<CitationEvidence
+					key={problem.id}
+					reference={reference}
+					resultId={result.resultId}
+					problemId={problem.id}
+					citations={problem.citations}
+				>
+					{hasText(problem.nextStep) && <p>{problem.nextStep}</p>}
+				</CitationEvidence>
+			))}
 		</div>
 	);
 }

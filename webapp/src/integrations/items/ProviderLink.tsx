@@ -15,9 +15,11 @@ export function ProviderLink({
 	className?: string;
 	/** The outbound action in an item header or preview always shows its arrow. */
 	explicit?: boolean;
-}) {
+}): ReactNode {
 	const target = address(href ?? undefined);
-	if (!target) return explicit ? null : <>{children}</>;
+	if (!target) {
+		return explicit ? null : children;
+	}
 	return (
 		<InlineLink
 			href={target.href}
