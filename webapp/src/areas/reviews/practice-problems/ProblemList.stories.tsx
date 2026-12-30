@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { Problem, ProblemSummary } from "@/api/types.gen";
@@ -66,12 +66,15 @@ export const Full = meta.story({
 	},
 });
 
+const readDetail = fn(() => null);
+
 /** A list read sends severity and summary only, so the card has no evidence and no next step. */
 export const SummariesOnly = meta.story({
-	args: { problems: summaries },
+	args: { problems: summaries, followUp: readDetail },
 	play: async ({ canvas }) => {
 		const items = problemItems(canvas);
 		await expect(items).toHaveLength(summaries.length);
+		await expect(readDetail).not.toHaveBeenCalled();
 		await expect(canvas.queryByText("Next step")).toBeNull();
 	},
 });

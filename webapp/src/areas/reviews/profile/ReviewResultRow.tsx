@@ -16,7 +16,7 @@ import type {
 	ResultExample,
 	ResultList,
 } from "@/api/types.gen";
-import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
+import { ProblemList, type ProblemListProps } from "@/areas/reviews/practice-problems/ProblemList";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
@@ -142,10 +142,12 @@ function hasReasons(reasons: ResultReasons): boolean {
 function ReasonSections({
 	reasons,
 	resultId,
+	followUp,
 	originalSuggestion,
 }: {
 	reasons: ResultReasons;
 	resultId?: string;
+	followUp?: ProblemListProps["followUp"];
 	originalSuggestion: boolean;
 }) {
 	return (
@@ -159,6 +161,7 @@ function ReasonSections({
 				<DetailSection label="Problems" className="gap-1.5">
 					<ProblemList
 						problems={reasons.problems}
+						followUp={followUp}
 						evidence={(problem) => (
 							<EvidenceBlocks
 								locations={toEvidenceLocations(problem.citations)}
@@ -366,6 +369,7 @@ export function ObservationDetailSkeleton() {
 /** The observation body has one owner, whether its row carries full data or reads it on opening. */
 export function ReviewResultDetails({
 	practiceGuide,
+	followUp,
 	onAsk,
 	result,
 	ownEvidence,
@@ -373,6 +377,8 @@ export function ReviewResultDetails({
 }: {
 	/** The matching practice's words and link to its guide, when the route has both. */
 	practiceGuide?: ReactNode;
+	/** Read by the route only on a member’s own admitted full result. */
+	followUp?: ProblemListProps["followUp"];
 	/** Opens the reader's private conversation with an unsent question. */
 	onAsk?: () => void;
 	ownEvidence?: boolean;
@@ -428,6 +434,9 @@ export function ReviewResultDetails({
 			<EvidenceOrigin value={result.item.reference}>
 				<ReasonSections
 					reasons={reasons}
+					followUp={
+						readable && !markedIncorrect && hasText(result.itemVersion) ? followUp : undefined
+					}
 					resultId={resultId}
 					originalSuggestion={markedIncorrect || result.currentness !== "CURRENT"}
 				/>

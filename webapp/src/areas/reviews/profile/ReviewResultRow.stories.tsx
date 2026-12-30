@@ -152,6 +152,21 @@ export const OpenedCitation = meta.story({
 	},
 });
 
+const readFollowUp = fn(() => null);
+const publicExample = { ...detailResult, itemVersion: "example-version" };
+
+/** A public example has no own-result reader, even if its fixture has full problem text. */
+export const PublicExample = meta.story({
+	args: {
+		result: publicExample,
+		details: <ReviewResultDetails result={publicExample} followUp={readFollowUp} />,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Problems" })).toBeVisible();
+		await expect(readFollowUp).not.toHaveBeenCalled();
+	},
+});
+
 const openDraft = fn();
 
 /** The signed-in author can open an unsent question when Hephaestus can answer. */

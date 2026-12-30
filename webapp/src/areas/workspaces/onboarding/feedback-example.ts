@@ -65,6 +65,8 @@ function result(
 		practiceVersionId: null,
 		practiceVersionNumber: null,
 		itemVersion: null,
+		reviewedHead: null,
+		followUps: [],
 		explanation: null,
 		evidence: null,
 		notRead: null,

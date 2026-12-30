@@ -45,7 +45,7 @@ import {
 	openProfileReviewDetail,
 	profileReviews,
 } from "@/stories/profile-reviews-story-mock-data";
-import { STORY_NOW } from "@/stories/story-clock";
+import { STORY_NOW, daysBefore } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { ObserverStub } from "@/test/observers";
@@ -116,6 +116,43 @@ const observation: ResultDetail = {
 	practiceName: practice.name,
 	explanation,
 };
+
+const laterObservation: ResultDetail = {
+	...observation,
+	id: "00000000-0000-4000-8000-000000000311",
+	reviewId: "00000000-0000-4000-8000-000000000312",
+	recordedAt: daysBefore(1),
+	itemVersion: "revision-2",
+	outcome: "MET",
+	summary: "The package move and caching change now have separate commits.",
+	explanation: "The package move comes first. The next commit adds the cache.",
+	problems: [],
+	severity: null,
+	feedback: [],
+	evidence: null,
+};
+const [originalProblem] = observation.problems;
+if (!originalProblem) {
+	throw new Error("The observation fixture needs a problem.");
+}
+const earlierObservation: ResultDetail = {
+	...observation,
+	currentness: "STALE",
+	itemVersion: "revision-1",
+	followUps: [
+		{
+			priorProblemId: originalProblem.id,
+			resultId: laterObservation.id,
+			comparison: "ABSENT",
+			recordedAt: laterObservation.recordedAt,
+			itemVersion: "revision-2",
+		},
+	],
+};
+const linkedObservations = (later: () => Response) =>
+	http.get(RESULT, ({ params }) =>
+		params.resultId === laterObservation.id ? later() : HttpResponse.json(earlierObservation),
+	);
 
 const reviewedPractices: ReviewedPractice[] = practiceStandings.map((standing) => ({
 	slug: standing.slug,
@@ -842,6 +879,45 @@ describe("practice profile route", () => {
 		router.history.back();
 		await waitFor(() => expect(router.state.location.search.practiceTab).toBe("results"));
 		await screen.findByText(explanation, undefined, SETTLE_WAIT);
+	});
+
+	it("opens the author's later observation from the problem it checked", async () => {
+		server.use(linkedObservations(() => HttpResponse.json(laterObservation)));
+		const { router, queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(String(laterObservation.summary), undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		const problemRow = screen.getByRole("list", { name: "Problems" }).children[0];
+		assert(problemRow instanceof HTMLElement);
+		fireEvent.click(within(problemRow).getByRole("link", { name: "Open later observation" }));
+		await waitFor(
+			() => expect(router.state.location.search.observation).toBe(laterObservation.id),
+			SETTLE_WAIT,
+		);
+		await screen.findByText(String(laterObservation.explanation), undefined, SETTLE_WAIT);
+	});
+
+	it("removes the later observation when even an admin loses access to that work", async () => {
+		server.use(
+			membership("ADMIN"),
+			linkedObservations(() => HttpResponse.json(laterObservation)),
+		);
+		const { queryClient } = renderRouteAtWithRouter(
+			pageWith([practiceEntry], `&practiceTab=results&observation=${observation.id}`),
+		);
+		await screen.findByText(String(laterObservation.summary), undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		server.use(
+			linkedObservations(() =>
+				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
+			),
+		);
+		await act(async () => queryClient.invalidateQueries());
+		await waitFor(() => expect(screen.queryByText(String(laterObservation.summary))).toBeNull());
+		expect(screen.queryByRole("link", { name: "Open later observation" })).toBeNull();
+		expect(screen.queryByText("This review did not report the same problem.")).toBeNull();
+		screen.getByText(explanation);
 	});
 
 	it("shows nothing of an observation that belongs elsewhere or that the reader may not open", async () => {

@@ -102,6 +102,8 @@ export interface ProblemListProps {
 	problems: readonly ProblemEntry[];
 	/** The evidence of one problem in full; a summary has none. */
 	evidence?: (problem: Problem) => ReactNode;
+	/** Later observations about this problem, after its original suggestion. */
+	followUp?: (problem: Problem) => ReactNode;
 	/** The level of one problem, where the surface can open it. */
 	open?: (problemId: string) => DetailStackEntry;
 	/** Numbers the problems 1, 2, each in a small circle, in the order shown. */
@@ -117,6 +119,7 @@ function positionOf(problem: ProblemEntry): number {
 /** A result's problems in the order the review recorded them. */
 export function ProblemList({
 	problems,
+	followUp,
 	evidence,
 	open,
 	numbered = false,
@@ -127,7 +130,7 @@ export function ProblemList({
 	return (
 		<ol aria-label="Problems" className="min-w-0 divide-y">
 			{ordered.map((problem, index) => (
-				<li key={problem.id} className="min-w-0 py-5 first:pt-0 last:pb-0">
+				<li key={problem.id} className="min-w-0 space-y-3 py-5 first:pt-0 last:pb-0">
 					<ProblemCard
 						problem={problem}
 						evidence={"citations" in problem ? evidence?.(problem) : undefined}
@@ -135,6 +138,7 @@ export function ProblemList({
 						number={numbered ? index + 1 : undefined}
 						originalSuggestion={originalSuggestion}
 					/>
+					{"citations" in problem && followUp?.(problem)}
 				</li>
 			))}
 		</ol>
