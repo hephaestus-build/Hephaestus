@@ -47,6 +47,10 @@ erDiagram
         TIMESTAMPTZ webhook_check_next_at
         BIGINT webhook_check_generation
         ARRAY webhook_check_projects
+        BIGINT root_native_id
+        VARCHAR(10) root_type
+        TEXT root_path
+        TEXT root_management_url
     }
 
     ConnectionAudit {

@@ -391,8 +391,8 @@ erDiagram
     SlackMessage {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_team_id "NOT NULL"
-        VARCHAR(32) slack_channel_id UK "NOT NULL"
+        VARCHAR(32) slack_team_id FK,UK "NOT NULL"
+        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
         VARCHAR(32) slack_ts UK "NOT NULL"
         VARCHAR(32) slack_thread_ts
         VARCHAR(32) author_slack_user_id
@@ -401,12 +401,14 @@ erDiagram
         TIMESTAMPTZ deleted_at
         TIMESTAMPTZ ingested_at "NOT NULL"
         BIGINT author_account_id FK
+        BIGINT connection_id FK,UK
+        JSONB current_details
     }
 
     SlackMonitoredChannel {
         BIGINT id PK
         BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_team_id "NOT NULL"
+        VARCHAR(32) slack_team_id UK "NOT NULL"
         VARCHAR(32) slack_channel_id UK "NOT NULL"
         VARCHAR(256) channel_name
         VARCHAR(16) consent_state "NOT NULL"
@@ -425,6 +427,8 @@ erDiagram
         VARCHAR(16) proof_state "NOT NULL"
         BIGINT proof_generation "NOT NULL"
         VARCHAR(32) history_gap_ts
+        BIGINT connection_id FK,UK
+        BIGINT details_generation "NOT NULL"
     }
 
     SlackParticipantConsent {
@@ -432,6 +436,7 @@ erDiagram
         VARCHAR(32) slack_user_id PK
         BOOLEAN ingestion_opted_out "NOT NULL"
         TIMESTAMPTZ decided_at "NOT NULL"
+        VARCHAR(32) slack_team_id PK
     }
 
     SlackPersonalContextGrant {
@@ -450,7 +455,7 @@ erDiagram
     SlackThread {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
-        VARCHAR(32) slack_channel_id UK "NOT NULL"
+        VARCHAR(32) slack_channel_id FK,UK "NOT NULL"
         VARCHAR(32) slack_thread_ts UK "NOT NULL"
         VARCHAR(32) first_ts
         VARCHAR(32) last_ts
@@ -458,6 +463,8 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         ARRAY participant_account_ids "NOT NULL"
         VARCHAR(32) last_reviewed_ts
+        VARCHAR(32) slack_team_id FK,UK
+        BIGINT connection_id FK,UK
     }
 
     TextSource {
@@ -564,11 +571,14 @@ erDiagram
     Account ||--o{ SlackChannelConsentEvent : has
     Workspace ||--o{ SlackChannelConsentEvent : has
     Membership ||--o{ SlackMessage : references
+    SlackMonitoredChannel ||--o{ SlackMessage : references
     Workspace ||--o{ SlackMessage : has
+    Connection ||--o{ SlackMonitoredChannel : has
     Workspace ||--o{ SlackMonitoredChannel : has
     Workspace ||--o{ SlackParticipantConsent : has
     Account ||--o{ SlackPersonalContextGrant : has
     Connection ||--o{ SlackPersonalContextGrant : has
+    SlackMonitoredChannel ||--o{ SlackThread : references
     Workspace ||--o{ SlackThread : has
     Feedback ||--o{ TextSource : references
     ConversationEntry ||--o{ TextSource : has

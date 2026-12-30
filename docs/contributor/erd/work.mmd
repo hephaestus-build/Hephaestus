@@ -25,6 +25,7 @@ erDiagram
         VARCHAR(32) target_type
         BIGINT target_id
         TIMESTAMPTZ ingested_at "NOT NULL"
+        BIGINT connection_id FK
     }
 
     CapturedVersion {
@@ -214,6 +215,8 @@ erDiagram
         TIMESTAMPTZ read_whole_at
         VARCHAR(40) commits_read_head
         VARCHAR(40) commits_unlisted_head
+        TEXT native_state
+        TIMESTAMPTZ native_state_observed_at
     }
 
     IssueAssignee {
@@ -267,6 +270,8 @@ erDiagram
         TIMESTAMPTZ removed_at
         BIGINT source_provider_id
         BIGINT source_native_id
+        BIGINT connection_id FK
+        VARCHAR(48) source_tool FK
     }
 
     ItemEvent {
@@ -365,6 +370,9 @@ erDiagram
         VARCHAR(32) proof_reason "NOT NULL"
         VARCHAR(16) proof_state "NOT NULL"
         BIGINT proof_generation "NOT NULL"
+        BIGINT reader_lifecycle
+        BIGINT reader_credential
+        VARCHAR(64) reader_subject
     }
 
     OutlineDocument {
@@ -393,6 +401,12 @@ erDiagram
         TIMESTAMPTZ body_evicted_at
         TIMESTAMPTZ archived_at
         BIGINT version "NOT NULL"
+        BIGINT outline_revision
+        TIMESTAMPTZ published_at
+        BIGINT reader_registration
+        BIGINT reader_generation
+        JSONB outline_comments
+        JSONB outline_revisions
     }
 
     ProviderCredentialPause {
@@ -521,7 +535,7 @@ erDiagram
         BIGINT id PK,UK
         TIMESTAMPTZ labels_synced_at
         TIMESTAMPTZ milestones_synced_at
-        VARCHAR(255) name_with_owner UK
+        VARCHAR(255) name_with_owner
         TIMESTAMPTZ repository_synced_at
         BIGINT workspace_id FK,UK "NOT NULL"
         TIMESTAMPTZ backfill_last_run_at
@@ -556,6 +570,8 @@ erDiagram
         TIMESTAMPTZ proof_changed_at "NOT NULL"
         BIGINT proof_connection_id
         BIGINT proof_access_generation
+        BIGINT connection_id FK,UK "NOT NULL"
+        BIGINT provider_id FK "NOT NULL"
     }
 
     ResourceReader {
@@ -567,10 +583,13 @@ erDiagram
     }
 
     StoppedRepository {
-        BIGINT workspace_id PK,FK
-        BIGINT provider_id PK,FK
-        BIGINT native_id PK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT provider_id FK "NOT NULL"
+        BIGINT native_id "NOT NULL"
         UUID receipt
+        BIGINT id PK
+        BIGINT connection_id FK
+        BOOLEAN included "NOT NULL"
     }
 
     SyncJob {
@@ -639,13 +658,21 @@ erDiagram
         BIGINT provider_id FK,UK "NOT NULL"
     }
 
+    WorkspaceOrganization {
+        BIGINT organization_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
+        BIGINT connection_id FK
+    }
+
     WorkspaceSyncState {
-        BIGINT workspace_id PK,FK
+        BIGINT workspace_id FK "NOT NULL"
         VARCHAR(16) repository_selection
         TIMESTAMPTZ teams_synced_at
         TIMESTAMPTZ sub_issues_synced_at
         TIMESTAMPTZ issue_types_synced_at
         TIMESTAMPTZ issue_dependencies_synced_at
+        BIGINT id PK
+        BIGINT connection_id FK
     }
 
     WorkspaceTeamLabelFilter {
@@ -675,10 +702,10 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     PullRequestReviewComment ||--|| PullRequestReviewThread : reviewed
-    Workspace ||--|| WorkspaceSyncState : has
 
     %% One-to-Many relationships
     User ||--o{ ActivityEvent : references
+    Connection ||--o{ ActivityEvent : has
     Repository ||--o{ ActivityEvent : has
     Workspace ||--o{ ActivityEvent : has
     CapturedWork ||--o{ CapturedVersion : has
@@ -706,6 +733,7 @@ erDiagram
     User ||--o{ IssueComment : commented_on
     IdentityProvider ||--o{ IssueComment : commented_on
     Organization ||--o{ IssueType : has
+    Connection ||--o{ Item : has
     Item ||--o{ Item : references
     Workspace ||--o{ Item : has
     User ||--o{ ItemEvent : has
@@ -738,15 +766,22 @@ erDiagram
     IdentityProvider ||--o{ PullRequestReviewThread : reviewed
     Organization ||--o{ Repository : has
     IdentityProvider ||--o{ Repository : references
+    Connection ||--o{ RepositoryToMonitor : monitors
+    IdentityProvider ||--o{ RepositoryToMonitor : monitors
     Workspace ||--o{ RepositoryToMonitor : monitors
     RepositoryToMonitor ||--o{ ResourceReader : has
     IdentityProvider ||--o{ ResourceReader : references
+    Connection ||--o{ StoppedRepository : has
+    IdentityProvider ||--o{ StoppedRepository : references
+    Workspace ||--o{ StoppedRepository : has
     Connection ||--o{ SyncJob : connection_id
     Connection ||--o{ SyncJob : connection_id
     Workspace ||--o{ SyncJob : has
     Organization ||--o{ Team : has
     IdentityProvider ||--o{ Team : references
     IdentityProvider ||--o{ User : references
+    Connection ||--o{ WorkspaceSyncState : has
+    Workspace ||--o{ WorkspaceSyncState : has
 
     %% Many-to-Many relationships
     User }o--o{ ActivityAutomation : has
@@ -773,12 +808,13 @@ erDiagram
     Team }o--o{ PullRequestRequestedTeam : has
     Repository }o--o{ RepositoryCollaborator : has
     User }o--o{ RepositoryCollaborator : has
-    IdentityProvider }o--o{ StoppedRepository : references
-    Workspace }o--o{ StoppedRepository : has
     User }o--o{ TeamMembership : belongs_to
     Team }o--o{ TeamMembership : belongs_to
     Team }o--o{ TeamRepositoryPermission : has
     Repository }o--o{ TeamRepositoryPermission : has
+    Connection }o--o{ WorkspaceOrganization : has
+    Organization }o--o{ WorkspaceOrganization : has
+    Workspace }o--o{ WorkspaceOrganization : has
     Label }o--o{ WorkspaceTeamLabelFilter : labeled
     Team }o--o{ WorkspaceTeamLabelFilter : labeled
     Workspace }o--o{ WorkspaceTeamLabelFilter : labeled
