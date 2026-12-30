@@ -364,7 +364,7 @@ class DatabaseRolesDatabaseTest {
      * install, and a later role setup changes none of them.
      */
     @Test
-    void shouldGiveTheSameRightsWhenADatabaseIsInstalledSetUpAgainUpgradedMovedOrRestored() throws SQLException {
+    void shouldGiveTheSameRightsWhenADatabaseIsInstalledSetUpAgainUpgradedMovedOrRestored() throws Exception {
         String fresh = "hephaestus_roles_rights";
         TestDatabase installed = TestDatabaseCleanup.createDatabase(fresh);
         PostgreSQLTestContainer.applyDatabaseRoles(fresh);
