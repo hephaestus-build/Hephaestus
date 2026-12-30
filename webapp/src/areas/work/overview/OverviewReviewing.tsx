@@ -14,36 +14,26 @@ const MIN_FOR_DOTS = 5;
 const MAX_DOTS = 40;
 
 /**
- * Code reviews as a fact about the team: what the reviews said, how few people gave half of
- * them, and whether a person looked at each merged request. It names nobody. Who reviewed what
- * is on the request, as the tool shows it.
+ * The code reviews of one tool as a fact about the team: whether a person looked at each merged
+ * request, and how few people gave half of the reviews. It names nobody. Who reviewed what is on
+ * the request, as the tool shows it.
  */
 export function OverviewReviewing({ reviewing, listLink }: OverviewReviewingProps) {
-	const { merged, verdicts } = reviewing;
+	const { merged } = reviewing;
 	const coverage: SharePart[] = [
-		{ key: "people", label: "Reviewed by a person", value: merged.byPeople, fill: "bg-chart-3" },
 		{
-			key: "automation",
-			label: "Automation only",
-			value: merged.byAutomationOnly,
-			fill: "bg-chart-4",
+			key: "people",
+			label: "Reviewed by a person",
+			value: merged.byPeople.count,
+			fill: "bg-chart-3",
 		},
 		{
 			key: "none",
-			label: "No reviews",
-			value: merged.unreviewed,
+			label: "No review by a person",
+			// The two counts are two reads. A merge between them must not draw a negative part.
+			value: Math.max(0, merged.count - merged.byPeople.count),
 			fill: "bg-muted-foreground",
 		},
-	];
-	const said: SharePart[] = [
-		{ key: "approved", label: "Approved", value: verdicts.approved, fill: "bg-chart-2" },
-		{
-			key: "changes_requested",
-			label: "Changes requested",
-			value: verdicts.changesRequested,
-			fill: "bg-chart-1",
-		},
-		{ key: "commented", label: "Commented", value: verdicts.commented, fill: "bg-chart-5" },
 	];
 	const { distribution } = reviewing;
 	const dots = Math.min(distribution?.reviewers ?? 0, MAX_DOTS);
@@ -53,11 +43,6 @@ export function OverviewReviewing({ reviewing, listLink }: OverviewReviewingProp
 			: Math.max(1, Math.round((distribution.halfBy / distribution.reviewers) * dots));
 	return (
 		<div className="space-y-5">
-			<ShareBar
-				label="Code reviews by what they said"
-				parts={said}
-				partLink={(part) => listLink?.(`${reviewing.query}&verdict=${part.key}`)}
-			/>
 			{distribution !== undefined && distribution.reviewers >= MIN_FOR_DOTS && (
 				<div className="space-y-2">
 					<p className="text-sm text-muted-foreground">
@@ -83,13 +68,15 @@ export function OverviewReviewing({ reviewing, listLink }: OverviewReviewingProp
 				<p className="text-sm font-medium">
 					Merged {reviewing.noun.many}
 					<span className="ms-2 font-normal text-muted-foreground tabular-nums">
-						{formatNumber(merged.byPeople + merged.byAutomationOnly + merged.unreviewed)}
+						{formatNumber(merged.count)}
 					</span>
 				</p>
 				<ShareBar
 					label={`Merged ${reviewing.noun.many} by who reviewed them`}
 					parts={coverage}
-					partLink={(part) => listLink?.(`${merged.query}&codeReview=${part.key}`)}
+					partLink={(part) =>
+						part.key === "people" ? listLink?.(merged.byPeople.query) : undefined
+					}
 				/>
 			</div>
 		</div>

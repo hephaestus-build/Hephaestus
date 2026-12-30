@@ -1017,96 +1017,80 @@ function practicesOf(scope: Scope): OverviewPractices | undefined {
 // Code reviews
 
 /**
- * The code reviews that people submitted in the period on the requests of one tool, and who
- * reviewed the requests that merged in it. A review of the author and a review of a bot are none.
- * It keeps no name.
+ * For each tool with requests: how many of the requests that merged in the period a person other
+ * than the author reviewed, and how the reviewing of the period spreads over the people who did
+ * it. One person who reviewed one request counts once. A review of a bot is none. It keeps no name.
  */
-function reviewingOf(scope: Scope): OverviewReviewing | undefined {
-	// `OverviewReviewing` holds one tool: the first one with requests in the scope.
-	const tool = CHANGE_TOOLS.find((entry) =>
-		scope.items.some((item) => item.tool === entry && isChange(item)),
-	);
-	if (tool === undefined) {
-		return undefined;
-	}
-	const kind = `kind=${CHANGE_KIND[tool]}`;
-	const merged = {
-		byPeople: 0,
-		byAutomationOnly: 0,
-		unreviewed: 0,
-		query: queryOf(scope, `${kind}&state=merged&${inPeriod(scope)}`),
-	};
-	const verdicts = { approved: 0, changesRequested: 0, commented: 0 };
-	const byReviewer = new Map<number, number>();
-	let reviews = 0;
-	// How few people gave half of the reviews needs every reviewer. One without a name leaves no answer.
-	let allNamed = true;
-	for (const item of scope.items) {
-		if (item.tool !== tool || !isChange(item)) {
-			continue;
-		}
-		let ofPeople = 0;
-		let ofAutomation = 0;
-		for (const event of eventsOf(scope.world, item.id)) {
-			const { actorId } = event;
-			if (!event.kind.startsWith("REVIEW_") || byTheAuthor(item, actorId)) {
-				continue;
+function reviewingOf(scope: Scope): OverviewReviewing[] {
+	return CHANGE_TOOLS.flatMap((tool): OverviewReviewing[] => {
+		const changes = scope.items.filter((item) => item.tool === tool && isChange(item));
+		const query = queryOf(scope, `kind=${CHANGE_KIND[tool]}&state=merged&${inPeriod(scope)}`);
+		const merged = {
+			count: 0,
+			query,
+			byPeople: { count: 0, query: `${query}&measure=first-review` },
+		};
+		const byReviewer = new Map<number, number>();
+		// How few people did half of it needs every reviewer. One without a name leaves no answer.
+		let allNamed = true;
+		for (const item of changes) {
+			const reviewedBy = new Set<number | undefined>();
+			let byPeople = false;
+			for (const event of eventsOf(scope.world, item.id)) {
+				const { actorId } = event;
+				if (
+					event.kind.startsWith("REVIEW_") &&
+					!byTheAuthor(item, actorId) &&
+					byAPerson(scope, actorId)
+				) {
+					byPeople = true;
+					const at = event.at.getTime();
+					if (at >= scope.from && at < scope.now) {
+						reviewedBy.add(actorId);
+					}
+				}
 			}
-			if (!byAPerson(scope, actorId)) {
-				ofAutomation += 1;
-				continue;
+			for (const actorId of reviewedBy) {
+				if (actorId === undefined) {
+					allNamed = false;
+				} else {
+					byReviewer.set(actorId, (byReviewer.get(actorId) ?? 0) + 1);
+				}
 			}
-			ofPeople += 1;
-			const at = event.at.getTime();
-			if (at < scope.from || at >= scope.now) {
-				continue;
-			}
-			reviews += 1;
-			if (actorId === undefined) {
-				allNamed = false;
-			} else {
-				byReviewer.set(actorId, (byReviewer.get(actorId) ?? 0) + 1);
-			}
-			if (event.kind === "REVIEW_APPROVED") {
-				verdicts.approved += 1;
-			} else if (event.kind === "REVIEW_CHANGES_REQUESTED") {
-				verdicts.changesRequested += 1;
-			} else {
-				verdicts.commented += 1;
+			if (mergedBetween(item, scope.from, scope.now)) {
+				merged.count += 1;
+				merged.byPeople.count += byPeople ? 1 : 0;
 			}
 		}
-		if (!mergedBetween(item, scope.from, scope.now)) {
-			continue;
+		if (changes.length === 0 || (merged.count === 0 && byReviewer.size === 0 && allNamed)) {
+			return [];
 		}
-		if (ofPeople > 0) {
-			merged.byPeople += 1;
-		} else if (ofAutomation > 0) {
-			merged.byAutomationOnly += 1;
-		} else {
-			merged.unreviewed += 1;
+		const shares = [...byReviewer.values()].sort((first, second) => second - first);
+		let all = 0;
+		for (const share of shares) {
+			all += share;
 		}
-	}
-	if (reviews === 0 && merged.byPeople + merged.byAutomationOnly + merged.unreviewed === 0) {
-		return undefined;
-	}
-	// How few people gave half of the reviews: the largest shares first, until half is reached.
-	let halfBy = 0;
-	let given = 0;
-	for (const share of [...byReviewer.values()].sort((first, second) => second - first)) {
-		if (given * 2 >= reviews) {
-			break;
+		// How few people did half of it: the largest shares first, until half is reached.
+		let halfBy = 0;
+		let given = 0;
+		for (const share of shares) {
+			if (given * 2 >= all) {
+				break;
+			}
+			given += share;
+			halfBy += 1;
 		}
-		given += share;
-		halfBy += 1;
-	}
-	return {
-		noun: CHANGES[tool].noun,
-		merged,
-		reviews,
-		query: queryOf(scope, `${kind}&measure=code-review&${inPeriod(scope)}`),
-		verdicts,
-		distribution: allNamed && reviews > 0 ? { reviewers: byReviewer.size, halfBy } : undefined,
-	};
+		return [
+			{
+				key: CHANGES[tool].key,
+				provider: tool,
+				noun: CHANGES[tool].noun,
+				merged,
+				distribution:
+					allNamed && shares.length > 0 ? { reviewers: shares.length, halfBy } : undefined,
+			},
+		];
+	});
 }
 
 // Contributions

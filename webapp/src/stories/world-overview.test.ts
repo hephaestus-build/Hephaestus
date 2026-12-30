@@ -95,18 +95,20 @@ function numbersOf(placeId: string | undefined) {
 				hasTypical: step.typical !== undefined,
 				enough: step.count >= MIN_FOR_MEDIAN,
 			})),
+			reviewing: (overview.reviewing ?? [])
+				.filter((entry) => entry.provider === tool)
+				.map(({ merged, distribution }) => ({
+					merged: merged.count,
+					byPeople: merged.byPeople.count,
+					reviewers: distribution?.reviewers ?? 0,
+					halfBy: distribution?.halfBy ?? 0,
+				})),
 		};
 	};
-	const reviewing = overview.reviewing?.merged;
 	const practices = overview.practices?.rows ?? [];
 	return {
 		tools: TOOLS.map((tool) => ofTool(tool)),
 		tables: tables.map((table) => ({ total: table.total, rows: table.rows.length })),
-		reviewing: {
-			merged: sum([reviewing?.byPeople, reviewing?.byAutomationOnly, reviewing?.unreviewed]),
-			// The code reviews are those of the first tool with requests, which has the first flow.
-			inFlow: flows[0]?.merged.count ?? 0,
-		},
 		problems: {
 			inBlock: sum(practices.flatMap((row) => [row.elsewhere, ...Object.values(row.open)])),
 			// The read of the world: one for the workspace, one for each repository of a team.
@@ -162,7 +164,18 @@ describe.each([
 			expect(merged.inFlow).toBe(merged.inWorld);
 			expect(merged.sinceLastVisit).toBeLessThanOrEqual(merged.inFlow);
 		}
-		expect(numbers.reviewing.merged).toBe(numbers.reviewing.inFlow);
+	});
+
+	it("counts for the code reviews of each tool the requests that its flow counts as merged", () => {
+		for (const { reviewing, merged } of numbers.tools) {
+			expect(reviewing.length).toBeLessThanOrEqual(1);
+			expect(sum(reviewing.map((entry) => entry.merged))).toBe(merged.inFlow);
+			expect(reviewing.every((entry) => entry.byPeople <= entry.merged)).toBe(true);
+			expect(reviewing.every((entry) => entry.halfBy <= entry.reviewers)).toBe(true);
+		}
+		expect(
+			numbers.tools.some(({ reviewing }) => reviewing.some((entry) => entry.byPeople > 0)),
+		).toBe(true);
 	});
 
 	it("gives a step a typical time from five requests on, and counts no more than merged", () => {

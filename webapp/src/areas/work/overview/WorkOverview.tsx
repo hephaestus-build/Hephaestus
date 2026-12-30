@@ -202,7 +202,7 @@ function Columns({
 	const { listLink } = links;
 	const flows = overview.flows ?? [];
 	const openWork = overview.openWork ?? [];
-	const reviewing = page ? overview.reviewing : undefined;
+	const reviewing = page ? (overview.reviewing ?? []) : [];
 	const newcomers =
 		page && overview.newcomers !== undefined && overview.newcomers.rows.length > 0
 			? overview.newcomers
@@ -210,7 +210,7 @@ function Columns({
 	const counted = page ? (overview.measures ?? []) : [];
 	const measures = counted.some(({ total }) => total > 0) ? counted : [];
 	const main = openWork.length > 0 || flows.length > 0;
-	const side = reviewing !== undefined || newcomers !== undefined || measures.length > 0;
+	const side = reviewing.length > 0 || newcomers !== undefined || measures.length > 0;
 	if (!main && !side) {
 		return null;
 	}
@@ -236,9 +236,16 @@ function Columns({
 			)}
 			{side && (
 				<div className={column}>
-					{reviewing !== undefined && (
-						<Section size={size} title={<Counted title="Code reviews" count={reviewing.reviews} />}>
-							<OverviewReviewing reviewing={reviewing} listLink={listLink} />
+					{reviewing.length > 0 && (
+						<Section size={size} title="Code reviews">
+							<ul className="space-y-6">
+								{reviewing.map((entry) => (
+									<li key={entry.key} className="space-y-2">
+										{reviewing.length > 1 && <Tool provider={entry.provider} />}
+										<OverviewReviewing reviewing={entry} listLink={listLink} />
+									</li>
+								))}
+							</ul>
 						</Section>
 					)}
 					{newcomers !== undefined && (
