@@ -75,9 +75,12 @@ class MentorRoutesTest {
                             operations,
                             timeline,
                             streams,
-                            subjects,
-                            new ConversationAgentProperties(100),
-                            Clock.systemUTC()),
+                            new ConversationQuestions(
+                                    operations,
+                                    timeline,
+                                    subjects,
+                                    new ConversationAgentProperties(100),
+                                    Clock.systemUTC())),
                     new MentorController(operations, json))
             .setCustomArgumentResolvers(new SignedInWorkspace())
             .build();

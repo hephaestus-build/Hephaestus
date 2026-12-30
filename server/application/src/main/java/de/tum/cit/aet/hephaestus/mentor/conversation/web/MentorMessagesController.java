@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAgentProperties;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
@@ -29,7 +28,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -64,9 +62,7 @@ public class MentorMessagesController {
     private final MentorOperations operations;
     private final MentorTimeline timeline;
     private final MentorStreams streams;
-    private final ConversationSubjects subjects;
-    private final ConversationAgentProperties properties;
-    private final Clock clock;
+    private final ConversationQuestions questions;
 
     private static <T> ResponseEntity<T> scoped(JsonNode value, T body) {
         return headers(ResponseEntity.ok(), value).body(body);
@@ -174,24 +170,7 @@ public class MentorMessagesController {
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "main") String conversation,
             @Valid @RequestBody ConversationTurnRequestDTO request) {
-        if (request.text().length() > properties.maxPromptChars())
-            throw new InvalidInputException("Your message is too long.");
-        long account = MentorOperations.account();
-        var at = clock.instant();
-        String id = request.requestId().toString();
-        var parent = request.parentEntryId();
-        var input = operations.said(
-                account,
-                parent == null ? conversation : "thread:" + parent,
-                operations.input("app"),
-                id,
-                at,
-                request.text());
-        var message = input.withObject("message");
-        if (parent != null) message.put("replyTo", parent.toString());
-        if (request.about() != null) message.set("about", subjects.asked(workspace.id(), request.about()));
-        operations.submit(workspace.id(), account, id, at, input);
-        var submission = timeline.find(workspace.id(), "submission", request.requestId());
+        var submission = questions.ask(workspace.id(), conversation, request);
         var turn = submission.required("turn");
         return scoped(
                 turn,

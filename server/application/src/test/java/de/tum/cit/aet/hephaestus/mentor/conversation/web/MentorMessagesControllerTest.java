@@ -45,13 +45,12 @@ class MentorMessagesControllerTest {
     private final ConversationAgentProperties properties = mock(ConversationAgentProperties.class);
     private final WorkspaceContext workspace = mock(WorkspaceContext.class);
     private final ConversationSubjects subjects = new ConversationSubjects(work);
+    private final MentorTimeline timeline = new MentorTimeline(operations, json, subjects);
     private final MentorMessagesController controller = new MentorMessagesController(
             operations,
-            new MentorTimeline(operations, json, subjects),
+            timeline,
             mock(MentorStreams.class),
-            subjects,
-            properties,
-            Clock.systemUTC());
+            new ConversationQuestions(operations, timeline, subjects, properties, Clock.systemUTC()));
 
     @BeforeEach
     void signIn() {
