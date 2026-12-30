@@ -358,6 +358,18 @@ export class Journal {
 		const { next: _next, since: _since, ...automation } = rule;
 		this.log({ kind: "automation", automation, cause, conversation: rule.conversation });
 	}
+	watches(event?: string) {
+		const work = new Set<string>();
+		if (!this.kv.get("revoked"))
+			for (const rule of this.rows<Rule>("rule:"))
+				if (
+					rule.state === "enabled" &&
+					"work" in rule.trigger &&
+					(!event || rule.trigger.event === event)
+				)
+					work.add(rule.trigger.work);
+		return work;
+	}
 	wake(now: number, signal?: { cause: Cause; work: string; event: string }) {
 		let earliest = Infinity;
 		for (const rule of this.rows<Rule>("rule:")) {
@@ -393,9 +405,21 @@ export class Journal {
 				continue;
 			}
 			const { archived: _archived, ...route } = room;
-			this.enqueue(cause, route, rule.instruction, {
-				rule: { id: rule.id, version: rule.version },
-			});
+			this.enqueue(
+				cause,
+				route,
+				signal
+					? JSON.stringify({
+							instruction: rule.instruction,
+							work: signal.work,
+							event: signal.event,
+							occurrence: signal.cause,
+						})
+					: rule.instruction,
+				{
+					rule: { id: rule.id, version: rule.version },
+				},
+			);
 			if (rule.stop.kind !== "once" && "at" in trigger && trigger.repeat) {
 				let next = rule.next ?? now;
 				do {

@@ -278,6 +278,7 @@ async function post(
 	workspace = "17",
 	principal = "account:7",
 	audience = "PERSONAL",
+	address = "mentor:7",
 ) {
 	const response = await fetch("http://127.0.0.1:" + host.port + "/internal/runtime/" + op, {
 		method: "POST",
@@ -286,7 +287,7 @@ async function post(
 			"x-runtime-workspace": workspace,
 			"x-runtime-principal": principal,
 			"x-runtime-generation": "1",
-			"x-runtime-owner": "mentor:7",
+			"x-runtime-owner": address,
 			"x-runtime-audience": audience,
 		},
 		body: JSON.stringify({ workspace, key, body, op }),
@@ -502,8 +503,15 @@ const rule = {
 const edit = { kind: "editAutomation", expectedVersion: null, value: rule };
 assert.match(JSON.stringify(await event("rule", edit)), /"ok":true/u);
 assert.match(JSON.stringify(await event("stale", edit)), /conflict/u);
-await event("checks", { kind: "checks", pin }, "integration");
-await event("checks2", { kind: "checks", pin }, "integration");
+const occasion = { work: "42", revision: "abc", event: "checks", at };
+const sendChecks = (key: string, principal = "system") =>
+	post("event", key, occasion, "17", principal, "OPERATIONAL", "mentor:work:42");
+const occurrenceId = randomUUID();
+assert.match(JSON.stringify(await sendChecks(occurrenceId, "account:7")), /denied/u);
+assert.doesNotMatch(JSON.stringify(await activity()), /fulfilled/u);
+assert.match(JSON.stringify(await sendChecks(occurrenceId)), /recorded/u);
+await sendChecks(occurrenceId);
+await sendChecks(randomUUID());
 assert.equal(JSON.stringify(await activity()).match(/"state":"fulfilled"/gu)?.length, 1);
 await until(() => events.filter((op) => op === "deliver").length === 5);
 assert.ok(

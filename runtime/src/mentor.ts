@@ -19,6 +19,14 @@ import { metered } from "./session-model.ts";
 import { conversation, cx, openSession, sessionModels } from "./session/index.ts";
 import { sha, type Env } from "./transport.ts";
 
+const occasion = z.strictObject({
+	work: person,
+	revision: z.string().min(1).max(1024),
+	event: z.enum(["revision", "checks", "reply"]),
+	at: z.iso.datetime(),
+});
+const workIndex = async (env: Env, workspace: string, work: string) =>
+	env.MENTOR.getByName(await sha(JSON.stringify(["work", workspace, work])));
 const acknowledged = (position: number) => ({ ok: true, value: { position } });
 const success = <T>(value: T) => ({ ok: true, value });
 export async function receiveMentor(
@@ -29,6 +37,28 @@ export async function receiveMentor(
 	raw: unknown,
 	op: "event" | "inspect" | "stream" | "control",
 ) {
+	if (op === "event" && headers.get("x-runtime-owner")?.startsWith("mentor:work:")) {
+		const event = occasion.safeParse(raw);
+		if (
+			!event.success ||
+			!z.uuid().safeParse(key).success ||
+			!person.safeParse(workspace).success ||
+			headers.get("x-runtime-owner") !== "mentor:work:" + event.data.work ||
+			headers.get("x-runtime-workspace") !== workspace ||
+			headers.get("x-runtime-principal") !== "system" ||
+			headers.get("x-runtime-generation") !== "1" ||
+			headers.get("x-runtime-audience") !== "OPERATIONAL"
+		)
+			return Response.json(refused("denied"));
+		try {
+			const index = await workIndex(env, workspace, event.data.work);
+			for (const target of await index.targets())
+				await env.MENTOR.getByName(target).changed(workspace, key, event.data);
+			return Response.json(success({ recorded: true }));
+		} catch {
+			return new Response(null, { status: 503 });
+		}
+	}
 	const parsed = { event: notice, inspect, stream, control: z.union([control, transfer]) }[
 		op
 	].safeParse(raw);
@@ -77,6 +107,69 @@ export class Mentor extends DurableObject<Env> {
 	private active = new Set<number>();
 	private get journal() {
 		return new Journal(this.ctx.storage.kv);
+	}
+	// Work addresses hold only the opaque names of subscribed objects. The personal object
+	// remains the authority for rule state, occurrence identity and access to Work.
+	targets() {
+		return this.journal.rows<string>("target:");
+	}
+	listen(name: string, enabled: boolean) {
+		const key = "target:" + name;
+		if (enabled) this.ctx.storage.kv.put(key, name);
+		else this.ctx.storage.kv.delete(key);
+	}
+	private routing: Promise<void> = Promise.resolve();
+	private async routes() {
+		const write = this.routing.then(() => this.syncRoutes());
+		this.routing = write.catch(() => undefined);
+		return write;
+	}
+	private async syncRoutes() {
+		const { kv } = this.ctx.storage;
+		const identity = kv.get<{ workspace: string; person: string }>("identity");
+		if (!identity) return;
+		const work = this.journal.watches();
+		const previous = kv.get<string[]>("watching") ?? [];
+		const pending = kv.get<string[]>("watching-pending") ?? [];
+		if (!pending.length && work.size === previous.length && previous.every((id) => work.has(id)))
+			return;
+		const targets = Array.from(new Set([...work, ...previous, ...pending]));
+		kv.put("watching-pending", targets);
+		const name = await sha(JSON.stringify([identity.workspace, identity.person]));
+		for (const target of targets) {
+			const index = await workIndex(this.env, identity.workspace, target);
+			await index.listen(name, work.has(target));
+		}
+		kv.put("watching", [...work]);
+		kv.delete("watching-pending");
+	}
+	async changed(workspace: string, key: string, event: z.infer<typeof occasion>) {
+		const { kv } = this.ctx.storage;
+		const identity = kv.get<{ workspace: string; person: string }>("identity");
+		if (
+			!identity ||
+			identity.workspace !== workspace ||
+			!this.journal.watches(event.event).has(event.work)
+		)
+			return;
+		const cause = { source: "integration", id: key, at: event.at };
+		const index = "cause:" + (await sha(JSON.stringify([cause.source, key])));
+		if (kv.get(index)) return;
+		const access = new Access(this.env, workspace, identity.person);
+		const pin = await access.trigger(event.work, event.revision);
+		if (!pin) return;
+		const outcome = await this.accept({
+			workspace,
+			audience: "PERSONAL",
+			generation: 1,
+			body: {
+				to: { kind: "mentor", person: identity.person },
+				cause,
+				event: { kind: event.event, pin },
+			},
+		});
+		if (!outcome.ok && !kv.get(index) && !kv.get("revoked"))
+			throw new Error("Unacknowledged occasion");
 	}
 	private closing?: Promise<void>;
 	// Pi shutdown waits for outstanding work. Holding the durable object input gate here
@@ -168,6 +261,12 @@ export class Mentor extends DurableObject<Env> {
 			}
 		});
 		await this.reset();
+		if (
+			event.kind === "editAutomation" ||
+			event.kind === "conversation" ||
+			cause.source === "integration"
+		)
+			await this.routes();
 		return result;
 	}
 	async inspect(query: Inspection) {
@@ -204,6 +303,7 @@ export class Mentor extends DurableObject<Env> {
 		const { storage } = this.ctx;
 		if (op === "erase" || op === "revoke" || op === "stop") {
 			storage.kv.put("revoked", true);
+			await this.routes();
 			await storage.deleteAlarm();
 			this.journal.reset();
 			await this.reset();
@@ -377,6 +477,7 @@ export class Mentor extends DurableObject<Env> {
 		await this.reset();
 		const journal = this.journal;
 		const next = storage.transactionSync(() => journal.wake(Date.now()));
+		await this.routes();
 		const access = new Access(this.env, identity.workspace, identity.person);
 		const { harness, task } = await (this.session ??= this.open(access));
 		harness.resume();

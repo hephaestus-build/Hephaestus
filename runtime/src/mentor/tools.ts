@@ -142,6 +142,24 @@ export class Access {
 			: undefined;
 		return { profile: await this.call("profile", {}, profile), result: info, discussion };
 	}
+	async trigger(work: string, revision: string) {
+		const body = {
+			owner: { kind: "mentor", person: this.person },
+			work,
+			revision,
+			audience: this.binding.audience,
+		};
+		const reply = await javaRequest(
+			this.env,
+			this.binding,
+			"resolve",
+			await sha(JSON.stringify(body)),
+			body,
+		);
+		if (!reply.ok) return;
+		const result = available.parse(reply.value).value;
+		return result.work === work && result.revision === revision ? result : undefined;
+	}
 	async inspect(work: string, revision: string | null, request: unknown) {
 		const audience = this.binding.audience;
 		const resolved = await this.call("resolve", { work, revision, audience }, available);

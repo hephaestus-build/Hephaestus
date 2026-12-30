@@ -52,7 +52,7 @@ const automation = z.strictObject({
 				})
 				.optional(),
 		}),
-		z.strictObject({ work: id, event: z.enum(["revision", "checks", "reply"]) }),
+		z.strictObject({ work: person, event: z.enum(["revision", "checks", "reply"]) }),
 	]),
 	stop: z.union([
 		z.strictObject({ kind: z.enum(["once", "untilCanceled"]) }),
