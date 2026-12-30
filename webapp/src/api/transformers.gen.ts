@@ -83,6 +83,7 @@ import type {
 	GetAllTeamsResponse,
 	GetBoardEvidenceResponse,
 	GetConnectionSyncStatusResponse,
+	GetConnectionTokenStateResponse,
 	GetConversationResponse,
 	GetConversationThreadResponse,
 	GetDataExportStatusResponse,
@@ -99,7 +100,6 @@ import type {
 	GetMyPersonResponse,
 	GetMyReviewCallResponse,
 	GetOpenWorkResponse,
-	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityBySourceResponse,
 	GetOwnActivityResponse,
 	GetOwnActivityWorkListResponse,
@@ -1805,23 +1805,6 @@ export const getIntegrationCatalogResponseTransformer = async (
 	return data;
 };
 
-const outlineApiKeyStatusSchemaResponseTransformer = (data: any) => {
-	if (data.expiresAt) {
-		data.expiresAt = new Date(data.expiresAt);
-	}
-	if (data.lastActiveAt) {
-		data.lastActiveAt = new Date(data.lastActiveAt);
-	}
-	return data;
-};
-
-export const getOutlineApiKeyStatusResponseTransformer = async (
-	data: any,
-): Promise<GetOutlineApiKeyStatusResponse> => {
-	data = outlineApiKeyStatusSchemaResponseTransformer(data);
-	return data;
-};
-
 export const listConnectionProviderResourceCleanupsResponseTransformer = async (
 	data: any,
 ): Promise<ListConnectionProviderResourceCleanupsResponse> => {
@@ -1928,6 +1911,23 @@ export const listConnectionSyncResourcesResponseTransformer = async (
 	data: any,
 ): Promise<ListConnectionSyncResourcesResponse> => {
 	data = data.map((item: any) => syncResourceStateSchemaResponseTransformer(item));
+	return data;
+};
+
+const connectionTokenStateSchemaResponseTransformer = (data: any) => {
+	if (data.expiresAt) {
+		data.expiresAt = new Date(data.expiresAt);
+	}
+	if (data.lastActiveAt) {
+		data.lastActiveAt = new Date(data.lastActiveAt);
+	}
+	return data;
+};
+
+export const getConnectionTokenStateResponseTransformer = async (
+	data: any,
+): Promise<GetConnectionTokenStateResponse> => {
+	data = connectionTokenStateSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -327,7 +327,7 @@ describe("provider resource cleanup routes", () => {
 			http.get("*/workspaces/own/connections/8/sync/jobs", () =>
 				HttpResponse.json({ content: [], totalPages: 0 }),
 			),
-			http.get("*/workspaces/own/connections/outline/api-key", () =>
+			http.get("*/workspaces/own/connections/:connectionId/token", () =>
 				HttpResponse.json({ valid: true }),
 			),
 			http.get("*/workspaces/own/outline/collections", () => HttpResponse.json([])),

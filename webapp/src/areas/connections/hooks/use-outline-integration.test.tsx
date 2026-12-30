@@ -106,7 +106,7 @@ it("disconnects only the state of the connection that the page shows", async () 
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([catalogEntry])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
-		http.get("*/workspaces/acme/connections/outline/api-key", missing),
+		http.get("*/workspaces/acme/connections/7/token", missing),
 		http.get("*/workspaces/acme/outline/collections", () => HttpResponse.json([])),
 		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 			sent.push(request.headers.get("If-Match"));
@@ -149,7 +149,7 @@ async function refuseOnce(readAfter: () => Response) {
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([catalogEntry])),
 		http.get("*/workspaces/acme/connections/7/sync", missing),
 		http.get("*/workspaces/acme/connections/7/sync/*", missing),
-		http.get("*/workspaces/acme/connections/outline/api-key", missing),
+		http.get("*/workspaces/acme/connections/7/token", missing),
 		http.get("*/workspaces/acme/outline/collections", () => HttpResponse.json([])),
 		http.delete("*/workspaces/acme/connections/7", ({ request }) => {
 			sent.push(request.headers.get("If-Match"));
