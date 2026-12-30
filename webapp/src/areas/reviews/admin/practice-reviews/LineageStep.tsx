@@ -1,5 +1,4 @@
 import { isSameDay } from "date-fns";
-import { GitMergeIcon } from "lucide-react";
 import { type ComponentProps, createContext, type ReactNode, use } from "react";
 
 import { cn } from "cn";
@@ -168,11 +167,6 @@ export function Step({
 			)}
 		</li>
 	);
-}
-
-/** The merge on the rail, in the tone of what it did to the review: amber where it came too early. */
-export function MergeIcon({ tone }: { tone: BadgeVariant }) {
-	return <GitMergeIcon aria-hidden className={cn("size-3.5 shrink-0", statusToneClass(tone))} />;
 }
 
 /** The dashed rail into a step after a long wait. */

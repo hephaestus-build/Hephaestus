@@ -91,7 +91,10 @@ export const Open = meta.story({
 			await expect(legend.getByText(mark)).toBeVisible();
 		}
 		await expect(legend.getByText("You started here")).toBeVisible();
-		await expect(legend.getByText("Merged early")).toBeVisible();
+		const rail = within(legend.getByRole("region", { name: "Rail" }));
+		await expect(rail.getByText("Dashed")).toBeVisible();
+		await expect(rail.getByText("Grey words")).toBeVisible();
+		await expect(rail.queryByText(/^Merged/u)).toBeNull();
 		for (const end of ["Delivered", "Did not arrive", "Open", "No feedback listed"]) {
 			await expect(
 				within(legend.getByRole("region", { name: "Where a path ends" })).getByText(end),
