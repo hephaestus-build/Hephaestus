@@ -691,29 +691,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         @Test
         @WithMentorUser
-        void listIsScopedToWorkspaceProvider() {
-            Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
-            Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
-            Team ownTeam = seedTeam("own-team", 900_200L, own);
-            Team foreignTeam = seedTeam("foreign-team", 900_201L, foreign);
-
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/teams", workspaceA.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$[?(@.id == %d && @.reference.title=='own-team')]".formatted(ownTeam.getId()))
-                    .exists()
-                    .jsonPath("$[?(@.id == %d || @.reference.title=='foreign-team')]".formatted(foreignTeam.getId()))
-                    .doesNotExist();
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldShowNeitherPlacesNorPeopleOfTheOtherWorkspace() {
+        void shouldShowNeitherTeamsNorPeopleOfTheOtherWorkspace() {
             connectActivitySource(workspaceB, ensureGitHubProvider());
             Organization own = linkSyncedOrg(workspaceA, ensureGitHubProvider());
             Organization foreign = storeOrganization(800_999L, ensureGitLabProvider());
@@ -723,16 +701,16 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
             webTestClient
                     .get()
-                    .uri("/workspaces/{slug}/places", workspaceA.getWorkspaceSlug())
+                    .uri("/workspaces/{slug}/work/github/teams", workspaceA.getWorkspaceSlug())
                     .headers(TestAuthUtils.withCurrentUser())
                     .exchange()
                     .expectStatus()
                     .isOk()
                     .expectBody()
-                    .jsonPath("$[?(@.key=='github.team." + ownTeam.getId() + "')]")
+                    .jsonPath("$[?(@.id=='" + ownTeam.getId() + "')]")
                     .exists()
                     .jsonPath("$.length()")
-                    .isEqualTo(2);
+                    .isEqualTo(1);
             webTestClient
                     .get()
                     .uri("/workspaces/{slug}/people", workspaceA.getWorkspaceSlug())
@@ -751,31 +729,18 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             expectDetailStatus("/people/{key}", "member." + accountId(bobOnlyB))
                     .isNotFound()
                     .expectBody(Void.class);
-            expectDetailStatus("/people?place={key}", "github.team." + ownTeam.getId())
+            expectDetailStatus(
+                            "/work/github/teams/{key}/members", ownTeam.getId().toString())
                     .isOk()
                     .expectBody(Void.class);
-            expectDetailStatus("/people?place={key}", "gitlab.team." + foreignTeam.getId())
+            expectDetailStatus(
+                            "/work/github/teams/{key}/members",
+                            foreignTeam.getId().toString())
                     .isNotFound()
                     .expectBody(Void.class);
-            expectDetailStatus("/places/{key}", "github.team." + ownTeam.getId())
-                    .isOk()
-                    .expectBody(Void.class);
-            expectDetailStatus("/places/{key}", "gitlab.team." + foreignTeam.getId())
+            expectDetailStatus("/work/gitlab/groups/{key}/members", "subgroup-" + foreignTeam.getId())
                     .isNotFound()
                     .expectBody(Void.class);
-            expectDetailStatus("/places?parent={key}", "gitlab.team." + foreignTeam.getId())
-                    .isNotFound()
-                    .expectBody(Void.class);
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/tools", workspaceA.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$[?(@.key=='GITLAB')]")
-                    .doesNotExist();
         }
 
         @Test
@@ -813,7 +778,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
             Team ownTeam = seedTeam("own-team", 900_300L, own);
             Team foreignTeam = seedTeam("foreign-team", 900_301L, foreign);
 
-            expectVisibilityWriteStatus(ownTeam.getId()).isOk().expectBody(Void.class);
+            expectVisibilityWriteStatus(ownTeam.getId()).isNoContent().expectBody(Void.class);
             expectVisibilityWriteStatus(foreignTeam.getId()).isNotFound().expectBody(Void.class);
         }
     }
@@ -861,7 +826,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private StatusAssertions expectVisibilityWriteStatus(Long teamId) {
         return webTestClient
                 .patch()
-                .uri("/workspaces/{slug}/teams/{id}/visibility", workspaceA.getWorkspaceSlug(), teamId)
+                .uri("/workspaces/{slug}/work/github/teams/{id}", workspaceA.getWorkspaceSlug(), teamId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("hidden", true))

@@ -104,7 +104,8 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     WORKSPACE + "/repositories/selection",
                     "?connectionId=1",
                     "{\"repositorySelection\": \"ALL\"}"),
-            write(HttpMethod.PATCH, WORKSPACE + "/teams/{id}/visibility", "{\"hidden\": true}"),
+            write(HttpMethod.PATCH, WORKSPACE + "/work/github/teams/{id}", "{\"hidden\": true}"),
+            write(HttpMethod.PATCH, WORKSPACE + "/work/gitlab/groups/{id}", "{\"hidden\": true}"),
             read(WORKSPACE + "/outline/collections"),
             read(WORKSPACE + "/outline/collections/candidates"),
             write(HttpMethod.POST, WORKSPACE + "/outline/collections", "{\"collectionId\": \"collection\"}"),
@@ -143,8 +144,20 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** Reads of the workspace that every member has. */
     private static final List<Operation> MEMBER = List.of(
             new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null),
-            read(WORKSPACE + "/sync/progress"),
-            read(WORKSPACE + "/teams"));
+            read(WORKSPACE + "/sync/progress"));
+
+    /** Reads of a member that show only what the tool shows to that person. */
+    private static final List<Operation> OWN_SIGHT = List.of(
+            read(WORKSPACE + "/work/github/organizations"),
+            read(WORKSPACE + "/work/github/organizations/{id}/members"),
+            read(WORKSPACE + "/work/github/teams"),
+            read(WORKSPACE + "/work/github/teams/{id}/members"),
+            read(WORKSPACE + "/work/github/repositories"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/github/memberships", "?person=member.1", null),
+            read(WORKSPACE + "/work/gitlab/groups"),
+            read(WORKSPACE + "/work/gitlab/groups/{id}/members"),
+            read(WORKSPACE + "/work/gitlab/projects"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/work/gitlab/memberships", "?person=member.1", null));
 
     /** What the page for a new workspace shows before a person signs in. */
     private static final List<Operation> ANYONE = List.of(read("/workspaces/providers"));
@@ -210,7 +223,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNameARoleForEveryOperationOfAConnection() {
         var named = new ArrayList<>(PROVIDER);
-        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, ANYONE, SIGNED_IN, PERSONAL)
+        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, OWN_SIGHT, ANYONE, SIGNED_IN, PERSONAL)
                 .flatMap(List::stream)
                 .map(Operation::name)
                 .forEach(named::add);
@@ -227,7 +240,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The sign-in check answers before the operation, so no operation of the specification names this status.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, SIGNED_IN, PERSONAL))
+        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, OWN_SIGHT, SIGNED_IN, PERSONAL))
                 .allSatisfy(operations ->
                         assertThat(answersOtherThan(401, signedOut, operations)).isEmpty());
     }
@@ -260,6 +273,15 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "@workspaceSecure.isMemberWithoutElevation()"));
     }
 
+    /** For these reads, a workspace does not exist for an instance admin who is not in it. */
+    @Test
+    void shouldGiveTheStructureOfAToolOnlyToSomebodyInTheWorkspace() {
+        assertThat(rulesOf(OWN_SIGHT).values())
+                .hasSize(OWN_SIGHT.size())
+                .containsOnly("@workspaceSecure.isMemberWithoutElevation()");
+        assertThat(answersOtherThan(404, bearer(instanceAdminToken), OWN_SIGHT)).isEmpty();
+    }
+
     private Map<String, String> rulesOf(List<Operation> operations) {
         var names = operations.stream().map(Operation::name).toList();
         return mappedOperations()
@@ -277,7 +299,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The membership check answers before the operation, as the sign-in check does.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, PERSONAL))
+        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, OWN_SIGHT, PERSONAL))
                 .allSatisfy(operations -> assertThat(answersOtherThan(404, bearer(outsiderToken), operations))
                         .isEmpty());
     }

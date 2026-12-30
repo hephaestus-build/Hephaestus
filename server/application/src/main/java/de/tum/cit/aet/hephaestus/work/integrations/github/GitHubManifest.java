@@ -73,19 +73,13 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public RootPage rootPage(String path) {
-        return new RootPage(
-                "GITHUB_ORGANIZATION",
-                "scm.organization",
-                new ItemDescriptor.Words("organization", "organizations"),
-                "orgs/" + path + "/people");
+    public String rootReferenceKind() {
+        return "scm.organization";
     }
 
     @Override
-    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
-        var address = "orgs/" + root + "/teams/" + slug;
-        return new TeamPage(
-                child ? "GITHUB_CHILD_TEAM" : "GITHUB_TEAM", root + "/" + slug, address, address + "/members");
+    public TeamPage teamPage(String root, String slug) {
+        return new TeamPage(root + "/" + slug, "orgs/" + root + "/teams/" + slug);
     }
 
     @Override

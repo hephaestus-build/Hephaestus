@@ -109,22 +109,14 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public RootPage rootPage(String path) {
-        return new RootPage(groupKind(path), "scm.group", teamName(), members(path));
+    public String rootReferenceKind() {
+        return "scm.group";
     }
 
     @Override
-    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
-        String path = sameNativeId ? root : root + "/" + slug;
-        return new TeamPage(groupKind(path), path, path, members(path));
-    }
-
-    private static String groupKind(String path) {
-        return path.contains("/") ? "GITLAB_SUBGROUP" : "GITLAB_GROUP";
-    }
-
-    private static String members(String path) {
-        return "groups/" + path + "/-/group_members";
+    public TeamPage teamPage(String root, String slug) {
+        String path = root + "/" + slug;
+        return new TeamPage(path, path);
     }
 
     @Override

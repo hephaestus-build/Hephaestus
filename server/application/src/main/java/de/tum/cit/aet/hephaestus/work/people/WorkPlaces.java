@@ -18,10 +18,9 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkOptions;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkOptionDTO;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +56,17 @@ public class WorkPlaces {
 
         /** The memberships that this reader may see: of places with a linked account of theirs, or all for an admin. */
         public List<Member> members() {
+            return read((reader, readable) -> reader.members(workspaceId, readable));
+        }
+
+        /** The reader's own memberships, also while an admin hides them from everybody. */
+        public List<Member> ownMemberships() {
+            return read((reader, readable) -> reader.ownMemberships(workspaceId, readable, accountId));
+        }
+
+        private List<Member> read(BiFunction<PlaceReader, List<Place>, List<Member>> memberships) {
+            var shown =
+                    all().stream().filter(Place::peopleReadable).map(Place::key).collect(Collectors.toSet());
             return byReader.entrySet().stream()
                     .flatMap(entry -> {
                         var readable = entry.getValue().stream()
@@ -64,8 +74,9 @@ public class WorkPlaces {
                                 .toList();
                         return readable.isEmpty()
                                 ? Stream.empty()
-                                : entry.getKey().members(workspaceId, readable).stream();
+                                : memberships.apply(entry.getKey(), readable).stream();
                     })
+                    .map(member -> shown.contains(member.grantedBy()) ? member : member.withoutSource())
                     .toList();
         }
 
@@ -114,11 +125,11 @@ public class WorkPlaces {
      */
     public List<ToolDTO> tools(long workspaceId, long accountId) {
         var seen = seen(workspaceId, accountId);
-        var connected = seen.all().stream().map(WorkPlaceDTO::tool).collect(Collectors.toSet());
+        var connected = seen.all().stream().map(WorkPlaces::tool).collect(Collectors.toSet());
         var workKinds = options.options(seen.sources()).kinds().stream()
                 .collect(Collectors.groupingBy(WorkOptionDTO::provider));
         return Stream.concat(
-                        seen.sources().keySet().stream(), seen.all().stream().map(WorkPlaceDTO::tool))
+                        seen.sources().keySet().stream(), seen.all().stream().map(WorkPlaces::tool))
                 .distinct()
                 .sorted()
                 .flatMap(kind -> manifests.manifestFor(kind).stream())
@@ -149,35 +160,6 @@ public class WorkPlaces {
                 manifest.activityWords().stream().map(ActivityWordDTO::from).toList());
     }
 
-    /**
-     * The places that the reader may see. {@code parent} keeps the places directly inside one place, and is refused
-     * like an unknown place if the reader may not see it.
-     */
-    public List<WorkPlaceDTO> list(
-            long workspaceId,
-            long accountId,
-            @Nullable String tool,
-            @Nullable String kind,
-            @Nullable String parent,
-            @Nullable String query) {
-        var places = seen(workspaceId, accountId).all();
-        if (parent != null) PeopleService.requirePlace(places, parent);
-        var words = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
-        return places.stream()
-                .filter(place -> tool == null
-                        || tool.equalsIgnoreCase(WorkPlaceDTO.tool(place).name()))
-                .filter(place -> kind == null || kind.equalsIgnoreCase(place.kind()))
-                .filter(place -> parent == null || parent.equals(place.parentKey()))
-                .filter(place -> words.isEmpty() || named(place, words))
-                .map(WorkPlaceDTO::from)
-                .toList();
-    }
-
-    public WorkPlaceDTO one(long workspaceId, long accountId, String key) {
-        return WorkPlaceDTO.from(
-                PeopleService.requirePlace(seen(workspaceId, accountId).all(), key));
-    }
-
     /** An empty list for a tool that nobody knows would say that it has nothing. */
     public void requireTools(@Nullable List<String> tools) {
         var known =
@@ -186,15 +168,12 @@ public class WorkPlaces {
             throw new InvalidInputException("Choose a tool from the list of tools.");
     }
 
-    static boolean names(List<String> chosen, @Nullable String code) {
-        return chosen.stream().anyMatch(candidate -> candidate.equalsIgnoreCase(code));
+    static IntegrationKind tool(Place place) {
+        return IntegrationKind.fromName(place.reference().origin().provider());
     }
 
-    private static boolean named(Place place, String words) {
-        var reference = place.reference();
-        return Stream.of(reference.title(), reference.nativeLabel(), reference.path())
-                .filter(Objects::nonNull)
-                .anyMatch(name -> name.toLowerCase(Locale.ROOT).contains(words));
+    static boolean names(List<String> chosen, @Nullable String code) {
+        return chosen.stream().anyMatch(candidate -> candidate.equalsIgnoreCase(code));
     }
 
     /** The place and everything below it that the reader may see. Empty if they may not see the place itself. */
