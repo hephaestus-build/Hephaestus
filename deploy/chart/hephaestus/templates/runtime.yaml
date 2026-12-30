@@ -69,7 +69,8 @@ spec:
             {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
           resources:
             requests: { cpu: 250m, memory: 256Mi, ephemeral-storage: 64Mi }
-            limits: { cpu: "2", memory: 1Gi, ephemeral-storage: 128Mi }
+            # Four workflows and four that they call can run at once. Each has a heap of 128 MiB at most.
+            limits: { cpu: "2", memory: 2Gi, ephemeral-storage: 128Mi }
           volumeMounts:
             - name: sockets
               mountPath: /tmp

@@ -448,7 +448,12 @@ export async function runReview(host: Host, a: Start) {
 		return node;
 	}
 	const packages = new Map<string, z.infer<typeof source>["value"]>();
-	async function invoke(v: Version, prefix: string[], input?: unknown): Promise<unknown> {
+	async function invoke(
+		v: Version,
+		prefix: string[],
+		level: number,
+		input?: unknown,
+	): Promise<unknown> {
 		const pkg = packages.get(v.id);
 		const child = prefix.length > 0 ? v.id : undefined;
 		if (!pkg || prefix.length > 48) {
@@ -456,6 +461,7 @@ export async function runReview(host: Host, a: Start) {
 		}
 		return execute(
 			host.env.EXECUTOR,
+			level,
 			pkg.source,
 			{ pin, targets, cause: a.cause, question: a.question, input, root: prefix.length === 0 },
 			async (raw) => {
@@ -558,7 +564,7 @@ export async function runReview(host: Host, a: Start) {
 						if (!a.dependencies.some((d) => equal(d, c.version))) {
 							throw new WorkflowError("UNAVAILABLE");
 						}
-						value = await invoke(c.version, where, c.input);
+						value = await invoke(c.version, where, level + 1, c.input);
 					}
 					await progress({
 						...base,
@@ -601,7 +607,7 @@ export async function runReview(host: Host, a: Start) {
 				roles,
 			});
 		}
-		results = await invoke(a.version, []);
+		results = await invoke(a.version, [], 0);
 		if (replaying && !replaying.used) {
 			throw new WorkflowError("UNAVAILABLE");
 		}

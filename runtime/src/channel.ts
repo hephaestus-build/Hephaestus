@@ -20,13 +20,30 @@ export class WorkflowError extends Error {
 export const code = (e: unknown) =>
 	e instanceof WorkflowError ? e.reason : fallback(e instanceof Error ? e.message : "");
 
+/** The executor holds the request until it has a place. While its container starts, it refuses the connection. */
+async function connected(executor: Fetcher, level: number) {
+	for (let left = 60; ; left -= 1) {
+		try {
+			return await executor.fetch(`http://executor/${level}`, {
+				headers: { Upgrade: "websocket" },
+			});
+		} catch (error) {
+			if (left === 0) {
+				throw error;
+			}
+			await scheduler.wait(1000);
+		}
+	}
+}
+
 export async function execute(
 	executor: Fetcher,
+	level: number,
 	source: string,
 	payload: object,
 	handler: (value: unknown) => Promise<unknown>,
 ) {
-	const response = await executor.fetch("http://executor/", { headers: { Upgrade: "websocket" } });
+	const response = await connected(executor, level);
 	const socket = response.webSocket;
 	if (!socket) {
 		throw new WorkflowError("RESOURCE_LIMIT");
