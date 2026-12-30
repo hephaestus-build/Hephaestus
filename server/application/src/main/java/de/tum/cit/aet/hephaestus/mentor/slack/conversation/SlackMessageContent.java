@@ -563,7 +563,16 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
      */
     @Override
     public void ended(ActionEnded ended) {
-        if (ended.wanted() == Wanted.GONE || ended.kind() == ActionKind.SLACK_NOTICE) return;
+        if (ended.wanted() == Wanted.GONE) return;
+        if (ended.kind() == ActionKind.SLACK_NOTICE) {
+            if (mentor != null && ended.idempotencyKey().contains(":mentor:")) {
+                var ts = ended.state() == ActionState.DONE && ended.readbackRef() != null
+                        ? Receipt.from(mapper, ended.readbackRef()).ts()
+                        : null;
+                mentor.ended(ended, ts);
+            }
+            return;
+        }
         if (ended.kind() == ActionKind.SLACK_CONSENT) {
             Long micros = ended.state() == ActionState.DONE && ended.readbackRef() != null
                     ? Long.valueOf(ended.readbackRef())

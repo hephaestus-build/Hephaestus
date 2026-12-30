@@ -36,7 +36,19 @@ public class SlackNoticeActions {
     @Transactional
     public void reply(long workspaceId, String teamId, String userId, @Nullable Long accountId, SlackNotice notice) {
         String source = teamId + ":" + notice.channelId() + ":" + notice.messageTs();
+        var mentor = notice.mentor();
+        if (mentor != null) source += ":mentor:" + mentor.account() + ":" + mentor.decision();
         actions.enqueue(request(workspaceId, teamId, userId, accountId, notice, source));
+    }
+
+    @Transactional
+    public @Nullable Long withdrawMentor(long workspaceId, String team, String channel, String ts) {
+        String prefix = "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + ":mentor:";
+        var action = actions.newestWithKeyPrefix(workspaceId, prefix);
+        actions.withdrawWithKeyPrefix(workspaceId, prefix);
+        return action.map(row -> Long.valueOf(
+                        row.idempotencyKey().substring(prefix.length()).split(":", 2)[0]))
+                .orElse(null);
     }
 
     /**

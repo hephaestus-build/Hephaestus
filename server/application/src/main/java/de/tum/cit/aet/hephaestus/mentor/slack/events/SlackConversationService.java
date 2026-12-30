@@ -285,6 +285,10 @@ public class SlackConversationService {
      */
     public void replyAfterEdit(
             String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
+        if (mentor != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
+            writes.storedWorkspace(teamId)
+                    .ifPresent(ws -> mentor.revise(
+                            ws, teamId, channelId, slackUserId, edited.ts(), edited.editedTs(), edited.text()));
         if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
         writes.source(teamId)
                 .ifPresent(source -> inputGuard
@@ -364,8 +368,10 @@ public class SlackConversationService {
     public void handleDelete(
             String teamId, String channelId, String slackUserId, String deletedTs, EventSteps attempt) {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
-        writes.storedWorkspace(teamId)
-                .ifPresent(workspaceId -> writes.endWaiting(workspaceId, channelId, deletedTs, attempt));
+        writes.storedWorkspace(teamId).ifPresent(workspaceId -> {
+            writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
+            if (mentor != null) mentor.revise(workspaceId, teamId, channelId, slackUserId, deletedTs, null, null);
+        });
         // The signed deletion identifies the original message even when Slack omits the author or the DM was rebound.
         originalMessage(teamId, channelId, deletedTs)
                 .filter(found -> slackUserId.isBlank()

@@ -37,7 +37,15 @@ class MentorSlackTest {
         var consent = mock(SlackChannelConsentGate.class);
         var mapper = new JsonMapper();
         var slack = new MentorSlack(
-                teams, locks, identities, posts, messages, consent, mock(MentorOperations.class), mapper);
+                teams,
+                locks,
+                identities,
+                posts,
+                messages,
+                consent,
+                mock(MentorOperations.class),
+                mapper,
+                mock(org.springframework.context.ApplicationEventPublisher.class));
         var token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
         when(teams.findUse(11)).thenReturn(new MessageUse(new MessageTeam(11, "T", "B", token, null), false));
         when(locks.share(11, token)).thenReturn(true);
@@ -64,7 +72,7 @@ class MentorSlackTest {
                 "Please check the test log.",
                 false,
                 null,
-                new SlackNotice.MentorSource("T", "U", 7, digest));
+                new SlackNotice.MentorSource("T", "U", 7, 2, digest));
         assertThat(slack.current(11, notice)).isTrue();
         when(messages.findThreadMessages(11, "T", "C", ts, page)).thenReturn(List.of(first, latest));
         assertThat(slack.current(11, notice)).isFalse();

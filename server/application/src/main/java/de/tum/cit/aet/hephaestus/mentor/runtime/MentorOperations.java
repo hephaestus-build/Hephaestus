@@ -119,13 +119,14 @@ public class MentorOperations {
     }
 
     public MentorPositionDTO submit(long workspace, long account, ObjectNode cause, ObjectNode event) {
-        switch (event.required("kind").asString()) {
-            case "message", "startTask", "correct", "editAutomation" ->
-                admission.refusal(workspace, account).ifPresent(refusal -> {
-                    throw new ConversationRefusedException(refusal);
-                });
-            default -> {}
-        }
+        if (!cause.required("source").asString().equals("slack-edit"))
+            switch (event.required("kind").asString()) {
+                case "message", "startTask", "correct", "editAutomation" ->
+                    admission.refusal(workspace, account).ifPresent(refusal -> {
+                        throw new ConversationRefusedException(refusal);
+                    });
+                default -> {}
+            }
         var body = owner(account, "to");
         body.set("cause", cause);
         body.set("event", event);

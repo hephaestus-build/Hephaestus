@@ -125,6 +125,16 @@ export class Timeline {
 			error: failed ? reason : undefined,
 		});
 	}
+	settle(id: string, change: number, status: string) {
+		const state = this.state(id);
+		if (!state || state.surface !== "SLACK" || state.delivery === "DELIVERED") return;
+		this.kv.put("status:" + id, {
+			...state,
+			change,
+			delivery:
+				status === "confirmed" ? "DELIVERED" : status === "uncertain" ? "UNCERTAIN" : "FAILED",
+		});
+	}
 	mark(at: string, room: string) {
 		const previous = this.kv.get<string>("read:" + room);
 		if (

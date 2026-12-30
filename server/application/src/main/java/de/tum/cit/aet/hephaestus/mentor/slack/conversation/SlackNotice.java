@@ -21,6 +21,7 @@ public record SlackNotice(
             String team,
             String user,
             long account,
+            long decision,
             @Nullable String digest) {}
 
     public SlackNotice(

@@ -202,6 +202,12 @@ export class Journal {
 		}
 		if (status.state === "confirmed" || status.state === "pending" || status.state === "uncertain")
 			this.log({ ...common, kind: "delivery", copy, status });
+		const receipt = this.kv.get<{ cause: Cause; status: Delivery }>("settled:" + copy);
+		if (receipt) {
+			this.kv.delete("settled:" + copy);
+			this.timeline.settle(turn.id, this.next(), receipt.status.state);
+			this.log({ ...common, kind: "delivery", copy, ...receipt });
+		}
 	}
 	observe(turn: Turn, messages: readonly Message[]) {
 		const name = "pi:uses:" + turn.position;
@@ -385,6 +391,34 @@ export class Journal {
 		return earliest;
 	}
 	apply({ event, cause, to }: Notice) {
+		if (cause.source === "slack-edit") {
+			const update = event.kind === "message" ? event.message : undefined;
+			const channel =
+				update?.conversation.id ??
+				(event.kind === "mark" && event.op === "erase" ? event.conversation : undefined);
+			const ts = update?.nativeId ?? (event.kind === "mark" ? event.message : undefined);
+			requireState(channel?.startsWith("dm:") && ts);
+			const previous = this.rows<Posted>("message:").find(
+				(m) =>
+					m.sender === to.person &&
+					m.nativeId === ts &&
+					m.conversation.kind === "dm" &&
+					(m.conversation.id === channel || m.conversation.id.startsWith(channel + ":")),
+			);
+			if (!previous || previous.deleted) return;
+			if (update && Number(previous.revision) >= Number(update.revision)) return;
+			this.redact(previous.conversation.id, ts);
+			if (update)
+				this.kv.put(key("message:", previous.position), {
+					...previous,
+					text: update.text,
+					revision: update.revision,
+					edited: cause.at,
+					change: this.next(),
+					turnId: undefined,
+				});
+			return;
+		}
 		switch (event.kind) {
 			case "conversation": {
 				const room = event.conversation;
@@ -574,9 +608,23 @@ export class Journal {
 				const sent = this.rows<Activity>("activity:").find(
 					(a) => a.kind === "delivery" && a.copy === event.copy,
 				);
-				requireState(sent?.kind === "delivery");
-				if (event.kind === "delivery") this.log({ ...sent, cause, status: event.status });
-				else {
+				if (event.kind === "delivery") {
+					requireState(cause.source === "delivery");
+					if (sent?.kind !== "delivery") {
+						// The outbox can settle before the enqueue acknowledgement returns.
+						if (
+							this.pending().some(
+								(t) => t.cause.source === "slack" && "reply:" + t.position === event.copy,
+							)
+						)
+							this.kv.put("settled:" + event.copy, { cause, status: event.status });
+						break;
+					}
+					const posted = this.rows<Posted>("message:").find((m) => m.nativeId === event.copy);
+					if (posted?.turnId) this.timeline.settle(posted.turnId, this.next(), event.status.state);
+					this.log({ ...sent, cause, status: event.status });
+				} else {
+					requireState(sent?.kind === "delivery");
 					const room = this.room(sent.conversation);
 					requireState(room);
 					const { archived: _archived, ...route } = room;

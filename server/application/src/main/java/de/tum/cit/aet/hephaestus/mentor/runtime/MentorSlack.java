@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
@@ -12,12 +14,18 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -34,6 +42,105 @@ public class MentorSlack {
     private final SlackChannelConsentGate consent;
     private final MentorOperations operations;
     private final ObjectMapper json;
+    private final ApplicationEventPublisher events;
+
+    public record Settlement(
+            long workspace,
+            long account,
+            long decision,
+            UUID action,
+            Instant at,
+            String state,
+            @Nullable String ts) {}
+
+    public void ended(ActionEnded ended, @Nullable String ts) {
+        String key = ended.idempotencyKey();
+        int marker = key.lastIndexOf(":mentor:");
+        if (marker < 0) return;
+        String[] parts = key.substring(marker + 8).split(":", -1);
+        if (parts.length != 2) return;
+        String state = ended.state() == ActionState.DONE && ts != null
+                ? "confirmed"
+                : ended.state() == ActionState.UNCERTAIN || ended.state() == ActionState.DONE ? "uncertain" : "failed";
+        events.publishEvent(new Settlement(
+                Objects.requireNonNull(ended.workspaceId()),
+                Long.parseLong(parts[0]),
+                Long.parseLong(parts[1]),
+                ended.id(),
+                Instant.now(),
+                state,
+                ts));
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void settled(Settlement item) {
+        var cause = json.createObjectNode()
+                .put("source", "delivery")
+                .put("id", item.action().toString() + "/" + item.state())
+                .put("at", item.at().toString());
+        var event = json.createObjectNode().put("kind", "delivery").put("copy", "reply:" + item.decision());
+        var status = event.putObject("status").put("state", item.state());
+        if (item.ts() != null) status.put("nativeId", item.ts());
+        else
+            status.put(
+                    "reason",
+                    item.state().equals("uncertain")
+                            ? "Slack did not confirm the reply."
+                            : "Slack did not receive the reply.");
+        try {
+            operations.submit(item.workspace(), item.account(), cause, event);
+        } catch (ResponseStatusException failure) {
+            if (failure.getStatusCode().value() != 403) throw failure;
+        }
+    }
+
+    public void revise(
+            long workspace,
+            String team,
+            String channel,
+            String user,
+            String ts,
+            @Nullable String edit,
+            @Nullable String replacement) {
+        var original = SlackTs.toInstant(ts);
+        if (original == null || !channel.startsWith("D")) return;
+        var at = edit == null ? original : SlackTs.toInstant(edit);
+        if (at == null) return;
+        var linked = user.isBlank()
+                ? null
+                : identities.resolveActiveAccountId(workspace, team, user).orElse(null);
+        if (linked == null && replacement != null) return;
+        var previous = delivery.withdrawMentor(workspace, team, channel, ts);
+        var account = previous == null ? linked : previous;
+        if (account == null || linked != null && !linked.equals(account)) return;
+        String id = "slack:" + team + ":" + channel + ":" + ts;
+        var cause = json.createObjectNode()
+                .put("source", "slack-edit")
+                .put("id", id + "/" + Objects.requireNonNullElse(edit, "deleted"))
+                .put("at", at.toString());
+        var event = json.createObjectNode();
+        var room = room(team, channel, null, false);
+        if (replacement == null || replacement.isBlank()) {
+            event.put("kind", "mark")
+                    .put("conversation", room)
+                    .put("message", ts)
+                    .put("op", "erase");
+        } else {
+            var message = event.put("kind", "message").putObject("message");
+            message.put("sender", Long.toString(account))
+                    .put("at", at.toString())
+                    .put("nativeId", ts)
+                    .put("revision", edit)
+                    .put("text", replacement);
+            message.putObject("conversation")
+                    .put("kind", "dm")
+                    .put("connection", team)
+                    .put("channel", channel)
+                    .put("id", room);
+            message.putArray("attachments");
+        }
+        operations.submit(workspace, account, cause, event);
+    }
 
     public void mention(String team, String channel, String user, String ts, String thread, String text) {
         if (!text.contains("<@")) return;
@@ -171,10 +278,13 @@ public class MentorSlack {
             if (snapshot == null) throw new SecurityException();
             return snapshot;
         }
+        long decision = Long.parseLong(action.required("decision").asString());
+        if (decision <= 0) throw new SecurityException();
         var scope = new SlackNotice.MentorSource(
                 team,
                 user,
                 b.account(),
+                decision,
                 shared ? action.required("threadDigest").asString() : null);
         var notice =
                 new SlackNotice(channel, thread, ts, action.required("text").asString(), false, null, scope);

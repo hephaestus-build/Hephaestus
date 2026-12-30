@@ -13,6 +13,7 @@ const token = randomBytes(32).toString("hex");
 const review = randomUUID(),
 	result = randomUUID();
 let quiet = false;
+let pendingSlack = false;
 const boardEvents: string[] = [];
 const events: string[] = [];
 const pin = {
@@ -173,7 +174,12 @@ const server = createServer((req, res) => {
 		],
 		["dispatch", { state: "send" }],
 		["settle", { recorded: true }],
-		["deliver", { state: "confirmed", nativeId: "r" }],
+		[
+			"deliver",
+			pendingSlack
+				? { state: "pending", reason: "Waiting for Slack" }
+				: { state: "confirmed", nativeId: "r" },
+		],
 	]);
 	res.end(JSON.stringify({ ok: true, value: replies.get(op) }));
 });
@@ -456,13 +462,8 @@ const timeline = async (section: string, options: object = {}) => {
 	return z.object({ value: z.object({ page: z.object({ value: z.unknown() }) }) }).parse(response)
 		.value.page.value;
 };
-const submit = async (id: string, data: object) => {
-	const ack = await post(
-		"event",
-		id,
-		{ to: owner, cause: { source: "app", id, at }, event: data },
-		"20",
-	);
+const submit = async (id: string, data: object, source = "app") => {
+	const ack = await post("event", id, { to: owner, cause: { source, id, at }, event: data }, "20");
 	assert.ok(z.object({ ok: z.literal(true) }).safeParse(ack).success);
 };
 await submit(side.id, { kind: "conversation", op: "open", conversation: side });
@@ -555,3 +556,50 @@ const erased = await list();
 assert.equal(erased.scopeEpoch, page.scopeEpoch + 1);
 assert.equal(answers.parse(await timeline("page")).scopeEpoch, erased.scopeEpoch);
 assert.doesNotMatch(JSON.stringify(erased), /retry|score/u);
+
+pendingSlack = true;
+const dm = { kind: "dm", connection: "T", channel: "D", id: "dm:T:D" };
+const ts = "1700000000.000001";
+const dmQuestion = { ...question.event.message, conversation: dm, nativeId: ts, revision: ts };
+await submit("slack:T:D:" + ts, { kind: "message", message: dmQuestion }, "slack");
+for (let i = 0; i < 80 && answers.parse(await timeline("page")).content.length < 2; i++)
+	await delay(50);
+const dmPage = await timeline("page");
+const sentCopy = answers.parse(dmPage).content[1]?.nativeId;
+assert.ok(sentCopy);
+assert.match(JSON.stringify(dmPage), /"slackDelivery":"PENDING"/u);
+await submit(
+	"sent",
+	{
+		kind: "delivery",
+		copy: sentCopy,
+		status: { state: "confirmed", nativeId: "1700000000.999999" },
+	},
+	"delivery",
+);
+assert.match(JSON.stringify(await timeline("page")), /"slackDelivery":"DELIVERED"/u);
+await submit(
+	"edited",
+	{
+		kind: "message",
+		message: { ...dmQuestion, revision: "1700000002.000001", text: "A correction." },
+	},
+	"slack-edit",
+);
+await submit(
+	"late-edit",
+	{
+		kind: "message",
+		message: { ...dmQuestion, revision: "1700000001.000001", text: "Stale edit." },
+	},
+	"slack-edit",
+);
+const updated = JSON.stringify(await timeline("page"));
+assert.match(updated, /A correction/u);
+assert.doesNotMatch(updated, /Stale edit|retry|saved score/u);
+await submit(
+	"deleted",
+	{ kind: "mark", conversation: dm.id, message: ts, op: "erase" },
+	"slack-edit",
+);
+assert.doesNotMatch(JSON.stringify(await timeline("page")), /correction/u);
