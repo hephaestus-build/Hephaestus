@@ -30,6 +30,7 @@ import { WorkLevels } from "./-WorkLevels";
 
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference, type ProviderReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 
@@ -68,6 +69,7 @@ import {
 	countsOfSources,
 	groupsOfSources,
 	overviewFromReads,
+	type OverviewReads,
 } from "@/areas/work/overview/overview-reads";
 import { groupLink } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
@@ -75,7 +77,7 @@ import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { itemLevel, listLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
-import { useArtworks } from "@/integrations/registry";
+import { useArtworks, workType } from "@/integrations/registry";
 
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -149,13 +151,20 @@ export function YourActivity() {
 		enabled: grouped,
 		gcTime: 0,
 	});
-	const charts = useOwnCharts({ workspaceSlug, period, selection, view, account });
 	const groups = grouped
 		? panelState(groupedRead, (sources) => ({
 				status: "ready" as const,
 				groups: groupsOfSources(sources, selection.codeSources),
 			}))
 		: undefined;
+	const charts = useOwnCharts({
+		workspaceSlug,
+		period,
+		selection,
+		view,
+		account,
+		sources: ownSources(groups, singleAccount ? overview : undefined, provider),
+	});
 	const openReads = openReadsOf(groups, singleAccount ? openWork : undefined);
 	const timelineRequest = {
 		...scope,
@@ -331,13 +340,22 @@ interface OwnChartsRequest {
 	>;
 	view: YourWorkView;
 	account: ActivityAccount;
+	/** The reader's own days of each code tool, for the card of the tool. */
+	sources: OverviewReads["sources"];
 }
 
 /**
  * The reads of the reader's own counts outside code: the period, for the charts and the trends,
  * and the last year, for the calendars of the charts.
  */
-function useOwnCharts({ workspaceSlug, period, selection, view, account }: OwnChartsRequest) {
+function useOwnCharts({
+	workspaceSlug,
+	period,
+	selection,
+	view,
+	account,
+	sources,
+}: OwnChartsRequest) {
 	const wanted = selection.readOther && account.status !== "loading" && account.status !== "error";
 	const summary = useQuery({
 		...getSourceActivitySummaryOptions({
@@ -373,9 +391,34 @@ function useOwnCharts({ workspaceSlug, period, selection, view, account }: OwnCh
 				const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 				return noun === undefined ? undefined : capitalise(noun);
 			},
+			sources: view === "overview" ? sources : undefined,
+			requestLabel: (tool) => workType(tool, ITEM_KIND.pullRequest)?.label,
 		}),
 		failure: onCharts ? combineReadFailures([summary, year]) : undefined,
 	};
+}
+
+/**
+ * The reader's own requests by day, per code tool: one read per connection, or the one read of a
+ * single account under the tool that it belongs to.
+ */
+function ownSources(
+	grouped: GroupState<OwnActivitySource> | undefined,
+	single: ReturnType<typeof useActivityPerson> | undefined,
+	provider: string | undefined,
+): OverviewReads["sources"] {
+	if (grouped?.status === "ready") {
+		return grouped.groups.flatMap(({ source, current }) =>
+			isAvailableReference(source) ? [{ provider: source.origin.provider, people: current }] : [],
+		);
+	}
+	if (single?.status !== "ready" || single.stale || provider === undefined) {
+		return undefined;
+	}
+	const { actionSeries } = single.overview;
+	return actionSeries === undefined
+		? undefined
+		: [{ provider, people: { ...single.span, actionSeries } }];
 }
 
 /** The open work that the page read: one read per connection, or the one read of a single account. */

@@ -677,6 +677,33 @@ describe("Your activity", () => {
 		expect(screen.getAllByText("Pull request 82").length).toBeGreaterThan(0);
 	});
 
+	it("starts with the card of your code tool, with your own requests of the period", async () => {
+		listSources(["17"]);
+		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: ["17"],
+				}),
+			),
+			http.get("*/workspaces/acme/activity/me", () =>
+				HttpResponse.json({
+					...personDetail,
+					actionSeries: {
+						weeks: [],
+						days: [{ start: people.from, actions: [{ kind: "PULL_REQUEST_OPENED", count: 7 }] }],
+					},
+				}),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await screen.findByText("pull requests opened", undefined, ROUTE_RENDER_WAIT);
+		const overview = within(screen.getByRole("region", { name: "Overview" }));
+		overview.getByText("GitHub");
+		overview.getByText("7");
+	});
+
 	it("reads your work of a tool with two connections from both together", async () => {
 		const { keys, all } = threeConnectionsOfWhichOneLeaves();
 		server.use(
