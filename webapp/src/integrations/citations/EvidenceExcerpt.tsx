@@ -127,11 +127,18 @@ function Diff({
 			{piece.thread &&
 			isAvailableReference(piece.thread.source) &&
 			piece.thread.source.origin.sourceKey === sourceKey &&
+			piece.thread.source.origin.provider === source.origin.provider &&
+			piece.thread.source.kind === source.kind &&
 			piece.thread.source.id === source.id ? (
 				<Collapsible>
 					<CollapsibleSummary>Show discussion</CollapsibleSummary>
 					<CollapsibleContent>
 						<Excerpt piece={piece.thread} views={views} />
+						{piece.thread.omissions.map((text, index) => (
+							<p key={index} className="text-xs text-muted-foreground">
+								{text}
+							</p>
+						))}
 					</CollapsibleContent>
 				</Collapsible>
 			) : (
@@ -241,6 +248,13 @@ function Excerpt({
 			);
 			return (
 				<ItemScope items={authors}>
+					{piece.kind === "THREAD" && hasText(piece.path) && piece.line !== undefined && (
+						<code className="text-xs wrap-anywhere" dir="ltr">
+							{codeCitationLocator({ path: piece.path, startLine: piece.line })}
+							{(piece.side === "NEW" || piece.side === "OLD") &&
+								` · ${DIFF_SIDE_LABELS[piece.side]}`}
+						</code>
+					)}
 					{piece.kind === "THREAD" && typeof piece.resolved === "boolean" && (
 						<div>
 							{views.Resolution ? (

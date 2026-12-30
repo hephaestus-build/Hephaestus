@@ -2,8 +2,12 @@ import type { EvidenceDiff, EvidencePiece } from "@/api/types.gen";
 import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import { hasText } from "@/lib/text";
 
-// A stored quotation can be a substring. Only the admitted hunk supplies the complete line.
+// A stored quotation can be a substring. Only the admitted patch supplies the complete line.
 function selectedLine(piece: EvidenceDiff) {
+	if (piece.lines.length > 0) {
+		const selected = piece.lines.filter(({ newLine }) => newLine === piece.startLine);
+		return selected.length === 1 ? (selected[0]?.text ?? null) : null;
+	}
 	const [header, ...lines] = piece.hunk.split(/\r?\n/u);
 	const range = /^@@ -\d+(?:,\d+)? \+(?<start>\d{1,9})(?:,(?<count>\d+))? @@/u.exec(
 		header ?? "",

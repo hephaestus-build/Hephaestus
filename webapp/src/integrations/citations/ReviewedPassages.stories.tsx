@@ -55,6 +55,24 @@ const meta = preview.meta({
 
 /** Both patches started from a flat discount. The two reviews differ by one operator. */
 export const SameLine = meta.story({
+	render: pair(
+		{
+			...first,
+			hunk: "",
+			lines: [
+				{ oldLine: 43, text: "  return 10;" },
+				{ newLine: 43, text: "  return size > 6 ? 10 : 0;" },
+			],
+		},
+		{
+			...second,
+			hunk: "",
+			lines: [
+				{ oldLine: 43, text: "  return 10;" },
+				{ newLine: 43, text: "  return size >= 6 ? 10 : 0;" },
+			],
+		},
+	),
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("figure")).toBeNull();

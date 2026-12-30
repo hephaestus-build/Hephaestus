@@ -258,3 +258,22 @@ export const ExpiredMessage = meta.story({
 		await expect(canvas.queryByText("This evidence isn’t available.")).toBeNull();
 	},
 });
+
+export const RecordedDiscussion = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: {
+				...diff,
+				thread: { ...conversation, path: diff.path, line: diff.startLine, side: diff.side },
+			},
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(await canvas.findByText("Selected new line")).toBeVisible();
+		await expect(canvas.queryByText("Cited comment")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show discussion" }));
+		await expect(await canvas.findByText("Cited comment")).toBeVisible();
+		await expect(canvas.getByText(conversation.omissions[0] ?? "")).toBeVisible();
+	},
+});
