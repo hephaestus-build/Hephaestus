@@ -4,10 +4,10 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.actions.integrations.github.productfeedback.GitHubProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.actions.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftFixture;
-import de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

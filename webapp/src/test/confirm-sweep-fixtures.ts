@@ -10,6 +10,7 @@ import type {
 	ConsentStatus,
 	IdentityView,
 	MentoringPlan,
+	MentorProfile,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
@@ -869,44 +870,54 @@ function runtimeHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/calibration/cases/:caseId/reports`, () =>
 			HttpResponse.json([]),
 		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/test-cases`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						id: savedCase.caseRef,
+						itemId: savedCase.itemId,
+						reference: savedCase.reference,
+						itemVersion: savedCase.itemVersion,
+						capturedAt: savedCase.capturedAt,
+						expiresAt: savedCase.expiresAt,
+						limitations: [],
+						expectations: [],
+					},
+				],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/tests`, () =>
+			HttpResponse.json({
+				workflow: RUN_ADDRESS.workflow,
+				version: "429",
+				active: "420",
+				refused: [],
+				rows: [],
+			}),
+		),
 		http.get(`*/workspaces/${WORKSPACE}/mentor/activity`, () =>
 			HttpResponse.json({
 				content: [
 					{
 						position: 1,
-						kind: "task",
-						state: "finished",
+						at: minutesBefore(30),
+						source: "person",
+						kind: "said",
 						conversation: "main",
-						cause: { at: minutesBefore(30), id: "c1", source: "conversation" },
-						review: RUN_ADDRESS.review,
-						run: RUN_ADDRESS.run,
 					},
 				],
 			}),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/mentor/notes`, () =>
-			HttpResponse.json([{ id: "n1", revision: "1", text: "Prefers short pull requests." }]),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/tools`, () =>
-			HttpResponse.json([{ provider: "GITHUB", connection: "1", capabilities: ["read"] }]),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/automations`, () =>
 			HttpResponse.json([
-				{
-					id: "a1",
-					version: 1,
-					conversation: "main",
-					instruction: "Summarize my open pull requests.",
-					state: "enabled",
-					stop: { kind: "never" },
-					trigger: { at: minutesAfter(600), repeat: { rule: "FREQ=WEEKLY", zone: "UTC" } },
-				},
+				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
 			]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/connected-tools`, () =>
+			HttpResponse.json([{ provider: "GITHUB", connection: "1" }]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/conversations`, () =>
-			HttpResponse.json([
-				{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", kind: "app", archived: false },
-			]),
+			HttpResponse.json([{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", archived: false }]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/conversations/search`, () =>
 			HttpResponse.json({ content: [] }),
@@ -1235,8 +1246,20 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
 			HttpResponse.json(ACROSS_WORKSPACE_TILES),
 		),
-		http.get("*/user/personal-goal", () =>
-			HttpResponse.json({ revision: 1, words: "Keep my pull requests small" }),
+		http.get("*/user/mentor-profile", () =>
+			HttpResponse.json({
+				goals: [
+					{
+						id: "goal",
+						revision: 1,
+						words: "Keep my pull requests small",
+						startedBy: "PERSON",
+						state: "ACTIVE",
+					},
+				],
+				preferences: [{ id: "preference", words: "Ask me a question first" }],
+				note: { id: "note", revision: 1, text: "I am new to this language" },
+			} satisfies MentorProfile),
 		),
 	];
 }

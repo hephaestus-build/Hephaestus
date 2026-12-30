@@ -64,10 +64,15 @@ async function probe() {
 			asOf: new Date().toISOString(),
 			manifest: { id: "fixture", digest: "fixture" },
 		};
+		const cause = { source: "event", id: "fixture", at: pin.asOf };
 		socket.send(
-			JSON.stringify({ source, payload: JSON.stringify({ targets: [], pin, root: true }) }),
+			JSON.stringify({ source, payload: JSON.stringify({ targets: [], pin, cause, root: true }) }),
 		);
-		const events = await once(socket, "message", { signal });
+		// The executor closes the socket when it refuses the payload.
+		const events = await Promise.race([
+			once(socket, "message", { signal }),
+			once(socket, "close", { signal }),
+		]);
 		const event: unknown = events[0];
 		assert.ok(event instanceof MessageEvent && typeof event.data === "string");
 		assert.deepEqual(JSON.parse(event.data), { output: JSON.stringify("isolated") });

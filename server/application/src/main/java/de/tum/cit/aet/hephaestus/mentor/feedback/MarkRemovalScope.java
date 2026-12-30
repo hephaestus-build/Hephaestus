@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;

@@ -1,9 +1,9 @@
 import type { ProviderReference, WorkNoun } from "@/api/types.gen";
-import { adapters, byProvider } from "@/integrations/registry";
+import { toolByProvider, tools } from "@/integrations/tools";
 import { isVisibleReference } from "@/lib/item-reference";
 import { andList, capitalise } from "@/lib/text";
 
-export const teamNames = adapters.flatMap(({ nouns }) => nouns?.get("scm.team") ?? []);
+export const teamNames = tools.flatMap(({ nouns }) => nouns?.get("scm.team") ?? []);
 const singular = teamNames.map(({ one }) => one);
 const collective = {
 	one: new Intl.ListFormat("en-GB", { type: "disjunction" }).format(singular),
@@ -16,7 +16,9 @@ export function teamNoun(references: readonly ProviderReference[]): WorkNoun {
 	const names = new Set<WorkNoun>();
 	for (const reference of references) {
 		if (isVisibleReference(reference)) {
-			names.add(byProvider.get(reference.origin.provider)?.nouns?.get("scm.team") ?? collective);
+			names.add(
+				toolByProvider.get(reference.origin.provider)?.nouns?.get("scm.team") ?? collective,
+			);
 		}
 	}
 	return names.size === 1 ? ([...names][0] ?? collective) : collective;

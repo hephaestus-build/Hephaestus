@@ -11,6 +11,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Client } from "pg";
 
 import type { Person } from "./server.ts";
+import { placesInSessions } from "./session-store.ts";
 
 const query = async (text: string, values: readonly unknown[] = []) => {
 	const client = new Client();
@@ -59,17 +60,18 @@ export async function accountOf(person: Person): Promise<string> {
 	return String(row.id);
 }
 
-/** How many runs of an agent the server has planned in the workspace. A run is what calls the model. */
-export async function runsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
-	const [row] = await query("SELECT count(*) AS runs FROM agent_run WHERE workspace_id = $1", [
-		workspace.id,
-	]);
-	return Number(row?.runs);
+/** How many calls of a model for a conversation the server has allowed in the workspace. */
+export async function callsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
+	const [row] = await query(
+		"SELECT count(*) AS calls FROM llm_usage_event WHERE workspace_id = $1 AND source_type = 'CONVERSATION_TURN'",
+		[workspace.id],
+	);
+	return Number(row?.calls);
 }
 
 /**
- * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
- * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as
+ * Where the texts stand in what the server stores, as `name: schema.table.column`, each with its number of rows. It looks at every
+ * column of every table, and at every row of the durable sessions. In text it takes capital and small letters as the same, and in bytes it finds the text only as
  * it is written here. A text of digits is an ID, so it does not count as a part of a longer number. It does not find a
  * text that is encrypted or compressed.
  */
@@ -98,12 +100,13 @@ export async function places(
 		)
 		.join(" UNION ALL ");
 	const found = await query(`${search} ORDER BY 1, 2, 3`, [Object.keys(texts), patterns]);
-	return new Map(
-		found.map(({ place, key, name, rows }) => [
+	return new Map([
+		...found.map(({ place, key, name, rows }): [string, number] => [
 			`${String(name)}: ${String(place)}.${String(key)}`,
 			Number(rows),
 		]),
-	);
+		...placesInSessions(texts),
+	]);
 }
 
 /** The places of the texts, without the number of rows. */

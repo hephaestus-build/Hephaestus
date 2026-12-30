@@ -1,12 +1,7 @@
 import { cn } from "cn";
-import { createContext, use, useId, useLayoutEffect, lazy, Suspense, type ReactNode } from "react";
+import { use, useId, useLayoutEffect, Suspense, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type {
-	EvidenceDiff,
-	EvidenceLine,
-	VisibleReference,
-	ProviderReference,
-} from "@/api/types.gen";
+import type { EvidenceDiff, EvidenceLine } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -21,32 +16,16 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemPartLink } from "@/integrations/items/ArrivalTarget";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refKey } from "@/integrations/items/ladder";
 import { ReviewLines, citedLine } from "@/integrations/items/scm-conversation";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
+import { EvidenceLoading, PartOnly, ReviewedItem, sameItem, Unavailable } from "./evidence-scope";
+import { Content } from "./EvidenceExcerpt";
 import { useFindingDestination } from "./FindingTarget";
 import type { EvidenceState } from "./readers";
-
-const Content = lazy(async () => {
-	const module = await import("./EvidenceExcerpt");
-	return { default: module.Content };
-});
-
-export const PartOnly = createContext(false);
-export const ReviewedItem = createContext<VisibleReference | undefined>(undefined);
-
-export function sameItem(item: VisibleReference | undefined, source: ProviderReference) {
-	return (
-		item !== undefined &&
-		isAvailableReference(source) &&
-		source.origin.provider === item.origin.provider &&
-		refKey(item) === refKey(source)
-	);
-}
 
 function FindingNote({ id, children }: { id: string; children: ReactNode }) {
 	return (
@@ -141,10 +120,6 @@ function LineFinding({
 	);
 }
 
-export function Unavailable() {
-	return <p className="text-sm text-muted-foreground">This evidence isn’t available.</p>;
-}
-
 /** Render the one occurrence that the server released. Its omissions describe this copy. */
 export function EvidenceExcerpt({
 	state,
@@ -163,17 +138,7 @@ export function EvidenceExcerpt({
 	const here = use(ReviewedItem);
 	const placement = useFindingDestination(state.status === "ready" ? state.piece : undefined, here);
 	if (state.status === "loading") {
-		return (
-			<>
-				<LoadingRegion label="Loading evidence…">
-					<div className="grid gap-2">
-						<Skeleton className="h-4 w-2/3" aria-hidden />
-						<Skeleton className="h-16 w-full" aria-hidden />
-					</div>
-				</LoadingRegion>
-				{children}
-			</>
-		);
+		return <EvidenceLoading>{children}</EvidenceLoading>;
 	}
 	if (state.status === "error") {
 		return (

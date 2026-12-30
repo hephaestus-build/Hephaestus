@@ -8,7 +8,7 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderEventHandling;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderEventHandling;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;

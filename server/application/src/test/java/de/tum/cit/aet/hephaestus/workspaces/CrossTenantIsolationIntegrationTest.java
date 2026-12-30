@@ -276,22 +276,20 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .jsonPath("$.content[1].run")
                     .isEqualTo(a.id().toString());
 
-            // The assignment outlived its pin. Only a reader of the run can learn that.
-            expectDetailStatus("/runs/{key}/steps/" + a.step(), a.id())
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.state")
-                    .isEqualTo("unavailable");
-            expectDetailStatus("/runs/{key}/evidence/" + a.target(), a.id())
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.state")
-                    .isEqualTo("unavailable");
+            // The run has steps, but its copy of the work is gone. Only a reader of the run can learn that, and the
+            // answer is the same for a step or a target of another workspace.
+            for (var detail : List.of(
+                    "steps/" + a.step(), "steps/" + b.step(), "evidence/" + a.target(), "evidence/" + b.target()))
+                expectDetailStatus("/runs/{key}/" + detail, a.id())
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.state")
+                        .isEqualTo("deleted")
+                        .jsonPath("$.value")
+                        .doesNotExist();
             expectDetailStatus("/runs/{key}/events", b.id()).isNotFound();
             expectDetailStatus("/runs/{key}/steps/" + b.step(), b.id()).isNotFound();
-            expectDetailStatus("/runs/{key}/steps/" + b.step(), a.id()).isNotFound();
             expectDetailStatus("/runs/{key}/evidence/" + b.target(), b.id()).isNotFound();
-            expectDetailStatus("/runs/{key}/evidence/" + b.target(), a.id()).isNotFound();
         }
 
         private Run recordRun(Workspace workspace, TenantData tenant) {

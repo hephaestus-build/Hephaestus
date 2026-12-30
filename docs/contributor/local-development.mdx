@@ -302,7 +302,7 @@ hold the two parts of one message, and `messages.properties` holds the subjects.
    The workspace follows the repositories that the installation can read.
 
 For GitLab, link your account on the configured GitLab server.
-As an instance admin, or with the `SELF_SERVICE` policy, open **Create workspace**, select GitLab, and choose the group and projects to follow.
+As an instance admin, or with the `SELF_SERVICE` policy, open **Create workspace**, create the workspace, select **Add group**, and choose the group and projects to follow.
 
 ### Limiting sync scope (development filters)
 
@@ -601,7 +601,7 @@ Check that the component fits at 320 px, with text at 200%, and in forced colors
 the server. After an API change, from the repository root:
 
 ```bash
-vp run generate:api   # regenerates server/openapi.yaml and server/agent-gateway.yaml from the packaged JAR, then the clients
+vp run generate:api   # regenerates server/openapi.yaml from the packaged JAR, then the clients
 ```
 
 `vp run generate:api:client` regenerates the clients alone from the committed

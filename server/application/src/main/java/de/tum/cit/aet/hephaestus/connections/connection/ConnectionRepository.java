@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.Ende
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;

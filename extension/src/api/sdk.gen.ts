@@ -28,6 +28,12 @@ import type {
 	AddLabelToTeamData,
 	AddLabelToTeamErrors,
 	AddLabelToTeamResponses,
+	AddLearningGoalData,
+	AddLearningGoalErrors,
+	AddLearningGoalResponses,
+	AddOwnNoteData,
+	AddOwnNoteErrors,
+	AddOwnNoteResponses,
 	AddRepositoryToMonitorData,
 	AddRepositoryToMonitorErrors,
 	AddRepositoryToMonitorResponses,
@@ -302,15 +308,15 @@ import type {
 	CheckResearchRemovalsData,
 	CheckResearchRemovalsErrors,
 	CheckResearchRemovalsResponses,
+	ChooseActionSettingData,
+	ChooseActionSettingErrors,
+	ChooseActionSettingResponses,
 	ClaimGitHubInstallationData,
 	ClaimGitHubInstallationErrors,
 	ClaimGitHubInstallationResponses,
 	ClearConversationVoteData,
 	ClearConversationVoteErrors,
 	ClearConversationVoteResponses,
-	ClearMentorProfileData,
-	ClearMentorProfileErrors,
-	ClearMentorProfileResponses,
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
@@ -416,6 +422,9 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
+	DeleteTestCaseData,
+	DeleteTestCaseErrors,
+	DeleteTestCaseResponses,
 	DisconnectConnectionData,
 	DisconnectConnectionErrors,
 	DisconnectConnectionResponses,
@@ -824,6 +833,9 @@ import type {
 	GetWorkDurationsData,
 	GetWorkDurationsErrors,
 	GetWorkDurationsResponses,
+	GetWorkflowTestReportData,
+	GetWorkflowTestReportErrors,
+	GetWorkflowTestReportResponses,
 	GetWorkItemData,
 	GetWorkItemErrors,
 	GetWorkItemResponses,
@@ -869,12 +881,12 @@ import type {
 	LeaveWorkspaceData,
 	LeaveWorkspaceErrors,
 	LeaveWorkspaceResponses,
+	ListActionSettingsData,
+	ListActionSettingsErrors,
+	ListActionSettingsResponses,
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
-	ListAutomationsData,
-	ListAutomationsErrors,
-	ListAutomationsResponses,
 	ListCalibrationReportsData,
 	ListCalibrationReportsErrors,
 	ListCalibrationReportsResponses,
@@ -1079,6 +1091,9 @@ import type {
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListTestCasesData,
+	ListTestCasesErrors,
+	ListTestCasesResponses,
 	ListToolsData,
 	ListToolsErrors,
 	ListToolsResponses,
@@ -1208,9 +1223,15 @@ import type {
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetErrors,
 	ReleaseResearchDatasetResponses,
+	RemoveFeedbackPreferenceData,
+	RemoveFeedbackPreferenceErrors,
+	RemoveFeedbackPreferenceResponses,
 	RemoveLabelFromTeamData,
 	RemoveLabelFromTeamErrors,
 	RemoveLabelFromTeamResponses,
+	RemoveLearningGoalData,
+	RemoveLearningGoalErrors,
+	RemoveLearningGoalResponses,
 	RemoveMemberData,
 	RemoveMemberErrors,
 	RemoveMemberResponses,
@@ -1223,6 +1244,9 @@ import type {
 	RemoveNoteData,
 	RemoveNoteErrors,
 	RemoveNoteResponses,
+	RemoveOwnNoteData,
+	RemoveOwnNoteErrors,
+	RemoveOwnNoteResponses,
 	RemovePasskeyData,
 	RemovePasskeyErrors,
 	RemovePasskeyResponses,
@@ -1277,6 +1301,9 @@ import type {
 	ReserveResearchDaysData,
 	ReserveResearchDaysErrors,
 	ReserveResearchDaysResponses,
+	ResetActionSettingData,
+	ResetActionSettingErrors,
+	ResetActionSettingResponses,
 	ResetCatalogGroupData,
 	ResetCatalogGroupErrors,
 	ResetCatalogGroupResponses,
@@ -1319,15 +1346,24 @@ import type {
 	RevokeWorkspaceJoinLinkData,
 	RevokeWorkspaceJoinLinkErrors,
 	RevokeWorkspaceJoinLinkResponses,
+	RunWorkflowTestsData,
+	RunWorkflowTestsErrors,
+	RunWorkflowTestsResponses,
+	SaveFeedbackPreferenceData,
+	SaveFeedbackPreferenceErrors,
+	SaveFeedbackPreferenceResponses,
+	SaveLearningGoalData,
+	SaveLearningGoalErrors,
+	SaveLearningGoalResponses,
 	SaveMentoringPlanDraftData,
 	SaveMentoringPlanDraftErrors,
 	SaveMentoringPlanDraftResponses,
 	SaveNoteData,
 	SaveNoteErrors,
 	SaveNoteResponses,
-	SaveOrChangeAutomationData,
-	SaveOrChangeAutomationErrors,
-	SaveOrChangeAutomationResponses,
+	SaveOwnNoteData,
+	SaveOwnNoteErrors,
+	SaveOwnNoteResponses,
 	SavePersonalGoalData,
 	SavePersonalGoalErrors,
 	SavePersonalGoalResponses,
@@ -1337,6 +1373,9 @@ import type {
 	SavePracticeDraftData,
 	SavePracticeDraftErrors,
 	SavePracticeDraftResponses,
+	SaveTestCaseData,
+	SaveTestCaseErrors,
+	SaveTestCaseResponses,
 	ScheduleErasureData,
 	ScheduleErasureErrors,
 	ScheduleErasureResponses,
@@ -1382,6 +1421,9 @@ import type {
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
+	SetTestCaseExpectationData,
+	SetTestCaseExpectationErrors,
+	SetTestCaseExpectationResponses,
 	SignInWithPasskeyData,
 	SignInWithPasskeyErrors,
 	SignInWithPasskeyResponses,
@@ -1391,12 +1433,6 @@ import type {
 	StartPracticeTrialData,
 	StartPracticeTrialErrors,
 	StartPracticeTrialResponses,
-	StartTaskData,
-	StartTaskErrors,
-	StartTaskResponses,
-	SteerOrCancelTaskData,
-	SteerOrCancelTaskErrors,
-	SteerOrCancelTaskResponses,
 	StopMyReviewData,
 	StopMyReviewErrors,
 	StopMyReviewResponses,
@@ -1457,9 +1493,6 @@ import type {
 	UpdateMemberOnboardingSettingsData,
 	UpdateMemberOnboardingSettingsErrors,
 	UpdateMemberOnboardingSettingsResponses,
-	UpdateMentorProfileData,
-	UpdateMentorProfileErrors,
-	UpdateMentorProfileResponses,
 	UpdateNotificationPreferencesData,
 	UpdateNotificationPreferencesErrors,
 	UpdateNotificationPreferencesResponses,
@@ -5461,25 +5494,9 @@ export const unlinkIdentity = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-export const clearMentorProfile = <ThrowOnError extends boolean = false>(
-	options: Options<ClearMentorProfileData, ThrowOnError>,
-): RequestResult<ClearMentorProfileResponses, ClearMentorProfileErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		ClearMentorProfileResponses,
-		ClearMentorProfileErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/mentor-profile",
-		...options,
-	});
-
+/**
+ * Read your profile
+ */
 export const getMentorProfile = <ThrowOnError extends boolean = false>(
 	options?: Options<GetMentorProfileData, ThrowOnError>,
 ): RequestResult<GetMentorProfileResponses, GetMentorProfileErrors, ThrowOnError> =>
@@ -5495,12 +5512,39 @@ export const getMentorProfile = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-export const updateMentorProfile = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateMentorProfileData, ThrowOnError>,
-): RequestResult<UpdateMentorProfileResponses, UpdateMentorProfileErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		UpdateMentorProfileResponses,
-		UpdateMentorProfileErrors,
+/**
+ * Add a learning goal
+ *
+ * The same words again add no second active goal.
+ */
+export const addLearningGoal = <ThrowOnError extends boolean = false>(
+	options: Options<AddLearningGoalData, ThrowOnError>,
+): RequestResult<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError> =>
+	(options.client ?? client).post<AddLearningGoalResponses, AddLearningGoalErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/goals",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove a learning goal
+ */
+export const removeLearningGoal = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveLearningGoalData, ThrowOnError>,
+): RequestResult<RemoveLearningGoalResponses, RemoveLearningGoalErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveLearningGoalResponses,
+		RemoveLearningGoalErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -5510,12 +5554,144 @@ export const updateMentorProfile = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/user/mentor-profile",
+		url: "/user/mentor-profile/goals/{id}",
+		...options,
+	});
+
+/**
+ * Save a learning goal
+ */
+export const saveLearningGoal = <ThrowOnError extends boolean = false>(
+	options: Options<SaveLearningGoalData, ThrowOnError>,
+): RequestResult<SaveLearningGoalResponses, SaveLearningGoalErrors, ThrowOnError> =>
+	(options.client ?? client).put<SaveLearningGoalResponses, SaveLearningGoalErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/goals/{id}",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Write about yourself
+ *
+ * You have one note. The same text again changes nothing.
+ */
+export const addOwnNote = <ThrowOnError extends boolean = false>(
+	options: Options<AddOwnNoteData, ThrowOnError>,
+): RequestResult<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError> =>
+	(options.client ?? client).post<AddOwnNoteResponses, AddOwnNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/notes",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove what you wrote about yourself
+ */
+export const removeOwnNote = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveOwnNoteData, ThrowOnError>,
+): RequestResult<RemoveOwnNoteResponses, RemoveOwnNoteErrors, ThrowOnError> =>
+	(options.client ?? client).delete<RemoveOwnNoteResponses, RemoveOwnNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/notes/{id}",
+		...options,
+	});
+
+/**
+ * Save what you wrote about yourself
+ */
+export const saveOwnNote = <ThrowOnError extends boolean = false>(
+	options: Options<SaveOwnNoteData, ThrowOnError>,
+): RequestResult<SaveOwnNoteResponses, SaveOwnNoteErrors, ThrowOnError> =>
+	(options.client ?? client).put<SaveOwnNoteResponses, SaveOwnNoteErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/notes/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Save how you want feedback
+ *
+ * There is one preference for each practice or place, and one that always applies.
+ */
+export const saveFeedbackPreference = <ThrowOnError extends boolean = false>(
+	options: Options<SaveFeedbackPreferenceData, ThrowOnError>,
+): RequestResult<SaveFeedbackPreferenceResponses, SaveFeedbackPreferenceErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SaveFeedbackPreferenceResponses,
+		SaveFeedbackPreferenceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/preferences",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove a feedback preference
+ */
+export const removeFeedbackPreference = <ThrowOnError extends boolean = false>(
+	options: Options<RemoveFeedbackPreferenceData, ThrowOnError>,
+): RequestResult<RemoveFeedbackPreferenceResponses, RemoveFeedbackPreferenceErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemoveFeedbackPreferenceResponses,
+		RemoveFeedbackPreferenceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/mentor-profile/preferences/{id}",
+		...options,
 	});
 
 /**
@@ -6420,6 +6596,76 @@ export const getWorkspace = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}",
 		...options,
+	});
+
+/**
+ * List the actions that the workspace can switch on or off
+ */
+export const listActionSettings = <ThrowOnError extends boolean = false>(
+	options: Options<ListActionSettingsData, ThrowOnError>,
+): RequestResult<ListActionSettingsResponses, ListActionSettingsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListActionSettingsResponses,
+		ListActionSettingsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/action-settings",
+		...options,
+	});
+
+/**
+ * Remove the choice, so that the default holds again
+ */
+export const resetActionSetting = <ThrowOnError extends boolean = false>(
+	options: Options<ResetActionSettingData, ThrowOnError>,
+): RequestResult<ResetActionSettingResponses, ResetActionSettingErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		ResetActionSettingResponses,
+		ResetActionSettingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
+		...options,
+	});
+
+/**
+ * Switch an action on or off
+ */
+export const chooseActionSetting = <ThrowOnError extends boolean = false>(
+	options: Options<ChooseActionSettingData, ThrowOnError>,
+): RequestResult<ChooseActionSettingResponses, ChooseActionSettingErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		ChooseActionSettingResponses,
+		ChooseActionSettingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -7380,6 +7626,138 @@ export const calibrationStop = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List the test cases of this workspace that you may open
+ */
+export const listTestCases = <ThrowOnError extends boolean = false>(
+	options: Options<ListTestCasesData, ThrowOnError>,
+): RequestResult<ListTestCasesResponses, ListTestCasesErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTestCasesResponses, ListTestCasesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/test-cases",
+		...options,
+	});
+
+/**
+ * Save work as a test case without running a test
+ */
+export const saveTestCase = <ThrowOnError extends boolean = false>(
+	options: Options<SaveTestCaseData, ThrowOnError>,
+): RequestResult<SaveTestCaseResponses, SaveTestCaseErrors, ThrowOnError> =>
+	(options.client ?? client).post<SaveTestCaseResponses, SaveTestCaseErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/test-cases",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Delete the saved work and its expected answers
+ */
+export const deleteTestCase = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteTestCaseData, ThrowOnError>,
+): RequestResult<DeleteTestCaseResponses, DeleteTestCaseErrors, ThrowOnError> =>
+	(options.client ?? client).delete<DeleteTestCaseResponses, DeleteTestCaseErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/test-cases/{caseId}",
+		...options,
+	});
+
+/**
+ * Set what a practice must find on a test case, and why
+ *
+ * Send the revision that you read. If another admin wrote first, the state is conflict, the answer carries their expectation, and nothing changed.
+ */
+export const setTestCaseExpectation = <ThrowOnError extends boolean = false>(
+	options: Options<SetTestCaseExpectationData, ThrowOnError>,
+): RequestResult<SetTestCaseExpectationResponses, SetTestCaseExpectationErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetTestCaseExpectationResponses,
+		SetTestCaseExpectationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/expectation",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Read what the newest tests found beside each expected answer
+ */
+export const getWorkflowTestReport = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkflowTestReportData, ThrowOnError>,
+): RequestResult<GetWorkflowTestReportResponses, GetWorkflowTestReportErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkflowTestReportResponses,
+		GetWorkflowTestReportErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/tests",
+		...options,
+	});
+
+/**
+ * Run a workflow version on test cases without posting
+ *
+ * One test for each case and each practice that the case has an expectation for. The version in use is tested too where it has no complete test. The same requestKey starts the same tests.
+ */
+export const runWorkflowTests = <ThrowOnError extends boolean = false>(
+	options: Options<RunWorkflowTestsData, ThrowOnError>,
+): RequestResult<RunWorkflowTestsResponses, RunWorkflowTestsErrors, ThrowOnError> =>
+	(options.client ?? client).post<RunWorkflowTestsResponses, RunWorkflowTestsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/calibration/tests",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Try a workflow without posting
  */
 export const calibrationTryVersion = <ThrowOnError extends boolean = false>(
@@ -7498,6 +7876,25 @@ export const countWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = f
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/config-audit/count",
+		...options,
+	});
+
+export const listConnectedTools = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectedToolsData, ThrowOnError>,
+): RequestResult<ListConnectedToolsResponses, ListConnectedToolsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListConnectedToolsResponses,
+		ListConnectedToolsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connected-tools",
 		...options,
 	});
 
@@ -7980,6 +8377,11 @@ export const markConversationRead = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+/**
+ * Ask Hephaestus
+ *
+ * Stores the question before anything is shown and queues a turn. A question while Hephaestus answers waits as a follow-up. Repeating a requestId with the same text and attachments returns the first submission. The same requestId with other text or attachments is refused.
+ */
 export const submitConversationTurn = <ThrowOnError extends boolean = false>(
 	options: Options<SubmitConversationTurnData, ThrowOnError>,
 ): RequestResult<SubmitConversationTurnResponses, SubmitConversationTurnErrors, ThrowOnError> =>
@@ -8003,6 +8405,11 @@ export const submitConversationTurn = <ThrowOnError extends boolean = false>(
 		},
 	});
 
+/**
+ * Stop a turn
+ *
+ * A queued turn never runs and keeps its question. A running turn keeps what Hephaestus already wrote. Stopping an ended turn changes nothing. A turn asked in Slack can be stopped here.
+ */
 export const updateConversationTurnStatus = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateConversationTurnStatusData, ThrowOnError>,
 ): RequestResult<
@@ -9044,44 +9451,6 @@ export const getMentorActivity = <ThrowOnError extends boolean = false>(
 		},
 	);
 
-export const listAutomations = <ThrowOnError extends boolean = false>(
-	options: Options<ListAutomationsData, ThrowOnError>,
-): RequestResult<ListAutomationsResponses, ListAutomationsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListAutomationsResponses, ListAutomationsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/automations",
-		...options,
-	});
-
-export const saveOrChangeAutomation = <ThrowOnError extends boolean = false>(
-	options: Options<SaveOrChangeAutomationData, ThrowOnError>,
-): RequestResult<SaveOrChangeAutomationResponses, SaveOrChangeAutomationErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		SaveOrChangeAutomationResponses,
-		SaveOrChangeAutomationErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/automations/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
 export const listNotes = <ThrowOnError extends boolean = false>(
 	options: Options<ListNotesData, ThrowOnError>,
 ): RequestResult<ListNotesResponses, ListNotesErrors, ThrowOnError> =>
@@ -9129,67 +9498,6 @@ export const saveNote = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-export const startTask = <ThrowOnError extends boolean = false>(
-	options: Options<StartTaskData, ThrowOnError>,
-): RequestResult<StartTaskResponses, StartTaskErrors, ThrowOnError> =>
-	(options.client ?? client).post<StartTaskResponses, StartTaskErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/tasks",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const steerOrCancelTask = <ThrowOnError extends boolean = false>(
-	options: Options<SteerOrCancelTaskData, ThrowOnError>,
-): RequestResult<SteerOrCancelTaskResponses, SteerOrCancelTaskErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		SteerOrCancelTaskResponses,
-		SteerOrCancelTaskErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/tasks/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-export const listConnectedTools = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectedToolsData, ThrowOnError>,
-): RequestResult<ListConnectedToolsResponses, ListConnectedToolsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListConnectedToolsResponses,
-		ListConnectedToolsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/tools",
-		...options,
 	});
 
 /**
@@ -11570,7 +11878,7 @@ export const listReviewedPractices = <ThrowOnError extends boolean = false>(
 /**
  * List practice reviews with result and feedback outcomes
  *
- * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews whose job waits for a server, is on hold for budget or runs now, as the queue counts them.
+ * Reviews are ordered by when they were created, newest first unless sort is OLDEST. queueState keeps the reviews that wait or run now, as the queue counts them.
  */
 export const listReviews = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewsData, ThrowOnError>,
@@ -11825,7 +12133,7 @@ export const getReviewProblem = <ThrowOnError extends boolean = false>(
 /**
  * Show the practice review queue as it stands now
  *
- * How many practice reviews run, wait and are held for budget now, the oldest wait, the reviews at the head of the queue, and how many reviews finished in the last hour and the last 24 hours.
+ * How many practice reviews run and wait now, the oldest wait, the reviews at the head of the queue, and how many reviews finished in the last hour and the last 24 hours.
  */
 export const getReviewQueue = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewQueueData, ThrowOnError>,
@@ -13425,7 +13733,7 @@ export const getWorkDurations = <ThrowOnError extends boolean = false>(
 /**
  * List the work that a query selects and that you can open in its tool
  *
- * Without a tool and a kind the list holds pull requests, merge requests and issues. Threads, documents and boards take only tool and kind. The counts of the same query give the number of the items.
+ * It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
  */
 export const listWorkItems = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkItemsData, ThrowOnError>,

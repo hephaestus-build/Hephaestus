@@ -4,11 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.Disconnected;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
-import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.ConnectInitiation.Disconnected;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.Comparator;
 import java.util.List;
@@ -39,15 +39,13 @@ class WorkspaceTokens {
         return rules.containsKey(tool);
     }
 
-    /** The tools that a new workspace can start with now, in a stable order. */
+    /** The tools that a new workspace can start with now, one entry for each server, in a stable order. */
     List<AvailableWorkspaceProviderDTO> available() {
         return rules.values().stream()
                 .sorted(Comparator.comparing(FirstSourceRules::kind))
-                .flatMap(tool -> tool
-                        .setupUrl()
+                .flatMap(tool -> tool.setupUrls().stream()
                         .filter(url -> !url.isBlank())
-                        .map(url -> new AvailableWorkspaceProviderDTO(tool.kind(), url))
-                        .stream())
+                        .map(url -> new AvailableWorkspaceProviderDTO(tool.kind(), url)))
                 .toList();
     }
 

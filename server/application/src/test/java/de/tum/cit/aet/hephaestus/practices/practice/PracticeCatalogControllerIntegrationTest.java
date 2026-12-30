@@ -112,7 +112,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                         authProperties.apiBaseUrl() + "/workspaces/" + workspace.getWorkspaceSlug()
                                 + "/practice-groups/reviews")
                 .expectBody(Void.class);
-        assertThat(groups.findByWorkspaceIdAndSlug(workspace.getId(), "scans")).isPresent();
+        assertThat(groups.findByWorkspaceIdAndSlug(workspace.getId(), "reviews"))
+                .isPresent();
     }
 
     @Test

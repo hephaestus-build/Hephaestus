@@ -190,7 +190,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/could not load the monitored repositories/iu);
+		canvas.getByText(/couldn’t load the monitored repositories/iu);
 		canvas.getByText(/repositories service is unavailable/iu);
 		await expect(canvas.queryByLabelText("Add a repository")).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
@@ -224,7 +224,7 @@ export const RefreshFailed = meta.story({
 		).toBeEnabled();
 		await expect(canvas.getByLabelText("Add a project")).toBeVisible();
 		await expect(
-			canvas.queryByText(/could not load the monitored projects/iu),
+			canvas.queryByText(/couldn’t load the monitored projects/iu),
 		).not.toBeInTheDocument();
 	},
 });

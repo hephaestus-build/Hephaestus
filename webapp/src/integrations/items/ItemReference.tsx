@@ -1,11 +1,10 @@
 import { cn } from "cn";
 import { LockKeyholeIcon } from "lucide-react";
-import { createContext, use, type DragEvent, type ReactNode } from "react";
+import { createContext, lazy, Suspense, use, type DragEvent, type ReactNode } from "react";
 import { WorkLink, WorkWorkspace } from "@/components/patterns/details/WorkLink";
 
 import { TipPopover } from "@/components/patterns/content/TipPopover";
 import { Avatar, AvatarFallback, AvatarImage, PersonAvatar } from "@/components/ui/avatar";
-import { CopyButton } from "@/components/ui/copy-button";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -18,11 +17,11 @@ import {
 	isVisibleReference,
 	type ProviderReference,
 } from "@/lib/item-reference";
-import { formatNumber } from "@/lib/numbers";
-import { andList, capitalise, hasText } from "@/lib/text";
+import { capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
-import { Citation, ItemPreview } from "./ItemPreview";
+import type { PreviewCardProps } from "./ItemPreview";
 import { usePresentation } from "./presentation";
+import { PreviewPending } from "./PreviewPending";
 
 import {
 	describeRef,
@@ -32,7 +31,6 @@ import {
 	nativeText,
 	referenceScope,
 	refKey,
-	refProps,
 	richDetails,
 	unavailableText,
 	type Description,
@@ -40,7 +38,6 @@ import {
 	type RefProps,
 	type VisibleRef,
 } from "./ladder";
-import { groupCount, groupCounts, groupList, groupText, type RefGroupProps } from "./phrasing";
 
 export {
 	refLevels,
@@ -53,7 +50,16 @@ export {
 	type RefProps,
 	type NumberedRef,
 } from "./ladder";
-export type { RefGroupProps } from "./phrasing";
+
+// A row or a mention shows no preview until a reader opens one, so the previews load apart from it.
+const PreviewCard = lazy(async () => {
+	const { PreviewCard: Card } = await import("./ItemPreview");
+	return { default: Card };
+});
+const Citation = lazy(async () => {
+	const { Citation: Excerpt } = await import("./ItemPreview");
+	return { default: Excerpt };
+});
 
 const ScopeContext = createContext(emptyScope);
 
@@ -78,7 +84,7 @@ function isPerson(to: VisibleRef) {
 	return to.kind === "person" || to.kind === "account";
 }
 
-function SymbolFor({ to, standalone = false }: { to: VisibleRef; standalone?: boolean }) {
+export function SymbolFor({ to, standalone = false }: { to: VisibleRef; standalone?: boolean }) {
 	const { icon: Icon, ink } = usePresentation(to);
 	const person = isPerson(to);
 	if (isAvailableReference(to) && (person || hasText(to.avatarUrl))) {
@@ -291,34 +297,35 @@ function Spelling({
 	);
 }
 
-type Interaction = Pick<RefProps, "interactive" | "onOpen" | "facts"> & {
-	description: Description;
-};
+type Interaction = PreviewCardProps;
 
 function Preview({ description, facts, interactive, onOpen }: Interaction) {
-	const { to, active, href } = description;
-	const copy = nativeText(to);
 	return (
-		<div data-agent-hidden className="grid min-w-0 gap-2">
-			<ItemPreview to={to} facts={facts} />
-			{interactive === true && active && (
-				<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs print:hidden">
-					{onOpen && (
-						<InlineLink tone="prose" onClick={() => onOpen(to)}>
-							Open here
-						</InlineLink>
-					)}
-					{hasText(href) && (
-						<InlineLink tone="prose" href={href} external>
-							Open in {to.origin.name}
-						</InlineLink>
-					)}
-					<div className="ms-auto">
-						<CopyButton value={copy} aria-label={`Copy ${copy}`} />
-					</div>
-				</div>
-			)}
-		</div>
+		<Suspense fallback={<PreviewPending label={description.label} />}>
+			<PreviewCard
+				description={description}
+				facts={facts}
+				interactive={interactive}
+				onOpen={onOpen}
+			/>
+		</Suspense>
+	);
+}
+
+function Cited({ to, facts }: Pick<RefProps, "facts"> & { to: VisibleRef }) {
+	const cited = hasText(facts?.evidence?.text.trim()) ? facts : undefined;
+	return (
+		<Suspense
+			fallback={
+				cited?.evidence && (
+					<blockquote className="wrap-anywhere whitespace-pre-wrap">
+						{cited.evidence.text}
+					</blockquote>
+				)
+			}
+		>
+			<Citation to={to} facts={cited} />
+		</Suspense>
 	);
 }
 
@@ -460,9 +467,7 @@ export function ItemReference({
 	const visible = visibleLocation(to);
 	const description = describeRef(visible, detail, scope);
 	if (detail === "evidence") {
-		return (
-			<Citation to={visible} facts={hasText(facts?.evidence?.text.trim()) ? facts : undefined} />
-		);
+		return <Cited to={visible} facts={facts} />;
 	}
 	if (detail === "preview") {
 		return (
@@ -547,128 +552,5 @@ export function ItemReference({
 		</span>
 	) : (
 		trigger
-	);
-}
-
-function GroupButton({
-	items,
-	title = groupCount(items),
-	children,
-	name,
-}: {
-	items: readonly ProviderReference[];
-	children: ReactNode;
-	name: string;
-	title?: string;
-}) {
-	return (
-		<TipPopover
-			container={document.body}
-			trigger={
-				<button
-					type="button"
-					aria-label={name}
-					className={cn(
-						FOCUS_RING,
-						"inline-flex max-w-full cursor-pointer items-center rounded-sm align-middle text-muted-foreground hover:text-highlight hover:underline",
-					)}
-				/>
-			}
-			content={
-				<>
-					<PopoverTitle>{title}</PopoverTitle>
-					<ul className="grid gap-2">
-						{items.map((to, index) => (
-							<li className="min-w-0" key={index}>
-								<ItemReference to={to} level="placed" />
-							</li>
-						))}
-					</ul>
-				</>
-			}
-		>
-			{children}
-		</TipPopover>
-	);
-}
-
-function GroupContents(props: RefGroupProps) {
-	const scope = useRefScope();
-	const { variant, items, interactive = true } = props;
-	if (variant === "count") {
-		if (!interactive) {
-			return groupCount(items);
-		}
-		const groups = groupCounts(items);
-		return andList.formatToParts(groups.map((_, index) => String(index))).map(({ type, value }) => {
-			if (type === "literal") {
-				return value;
-			}
-			const group = groups[Number(value)];
-			if (!group || group.key === "unavailable") {
-				return group?.label;
-			}
-			return (
-				<GroupButton key={group.key} items={group.pieces} name={group.label} title={group.label}>
-					{group.label}
-				</GroupButton>
-			);
-		});
-	}
-	const { shown, rest, parts } = groupList(props);
-	if (variant === "stack") {
-		const name = groupText(props, scope);
-		if (!interactive) {
-			return name;
-		}
-		return (
-			<GroupButton
-				items={items}
-				name={rest.length > 0 ? `${name} +${formatNumber(rest.length)}` : name}
-			>
-				<span className="inline-flex max-w-full flex-wrap -space-x-1.5">
-					{shown.map((to, index) => (
-						<span key={index} className="rounded-full bg-background ring-2 ring-background">
-							{isAvailableReference(to) ? (
-								<SymbolFor to={to} />
-							) : (
-								<LockKeyholeIcon aria-hidden className="size-6" />
-							)}
-						</span>
-					))}
-				</span>
-				{rest.length > 0 && (
-					<span className="ms-1 text-xs tabular-nums">+{formatNumber(rest.length)}</span>
-				)}
-			</GroupButton>
-		);
-	}
-	return parts.map((part, index) => {
-		if (typeof part === "string") {
-			return part;
-		}
-		if ("rest" in part) {
-			return interactive ? (
-				<GroupButton key="more" name={part.text} items={part.rest}>
-					{part.text}
-				</GroupButton>
-			) : (
-				part.text
-			);
-		}
-		const token = refProps(part.to, props.level ?? "short");
-		return token && <ItemReference key={index} {...token} interactive={interactive} />;
-	});
-}
-
-/** The limit affects layout only. A hidden sibling still disambiguates a visible one. */
-export function RefGroup(props: RefGroupProps) {
-	if (props.items.length === 0) {
-		return null;
-	}
-	return (
-		<ItemScope items={props.items}>
-			<GroupContents {...props} />
-		</ItemScope>
 	);
 }

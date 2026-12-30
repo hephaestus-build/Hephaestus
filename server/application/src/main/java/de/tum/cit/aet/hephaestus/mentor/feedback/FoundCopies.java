@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.actions.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendStateMachine;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;

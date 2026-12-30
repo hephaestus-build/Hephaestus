@@ -19,21 +19,21 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationService;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ConfiguredGitLabInstance;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -99,7 +99,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private WorkspaceCreationService workspaceCreation;
 
     @Autowired
-    private ConfiguredGitLabInstance gitLabWorkspaces;
+    private GitLabServers gitLabWorkspaces;
 
     private final AtomicLong userIdGenerator = new AtomicLong(50_000);
 

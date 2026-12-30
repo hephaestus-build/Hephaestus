@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 
 /** The send that a delivery recheck queues again. It names no words, people or provider references. */
 record FeedbackDeliveryRecheckSnapshot(

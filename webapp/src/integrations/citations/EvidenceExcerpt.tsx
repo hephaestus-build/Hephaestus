@@ -15,7 +15,7 @@ import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 import { BoardSelection } from "./BoardSelection";
-import { Unavailable } from "./EvidenceFrame";
+import { Unavailable } from "./evidence-scope";
 import type { CitationViews, VisibleTurn } from "./views";
 
 function visibleTurn({ author, message, text, sentAt, edited }: EvidenceTurn, sourceKey: string) {

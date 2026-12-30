@@ -45,8 +45,7 @@ class RunAdmission {
 
     /** Returns the ID of the official result, or null for a test. The caller holds the locks of the run. */
     @Nullable
-    UUID admit(
-            RunAuthority.Locked locked, ReviewTarget target, RunJudgment evidence, JsonNode judgment) {
+    UUID admit(RunAuthority.Locked locked, ReviewTarget target, RunJudgment evidence, JsonNode judgment) {
         var review = locked.review();
         long ws = review.getWorkspaceId();
         var candidate = evidence.candidate(target, locked.assignment(target), judgment);
@@ -58,7 +57,6 @@ class RunAdmission {
                 .orElseThrow();
         var now = clock.instant();
         if (review.getAdmittedAt() == null) review.setAdmittedAt(now);
-        item.setAttemptedAt(now);
         if (review.getKind() == ReviewKind.TRIAL) {
             require(item.getState() == ReviewItemState.LISTED || item.getState() == ReviewItemState.TRIED, "stale");
             // The start of a test names no known problem.

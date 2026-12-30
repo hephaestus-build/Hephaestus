@@ -26,6 +26,8 @@ CREATE TABLE public.workflow_head (
     CONSTRAINT ck_workflow_head_active CHECK (active_version_id IS NULL OR active_blocked_reason IS NULL),
     CONSTRAINT ck_workflow_head_draft CHECK (draft_version_id IS NULL OR draft_blocked_reason IS NULL)
 );
+CREATE INDEX idx_workflow_head_active ON public.workflow_head (workspace_id, workflow_key, active_version_id);
+CREATE INDEX idx_workflow_head_draft ON public.workflow_head (workspace_id, workflow_key, draft_version_id);
 
 -- A personal workspace purge runs with the owner's account binding. Keep the existing purge operation.
 CREATE OR REPLACE FUNCTION public.delete_practice_workflows(p_workspace bigint) RETURNS void
@@ -405,7 +407,12 @@ BEGIN
         UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
-        -- For the same target, what the claiming account says is the newer wish.
+        -- For the same target, what the claiming account says is the newer wish. A row that takes in another one keeps
+        -- its id: a later deletion names both, so a backup from before this merge does not bring one back.
+        UPDATE public.feedback_preference k SET joined_ids = k.joined_ids || p.id || p.joined_ids
+        FROM public.feedback_preference p
+        WHERE p.account_id = subject_id AND k.account_id = other_id
+          AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
         DELETE FROM public.feedback_preference p USING public.feedback_preference k
         WHERE p.account_id = subject_id AND k.account_id = other_id
           AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
@@ -415,17 +422,14 @@ BEGIN
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
         -- Both notes are the same person's words, so neither is lost.
-        UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1
+        UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1,
+            joined_ids = k.joined_ids || p.id || p.joined_ids
         FROM public.own_note p WHERE k.account_id = other_id AND p.account_id = subject_id;
         DELETE FROM public.own_note p WHERE p.account_id = subject_id
             AND EXISTS (SELECT FROM public.own_note k WHERE k.account_id = other_id);
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
         UPDATE public.own_note SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- The publication of MentorAbsorption.Transfer, stored in this transaction, names the store from now on.
-        DELETE FROM public.session WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
     ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
@@ -896,6 +900,7 @@ CREATE TABLE public.workflow_decision (
     PRIMARY KEY (workspace_id,workflow_key,revision),
     CONSTRAINT sfk_workflow_decision_head FOREIGN KEY (workspace_id,workflow_key) REFERENCES public.workflow_head(workspace_id,workflow_key) ON DELETE CASCADE
 );
+CREATE INDEX idx_workflow_decision_admin ON public.workflow_decision (admin_id);
 ALTER TABLE public.workflow_decision ENABLE ROW LEVEL SECURITY;
 CREATE POLICY workflow_decision_owner ON public.workflow_decision TO hephaestus_app
  USING(workspace_id=public.current_owner_workspace()) WITH CHECK(workspace_id=public.current_owner_workspace());
@@ -911,6 +916,7 @@ CREATE TABLE public.calibration_session (
     CONSTRAINT sfk_calibration_session_case FOREIGN KEY (case_id,workspace_id,account_id) REFERENCES public.calibration_capture(id,workspace_id,account_id) ON DELETE CASCADE
 );
 CREATE INDEX idx_calibration_session_owner ON public.calibration_session(account_id,workspace_id,case_id);
+CREATE INDEX idx_calibration_session_workspace ON public.calibration_session (workspace_id);
 ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
 CREATE POLICY calibration_session_owner ON public.calibration_session TO hephaestus_app
  USING(account_id=public.current_owner_account()) WITH CHECK(account_id=public.current_owner_account());
@@ -1166,6 +1172,9 @@ CREATE TABLE public.case_expectation (
 ALTER TABLE public.case_expectation
     ADD CONSTRAINT sfk_case_expectation_case FOREIGN KEY (case_id, workspace_id)
         REFERENCES public.calibration_capture(id, workspace_id) ON DELETE CASCADE;
+CREATE INDEX idx_case_expectation_version ON public.case_expectation (decided_at_version_id, practice_id, workspace_id);
+CREATE INDEX idx_case_expectation_about ON public.case_expectation (about_account_id);
+CREATE INDEX idx_case_expectation_changed_by ON public.case_expectation (changed_by);
 ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app
     USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
@@ -1399,7 +1408,7 @@ WHERE entry_type = 'PRACTICE' AND ((definition->'definition') ? 'scan' OR (base-
         <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
     </changeSet>
     <changeSet id="1798604671463-9" author="hephaestus">
-        <preConditions onFail="HALT" onError="HALT" onFailMessage="A repository review is stored. The upgrade stopped before this change. Start the previous release again.">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="A repository review is stored. Restore the backup from before the upgrade before you start the previous release again.">
             <sqlCheck expectedResult="0">SELECT (SELECT count(*) FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file'))
                 + (SELECT count(*) FROM public.review_batch WHERE kind IN ('scm.repository', 'scm.file'))
                 + (SELECT count(*) FROM public.review_schedule WHERE kind IN ('scm.repository', 'scm.file'))
@@ -1583,7 +1592,11 @@ ALTER TABLE public.result
     ADD COLUMN workflow_version_id bigint,
     ADD COLUMN warrants jsonb,
     ADD COLUMN example_note text,
+    ADD COLUMN replaced_at timestamptz,
     ALTER COLUMN summary TYPE text;
+-- A read computes whether a newer result replaced this one. That needs the newer result, so where a release recorded the
+-- replacement, the result keeps it. An outranked result was replaced when it was recorded.
+UPDATE public.result SET replaced_at = ended_at WHERE end_reason IN ('REPLACED', 'OUTRANKED');
 
 -- The role is the one that the practice version is about, as a new run gives it. So an old problem and a new sighting meet.
 UPDATE public.result r SET about_role = COALESCE(
@@ -1632,7 +1645,8 @@ SELECT p.id, p.workspace_id, p.result_id, r.item_id, r.practice_id, r.about_acco
     row_number() OVER (PARTITION BY p.result_id, p.identity ORDER BY p.position, p.id) AS repeat
 FROM public.problem p JOIN public.result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id;
 CREATE UNIQUE INDEX ON public.conversion_problem (id);
-UPDATE public.conversion_problem SET identity = NULL WHERE repeat > 1;
+-- A blank one names nothing.
+UPDATE public.conversion_problem SET identity = NULL WHERE repeat > 1 OR btrim(identity) = '';
 UPDATE public.conversion_problem o SET subject = f.first FROM (
     SELECT id, first_value(id) OVER (PARTITION BY workspace_id, item_id, practice_id, about_account_id, about_role, identity
         ORDER BY recorded_at, result_id, position, id) AS first
@@ -1685,6 +1699,7 @@ CREATE TABLE public.problem (
     CONSTRAINT sfk_problem_practice FOREIGN KEY (practice_id, workspace_id)
         REFERENCES public.practice(id, workspace_id) ON DELETE RESTRICT
 );
+CREATE INDEX idx_problem_practice ON public.problem (workspace_id, practice_id);
 CREATE TABLE public.sighting (
     result_id uuid NOT NULL,
     problem_id uuid NOT NULL,
@@ -1697,7 +1712,7 @@ CREATE TABLE public.sighting (
     basis jsonb,
     next_step text,
     CONSTRAINT sighting_pk PRIMARY KEY (result_id, problem_id),
-    CONSTRAINT uk_sighting_problem UNIQUE (problem_id, result_id, workspace_id),
+    CONSTRAINT uk_sighting_problem UNIQUE (result_id, workspace_id, problem_id),
     CONSTRAINT ck_sighting_severity CHECK (severity IN ('CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL')),
     CONSTRAINT ck_sighting_basis CHECK (basis IS NULL OR jsonb_typeof(basis) = 'object'),
     CONSTRAINT ck_sighting_seen CHECK (CASE WHEN seen THEN position IS NOT NULL AND position >= 0 AND severity IS NOT NULL
@@ -1734,7 +1749,7 @@ CREATE TABLE public.evidence (
     writer_account_ids bigint[],
     call text,
     CONSTRAINT uk_evidence_workspace UNIQUE (id, workspace_id),
-    CONSTRAINT uk_evidence_ordinal UNIQUE (result_id, ordinal),
+    CONSTRAINT uk_evidence_ordinal UNIQUE (result_id, workspace_id, ordinal),
     CONSTRAINT ck_evidence_use CHECK (use IN ('CLAIM', 'EXAMPLE', 'QUESTION') AND (problem_id IS NULL OR use = 'CLAIM')),
     CONSTRAINT ck_evidence_ordinal CHECK (ordinal >= 0),
     CONSTRAINT sfk_evidence_result FOREIGN KEY (result_id, workspace_id)
@@ -1848,6 +1863,14 @@ BEGIN
         OR s.statement IS DISTINCT FROM (CASE WHEN r.evidence_version = 0 THEN NULLIF(p.summary, 'Erased text') ELSE p.summary END)
         OR s.explanation IS DISTINCT FROM (CASE WHEN r.evidence_version = 0 THEN NULLIF(p.explanation, '') ELSE p.explanation END);
     IF differ > 0 THEN RAISE EXCEPTION '% problems differ from their sightings', differ; END IF;
+    -- The severity of a result is that of its worst problem. The last release kept it so with a trigger. A severity that no
+    -- problem has would go with its column.
+    SELECT count(*) INTO differ FROM public.result r LEFT JOIN (
+            SELECT result_id, (ARRAY['CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL'])[min(array_position(
+                ARRAY['CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL'], severity::text))] AS severity
+            FROM public.sighting WHERE seen GROUP BY result_id) worst ON worst.result_id = r.id
+    WHERE r.severity IS DISTINCT FROM worst.severity;
+    IF differ > 0 THEN RAISE EXCEPTION '% results have a severity that none of their problems has', differ; END IF;
 
     -- A result that no longer saw a problem says so, unless it saw the same problem under another row.
     SELECT count(*) INTO differ FROM public.problem_lineage l JOIN public.conversion_problem o ON o.id = l.prior_problem_id
@@ -1878,6 +1901,22 @@ BEGIN
         LEFT JOIN public.evidence e ON e.result_id = o.result_id AND e.ordinal = o.ordinal
     WHERE (o.q->>'quote', o.problem_id, o.use) IS DISTINCT FROM (e.quote, e.problem_id, e.use::text);
     IF differ > 0 THEN RAISE EXCEPTION '% quotes differ from their old words', differ; END IF;
+    -- The place and the digests of each quote. An old quote has one of the two names of a version, and one of the two names
+    -- of a digest, so a quote that has both with different values stops here too.
+    SELECT count(*) INTO differ FROM public.conversion_quote o
+        LEFT JOIN public.evidence e ON e.result_id = o.result_id AND e.ordinal = o.ordinal
+        CROSS JOIN LATERAL (SELECT o.q->'anchor' AS anchor, o.q->'verification' AS proof) named
+    WHERE (e.source, e.source_path, e.path, e.side, e.from_pos::text, e.to_pos::text, e.call)
+            IS DISTINCT FROM (COALESCE(o.q->>'sourceKind', 'unknown.source'), o.q->>'sourcePath', o.q->>'path', o.q->>'side',
+                o.q->>'startLine', o.q->>'endLine', o.q->>'call')
+        OR (e.part_type, e.part_native_id, e.part_scope, e.part_label) IS DISTINCT FROM
+            (named.anchor->>'kind', named.anchor->>'elementId', named.anchor->>'snapshotKey', named.anchor->>'labelAtCapture')
+        OR e.revision IS DISTINCT FROM COALESCE(o.q->>'commit', named.anchor->>'versionId')
+        OR e.revision <> COALESCE(named.anchor->>'versionId', e.revision)
+        OR e.digest IS DISTINCT FROM COALESCE(named.proof->>'quoteSha256', encode(sha256(convert_to(e.quote, 'UTF8')), 'hex'))
+        OR e.source_digest IS DISTINCT FROM COALESCE(named.proof->>'itemSha256', named.proof->>'artifactSha256')
+        OR e.source_digest <> COALESCE(named.proof->>'artifactSha256', e.source_digest);
+    IF differ > 0 THEN RAISE EXCEPTION '% quotes differ from their old place or digest', differ; END IF;
 
     -- What a result says besides its quotes. A field with the value null says nothing, so it has no place now.
     SELECT count(*) INTO differ FROM public.result r
@@ -1924,9 +1963,9 @@ BEGIN
             WHERE k <> ALL (ARRAY['openQuestion','wouldSettleIt','citation'])
     ) SELECT 'field that goes: ' || place || ' ' || k, count(*) FROM field GROUP BY place, k;
 
-    -- When a result ended goes too: each read now asks whether a newer result replaces it and whether the work changed.
-    -- These counts compare the old state with the first rule. A result that ended as REPLACED and has no newer result
-    -- lost that one to an erasure or to the retention, so it says again what holds. Changed work needs a read of the work.
+    -- Each read now asks whether a newer result replaced this one and whether the work changed. These counts compare the old
+    -- state with the first rule. A result that ended as REPLACED and has no newer result lost that one to an erasure or to
+    -- the retention. It stays replaced through replaced_at. Changed work needs a read of the work.
     INSERT INTO public.conversion_count
     SELECT 'results of version ' || r.evidence_version || ' that ' || COALESCE('ended as ' || r.end_reason, 'did not end')
             || CASE WHEN newer.found THEN ', with a newer result' ELSE ', without a newer result' END, count(*)
@@ -1942,13 +1981,16 @@ BEGIN
                     > (ov.ordered_at, r.recorded_at, ov.id::text, r.id::text)) AS found) newer
     GROUP BY r.evidence_version, r.end_reason, newer.found;
     RAISE NOTICE 'conversion of results: %', (SELECT jsonb_object_agg(name, n) FROM public.conversion_count);
+EXCEPTION WHEN raise_exception THEN
+    RAISE EXCEPTION '%. Restore the backup from before the upgrade, start the earlier release, and report this message before you upgrade again.', SQLERRM;
 END $$;
 
 DROP TABLE public.problem_lineage, public.problem_of_result, public.conversion_problem, public.conversion_quote,
     public.conversion_count;
 ALTER TABLE public.result DROP CONSTRAINT uk_result_developer CASCADE;
 ALTER TABLE public.result
-    DROP COLUMN severity, DROP COLUMN evidence, DROP COLUMN example, DROP COLUMN ended_at, DROP COLUMN end_reason,
+    DROP COLUMN severity, DROP COLUMN evidence, DROP COLUMN example,
+    ADD CONSTRAINT ck_result_replaced_at CHECK (replaced_at >= recorded_at),
     DROP CONSTRAINT ck_result_bound_version,
     ADD CONSTRAINT ck_result_bound_version CHECK (evidence_version = 0 OR (practice_version_id IS NOT NULL AND revision IS NOT NULL)),
     ADD CONSTRAINT ck_result_about CHECK ((about_account_id IS NULL) = (about_role IS NULL)),
@@ -1965,21 +2007,28 @@ ALTER TABLE public.result
 ALTER TABLE public.text_source ADD CONSTRAINT sfk_text_source_result_person
     FOREIGN KEY (result_id, person_account_id, workspace_id)
     REFERENCES public.result(id, about_account_id, workspace_id) ON DELETE CASCADE DEFERRABLE;
-DROP INDEX public.idx_result_developer, public.idx_result_history;
+-- ended_at and end_reason stay as history: a person's export shows them, and no new result gets them.
+DROP INDEX public.idx_result_developer, public.idx_result_history, public.uk_result_current,
+    public.idx_result_developer_current, public.idx_result_item_current, public.idx_result_retention;
 CREATE INDEX idx_result_now ON public.result
     (workspace_id, item_id, practice_id, about_account_id, about_role, workflow_key, recorded_at DESC, id);
 CREATE INDEX idx_result_about ON public.result (workspace_id, about_account_id, recorded_at DESC, id DESC);
+CREATE INDEX idx_result_workflow ON public.result (workspace_id, workflow_key, workflow_version_id)
+    WHERE workflow_version_id IS NOT NULL;
 -- One review can have two results of one practice about one person: of two workflows, and of two accounts that turn out to be
 -- one person. The target closes with one result, so uk_result_target refuses the second result of a run.
 DROP INDEX public.uk_result_review_claim;
 
 -- 7. The guards. A result, a quote, a problem and a sighting never change. An erasure and an account claim are the exceptions.
+-- A result also keeps, once, that a newer result replaced it when that one is deleted.
 CREATE OR REPLACE FUNCTION public.guard_result_facts() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
- IF (to_jsonb(NEW)-'about_account_id') IS DISTINCT FROM (to_jsonb(OLD)-'about_account_id')
+ IF OLD.replaced_at IS NOT NULL AND NEW.replaced_at IS DISTINCT FROM OLD.replaced_at THEN
+  RAISE EXCEPTION 'a replaced result stays replaced' USING ERRCODE='55000'; END IF;
+ IF (to_jsonb(NEW)-'about_account_id'-'replaced_at') IS DISTINCT FROM (to_jsonb(OLD)-'about_account_id'-'replaced_at')
     AND (OLD.evidence_version<>0
-     OR (to_jsonb(NEW)-'about_account_id'-'summary'-'explanation'-'example_note'-'facts'-'warrants') IS DISTINCT FROM
-        (to_jsonb(OLD)-'about_account_id'-'summary'-'explanation'-'example_note'-'facts'-'warrants')
+     OR (to_jsonb(NEW)-'about_account_id'-'replaced_at'-'summary'-'explanation'-'example_note'-'facts'-'warrants') IS DISTINCT FROM
+        (to_jsonb(OLD)-'about_account_id'-'replaced_at'-'summary'-'explanation'-'example_note'-'facts'-'warrants')
      OR NEW.summary IS DISTINCT FROM (CASE WHEN OLD.summary IS NULL THEN NULL ELSE 'Erased text' END)
      OR num_nonnulls(NEW.explanation,NEW.example_note,NEW.facts,NEW.warrants)>0) THEN
   RAISE EXCEPTION 'result facts are immutable' USING ERRCODE='55000'; END IF;
@@ -2055,14 +2104,17 @@ CREATE TRIGGER result_insert BEFORE INSERT ON public.result FOR EACH ROW EXECUTE
 
 -- A result is Not met exactly when it saw a problem, and a problem that it saw has a quote or shows what a search did not
 -- find. Checked at the commit, for each result that a new row or a lost row touches. The rows above came before this
--- trigger. The lock on the result makes two writers of one result wait for each other.
+-- trigger.
 CREATE FUNCTION public.check_result_whole() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE r public.result%ROWTYPE; touched uuid;
 BEGIN
  IF TG_TABLE_NAME='result' THEN touched := NEW.id;
  ELSIF TG_OP='DELETE' THEN touched := OLD.result_id;
  ELSE touched := NEW.result_id; END IF;
- SELECT * INTO r FROM public.result WHERE id=touched FOR NO KEY UPDATE;
+ -- Two transactions that each delete one of the last two rows must not both commit. The second waits for this write and
+ -- then reads what the first left, or fails to serialize if it reads an older snapshot.
+ IF TG_OP='DELETE' THEN UPDATE public.result SET outcome=outcome WHERE id=touched RETURNING * INTO r;
+ ELSE SELECT * INTO r FROM public.result WHERE id=touched FOR NO KEY UPDATE; END IF;
  IF NOT FOUND OR r.evidence_version=0 THEN RETURN NULL; END IF;
  IF (r.outcome='NOT_MET') <> EXISTS(SELECT 1 FROM public.sighting s WHERE s.result_id=r.id AND s.seen) THEN
   RAISE EXCEPTION 'result % has invalid problem count',r.id USING ERRCODE='23514'; END IF;
@@ -2082,7 +2134,8 @@ CREATE CONSTRAINT TRIGGER sighting_whole AFTER INSERT OR DELETE ON public.sighti
 CREATE CONSTRAINT TRIGGER evidence_whole AFTER DELETE ON public.evidence DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION public.check_result_whole();
 
--- 8. The new tables belong to a workspace. Reads without an owner join them from result, which has no policy either.
+-- 8. The new tables belong to a workspace. As parts of result, which has no policy, they are readable without an owner.
+-- An ordinary read names the workspace, and an authorized personal read selects by the person.
 ALTER TABLE public.problem ENABLE ROW LEVEL SECURITY;
 CREATE POLICY problem_owner ON public.problem TO hephaestus_app
     USING (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id))
@@ -2097,19 +2150,7 @@ CREATE POLICY evidence_owner ON public.evidence TO hephaestus_app
     WITH CHECK (workspace_id = COALESCE(public.current_owner_workspace(), workspace_id));
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.problem, public.sighting, public.evidence TO hephaestus_app;
 
--- 9. The review. Its first result says when it sealed. An observed item without an event starts no review any more.
-CREATE OR REPLACE FUNCTION public.refuse_review_audience_change() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    IF (NEW.audience = 'BOARD' AND NEW.workspace_id IS DISTINCT FROM OLD.workspace_id)
-        OR NEW.audience IS DISTINCT FROM OLD.audience OR NEW.version_kind IS DISTINCT FROM OLD.version_kind THEN
-        RAISE EXCEPTION 'a review keeps its audience and its kind of version' USING ERRCODE = '23514';
-    END IF;
-    RETURN NULL;
-END $$;
-DROP TRIGGER review_audience_fixed ON public.review;
-ALTER TABLE public.review DROP COLUMN sealed_at;
-CREATE TRIGGER review_audience_fixed AFTER UPDATE OF audience, version_kind, workspace_id ON public.review
-    FOR EACH ROW EXECUTE FUNCTION public.refuse_review_audience_change();
+-- 9. An observed item without an event starts no review any more.
 -- Such a wake only ended stale results in storage. Now a read computes that, so an open wake loses nothing.
 DELETE FROM public.review_occasion WHERE state = 'OBSERVED';
 
@@ -2159,7 +2200,7 @@ BEGIN
                 OR is_now.value->'revision' IS DISTINCT FROM COALESCE(was.value->'itemVersion', 'null')
                 OR is_now.value->'about'->'accountId' IS DISTINCT FROM COALESCE(was.value->'developerId', 'null')
                 OR (is_now.value->'about'->>'role' IS NULL) <> (is_now.value->'about'->>'accountId' IS NULL));
-    IF differ > 0 THEN RAISE EXCEPTION '% trials differ from their old answers', differ; END IF;
+    IF differ > 0 THEN RAISE EXCEPTION '% trials differ from their old answers. Restore the backup from before the upgrade, start the earlier release, and report this message before you upgrade again.', differ; END IF;
     RAISE NOTICE 'trials with converted answers: %', (SELECT count(*) FROM public.conversion_trial);
 END $$;
 DROP TABLE public.conversion_trial;
@@ -2231,10 +2272,10 @@ END $$;
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 -- One row for each durable session. The store holds everything else. This row is the only record that a store
--- exists, so no cascade removes it. Java deletes it after the store has confirmed that it is erased.
--- The purge of a workspace and the erasure of an account keep their own row, so RESTRICT does not stop them.
--- A merge deletes the absorbed account. A2 removes its session rows in the transaction that also stores the
--- publication of `MentorAbsorption.Transfer`, which names both stores and repeats until the move is confirmed.
+-- exists, so no cascade removes it. Whoever removes it stores a publication for the store in the same transaction.
+-- RESTRICT refuses the deletion of a workspace or an account while a store still has its row here.
+-- take_sessions removes the rows of a purge and of a merge in the transaction that also stores a publication for each
+-- store. That publication repeats until the runtime has confirmed.
 CREATE TABLE public.session (
     address text PRIMARY KEY,
     workspace_id bigint NOT NULL CONSTRAINT sfk_session_workspace REFERENCES public.workspace(id) ON DELETE RESTRICT,
@@ -2258,6 +2299,41 @@ CREATE POLICY session_owner ON public.session TO hephaestus_app
         OR account_id = public.current_owner_account());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.session TO hephaestus_app;
 
+-- Takes the session rows of a workspace that is purged, or of an account that another one absorbs, and returns them.
+-- The caller stores a publication for each row in the same transaction, so no store is without a name in between. It is
+-- an owner function because a purge can run while an account is bound, and a claim moves the rows of two accounts.
+CREATE FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) RETURNS SETOF public.session
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF rule IS NULL OR rule NOT IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') OR subject_id IS NULL
+        OR (rule = 'ACCOUNT_ABSORB') <> (other_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'take_sessions: unknown request' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
+        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+            'UTF8'))), 'hex'), 'UTF8'))
+            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+        RAISE EXCEPTION 'take_sessions: lifecycle admission required'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- A new row takes the key of its workspace, so none can appear after the rows are taken.
+        PERFORM FROM public.workspace w WHERE w.id = subject_id FOR UPDATE;
+        RETURN QUERY DELETE FROM public.session s WHERE s.workspace_id = subject_id RETURNING s.*;
+        RETURN;
+    END IF;
+    -- The Mentor that stays gets a row before its store takes the words in, so an erasure reaches it.
+    INSERT INTO public.session (address, workspace_id, account_id, state, created_at)
+    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at
+    FROM public.session s WHERE s.account_id = subject_id
+    ON CONFLICT (address) DO NOTHING;
+    RETURN QUERY DELETE FROM public.session s WHERE s.account_id = subject_id RETURNING s.*;
+END $$;
+REVOKE ALL ON FUNCTION public.take_sessions(text, bigint, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.take_sessions(text, bigint, bigint) TO hephaestus_app;
+
 -- The profile. It belongs to the person and goes with them to every workspace.
 CREATE TABLE public.learning_goal (
     id uuid PRIMARY KEY,
@@ -2278,6 +2354,8 @@ CREATE TABLE public.feedback_preference (
     on_kind text,
     on_id text,
     words text NOT NULL CONSTRAINT ck_feedback_preference_words CHECK (words ~ '[^[:space:]]'),
+    -- The ids of the rows that this one took in when two accounts of the person became one.
+    joined_ids uuid[] NOT NULL DEFAULT '{}',
     CONSTRAINT ck_feedback_preference_on CHECK ((on_kind IS NULL) = (on_id IS NULL)),
     CONSTRAINT uq_feedback_preference_on UNIQUE NULLS NOT DISTINCT (account_id, on_kind, on_id)
 );
@@ -2287,7 +2365,9 @@ CREATE TABLE public.own_note (
     id uuid PRIMARY KEY,
     account_id bigint NOT NULL CONSTRAINT uq_own_note_account UNIQUE CONSTRAINT sfk_own_note_account REFERENCES public.account(id) ON DELETE CASCADE,
     text text NOT NULL CONSTRAINT ck_own_note_text CHECK (text ~ '[^[:space:]]'),
-    revision bigint NOT NULL CONSTRAINT ck_own_note_revision CHECK (revision > 0)
+    revision bigint NOT NULL CONSTRAINT ck_own_note_revision CHECK (revision > 0),
+    -- As in feedback_preference.
+    joined_ids uuid[] NOT NULL DEFAULT '{}'
 );
 
 CREATE FUNCTION public.profile_export_changed() RETURNS trigger

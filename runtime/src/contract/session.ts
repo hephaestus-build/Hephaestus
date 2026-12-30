@@ -10,6 +10,12 @@ export interface Owner {
 
 // A person or a tool account. The session's own words carry `hephaestus`.
 export type Sender = string;
+// The time of the first and of the last text of other work that a transcript had taken up. Nothing says which
+// of its texts a sentence rests on. So the end of a source ends everything written after a look in its time.
+export interface Copied {
+	from: string;
+	to: string;
+}
 export interface Note {
 	id: Id;
 	revision: number;
@@ -20,6 +26,7 @@ export interface Note {
 	readers: Readers;
 	// `session`, or the id of the person whose own note or correction it is.
 	by: string;
+	copied?: Copied;
 	ended?: "corrected" | "erased" | "source gone" | "replaced";
 }
 export interface Conversation {
@@ -75,9 +82,15 @@ export type Input =
 	| { kind: "receipt"; key: string; state: Delivery["state"] }
 	// A person or a tool account. The session ends what it holds about them and says what it ended.
 	| { kind: "erase"; subject: Id }
+	// Somebody took over a tool account or an unclaimed account. What the session holds about
+	// `subject` is about the person `now` from then on.
+	| { kind: "rename"; subject: Id; now: Id }
 	// A tool was disconnected. The session ends everything that was said over this connection up
 	// to the time of the envelope, and what rests on it. A later connection starts anew.
-	| { kind: "forget"; connection: Id };
+	| { kind: "forget"; connection: Id }
+	// A source ended that a tool can have shown to a session in this time, such as a channel. The
+	// session ends what it wrote after such a look.
+	| ({ kind: "uncopy" } & Copied);
 export interface Envelope {
 	to: Address;
 	at: string;

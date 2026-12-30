@@ -131,6 +131,7 @@ export const ByType = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("link", { name: "Type", current: "page" })).toBeVisible();
+		await expect(canvas.queryByRole("columnheader", { name: "Working on" })).toBeNull();
 		await expect(canvas.getAllByRole("row")[1]).toHaveTextContent("Needs your attention");
 		await expect(canvas.getByRole("link", { name: /Review requested/u })).toHaveAttribute(
 			"href",

@@ -13,18 +13,18 @@ or verdicts. One document describes one scenario on one host in one repetition.
 
 ### Thresholds
 
-| Metric         | Objective | Result |
-| -------------- | --------- | ------ |
-| {{THRESHOLDS}} |           |        |
+| Metric | Objective | Result |
+| --- | --- | --- |
+| {{THRESHOLDS}} | | |
 
 ### Measurements
 
 Trend durations are milliseconds; `med` is p50. Rates are fractions unless the metric is a counter's
-per-second `rate`. HTTP timings do not isolate provider time.
+per-second `rate`. HTTP timings do not isolate gateway or provider time.
 
-| Metric      | Statistic | Value |
-| ----------- | --------- | ----- |
-| {{METRICS}} |           |       |
+| Metric | Statistic | Value |
+| --- | --- | --- |
+| {{METRICS}} | | |
 
 ## Operator evidence required for qualification
 
@@ -32,13 +32,14 @@ The summary cannot establish host sizing. Publish a companion record with all of
 missing evidence means the host remains **unqualified**, even if every threshold passes:
 
 - Operator, commit, release-lock digest and signature verification, rendered Compose digest, all
-  application and runtime image digests; Linux, Docker and Compose versions.
+  application and sandbox image digests; Linux, Docker and Compose versions.
 - Host provider, region, CPU model, vCPUs, RAM and storage; load-generator host and utilization.
 - Snapshot identity, row counts and inbox state; deterministic provider identity, model and
-  latency distribution.
+  latency distribution. Any gateway limit recorded above must match the deployed configuration, not
+  an assumed default.
 - Raw container and host samples, busiest rolling 60-second CPU window, minimum available memory,
   filesystem space before/after, swap, OOM/restarts and queue drain time.
-- Accepted webhook / publish-counter reconciliation; request throttling, request-size rejection and
+- Accepted webhook / publish-counter reconciliation; gateway throttling, request-size rejection and
   provider error evidence. A throttled run measures the limiter, not stack capacity.
 - Every raw summary and run metadata file across three repetitions for each candidate host and
   scenario, the median, first failing load step and failure mode.

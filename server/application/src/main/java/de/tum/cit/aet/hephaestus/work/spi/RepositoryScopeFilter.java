@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * concepts. By using this SPI, the filtering decision is delegated to the host application
  * which knows its own configuration (e.g., {@code hephaestus.sync.filters.allowed-repositories}).
  *
- * @see de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory
+ * @see de.tum.cit.aet.hephaestus.work.integrations.github.common.ProcessingContextFactory
  */
 public interface RepositoryScopeFilter {
     /**

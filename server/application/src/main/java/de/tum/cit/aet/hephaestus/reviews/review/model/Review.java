@@ -178,6 +178,14 @@ public class Review {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant completedAt;
 
+    /**
+     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). It stays when retention or an
+     * erasure deletes that result. Only the admission of a result sets it, once, and the database refuses a change.
+     */
+    @Column(name = "sealed_at", insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant sealedAt;
+
     @RawObservationAccess
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "report", columnDefinition = "jsonb")

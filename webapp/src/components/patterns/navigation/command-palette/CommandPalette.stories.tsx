@@ -212,7 +212,7 @@ export const NoWorkspace = meta.story({
 			);
 		await expect(names).toStrictEqual([
 			"Settings",
-			"Goal and plans: Goal",
+			"Goals and plans: Goals",
 			"Feedback you sent",
 			"Your AI choice",
 			"Toggle sidebar",

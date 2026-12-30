@@ -249,7 +249,8 @@ export function exampleReview({
 		}
 		return state === "stopped" ? "stopped" : "queued";
 	};
-	// A failed step fails each step that holds it. In a sequence, the steps after it do not run.
+	// A failed step fails the check that holds it, and the steps after it in that check do not run.
+	// Each practice closes on its own: the other checks and the steps after the checks go on.
 	const build = (run: string, plans: Plan[], lost: boolean, sequence: boolean): RunStep[] => {
 		let broken = lost;
 		const built: RunStep[] = [];
@@ -259,7 +260,10 @@ export function exampleReview({
 			let own = stateOf(key, plan);
 			if (broken) {
 				own = "skipped";
-			} else if (steps?.some((step) => step.state === "failed") === true) {
+			} else if (
+				plan.kind !== "parallel" &&
+				steps?.some((step) => step.state === "failed") === true
+			) {
 				own = "failed";
 			}
 			if (own === "failed" && sequence) {
@@ -309,7 +313,8 @@ export function exampleReview({
 		const first = Math.min(...plan.steps.map((step) => step.from));
 		const last = Math.max(...plan.steps.map((step) => step.to));
 		let runState: StepState = "finished";
-		if (states.has("failed")) {
+		// A failed check does not fail its workflow run. Only a step of the run itself does.
+		if (steps.some((step) => step.state === "failed")) {
 			runState = "failed";
 		} else if (states.has("running")) {
 			runState = "running";

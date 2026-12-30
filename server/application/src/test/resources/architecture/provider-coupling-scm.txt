@@ -5,8 +5,8 @@
 # Format: <file under src/main/java> <name> | <the difference that the file holds>.
 
 # Owner: Delivery
-de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmDeliveryMarkers.java GITHUB | Delivery reads the provider from the marker of a posted copy.
-de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmDeliveryMarkers.java GITLAB | Delivery reads the provider from the marker of a posted copy.
+de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITHUB | Delivery reads the provider from the marker of a posted copy.
+de/tum/cit/aet/hephaestus/actions/scm/feedback/ScmDeliveryMarkers.java GITLAB | Delivery reads the provider from the marker of a posted copy.
 
 # Owner: Work
 de/tum/cit/aet/hephaestus/work/scm/context/ConversationContextQueryRepository.java GITLAB | The query for open review requests takes a switch for the GitLab meaning of a request.
@@ -16,7 +16,6 @@ de/tum/cit/aet/hephaestus/work/scm/domain/capture/ReviewThreadContentSource.java
 de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmDiscussionSource.java GITHUB | Only GitLab reports notes that we could not store.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/Commit.java GITHUB | Only GitHub says that it signed a commit itself. The column has that name.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitAuthorResolver.java GITHUB | A GitHub no-reply address carries the numeric ID of its author.
-de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitRepository.java GITHUB | The write of a commit keeps the signature field that only GitHub fills.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITHUB | The web address of a commit has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/commit/util/CommitUtils.java GITLAB | The web address of a commit has its own shape for each provider.
 de/tum/cit/aet/hephaestus/work/scm/domain/issue/IssueRepository.java GITLAB | A GitLab number can name another item later, so the write also compares the native ID.

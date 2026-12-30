@@ -18,7 +18,7 @@ VALUES(976804,976801,'native-practice','scm.pull_request',976805,'AUTOMATIC');
 INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
 VALUES(976805,976801,976804,1,
  (SELECT CASE
-        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798604671463-8') THEN d #- '{reads,contract}' - 'scan'
+        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798604671463-8') THEN (d #- '{reads,contract}') - 'scan'
         WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1') THEN d #- '{reads,contract}'
         ELSE d END FROM (VALUES ('{"name":"Native practice","criteria":"Explain the purpose.","about":"AUTHOR",
    "reviewOn":{"events":["scm.pull_request.opened"],"state":{}},"appliesWhen":null,

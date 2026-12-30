@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
-import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.io.IOException;
 import java.time.Instant;

@@ -96,6 +96,8 @@ export class World extends AsyncDisposableStack {
 	hold: (session: Address) => boolean = none;
 	// The model answers after this. A script that returns "stop" stops the process instead.
 	thinks: Promise<unknown> = Promise.resolve();
+	// How many requests reached the model.
+	asked = 0;
 	script: (view: View, owner: string) => Call | "stop" = noScript;
 	private readonly dies = new Map<string, (() => void) | undefined>();
 	private waking: { session: Address; key: string }[] = [];
@@ -190,8 +192,23 @@ export class World extends AsyncDisposableStack {
 					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
+			case "practices": {
+				return {
+					workspace: "Payments",
+					practices: [
+						{
+							id: "p1",
+							title: "Errors are handled on purpose",
+							criteria: "Each error has an owner",
+						},
+					],
+				};
+			}
 			case "retention": {
 				return this.retention;
+			}
+			case "resolve": {
+				return { state: "unavailable" };
 			}
 			case "reply": {
 				this.sent.set(key, z.object({ text: z.string() }).parse(body).text);
@@ -252,8 +269,9 @@ export class World extends AsyncDisposableStack {
 			1,
 			"a request holds one copy of the rows of now",
 		);
+		const direct = raw.includes("in a direct message of another tool");
 		const view: View = {
-			mentor: raw.includes("You are this person's Mentor"),
+			mentor: direct || raw.includes("You are this person's Mentor"),
 			input: input.text,
 			asked: /^The person wrote:\n(?<text>[^\n]*)/mu.exec(input.text)?.groups?.text,
 			now: now.text,
@@ -262,11 +280,13 @@ export class World extends AsyncDisposableStack {
 				.flatMap(({ role, text }) => (role === "tool" ? [text] : [])),
 			raw,
 		};
-		// The rows of now name the session: a Mentor's profile and a work session's item.
-		const owner = view.mentor
-			? /session:mentor:\d+\/\d+/u.exec(raw)?.[0]
-			: `session:work:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
-		assert.ok(owner !== undefined);
+		// The rows of now name the session: a Mentor's profile and a work session's item. A direct
+		// message holds neither, so there the call to Java before the request names it.
+		let owner = `session:work:${String(/On item:(?<id>[^\s:]+)/u.exec(now.text)?.groups?.id)}`;
+		if (view.mentor) {
+			const sender = this.calls.findLast((one) => one.op === "dispatch")?.owner;
+			owner = String(direct ? sender : /session:mentor:\d+\/\d+/u.exec(raw)?.[0]);
+		}
 		this.prompts.push({ owner, raw });
 		return this.script(view, owner);
 	}
@@ -283,6 +303,7 @@ export class World extends AsyncDisposableStack {
 		const raw = await bodyOf(request);
 		const op = request.url?.split("/").at(-1) ?? "";
 		if (op === "completions") {
+			this.asked += 1;
 			await this.thinks;
 			if (this.die("provider:before")) {
 				response.destroy();

@@ -148,6 +148,7 @@ Each integration takes its settings from your values file and its secrets from t
 | GitHub App | `config.github.appId`, `config.github.appClientId`, `config.github.appInstallationUrl` | `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_SECRET` |
 | [Figma sign-in and account linking](./configuration-readiness#link-a-figma-account) | `config.figma.oauthClientId` | `FIGMA_OAUTH_CLIENT_SECRET` |
 | GitLab | `config.gitlab.*` | `GITLAB_OAUTH_CLIENT_SECRET` |
+| Further GitLab instances ([Connect GitLab](./connect-gitlab#gitlab-instances-and-workspaces)) | `config.gitlab.servers.<id>` | `GITLAB_<ID>_CLIENT_SECRET` |
 | Slack | `config.slack.*` | `SLACK_SIGNING_SECRET`, `SLACK_SIGNING_SECRET_PREVIOUS` and `SLACK_SIGNING_SECRET_PREVIOUS_UNTIL` during a rotation, `SLACK_CLIENT_SECRET` |
 | Outline | `config.outline.*` | `OUTLINE_OAUTH_CLIENT_SECRET` |
 | Email | `config.email.*` | `SPRING_MAIL_PASSWORD` |

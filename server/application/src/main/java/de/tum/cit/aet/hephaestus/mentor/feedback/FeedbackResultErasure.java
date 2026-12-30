@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
@@ -38,6 +38,12 @@ public class FeedbackResultErasure {
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockResults(long workspaceId, Collection<UUID> resultIds) {
         results.lockInIdOrder(workspaceId, distinct(resultIds));
+    }
+
+    /** Each result that one of these replaced stays replaced when the step deletes these. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepReplaced(long workspaceId, Collection<UUID> resultIds) {
+        results.keepReplaced(workspaceId, distinct(resultIds));
     }
 
     /**

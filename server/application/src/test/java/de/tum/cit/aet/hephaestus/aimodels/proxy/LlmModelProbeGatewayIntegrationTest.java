@@ -432,6 +432,7 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
     void shouldCountATestAgainstThePoolOfItsModel() throws Exception {
         BudgetFixtures.installation(jdbc, null);
         try (var upstream = new MockWebServer()) {
+            upstream.start();
             var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, false);
             jdbc.update(
                     "UPDATE llm_call_pool SET max_concurrent_calls=1 WHERE id=(SELECT call_pool_id FROM llm_model WHERE id=?)",

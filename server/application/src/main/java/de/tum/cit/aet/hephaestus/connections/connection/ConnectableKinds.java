@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.connections.integrations.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
@@ -20,7 +20,7 @@ final class ConnectableKinds {
         this.strategies = strategies;
         // A disabled source still needs its lifecycle strategy to erase a previous installation.
         var enabledSources = sources.stream()
-                .filter(source -> source.setupUrl().isPresent())
+                .filter(source -> !source.setupUrls().isEmpty())
                 .map(FirstSourceRules::kind)
                 .collect(Collectors.toSet());
         this.kinds = strategies.kinds().stream()

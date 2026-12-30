@@ -11,21 +11,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.RevocationAwareJwtDecoder;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.actions.action.ActionRequest;
+import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
+import de.tum.cit.aet.hephaestus.actions.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
-import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -84,7 +80,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -112,7 +107,6 @@ class EvaluationIntegrationTest {
             PostgreSQLTestContainer.createApplicationDatabase("controlled_evaluation");
     private static final MockWebServer COLLECTOR = new MockWebServer();
     private static final AtomicReference<@Nullable CountDownLatch> COLLECTOR_ACK = new AtomicReference<>();
-    private static final String SUBJECT = "evaluation-event";
 
     @Autowired
     private WebTestClient http;
@@ -151,16 +145,10 @@ class EvaluationIntegrationTest {
     private ConversationEntryService entries;
 
     @Autowired
-    private AgentRuns runs;
-
-    @Autowired
     private ProviderEventStore events;
 
     @Autowired
     private ProviderEventConsumer consumer;
-
-    @Autowired
-    private TransactionTemplate transactions;
 
     @Autowired
     private AgentActions actions;
@@ -265,35 +253,24 @@ class EvaluationIntegrationTest {
                 runListener.release();
             }
 
+            var owner = PostgreSQLTestContainer.ownerJdbc(DATABASE);
             UUID run = await().atMost(5, TimeUnit.SECONDS)
                     .until(
-                            () -> jdbc.sql("""
-                                    UPDATE agent_run SET state = 'LEASED', lease_epoch = 1, started_at = clock_timestamp(),
-                                        leased_until = clock_timestamp() + interval '5 minutes'
-                                    WHERE workspace_id = :workspace AND concurrency_key = :subject AND state = 'QUEUED'
-                                    RETURNING id
-                                    """)
-                                    .param("workspace", workspace)
-                                    .param("subject", SUBJECT)
-                                    .query(UUID.class)
-                                    .optional(),
+                            () -> owner
+                                    .queryForList(
+                                            "SELECT run_id FROM review_assignment WHERE workspace_id = ?",
+                                            UUID.class,
+                                            workspace)
+                                    .stream()
+                                    .findFirst(),
                             Optional::isPresent)
                     .orElseThrow();
-
-            settle(50)
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.settled")
-                    .isEqualTo(false)
-                    .jsonPath("$.blocking[0].id")
-                    .isEqualTo(run.toString())
-                    .jsonPath("$.blocking[0].state")
-                    .isEqualTo("LEASED");
+            blocks(run, "WAITS_FOR_START");
+            owner.update("UPDATE review_assignment SET start_ack_at = now() WHERE run_id = ?", run);
+            blocks(run, "RUNNING");
             assertThat(awaiting).isNotDone();
 
-            transactions.executeWithoutResult(
-                    tx -> runs.end(new AgentRunFence(run, workspace, 1), AgentRunStopReason.COMPLETED));
+            owner.update("UPDATE review_assignment SET ended_at = now() WHERE run_id = ?", run);
 
             awaiting.get(12, TimeUnit.SECONDS)
                     .expectStatus()
@@ -302,6 +279,20 @@ class EvaluationIntegrationTest {
                     .jsonPath("$.settled")
                     .isEqualTo(true);
         }
+    }
+
+    private void blocks(UUID run, String state) {
+        settle(50)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.settled")
+                .isEqualTo(false)
+                // Not at a fixed index: the publication that made the run can still be open and sorts first.
+                .jsonPath("$.blocking[?(@.queue == 'review_run')].id")
+                .isEqualTo(List.of(run.toString()))
+                .jsonPath("$.blocking[?(@.queue == 'review_run')].state")
+                .isEqualTo(List.of(state));
     }
 
     @Test
@@ -535,18 +526,20 @@ class EvaluationIntegrationTest {
         }
 
         @Bean
-        EvaluationRunListener evaluationRunListener(AgentRuns runs) {
-            return new EvaluationRunListener(runs);
+        EvaluationRunListener evaluationRunListener(OwnerScope owners, JdbcClient jdbc) {
+            return new EvaluationRunListener(owners, jdbc);
         }
     }
 
     static class EvaluationRunListener {
-        private final AgentRuns runs;
+        private final OwnerScope owners;
+        private final JdbcClient jdbc;
         private final CountDownLatch started = new CountDownLatch(1);
         private final CountDownLatch release = new CountDownLatch(1);
 
-        EvaluationRunListener(AgentRuns runs) {
-            this.runs = runs;
+        EvaluationRunListener(OwnerScope owners, JdbcClient jdbc) {
+            this.owners = owners;
+            this.jdbc = jdbc;
         }
 
         public boolean awaitStart() throws InterruptedException {
@@ -563,7 +556,25 @@ class EvaluationIntegrationTest {
             started.countDown();
             if (!release.await(5, TimeUnit.SECONDS))
                 throw new IllegalStateException("The test did not release the listener");
-            var _ = runs.enqueue(event.workspaceId(), AgentRunKind.REVIEW, AgentRunBand.BATCH, SUBJECT, null);
+            owners.ofWorkspaceJob(event.workspaceId());
+            var review = UUID.randomUUID();
+            jdbc.sql("""
+                    INSERT INTO review (id, workspace_id, item_id, item_kind, kind, item_version, origin, ordered_at,
+                      version_kind, audience)
+                    SELECT :review, workspace_id, id, kind, 'ITEM', 'v1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL'
+                    FROM item WHERE workspace_id = :workspace
+                    """)
+                    .param("review", review)
+                    .param("workspace", event.workspaceId())
+                    .update();
+            jdbc.sql("""
+                    INSERT INTO review_assignment (run_id, workspace_id, review_id, workflow_version, dependencies,
+                      queued_at, last_position)
+                    VALUES (gen_random_uuid(), :workspace, :review, '{}', '[]', now(), 0)
+                    """)
+                    .param("workspace", event.workspaceId())
+                    .param("review", review)
+                    .update();
         }
     }
 }

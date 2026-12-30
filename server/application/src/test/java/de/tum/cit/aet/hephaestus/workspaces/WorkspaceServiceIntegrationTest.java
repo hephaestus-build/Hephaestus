@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubAccountType;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;

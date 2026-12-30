@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -540,24 +540,6 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(redacted(copied.result())).containsExactly(true);
         assertThat(redacted(copied.answer(), later.answer())).containsExactly(false, false);
-    }
-
-    /** An attempt that started before attempts recorded their basis can still search; what it stores stays unproven. */
-    @Test
-    void shouldSearchUnboundForAnAttemptStartedBeforeBasesWereRecorded() {
-        Answered earlier = answer(main, "Which base image?", "Pin " + marker + " by digest.");
-        ConversationTurn running = claim(ask(main, "What did we decide?"));
-        jdbc.update(
-                "UPDATE conversation_turn SET basis_id = NULL WHERE workspace_id = ? AND id = ?",
-                workspace.getId(),
-                running.getId());
-
-        assertThat(search(running, marker))
-                .extracting(ConversationSearch.SearchHit::entryId)
-                .contains(earlier.answer());
-
-        UUID answer = end(running, claims.read(running), "Pin by digest.");
-        assertThat(entryRepository.findById(answer).orElseThrow().getBasisId()).isNull();
     }
 
     /** An attempt that read an entry erased while it ran keeps only skeletons and fails, also without a fence. */

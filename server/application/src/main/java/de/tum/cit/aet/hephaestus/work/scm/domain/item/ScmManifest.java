@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /** Native addresses and references for a repository source. The connection selects the grammar. */
 public interface ScmManifest extends IntegrationManifest {
@@ -96,12 +97,27 @@ public interface ScmManifest extends IntegrationManifest {
         }
     }
 
+    /** A repository grant also covers issues, changes and files without separate feature levels. */
+    default boolean repositoryGrantCoversAllFeatures() {
+        return false;
+    }
+
+    /** Inline comments are published on their own, without a submitted review. */
+    default boolean publishesStandaloneComments() {
+        return false;
+    }
+
     default boolean supportsPipelines() {
         return false;
     }
 
     default boolean keepsReviewersListed() {
         return false;
+    }
+
+    /** Whether a stored native review commit identifies the current work head; unknown without that authority. */
+    default String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
+        return "UNKNOWN";
     }
 
     default Optional<Integer> reviewNumber(String ref) {

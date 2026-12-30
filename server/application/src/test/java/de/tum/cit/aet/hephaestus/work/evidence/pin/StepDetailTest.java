@@ -20,10 +20,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -53,6 +53,7 @@ class StepDetailTest {
     private final PersonDataCopyFence fence = mock(PersonDataCopyFence.class);
     private final EvidenceService evidence =
             new EvidenceService(sources, index, objects, fence, Clock.fixed(now, ZoneOffset.UTC));
+    private final StepDetails details = new StepDetailService(evidence, index, fence, Clock.fixed(now, ZoneOffset.UTC));
     private JsonNode pin;
 
     private void put(
@@ -100,16 +101,16 @@ class StepDetailTest {
     }
 
     private void keep(String whole, int part, int parts, String text) {
-        evidence.keepDetail(
+        details.keepDetail(
                 access,
                 review,
                 run,
                 pin,
-                new PinnedEvidence.DetailPart(STEP, CanonicalDigest.sha256Hex(whole), part, parts, text));
+                new StepDetails.DetailPart(STEP, CanonicalDigest.sha256Hex(whole), part, parts, text));
     }
 
-    private PinnedEvidence.Detail open(String whole) {
-        return evidence.detail(access, review, run, pin, STEP, CanonicalDigest.sha256Hex(whole));
+    private StepDetails.Detail open(String whole) {
+        return details.detail(access, review, run, pin, STEP, CanonicalDigest.sha256Hex(whole));
     }
 
     private List<ArtifactIndex.Stored> details() {
@@ -122,10 +123,10 @@ class StepDetailTest {
     @Test
     void shouldJoinThePartsAndInheritTheReadersAndTheExpiryOfThePin() {
         keep("one two", 1, 2, "one ");
-        assertThat(open("one two")).isEqualTo(new PinnedEvidence.Detail("unavailable", null));
+        assertThat(open("one two")).isEqualTo(new StepDetails.Detail("unavailable", null));
         keep("one two", 2, 2, "two");
-        assertThat(open("one two")).isEqualTo(new PinnedEvidence.Detail("available", "one two"));
-        assertThat(open("other")).isEqualTo(new PinnedEvidence.Detail("unavailable", null));
+        assertThat(open("one two")).isEqualTo(new StepDetails.Detail("available", "one two"));
+        assertThat(open("other")).isEqualTo(new StepDetails.Detail("unavailable", null));
         assertThat(details()).hasSize(2).allSatisfy(row -> {
             var metadata = Objects.requireNonNull(row.metadata());
             assertThat(row.expiresAt()).isEqualTo(now.plusSeconds(60));
@@ -155,7 +156,7 @@ class StepDetailTest {
                             || ArtifactIndex.DETAIL.equals(row.metadata().authority())
                     ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), state, null, null)
                     : row);
-            assertThat(open("one")).isEqualTo(new PinnedEvidence.Detail(state, null));
+            assertThat(open("one")).isEqualTo(new StepDetails.Detail(state, null));
             assertThatThrownBy(() -> keep("one", 1, 1, "one")).hasMessage("gone");
         }
     }
@@ -169,25 +170,25 @@ class StepDetailTest {
                 .map(Map.Entry::getKey)
                 .toList();
         String other = "c".repeat(64);
-        evidence.keepDetail(access, review, run, pin, new PinnedEvidence.DetailPart(other, other, 1, 1, "kept"));
+        details.keepDetail(access, review, run, pin, new StepDetails.DetailPart(other, other, 1, 1, "kept"));
 
-        evidence.retireDetails(7, UUID.randomUUID(), List.of(STEP));
+        details.retireDetails(7, UUID.randomUUID(), List.of(STEP));
         verify(index, never()).retireRequests(anyLong(), any());
-        evidence.retireDetails(7, run, List.of(STEP, "d".repeat(64)));
+        details.retireDetails(7, run, List.of(STEP, "d".repeat(64)));
         verify(index)
                 .retireRequests(eq(7L), assertArg(keys -> assertThat(keys).containsExactlyInAnyOrderElementsOf(named)));
 
         rows.replaceAll((key, row) ->
                 named.contains(key) ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null) : row);
-        evidence.retireDetails(7, run, List.of(STEP));
+        details.retireDetails(7, run, List.of(STEP));
         verify(index, times(1)).retireRequests(anyLong(), any());
         assertThatThrownBy(() -> keep("one two", 2, 2, "two")).hasMessage("gone");
     }
 
     @Test
     void shouldKeepATextForThePeopleAndSourcesOfTheTextsThatItContinues() {
-        var earlier = new PinnedEvidence.KeptDetail(UUID.randomUUID(), STEP);
-        var next = new PinnedEvidence.KeptDetail(run, STEP);
+        var earlier = new StepDetails.KeptDetail(UUID.randomUUID(), STEP);
+        var next = new StepDetails.KeptDetail(run, STEP);
         String key = new CanonicalDigest()
                 .add("detail")
                 .add(earlier.runId().toString())
@@ -199,10 +200,10 @@ class StepDetailTest {
         put(key, UUID.randomUUID(), now.plusSeconds(30), "ready", "version", metadata);
         String last = "c".repeat(64);
         // The last text names only the text before it, which already carries the people of the first one.
-        evidence.keepDetail(
-                access, review, run, pin, new PinnedEvidence.DetailPart(STEP, STEP, 1, 1, "one"), List.of(earlier));
-        evidence.keepDetail(
-                access, review, run, pin, new PinnedEvidence.DetailPart(last, last, 1, 1, "two"), List.of(next));
+        details.keepDetail(
+                access, review, run, pin, new StepDetails.DetailPart(STEP, STEP, 1, 1, "one"), List.of(earlier));
+        details.keepDetail(
+                access, review, run, pin, new StepDetails.DetailPart(last, last, 1, 1, "two"), List.of(next));
 
         assertThat(details())
                 .hasSize(3)
@@ -219,8 +220,8 @@ class StepDetailTest {
     void shouldNotPublishATextWhenTheTextThatItContinuesIsGone() {
         keep("one", 1, 1, "one");
         String id = "c".repeat(64);
-        var part = new PinnedEvidence.DetailPart(id, id, 1, 1, "two");
-        var earlier = List.of(new PinnedEvidence.KeptDetail(run, STEP));
+        var part = new StepDetails.DetailPart(id, id, 1, 1, "two");
+        var earlier = List.of(new StepDetails.KeptDetail(run, STEP));
         doAnswer(put -> {
                     // The earlier text is erased while the bucket takes the new one.
                     rows.replaceAll((_, row) -> ArtifactIndex.DETAIL.equals(Objects.requireNonNull(row.metadata())
@@ -233,24 +234,24 @@ class StepDetailTest {
                 .when(objects)
                 .put(anyLong(), any(), any());
 
-        assertThatThrownBy(() -> evidence.keepDetail(access, review, run, pin, part, earlier))
+        assertThatThrownBy(() -> details.keepDetail(access, review, run, pin, part, earlier))
                 .hasMessage("gone");
         // Once for the pin and once for the earlier text.
         verify(index, times(2)).publish(eq(7L), any(), anyString());
-        assertThatThrownBy(() -> evidence.keepDetail(
-                        access, review, run, pin, new PinnedEvidence.DetailPart(id, id, 2, 2, "two"), earlier))
+        assertThatThrownBy(() -> details.keepDetail(
+                        access, review, run, pin, new StepDetails.DetailPart(id, id, 2, 2, "two"), earlier))
                 .hasMessage("gone");
     }
 
     @Test
     void shouldRefuseAnotherRunAndAReaderWhoLostTheSource() {
         var other = UUID.randomUUID();
-        assertThatThrownBy(() -> evidence.keepDetail(
-                        access, review, other, pin, new PinnedEvidence.DetailPart(STEP, STEP, 1, 1, "one")))
+        assertThatThrownBy(() -> details.keepDetail(
+                        access, review, other, pin, new StepDetails.DetailPart(STEP, STEP, 1, 1, "one")))
                 .isInstanceOf(SecurityException.class);
         keep("one", 1, 1, "one");
         when(sources.permits(any(), any(), any(), any())).thenReturn(false);
-        assertThat(open("one")).isEqualTo(new PinnedEvidence.Detail("unavailable", null));
+        assertThat(open("one")).isEqualTo(new StepDetails.Detail("unavailable", null));
         assertThatThrownBy(() -> keep("one", 1, 1, "one")).isInstanceOf(SecurityException.class);
         verify(objects, times(0)).get(anyLong(), any(), anyString(), anyInt());
     }

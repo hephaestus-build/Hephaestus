@@ -9,14 +9,15 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.HashMap;
@@ -43,7 +44,7 @@ public class RunHistory {
     private final McpWorkspaceDirectory memberships;
     private final SavedTrialInputs trials;
     private final WorkReadAccess work;
-    private final PinnedEvidence evidence;
+    private final StepDetails details;
     private final ResultRepository results;
     private final EvidenceAuthorization authorization;
     private final RunReaders readers;
@@ -74,11 +75,14 @@ public class RunHistory {
         return transactions.readOfWorkspace(workspace, () -> {
             var id = review.getId();
             var rows = history.page(workspace, account, id, 100, 0, new UUID[0]);
-            if (rows.isEmpty()
-                    || !work.readable(workspace, Set.of(review.getItemId()), account)
-                            .contains(review.getItemId())) return new Summary(List.of(), List.of());
+            if (rows.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
             return new Summary(history.outcomes(workspace, id, null), rows);
         });
+    }
+
+    private boolean reads(Review review, long account) {
+        var asked = Set.of(Reviewed.of(review));
+        return work.readable(review.getWorkspaceId(), asked, account).containsAll(asked);
     }
 
     /** The owner trace supplies only the practices and results visible to this reader. A shared run stays closed. */
@@ -89,9 +93,7 @@ public class RunHistory {
         return transactions.readOfWorkspace(ws, () -> {
             var id = review.getId();
             var selected = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id);
-            if (selected.isEmpty()
-                    || !work.readable(ws, Set.of(review.getItemId()), account).contains(review.getItemId()))
-                return new Summary(List.of(), List.of());
+            if (selected.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
             var owned = RunReaders.ownedRuns(selected, account, named);
             var outcomes = history.outcomes(ws, id, account).stream()
                     .filter(row -> named.contains(row.practiceId()))
@@ -207,9 +209,9 @@ public class RunHistory {
         var ref = reference(reader, run, id);
         var pin = ref.pin();
         if (pin == null || !ref.state().equals("available")) return new RunDetailDTO(ref.state(), null);
-        PinnedEvidence.Detail detail;
+        StepDetails.Detail detail;
         try {
-            detail = evidence.detail(ref.access(), ref.review(), run, pin, id, ref.digest());
+            detail = details.detail(ref.access(), ref.review(), run, pin, id, ref.digest());
         } catch (IllegalStateException unreadable) {
             return unavailable();
         }
@@ -232,7 +234,7 @@ public class RunHistory {
         var pin = review.getRuntimePin();
         if (pin == null) return Optional.empty();
         var access = RuntimeBinding.of(review, run).access("run", run);
-        if (!evidence.permits(access, review.getId(), run, pin)) return Optional.empty();
+        if (!readers.permits(review, run)) return Optional.empty();
         return runs.step(workspace, run, id)
                 .map(event -> event.getEvent().path("progress"))
                 .filter(progress -> "finished".equals(progress.path("state").asString("")))

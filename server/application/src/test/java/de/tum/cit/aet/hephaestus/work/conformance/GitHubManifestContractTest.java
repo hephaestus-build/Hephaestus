@@ -5,17 +5,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
-import de.tum.cit.aet.hephaestus.work.provider.github.GitHubManifest;
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.actions.integrations.github.feedback.GitHubCorrectionTestFixture;
+import de.tum.cit.aet.hephaestus.actions.scm.feedback.ScmCommentTargetResolver;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryReceipt;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.webhook.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.work.integrations.github.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpGraphQlClient;
 
@@ -33,7 +33,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
     }
 
     @Override
-    public IntegrationManifest manifest() {
+    public ScmManifest manifest() {
         return new GitHubManifest();
     }
 

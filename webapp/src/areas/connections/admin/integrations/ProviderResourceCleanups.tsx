@@ -7,7 +7,7 @@ import type { PanelState } from "@/lib/panel-state";
 import type { ProviderResourceCleanup } from "@/api/types.gen";
 import { setupSource, needsManualTokenRevocation } from "@/areas/connections/lib/settings";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { definitionFor, isKnownValue } from "@/components/patterns/status/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,6 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
-import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 const RESOURCE_LABELS: Record<ProviderResourceCleanup["resourceType"], string> = {
 	INSTALLATION: "App installation",
@@ -113,7 +112,7 @@ export function ProviderResourceCleanups({
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load provider resource cleanup"
+						title="Couldn’t load provider resource cleanup"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -132,9 +131,6 @@ export function ProviderResourceCleanups({
 						)}
 						{cleanups.map((cleanup) => {
 							const words = wordsOf(cleanup);
-							const detail = isKnownValue(DETAIL_ROUTE, cleanup.kind)
-								? DETAIL_ROUTE[cleanup.kind]
-								: undefined;
 							const unavailable = definitionFor(
 								RELEASE_UNAVAILABLE_COPY,
 								cleanup.release,
@@ -163,29 +159,20 @@ export function ProviderResourceCleanups({
 												can affect that bot’s memberships.
 											</p>
 										)}
-										{cleanup.owners.map((owner) =>
-											detail === undefined ? (
-												<p key={`${owner.workspaceSlug}/${owner.connectionId}`}>
-													Workspace {owner.workspaceSlug}, connection {owner.connectionId}
-												</p>
-											) : (
-												<Link
-													key={`${owner.workspaceSlug}/${owner.connectionId}`}
-													to={detail}
-													params={{ workspaceSlug: owner.workspaceSlug }}
-													search={{
-														connectionId: owner.connectionId,
-														cleanupConnection: owner.connectionId,
-													}}
-													className="block underline"
-												>
-													Open connection administration{" "}
-													<span className={cleanup.owners.length === 1 ? "sr-only" : undefined}>
-														for {owner.workspaceSlug}, connection {owner.connectionId}
-													</span>
-												</Link>
-											),
-										)}
+										{cleanup.owners.map((owner) => (
+											<Link
+												key={`${owner.workspaceSlug}/${owner.connectionId}`}
+												to="/w/$workspaceSlug/admin/integrations"
+												params={{ workspaceSlug: owner.workspaceSlug }}
+												search={{ detail: [`connection:${owner.connectionId}`] }}
+												className="block underline"
+											>
+												Open connection{" "}
+												<span className={cleanup.owners.length === 1 ? "sr-only" : undefined}>
+													for {owner.workspaceSlug}, connection {owner.connectionId}
+												</span>
+											</Link>
+										))}
 										{cleanup.release === "AVAILABLE" ? (
 											<Button variant="outline" size="sm" onClick={() => setSelectedId(cleanup.id)}>
 												Confirm removal
@@ -289,7 +276,7 @@ function ReleaseConfirmation({
 						</FieldLabel>
 					</Field>
 					{request.status === "error" && (
-						<QueryErrorAlert error={request.error} title="We could not release this block" />
+						<QueryErrorAlert error={request.error} title="Couldn’t release this block" />
 					)}
 				</div>
 				<DialogFooter>

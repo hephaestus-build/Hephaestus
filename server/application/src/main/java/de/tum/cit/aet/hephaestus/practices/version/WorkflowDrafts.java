@@ -17,7 +17,6 @@ import java.util.Objects;
 import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +36,6 @@ public class WorkflowDrafts {
     private final StandingWorkspaceAccess access;
     private final CatalogLock catalog;
     private final EntityManager em;
-    private final JdbcTemplate jdbc;
     private final Clock clock;
 
     @NamedInterface(name = "version", propagate = false)
@@ -68,17 +66,13 @@ public class WorkflowDrafts {
     @Transactional(readOnly = true)
     public List<Summary> list(long ws, long account) {
         authorize(ws, account, false);
-        return jdbc.query(
-                """
-            SELECT h.workflow_key,coalesce(v.runtime_package->'graph'->>'name',h.workflow_key),
-                h.active_version_id,h.draft_version_id
-            FROM workflow_head h LEFT JOIN workflow_version v
-                ON v.workspace_id=h.workspace_id AND v.workflow_key=h.workflow_key
-                AND v.id=coalesce(h.draft_version_id,h.active_version_id)
-            WHERE h.workspace_id=? ORDER BY h.workflow_key
-            """,
-                (row, n) -> new Summary(row.getString(1), row.getString(2), row.getString(3), row.getString(4)),
-                ws);
+        return versions.heads(ws).stream()
+                .map(head -> new Summary(
+                        head.getWorkflowKey(),
+                        head.getName(),
+                        id(head.getActiveVersionId()),
+                        id(head.getDraftVersionId())))
+                .toList();
     }
 
     private void authorize(long ws, long account, boolean write) {
@@ -96,18 +90,7 @@ public class WorkflowDrafts {
 
     private Map<String, String> practices(long ws, String key) {
         var links = new TreeMap<String, String>();
-        jdbc.query(
-                """
-            SELECT p.slug,p.current_version_id FROM practice p JOIN practice_version v
-              ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
-            LEFT JOIN workflow_version w ON w.workspace_id=p.workspace_id AND w.id=v.workflow_version_id
-            WHERE p.workspace_id=? AND coalesce(w.workflow_key,'default')=? ORDER BY p.id
-            """,
-                row -> {
-                    links.put(row.getString(1), row.getString(2));
-                },
-                ws,
-                key);
+        for (var link : versions.practicesOf(ws, key)) links.put(link.getSlug(), Long.toString(link.getVersionId()));
         return Map.copyOf(links);
     }
 
@@ -123,10 +106,7 @@ public class WorkflowDrafts {
     private State load(long ws, long account, String key, @Nullable String version, boolean lock) {
         if (!WorkflowFiles.isKey(key)) throw new InvalidInputException("Choose a workflow key.");
         authorize(ws, account, lock);
-        if (lock) jdbc.update("""
-            INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision)
-            VALUES(?,?,0) ON CONFLICT DO NOTHING
-            """, ws, key);
+        if (lock) versions.addHead(ws, key);
         var head = em.find(
                 WorkflowHead.class,
                 new WorkflowHead.Id(ws, key),
@@ -171,20 +151,22 @@ public class WorkflowDrafts {
                         .toList());
     }
 
-    @Transactional
-    public boolean edit(
-            long ws,
-            long account,
-            String key,
+    /** The draft, its revision and the practice versions that the admin read, with the files to store. */
+    @NamedInterface(name = "version", propagate = false)
+    public record Edit(
             @Nullable String expected,
             long revision,
             Map<String, String> bases,
             Map<String, String> files,
-            JsonNode compiled) {
+            JsonNode compiled) {}
+
+    @Transactional
+    public boolean edit(long ws, long account, String key, Edit edit) {
         var state = load(ws, account, key, null, true);
-        if (!Objects.equals(expected, state.draft())
-                || revision != state.draftRevision()
-                || !state.practices().equals(bases)) return false;
+        if (!Objects.equals(edit.expected(), state.draft())
+                || edit.revision() != state.draftRevision()
+                || !state.practices().equals(edit.bases())) return false;
+        var files = edit.files();
         var digest = WorkflowFiles.digest(new TreeMap<>(files));
         var stored = versions.findByWorkspaceIdAndWorkflowKeyAndDigest(ws, key, digest)
                 .orElseGet(() -> versions.saveAndFlush(new WorkflowVersion(
@@ -195,23 +177,24 @@ public class WorkflowDrafts {
                                 : state.versions().getFirst().version() + 1,
                         files,
                         digest,
-                        compiled)));
+                        edit.compiled())));
         if (!files.equals(stored.getFiles()) || stored.getRuntimePackage() == null) throw unknown();
         var head = em.find(WorkflowHead.class, new WorkflowHead.Id(ws, key));
         if (!Objects.equals(head.getDraftVersionId(), stored.getId())) head.draft(stored.getId());
         return true;
     }
 
-    @Transactional
-    public boolean decide(
-            long ws,
-            long account,
-            String key,
-            State expected,
+    /** A setting to record, with the version to adopt, if any. An automatic adoption adopts only the draft. */
+    @NamedInterface(name = "version", propagate = false)
+    public record Decision(
             JsonNode setting,
             @Nullable String version,
             @Nullable JsonNode adoption,
-            boolean automatic) {
+            boolean automatic) {}
+
+    @Transactional
+    public boolean decide(long ws, long account, String key, State expected, Decision decision) {
+        var version = decision.version();
         var current = load(ws, account, key, null, true);
         if (current.revision() != expected.revision()
                 || current.draftRevision() != expected.draftRevision()
@@ -222,11 +205,15 @@ public class WorkflowDrafts {
             var selected = packages.published(ws, Long.parseLong(version))
                     .filter(p -> p.workflow().equals(key) && packages.dependenciesMatch(ws, p))
                     .orElseThrow(WorkflowDrafts::unknown);
-            if (automatic && !version.equals(current.draft())) return false;
+            if (decision.automatic() && !version.equals(current.draft())) return false;
             head.adopt(selected.id());
         }
         em.persist(new WorkflowDecision(
-                head, clock.instant(), automatic && adoption == null ? null : account, setting, adoption));
+                head,
+                clock.instant(),
+                decision.automatic() && decision.adoption() == null ? null : account,
+                decision.setting(),
+                decision.adoption()));
         return true;
     }
 }

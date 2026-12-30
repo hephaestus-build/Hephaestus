@@ -23,13 +23,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
@@ -74,6 +74,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
+import de.tum.cit.aet.hephaestus.work.integrations.github.subissue.GitHubSubIssueSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -104,9 +106,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -2527,7 +2527,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     ScmEventPayload.IssueData.from(parent),
                     Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
-                    expired ? null : Instant.now(),
+                    Instant.now().minus(Duration.ofHours(expired ? 7 : 0)),
                     foundBySync(setup.fixture(), type)));
         });
 
@@ -3125,26 +3125,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNameEachUnlinkedCoAuthorOfARepositoryOnceWithTheirNewestCommit() {
-        var fixture = fixture(IdentityProviderType.GITHUB);
-        var author = person(fixture, "author");
-        String unlinked = UUID.randomUUID() + "@example.com";
-        String linked = UUID.randomUUID() + "@example.com";
-        var older = commit(fixture, "7", author, null);
-        var newer = commit(fixture, "8", author, null);
-        for (var commit : List.of(older, newer))
-            contributors.upsertContributor(commit.getId(), null, "CO_AUTHOR", "C", unlinked, 1);
-        contributors.upsertContributor(newer.getId(), author.getId(), "CO_AUTHOR", "D", linked, 2);
-        contributors.upsertContributor(newer.getId(), null, "AUTHOR", "E", UUID.randomUUID() + "@example.com", 0);
-        var elsewhere = fixture(IdentityProviderType.GITHUB);
-        contributors.upsertContributor(
-                commit(elsewhere, "9", author, null).getId(), null, "CO_AUTHOR", "C", unlinked, 1);
-
-        assertThat(contributors.findUnlinkedCoAuthors(fixture.repository().getId()))
-                .containsExactly(new CommitContributorRepository.UnlinkedCoAuthor(unlinked, newer.getSha()));
-    }
-
-    @Test
     void shouldFindTheMergeRequestsWhoseCommitsNeedAnAuthor() {
         var fixture = fixture(IdentityProviderType.GITLAB);
         long repositoryId = fixture.repository().getId();
@@ -3322,6 +3302,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.saveAndFlush(repository);
+        if (type == IdentityProviderType.GITLAB) WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
         var author = users.saveAndFlush(TestUserFactory.createUser(

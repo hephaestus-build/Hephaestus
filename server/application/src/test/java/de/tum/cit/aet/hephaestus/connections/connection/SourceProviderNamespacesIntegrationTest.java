@@ -19,18 +19,18 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -296,6 +297,84 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(sources.isSuppressed(second.getWorkspaceId(), "scm.issue", 812502L))
                 .isFalse();
+    }
+
+    /** Each GitLab server counts its users from one, so the same number names another person at each of them. */
+    @Test
+    void shouldEraseThePersonOfOneServerAndThenTheOneOfTheOther() {
+        var workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("two-servers-" + UUID.randomUUID()));
+        var seed = new SchemaRowSeeder(jdbc);
+        var providerIds = new ArrayList<Long>();
+        var issueIds = new ArrayList<Long>();
+        for (long number : List.of(1L, 2L)) {
+            String url = "https://server-" + number + "-" + UUID.randomUUID() + ".example.test";
+            var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, url));
+            var source = activate(connections.saveAndFlush(
+                    new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(url, 42L, null))));
+            long providerId = Objects.requireNonNull(provider.getId());
+            var author = users.saveAndFlush(TestUserFactory.createUser(42L, "same-name", provider));
+            long row = 812_600_000L + author.getId();
+            seed.insert(
+                    "repository",
+                    Map.of(
+                            "id",
+                            row,
+                            "provider_id",
+                            providerId,
+                            "native_id",
+                            7L,
+                            "name",
+                            "source",
+                            "name_with_owner",
+                            "team/source"));
+            seed.insert(
+                    "repository_to_monitor",
+                    Map.of(
+                            "id",
+                            row,
+                            "native_id",
+                            7L,
+                            "workspace_id",
+                            workspace.getId(),
+                            "connection_id",
+                            source.getId(),
+                            "provider_id",
+                            providerId,
+                            "generated_paths",
+                            "[]"));
+            seed.insert(
+                    "issue",
+                    Map.of(
+                            "id",
+                            row,
+                            "provider_id",
+                            providerId,
+                            "native_id",
+                            8L,
+                            "repository_id",
+                            row,
+                            "author_id",
+                            author.getId(),
+                            "issue_type",
+                            "ISSUE",
+                            "number",
+                            12L,
+                            "state",
+                            "OPEN"));
+            providerIds.add(providerId);
+            issueIds.add(row);
+        }
+
+        databaseTestUtils.erase(providerIds.getFirst(), "42", "");
+        assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getFirst()))
+                .isTrue();
+        assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getLast()))
+                .isFalse();
+
+        databaseTestUtils.erase(providerIds.getLast(), "42", "");
+        assertThat(sources.isSuppressed(workspace.getId(), "scm.issue", issueIds.getLast()))
+                .isTrue();
     }
 
     @Test

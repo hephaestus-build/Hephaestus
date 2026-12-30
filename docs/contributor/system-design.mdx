@@ -83,7 +83,7 @@ A socket on a ball, or a dashed arrow from a socket to a ball, is one connection
 An event is an interface too: the part that listens to it provides it, and the part that publishes it requires it.
 A small square on the frame is a port. It passes a request from outside to the part that handles it.
 
-Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `delivery.spi`, in `connections.provider`, and in the types of Connections with the mark `spi`. The interfaces of `connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
+Each interface carries the name of its Java type or route. "Provider SPI" is the neutral contracts in the `spi` packages of the owners, such as `work.spi` and `actions.spi`, in `connections.integrations`, and in the types of Connections with the mark `spi`. The interfaces of `connections.contract` belong to it too. The order of the steps is in the sequences: [one review](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) and [one turn](#conversation).
 
 <SystemDiagram name="system-components" title="Component view: the server of Hephaestus" alt="Component diagram of the server: seven parts wired by their interfaces, with the ports /api, /webhooks and /internal/runtime.">
 
@@ -107,7 +107,7 @@ Each interface carries the name of its Java type or route. "Provider SPI" is the
 | Review pipeline | Selection, capture, admission, feedback and delivery ([Practice review pipeline](./practice-review-pipeline.mdx)). It captures each item through `ItemSource`. Its `FeedbackSendAdapter` delivers each copy for the outbox and reads it back. | `practices`, `reviews`, `mentor.feedback` |
 | Conversation | The sessions in the runtime: what goes to them, what they ask of the server, and the live streams. It also owns the profile of each person ([Conversation runtime](./unified-pi-runtime)). | `mentor.runtime`, `mentor.conversation.web`, `mentor.memory` |
 | Runtime connection | `RuntimeClient` sends commands to the runtime. `/internal/runtime` on port 8098 takes its requests: `RuntimeController` checks each one and passes it to the reviews or to a `SessionCallbacks` ([Practice review runtime](./practice-review-runtime.mdx#authority)). | `aimodels.runtime`, `reviews.runtime` |
-| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `delivery.action`, `delivery.notification.email` |
+| Action outbox | The `agent_action` table behind `AgentActions`, and its executor: every effect on the outside world ([The outbox](./outbox.mdx)). The view leaves out the `ActionAdapter` for email (`EmailAdapter`) and those for product feedback. | `actions.action`, `actions.notification.email` |
 
 Every part stores its state in PostgreSQL, so the view leaves that connection out.
 
@@ -251,8 +251,8 @@ void shouldBeLateAfterADay(Instant due, Instant now, boolean late) {
 
 [ADR 0138](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0138-domain-modules-own-rows-and-rules-and-agent-modules-host-runs.md) proposed three domain modules for mentoring.
 [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) replaced them with one closed module, the Mentor.
-The `mentor` module owns the conversation, the feedback, the check-ins, the personal goal and the rules for contact.
-It hosts its own runs and owns their gateway routes and tools.
+The `mentor` module owns the conversation, the feedback, the check-ins, the profile of the person and the rules for contact.
+It owns the door to the Mentor sessions on the workflow runtime (`mentor.runtime`).
 
 Only Operations may depend on the Mentor.
 `ModulithVerificationTest` checks every module's declaration.
@@ -276,7 +276,6 @@ These tests apply the module rules:
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
 | No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentor`. | `MentorCoreArchTest` |
 | No new table sets its own lease expiry. Use `agent_run`, the outbox or `provider_event`. | `RunModelArchTest` |
-| Only `ReviewJobService` creates a review job. The save request admits the results of one practice. | `PipelineArchTest` |
 | The core cannot depend directly on a provider adapter or its SDK. | `ExternalVendorImportAllowlistTest` |
 | Each new entity table needs a constructor call, a factory call or an SQL insert in production code or a migration. | `DeadStoreArchTest` |
 | Mentoring code uses the injected `Clock`. Only classes in `mentoring-database-clock.txt` can still read the database clock. | `SystemClockArchTest` |
@@ -451,7 +450,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `aimodels` | The connection to the runtime, and permission and metering of model calls | Customer/Supplier: Reviews, Calibration and the Mentor use its runtime client. The module is closed. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `calibration` | Trials of practice versions on real work | Customer/Supplier: practice definitions and review results | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `connections` | Installations, credential generations, the inbox for provider events, verified senders and the available scope | Customer/Supplier: adapters implement its provider contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
-| `delivery` | Authorized effects, account notifications, their receipts and silent mode | Customer/Supplier: modules that request an effect or a notification. It answers silent mode in `platform.egress`. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
+| `actions` | Authorized effects, account notifications, their receipts and silent mode | Customer/Supplier: modules that request an effect or a notification. It answers silent mode in `platform.egress`. | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `mentor` | Conversations, settings and board feedback | Customer/Supplier: transports and evidence adapters through its interfaces | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `operations` | The public usage page, release information, feature flags, research disclosures and product reports | Customer/Supplier: for the research export it asks Reviews, the Mentor, Practices, Work and Workspaces. For the public figures it asks Reviews and the Mentor. AI Models runs report drafts. SCM files the issue. | [ADR 0099](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0099-aggregates-own-their-lifecycle-and-module-boundaries.md) |
 | `platform` | The technical base: one package for each mechanism, such as `platform.security`, `platform.locks` and `platform.metrics` | Shared Kernel: it knows no owner | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
@@ -460,7 +459,7 @@ The Delivery module uses `ProductFeedbackNotificationQuery` to check the report 
 | `work` | Item identity, the shared SCM mirror, captured revisions, evidence and activity | Customer/Supplier: adapters publish items through its contracts | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 | `workspaces` | Tenant lifecycle, membership and workspace policies | Customer/Supplier: product modules and the provider lifecycle | [ADR 0188](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) |
 
-Each provider adapter is a folder of the owner that uses it. Work, Delivery and Connections each have a `scm/github` and a `scm/gitlab` folder.
+Each provider adapter is the folder `integrations/<tool>` of the module that uses it. Work, Actions and Connections each have one for GitHub and one for GitLab.
 Figma is in Work. Connections has the Slack connection, and the Mentor has the Slack conversation. Outline is mainly in Work.
 [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) requires one adapter for each provider behind neutral contracts.
 
@@ -568,7 +567,7 @@ config:
 ---
 sequenceDiagram
     accTitle: One conversation turn
-    accDescr: The app subscribes to the conversation stream of the server. A question arrives from the app, or from Slack through the inbox. The server checks access and sends the question to the session, which stores it and queues a turn. The session then asks the server for the profile and the inbox. Until the model decides, the session reserves each model call at the server, calls the model provider itself, settles the usage, and calls the tool that the model chose. The session stores the answer. For the app, the server reads the change from the session and sends it to the stream. For Slack, the server queues the post in the outbox, posts it, and returns the receipt to the session.
+    accDescr: The app subscribes to the conversation stream of the server. A question arrives from the app, or from Slack through the inbox. The server checks access and sends the question to the session, which stores it and queues a turn. For a question from the app, the session then asks the server for the profile and the inbox. Until the model decides, the session reserves each model call at the server, calls the model provider itself, settles the usage, and calls the tool that the model chose. The session stores the answer. For the app, the server reads the change from the session and sends it to the stream. For Slack, the server queues the post in the outbox, posts it, and returns the receipt to the session.
     autonumber
     participant A as App
     participant L as Slack
@@ -576,7 +575,6 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant X as Session in the runtime
     participant M as Model provider
-    A->>S: Subscribe (SSE)
     alt App
         A->>S: Question
     else Slack
@@ -590,9 +588,11 @@ sequenceDiagram
     X->>X: Store it, queue the turn
     X-->>S: Position
     loop Until the model decides
-        X->>S: Profile and inbox
-        S->>DB: Read
-        S-->>X: Rows of now
+        opt App
+            X->>S: Profile and inbox
+            S->>DB: Read
+            S-->>X: Rows of now
+        end
         X->>S: Reserve the call
         S->>DB: Open usage row
         X->>M: Model call

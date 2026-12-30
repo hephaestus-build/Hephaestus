@@ -65,7 +65,7 @@ class MentorAbsorptionTest {
         var running = json.readTree("""
                 {"ok":true,"value":{"state":"running","progress":3}}
                 """);
-        when(runtime.post("control", 11, "session:mentor:11/7", "system", 1, "PERSONAL", "absorb/9", body))
+        when(runtime.post("control", 11, "session:mentor:11/7", "system", "absorb/9", body))
                 .thenReturn(running)
                 .thenReturn(running)
                 .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"))
@@ -73,9 +73,9 @@ class MentorAbsorptionTest {
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\"}}"));
         var transfer = new MentorAbsorption.Transfer(11, 9, 7);
         assertThatThrownBy(() -> listener.transfer(transfer)).isInstanceOf(IllegalStateException.class);
-        verify(runtime, times(2)).post("control", 11, "session:mentor:11/7", "system", 1, "PERSONAL", "absorb/9", body);
+        verify(runtime, times(2)).post("control", 11, "session:mentor:11/7", "system", "absorb/9", body);
         assertThatThrownBy(() -> listener.transfer(transfer)).isInstanceOf(IllegalStateException.class);
         listener.transfer(transfer);
-        verify(runtime, times(5)).post("control", 11, "session:mentor:11/7", "system", 1, "PERSONAL", "absorb/9", body);
+        verify(runtime, times(5)).post("control", 11, "session:mentor:11/7", "system", "absorb/9", body);
     }
 }

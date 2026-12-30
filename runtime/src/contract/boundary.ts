@@ -165,6 +165,21 @@ export interface Java {
 		Ref
 	>;
 	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
+	// The practices that people of the workspace see.
+	practices: Pair<
+		{ owner: Durable },
+		{
+			workspace: string;
+			practices: readonly {
+				id: string;
+				title: string;
+				criteria: string;
+				whyItMatters?: string;
+				whatGoodLooksLike?: string;
+				guide?: string;
+			}[];
+		}
+	>;
 	// The person's own rows. They go with the person to every workspace.
 	profile: Pair<{ owner: Durable; key?: string; change?: ProfileChange }, Profile>;
 	// One operation of the database for sessions that work together, under the key that

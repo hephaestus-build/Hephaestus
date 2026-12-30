@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceItems.Match;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PersonBindings;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
@@ -35,8 +34,8 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
-import de.tum.cit.aet.hephaestus.work.outline.adapter.OutlineDocumentImportsAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -154,7 +153,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var plain = jdbc.getJdbcTemplate();
         var mapper = JsonMapper.builder().findAndAddModules().build();
-        var cancellation = mock(ReviewJobCancellation.class);
         var noAcknowledgement = catalog(jdbc, sources(jdbc));
         var person = new PersonScope(992106L, List.of(), List.of(992103L));
         var job = UUID.fromString("00000000-0000-0000-0000-000000992111");
@@ -188,7 +186,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 jdbc,
                 mapper,
                 List.of(mock(JobEvidence.class)),
-                cancellation,
                 runs,
                 new ReviewPersonalSources(jdbc, sources(jdbc)),
                 products,
@@ -464,7 +461,6 @@ class AgentPersonDataCatalogDatabaseTest {
                 jdbc,
                 mapper,
                 List.of(),
-                mock(ReviewJobCancellation.class),
                 mock(AgentRuns.class),
                 new ReviewPersonalSources(jdbc, sources),
                 products(jdbc, mapper, mock(FeedbackResultErasure.class)),

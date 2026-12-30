@@ -2405,6 +2405,21 @@ async function withTurnDrill(
 				token,
 				slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
 			});
+		} catch (error) {
+			// The end of the drill replaces the runtime Pod, and its log goes with it.
+			process.stderr.write(
+				await kubectl([
+					"-n",
+					NAMESPACE,
+					"logs",
+					"-l",
+					`app.kubernetes.io/instance=${RELEASE},app.kubernetes.io/component=runtime`,
+					"--all-containers",
+					"--tail=200",
+					"--prefix",
+				]).catch((logError: unknown) => `No runtime log: ${String(logError)}\n`),
+			);
+			throw error;
 		} finally {
 			await replayRuntime(undefined);
 		}
@@ -2725,11 +2740,19 @@ export function anchorChecks(counts: AnchorCounts): RollCheck[] {
 /** Asks a question, in the thread on `parentEntryId` when one is given, and refuses a refusal. */
 async function ask(conversation: string, token: string, text: string, parentEntryId?: string) {
 	const requestId = randomUUID();
-	const submitted = await submitTurn(conversation, token, {
-		requestId,
-		text,
-		...(parentEntryId === undefined ? {} : { parentEntryId }),
-	});
+	// A new runtime Pod is ready before every node routes to it. The same request ID asks once.
+	const submitted = await until(
+		"the runtime did not take the question",
+		1,
+		async () =>
+			submitTurn(conversation, token, {
+				requestId,
+				text,
+				...(parentEntryId === undefined ? {} : { parentEntryId }),
+			}),
+		(answer) => !("status" in answer) || answer.status !== "HTTP_503",
+		"turn removal",
+	);
 	if ("status" in submitted || !UUID.test(submitted.id) || !UUID.test(submitted.questionId)) {
 		throw new Error(`turn removal: the question was refused: ${JSON.stringify(submitted)}`);
 	}
@@ -2770,17 +2793,16 @@ async function endedTurn(turn: Asked) {
 	);
 }
 async function answered(turn: Asked) {
-	const result = await endedTurn(turn);
-	if (
-		result.status !== "DONE" ||
-		result.answers !== 1 ||
-		!(await confirmedDelivery(
-			new URL(".", turn.conversation).href.slice(0, -1),
-			turn.token,
-			turn.requestId,
-		))
-	) {
-		throw new Error(`Missing confirmed answer for ${turn.id}`);
+	const { status, answers } = await endedTurn(turn);
+	const confirmed = await confirmedDelivery(
+		new URL(".", turn.conversation).href.slice(0, -1),
+		turn.token,
+		turn.requestId,
+	);
+	if (status !== "DONE" || answers !== 1 || !confirmed) {
+		throw new Error(
+			`Missing confirmed answer for ${turn.id}: status ${status}, answers ${answers}, delivery ${confirmed ? "confirmed" : "not confirmed"}`,
+		);
 	}
 }
 async function waitForSearch(marker: string, prior = 0) {

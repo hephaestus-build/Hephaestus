@@ -10,6 +10,11 @@ import type {
 	UpdateConversationTurnStatusResponses,
 } from "../types.gen.js";
 
+/**
+ * Stop a turn
+ *
+ * A queued turn never runs and keeps its question. A running turn keeps what Hephaestus already wrote. Stopping an ended turn changes nothing. A turn asked in Slack can be stopped here.
+ */
 export const updateConversationTurnStatus = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateConversationTurnStatusData, ThrowOnError>,
 ): RequestResult<

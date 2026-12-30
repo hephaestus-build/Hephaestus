@@ -44,7 +44,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/mentor-profile",
+		"operation": "DELETE /user/mentor-profile/goals/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /user/mentor-profile/notes/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /user/mentor-profile/preferences/{id}",
 		"access": "internal"
 	},
 	{
@@ -72,11 +80,19 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
 		"access": "internal"
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}",
 		"access": "internal"
 	},
 	{
@@ -586,6 +602,10 @@
 		]
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/action-settings",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/by-source",
 		"access": "internal"
 	},
@@ -669,6 +689,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/calibration/test-cases",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/calibration/tests",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/calibration/workflows",
 		"access": "internal"
 	},
@@ -678,6 +706,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/config-audit/count",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connected-tools",
 		"access": "internal"
 	},
 	{
@@ -804,15 +836,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/automations",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/mentor/notes",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/tools",
 		"access": "internal"
 	},
 	{
@@ -1012,10 +1036,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/conversations/{id}",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/mentor/tasks/{id}",
 		"access": "internal"
 	},
 	{
@@ -1721,6 +1741,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /user/mentor-profile/goals",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /user/mentor-profile/notes",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /user/passkeys",
 		"access": "internal"
 	},
@@ -1821,6 +1849,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/calibration/test-cases",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/calibration/tests",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/calibration/tryVersion",
 		"access": "internal"
 	},
@@ -1887,10 +1923,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/members/owner",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/mentor/tasks",
 		"access": "internal"
 	},
 	{
@@ -2108,7 +2140,15 @@
 		]
 	},
 	{
-		"operation": "PUT /user/mentor-profile",
+		"operation": "PUT /user/mentor-profile/goals/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /user/mentor-profile/notes/{id}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /user/mentor-profile/preferences",
 		"access": "internal"
 	},
 	{
@@ -2128,6 +2168,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/action-settings/{tool}/{action}",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience",
 		"access": "internal"
 	},
@@ -2137,6 +2181,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/draft",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/expectation",
 		"access": "internal"
 	},
 	{
@@ -2165,10 +2213,6 @@
 		"callers": [
 			"webapp"
 		]
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/mentor/automations/{id}",
-		"access": "internal"
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/mentor/notes/{id}",

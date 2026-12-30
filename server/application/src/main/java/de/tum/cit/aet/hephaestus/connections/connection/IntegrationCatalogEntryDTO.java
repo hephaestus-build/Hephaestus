@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool.ScopeWordsDTO;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool.ScopeWordsDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;

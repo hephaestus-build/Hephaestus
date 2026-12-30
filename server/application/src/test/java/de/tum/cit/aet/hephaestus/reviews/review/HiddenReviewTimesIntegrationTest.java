@@ -93,11 +93,13 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var createdAt = Map.of(
                 ofBoard.getReviewId(), HIDDEN_AT, later.getReviewId(), LATER_AT, earlier.getReviewId(), EARLIER_AT);
         createdAt.forEach((review, created) -> jdbc.sql(
-                        "UPDATE review SET ordered_at = :ordered, created_at = :created, completed_at = :completed"
-                                + " WHERE id = :id")
+                        "UPDATE review SET ordered_at = :ordered, created_at = :created, completed_at = :completed,"
+                                + " sealed_at = :sealed WHERE id = :id")
                 .param("ordered", Timestamp.from(created.minusSeconds(60)))
                 .param("created", Timestamp.from(created))
                 .param("completed", Timestamp.from(created.plusSeconds(1800)))
+                // Before the time of the stored result, as after the deletion of an earlier one.
+                .param("sealed", Timestamp.from(created.minusSeconds(30)))
                 .param("id", review)
                 .update());
     }
@@ -124,6 +126,26 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "createdAt"))
                 .as("a shown review keeps its exact time")
                 .isEqualTo(LATER_AT);
+    }
+
+    /** Retention and an erasure delete results, but the review keeps when it recorded its first one. */
+    @Test
+    void shouldKeepWhenAReviewRecordedItsFirstResultWhenItsResultsAreDeleted() {
+        var sealed = sealedAt(later);
+        assertThat(sealed).isBefore(later.getRecordedAt());
+        assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
+                .as("an earlier result is gone")
+                .isEqualTo(sealed);
+
+        assertThat(jdbc.sql("DELETE FROM result WHERE workspace_id = :ws AND id = :id")
+                        .param("ws", ws)
+                        .param("id", later.getId())
+                        .update())
+                .isOne();
+
+        assertThat(time(row(body("/practices/reviews?size=100"), later.getReviewId()), "sealedAt"))
+                .as("the last result is gone")
+                .isEqualTo(sealed);
     }
 
     /**
@@ -312,7 +334,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * R11 and R12: a hidden review's job counts in waiting, but takes no place in the head and no part in the oldest
+     * R11 and R12: a hidden review's run counts in waiting, but takes no place in the head and no part in the oldest
      * wait, because its place among exact waits would bound its own.
      */
     @Test
@@ -320,8 +342,8 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
         var twin = data.queuedReviewOfOnePerson(scm, developer);
-        waitSince(queued.getId(), HIDDEN_AT);
-        waitSince(twin.getId(), LATER_AT);
+        data.waitingRun(queued, HIDDEN_AT);
+        data.waitingRun(twin, LATER_AT);
 
         var outside = body("/practices/reviews/queue");
         assertThat(headReviews(outside)).contains(twin.getId()).doesNotContain(queued.getId());
@@ -338,7 +360,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     void shouldReportAStallOfOnlyHiddenReviewsWithCountsAndNoDetail() {
         var queued = data.queuedReviewOfOnePerson(board(), developer);
         new BoardReviewRows(jdbc).asBoardReview(queued.getId());
-        waitSince(queued.getId(), Instant.now().minus(3, ChronoUnit.HOURS));
+        data.waitingRun(queued, Instant.now().minus(3, ChronoUnit.HOURS));
         asTheAdministrator();
 
         var outside = call("get_review_health", Map.of());
@@ -354,15 +376,6 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
                 .filter(problem -> problem.get("code").asString().equals("QUEUE_STALLED"))
                 .findFirst()
                 .orElseThrow();
-    }
-
-    private void waitSince(UUID review, Instant at) {
-        jdbc.sql("UPDATE agent_run SET available_at = :at WHERE id IN (SELECT run_id FROM review_job WHERE"
-                        + " workspace_id = :ws AND review_id = :review)")
-                .param("at", Timestamp.from(at))
-                .param("ws", ws)
-                .param("review", review)
-                .update();
     }
 
     private UUID batch(Result result) {
@@ -385,7 +398,7 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
 
     /** When the review recorded its first result. */
     private Instant sealedAt(Result result) {
-        return jdbc.sql("SELECT min(recorded_at) FROM result WHERE review_id = :id")
+        return jdbc.sql("SELECT sealed_at FROM review WHERE id = :id")
                 .param("id", result.getReviewId())
                 .query(OffsetDateTime.class)
                 .single()

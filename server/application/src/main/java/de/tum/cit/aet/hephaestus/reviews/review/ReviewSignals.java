@@ -107,10 +107,10 @@ public class ReviewSignals {
         for (var batch = PageRequest.of(0, 512); ; batch = batch.next()) {
             var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.practiceVersionId(), batch);
             if (candidates.isEmpty()) break;
-            var readable =
-                    access.readable(ws, candidates.stream().map(Attempt::itemId).collect(Collectors.toSet()), account);
+            var readable = access.readable(
+                    ws, candidates.stream().map(ReviewSignals::reviewed).collect(Collectors.toSet()), account);
             var visible = candidates.stream()
-                    .filter(a -> readable.contains(a.itemId()))
+                    .filter(a -> readable.contains(reviewed(a)))
                     .toList();
             if (signal.answer()) links.putAll(answers(ws, account, visible, signal));
             for (var attempt : visible) {
@@ -162,6 +162,10 @@ public class ReviewSignals {
                 List.of(),
                 page.getPageNumber(),
                 rows.size() > page.getOffset() + page.getPageSize());
+    }
+
+    private static WorkReadAccess.Reviewed reviewed(Attempt attempt) {
+        return new WorkReadAccess.Reviewed(attempt.reviewId(), attempt.itemId());
     }
 
     private Map<UUID, List<UUID>> answers(long ws, long account, List<Attempt> attempts, Signal signal) {

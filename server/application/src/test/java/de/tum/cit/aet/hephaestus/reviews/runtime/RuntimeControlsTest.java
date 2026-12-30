@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -28,12 +28,12 @@ import org.springframework.context.ApplicationEventPublisher;
 @Tag("unit")
 class RuntimeControlsTest {
     private final RuntimeClient client = mock(RuntimeClient.class);
-    private final PinnedEvidence evidence = mock(PinnedEvidence.class);
+    private final StepDetails details = mock(StepDetails.class);
     private final ReviewRequestTransactions tx = mock(ReviewRequestTransactions.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final RuntimeControls controls = new RuntimeControls(tx, reviews, runs, client, evidence, events);
+    private final RuntimeControls controls = new RuntimeControls(tx, reviews, runs, client, details, events);
     private final Review review = Review.builder()
             .workspaceId(5)
             .id(UUID.randomUUID())
@@ -118,7 +118,7 @@ class RuntimeControlsTest {
         when(client.control(5, run.getRunId(), "system", 1, "PERSONAL", true)).thenReturn(reply);
         controls.deliver(command);
         verify(client).control(5, run.getRunId(), "system", 1, "PERSONAL", true);
-        verifyNoInteractions(reviews, evidence);
+        verifyNoInteractions(reviews, details);
     }
 
     @Test
@@ -136,7 +136,7 @@ class RuntimeControlsTest {
                 .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
         when(runs.addresses(5, 3L)).thenReturn(addresses);
         controls.eraseBeforeDeletion(5, 3L);
-        verify(evidence).retireDetails(5, List.of(review.getId(), other));
+        verify(details).retireDetails(5, List.of(review.getId(), other));
     }
 
     @Test

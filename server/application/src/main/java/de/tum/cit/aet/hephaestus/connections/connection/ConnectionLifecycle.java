@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.ChangedSinceRead;
 import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife.Connect;
@@ -389,9 +388,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         connectionRepository.save(ended);
     }
 
-    /** A callback can check workspace-wide data before it knows the row. SCM checks its row at activation. */
+    /** A callback can check workspace-wide data before it knows the row. Other tools check their row at activation. */
     public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String providerAccountId) {
-        if (kind.family() == IntegrationFamily.SCM) return;
+        if (tools.storesDataByConnection(kind)) return;
         var kept = connectionRepository.findKeptData(workspaceId).stream()
                 .filter(data -> data.kind().equals(kind))
                 .map(data -> new KeptData(data.providerAccountId(), data.eraseAfter()))

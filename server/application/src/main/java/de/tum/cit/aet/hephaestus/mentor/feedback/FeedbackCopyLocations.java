@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
@@ -15,7 +14,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,20 +34,14 @@ public class FeedbackCopyLocations {
     private final FeedbackCopyCleanupCustody custody;
     private final Clock clock;
 
-    /** The subject of the locked action owns its answer, also after a verified account claim. */
+    /**
+     * The subject of the locked action owns its answer, also after a verified account claim.
+     *
+     * @param locator one message, or the possible post of a write that Slack did not confirm
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void keepSlackAnswer(
-            long workspaceId,
-            long accountId,
-            UUID question,
-            String team,
-            String channel,
-            String after,
-            @Nullable String ts) {
+    public void keepSlackAnswer(long workspaceId, long accountId, UUID question, String locator) {
         owners.ofWorkspaceJob(workspaceId);
-        String locator = ts == null
-                ? SlackReplyDeletion.possible(team, channel, after)
-                : SlackReplyDeletion.locator(team, channel, ts, question.toString());
         rows.keepSlackAnswer(workspaceId, accountId, question, locator);
     }
 

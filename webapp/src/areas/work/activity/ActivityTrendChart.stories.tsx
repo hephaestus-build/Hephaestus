@@ -12,6 +12,7 @@ import {
 	SPARSE_OVERVIEW,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
+import { drawnCharts } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { STORY_NOW } from "@/stories/story-clock";
@@ -59,7 +60,7 @@ export const Default = meta.story({
 			"Changes requested3",
 			"Commented4",
 		]);
-		await expect(canvasElement.querySelectorAll("[data-slot=chart]")).toHaveLength(3);
+		await expect(await drawnCharts(canvasElement)).toHaveLength(3);
 	},
 });
 
@@ -82,6 +83,7 @@ export const AsTable = meta.story({
 		}
 		await expect(openedRow.getBoundingClientRect().height).toBeLessThan(48);
 		await expect(closedRow.getBoundingClientRect().height).toBeLessThan(48);
+		await drawnCharts(mergedRow);
 		await expect(within(mergedRow).getAllByText(/^\d+ \p{L}+(?: \d{4})?$/u).length).toBeGreaterThan(
 			0,
 		);
@@ -195,6 +197,7 @@ export const TwelveMonths = meta.story({
 		await expect(figure(canvasElement, "Average per week")).toMatch(/^\d+\.\d$/u);
 		// The first tick carries its year unless that is this year, so September never reads twice. In
 		// late December the chart can drop the ticks of last year, and its first tick is in January.
+		await drawnCharts(canvasElement);
 		const [firstTick] = canvasElement.querySelectorAll(".recharts-xAxis-tick-labels text");
 		const startLabels = YEAR_OVERVIEW.weeks.map(({ start }) =>
 			utcStartLabel(start, "WEEK", STORY_NOW),

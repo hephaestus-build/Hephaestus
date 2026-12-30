@@ -33,6 +33,7 @@ const detail = {
 	outcome: {
 		reviewId,
 		recordedAt: new Date("2026-10-19T13:32:00Z"),
+		aboutYou: [],
 		resultIds: ["14ba0646-d504-483f-af7d-a09ad34b2c31", "430a6fac-22ab-4c0c-ba8d-4c75f5a569a8"],
 		counts: { NOT_MET: 1, MET: 1 },
 	},
@@ -503,7 +504,6 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	const record = {
 		...detailResult,
 		currentness: "STALE",
-		endReason: "WORK_CHANGED",
 		item: request,
 		id: resultId,
 		reviewId,
@@ -545,7 +545,7 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	expect(
 		screen.getByText("The tests do not reload the route.").closest('[data-slot="code-block"]'),
 	).toBe(screen.getByText("route.test.ts:37").closest('[data-slot="code-block"]'));
-	screen.getByText("The pull request changed after this review.");
+	screen.getByText("This observation is out of date.");
 	screen.getByText("Check the last stop after a reload.");
 	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
 	await act(async () => {
@@ -632,6 +632,7 @@ it("links a staff review to Reviews without requesting the author's personal res
 	const outcome = {
 		...detail.outcome,
 		reviewedPerson: { id: "17", displayName: "Sam Rivera" },
+		aboutYou: [],
 		resultIds: [],
 	};
 	server.use(

@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
  * Guards the structural inversion of the Outline documentation read path.
  *
  * <p>The {@code agent} module consumes a workspace's mirrored Outline documents only through the
- * {@code work.docs.item} SPI ({@code DocumentProjection}), which {@code work.outline} implements. The
- * agent never imports an {@code work.outline} type ({@link PracticeReviewModuleBoundaryTest} forbids it
+ * {@code work.docs.item} SPI ({@code DocumentProjection}), which {@code work.integrations.outline} implements. The
+ * agent never imports an {@code work.integrations.outline} type ({@link PracticeReviewModuleBoundaryTest} forbids it
  * for the agent module). The agent must also:
  *
  * <ul>
@@ -38,7 +38,8 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
             Pattern.compile("(?is)\\b(from|join|into|update)\\s+outline_document\\b");
 
     /** The owner of the table. It lies inside Work, whose other folders must use its port. */
-    private static final Path OUTLINE = Path.of("src/main/java", (BASE_PACKAGE + ".work").replace('.', '/'), "outline");
+    private static final Path OUTLINE =
+            Path.of("src/main/java", (BASE_PACKAGE + ".work.integrations").replace('.', '/'), "outline");
 
     @Test
     @DisplayName("the outline_document SQL detector matches real tunnels and ignores JSON-key / javadoc lookalikes")
@@ -85,7 +86,7 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Outline's private table (outline_document) — "
-                        + "read it through the work.docs.item SPI implemented by work.outline")
+                        + "read it through the work.docs.item SPI implemented by work.integrations.outline")
                 .isEmpty();
     }
 }

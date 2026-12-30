@@ -93,7 +93,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"feedback_decision",
 	],
 	"The removal writes it.": ["identity_restriction", "person_data_request", "privacy_journal"],
-	"A removal deletes replies in Slack: UnconfirmedConversationCopyErasureIntegrationTest.": [
+	"A removal deletes replies in Slack: SlackAnswerErasureIntegrationTest.": [
 		"person_data_reply_deletion",
 	],
 	"A removal at a provider is not settled: ProviderResourceOperationDeletionIntegrationTest.": [

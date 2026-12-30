@@ -6,7 +6,7 @@ import { adapter } from "./integration";
 export const setup = {
 	source: adapter,
 	scope: { one: "channel", many: "channels" },
-	connectLater: true,
+	add: { label: "Connect", rest: adapter.name },
 	select: (noun, name) => `Choose ${article(noun)} to monitor in ${name}.`,
 	credentials: {
 		...TOKEN,

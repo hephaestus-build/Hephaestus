@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.dto;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Instant;

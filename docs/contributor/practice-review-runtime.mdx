@@ -13,7 +13,7 @@ The runtime proposes. The server checks each request and stores what it accepts.
 
 ## Execution ownership
 
-A review has one run for each workflow that it needs (`review_run`).
+A review has one run for each workflow that it needs (`review_assignment`).
 Each practice and person that the run must judge is a target (`review_target`).
 
 1. `RuntimeStarts` reads the runs without a confirmed start every two seconds. One server does this at a time.
@@ -92,6 +92,22 @@ A pool can also have limits for requests and tokens each minute.
 Reviews leave a quarter of the limit, rounded up, for conversations and report drafts.
 A review that waits has a row in `llm_call_permit`, which it renews.
 The next place goes to the workspace with the fewest calls in flight, then to its run with the fewest.
+
+### Requests that the server sends itself [#server-model-requests]
+
+The server sends a model request itself only to test a connection or a model (`LlmModelProbeGateway`).
+`ModelEgressConfig` refuses every other model request on a client from the application's Spring builders.
+It tells a model request by its shape, not by its address.
+Such a request is a POST, and its JSON body names a model and carries what the model reads.
+
+A WebClient request fails while its body is written.
+Thus, the endpoint can see the request line, but never the prompt.
+The transport of a vendor SDK, such as Slack's, is outside this guard.
+
+`ModelCallBoundaryArchTest` fails in these cases:
+
+- Server code builds its own OkHttp client, or sends a request with Reactor Netty directly.
+- A class outside `aimodels.proxy` reads the provider key of a resolved model.
 
 ## Admission and composition
 

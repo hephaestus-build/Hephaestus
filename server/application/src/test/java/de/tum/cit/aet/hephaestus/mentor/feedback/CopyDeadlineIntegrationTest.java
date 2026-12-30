@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
+import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -22,7 +22,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A copy on the work that a review's seal sends on its own starts its first write within two hours of the seal, or it
@@ -157,11 +156,11 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
 
     @Test
     void shouldWithholdAnUnstartedCopyAtItsDeadline() {
-        firstResultAgo(Duration.ofHours(3));
+        sealedAgo(Duration.ofHours(3));
         prepare(false);
         assertThat(jdbc.queryForObject(
-                        "SELECT a.expires_at = min(r.recorded_at) + make_interval(secs => ?) FROM agent_action a, result r"
-                                + " WHERE a.lane_key = ? AND r.review_id = ? GROUP BY a.id, a.expires_at",
+                        "SELECT a.expires_at = r.sealed_at + make_interval(secs => ?) FROM agent_action a, review r"
+                                + " WHERE a.lane_key = ? AND r.id = ?",
                         Boolean.class,
                         OnWorkCopyDeadline.AFTER_SEAL.toSeconds(),
                         lane(),
@@ -176,7 +175,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
 
     @Test
     void shouldWithholdACopyForRestoreWhenTheCheckOutlastsItsDeadline() {
-        firstResultAgo(Duration.ofHours(3));
+        sealedAgo(Duration.ofHours(3));
         prepare(false);
         UUID id = newestAction();
         jdbc.update("""
@@ -343,7 +342,7 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
 
     @Test
     void shouldGiveOnlyTheReviewsOwnSendADeadline() {
-        firstResultAgo(Duration.ofMinutes(30));
+        sealedAgo(Duration.ofMinutes(30));
         prepare(false);
         assertThat(newestExpiry()).isNotNull();
         sender.send(workspace.getId(), feedbackId);
@@ -392,16 +391,13 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
                 workspace.getId()));
     }
 
-    /** Moves the review's first result that long ago. A stored result never changes, so this passes the table's guard. */
-    private void firstResultAgo(Duration age) {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            assertThat(jdbc.update(
-                            "UPDATE result SET recorded_at = now() - make_interval(secs => ?) WHERE review_id = ?",
-                            age.toSeconds(),
-                            reviewId))
-                    .isOne();
-        });
+    /** Records the review's first result that long ago; a review keeps this time. */
+    private void sealedAgo(Duration age) {
+        assertThat(jdbc.update(
+                        "UPDATE review SET sealed_at = now() - make_interval(secs => ?) WHERE id = ? AND sealed_at IS NULL",
+                        age.toSeconds(),
+                        reviewId))
+                .isOne();
     }
 
     /** Moves the deadline of the feedback's sends into the past. */

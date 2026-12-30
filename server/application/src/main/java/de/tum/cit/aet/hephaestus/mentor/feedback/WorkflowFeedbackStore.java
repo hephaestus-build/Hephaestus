@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.WorkflowFeedbackPreparation;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -263,15 +263,8 @@ public class WorkflowFeedbackStore {
 
     /** The copy deadline starts at preparation, or when the review recorded its first result if that was earlier. */
     private Instant copyDeadline(Review review, Instant preparedAt) {
-        var firstResultAt =
-                results
-                        .findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(review.getWorkspaceId(), review.getId())
-                        .stream()
-                        .findFirst()
-                        .map(Result::getRecordedAt)
-                        .orElse(null);
-        return OnWorkCopyDeadline.of(
-                firstResultAt != null && firstResultAt.isBefore(preparedAt) ? firstResultAt : preparedAt);
+        var sealedAt = review.getSealedAt();
+        return OnWorkCopyDeadline.of(sealedAt != null && sealedAt.isBefore(preparedAt) ? sealedAt : preparedAt);
     }
 
     private FeedbackCopy planned(FeedbackDraft draft, FeedbackCopyInput input) {

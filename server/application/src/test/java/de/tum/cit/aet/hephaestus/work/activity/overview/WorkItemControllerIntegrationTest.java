@@ -3,12 +3,16 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCountsDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemRowDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -27,11 +31,11 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -64,6 +68,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private PullRequestRepository pulls;
 
     @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
     private ItemIndexService index;
 
     @Autowired
@@ -93,7 +100,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         String shown = pull(workspace, open, reader, 7, "Restore the route");
         pull(workspace, closed, reader, 8, "Rotate the key");
 
-        get(workspace, "/items")
+        get(workspace, "/items?type=github.pull_request")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -101,15 +108,15 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(1)
                 .jsonPath("$.content[0].id")
                 .isEqualTo(shown)
-                .jsonPath("$.content[0].tool")
-                .isEqualTo("GITHUB")
+                .jsonPath("$.content[0].type")
+                .isEqualTo("github.pull_request")
                 .jsonPath("$.content[0].reference.title")
                 .isEqualTo("Restore the route")
-                .jsonPath("$.content[0].state")
+                .jsonPath("$.content[0].status")
                 .isEqualTo("open")
                 .jsonPath("$.nextCursor")
                 .doesNotExist();
-        get(workspace, "/counts?by=place")
+        get(workspace, "/counts?type=github.pull_request&by=type")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -117,28 +124,53 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(1)
                 .jsonPath("$.groups.length()")
                 .isEqualTo(1)
-                .jsonPath("$.groups[0].by.place")
-                .isEqualTo("github.repository." + open.getId())
-                .jsonPath("$.groups[0].count.count")
-                .isEqualTo(1);
-        get(workspace, "/items?kind=scm.issue")
+                .jsonPath("$.groups[0].by.type")
+                .isEqualTo("github.pull_request")
+                .jsonPath("$.groups[0].count")
+                .isEqualTo(1)
+                .jsonPath("$.groups[0].latest[0].id")
+                .isEqualTo(shown);
+        // Without one type there is no number, as different types are never added up.
+        get(workspace, "/counts?by=person")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.total")
+                .doesNotExist()
+                .jsonPath("$.groups[0].count")
+                .doesNotExist()
+                .jsonPath("$.groups[0].latest[0].id")
+                .isEqualTo(shown);
+        // A tool stands for all its types and connections, and a type narrows it.
+        for (String tool : List.of("tool=github", "tool=GITHUB&type=github.pull_request"))
+            get(workspace, "/items?" + tool)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content.length()")
+                    .isEqualTo(1)
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(shown);
+        get(workspace, "/items?tool=gitlab")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content")
                 .isEmpty();
-        get(workspace, "/items?place=github.repository." + closed.getId())
+        get(workspace, "/items?type=github.issue")
+                .expectStatus()
+                .isOk()
                 .expectBody()
-                .jsonPath("$.content[0]")
-                .doesNotExist();
+                .jsonPath("$.content")
+                .isEmpty();
 
-        get(other, "/items")
+        get(other, "/items?type=github.pull_request")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content")
                 .isEmpty();
-        get(other, "/counts?by=place")
+        get(other, "/counts?type=github.pull_request&by=type")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -147,25 +179,33 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .jsonPath("$.groups")
                 .isEmpty();
 
-        get(workspace, "/items?owner=1").expectStatus().isBadRequest().expectBody(Void.class);
-        get(workspace, "/items?tool=SLACK&state=open")
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-        get(workspace, "/counts?tool=SLACK").expectStatus().isBadRequest().expectBody(Void.class);
-        get(workspace, "/durations?measure=merge&person=me")
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
+        for (String refused : List.of(
+                "/items",
+                "/items?type=github.commit",
+                "/items?tool=unknown",
+                "/items?type=github.pull_request&place=github.repository.1",
+                "/counts?type=github.pull_request&by=place",
+                "/items?tool=gitlab&type=github.pull_request",
+                "/counts?tool=slack",
+                "/items?type=slack.thread&status=open",
+                "/items?type=github.pull_request&from=2026-03-01&to=2026-03-08",
+                "/items?type=github.issue&status=merged",
+                "/items?type=github.issue&role=reviewer&person=me",
+                "/counts?type=slack.thread",
+                "/counts?by=status",
+                "/counts?of=activity&from=2026-03-01&to=2026-03-08&by=status",
+                "/durations?measure=merge&person=me",
+                "/durations?measure=merge&by=person"))
+            get(workspace, refused).expectStatus().isBadRequest().expectBody(Void.class);
 
         listed(workspace, open);
-        get(workspace, "/items")
+        get(workspace, "/items?type=github.pull_request")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.content")
                 .isEmpty();
-        get(workspace, "/counts?by=place")
+        get(workspace, "/counts?type=github.pull_request&by=type")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -216,27 +256,91 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 FROM item WHERE id=?
                 """, nativeIds.incrementAndGet(), provider.getId(), peer.getId(), Long.parseLong(early));
 
-        var lanes = body(workspace, "/counts?by=lane");
-        assertThat(count(lanes.get("total"))).isEqualTo(2);
-        assertThat(groups(lanes)).containsExactlyInAnyOrderEntriesOf(Map.of("draft", 1, "review", 1));
+        // This person reviewed the pull request that now waits for somebody else, and is only on closed work besides.
+        User former = persistUser("former");
+        jdbc.update("""
+                INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,submitted_at,state,
+                    is_dismissed,body)
+                SELECT ?,?,source_id,?,CAST('2026-12-22T09:20:00Z' AS timestamptz),'COMMENTED',false,''
+                FROM item WHERE id=?
+                """, nativeIds.incrementAndGet(), provider.getId(), former.getId(), asked);
+        jdbc.update("""
+                INSERT INTO issue_assignee(issue_id,user_id) SELECT source_id,? FROM item WHERE id=?
+                """, former.getId(), Long.parseLong(early));
+        String changes = "/counts?type=github.pull_request";
+        for (String question : List.of(
+                changes + "&by=status&role=reviewer&person=github.account." + peer.getId(),
+                changes + "&by=status,person&role=reviewer",
+                changes + "&by=person&role=assignee",
+                changes + "&by=person",
+                changes + "&by=stage",
+                changes + "&by=stage&from=2026-12-22&to=2026-12-23",
+                "/counts?type=github.pull_request&type=gitlab.merge_request&by=type,status"))
+            opensWhatItCounts(workspace, question);
+        assertThat(groups(body(workspace, changes + "&by=status&role=reviewer&person=github.account." + peer.getId())))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("review", 1, "merged", 1));
+        assertThat(groups(body(workspace, changes + "&by=person&role=assignee")))
+                .containsExactlyEntriesOf(Map.of("github.account." + former.getId(), 1));
+        var stages = body(workspace, changes + "&by=stage&from=2026-12-22&to=2026-12-23");
+        assertThat(groups(stages)).containsExactlyInAnyOrderEntriesOf(Map.of("opened", 2, "review", 2, "merged", 0));
+        // Which items had their latest change in a past period is not known.
+        assertThat(stages).doesNotContainKey("total");
+        assertThat(asMap(asMap(asList(stages.get("groups")).getFirst()).get("before")))
+                .containsEntry("count", 1);
+        assertThat(body(workspace, changes + "&person=github.account.999999999"))
+                .doesNotContainKey("total");
+        assertThat(asMap(asList(body(workspace, changes + "&by=person").get("groups"))
+                        .getFirst()))
+                .doesNotContainKey("oldest");
 
-        var days = body(workspace, "/counts?stage=merged&from=2026-12-21&to=2026-12-30&by=day");
+        var lanes = body(workspace, "/counts?type=github.pull_request&by=status");
+        assertThat(count(lanes.get("total"))).isEqualTo(4);
+        assertThat(groups(lanes)).containsExactlyInAnyOrderEntriesOf(Map.of("draft", 1, "review", 1, "merged", 2));
+        String waiting = "/items?type=github.pull_request&status=review&role=reviewer&person=github.account.";
+        assertThat(asList(body(workspace, waiting + peer.getId()).get("content")))
+                .singleElement()
+                .satisfies(row -> assertThat(asMap(row).get("id")).isEqualTo(Long.toString(asked)));
+        // The reader is a member, so their accounts have the key of the member.
+        String waitingForMe = waiting.replace("github.account.", "me");
+        assertThat(asList(body(workspace, waitingForMe).get("content"))).isEmpty();
+        // The time of a request to somebody else is not in a list, and it does not select the work of a person.
+        assertThat(asMap(asList(body(workspace, waiting + peer.getId()).get("content"))
+                        .getFirst()))
+                .doesNotContainKey("waitingSince");
+        jdbc.update("""
+                INSERT INTO pull_request_requested_reviewers(pull_request_id,user_id,requested_at,requested_by_id)
+                SELECT source_id,?,CAST('2026-12-24T08:00:00Z' AS timestamptz),? FROM item WHERE id=?
+                """, reader.getId(), peer.getId(), asked);
+        assertThat(asMap(asList(body(workspace, waitingForMe).get("content")).getFirst()))
+                .containsEntry("waitingSince", "2026-12-24T08:00:00Z");
+        String requested = "/items?type=github.pull_request&stage=review&from=2026-12-24&to=2026-12-25";
+        assertThat(asList(body(workspace, requested).get("content"))).hasSize(1);
+        assertThat(asList(body(workspace, requested + "&person=me").get("content")))
+                .isEmpty();
+
+        var days =
+                body(workspace, "/counts?type=github.pull_request&stage=merged&from=2026-12-21&to=2026-12-30&by=day");
         assertThat(count(days.get("total"))).isEqualTo(2);
         assertThat(groups(days)).containsExactlyInAnyOrderEntriesOf(Map.of("2026-12-23", 1, "2026-12-28", 1));
-        assertThat(asMap(asMap(days.get("total")).get("before")).get("count")).isEqualTo(0);
         var day = asList(days.get("groups")).stream()
                 .map(WorkItemControllerIntegrationTest::asMap)
                 .filter(group -> asMap(group.get("by")).containsValue("2026-12-23"))
                 .findFirst()
                 .orElseThrow();
         // The query of a count lists exactly the counted items.
-        var counted = body(workspace, "/items?" + asMap(day.get("count")).get("query"));
+        var counted = body(workspace, "/items?" + day.get("query"));
         assertThat(asList(counted.get("content")))
                 .singleElement()
                 .satisfies(row -> assertThat(asMap(row).get("id")).isEqualTo(early));
 
-        var weeks = body(workspace, "/counts?stage=merged&from=2026-12-21&to=2026-12-30&by=week");
+        var weeks =
+                body(workspace, "/counts?type=github.pull_request&stage=merged&from=2026-12-21&to=2026-12-30&by=week");
         assertThat(groups(weeks)).containsExactlyInAnyOrderEntriesOf(Map.of("2026-12-21", 1, "2026-12-28", 1));
+
+        // Without days or weeks the same length before is comparable.
+        var whole = body(workspace, "/counts?type=github.pull_request&stage=merged&from=2026-12-28&to=2026-12-30");
+        assertThat(count(whole.get("total"))).isEqualTo(1);
+        assertThat(asMap(asMap(whole.get("total")).get("before")).get("count")).isEqualTo(0);
 
         var merge = asMap(asList(body(workspace, "/durations?measure=merge").get("groups"))
                 .getFirst());
@@ -245,58 +349,108 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var review =
                 asMap(asList(body(workspace, "/durations?measure=first-review").get("groups"))
                         .getFirst());
-        assertThat(count(review.get("n"))).isEqualTo(1);
-        assertThat(String.valueOf(review.get("median"))).isEqualTo("7200");
+        // One took 20 minutes and the other two hours.
+        assertThat(count(review.get("n"))).isEqualTo(2);
+        assertThat(String.valueOf(review.get("median"))).isEqualTo("4200");
 
-        // The links to the work of a person and of a place, never with work that the reader may not open.
-        String place = "place=github.repository." + open.getId();
+        // The links to the work of a person, never with work that the reader may not open.
         String peerWork = "/items?person=github.account." + peer.getId();
         assertThat(titles(workspace, "/items?person=me&role=author"))
                 .containsExactlyInAnyOrder("Draft", "Asked", "Early", "Late");
         assertThat(titles(workspace, peerWork)).containsExactlyInAnyOrder("Asked", "Early");
-        assertThat(titles(workspace, peerWork + "&role=reviewed&" + place)).containsExactly("Early");
+        assertThat(titles(workspace, peerWork + "&role=reviewed")).containsExactly("Early");
         assertThat(titles(workspace, peerWork + "&role=author")).isEmpty();
         assertThat(titles(workspace, "/items?person=github.account.999999999")).isEmpty();
 
-        get(workspace, "/counts?by=day").expectStatus().isBadRequest().expectBody(Void.class);
-        // The age of a request selects the reader's own reviews, and never those of another person.
-        String old = "?waits=review&olderThan=P7D";
-        get(workspace, "/items" + old + "&waitsFor=me").expectStatus().isOk().expectBody(Void.class);
-        get(workspace, "/items" + old + "&waitsFor=member.1")
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-        get(workspace, "/items" + old + "&person=member.1")
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-        get(workspace, "/counts" + old + "&by=person")
+        get(workspace, "/counts?type=github.pull_request&by=day")
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
         get(workspace, "/durations").expectStatus().isBadRequest().expectBody(Void.class);
 
         // Hidden stays hidden when the account is no longer linked.
-        String reviewers = "/counts?by=person&role=reviewer";
-        assertThat(body(workspace, reviewers).toString()).contains("github.account." + peer.getId());
-        assertThat(body(workspace, "/items").toString()).contains("peer");
         var hidden = ensureMembership(workspace, peer, WorkspaceRole.MEMBER);
         hidden.setHidden(true);
         workspaceMembershipRepository.saveAndFlush(hidden);
         jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", hidden.getAccountId());
-        assertThat(titles(workspace, peerWork)).isEmpty();
-        assertThat(body(workspace, "/items").toString()).doesNotContain("peer");
-        assertThat(asList(body(workspace, reviewers).get("groups"))).isEmpty();
+        assertThat(asList(body(workspace, waiting.replace("&status=review", "") + peer.getId())
+                        .get("content")))
+                .isEmpty();
+        assertThat(body(workspace, "/items?type=github.pull_request").toString())
+                .doesNotContain("peer");
+        assertThat(body(workspace, changes + "&by=person&role=reviewer").toString())
+                .doesNotContain("github.account." + peer.getId());
 
         listed(workspace, open);
-        assertThat(body(workspace, "/counts?by=lane")).doesNotContainKey("total");
+        assertThat(body(workspace, "/counts?type=github.pull_request&by=status"))
+                .doesNotContainKey("total");
         assertThat(asList(body(workspace, "/durations?measure=merge").get("groups")))
                 .isEmpty();
     }
 
     @Test
-    void shouldKeepIssuesAndCodeFactsFromAReaderWhomGitLabGivesOnlyTheMergeRequests(
-            @Autowired WorkReads reads, @Autowired WorkItemRows rows) {
+    void shouldShowWorkOfTwoConnectionsOnceThroughTheFirstThatAdmitsTheReader() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        Workspace workspace = createWorkspace("work-twice", "Work twice", "work-twice", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        long space = Objects.requireNonNull(workspace.getId());
+        long one = WorkspaceTestFixtures.sourceId(space);
+        Repository shared = repository();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, one, shared.getNameWithOwner(), shared.getNativeId()));
+        String first = pull(workspace, shared, reader, 7, "Shared");
+
+        var connection = new Connection(space, IntegrationKind.GITHUB, new GitHubAppConfig(space + 700_000, null));
+        ConnectionFixtures.confirmRoot(connection, new Connection.Root(7_231L, AccountType.ORG, "readers", null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long two = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, two, shared.getNameWithOwner(), shared.getNativeId()));
+        var root = index.importRoot(
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(shared.getId()), null),
+                two);
+        long work = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT source_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(first)));
+        String second =
+                Long.toString(index.upsert(new ItemRegistration(space, ScmItemEvents.PULL_REQUEST, work, root.itemId()))
+                        .itemId());
+        assertThat(Long.parseLong(second)).isGreaterThan(Long.parseLong(first));
+
+        listed(workspace, one, shared, reader);
+        listed(workspace, two, shared, reader);
+        assertThat(ids(workspace)).containsExactly(first);
+        var counts = body(workspace, "/counts?type=github.pull_request&by=type");
+        assertThat(count(counts.get("total"))).isEqualTo(1);
+        assertThat(groups(counts)).containsExactlyEntriesOf(Map.of("github.pull_request", 1));
+        // The server is the same for both connections. The people of the work are still known.
+        assertThat(asList(asMap(asList(body(workspace, "/items?tool=github").get("content"))
+                                .getFirst())
+                        .get("people")))
+                .hasSize(1);
+        assertThat(asList(body(workspace, "/counts?type=github.pull_request&by=person")
+                        .get("groups")))
+                .hasSize(1);
+        opensWhatItCounts(workspace, "/counts?type=github.pull_request&by=person");
+
+        // The first item is not for this reader any more. The second one still is.
+        listed(workspace, one, shared);
+        assertThat(ids(workspace)).containsExactly(second);
+        assertThat(count(body(workspace, "/counts?type=github.pull_request").get("total")))
+                .isEqualTo(1);
+
+        listed(workspace, two, shared);
+        assertThat(ids(workspace)).isEmpty();
+    }
+
+    private List<String> ids(Workspace workspace) {
+        return asList(body(workspace, "/items?tool=github").get("content")).stream()
+                .map(row -> String.valueOf(asMap(row).get("id")))
+                .toList();
+    }
+
+    @Test
+    void shouldKeepIssuesAndCodeFactsFromAReaderWhomGitLabGivesOnlyTheMergeRequests() {
         provider = ensureGitLabProvider();
         User reader =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-reader", provider));
@@ -308,30 +462,248 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, project, reader);
         pull(workspace, project, reader, 9, "Failed checks", "2026-12-22T09:00:00Z", work -> {
             work.setHeadRefOid("a".repeat(40));
-            work.setHeadRefName("fix/route");
             work.observeHeadChecks("a".repeat(40), CheckState.FAILURE, true, Instant.parse("2026-12-22T09:30:00Z"));
         });
-        long space = Objects.requireNonNull(workspace.getId());
         long account = accountId(reader);
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
-        assertThat(lanes(reads, space, account)).containsExactly(Map.of("lane", "failed"));
-        assertThat(only(rows, space, account).sourceBranch()).isEqualTo("fix/route");
+        assertThat(only(workspace, account)).containsEntry("status", "failed");
         // The reader may read issues and there are none: a true zero.
-        var issues = reads.counts(space, account, query("kind", "scm.issue"), List.of());
-        assertThat(Objects.requireNonNull(issues.total()).count()).isZero();
+        assertThat(count(as(workspace, account, "/counts?type=gitlab.issue").get("total")))
+                .isZero();
+
+        // The failed checks were those of an earlier commit.
+        jdbc.update("UPDATE issue SET head_ref_oid=repeat('b',40) WHERE repository_id=?", project.getId());
+        assertThat(only(workspace, account)).containsEntry("status", "open");
+        jdbc.update("UPDATE issue SET head_ref_oid=repeat('a',40) WHERE repository_id=?", project.getId());
 
         access(project, "DISABLED", "PRIVATE", "DISABLED");
-        assertThat(lanes(reads, space, account)).containsExactly(Map.of("lane", "none"));
-        assertThat(only(rows, space, account).sourceBranch()).isNull();
-        assertThat(reads.counts(space, account, query("kind", "scm.issue"), List.of())
-                        .total())
-                .isNull();
+        assertThat(only(workspace, account)).containsEntry("status", "open");
+        assertThat(as(workspace, account, "/counts?type=gitlab.issue")).doesNotContainKey("total");
 
         access(project, "PRIVATE", "DISABLED", "DISABLED");
-        assertThat(reads.counts(space, account, query("kind", "scm.pull_request"), List.of())
-                        .total())
-                .isNull();
+        assertThat(as(workspace, account, "/counts?type=gitlab.merge_request")).doesNotContainKey("total");
+        // Only a merge request has stages, and this reader may read none: that is not zero.
+        assertThat(asList(as(workspace, account, "/counts?by=stage").get("groups")))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldReadStoredWorkThroughAllItsPagesInBothOrders() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        Workspace workspace = createWorkspace("work-pages", "Work pages", "work-pages", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository open = repository();
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, open.getNameWithOwner(), open.getNativeId()));
+        listed(workspace, open, reader);
+        pull(
+                workspace,
+                open,
+                reader,
+                1,
+                "Oldest",
+                "2026-12-01T09:00:00Z",
+                work -> work.setUpdatedAt(Instant.parse("2026-12-20T09:00:00Z")));
+        // Two with the same times: only their ids order them.
+        pull(workspace, open, reader, 2, "Twin one", "2026-12-03T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 3, "Twin two", "2026-12-03T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 4, "Later", "2026-12-10T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 5, "Newest", "2026-12-12T09:00:00Z", work -> {});
+
+        String all = "/items?type=github.pull_request";
+        assertThat(paged(workspace, all)).containsExactly("Oldest", "Newest", "Later", "Twin two", "Twin one");
+        assertThat(paged(workspace, all + "&sort=openedAt"))
+                .containsExactly("Oldest", "Twin one", "Twin two", "Later", "Newest");
+    }
+
+    /** The titles of all pages of one item each. */
+    private List<String> paged(Workspace workspace, String question) {
+        var titles = new ArrayList<String>();
+        var next = "";
+        for (int page = 0; page < 10; page++) {
+            var answer = body(workspace, question + "&size=1" + next);
+            asList(answer.get("content"))
+                    .forEach(row -> titles.add(
+                            String.valueOf(asMap(asMap(row).get("reference")).get("title"))));
+            if (answer.get("nextCursor") == null) return titles;
+            next = "&cursor=" + answer.get("nextCursor");
+        }
+        throw new AssertionError("The pages do not end: " + titles);
+    }
+
+    @Test
+    void shouldNamePeopleWithoutTheOrderOfTheirNumbersAndOpenTheirClosedWork() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        User busy = persistUser("busy");
+        User recent = persistUser("recent");
+        User guest = persistUser("guest");
+        Workspace workspace = createWorkspace("work-people", "Work people", "work-people", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository open = repository();
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, open.getNameWithOwner(), open.getNativeId()));
+        listed(workspace, open, reader);
+        long member = Objects.requireNonNull(
+                ensureMembership(workspace, busy, WorkspaceRole.MEMBER).getAccountId());
+
+        // The member and the guest are only on closed work, and nothing recorded what they did.
+        Consumer<PullRequest> closed = work -> work.setState(Issue.State.CLOSED);
+        pull(workspace, open, reader, 1, "Oldest", "2026-12-01T09:00:00Z", work -> {});
+        for (int number = 2; number < 5; number++)
+            pull(workspace, open, busy, number, "Busy " + number, "2026-12-10T09:00:00Z", closed);
+        pull(workspace, open, recent, 5, "Recent", "2026-12-20T09:00:00Z", work -> {});
+        pull(workspace, open, guest, 6, "Guest", "2026-12-05T09:00:00Z", closed);
+
+        String byPerson = "/counts?type=github.pull_request&by=person";
+        var counts = body(workspace, byPerson);
+        assertThat(asMap(asList(counts.get("groups")).getFirst())).containsEntry("viewer", true);
+        assertThat(asList(counts.get("groups")).stream()
+                        .skip(1)
+                        .map(group -> asMap(asMap(group).get("by")).get("person")))
+                .containsExactly(
+                        "github.account." + recent.getId(), "member." + member, "github.account." + guest.getId());
+        assertThat(groups(counts)).containsEntry("member." + member, 3);
+        opensWhatItCounts(workspace, byPerson);
+        assertThat(count(body(workspace, "/counts?type=github.pull_request&person=member." + member)
+                        .get("total")))
+                .isEqualTo(3);
+        assertThat(body(workspace, "/counts?type=github.pull_request&person=member.999999999"))
+                .doesNotContainKey("total");
+    }
+
+    @Test
+    void shouldListExactlyTheItemsThatItsActivityCounts() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        User peer = persistUser("peer");
+        Workspace workspace =
+                createWorkspace("work-activity", "Work activity", "work-activity", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository open = repository();
+        Repository closed = repository();
+        for (Repository repository : new Repository[] {open, closed}) {
+            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        }
+        listed(workspace, open, reader);
+        listed(workspace, closed);
+        String first = pull(workspace, open, reader, 1, "First", "2026-12-14T09:00:00Z", work -> {});
+        String second = pull(workspace, open, peer, 2, "Second", "2026-12-22T09:00:00Z", work -> {});
+        String secret = pull(workspace, closed, peer, 3, "Unreadable", "2026-12-22T09:00:00Z", work -> {});
+        opened(workspace, first, "2026-12-14T09:00:00Z");
+        opened(workspace, second, "2026-12-22T09:00:00Z");
+        opened(workspace, secret, "2026-12-22T09:00:00Z");
+
+        var counted =
+                body(workspace, "/counts?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28&by=type");
+        assertThat(count(counted.get("total"))).isEqualTo(1);
+        assertThat(asMap(asMap(counted.get("total")).get("before")).get("count"))
+                .isEqualTo(1);
+        assertThat(asList(counted.get("groups"))).singleElement().satisfies(group -> {
+            assertThat(asMap(asMap(group).get("by"))).containsEntry("type", "github.pull_request");
+            assertThat(asList(body(workspace, "/items?" + asMap(group).get("query"))
+                            .get("content")))
+                    .singleElement()
+                    .satisfies(row -> assertThat(asMap(row))
+                            .containsEntry("id", second)
+                            .containsEntry("status", "open")
+                            .containsEntry("lastEventKind", "PULL_REQUEST_OPENED"));
+        });
+
+        String all = "/items?of=activity&type=github.pull_request&from=2026-12-14&to=2026-12-28&size=1";
+        var page = body(workspace, all);
+        assertThat(asMap(asList(page.get("content")).getFirst())).containsEntry("id", second);
+        var next = body(workspace, all + "&cursor=" + page.get("nextCursor"));
+        assertThat(asMap(asList(next.get("content")).getFirst())).containsEntry("id", first);
+        assertThat(next).doesNotContainKey("nextCursor");
+
+        var people = body(workspace, "/counts?of=activity&from=2026-12-14&to=2026-12-28&by=person");
+        assertThat(asList(people.get("groups")))
+                .extracting(group -> asMap(asMap(group).get("by")).get("person"))
+                // The reader is the first, although the other person was active later.
+                .containsExactly("member." + accountId(reader), "github.account." + peer.getId());
+        assertThat(asMap(asList(people.get("groups")).getFirst())).containsEntry("viewer", true);
+        assertThat(asMap(asList(people.get("groups")).getLast())).doesNotContainKeys("count", "viewer");
+
+        // Of a hidden person nothing is told, not even zero. A hidden reader still has their own work.
+        String ofPerson = "/counts?of=activity&type=github.pull_request&from=2026-12-14&to=2026-12-28&person=";
+        assertThat(count(body(workspace, ofPerson + "github.account." + peer.getId())
+                        .get("total")))
+                .isEqualTo(1);
+        for (User user : new User[] {peer, reader}) {
+            var membership = ensureMembership(workspace, user, WorkspaceRole.MEMBER);
+            membership.setHidden(true);
+            workspaceMembershipRepository.saveAndFlush(membership);
+        }
+        for (var key : List.of("github.account." + peer.getId(), "member." + accountId(peer), "member.999999999"))
+            assertThat(body(workspace, ofPerson + key)).as(key).doesNotContainKey("total");
+        assertThat(count(body(workspace, ofPerson + "me").get("total"))).isEqualTo(1);
+        assertThat(count(body(workspace, "/counts?type=github.pull_request&person=me")
+                        .get("total")))
+                .isEqualTo(1);
+        assertThat(titles(workspace, "/items?type=github.pull_request&person=me"))
+                .containsExactly("First");
+        assertThat(body(
+                        workspace,
+                        "/counts?of=activity&type=github.pull_request&from=2026-11-02&to=2026-11-09&person=me"))
+                .doesNotContainKey("total");
+        // An account that the hidden member no longer has linked stays without a name too.
+        jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", accountId(peer));
+        assertThat(body(workspace, ofPerson + "github.account." + peer.getId())).doesNotContainKey("total");
+        assertThat(asList(body(workspace, "/counts?of=activity&from=2026-12-14&to=2026-12-28&by=person")
+                        .get("groups")))
+                .extracting(group -> asMap(asMap(group).get("by")).get("person"))
+                .containsExactly("member." + accountId(reader));
+        // One person's open work says nothing about how long it waits.
+        assertThat(asList(body(workspace, "/counts?type=github.pull_request&by=status&person=me")
+                        .get("groups")))
+                .singleElement()
+                .satisfies(group -> assertThat(asMap(group)).doesNotContainKey("oldest"));
+
+        // A request that names only a team waits for a review too.
+        jdbc.update(
+                """
+                WITH owner AS (INSERT INTO organization(provider_id,native_id,login) VALUES (?,?,'asked') RETURNING id),
+                asked AS (INSERT INTO team(provider_id,native_id,organization_id,name,slug)
+                    SELECT ?,?,id,'App','app' FROM owner RETURNING id)
+                INSERT INTO pull_request_requested_team(pull_request_id,team_id)
+                SELECT i.source_id,asked.id FROM asked,item i WHERE i.id=?
+                """,
+                provider.getId(),
+                nativeIds.incrementAndGet(),
+                provider.getId(),
+                nativeIds.incrementAndGet(),
+                Long.parseLong(second));
+        assertThat(asList(body(workspace, "/items?type=github.pull_request&status=review")
+                        .get("content")))
+                .singleElement()
+                .satisfies(row -> assertThat(asMap(row)).containsEntry("id", second));
+    }
+
+    /** The promise of every number: its query lists that many items. */
+    private void opensWhatItCounts(Workspace workspace, String question) {
+        var groups = asList(body(workspace, question).get("groups"));
+        assertThat(groups).as(question).isNotEmpty();
+        for (var group : groups) {
+            var query = asMap(group).get("query");
+            assertThat(asList(body(workspace, "/items?size=50&" + query).get("content")))
+                    .as("%s", query)
+                    .hasSize(((Number) Objects.requireNonNull(asMap(group).get("count"))).intValue());
+        }
+    }
+
+    private void opened(Workspace workspace, String item, String at) {
+        long space = Objects.requireNonNull(workspace.getId());
+        jdbc.update("""
+                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
+                    actor_id,repository_id,target_type,target_id)
+                SELECT gen_random_uuid(),?,?,'opened-'||i.id,'PULL_REQUEST_OPENED',CAST(? AS timestamptz),
+                    w.author_id,w.repository_id,'pull_request',w.id
+                FROM item i JOIN issue w ON w.id=i.source_id WHERE i.workspace_id=? AND i.id=?
+                """, space, WorkspaceTestFixtures.sourceId(space), at, space, Long.parseLong(item));
     }
 
     private void access(Repository project, String issues, String changes, String files) {
@@ -341,21 +713,23 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 """, issues, changes, files, project.getId());
     }
 
-    private static List<Map<String, String>> lanes(WorkReads reads, long workspace, long account) {
-        return reads.counts(workspace, account, query("tool", "GITLAB"), List.of("lane")).groups().stream()
-                .map(WorkCountsDTO.WorkCountGroupDTO::by)
-                .toList();
-    }
-
-    private static WorkItemRowDTO only(WorkItemRows rows, long workspace, long account) {
-        var filter = new WorkItemRows.Filter(query("tool", "GITLAB"), null, null, null, null, null, Instant.now());
-        var content = rows.page(workspace, account, filter, false, null, 5).content();
+    private Map<String, Object> only(Workspace workspace, long account) {
+        var content = asList(
+                as(workspace, account, "/items?type=gitlab.merge_request").get("content"));
         assertThat(content).hasSize(1);
-        return content.getFirst();
+        return asMap(content.getFirst());
     }
 
-    private static WorkItemQuery query(String key, String value) {
-        return WorkItemQuery.parse(Map.of(key, List.of(value)), Set.of());
+    private Map<String, Object> as(Workspace workspace, long account, String path) {
+        return Objects.requireNonNull(http.get()
+                .uri(WORK + path, workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody());
     }
 
     private Map<String, Object> body(Workspace workspace, String path) {
@@ -380,7 +754,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .collect(Collectors.toMap(
                         group -> String.valueOf(
                                 asMap(group.get("by")).values().iterator().next()),
-                        group -> count(group.get("count"))));
+                        group -> ((Number) Objects.requireNonNull(group.get("count"))).intValue()));
     }
 
     private static int count(@Nullable Object counted) {
@@ -445,9 +819,13 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** One sync of {@code target} listed exactly {@code readers}. */
     private void listed(Workspace target, Repository repository, User... readers) {
+        listed(target, WorkspaceTestFixtures.sourceId(Objects.requireNonNull(target.getId())), repository, readers);
+    }
+
+    private void listed(Workspace target, long connection, Repository repository, User... readers) {
         long space = Objects.requireNonNull(target.getId());
         var monitor = monitors.findOneByWorkspaceIdAndConnectionIdAndNativeId(
-                        space, WorkspaceTestFixtures.sourceId(space), repository.getNativeId())
+                        space, connection, repository.getNativeId())
                 .orElseThrow();
         syncTargets.recordRepositoryReaders(
                 syncTargets.beginReadersProof(

@@ -35,7 +35,13 @@ const summary = {
 	attempts: 1,
 	costUsd: 0.03,
 } satisfies RunSummary;
-beforeAll(async () => loadRouteCode(root, route), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => {
+	await loadRouteCode(root, route);
+	// The live page loads these two outside the route chunks: the record when a reader opens a check
+	// or step, and the form when the reader reaches for its button.
+	await import("@/routes/_authenticated/w/$workspaceSlug/-LiveReviewRecord");
+	await import("@/areas/reviews/live-review/RepeatQuestionDialog");
+}, ROUTE_RENDER_WAIT.timeout);
 it("shows only operational facts for Mentor activity, even when a response contains more", async () => {
 	server.use(
 		http.get("*/workspaces/acme/runs", () =>
@@ -121,7 +127,7 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 	// The step that holds other steps is closed after its end. Its details list them.
 	await userEvent.click(await screen.findByRole("rowheader", { name: /Check practices/u }));
 	await userEvent.click(await screen.findByRole("button", { name: "Read sources" }));
-	await screen.findByText("Read README.md, lines 3–9.");
+	await screen.findByText("Read README.md, lines 3–9.", undefined, ROUTE_RENDER_WAIT);
 	const stream = [...FakeEventSource.instances]
 		.reverse()
 		.find((source) => source.url.endsWith(`/runs/${run}/live`));
@@ -193,77 +199,121 @@ const view = {
 	graph: closed,
 };
 
-it("compares saved answers for the selected practice and requests both versions", async () => {
-	const caseId = "e0ff2acf-1355-4333-a1f6-d203ea1ecdd7";
-	const requests: unknown[] = [];
-	server.use(
+const caseId = "e0ff2acf-1355-4333-a1f6-d203ea1ecdd7";
+const expectation = {
+	practice: "explanation",
+	decidedAtVersion: "72",
+	decidedAtVersionNumber: 3,
+	expected: "MET",
+	why: "The closing comment gives the reason.",
+	revision: 2,
+	changedByYou: true,
+	changedAt: start,
+};
+const testSide = { review: review.id, run, state: "COMPLETED", limits: [], startedAt: start };
+function testHandlers() {
+	return [
 		http.post("*/workspaces/acme/calibration/workflow", () => HttpResponse.json(view)),
-		http.get("*/workspaces/acme/practice-trials/cases", () =>
+		http.get("*/workspaces/acme/calibration/test-cases", () =>
 			HttpResponse.json({
 				content: [
 					{
-						caseRef: caseId,
+						id: caseId,
+						itemId: "5",
+						reference: review.item.reference,
+						itemVersion: "version",
 						capturedAt: start,
 						expiresAt: end,
-						reference: review.item.reference,
-						expected: { outcome: "MET", setAt: start, expectationVersion: start.toISOString() },
+						limitations: [],
+						expectations: [expectation],
 					},
 				],
 			}),
 		),
-		http.get("*/workspaces/acme/calibration/cases/:caseId/reports", ({ request }) => {
-			expect(new URL(request.url).searchParams.get("practiceVersion")).toBe("72");
-			const report = {
-				caseId,
-				run,
-				review: review.id,
-				state: "COMPLETED",
-				limits: [],
-				gains: [],
-				regressions: [],
-				steps: [],
-				finding: "tested",
-				mode: "full",
-				practiceVersion: "72",
-			};
-			return HttpResponse.json([
-				{
-					...report,
-					version: "420",
-					pairs: [{ after: "NOT_MET", afterSummary: "Previous answer" }],
-				},
-				{
-					...report,
-					version: "429",
-					costUsd: 0.07,
-					steps: [{ state: "reused" }],
-					finding: "repaired",
-					pairs: [{ after: "MET", afterSummary: "New answer" }],
-				},
+		http.get("*/workspaces/acme/calibration/tests", ({ request }) => {
+			const query = new URL(request.url).searchParams;
+			expect([query.get("workflow"), query.get("version"), query.getAll("cases")]).toStrictEqual([
+				"default",
+				"429",
+				[caseId],
 			]);
-		}),
-		http.post("*/workspaces/acme/calibration/tryVersion", async ({ request }) => {
-			requests.push(await request.json());
-			return HttpResponse.json({});
+			return HttpResponse.json({
+				workflow: "default",
+				version: "429",
+				active: "420",
+				refused: [],
+				rows: [
+					{
+						caseId,
+						practice: "explanation",
+						practiceVersion: "72",
+						expectation,
+						inUse: { ...testSide, outcome: "NOT_MET", summary: "Previous answer" },
+						tested: { ...testSide, outcome: "MET", summary: "New answer" },
+						reading: "NOW_RIGHT",
+					},
+				],
+			});
 		}),
 		...reviewHandlers(),
+	];
+}
+
+it("shows the tests of the version beside the version in use and runs them for the listed cases", async () => {
+	const requests: unknown[] = [];
+	server.use(
+		...testHandlers(),
+		http.post("*/workspaces/acme/calibration/tests", async ({ request }) => {
+			requests.push(await request.json());
+			return HttpResponse.json({ workflow: "default", version: "429", rows: [], refused: [] });
+		}),
 	);
 	renderRouteAtWithRouter("/w/acme/admin/workflows/default");
 	await userEvent.click(await screen.findByRole("tab", { name: "Tests" }, ROUTE_RENDER_WAIT));
-	await screen.findByText("Now right");
-	const table = within(screen.getByRole("table", { name: "Saved cases" }));
-	await userEvent.click(table.getByRole("button"));
-	screen.getByText("Previous answer");
+	await screen.findAllByText("Now right");
+	const table = within(screen.getByRole("table", { name: "Test cases" }));
+	await userEvent.click(table.getByRole("link"));
+	await screen.findByText("Previous answer");
 	screen.getByText("New answer");
-	screen.getByText("Confirmed fix");
-	screen.getByText(/Cost \$0.07.*1 reused/u);
-	await userEvent.click(screen.getByRole("button", { name: "Run test" }));
+	screen.getByText("Only you can read the answer and this reason.");
+	await userEvent.keyboard("{Escape}");
+	await userEvent.click(await screen.findByRole("button", { name: "Run tests" }));
+	await waitFor(() => expect(requests).toHaveLength(1));
+	expect(requests).toMatchObject([{ workflow: "default", version: "429", cases: [caseId] }]);
+});
+
+it("keeps the draft beside the answer of another admin and saves over it with their revision", async () => {
+	const requests: { revision: number; why: string }[] = [];
+	const theirs = { ...expectation, expected: "NOT_MET", why: "Theirs.", revision: 3 };
+	server.use(
+		...testHandlers(),
+		http.put(
+			"*/workspaces/acme/calibration/test-cases/:caseId/expectation",
+			async ({ request }) => {
+				const body = z
+					.object({ revision: z.number(), why: z.string() })
+					.parse(await request.json());
+				requests.push(body);
+				const saved = { ...theirs, expected: "MET", why: body.why, revision: 4 };
+				const answers = [
+					{ state: "conflict", expectation: theirs },
+					{ state: "saved", expectation: saved },
+				];
+				return HttpResponse.json(answers[requests.length - 1]);
+			},
+		),
+	);
+	renderRouteAtWithRouter(`/w/acme/admin/workflows/default?detail=test:${caseId}~72`);
+	const reason = await screen.findByRole("textbox", { name: "Reason" }, ROUTE_RENDER_WAIT);
+	await userEvent.type(reason, " Mine.");
+	await userEvent.click(screen.getByRole("button", { name: "Save expected answer" }));
+	await screen.findByText(/Theirs\./u);
+	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Reason" }).value).toBe(
+		"The closing comment gives the reason. Mine.",
+	);
+	await userEvent.click(screen.getByRole("button", { name: "Save expected answer" }));
 	await waitFor(() => expect(requests).toHaveLength(2));
-	const expected = { workflow: "default", practiceVersion: "72", caseId, mode: "full" };
-	expect(requests).toMatchObject([
-		{ ...expected, version: "420" },
-		{ ...expected, version: "429" },
-	]);
+	expect(requests.map((request) => request.revision)).toStrictEqual([2, 3]);
 });
 
 const topicId = "54680d5f-2100-4a05-add1-77df229240ba";
@@ -296,25 +346,11 @@ function personalHandlers() {
 		),
 	];
 }
-it("follows a private activity run and searches across conversation pages to the matching thread", async () => {
+it("searches across conversation pages to the matching thread", async () => {
 	const searchRequests: (string | null)[] = [];
 	server.use(
 		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", () =>
-			HttpResponse.json({
-				content: [
-					{
-						position: 1,
-						kind: "task",
-						state: "finished",
-						conversation: room.id,
-						review: review.id,
-						run,
-						cause: { source: "user", id: "message", at: start },
-					},
-				],
-			}),
-		),
+		http.get("*/workspaces/acme/mentor/activity", () => HttpResponse.json({ content: [] })),
 		http.get("*/workspaces/acme/conversations", () => HttpResponse.json([room])),
 		http.get("*/workspaces/acme/conversations/search", ({ request }) => {
 			const params = new URL(request.url).searchParams;
@@ -324,9 +360,9 @@ it("follows a private activity run and searches across conversation pages to the
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/mentor");
-	const link = await screen.findByRole("link", { name: "Open run" }, ROUTE_RENDER_WAIT);
-	expect(link.getAttribute("href")).toBe(`/w/acme/my-reviews/${review.id}/runs/${run}`);
-	await userEvent.click(screen.getByRole("tab", { name: "Conversations" }));
+	await userEvent.click(
+		await screen.findByRole("tab", { name: "Conversations" }, ROUTE_RENDER_WAIT),
+	);
 	await userEvent.type(
 		await screen.findByRole("textbox", { name: "Search messages" }),
 		"planning{Enter}",
@@ -557,53 +593,37 @@ it("reads personal steps from the member route without an admin request", async 
 	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
 });
 
-it("saves the server revision of each expected answer without rounding it to milliseconds", async () => {
-	const id = "c13d623c-7845-47fd-a144-a97a88d9ad4b";
-	const expectationVersion = "2026-03-21T08:20:00.123456Z";
+it("turns automatic adoption off and offers no conditions to choose", async () => {
 	const setting = {
 		...view.setting,
 		mode: "automatic",
 		revision: 4,
 		maxCostUsd: 5,
-		cases: [{ id, expectationVersion }],
+		cases: [{ id: caseId, expectationVersion: "2026-03-21T08:20:00.123456Z" }],
 	};
 	const changes: unknown[] = [];
 	server.use(
 		http.post("*/workspaces/acme/calibration/workflow", () =>
 			HttpResponse.json({ ...view, setting }),
 		),
-		http.get("*/workspaces/acme/practice-trials/cases", () =>
-			HttpResponse.json({
-				content: [
-					{
-						caseRef: id,
-						capturedAt: start,
-						expiresAt: end,
-						reference: review.item.reference,
-						expected: { outcome: "MET", setAt: expectationVersion, expectationVersion },
-					},
-				],
-			}),
-		),
-		http.get("*/workspaces/acme/calibration/cases/:caseId/reports", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/calibration/test-cases", () => HttpResponse.json({ content: [] })),
 		http.post("*/workspaces/acme/calibration/setting", async ({ request }) => {
 			changes.push(await request.json());
-			return HttpResponse.json({ ...view, setting, state: "saved" });
+			return HttpResponse.json({ ...view, state: "saved" });
 		}),
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/admin/workflows/default");
 	await userEvent.click(await screen.findByRole("tab", { name: "Tests" }, ROUTE_RENDER_WAIT));
-	await screen.findByRole("table", { name: "Saved cases" });
-	await userEvent.click(screen.getByRole("button", { name: /Automatic adoption · On/u }));
-	await userEvent.click(screen.getByRole("button", { name: "Save automatic adoption" }));
-	await waitFor(() => expect(changes).toStrictEqual([setting]));
-	await userEvent.click(screen.getByRole("button", { name: "Clear case selection" }));
-	expect(
-		screen.getByRole("button", { name: "Save automatic adoption" }).hasAttribute("disabled"),
-	).toBe(true);
+	await screen.findByText("Automatic adoption is on");
+	expect(screen.queryByRole("button", { name: "Save automatic adoption" })).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "Turn off automatic adoption" }));
+	await waitFor(() =>
+		expect(changes).toStrictEqual([
+			{ workflow: "default", revision: 4, mode: "manual", cases: [], requireRepair: false },
+		]),
+	);
 });
-
 it("keeps a conflicting edit and retries with the recorded draft revision", async ({
 	onTestFinished,
 }) => {
@@ -746,85 +766,26 @@ it("keeps a sibling result when the model returned an invalid answer and lists a
 	screen.getByText(/Example model · Response received/u);
 });
 
-it("waits for the latest activity page to stop the current task generation", async () => {
-	const cause = { at: start, id: "message", source: "user" };
-	const task = {
-		task: "t1",
-		state: "running",
-		generation: 1,
-		source: "42",
-		revision: "one",
-		cause,
-		conversation: room.id,
-		latestInstruction: { message: "1", text: "Look at the test." },
-	};
-	const entry = { position: 1, conversation: room.id, kind: "task", state: "running", cause, task };
-	const changes: unknown[] = [];
+it("loads the later activity of the Mentor on request", async () => {
 	const cursors: (string | null)[] = [];
+	const row = { position: 1, at: start, source: "person", kind: "said", conversation: room.id };
+	const pages = new Map([
+		[null, { content: [row], nextCursor: "1" }],
+		["1", { content: [{ ...row, position: 2, kind: "quiet", reason: "quiet" }] }],
+	]);
 	server.use(
 		...personalHandlers(),
 		http.get("*/workspaces/acme/mentor/activity", ({ request }) => {
-			const params = new URL(request.url).searchParams;
-			expect(params.has("after")).toBe(false);
-			const cursor = params.get("cursor");
+			const cursor = new URL(request.url).searchParams.get("cursor");
 			cursors.push(cursor);
-			const pages = new Map([
-				[null, { content: [entry], nextCursor: "1" }],
-				["1", { content: [{ ...entry, position: 2, task: { ...task, generation: 2 } }] }],
-			]);
 			return HttpResponse.json(pages.get(cursor));
 		}),
-		http.patch("*/workspaces/acme/mentor/tasks/t1", async ({ request }) => {
-			changes.push(await request.json());
-			return HttpResponse.json({});
-		}),
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter("/w/acme/mentor");
-	const more = await screen.findByRole(
-		"button",
-		{ name: "More recent activity" },
-		ROUTE_RENDER_WAIT,
-	);
-	expect(screen.queryByRole("button", { name: "Stop task" })).toBeNull();
-	await userEvent.click(more);
-	await userEvent.click(await screen.findByRole("button", { name: "Stop task" }));
-	await waitFor(() =>
-		expect(changes).toMatchObject([{ generation: 2, conversation: room.id, cancel: true }]),
-	);
+	await screen.findByText("Message", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText("No message sent")).toBeNull();
+	await userEvent.click(await screen.findByRole("button", { name: "More recent activity" }));
+	await screen.findByText("No message sent");
 	expect(cursors.slice(0, 2)).toStrictEqual([null, "1"]);
-});
-it("pauses and resumes an automation using successive versions", async () => {
-	const automation = {
-		id: run,
-		version: 1,
-		conversation: "main",
-		state: "enabled",
-		trigger: { event: "checks", work: "42" },
-		stop: { kind: "untilCanceled" },
-		instruction: "Let me know when checks pass.",
-	};
-	const changes: unknown[] = [];
-	const rules = [
-		automation,
-		{ ...automation, state: "paused", version: 2 },
-		{ ...automation, version: 3 },
-	];
-	server.use(
-		...personalHandlers(),
-		http.get("*/workspaces/acme/mentor/activity", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/acme/mentor/automations", () =>
-			HttpResponse.json([rules[changes.length]]),
-		),
-		http.put("*/workspaces/acme/mentor/automations/:id", async ({ request }) => {
-			changes.push(await request.json());
-			return HttpResponse.json({});
-		}),
-		...reviewHandlers(),
-	);
-	renderRouteAtWithRouter("/w/acme/mentor");
-	await userEvent.click(await screen.findByRole("tab", { name: "Automations" }, ROUTE_RENDER_WAIT));
-	await userEvent.click(await screen.findByRole("button", { name: "Pause" }));
-	await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
-	await waitFor(() => expect(changes).toStrictEqual(rules.slice(1)));
 });

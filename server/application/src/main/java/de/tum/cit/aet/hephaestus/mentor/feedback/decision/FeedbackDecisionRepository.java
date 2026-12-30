@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.decision;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilitySql;
 import java.time.Instant;
 import java.util.Collection;

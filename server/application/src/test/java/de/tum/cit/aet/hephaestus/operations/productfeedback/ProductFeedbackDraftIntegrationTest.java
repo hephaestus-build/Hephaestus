@@ -17,7 +17,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftCallFixture;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftFixture;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftRuns;
@@ -28,6 +31,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeleti
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -47,6 +51,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingIntegrationTest {
@@ -73,6 +78,9 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @Autowired
     private LlmModelRepository models;
+
+    @Autowired
+    private LlmModelPriceRepository prices;
 
     @Autowired
     private AccountRepository accounts;
@@ -112,6 +120,14 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         BudgetFixtures.installation(jdbc, null);
         var connection = connections.save(LlmCatalogTestFixtures.connection("draft-" + System.nanoTime()));
         model = models.save(LlmCatalogTestFixtures.model(connection, "draft-" + System.nanoTime(), "draft-upstream"));
+        // A model without a price serves no call.
+        var price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(new BigDecimal("2"));
+        price.setPer1mOutputUsd(new BigDecimal("8"));
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
         ProductFeedbackDestination destination = destination();
         previousPublic = destination.getPublicRepository();
         previousPrivate = destination.getPrivateRepository();
@@ -307,7 +323,9 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var counter = drafts("deadline");
         double before = counter.count();
 
+        ScheduledLocks.free(jdbc, ReportDraftRuns.class, "expire");
         runs.expire();
+        ScheduledLocks.free(jdbc, ReportDraftRuns.class, "expire");
         runs.expire();
 
         assertThat(counter.count()).isEqualTo(before + 1);
@@ -374,7 +392,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 .when(runtime.client())
                 .startText(anyString(), anyString(), anyString(), any());
 
-        runs.start(new ReportDraftRuns.Start(subject(report)));
+        AopTestUtils.<ReportDraftRuns>getTargetObject(runs).start(new ReportDraftRuns.Start(subject(report)));
 
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.DRAFT_QUEUED);
     }
@@ -387,9 +405,11 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 .startText(anyString(), anyString(), anyString(), any());
         doReturn(ReportDraftFixture.state("running")).when(runtime.client()).eraseText(anyString());
 
-        assertThatThrownBy(() -> runs.start(new ReportDraftRuns.Start(subject(report))))
+        // The listeners run on another thread; their own object throws to the caller.
+        ReportDraftRuns listeners = AopTestUtils.getTargetObject(runs);
+        assertThatThrownBy(() -> listeners.start(new ReportDraftRuns.Start(subject(report))))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> runs.erase(new ReportDraftRuns.Erase(subject(report))))
+        assertThatThrownBy(() -> listeners.erase(new ReportDraftRuns.Erase(subject(report))))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -423,9 +443,8 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 ? meetings.meet(Tx.stopping(erase, "ORDER BY feedback_id FOR UPDATE"), Tx.running(write))
                 : meetings.meet(Tx.stopping(write, "for no key update"), Tx.running(erase));
 
-        assertThat(met.secondWaited()).isTrue();
-        assertThat(met.first()).isTrue();
-        assertThat(met.second()).isEqualTo(!deleteFirst);
+        // In one assertion, so a failure also shows whether each of them found the report.
+        assertThat(met).isEqualTo(new MeetingTransactions.Outcome<>(true, true, !deleteFirst));
         assertThat(filings.findById(report)).isEmpty();
         assertThat(calls(report)).isZero();
         verify(runtime.client(), atLeastOnce()).eraseText(subject(report).key());

@@ -51,7 +51,7 @@ export const Error = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load provider resource cleanup")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load provider resource cleanup")).toBeVisible();
 	},
 });
 export const WorkspaceAdministrator = meta.story({
@@ -265,11 +265,9 @@ export const InstanceOverviewWithOwner = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("link", { name: /^Open connection administration/u }),
-		).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /^Open connection/u })).toHaveAttribute(
 			"href",
-			"/w/platform/admin/integrations/outline?connectionId=7&cleanupConnection=7",
+			expect.stringMatching(/^\/w\/platform\/admin\/integrations\?detail=.*connection(?::|%3A)7/u),
 		);
 		await expect(
 			canvas.getByText(
@@ -296,7 +294,9 @@ export const UnknownTool = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Workspace platform, connection 7");
-		await expect(canvas.queryByRole("link")).toBeNull();
+		// Every connection has the same address, so a tool that this version does not know opens too.
+		await expect(
+			canvas.getByRole("link", { name: "Open connection for platform, connection 7" }),
+		).toBeVisible();
 	},
 });

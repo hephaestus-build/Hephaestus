@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -32,20 +34,25 @@ class ReviewAnswersQuery implements ReviewAnswers {
             var snapshots = basis.readAll(
                     workspaceId,
                     links.stream().map(Link::getFeedbackId).distinct().toList());
-            var items = new HashSet<Long>();
-            for (var link : links) {
-                var item = link.getItemId();
-                if (item != null) items.add(item);
-            }
-            snapshots.values().forEach(snapshot -> items.addAll(snapshot.itemIds()));
-            var readable = work.readable(workspaceId, items, accountId);
+            var byFeedback = new HashMap<UUID, Set<WorkReadAccess.Reviewed>>();
+            var items = new HashSet<WorkReadAccess.Reviewed>();
             for (var link : links) {
                 var support = snapshots.get(link.getFeedbackId());
+                if (support == null || !support.readable()) continue;
+                var required = new HashSet<WorkReadAccess.Reviewed>();
+                support.results()
+                        .forEach(result ->
+                                required.add(new WorkReadAccess.Reviewed(result.reviewId(), result.itemId())));
                 var item = link.getItemId();
-                if (support != null
-                        && support.readable()
-                        && (item == null || readable.contains(item))
-                        && readable.containsAll(support.itemIds())) {
+                if (item != null && required.stream().noneMatch(entry -> entry.itemId() == item.longValue()))
+                    required.add(new WorkReadAccess.Reviewed(null, item));
+                byFeedback.put(link.getFeedbackId(), required);
+                items.addAll(required);
+            }
+            var readable = work.readable(workspaceId, items, accountId);
+            for (var link : links) {
+                var required = byFeedback.get(link.getFeedbackId());
+                if (required != null && readable.containsAll(required)) {
                     visible.add(link);
                     if (visible.size() >= limit) return visible;
                 }

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -14,7 +15,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class RepositoryItemDescriptor implements ItemDescriptor {
+public class RepositoryItemDescriptor implements ItemDescriptor, ItemDescriptor.RepositoryWork {
     @Override
     public ItemKind kind() {
         return ScmItemEvents.REPOSITORY;
@@ -43,6 +44,11 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
     @Override
     public boolean reviewable() {
         return false;
+    }
+
+    @Override
+    public Set<Feature> repositoryFeatures() {
+        return Set.of(Feature.FILES);
     }
 
     @Override

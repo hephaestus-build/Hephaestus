@@ -108,6 +108,11 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The feedback written from a board's reviews and the rows that it rests on: no account.
             "board_feedback",
             "board_feedback_source",
+            // The number of an item's news, and a problem in its feedback plan: where it is, how it changed and the
+            // code names in the finding, no account. The people whom the plan tells it are in the feedback_plan store,
+            // whose step also deletes a problem that only the erased person was to be told.
+            "item_news_head",
+            "feedback_plan_problem",
             // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
             // account.
             // The people beside a plan are in the mentoring_plan_person store.
@@ -293,6 +298,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
             Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
+            Map.entry(
+                    "case_expectation.proven_by",
+                    "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
             Map.entry("organization.login", "The login of a provider organization"),
             Map.entry(
                     "git_commit.on_behalf_of_login",

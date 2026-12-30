@@ -21,10 +21,10 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -32,11 +32,11 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorWriter;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorRetentionService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -194,7 +194,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Result result = resultOn(document);
 
         retention.tombstone(
-                outlineAccess.access(ws).orElseThrow(),
+                outlineAccess.access(ws, connection.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,
@@ -235,7 +235,9 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Result result = resultOn(document);
         tombstone(document);
         assertThat(mirror.dropStaleTombstones(
-                        outlineAccess.access(ws).orElseThrow(), Instant.now().plusSeconds(60), EventSteps.untracked()))
+                        outlineAccess.access(ws, connection.getId()).orElseThrow(),
+                        Instant.now().plusSeconds(60),
+                        EventSteps.untracked()))
                 .isOne();
         assertThat(exists(result)).isTrue();
 
@@ -283,7 +285,11 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered kept = answerReadingArchive(List.of(other), readCall(FILE), "From the other document.");
         Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the reported document.");
         Result result = resultOn(document);
-        var source = outlineAccess.access(ws).orElseThrow().grant().connection();
+        var source = outlineAccess
+                .access(ws, connection.getId())
+                .orElseThrow()
+                .grant()
+                .connection();
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws);
 
         String id = type == Resource.DOCUMENT ? document.getDocumentId() : document.getCollectionId();
@@ -295,7 +301,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void tombstone(OutlineDocument document) {
         assertThat(retention.tombstone(
-                        outlineAccess.access(ws).orElseThrow(),
+                        outlineAccess.access(ws, connection.getId()).orElseThrow(),
                         document.getDocumentId(),
                         Instant.now(),
                         null,
@@ -307,7 +313,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     /** A later sync finds the document again and writes it as any other. */
     private OutlineDocument comesBack(OutlineDocument document) {
         var written = Objects.requireNonNull(mirror.upsertDocument(
-                outlineAccess.access(ws).orElseThrow(),
+                outlineAccess.access(ws, connection.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 row -> {
@@ -521,7 +527,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(documents.existsById(document.getId())).isTrue();
         assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(reloaded().getEraseAfter()).isNotNull();
-        assertThatThrownBy(() -> lifecycle.requireNothingToErase(ws, IntegrationKind.OUTLINE, TEAM))
+        assertThatThrownBy(() -> ConnectionFixtures.connect(lifecycle, reloaded()))
                 .isInstanceOf(ConnectionDataKeptException.class);
 
         sweeper.sweepNow();
@@ -569,7 +575,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 List.of(document), readCall("inputs/context/results_history.json"), "From your results.");
 
         retention.tombstone(
-                outlineAccess.access(ws).orElseThrow(),
+                outlineAccess.access(ws, connection.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,
@@ -601,7 +607,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered read = answerReadingArchive(List.of(document), call(parts[0], arguments), "It said so.");
 
         retention.tombstone(
-                outlineAccess.access(ws).orElseThrow(),
+                outlineAccess.access(ws, connection.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,
@@ -620,7 +626,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered readErased = answerReadingArchive(List.of(erased), readCall(FILE), "From the erased document.");
 
         retention.tombstone(
-                outlineAccess.access(ws).orElseThrow(),
+                outlineAccess.access(ws, connection.getId()).orElseThrow(),
                 erased.getDocumentId(),
                 Instant.now(),
                 null,
@@ -712,7 +718,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                         List.of(new ConversationBasis.Source(SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))))
                 .isTrue());
         retention.tombstone(
-                outlineAccess.access(ws).orElseThrow(),
+                outlineAccess.access(ws, connection.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -33,8 +35,12 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @OwnerScope.StoredOwnerOperation
 public class MentorOperations {
+    /** Why an operation of the person's page needs no budget. */
+    public static final String STARTS_NO_MODEL = "asks the person's own session and starts no model";
+
     private final MentorAbsorption absorption;
     private final RuntimeClient runtime;
+    private final AccountGenerations accounts;
     private final Members members;
     private final Removals removals;
     private final TransactionTemplate transactions;
@@ -87,6 +93,12 @@ public class MentorOperations {
             // An erasure that starts now waits, so it finds the row of a store that this call makes.
             if (writes && !removals.holdForAccount(account, Removals.AccountWrite.CONTENT))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            // A live stream comes here for each read, so it ends when an admin blocks the account.
+            switch (accounts.holdActive(account)) {
+                case Hold.Held<Long> _ -> {}
+                case Hold.Missing<Long> _ -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                case Hold.Busy<Long> _ -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            }
             switch (members.tryHold(workspace, account)) {
                 case ACTIVE -> absorption.check(workspace, account);
                 case INACTIVE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
@@ -123,7 +135,7 @@ public class MentorOperations {
     }
 
     private JsonNode send(long workspace, long account, String op, String key, JsonNode body) {
-        return runtime.post(op, workspace, owner(workspace, account), "account:" + account, 1, "PERSONAL", key, body);
+        return runtime.post(op, workspace, owner(workspace, account), "account:" + account, key, body);
     }
 
     static JsonNode value(JsonNode response) {
@@ -206,8 +218,6 @@ public class MentorOperations {
                 workspace,
                 owner(workspace, account),
                 "system",
-                1,
-                "PERSONAL",
                 event,
                 envelope(address(workspace, account), "event", event, event, clock.instant(), input)));
     }

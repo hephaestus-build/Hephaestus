@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitorCandidate;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -39,7 +37,6 @@ class ItemReadersAdapter implements ItemReaders {
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
     private final ScmItemSourceAccess sources;
-    private final WorkspaceTeamRepositorySettingsRepository settings;
 
     /** An item with the id of its repository, which is not the id of the repository's own item. */
     private record Located(Stored item, long repositoryId) {}
@@ -60,27 +57,16 @@ class ItemReadersAdapter implements ItemReaders {
                 .filter(found ->
                         sources.permits(ref(workspaceId, found.item()), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .toList();
-        var onGitHub = onGitHub(candidates.stream().map(Located::repositoryId).collect(Collectors.toSet()));
+        var undivided = undivided(candidates.stream().map(Located::repositoryId).collect(Collectors.toSet()));
         // Without an account, only a public repository is confirmed.
-        Set<Long> open = onGitHub.isEmpty() ? Set.of() : access.confirmedForAll(workspaceId, onGitHub, List::of);
+        Set<Long> open = undivided.isEmpty() ? Set.of() : access.confirmedForAll(workspaceId, undivided, List::of);
         return candidates.stream()
                 .filter(found -> found.repositoryId() == place.repositoryId()
-                        // A GitHub repository has one set of readers. A GitLab project can limit issues, merge requests
-                        // and files each to fewer people, and nothing stored says whether it does.
-                        ? onGitHub.contains(found.repositoryId())
+                        // Elsewhere the repository can limit each kind of work to fewer people, and nothing stored says
+                        // whether it does.
+                        ? undivided.contains(found.repositoryId())
                                 || found.item().kind().equals(place.item().kind())
                         : open.contains(found.repositoryId()))
-                .map(found -> found.item().id())
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Set<Long> hiddenFromContributions(long workspaceId, Collection<Long> itemIds) {
-        var hidden = settings.findHiddenRepositoryIdsByWorkspace(workspaceId);
-        if (hidden.isEmpty()) return Set.of();
-        return locate(workspaceId, Set.copyOf(itemIds)).values().stream()
-                .filter(found -> hidden.contains(found.repositoryId()))
                 .map(found -> found.item().id())
                 .collect(Collectors.toUnmodifiableSet());
     }
@@ -102,15 +88,16 @@ class ItemReadersAdapter implements ItemReaders {
         return located;
     }
 
-    private Set<Long> onGitHub(Set<Long> repositoryIds) {
+    /** The repositories that show all their work to each reader. */
+    private Set<Long> undivided(Set<Long> repositoryIds) {
         if (repositoryIds.isEmpty()) return Set.of();
         var found = repositories.findMonitorCandidates(List.copyOf(repositoryIds));
         var known = providers.requireByIds(
                 found.stream().map(MonitorCandidate::providerId).collect(Collectors.toSet()));
         return found.stream()
                 .filter(repository -> Objects.requireNonNull(known.get(repository.providerId()))
-                                .type()
-                        == IdentityProviderType.GITHUB)
+                        .type()
+                        .showsAllWorkToEachReader())
                 .map(MonitorCandidate::id)
                 .collect(Collectors.toSet());
     }

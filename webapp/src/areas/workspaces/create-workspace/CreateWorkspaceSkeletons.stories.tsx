@@ -4,11 +4,7 @@ import preview from "#.storybook/preview";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import {
-	GitLabWizardSkeleton,
-	InstallActionSkeleton,
-	ProviderChoiceSkeleton,
-} from "./CreateWorkspaceSkeletons";
+import { GitLabWizardSkeleton, InstallActionSkeleton } from "./CreateWorkspaceSkeletons";
 
 /**
  * What the workspace creation pages show while the provider options are read. Each is the outline
@@ -28,16 +24,6 @@ const meta = preview.meta({
 
 /** Past the one second they wait for. */
 const SHOWN = { timeout: 3000 };
-
-/** The two provider cards, in the grid that the real cards take. */
-export const ProviderChoice = meta.story({
-	render: () => <ProviderChoiceSkeleton />,
-	play: async ({ canvas }) => {
-		// A read that answers within a second shows no stand-in at all.
-		await expect(canvas.queryByText("Loading the providers…")).toBeNull();
-		await expect(await canvas.findByText("Loading the providers…", undefined, SHOWN)).toBeVisible();
-	},
-});
 
 /** The instructions and install button on the GitHub page. */
 export const InstallAction = meta.story({

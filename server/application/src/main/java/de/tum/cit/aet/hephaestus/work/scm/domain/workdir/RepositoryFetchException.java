@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
-import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal;
 import java.io.Serial;
 import java.util.Objects;
 import org.eclipse.jgit.api.errors.GitAPIException;

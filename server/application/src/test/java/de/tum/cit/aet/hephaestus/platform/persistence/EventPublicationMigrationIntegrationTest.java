@@ -50,6 +50,7 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String CONNECTIONS_FOLDERS = "1797930001000-1";
     private static final String CONNECTIONS_FINAL_NAMES = "1797973201000-1";
     private static final String WORKSPACE_RESUMED_EVENT = "1798511286000-1";
+    private static final String INTEGRATIONS_FOLDERS = "1798657524000-1";
     /** Every move after the upgrade floor, in the order in which a database runs them. A later move can rename a class again. */
     private static final List<String> MOVES = List.of(
             "all",
@@ -57,7 +58,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             "connections-folders",
             "connections-final-names",
             "reviewed-item",
-            "workspace-resumed-event");
+            "workspace-resumed-event",
+            "integrations-folders");
 
     private static final Identity READBACK_LISTENER = Identity.of(
             "mentor.job" + ".FeedbackRepairWake.observed", "delivery.spi" + ".FeedbackReadbackObservedEvent");
@@ -65,6 +67,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
+            Identity.of("reviews.job.ReviewJobCompletionService.cancel", "reviews.spi.ReviewCancellationRequested")
+                    .listener(),
             // No release had this listener or its event.
             Identity.of("workspaces.WorkspaceActivationService.onResumed", "workspaces.contract.WorkspaceResumedEvent")
                     .listener(),
@@ -73,6 +77,12 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                             "mentor.conversation.turn.ConversationReceiptsDue")
                     .listener(),
             Identity.of("mentor.job.CompositionInputsRelease.ended", "reviews.job.CompositionAttemptEnded")
+                    .listener(),
+            Identity.of(
+                            "mentor.feedback.thread.FeedbackThreadResolver.recorded",
+                            "reviews.result" + ".ProblemLineageRecorded")
+                    .listener(),
+            Identity.of("reviews.review.ItemEventReviewListener.on", "work.api" + ".ItemSourceObserved")
                     .listener(),
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
                     + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",
@@ -227,6 +237,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResolveBothListenersWhenTheWorkspaceResumedEventMoves() throws Exception {
         verifyMove("workspace-resumed-event", WORKSPACE_RESUMED_EVENT, 2, 1, "moved", UnaryOperator.identity());
+    }
+
+    @Test
+    void shouldResolveEveryPublicationWhenEachModuleGetsItsIntegrationsFolder() throws Exception {
+        verifyMove("integrations-folders", INTEGRATIONS_FOLDERS, 14, 7, "moved", UnaryOperator.identity());
     }
 
     @Test

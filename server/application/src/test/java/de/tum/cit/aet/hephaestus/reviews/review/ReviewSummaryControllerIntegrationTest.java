@@ -403,6 +403,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldCountThePracticesThatEarlierAttemptsEndedWhileAReviewWaitsToContinue() {
         var review = data.continuingReview(scenario, scenarioAccountId, 1, 3);
+        data.waitingRun(review, Instant.now());
 
         get("/practices/reviews?queueState=WAITING")
                 .expectStatus()
@@ -446,6 +447,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNameNoDeveloperInTheQueue() {
         var review = data.queuedReviewOfOnePerson(scenario, scenarioAccountId);
+        data.waitingRun(review, Instant.now());
 
         get("/practices/reviews/queue")
                 .expectStatus()
@@ -461,6 +463,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldNotCountAPracticeWithheldBeforeTheFirstAttemptAsFinished() {
         var review = data.continuingReview(scenario, scenarioAccountId, 0, 2);
         data.withheldAtCreation(scenario, review);
+        data.waitingRun(review, Instant.now());
 
         get("/practices/reviews/queue")
                 .expectStatus()
@@ -523,10 +526,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportObservationsAsReadyOnlyOnceTheyAreSealed() {
-        // Every practice ended, but the attempt keeps what it staged private until the seal.
+        // Every practice ended, and none of them has a result.
         var staged = data.continuingReview(scenario, scenarioAccountId, 2, 2);
         var sealed = data.result(
                 scenario, ResultOutcome.MET, Instant.parse("2026-10-20T00:00:00Z"), ReviewStatus.RUNNING, null);
+        jdbc.sql("UPDATE review_item SET attempted_at = now() WHERE review_id = :id AND workspace_id = :ws")
+                .param("id", sealed.getReviewId())
+                .param("ws", scenario.workspace().getId())
+                .update();
 
         get("/practices/reviews/" + staged.getId())
                 .expectStatus()
@@ -636,14 +643,14 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldListOnlyReviewsWhoseJobIsInTheQueueStateAsTheQueueCountsIt() {
+    void shouldListOnlyReviewsWhoseRunIsInTheQueueStateAsTheQueueCountsIt() {
         var at = Instant.parse("2026-10-20T00:00:00Z");
         var waiting = data.result(scenario, ResultOutcome.MET, at);
-        data.activeJob(waiting, "QUEUED");
+        data.run(waiting.getWorkspaceId(), waiting.getReviewId(), at, null, null);
         var running = data.result(scenario, ResultOutcome.MET, at.plusSeconds(120));
-        data.activeJob(running, "RUNNING");
+        data.run(running.getWorkspaceId(), running.getReviewId(), at, at, null);
         var finished = data.result(scenario, ResultOutcome.MET, at.plusSeconds(180));
-        data.job(finished);
+        data.run(finished.getWorkspaceId(), finished.getReviewId(), at, at, at);
         get("/practices/reviews/queue")
                 .expectStatus()
                 .isOk()

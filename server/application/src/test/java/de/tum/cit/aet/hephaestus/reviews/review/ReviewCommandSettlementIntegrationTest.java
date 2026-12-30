@@ -10,39 +10,31 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -66,7 +58,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -74,18 +65,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionIntegrationTest {
-    @Autowired
-    private AccountRepository accounts;
-
-    @Autowired
-    private PersonDataService privacy;
-
-    @Autowired
-    private JsonMapper json;
-
     @Autowired
     private ReviewIntegrationData data;
 
@@ -127,9 +108,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @Autowired
     private ReviewTermination termination;
-
-    @Autowired
-    private FeedbackRepository feedback;
 
     @BeforeEach
     void allowReplies() {
@@ -275,78 +253,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 transaction -> termination.cancel(result.getWorkspaceId(), result.getReviewId()));
         ActionTestSupport.drain(executor, jdbc);
         assertCancelled(target);
-    }
-
-    private UUID erase(long person) {
-        var operator = new Account("Erasure operator");
-        operator.setAppRole(Account.AppRole.APP_ADMIN);
-        long admin = Objects.requireNonNull(accounts.saveAndFlush(operator).getId());
-        var request = privacy.preview(admin, person, List.of()).request().getId();
-        privacy.requestErasure(request, admin, false, false);
-        privacy.run(request);
-        assertThat(privacy.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        return request;
-    }
-
-    @Test
-    void shouldEndTheReviewWhenTheJobNamesAnUnknownPractice(@Autowired ReviewRuntimeRepository rows) {
-        var scenario = data.scenario();
-        long person = Objects.requireNonNull(scenario.account().getId());
-        var review = data.queuedReviewOfOnePerson(scenario, person);
-        long ws = review.getWorkspaceId();
-        var id = review.getId();
-        jdbc.update(
-                "UPDATE review SET origin='REQUEST', requested_by_id=? WHERE workspace_id=? AND id=?", person, ws, id);
-        var job = RuntimeJobTestData.updateJobs(jdbc, """
-                UPDATE review_job SET status='COMPLETED', completed_at=now(), processing_status='PENDING',
-                    admission_attempt=attempt, admission_digest=repeat('a',64),
-                    capture='{"nonResults":[{"practiceSlug":"unknown-practice","reason":"EXECUTION_INCOMPLETE"}]}'::jsonb
-                WHERE workspace_id=? AND review_id=?
-                """, ws, id).getFirst();
-        when(runtime.unsettledJobIds(ws, id)).thenAnswer(call -> rows.unsettledJobIds(ws, id));
-        erase(person);
-        assertThat(jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE workspace_id=? AND id=?", ws, id))
-                .containsEntry("status", "FAILED")
-                .containsEntry("stop_reason", "EXECUTION_FAILED");
-        assertThat(jdbc.queryForList(
-                        "SELECT status, reason FROM review_practice WHERE workspace_id=? AND review_id=?", ws, id))
-                .hasSize(2)
-                .allSatisfy(practice -> assertThat(practice)
-                        .containsEntry("status", "WITHHELD")
-                        .containsEntry("reason", "EXECUTION_FAILED"));
-        assertThat(jdbc.queryForList("SELECT id FROM review_job WHERE id=?", job))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldKeepTheCompletedReviewWhenPreparationRunsAgain(@Autowired AgentPersonDataCatalog catalog) {
-        var scenario = data.scenario();
-        var result = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
-        var job = data.job(result);
-        jdbc.update("UPDATE review_job SET processing_status='PENDING' WHERE id=?", job);
-        var store = catalog.contributors().stream()
-                .filter(entry -> entry.store().equals("review_job"))
-                .findFirst()
-                .orElseThrow();
-        var person = new PersonScope(scenario.account().getId(), List.of(), List.of());
-        var selection = store.select(person);
-        store.prepareErasure(selection, person);
-        var ended = jdbc.queryForMap(
-                "SELECT status, completed_at FROM review WHERE workspace_id=? AND id=?",
-                result.getWorkspaceId(),
-                result.getReviewId());
-        assertThat(ended).containsEntry("status", "COMPLETE");
-        assertThat(jdbc.queryForObject("SELECT processing_status FROM review_job WHERE id=?", String.class, job))
-                .isEqualTo("DONE");
-        store.prepareErasure(selection, person);
-        assertThat(jdbc.queryForMap(
-                        "SELECT status, completed_at FROM review WHERE workspace_id=? AND id=?",
-                        result.getWorkspaceId(),
-                        result.getReviewId()))
-                .isEqualTo(ended);
-        transactions.executeWithoutResult(status -> store.erase(selection, person));
-        assertThat(jdbc.queryForList("SELECT id FROM review_job WHERE id=?", job))
-                .isEmpty();
     }
 
     private void assertCancelled(ReplyTarget target) {

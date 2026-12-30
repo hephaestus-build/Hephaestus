@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -16,8 +17,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyRequiredException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
@@ -26,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -67,7 +71,12 @@ class ReviewRequestServiceTest extends BaseUnitTest {
             WorkspacePortFixtures.memberships(memberships),
             assurance,
             descriptors,
-            admission);
+            admission,
+            new ReviewRequestTransactions(
+                    mock(ConversationContextShare.class),
+                    mock(ItemIndexService.class),
+                    mock(OwnerScope.class),
+                    mock(ReviewOccasionRepository.class)));
 
     @Test
     void repeatChecksCurrentAuthorshipWithoutAdminFallbackAndPinsOnePractice() {
@@ -299,8 +308,77 @@ class ReviewRequestServiceTest extends BaseUnitTest {
         verifyNoInteractions(assurance);
     }
 
+    @Test
+    void shouldFindNoRefusalAndRecordNothingWhenTheReaderCanRequestTheirOwnWork() {
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
+        var own = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(own);
+
+        assertThat(service.refusal(own.item(), 7)).isEmpty();
+
+        verify(admission).requireAdmissible(any(), eq(own));
+        verifyNoInteractions(reviews);
+    }
+
+    @Test
+    void shouldGiveTheSentenceOfEachRefusalToTheReader() {
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
+        var own = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(own);
+        doThrow(new ReviewRequestRefused(ReviewRequestReason.REQUEST_COOLDOWN_ACTIVE))
+                .doThrow(new ReviewRequestRefused(ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED))
+                .doThrow(new ReviewRequestRefused(ReviewRequestReason.MEMBER_AI_DECLINED))
+                .doThrow(ReviewRequestRejected.budgetUnavailable())
+                .when(admission)
+                .requireAdmissible(any(), any());
+
+        assertThat(service.refusal(own.item(), 7))
+                .contains("A review was requested recently, so another request waits.");
+        assertThat(service.refusal(own.item(), 7)).contains(ReviewRequestAdmission.OWN_QUOTA_EXHAUSTED);
+        assertThat(service.refusal(own.item(), 7))
+                .contains(ReviewRefusal.OWN_AI_CHOICE.label().text());
+        assertThat(service.refusal(own.item(), 7))
+                .hasValueSatisfying(sentence -> assertThat(sentence).contains("monthly AI budget"));
+    }
+
+    @Test
+    void shouldTellOnlyTheReadersOwnAiChoice() {
+        when(identities.resolveActiveAccountId(1L, "native-user", null)).thenReturn(Optional.of(7L));
+        var work = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(work);
+        when(items.refusingWriters(work)).thenReturn(Set.of(7L)).thenReturn(Set.of(8L));
+
+        assertThat(service.refusal(work.item(), 7))
+                .contains(ReviewRefusal.OWN_AI_CHOICE.label().text());
+        assertThat(service.refusal(work.item(), 7)).isEmpty();
+    }
+
+    /** A pin can fail for the AI choice of a writer, so even an admin reads the sentence that a stranger reads. */
+    @Test
+    void shouldGiveAnAdminTheSentenceOfAStrangerWhenThePinFails() {
+        var item = snapshot(1, AboutRole.AUTHOR, true);
+        requesting(item);
+        lenient().when(items.pinReadsAiChoices(item.item())).thenReturn(true);
+        var stranger = service.refusal(item.item(), 7);
+        when(items.pin(item.item(), null))
+                .thenThrow(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "Not available"));
+        when(access.isAdmin()).thenReturn(true);
+
+        assertThat(service.refusal(item.item(), 7)).isPresent().isEqualTo(stranger);
+    }
+
+    @Test
+    void shouldAskAnAdminForNoPasskeyBeforeTheyRequest() {
+        var work = snapshot(1, AboutRole.REVIEWER, true);
+        requesting(work);
+        when(access.isAdmin()).thenReturn(true);
+
+        assertThat(service.refusal(work.item(), 7)).isEmpty();
+        verifyNoInteractions(assurance);
+    }
+
     void requesting(ItemSnapshot snapshot) {
-        when(items.require(1, 3)).thenReturn(snapshot.item());
+        lenient().when(items.require(1, 3)).thenReturn(snapshot.item());
         var descriptor = mock(ItemDescriptor.class);
         when(descriptor.roles()).thenReturn(Set.of(AboutRole.AUTHOR));
         when(descriptors.descriptorFor(snapshot.item().kind())).thenReturn(Optional.of(descriptor));

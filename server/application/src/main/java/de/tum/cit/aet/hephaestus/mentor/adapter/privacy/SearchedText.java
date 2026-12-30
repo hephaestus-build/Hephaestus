@@ -21,6 +21,9 @@ enum SearchedText {
             "outcome",
             "source_kinds",
             "recorded_at",
+            "replaced_at",
+            "ended_at",
+            "end_reason",
             "warrants.search.consulted",
             "warrants.inapplicability.consulted",
             "facts.read[].source",
@@ -32,7 +35,16 @@ enum SearchedText {
      * A quote is searched with its paths, and with the id, the scope and the label of the part that it names. The
      * author of a diagram can choose the id of an element.
      */
-    EVIDENCE("use", "revision", "source", "side", "part_type", "digest", "source_digest", "writer_keys"),
+    EVIDENCE(
+            "use",
+            "revision",
+            "source",
+            "side",
+            "part_type",
+            "digest",
+            "source_digest",
+            "writer_keys",
+            "writer_account_ids"),
     /**
      * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there, and
      * it has no record of a person whom it only names, so the search never reads it. {@code provenance} is a signed
@@ -66,6 +78,8 @@ enum SearchedText {
             "chat_write_started_at",
             "chat_write_key",
             "chat_posted_at",
+            "chat_locator",
+            "chat_earlier",
             "removal_asked_at",
             "created_at"),
     /**

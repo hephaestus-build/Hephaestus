@@ -16,7 +16,7 @@ import { togetherTools, type Seat } from "#src/together/tools.ts";
 import { sha } from "#src/transport.ts";
 
 import { parts, type Java } from "./java.ts";
-import { learn, type Journal, type Turn } from "./journal.ts";
+import { learn, toolOf, type Journal, type Turn } from "./journal.ts";
 import { history } from "./wire.ts";
 
 export const character = `You are Hephaestus. People learn through their real work, and you help them with it.
@@ -182,6 +182,19 @@ async function unsaidNow({ storage, journal, java }: Desk, callId: string) {
 	return open.flatMap((one) => (told.includes(one.key) ? [one.entry] : []));
 }
 const ref = obj({ kind: str(), id: str() });
+const catalog = z.strictObject({
+	workspace: z.string(),
+	practices: z.array(
+		z.strictObject({
+			id,
+			title: z.string(),
+			criteria: z.string(),
+			whyItMatters: z.string().optional(),
+			whatGoodLooksLike: z.string().optional(),
+			guide: z.string().optional(),
+		}),
+	),
+});
 const recorded = z.strictObject({ recorded: z.literal(true) });
 
 // The tools that every kind of session has.
@@ -243,6 +256,7 @@ export function shared(desk: Desk) {
 							about: a.about,
 							readers: room.readers,
 							by: "session",
+							copied: journal.copied(turn),
 						},
 						old?.revision ?? null,
 					);
@@ -255,6 +269,28 @@ export function shared(desk: Desk) {
 			},
 		}),
 		defineTool({
+			name: "practices",
+			description:
+				"The practices that this workspace uses: what each expects, and why. Without an id it lists them. With an id it shows that practice in full.",
+			parameters: obj({ id: opt(str()) }),
+			replay: "safe",
+			execute: async (a, api) => {
+				placed(desk, api);
+				const { workspace, practices } = await java.call("practices", {}, catalog);
+				if (a.id === undefined) {
+					return report(
+						practices.length === 0
+							? `${workspace} uses no practices yet.`
+							: `${workspace} uses these practices:\n${practices
+									.map((one) => `- ${one.id}: ${one.title}`)
+									.join("\n")}`,
+					);
+				}
+				const found = practices.find((one) => one.id === a.id);
+				return report(found ? JSON.stringify(found) : `No practice has the id ${a.id}.`);
+			},
+		}),
+		defineTool({
 			name: "history",
 			description:
 				'Search earlier messages with JSON {"op":"search","query":"words"} or read {"op":"messages","conversation":"id","message":"id","before":3,"after":3}.',
@@ -262,7 +298,11 @@ export function shared(desk: Desk) {
 			replay: "safe",
 			execute: async (a, api) => {
 				const { turn, room } = placed(desk, api);
-				const page = journal.history(history.parse(JSON.parse(a.request)), room);
+				const page = journal.history(
+					history.parse(JSON.parse(a.request)),
+					room,
+					toolOf(turn.asked?.surface),
+				);
 				storage.transactionSync(() => {
 					journal.timeline.used(turn, "CONVERSATION_SEARCH", page.coverage !== "unavailable");
 					if (page.op === "messages") {

@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyInput;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -23,7 +23,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -191,17 +190,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Test
     void shouldCountTheSendDeadlineFromTheFirstResultWhenTheWriterFinishesLate() {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update("UPDATE result SET recorded_at = now() - interval '3 hours' WHERE review_id = ?", reviewId);
-        });
+        jdbc.update("UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ?", reviewId);
         workflowStore.write(workspace.getId(), reviewId, List.of(draft(false)));
 
         assertThat(jdbc.queryForObject(
-                        "SELECT a.expires_at = min(r.recorded_at) + make_interval(secs => ?) AND a.expires_at < now()"
-                                + " FROM agent_action a JOIN result r ON r.workspace_id = a.workspace_id"
-                                + " WHERE starts_with(a.idempotency_key, ?) AND r.review_id = ?"
-                                + " GROUP BY a.id",
+                        "SELECT a.expires_at = r.sealed_at + make_interval(secs => ?) AND a.expires_at < now()"
+                                + " FROM agent_action a JOIN review r ON r.workspace_id = a.workspace_id"
+                                + " WHERE starts_with(a.idempotency_key, ?) AND r.id = ?",
                         Boolean.class,
                         OnWorkCopyDeadline.AFTER_SEAL.toSeconds(),
                         "feedback:" + feedbackId + ":",

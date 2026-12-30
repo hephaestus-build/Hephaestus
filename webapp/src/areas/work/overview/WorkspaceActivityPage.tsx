@@ -1,9 +1,9 @@
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useContext } from "react";
 import type { ActivitySourcePeople, ActivityPeople } from "@/api/types.gen";
 import type { OverviewLinks, WorkOverviewData } from "./work-overview";
-import { WorkOverview } from "./WorkOverview";
+import { Tool, WorkOverview } from "./WorkOverview";
 
-import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
+import { ActivityProvider, useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { requestNoun } from "@/areas/work/activity/activity-kind-defs";
 import { repositoryOptions, repositoryNoun } from "@/areas/work/activity/activity-options";
 import { ActivityGroups, type GroupState } from "@/areas/work/activity/ActivityGroups";
@@ -20,16 +20,19 @@ import { coverageNote } from "@/areas/work/activity/activity-coverage";
 import { contributionsNote } from "@/areas/work/activity/activity-people-rows";
 import type { ActivityPeriod } from "@/areas/work/activity/activity-period";
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
+import { ActivityPeriodSection } from "@/areas/work/activity/ActivityPeriodSection";
 import { ActivityTeamPicker } from "@/areas/work/activity/ActivityTeamPicker";
-import { ActivityPeriodSection } from "@/areas/work/activity/ActivityViews";
-import { ActivityWorkLog, type ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
-import { workLogCopy } from "@/areas/work/activity/PersonActivitySections";
+import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
+import {
+	LazyPeopleList,
+	LazyWorkLog,
+	LazyWorkLogCopy,
+} from "@/areas/work/activity/LazyActivityLists";
 import {
 	type ActivityPeopleState,
 	type WorkspacePeopleRow,
 	workspacePeopleState,
 } from "@/areas/work/activity/workspace-people";
-import { WorkspacePeopleList } from "@/areas/work/activity/WorkspacePeopleTable";
 import { peopleWorkTableState } from "@/areas/work/work-table";
 import type { WorkListProps } from "@/areas/work/WorkList";
 import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
@@ -81,8 +84,25 @@ export interface WorkspaceActivityPageProps extends OverviewLinks {
 	/** The picker options, from cached people or the separate timeline read. */
 	facets: ActivityFacets | undefined;
 	facetsError?: ReadRetry & { error: unknown };
-	/** The work of everyone in scope. The Overview also shows the latest items. */
-	timeline: ActivityWorkLogState;
+	/**
+	 * The work of everyone in scope. Left out when the read cannot answer the filters: the page
+	 * shows no list then, never a wider one.
+	 */
+	timeline?: ActivityWorkLogState;
+}
+
+/** The trends of the one tool of the page, under its name, as the counts of every other tool stand. */
+function ToolTrends({ people, period }: Pick<WorkspaceActivityPageProps, "people" | "period">) {
+	const tool = useContext(ActivityProvider);
+	return (
+		<div className="space-y-3">
+			{tool !== undefined && <Tool provider={tool} />}
+			<WorkspaceTrends
+				people={people.status === "ready" ? { ...people, refreshFailure: undefined } : people}
+				period={period}
+			/>
+		</div>
+	);
 }
 
 /**
@@ -170,10 +190,10 @@ export function WorkspaceActivityPage({
 						period={period}
 						onPeriodChange={onPeriodChange}
 						updating={
-							(view !== "all-work" && stale) || (timeline.status === "ready" && timeline.stale)
+							(view !== "all-work" && stale) || (timeline?.status === "ready" && timeline.stale)
 						}
 					/>
-					{view === "all-work" && workLogCopy(timeline)}
+					{view === "all-work" && timeline && <LazyWorkLogCopy state={timeline} />}
 				</>
 			}
 			summary={
@@ -211,14 +231,7 @@ export function WorkspaceActivityPage({
 												)}
 											</ActivityGroups>
 										) : (
-											<WorkspaceTrends
-												people={
-													people.status === "ready"
-														? { ...people, refreshFailure: undefined }
-														: people
-												}
-												period={period}
-											/>
+											<ToolTrends people={people} period={period} />
 										)}
 									</Section>
 								)
@@ -244,13 +257,13 @@ export function WorkspaceActivityPage({
 			)}
 			{view === "people" && (
 				<Section size="lg" title="People">
-					<WorkspacePeopleList {...peopleList} state={listed} />
+					<LazyPeopleList {...peopleList} state={listed} />
 					{contributions}
 				</Section>
 			)}
-			{view === "all-work" && (
+			{view === "all-work" && timeline && (
 				<ActivityPeriodSection period={period}>
-					<ActivityWorkLog state={timeline} subject={{ people: "several" }} />
+					<LazyWorkLog state={timeline} subject={{ people: "several" }} />
 				</ActivityPeriodSection>
 			)}
 		</WorkFrame>

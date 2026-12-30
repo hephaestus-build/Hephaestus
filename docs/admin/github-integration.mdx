@@ -85,7 +85,7 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 
    `appInstallationUrl` is the public page of the App, followed by `/installations/new`.
    When the App ID, this address, the private key, the client ID and the client secret are all set,
-   **Create workspace** offers **GitHub**.
+   **Integrations** offers **Add organization** for GitHub.
 
 4. Apply `site.yaml`.
    On a cluster, run the `helm upgrade` command of [Install](./kubernetes#install) again.
@@ -220,8 +220,8 @@ The problem ends when GitHub gives Hephaestus the next token for the installatio
 
 ### Workspaces without the GitHub App
 
-The web app creates a GitHub workspace only from a GitHub App installation.
-No supported interface creates a GitHub workspace that syncs with a personal access token.
+To connect a new GitHub account in the web app, use a GitHub App installation.
+You cannot add a new connection with a personal access token.
 For an existing token workspace, the web app can replace the token, add repositories, and connect GitHub again after a disconnect.
 Its token needs the scopes of [Fine-grained token permissions](./github-app-permissions#fine-grained-token-permissions), or the `repo` and `read:org` scopes of a classic token.
 Feedback that Hephaestus posts then shows the person who owns the token.

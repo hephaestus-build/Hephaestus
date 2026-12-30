@@ -4,10 +4,9 @@ import { useActivityGrammar } from "./activity-grammar";
 import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
-import { STAT_TILE_GRID, StatTile, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
+import { STAT_TILE_GRID, StatTile } from "@/components/patterns/metrics/StatTile";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FOCUS_RING } from "@/components/ui/focus";
-import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
 
@@ -25,6 +24,7 @@ import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-search";
 import type { ActivityOverview } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
 import { CategoryLink } from "./CategoryLink";
+import { ActivityTileSkeleton } from "./MemberSectionsLoading";
 
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
@@ -66,7 +66,7 @@ export function ActivityTiles({ state, onCategory }: ActivityTilesProps) {
 								previous={state.stale ? undefined : state.previous}
 							/>
 						) : (
-							<TileSkeleton />
+							<ActivityTileSkeleton />
 						)}
 					</li>
 				))}
@@ -186,15 +186,5 @@ function TileChart({
 				fill={def.ink === undefined ? def.fill : "currentColor"}
 			/>
 		</div>
-	);
-}
-
-/** A tile's shape while the summary loads: the title, the number, the bars and a chip. */
-function TileSkeleton() {
-	return (
-		<StatTileSkeleton>
-			<Skeleton className="h-16 w-full" />
-			<Skeleton className="h-4 w-20" />
-		</StatTileSkeleton>
 	);
 }

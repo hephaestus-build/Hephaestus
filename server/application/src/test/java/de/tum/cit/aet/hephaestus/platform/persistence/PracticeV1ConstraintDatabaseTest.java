@@ -79,6 +79,9 @@ class PracticeV1ConstraintDatabaseTest {
         assertRefused(database, "DELETE FROM sighting WHERE result_id='" + RESULT + "'", "invalid problem count");
         assertRefused(database, "DELETE FROM evidence WHERE result_id='" + RESULT + "'", "incomplete problem proof");
         assertRefused(database, "UPDATE result SET summary='Rewrite the claim' WHERE id='" + RESULT + "'", "immutable");
+        PracticeMigrationFixture.execute(
+                database, "UPDATE result SET replaced_at=recorded_at WHERE id='" + RESULT + "'");
+        assertRefused(database, "UPDATE result SET replaced_at=NULL WHERE id='" + RESULT + "'", "stays replaced");
         assertRefused(database, "UPDATE sighting SET statement=NULL WHERE result_id='" + RESULT + "'", "immutable");
         assertRefused(database, "UPDATE problem SET key='other' WHERE id='" + PROBLEM + "'", "immutable");
         assertRefused(database, "UPDATE evidence SET quote='Other' WHERE result_id='" + RESULT + "'", "immutable");

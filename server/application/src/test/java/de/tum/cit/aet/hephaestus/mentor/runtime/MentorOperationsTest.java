@@ -11,6 +11,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
+import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
@@ -37,12 +39,14 @@ class MentorOperationsTest {
     private final JsonMapper json = new JsonMapper();
     private final RuntimeClient runtime = mock(RuntimeClient.class);
     private final MentorAbsorption absorption = mock(MentorAbsorption.class);
+    private final AccountGenerations accounts = mock(AccountGenerations.class);
     private final Members members = mock(Members.class);
     private final Removals removals = mock(Removals.class);
     private final SessionRecordRepository sessions = mock(SessionRecordRepository.class);
     private final MentorOperations operations = new MentorOperations(
             absorption,
             runtime,
+            accounts,
             members,
             removals,
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
@@ -55,8 +59,9 @@ class MentorOperationsTest {
     @BeforeEach
     void thePersonLeft() {
         when(removals.holdForAccount(7, Removals.AccountWrite.CONTENT)).thenReturn(true);
+        when(accounts.holdActive(7)).thenReturn(new Hold.Held<>(1L));
         when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.INACTIVE);
-        when(runtime.post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any()))
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"position\":4}}"));
     }
 
@@ -75,19 +80,20 @@ class MentorOperationsTest {
     void shouldTakeOnlyADeletionFromAPersonWhoLeft() {
         when(sessions.existsById("mentor:11/7")).thenReturn(true);
         refused(HttpStatus.FORBIDDEN, () -> edit("New words"));
-        verify(runtime, never()).post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any());
+        verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
         assertThat(edit(null).position()).isEqualTo(4);
-        verify(runtime)
-                .post(
-                        eq("event"),
-                        eq(11L),
-                        eq("session:mentor:11/7"),
-                        eq("account:7"),
-                        eq(1L),
-                        eq("PERSONAL"),
-                        eq("key"),
-                        any());
+        verify(runtime).post(eq("event"), eq(11L), eq("session:mentor:11/7"), eq("account:7"), eq("key"), any());
         verify(sessions, never()).record(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldReadNothingForABlockedAccount() {
+        when(members.tryHold(11, 7)).thenReturn(WorkspaceLocks.Hold.ACTIVE);
+        when(accounts.holdActive(7)).thenReturn(Hold.missing());
+        refused(HttpStatus.FORBIDDEN, () -> operations.inspect(11, 7, json.createObjectNode()));
+        when(accounts.holdActive(7)).thenReturn(new Hold.Busy<>());
+        refused(HttpStatus.SERVICE_UNAVAILABLE, () -> operations.inspect(11, 7, json.createObjectNode()));
+        verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
     }
 
     @Test
@@ -98,6 +104,6 @@ class MentorOperationsTest {
                 .when(absorption)
                 .check(11, 7);
         refused(HttpStatus.SERVICE_UNAVAILABLE, () -> edit(null));
-        verify(runtime, never()).post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any());
+        verify(runtime, never()).post(any(), anyLong(), any(), any(), any(), any());
     }
 }

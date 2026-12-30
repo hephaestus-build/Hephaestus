@@ -27,20 +27,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler;
-import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackEventsApiSignatureVerifier;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationReconciler;
+import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackBotTokenRevocationService;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackEventsApiSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.webhook.SlackSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
-import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsent;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackPurgeContributor;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackConsentBlocks;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsent;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackPurgeContributor;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
@@ -51,10 +51,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubInstallationLifecycle;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryItemLifecycle;
-import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -190,8 +190,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
             assertThat(application).hasSingleBean(SlackDataEraser.class);
             assertThat(application).hasSingleBean(SlackPurgeContributor.class);
-            // The name of the health component that the operator's documentation shows.
-            assertThat(application).hasBean("practiceReviewHealthIndicator");
             assertThat(application).hasSingleBean(ProviderEventReceiver.class);
             assertThat(application).hasSingleBean(ResultMarkService.class);
             assertThat(application).hasSingleBean(CitedSourceAccess.class);
@@ -234,9 +232,8 @@ class RuntimeRoleContextIntegrationTest {
      * The components that keep one dedicated connection outside Hikari to {@code LISTEN}. Each opens it on first use, so
      * how many are connected at a given moment depends on timing.
      */
-    private static final List<String> LISTENERS = List.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications");
+    private static final List<String> LISTENERS =
+            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
 
     /**
      * While the server holds its entire configured pool, the pool's connections are all live and every other session

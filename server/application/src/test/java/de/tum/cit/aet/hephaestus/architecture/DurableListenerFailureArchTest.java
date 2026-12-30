@@ -65,6 +65,13 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
+                    "aimodels.productfeedback.ReportDraftRuns.start(aimodels.productfeedback.ReportDraftRuns$Start)",
+                    new Escape(
+                            Set.of("operations.productfeedback.FilingLifecycle$IllegalTransition"),
+                            "DraftingService.ended locks the report and ends only one that still waits for a draft, and"
+                                    + " FilingLifecycle lets a draft end from each of those states. The walk sees the"
+                                    + " refusal of any other state, which no report can reach here")),
+            Map.entry(
                     "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(
@@ -92,7 +99,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " follows, and a comment never asks for those. Not settled yet:"
                                     + " GitOperationException, when the server cannot read its local mirror")),
             Map.entry(
-                    "mentor.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.slack.events.SlackPersonErasureService$OptOutResultErasure)",
+                    "mentor.integrations.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.integrations.slack.events.SlackPersonErasureService$OptOutResultErasure)",
                     new Escape(
                             Set.of(
                                     "accounts.privacy.spi.PersonDataCopyUnresolved",
@@ -105,14 +112,14 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
                                     + " reads no source for the version of a thread, but the walk cannot tell")),
             Map.entry(
-                    "mentor.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentor.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
+                    "mentor.integrations.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentor.integrations.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
                             Set.of(
                                     "mentor.conversation.turn.exception.ConversationRefusedException",
                                     "platform.errors.EntityNotFoundException",
                                     "platform.errors.JournalPendingException",
-                                    "delivery.egress.OutboundEgressSuppressedException",
-                                    "delivery.spi.FeedbackDeliveryException"),
+                                    "actions.egress.OutboundEgressSuppressedException",
+                                    "actions.spi.FeedbackDeliveryException"),
                             "#5196: kept on purpose. JournalPendingException says that the copy of the"
                                     + " withdrawal is not stored yet, and the person gets the confirmation only after"
                                     + " it is. The walk sees only catches in this class: ConversationAdmission.refusal"

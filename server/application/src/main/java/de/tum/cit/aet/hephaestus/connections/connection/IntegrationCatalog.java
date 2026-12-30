@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionSettingsType;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,6 +63,11 @@ public class IntegrationCatalog implements Connections {
     boolean publicRepositoryProvesAccess(IntegrationKind kind) {
         var tool = connectable.get(kind);
         return tool != null && tool.publicRepositoryProvesAccess();
+    }
+
+    boolean storesDataByConnection(IntegrationKind kind) {
+        var tool = connectable.get(kind);
+        return tool != null && tool.storesDataByConnection();
     }
 
     boolean turnedOn(IntegrationKind kind) {

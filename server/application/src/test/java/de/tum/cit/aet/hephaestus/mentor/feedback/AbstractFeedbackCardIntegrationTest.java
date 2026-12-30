@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -14,7 +14,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** A person's practice feedback whose copy is on the work, and the card that shows it. */
@@ -57,11 +56,9 @@ abstract class AbstractFeedbackCardIntegrationTest extends AbstractFeedbackDeliv
      * deadline (ADR 0122).
      */
     UUID missed() {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            // A stored result never changes, so the write passes the guard of the table.
-            jdbc.execute("SET LOCAL session_replication_role=replica");
-            jdbc.update("UPDATE result SET recorded_at = now() - interval '3 hours' WHERE review_id = ?", reviewId);
-        });
+        jdbc.update(
+                "UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ? AND sealed_at IS NULL",
+                reviewId);
         prepare(true);
         ActionTestSupport.endStale(context, newestSend());
         assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);

@@ -1,22 +1,17 @@
-import { type SubmitEvent, useState } from "react";
+import { CatchBoundary } from "@tanstack/react-router";
+import { Suspense, useRef, useState } from "react";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogBody,
-	DialogClose,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogForm,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
+import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";
 import { hasEnded, type LiveReviewData } from "./live-review";
+import type { RepeatQuestionDialogProps } from "./RepeatQuestionDialog";
+
+/** A review opens without the form for a question: its code loads when the reader reaches for the button. */
+const questionForm = lazyComponent<RepeatQuestionDialogProps>(async () => {
+	const form = await import("./RepeatQuestionDialog");
+	return form.RepeatQuestionDialog;
+});
 
 /** One write of the page. Absent where the reader may not do it. */
 export interface ReviewAction {
@@ -30,9 +25,6 @@ export interface ReviewAction {
 export interface RepeatAction extends Omit<ReviewAction, "run"> {
 	run: (question?: string) => void;
 }
-
-/** The longest question that the server takes. */
-const QUESTION_LIMIT = 4000;
 
 export interface ReviewControlsProps {
 	state: LiveReviewData["state"];
@@ -90,52 +82,63 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 	);
 }
 
+/** A load that fails here is tried again by the press, which shows the failure. */
+function loadQuestionForm() {
+	void questionForm.preload().catch(() => undefined);
+}
+
 function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
 	const [open, setOpen] = useState(false);
-	const [question, setQuestion] = useState("");
-	const submit = (event: SubmitEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		setOpen(false);
-		repeat.run(question.trim() === "" ? undefined : question.trim());
-		setQuestion("");
-	};
+	// The form stays mounted after its first use, so it also closes with its motion.
+	const [used, setUsed] = useState(false);
+	const [touch, setTouch] = useState(false);
+	const button = useRef<HTMLButtonElement>(null);
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger
-				render={
-					<Button variant="ghost" size="sm" disabled={repeat.pending}>
-						Run again with a question
-					</Button>
-				}
-			/>
-			<DialogContent>
-				<DialogForm onSubmit={submit}>
-					<DialogHeader>
-						<DialogTitle>Run again with a question</DialogTitle>
-						<DialogDescription>
-							The new review continues this one and answers your question.
-						</DialogDescription>
-					</DialogHeader>
-					<DialogBody className="py-1">
-						<Field>
-							<FieldLabel>Question for the new review</FieldLabel>
-							<Textarea
-								value={question}
-								rows={3}
-								required
-								maxLength={QUESTION_LIMIT}
-								onChange={(event) => setQuestion(event.target.value)}
-							/>
-						</Field>
-					</DialogBody>
-					<DialogFooter>
-						<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-						<Button type="submit" data-agent-confirm="Starts a new review of this work.">
-							Run again
-						</Button>
-					</DialogFooter>
-				</DialogForm>
-			</DialogContent>
-		</Dialog>
+		<>
+			<Button
+				ref={button}
+				variant="ghost"
+				size="sm"
+				disabled={repeat.pending}
+				focusableWhenDisabled
+				aria-haspopup="dialog"
+				onPointerEnter={loadQuestionForm}
+				onFocus={loadQuestionForm}
+				onClick={(_, { source }) => {
+					setTouch(source === "touch");
+					setUsed(true);
+					setOpen(true);
+				}}
+			>
+				Run again with a question
+			</Button>
+			{used && (
+				<CatchBoundary getResetKey={() => "question-form"} errorComponent={QuestionFormUnavailable}>
+					<Suspense fallback={null}>
+						<QuestionForm
+							open={open}
+							onOpenChange={setOpen}
+							onAsk={repeat.run}
+							touch={touch}
+							finalFocus={() => button.current}
+						/>
+					</Suspense>
+				</CatchBoundary>
+			)}
+		</>
+	);
+}
+
+function QuestionForm(props: RepeatQuestionDialogProps) {
+	const Form = useLazyComponent(questionForm);
+	return <Form {...props} />;
+}
+
+/** The code of the form did not load, for example because a deploy removed the file that this tab asks for. */
+function QuestionFormUnavailable() {
+	return (
+		<p role="alert" className="basis-full text-sm text-destructive">
+			We could not open the question form. Reload the page and try again.
+		</p>
 	);
 }

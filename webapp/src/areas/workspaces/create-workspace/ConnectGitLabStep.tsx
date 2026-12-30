@@ -114,7 +114,7 @@ export function ConnectGitLabStep({
 					<AlertTitle>
 						{problemKindOf(problemStatusOf(checkError)) === "rejected"
 							? "Token not accepted"
-							: "We could not check that token"}
+							: "Couldn’t check that token"}
 					</AlertTitle>
 					<AlertDescription>
 						{problemDetailOf(

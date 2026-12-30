@@ -170,7 +170,7 @@ export function WorkspaceStoppedGitLabProjects({
 		list = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the stopped projects"
+				title="Couldn’t load the stopped projects"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>

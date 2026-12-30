@@ -12,7 +12,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-const PAGE = "/w/acme/admin/integrations/slack";
+const PAGE = "/w/acme/admin/integrations?detail=connection%3A7";
 
 beforeAll(async () => loadRouteCode(PAGE), ROUTE_RENDER_WAIT.timeout);
 
@@ -127,7 +127,7 @@ describe("Slack removed in Slack", () => {
 			await user.click(await screen.findByRole("button", { name: "Erase Slack data" }));
 			await waitFor(() => expect(requests).toStrictEqual(sent));
 		}
-		expect(refused).toHaveBeenCalledWith("We could not erase the Slack data", {
+		expect(refused).toHaveBeenCalledWith("Couldn’t erase the Slack data", {
 			description: "The connection changed.",
 		});
 	});

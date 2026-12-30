@@ -121,6 +121,7 @@ it("orders other tools by the reader’s own review only within the selected per
 				...draft,
 				outcome: {
 					reviewId: "review",
+					aboutYou: [],
 					resultIds: ["result"],
 					counts: { MET: 1 },
 					recordedAt,

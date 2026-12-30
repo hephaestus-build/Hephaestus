@@ -5,11 +5,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.FirstSourceRules;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.FirstSourceRules;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class ConnectableKindsTest extends BaseUnitTest {
@@ -24,7 +23,7 @@ class ConnectableKindsTest extends BaseUnitTest {
     void shouldOfferTheConfiguredSourceAndEachToolThatIsNoSource() {
         var gitlab = mock(FirstSourceRules.class);
         when(gitlab.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(gitlab.setupUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
+        when(gitlab.setupUrls()).thenReturn(List.of("https://gitlab.example.org"));
         var strategies = strategies(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK);
         assertThat(new ConnectableKinds(strategies, List.of(gitlab)).all())
                 .containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.SLACK);

@@ -104,7 +104,7 @@ export const OpenedCalendar = meta.story({
 
 /**
  * Without "Clear dates" a range can be replaced by picking another but never removed, leaving an
- * operator who narrowed to one week no way back short of the toolbar's blanket Reset.
+ * operator who narrowed to one week no way back short of the "Clear" of the toolbar, which removes every filter.
  */
 export const ClearAPickedRange = meta.story({
 	args: { value: { from: new Date(2026, 6, 1), to: new Date(2026, 6, 24) } },

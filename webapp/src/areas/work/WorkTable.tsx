@@ -198,9 +198,10 @@ export function WorkTable({ groupBy, options, state, filtered, ...links }: WorkT
 	const groups = state.pinned ? [state.pinned, ...state.groups] : state.groups;
 	const hasCounts = groups.some((group) => (group.counts ?? []).some((count) => count.count > 0));
 	const weeks = groups.some((group) => (group.weeks?.length ?? 0) > 0);
-	const working = groups.some(
-		(group) => group.rows.status === "ready" && group.rows.page.content.length > 0,
-	);
+	// Under a type the first row of a group is only one of its rows, not what a person works on.
+	const working =
+		groupBy !== "type" &&
+		groups.some((group) => group.rows.status === "ready" && group.rows.page.content.length > 0);
 	const last = groups.some(
 		(group) =>
 			group.latest !== undefined ||

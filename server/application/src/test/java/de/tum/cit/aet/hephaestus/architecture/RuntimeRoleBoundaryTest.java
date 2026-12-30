@@ -42,10 +42,10 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMessageAdmission",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.webhook.SlackMessageAdmission",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer", RuntimeRole.SERVER_PROPERTY),
@@ -71,55 +71,54 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry("de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler", RuntimeRole.SERVER_PROPERTY),
             // Email leaves the instance from the server role only: the adapter, the listeners that feed the outbox,
             // the redelivery sweep and the admin verification surface all boot with it.
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.delivery.notification.email.Emails", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.actions.notification.email.Emails", RuntimeRole.SERVER_PROPERTY),
             // The outbox executor runs on every server replica and nowhere else.
-            Map.entry("de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.actions.action.ActionExecutor", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdminController",
+                    "de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdminController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob",
+                    "de.tum.cit.aet.hephaestus.actions.notification.NotificationRedeliveryJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.NotificationPublicationConfiguration",
+                    "de.tum.cit.aet.hephaestus.actions.notification.NotificationPublicationConfiguration",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.AccountSecurityEmailListener",
+                    "de.tum.cit.aet.hephaestus.actions.notification.AccountSecurityEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeController",
+                    "de.tum.cit.aet.hephaestus.actions.notification.email.EmailUnsubscribeController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRateLimiter",
+                    "de.tum.cit.aet.hephaestus.actions.notification.email.EmailRateLimiter",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService",
+                    "de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationSubscriptionService",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController",
+                    "de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailPreparation",
+                    "de.tum.cit.aet.hephaestus.actions.notification.ProductFeedbackEmailPreparation",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackEmailListener",
+                    "de.tum.cit.aet.hephaestus.actions.notification.ProductFeedbackEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailListener",
+                    "de.tum.cit.aet.hephaestus.actions.notification.WorkspaceAlertEmailListener",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.WorkspaceAlertEmailPreparation",
+                    "de.tum.cit.aet.hephaestus.actions.notification.WorkspaceAlertEmailPreparation",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesControllerAdvice",
+                    "de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesControllerAdvice",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesExportAdapter",
+                    "de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationPreferencesExportAdapter",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationAccountErasureAdapter",
+                    "de.tum.cit.aet.hephaestus.actions.notification.preferences.NotificationAccountErasureAdapter",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackNotificationQueryService",
@@ -130,36 +129,38 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry("de.tum.cit.aet.hephaestus.platform.persistence.WalArchiveMonitor", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle",
+                    "de.tum.cit.aet.hephaestus.work.integrations.github.lifecycle.GitHubInstallationLifecycle",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationReconciler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.connections.connection.ActivationChecks", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRecheck",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationRecheck",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubPendingInstallationJob",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry("de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser", RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubPendingInstallationJob",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackPurgeContributor",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackPurgeContributor",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventHandler",
+                    "de.tum.cit.aet.hephaestus.work.integrations.github.installation.GitHubInstallationTargetEventHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryEventHandler",
+                    "de.tum.cit.aet.hephaestus.work.integrations.github.installation.GitHubInstallationRepositoriesEventHandler",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationEventHandler",
+                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry(
+                    "de.tum.cit.aet.hephaestus.work.integrations.github.repository.GitHubRepositoryEventHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService",
@@ -189,7 +190,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.accounts.auditlog.internal.web.AdminConfigAuditController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.status.SlackIntegrationSyncRunner",
                     RuntimeRole.SERVER_PROPERTY),
             // WorkspaceContextFilter lives outside accounts.auth, so allAuthStereotypeBeansAreServerGated()
             // doesn't cover it — pin it here. (The accounts.auth beans are covered by that structural test.)
@@ -215,29 +216,29 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelAdminController",
+                    "de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelAdminController",
                     RuntimeRole.SERVER_PROPERTY),
             // Outline admin/connect surface — server-only, mirroring the Slack entries above.
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionStrategy",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConnectionStrategy",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionAdminController",
+                    "de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConnectionAdminController",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminController",
+                    "de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminController",
                     RuntimeRole.SERVER_PROPERTY));
 
     /**
@@ -447,34 +448,11 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * @EnableScheduling lives on the SERVER-gated ServerSchedulingConfig, so off-server no @Scheduled
      * method fires, gated or not; the gate protects bean-construction side effects (meter
      * registration), not the tick. Every formulation of the rule needs an exemption list as long as
-     * EXPECTED_GATES: @Bean-built sandbox classes that Spring never evaluates @ConditionalOnProperty on,
+     * EXPECTED_GATES: @Bean-built classes that Spring never evaluates @ConditionalOnProperty on,
      * @Service classes whose schedule is secondary to their API (gating those deletes the service from
      * pods that call its other methods), and the rate-limit trackers, which must observe limits on
      * whichever role makes the API call.
      */
-
-    @Test
-    void noBeanIsGatedOnTheRetiredSandboxEnabledFlag() {
-        List<String> violations = classes.stream()
-                .filter(c -> c.getFullName().startsWith("de.tum.cit.aet.hephaestus."))
-                .filter(clazz -> referencesRetiredSandboxFlag(clazz))
-                .map(JavaClass::getFullName)
-                .collect(Collectors.toList());
-
-        assertThat(violations)
-                .as("No bean may be gated on the retired hephaestus.sandbox.enabled flag")
-                .isEmpty();
-    }
-
-    private static boolean referencesRetiredSandboxFlag(JavaClass clazz) {
-        boolean viaProperty = conditionalOnPropertyAnnotations(clazz)
-                .map(ann -> new ConditionalRef(clazz, ann))
-                .anyMatch(ref -> ref.propertyNames().anyMatch(name -> name.equals("hephaestus.sandbox.enabled")));
-        if (viaProperty) {
-            return true;
-        }
-        return expressions(clazz).anyMatch(expr -> expr.contains("hephaestus.sandbox.enabled"));
-    }
 
     private static boolean hasInlineRoleGate(HasAnnotations<?> element) {
         return expressions(element).anyMatch(expr -> expr.contains(RuntimeRole.PROPERTY_PREFIX))
@@ -491,8 +469,9 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                 .map(ann -> String.valueOf(ann.getProperties().get("value")));
     }
 
+    /** The flag of a role. The other properties below the prefix say where the agent runtime is, and have no default. */
     private static boolean isRoleProperty(String name) {
-        return name.startsWith(RuntimeRole.PROPERTY_PREFIX);
+        return name.startsWith(RuntimeRole.PROPERTY_PREFIX) && name.endsWith(".enabled");
     }
 
     /**

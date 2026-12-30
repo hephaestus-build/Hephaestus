@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateDimension;
@@ -24,7 +25,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor.Child {
+public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor.RepositoryWork, ItemDescriptor.Child {
     @Override
     public List<ItemKind> ancestors() {
         return List.of(ScmItemEvents.REPOSITORY);
@@ -75,6 +76,11 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
     @Override
     public boolean reviewable() {
         return true;
+    }
+
+    @Override
+    public Set<Feature> repositoryFeatures() {
+        return Set.of(Feature.CHANGES, Feature.FILES);
     }
 
     @Override

@@ -524,7 +524,7 @@ Answer any other request with a 404 or a 401, and do not count it.
 
 ## Live external-service tests
 
-Live tests use real provider APIs, LLM endpoints or sandbox containers. They carry `@Tag("live")`
+Live tests use real provider APIs. They carry `@Tag("live")`
 and are excluded from every other tier. From `server/`, explicitly opt in with:
 
 ```bash
@@ -533,78 +533,12 @@ and are excluded from every other tier. From `server/`, explicitly opt in with:
 
 Use `--tests ClassName` to select a suite. An unmatched filter fails.
 
-To send only some catalogue criteria cases to the model, name their `id` values from
-`src/test/resources/practices/criteria-cases.json`:
-
-```bash
-./gradlew :application:liveTest -PcriteriaCases=dependency-label,dependency-import-without-declaration-edit
-```
-
-The property first runs the selected fixture-staging checks, then those cases of
-`PracticeRunnerLiveLlmTest` and no other live test.
-Each case is reported under its `id`, not its position in the file.
-A blank, repeated or unknown `id` fails the run instead of sending every case.
-Without the property, the live tier runs every case.
-
-To also limit the upstream model requests that each selected case sends, add the optional
-`criteriaRequestLimit` property:
-
-```bash
-./gradlew :application:liveTest -PcriteriaCases=dependency-label -PcriteriaRequestLimit=12
-```
-
-The limit applies to each case.
-Each forwarding attempt reserves one slot, including retries and compaction requests.
-Failed or cancelled attempts keep their slots.
-A request past the limit is refused, and that case fails, even if its result matches.
-
-The limit needs `criteriaCases` and a positive integer.
-Without the property, this harness adds no request-count limit.
-Record provider token usage separately.
-
-To measure the same cases with other model settings, add one or more of these optional properties:
-
-```bash
-./gradlew :application:liveTest -PcriteriaCases=dependency-label \
-  -PcriteriaReasoningEffort=HIGH -PcriteriaMaxOutputTokens=32768 -PcriteriaContextWindow=131072
-```
-
-| Property | Value | Default |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `criteriaReasoningEffort` | A reasoning effort: `NONE`, `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH` or `MAX`. The names are case-sensitive. | none sent |
-| `criteriaMaxOutputTokens` | A positive integer, less than the context window | 4096 |
-| `criteriaContextWindow` | A positive integer | 131072 |
-
-Each property needs `criteriaCases`.
-Gradle refuses a token count that is not a positive integer before any test starts.
-The live test refuses a lower-case or unknown reasoning effort, and an output allowance that does not fit the context window, before any model request.
-A live test that is skipped because no credentials are set checks none of these values.
-Each case prints the model settings it uses.
-
-First check the same selection without credentials or a model:
-
-```bash
-./gradlew :application:integrationTest -PcriteriaCases=dependency-label,dependency-import-without-declaration-edit
-```
-
-This runs only the selected cases in `PracticeCriteriaCaseStagingIntegrationTest`.
-Each invocation stages the evidence and shipped criteria used by the live harness.
-It proves selection and fixture staging, not model outcomes.
-
-Gradle's test dry run does not execute a parameterized method's argument source.
-Use the staging results to count selected case IDs. A dry-run report cannot prove that count.
-The live credential gate remains in effect.
-
-Do not combine `criteriaCases` with `HEPHAESTUS_INTEGRATION_SHARD`.
-The tasks reject that combination instead of adding unrelated shard tests.
-
 ### Meta-annotation cheat sheet
 
 Use one of these composite annotations on the test class (or method) rather than wiring `@Tag("live") + @EnabledIfEnvironmentVariable` by hand. They keep gates uniform and put the env-var contract in one place.
 
 | Annotation        | Gate                                 | Use for                                                                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@LiveLlmTest`    | `HEPHAESTUS_LIVE_LLM_API_KEY`        | Tests that drive a real OpenAI-compatible endpoint. Set `HEPHAESTUS_LIVE_LLM_BASE_URL`, `HEPHAESTUS_LIVE_LLM_API_KEY`, and `HEPHAESTUS_LIVE_LLM_MODEL` explicitly. Read through `LiveLlmCredentials.fromEnv()`. |
 | `@LiveGitHubTest` | `GITHUB_LIVE_TEST_INSTALLATION_ID`             | Tests that hit github.com through the installed GitHub App. `BaseGitHubLiveIntegrationTest` runs an extra runtime check on private-key material.                                                                |
 | `@LiveGitLabTest` | `HEPHAESTUS_LIVE_GITLAB_TOKEN_FILE`       | GitLab CE commit identity re-resolution, and real webhook delivery into the provider event inbox.                                                                                                       |
 
@@ -670,8 +604,8 @@ A project webhook sends the same project events to the same connection route.
 1. Pick the correct meta-annotation. If the environment variable does not exist yet, add an annotation alongside the existing provider annotations.
    Do not reuse one with a misleading name.
 2. Put the test under `server/application/src/test/java/.../live/`. The directory marker keeps live and non-live tests in different code-review buckets.
-3. Read credentials from `LiveLlmCredentials.fromEnv()` or the provider helpers. Never inline secrets or commit local credential files.
-4. Per-test wall-clock timeouts: 90s is reasonable for a single conversation turn. 5 minutes for a full practice run.
+3. Read credentials from the provider helpers. Never inline secrets or commit local credential files.
+4. Give each test a wall-clock timeout.
 
 ### Offline feedback quality evaluation
 

@@ -296,10 +296,10 @@ function firstReviewRow(fact: FirstReviewFact): WorkspaceSetupRow {
 
 function sourceRows({ sources }: WorkspaceSetupFacts): WorkspaceSetupRow[] {
 	if (sources === undefined) {
-		return [row("sources", "Work sources", "unknown", UNKNOWN_SUMMARY)];
+		return [row("sources", "Tools", "unknown", UNKNOWN_SUMMARY)];
 	}
 	if (sources.length === 0) {
-		return [{ id: "sources", title: "Work sources", ...workSourceSetup() }];
+		return [{ id: "sources", title: "Tools", ...workSourceSetup() }];
 	}
 	const peers = sources.map(({ reference }) => reference);
 	return sources.map((source): WorkspaceSetupRow => {

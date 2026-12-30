@@ -109,9 +109,16 @@ public class Result {
     @Column(name = "revision", columnDefinition = "TEXT", updatable = false)
     private @Nullable String revision;
 
+    /**
+     * The Hephaestus account whose contribution was judged, in the role {@link #aboutRole}: the author of the work only
+     * where the role is AUTHOR. The person who asked for the review is {@code Review.requestedById}. Null names no
+     * person, so nobody gets the result as their own: it is about the work, or, where the practice is about a role,
+     * the person was not known. It changes only when the person claims the account.
+     */
     @Column(name = "about_account_id", updatable = false)
     private @Nullable Long aboutAccountId;
 
+    /** Null exactly when {@link #aboutAccountId} is. UNKNOWN where an earlier release did not record the role. */
     @Column(name = "about_role", length = 32, updatable = false)
     private @Nullable String aboutRole;
 
@@ -171,6 +178,21 @@ public class Result {
 
     @Column(name = "recorded_at", nullable = false, updatable = false)
     private Instant recordedAt;
+
+    /**
+     * When a newer result replaced this one, where the stored results cannot say so: an earlier release recorded it, or
+     * the newer result is deleted. Every other replacement is computed. Set once, by the deletion.
+     */
+    @Column(name = "replaced_at", updatable = false)
+    private @Nullable Instant replacedAt;
+
+    /** When a release before the runs ended the result. Only a person's export reads it. */
+    @Column(name = "ended_at", updatable = false)
+    private @Nullable Instant endedAt;
+
+    /** Why that release ended the result. Null exactly when {@link #endedAt} is. */
+    @Column(name = "end_reason", length = 24, updatable = false)
+    private @Nullable String endReason;
 
     /** {@link ResultFacts#carriesCapturedProof()} in SQL, for a query that names the result table {@code r}. */
     public static final String CAPTURED_PROOF_SQL = "(r.evidence_version=" + EvidenceVersion.CAPTURED

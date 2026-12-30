@@ -104,7 +104,7 @@ It stores each such call with its reason and repeats it until the server confirm
 ### What the model reads [#context-of-a-turn]
 
 1. The instructions of the kind. They are the same for each turn.
-2. The transcript of the conversation. Each conversation has its own.
+2. The transcript of the conversation. Each conversation has its own, and the direct message of a tool has one more.
 3. The input of the turn: what the person wrote, or what arrived.
 4. The rows of now, as the last message. For a Mentor, this is the profile. For a work session, it is the state of the item.
    Each session also adds its notes that every reader of this conversation may open.
@@ -114,6 +114,18 @@ If the session cannot read them, it does not send the request.
 
 The model finds older messages with `history` and reads work with `read`.
 `history` reads a conversation only if everyone who reads this conversation can also read that one.
+Both kinds read the practices that people of the workspace see with `practices`.
+
+### In a direct message of a tool [#a-direct-message]
+
+Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:
+
+- Its transcript, its opening and `history` have only the messages of that direct message. The app conversation is not in them.
+- It gets no profile, no notes and no inbox.
+- The model has the tools `reply`, `end`, `history` and `practices` (`allowed` in `runtime/src/mentor/kind.ts`). A call to another tool does not run.
+
+A turn in the app reads both parts. It gets each message of the direct message once.
+`runtime/test/session-door.ts` tests both directions.
 
 ### A full context [#compaction]
 
@@ -166,6 +178,15 @@ The session erases each message that came over this connection up to that time, 
 A message that arrives later but was written before that time is refused.
 A new connection to the same tool starts with no history.
 
+### What a tool showed [#copies]
+
+A session can repeat what it read in other work, and nothing says which of its sentences does.
+So each answer and each note keeps the time of the first and of the last look that its transcript had taken up (`copied`).
+
+The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time, and what rests on them.
+It builds its transcripts again, and an open turn goes on.
+An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
+
 ## Live updates
 
 The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorStreams`).
@@ -175,6 +196,8 @@ The browser authenticates the stream with its cookie, and a native client with `
 - Then the server asks the session each second for changes after the last position. Each question checks the access of the member again.
 - For a change, it sends the snapshot again. Then it sends a `turn` event for each changed turn and an `entry` event for each changed message.
 - A turn shows its phase: it thinks, it uses a tool, or it writes. The words of an answer appear when the model has written all of them.
+- A stream without a change sends the comment `ping` every 20 seconds, so that a proxy keeps it open.
+- The stream ends when the person leaves the workspace or when an admin blocks the account.
 - One person can have 10 open streams in a workspace.
 
 No server owns a stream. The app can connect to another server and misses nothing.
@@ -225,7 +248,7 @@ Retention, export and erasure still read them.
 
 ## Check a change
 
-Run these from `runtime/`, after `pnpm run build`:
+Run these from `runtime/`, after `node build.ts`:
 
 | Command | What it proves |
 | --- | --- |

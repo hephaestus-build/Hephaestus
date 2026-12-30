@@ -54,6 +54,9 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private ReviewRepository reviews;
+
+    @Autowired
     private JsonMapper json;
 
     @Autowired
@@ -236,8 +239,10 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The head of a review, its practices, its live state and the MCP tools follow one rule. */
-    @Test
-    void shouldShowAPracticeAsEndedWhileTheReviewStillRuns() {
+    @ParameterizedTest(name = "items of an earlier release: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldShowAPracticeAsEndedWhileTheReviewStillRuns(boolean earlierRelease) {
+        if (!earlierRelease) withoutJob();
         change(practiceOfFirst, "RUNNING");
         change(practiceOfSecond, "RUNNING");
         end(practiceOfFirst, "JUDGED", null);
@@ -270,6 +275,49 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** One item stands for each person of a practice, and a run dates it when it closed the last one. */
+    @Test
+    void shouldEndAPracticeWithItsLastPersonAlsoWithoutAResult() {
+        withoutJob();
+        change(practiceOfFirst, "RUNNING");
+        change(practiceOfSecond, "RUNNING");
+        jdbc.update(
+                "UPDATE review_item SET state='JUDGED' WHERE review_id=? AND practice_id=?",
+                review.getId(),
+                practiceOfFirst);
+        jdbc.update(
+                "UPDATE review_item SET attempted_at=now() WHERE review_id=? AND practice_id=?",
+                review.getId(),
+                practiceOfSecond);
+
+        var detail = read(staffPath(), admin);
+        assertThat(detail.path("progress").path("practicesEnded").asInt()).isOne();
+        assertThat(detail.path("progress").path("practicesTotal").asInt()).isEqualTo(2);
+        assertThat(detail.path("progress").path("stage").asString()).isEqualTo("CHECKING");
+        assertThat(statuses(detail.path("practices"))).containsExactlyInAnyOrder("RUNNING", "WITHHELD");
+    }
+
+    /** The end of a review dates its open items, also when no run took them up. */
+    @Test
+    void shouldCountNoPracticeOfAReviewThatEndedBeforeItsStart() {
+        withoutJob();
+        end(practiceOfFirst, "WITHHELD", "CANCELLED");
+        end(practiceOfSecond, "WITHHELD", "CANCELLED");
+        jdbc.update(
+                "UPDATE review SET checks=checks-'startedAt', cancel_requested=true, status='CANCELLED',"
+                        + " stop_reason='CANCELLED', completed_at=now() WHERE id=?",
+                review.getId());
+
+        var progress = read(staffPath(), admin).path("progress");
+        assertThat(progress.path("practicesEnded").asInt(-1)).isZero();
+        assertThat(progress.path("practicesTotal").asInt(-1)).isZero();
+        assertThat(progress.path("stage").asString()).isEqualTo("STOPPED");
+    }
+
+    private void withoutJob() {
+        jdbc.update("UPDATE review_item SET job_id=NULL WHERE review_id=?", review.getId());
+    }
+
     private void saysBothEnded(JsonNode detail) {
         assertThat(detail.path("progress").path("practicesEnded").asInt()).isEqualTo(2);
         assertThat(statuses(detail.path("practices"))).containsExactlyInAnyOrder("DONE", "WITHHELD");
@@ -282,10 +330,11 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
                 .toList();
     }
 
-    /** What an attempt stores when it ends a practice, before the review ends. */
+    /** What an attempt stores when it ends a practice, before the review ends. An item without a job gets its time. */
     private void end(long practice, String state, @Nullable String reason) {
         jdbc.update(
-                "UPDATE review_item SET state=?, reason=? WHERE review_id=? AND practice_id=?",
+                "UPDATE review_item SET state=?, reason=?, attempted_at=CASE WHEN job_id IS NULL THEN now() END"
+                        + " WHERE review_id=? AND practice_id=?",
                 state,
                 reason,
                 review.getId(),
@@ -362,6 +411,29 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(slugs(readLive(ownPath(), first))).hasSize(2);
         refused(ownPath(), second, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void shouldNameTheCopiesOfEachReviewOfTheItemThatBeganBeforeTheReviewEnded() {
+        var idle = data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
+        var ended =
+                data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
+        var last = data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
+        jdbc.update(
+                "UPDATE review SET checks=checks||jsonb_build_object('startedAt',now()) WHERE workspace_id=? AND id IN (?,?)",
+                ws,
+                ended,
+                last);
+        // None of them has a copy, so each row is a review that proves nothing.
+        assertThat(reviews.readCopies(ws, Set.of(idle))).hasSize(2).allSatisfy(row -> {
+            assertThat(row.getReviewId()).isEqualTo(idle);
+            assertThat(row.getItemId()).isEqualTo(scenario.item().getId());
+            assertThat(row.getCopyId()).isNull();
+        });
+        assertThat(reviews.readCopies(ws, Set.of(ended))).hasSize(2);
+        assertThat(reviews.readCopies(ws, Set.of(last))).hasSize(3);
+        assertThat(reviews.readCopies(data.scenario().workspace().getId(), Set.of(last)))
+                .isEmpty();
     }
 
     @Test

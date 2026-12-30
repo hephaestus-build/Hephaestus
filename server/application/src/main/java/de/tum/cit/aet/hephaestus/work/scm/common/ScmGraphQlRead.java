@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

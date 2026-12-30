@@ -9,12 +9,10 @@ import { server } from "@/mocks/server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const PAGES = "/w/acme/admin/integrations";
+const LEVEL = `${PAGES}?detail=connection%3A7`;
 const STILL_ERASING = /^Hephaestus is still erasing the data/u;
 
-beforeAll(
-	async () => loadRouteCode(PAGES, `${PAGES}/slack`, `${PAGES}/outline`, `${PAGES}/scm`),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => loadRouteCode(PAGES), ROUTE_RENDER_WAIT.timeout);
 
 function erasing(kind: string, displayName: string): IntegrationCatalogEntry {
 	return {
@@ -65,14 +63,22 @@ describe("an ended connection whose data is not erased yet", () => {
 		vi.useRealTimers();
 	});
 
+	it("offers no connection in the list", async () => {
+		serve(() => erasing("OUTLINE", "Outline"));
+		renderRouteAt(PAGES);
+
+		await screen.findByText("Deleting data", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
+		expect(screen.queryByRole("link", { name: /connect/iu })).toBeNull();
+	});
+
 	it.each([
-		["the overview", PAGES, "OUTLINE", "Outline"],
-		["Slack", `${PAGES}/slack`, "SLACK", "Slack"],
-		["Outline", `${PAGES}/outline`, "OUTLINE", "Outline"],
-		["GitLab", `${PAGES}/scm`, "GITLAB", "GitLab"],
-	])("offers no connection on the page of %s", async (_page, path, kind, displayName) => {
+		["SLACK", "Slack"],
+		["OUTLINE", "Outline"],
+		["GITLAB", "GitLab"],
+	])("offers no connection in the level of %s", async (kind, displayName) => {
 		serve(() => erasing(kind, displayName));
-		renderRouteAt(path);
+		renderRouteAt(LEVEL);
 
 		await screen.findByText(STILL_ERASING, undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: /connect/iu })).toBeNull();
@@ -84,7 +90,7 @@ describe("an ended connection whose data is not erased yet", () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		let entry = erasing("SLACK", "Slack");
 		serve(() => entry);
-		renderRouteAt(`${PAGES}/slack`);
+		renderRouteAt(LEVEL);
 		await screen.findByText(STILL_ERASING, undefined, ROUTE_RENDER_WAIT);
 
 		entry = { ...entry, nextAction: "CONNECT", noActionReason: undefined };

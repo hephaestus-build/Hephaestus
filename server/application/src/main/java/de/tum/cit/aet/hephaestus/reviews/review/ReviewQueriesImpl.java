@@ -153,16 +153,13 @@ public class ReviewQueriesImpl implements ReviewQueries {
         }
         if (filter.queueState() != null) {
             owners.ofWorkspaceJob(ws);
-            where.append(" AND (EXISTS(SELECT 1 FROM review_job j WHERE j.workspace_id=q.workspace_id AND"
-                    + " j.review_id=q.id AND " + queueStatePredicate(filter.queueState()) + ")");
             where.append("""
-                    OR EXISTS(SELECT 1 FROM review_assignment a LEFT JOIN run_event e ON e.workspace_id=a.workspace_id
+                     AND EXISTS(SELECT 1 FROM review_assignment a LEFT JOIN run_event e ON e.workspace_id=a.workspace_id
                         AND e.run_id=a.run_id AND e.position=a.last_position
                         WHERE a.workspace_id=q.workspace_id AND a.review_id=q.id AND a.ended_at IS NULL
                         AND (a.start_ack_at IS NULL OR coalesce(e.event->'progress'->>'state'='waiting',false))=:waiting)
                     """);
             params.put("waiting", filter.queueState() == ReviewQueueState.WAITING);
-            where.append(")");
         }
         if (attempts) {
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "p.practice_id", where, params);
@@ -184,17 +181,6 @@ public class ReviewQueriesImpl implements ReviewQueries {
         <T> NativeQuery<T> query(Session session, String sql, Class<T> type) {
             return session.createNativeQuery(sql, type).setProperties(params);
         }
-    }
-
-    /**
-     * The queue's own split of a job, as {@code ReviewRuntimeRepository#queueCountsAt} counts it, so a
-     * figure of the queue and the list it opens agree.
-     */
-    static String queueStatePredicate(ReviewQueueState state) {
-        return switch (state) {
-            case WAITING -> "j.status='QUEUED'";
-            case RUNNING -> "j.status='RUNNING'";
-        };
     }
 
     private static void add(

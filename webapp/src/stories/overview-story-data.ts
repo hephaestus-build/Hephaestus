@@ -1,13 +1,16 @@
 import type { ActivityPeople, SourceActivitySummary } from "@/api/types.gen";
 import { activitySources } from "@/areas/work/activity/activity-source";
-import { overviewFromReads } from "@/areas/work/overview/overview-reads";
+import { type OverviewReads, overviewFromReads } from "@/areas/work/overview/overview-reads";
+import { adapters, byProvider, workType } from "@/integrations/registry";
+import { ITEM_KIND } from "@/lib/item-kinds";
 
 import { spanOf } from "./activity-story-data";
 import { daysBefore } from "./story-clock";
+import { TOOLS } from "./world/world-types";
 
 /** The reads behind the charts of the Work page, for the stories of both of its scopes. */
 
-export const OVERVIEW_PERIOD = { label: "Last 90 days", previous: "The previous 90 days" };
+export const OVERVIEW_PERIOD = { label: "Last 90 days", previous: "Previous 90 days" };
 const SPAN = spanOf("90d");
 /** The server counts by UTC day. */
 const utcDay = (days: number) => {
@@ -112,10 +115,28 @@ export function overviewOf(reads: {
 	people?: ActivityPeople;
 	summary?: SourceActivitySummary;
 	year?: SourceActivitySummary;
+	sources?: OverviewReads["sources"];
 }) {
 	return overviewFromReads({
 		period: OVERVIEW_PERIOD,
 		...reads,
 		activityLabel: (provider, kind) => COUNT_WORDS[provider]?.[kind],
+		requestLabel: (provider) => workType(provider, ITEM_KIND.pullRequest)?.label,
 	});
 }
+
+/** The names of the tools in the order of the registry. */
+export const TOOL_NAMES = adapters.map(({ name }) => name);
+
+/** The names on the cards of the tools, in the order that the page draws them. */
+export const toolCardNames = (page: HTMLElement) =>
+	Array.from(page.querySelectorAll("[data-slot=card-title]"), (title) => title.textContent).filter(
+		(name) => TOOL_NAMES.includes(name),
+	);
+
+/** The five tools of the story world as the sources of a workspace, for the filter of the tool. */
+export const worldSources = TOOLS.map((provider) => ({
+	provider,
+	sourceKey: provider.toLowerCase(),
+	name: byProvider.get(provider)?.name ?? provider,
+}));

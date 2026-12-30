@@ -298,8 +298,7 @@ springdoc:
         enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}
     default-produces-media-type: application/json
     writer-with-order-by-keys: true
-    # The sandbox gateway is private to agent containers, and providers post to /webhooks; neither is part of the
-    # public API.
+    # Only the workflow runtime calls /internal, and providers post to /webhooks; neither is part of the public API.
     paths-to-exclude: /internal/**, /webhooks/**
 
 hephaestus:
@@ -774,6 +773,9 @@ hephaestus:
             # Falls back to the native-auth GitLab login base URL so deployments with GitLab login
             # automatically use the same instance for workspace creation.
             default-server-url: ${GITLAB_DEFAULT_SERVER_URL:${hephaestus.auth.login-providers.gitlab.base-url}}
+            # The other GitLab servers that a workspace can connect a group of, as a comma-separated list of origins.
+            # Sign-in at each needs its own entry in hephaestus.auth.login-providers.
+            further-server-urls: ${GITLAB_FURTHER_SERVER_URLS:}
             # Timeout for standard GraphQL operations (default: 30s)
             graphql-timeout: ${GITLAB_GRAPHQL_TIMEOUT:30s}
             # Extended timeout for complex operations (default: 60s)
@@ -911,9 +913,10 @@ logging:
         # Keep genuine Hibernate batch problems visible without per-batch bookkeeping.
         org.hibernate.orm.jdbc.batch: WARN
         # Webhook receipts and per-event bookkeeping are logged at DEBUG at the source, so
-        # per-repo sync rollups stay the only INFO. Flip the package to DEBUG to restore the
+        # per-repo sync rollups stay the only INFO. Flip both packages to DEBUG to restore the
         # full per-event firehose for diagnosis (no redeploy needed):
         #   logging.level.de.tum.cit.aet.hephaestus.work.scm: DEBUG
+        #   logging.level.de.tum.cit.aet.hephaestus.work.integrations: DEBUG
 ---
 # The local profile starts ../compose.yaml and leaves its services running after the app exits.
 spring:

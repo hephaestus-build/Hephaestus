@@ -2,6 +2,7 @@ import type { Cause } from "#src/contract/review.ts";
 import type {
 	Act,
 	Conversation,
+	Copied,
 	Delivery,
 	Entry,
 	Envelope,
@@ -10,6 +11,7 @@ import type {
 	Input,
 	Recorded,
 	Said,
+	Surface,
 } from "#src/contract/session.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Address, Ref } from "#src/together/forms.ts";
@@ -63,6 +65,7 @@ export interface Turn {
 	// Raised when the transcript is built again, and for each new try.
 	epoch: number;
 	try: number;
+	copied?: Copied;
 	// A text for a person went back to the model once, because it named what is internal.
 	returned?: true;
 }
@@ -105,6 +108,19 @@ function newerRevision(previous: Posted, revision: string, at: string) {
 	}
 	return Number(revision) > Number(previous.revision);
 }
+// The tool of a direct message. The tool keeps what is said there, and its admins can read it. So a
+// turn there knows only what was said there. A turn in the app knows the whole conversation.
+export const toolOf = (surface: Surface | undefined) =>
+	surface?.kind === "tool" ? surface.connection : undefined;
+// The transcript of a turn. A direct message of a tool has its own: the app's never gets there.
+export const transcriptOf = ({ room, asked }: Turn) => {
+	const place = toolOf(asked?.surface);
+	return place === undefined ? room : `${room}/${place}`;
+};
+const both = (one: Copied | undefined, other: Copied): Copied => ({
+	from: one && Date.parse(one.from) < Date.parse(other.from) ? one.from : other.from,
+	to: one && Date.parse(one.to) > Date.parse(other.to) ? one.to : other.to,
+});
 const locator = (surface: Extract<Said["surface"], { kind: "tool" }>, nativeId: string) =>
 	`dm:${surface.connection}:${surface.channel}:${nativeId}`;
 
@@ -303,6 +319,21 @@ export class Journal {
 			return told === undefined || told === callId;
 		});
 	}
+	// The transcript of this turn took up a text of other work now, or a text that rests on one.
+	took(position: number, copied?: Copied) {
+		const turn = this.turn(position);
+		if (turn) {
+			const at = new Date().toISOString();
+			turn.copied = both(turn.copied, copied ?? { from: at, to: at });
+			this.save(turn);
+			const name = `pi:copied:${transcriptOf(turn)}`;
+			this.kv.put(name, both(this.kv.get<Copied>(name), turn.copied));
+		}
+	}
+	// What the words of this turn can hold a copy of.
+	copied(turn: Turn) {
+		return this.kv.get<Copied>(`pi:copied:${transcriptOf(turn)}`);
+	}
 	turn(position: number) {
 		return this.kv.get<Turn>(key("pending:", position));
 	}
@@ -423,13 +454,19 @@ export class Journal {
 	}
 	// What an answer rests on: its question and what the model could read. A transcript that
 	// goes on holds everything before it, and the answer before this one already rests on that.
-	rests(turn: Turn, opened: readonly Posted[] | undefined) {
-		const room = this.messages(turn.room);
+	rests(turn: Turn, given: readonly Posted[], fresh: boolean) {
+		const place = toolOf(turn.asked?.surface);
+		const room = this.messages(turn.room).filter((m) => toolOf(m.surface) === place);
 		const last = room.findLastIndex((m) => m.sender === self);
 		this.observe(turn, [
-			...(opened ?? room.slice(Math.max(0, last))),
+			...given,
+			...(fresh ? [] : room.slice(Math.max(0, last))),
 			...room.filter((m) => m.turnId === turn.id),
 		]);
+	}
+	// The newest message that the model of this turn could read.
+	newest(turn: Turn) {
+		return Math.max(0, ...(this.kv.get<number[]>(`pi:uses:${turn.position}`) ?? []));
 	}
 	observe(turn: Turn, messages: readonly Said[]) {
 		const name = `pi:uses:${turn.position}`;
@@ -437,6 +474,10 @@ export class Journal {
 		for (const message of messages) {
 			if ("position" in message && typeof message.position === "number") {
 				uses.add(message.position);
+				const { copied } = this.kv.get<Posted>(key("message:", message.position)) ?? {};
+				if (copied) {
+					this.took(turn.position, copied);
+				}
 			}
 		}
 		this.kv.put(name, [...uses]);
@@ -448,6 +489,7 @@ export class Journal {
 			position,
 			id: crypto.randomUUID(),
 			turnId: turn?.id,
+			copied: message.sender === self && turn ? this.copied(turn) : undefined,
 		});
 		if (uses) {
 			this.kv.put(key("uses:", position), uses);
@@ -462,11 +504,13 @@ export class Journal {
 			? this.rows<Posted>("message:").find((m) => m.id === room.slice(7) && m.deleted !== true)
 			: undefined;
 	}
-	// A conversation finds only what all its readers may open.
-	history(query: History, from: Conversation): HistoryPage {
+	// A conversation finds only what all its readers may open, and a direct message only its own.
+	history(query: History, from: Conversation, place?: string): HistoryPage {
 		const permitted = this.rooms().filter((r) => opens(from.readers, r.readers) === "yes");
 		const requested = query.op === "messages" ? [query.conversation] : query.conversations;
 		const scope = permitted.filter((r) => !requested || requested.includes(r.id)).map((r) => r.id);
+		const shown = (m: Posted) =>
+			scope.includes(m.conversation) && (place === undefined || toolOf(m.surface) === place);
 		const omitted = requested?.filter((id) => !scope.includes(id)) ?? [];
 		const meta = {
 			scope,
@@ -475,7 +519,7 @@ export class Journal {
 			coverage: omitted.length > 0 ? ("partial" as const) : ("complete" as const),
 		};
 		if (query.op === "messages") {
-			const messages = this.rows<Posted>("message:").filter((m) => scope.includes(m.conversation));
+			const messages = this.rows<Posted>("message:").filter(shown);
 			const index = messages.findLastIndex((m) => m.nativeId === query.message);
 			if (index === -1) {
 				return { ...meta, op: "messages", coverage: "unavailable", messages: [] };
@@ -491,7 +535,7 @@ export class Journal {
 		for (const [, m] of this.kv.list<Posted>({ prefix: "message:", reverse: true })) {
 			if (
 				m.deleted === true ||
-				!scope.includes(m.conversation) ||
+				!shown(m) ||
 				(query.cursor !== undefined && m.position >= Number(query.cursor)) ||
 				(query.from !== undefined && Date.parse(m.at) < Date.parse(query.from)) ||
 				(query.to !== undefined && Date.parse(m.at) > Date.parse(query.to)) ||
@@ -728,6 +772,7 @@ export class Journal {
 	}
 	// Ends what this session holds about a person or a tool account. Returns what it ended.
 	forget(subject: string) {
+		this.kv.put(`gone:${subject}`, true);
 		const named = this.rows<Posted>("message:").filter((m) => m.sender === subject);
 		const notes = this.memory.forget(subject) + this.remove(named, true);
 		let entries = 0;
@@ -758,6 +803,52 @@ export class Journal {
 					this.forgot(m) ||
 					(this.kv.get<string>(`slack:${m.id}`)?.startsWith(`dm:${connection}:`) === true &&
 						Date.parse(m.at) <= Date.parse(at)),
+			),
+			true,
+		);
+	}
+	// Removes each answer and ends each note that was written after a look in this time.
+	private uncopy(gone: Copied) {
+		const during = (copied: Copied | undefined) =>
+			copied !== undefined &&
+			Date.parse(copied.from) <= Date.parse(gone.to) &&
+			Date.parse(copied.to) >= Date.parse(gone.from);
+		// A converted answer has no time of its looks. What the tools gave its turn has one.
+		const turns = new Set<string>();
+		for (const [name, { at, kind, turn }] of this.kv.list<{
+			at: string;
+			kind?: string;
+			turn?: string;
+		}>({ prefix: "archive:" })) {
+			if (kind === "TOOL_RESULT" && during({ from: at, to: at })) {
+				this.kv.delete(name);
+				if (turn !== undefined) {
+					turns.add(turn);
+				}
+			}
+		}
+		for (const { id, copied } of this.memory.current()) {
+			if (during(copied)) {
+				this.memory.end(id, "source gone");
+			}
+		}
+		for (const turn of this.pending()) {
+			if (during(turn.copied)) {
+				// The turn goes on. What it did stays done, without the words.
+				const calls = turn.calls.map((call) =>
+					call.result === undefined
+						? call
+						: { ...call, request: {}, result: "Removed", late: undefined },
+				);
+				this.save({ ...turn, calls, copied: undefined });
+			}
+		}
+		this.remove(
+			this.rows<Posted>("message:").filter(
+				(m) =>
+					m.sender === self &&
+					(during(m.copied) ||
+						(m.imported === true && m.turnId !== undefined && turns.has(m.turnId))),
 			),
 			true,
 		);
@@ -893,8 +984,24 @@ export class Journal {
 				this.record(cause, body, at);
 				break;
 			}
+			case "rename": {
+				if (this.kv.get(`gone:${body.now}`) === true) {
+					// The erasure of that person arrived first.
+					this.forget(body.subject);
+				} else if (this.memory.rename(body.subject, body.now)) {
+					// A transcript still has the old id.
+					this.reset();
+				}
+				this.record(cause, body, at);
+				break;
+			}
 			case "forget": {
 				this.forgetTool(body, at);
+				this.record(cause, body, at);
+				break;
+			}
+			case "uncopy": {
+				this.uncopy(body);
 				this.record(cause, body, at);
 				break;
 			}

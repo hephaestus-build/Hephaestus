@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -648,6 +649,34 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         }));
     }
 
+    @Test
+    void shouldExportWhenAndWhyAnEarlierReleaseEndedTheResult() {
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE result SET ended_at=recorded_at, end_reason='WORK_CHANGED' WHERE id=?", result.getId()));
+
+        assertThat(export(account()).get("result")).singleElement().satisfies(row -> {
+            assertThat(row.path("end_reason").asString()).isEqualTo("WORK_CHANGED");
+            assertThat(row.path("ended_at")).isEqualTo(row.path("recorded_at"));
+        });
+    }
+
+    /** The erasure deletes the newer result, because it copied the person. The older one is about somebody else. */
+    @Test
+    void shouldKeepAResultReplacedWhenTheErasureDeletesTheNewerOne() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        var newer = data.result(scenario, ResultOutcome.MET, Instant.now());
+        record(newer, data.job(newer), "{\"complete\":true,\"sourceJobIds\":[]}");
+        copied(newer, SUBJECT);
+        String replaced = "SELECT count(*) FROM result r WHERE r.id=? AND " + ResultRepository.REPLACED;
+        assertThat(count(replaced, result.getId())).isOne();
+
+        erase(person());
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", newer.getId()))
+                .isZero();
+        assertThat(count(replaced, result.getId())).isOne();
+    }
+
     static Stream<Named<PersonScope>> writersOfAQuote() {
         // The key finds a person without an account. The account finds a person who unlinked the tool.
         return Stream.of(
@@ -722,6 +751,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 assertThat(jdbc.queryForList("SELECT DISTINCT workspace_id FROM " + table, Long.class))
                         .as(table)
                         .containsExactly(workspace);
+            assertThat(jdbc.update("UPDATE evidence SET quote=NULL WHERE result_id=?", elsewhere.getId()))
+                    .as("a write in another workspace")
+                    .isZero();
         });
     }
 

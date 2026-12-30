@@ -530,8 +530,8 @@ public class PullRequestContentSource {
             Pageable limit,
             DeliveredPullRequestCommentLookup.CommentIds posted,
             IntegrationKind kind) {
-        var comments = new ArrayList<>(reviewCommentRepository.findRecentWithContextByPullRequestId(
-                pullRequestId, kind.equals(IntegrationKind.GITLAB), limit));
+        var comments = new ArrayList<>(
+                reviewCommentRepository.findRecentWithContextByPullRequestId(pullRequestId, kind.name(), limit));
         comments.removeIf(comment -> ReviewCommand.matches(comment.getBody())
                 || (comment.getNativeId() != null && posted.inline().contains(comment.getNativeId())));
         comments.sort(Comparator.comparing(

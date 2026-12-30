@@ -54,11 +54,11 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		`${java}/connections/connection/CreateWorkspaceRequestDTO.java`,
 		`${java}/workspaces/adapter/NewWorkspacesAdapter.java`,
 		`${java}/connections/connection/WorkspaceTokens.java`,
-		`${java}/connections/provider/calls/ProviderReads.java`,
-		`${java}/connections/provider/github/client/GitHubRest.java`,
-		`${java}/connections/provider/github/connection/GitHubTokenCheck.java`,
-		`${java}/connections/provider/gitlab/client/GitLabClient.java`,
-		`${java}/connections/provider/gitlab/connection/GitLabTokenCheck.java`,
+		`${java}/connections/integrations/calls/ProviderReads.java`,
+		`${java}/connections/integrations/github/client/GitHubRest.java`,
+		`${java}/connections/integrations/github/connection/GitHubTokenCheck.java`,
+		`${java}/connections/integrations/gitlab/client/GitLabClient.java`,
+		`${java}/connections/integrations/gitlab/connection/GitLabTokenCheck.java`,
 	]) {
 		if (input.startsWith(java)) {
 			assert.ok(existsSync(input), `${input} moved: name its new path in the filter`);
@@ -71,7 +71,7 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 	for (const input of [
 		"scripts/release-upgrade-paths.test.ts",
 		`${java}/workspaces/WorkspaceMembershipService.java`,
-		`${java}/connections/provider/slack/client/SlackClient.java`,
+		`${java}/connections/integrations/slack/client/SlackClient.java`,
 	]) {
 		assert.ok(
 			!filter.some((glob) => path.posix.matchesGlob(input, glob)),

@@ -487,6 +487,18 @@ groups:
         annotations:
           summary: A personal AI call of this month has an unknown cost, so every personal AI call is refused
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusModelProviderFailing
+        expr: >-
+          sum by (namespace, provider) (increase(llm_provider_calls_ended_total{job="hephaestus",provider!="workspace_owned",outcome=~"throttled|failed"}[15m])) >= 5
+          and
+          sum by (namespace, provider) (increase(llm_provider_calls_ended_total{job="hephaestus",provider!="workspace_owned",outcome=~"throttled|failed"}[15m]))
+          >= 0.5 * sum by (namespace, provider) (increase(llm_provider_calls_ended_total{job="hephaestus",provider!="workspace_owned",outcome=~"finished|throttled|failed"}[15m]))
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "At least half of the model calls to {{ $labels.provider }} were throttled or failed in 15 minutes"
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewOccasionCheckFailed
         expr: sum by (namespace) (increase(practice_review_occasion_failures_total{job="hephaestus",runtime_role="server"}[10m])) > 5
         labels:
@@ -728,30 +740,6 @@ groups:
           severity: warning
         annotations:
           summary: A review saved its observations but could not write feedback
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewStepsFailing
-        expr: >-
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"model_failed|workflow_failed"}[1h])) > 10
-          and
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="failed",reason=~"model_failed|workflow_failed"}[1h]))
-          / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: More than a quarter of review calls ended because of a fault
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusReviewStepsRepeated
-        expr: >-
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="interrupted"}[1h])) > 10
-          and
-          sum(increase(practice_review_steps_ended_total{job="hephaestus",status="interrupted"}[1h]))
-          / sum(increase(practice_review_steps_ended_total{job="hephaestus"}[1h])) > 0.25
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: More than a quarter of review calls began again after an interruption
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusOutboxStalled
         expr: max by (kind) (action_oldest_due_seconds{job="hephaestus"}) > 900

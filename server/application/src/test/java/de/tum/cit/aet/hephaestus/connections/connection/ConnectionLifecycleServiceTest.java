@@ -23,15 +23,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Kep
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -125,6 +125,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         lenient()
                 .when(tools.connectableKinds())
                 .thenReturn(TestTool.connectable().collect(Collectors.toSet()));
+        for (var kind : List.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.OUTLINE))
+            lenient().when(tools.storesDataByConnection(kind)).thenReturn(true);
         workspace = new Workspace();
         workspace.setId(7L);
         lenient()
@@ -488,9 +490,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .hasMessageContaining("Erase now");
         assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
                 .doesNotThrowAnyException();
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "100"))
-                .isInstanceOf(ConnectionDataKeptException.class)
-                .hasMessageContaining("still erasing");
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "200"))
+                .as("each stored row of Outline names its connection")
+                .doesNotThrowAnyException();
     }
 
     @Test

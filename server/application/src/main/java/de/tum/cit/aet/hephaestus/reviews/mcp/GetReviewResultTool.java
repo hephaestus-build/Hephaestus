@@ -99,7 +99,11 @@ class GetReviewResultTool implements McpTool {
             fields.put(
                     "citationCalls",
                     steps.citationCalls(ws, result.reviewId(), result.id(), result.practiceSlug(), account));
-        work.requireReadable(ws, Set.of(Long.parseLong(result.item().id())), account);
+        work.requireReadable(
+                ws,
+                Set.of(new WorkReadAccess.Reviewed(
+                        result.reviewId(), Long.parseLong(result.item().id()))),
+                account);
         return McpTools.detail(mapper, fields, arguments);
     }
 }

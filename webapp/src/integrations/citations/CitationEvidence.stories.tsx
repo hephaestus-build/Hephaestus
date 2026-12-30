@@ -20,6 +20,7 @@ const structured = {
 };
 const citation = {
 	sourceKind: "scm.pull-request.diff",
+	hidden: null,
 	sourcePath: null,
 	path: first.path,
 	startLine: first.startLine,
@@ -30,6 +31,9 @@ const citation = {
 	piece: null,
 	verification: null,
 };
+
+/** The frame of the evidence and the tool's own view each load on demand. */
+const LOADED = { timeout: 3000 };
 
 const meta = preview.meta({
 	component: CitationEvidence,
@@ -47,7 +51,7 @@ const meta = preview.meta({
 
 export const GitHub = meta.story({
 	play: async ({ canvas }) => {
-		const selected = await canvas.findByText("Selected new line");
+		const selected = await canvas.findByText("Selected new line", undefined, LOADED);
 		await expect(selected.parentElement).toHaveTextContent("43");
 		await expect(canvas.getByRole("link", { name: /^43\b/u })).toHaveAttribute("href", lineUrl);
 		await expect(canvas.getByRole("link", { name: /^src\/fares.ts:43/u })).toHaveAttribute(
@@ -109,6 +113,7 @@ export const Message = meta.story({
 			{
 				...citation,
 				sourceKind: "slack.conversation.thread",
+				hidden: null,
 				path: null,
 				side: null,
 				quote: messages.turns[1]?.text ?? null,
@@ -118,7 +123,7 @@ export const Message = meta.story({
 		children: undefined,
 	},
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Cited message")).toBeVisible();
+		await expect(await canvas.findByText("Cited message", undefined, LOADED)).toBeVisible();
 	},
 });
 
@@ -129,6 +134,7 @@ export const Document = meta.story({
 			{
 				...citation,
 				sourceKind: "docs.document.core",
+				hidden: null,
 				path: null,
 				side: null,
 				quote: passage.quote,
@@ -153,6 +159,7 @@ export const BoardSelection = meta.story({
 			{
 				...citation,
 				sourceKind: "design.board",
+				hidden: null,
 				path: null,
 				startLine: null,
 				endLine: null,
@@ -200,6 +207,7 @@ export const LongMessage = meta.story({
 			{
 				...citation,
 				sourceKind: "slack.conversation.thread",
+				hidden: null,
 				side: null,
 				commit: null,
 				path: null,

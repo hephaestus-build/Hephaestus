@@ -553,6 +553,10 @@ On a phone, use the full width and keep Back and the parent in view.
 Put the rest of the path in the **Earlier levels** menu.
 Use `levelPathAt` with the current drawer level so a breadcrumb respects the exit transition and unsaved changes.
 
+A page does not load the stack, the header and the path row of a level. The first level that opens loads them (`drawer/level-parts.ts`).
+If that load takes more than a second, `LevelPending` opens in the place of the level.
+Do not import `drawer/level-frame.tsx` directly. Such an import puts the code back in each page that opens a level.
+
 [UI SDK](https://ui-sdk.dev/docs/react/components/drawer) drives the strip position with `--drawer-stack` as the front level moves.
 A press on the page closes the stack. A press on Back or Escape closes the front level.
 
@@ -561,6 +565,7 @@ A press on the page closes the stack. A press on Back or Escape closes the front
 Use `DrawerHeader` and `DrawerBody` for a read-only panel. Keep a visible close button in the header.
 Add `DrawerFooter` when the panel has actions that must stay in view. Each region reaches both edges of the panel.
 Only `DrawerBody` scrolls.
+A direct child of `DrawerBody` does not shrink, so a caller may make the body a flex column to space its blocks.
 
 - **A form's actions are the level's `DrawerFooter`.** Thus, the `<form>` is the level.
   It uses `flex

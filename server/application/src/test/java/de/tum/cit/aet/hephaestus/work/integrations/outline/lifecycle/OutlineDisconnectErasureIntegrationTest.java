@@ -1,0 +1,408 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.lifecycle;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.collection.OutlineCollectionAdminService;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.sync.OutlineMirrorTransactions;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** An Outline disconnect ends the access first. Then each owner erases its rows in its own transaction. */
+@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
+    private static final String BLOCK = "test_block_outline_disconnect";
+    private static final String COLLECTION = "handbook-collection";
+
+    @Autowired
+    private ProviderEventStore inbox;
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionDataSweeper sweeper;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private List<ConnectionStrategy> strategies;
+
+    @Autowired
+    private Outline access;
+
+    @Autowired
+    private OutlineMirrorTransactions mirror;
+
+    @Autowired
+    private SyncRequests requests;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineCollectionRepository collections;
+
+    @Autowired
+    private OutlineCollectionAdminService admin;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    // A fixture changes the schema as its owner: the application role cannot.
+    private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
+
+    private Scenario pullRequest;
+    private long workspaceId;
+    private Connection connection;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        pullRequest = data.scenario(new ItemKind("scm.pull_request"), DefinitionTestFixtures.definition());
+        workspaceId = pullRequest.workspace().getId();
+        connection = connect("https://docs.example.test", "team-9");
+    }
+
+    private Connection connect(String serverUrl, String team) {
+        var outline = new Connection(workspaceId, IntegrationKind.OUTLINE, new OutlineConfig(serverUrl, team));
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
+        outline.setCredentials(new BearerToken("outline-token", null), credentials);
+        var connected = connections.saveAndFlush(outline);
+        collection(connected);
+        return connected;
+    }
+
+    private void collection(Connection connected) {
+        var collection = new OutlineCollection();
+        collection.setWorkspaceId(workspaceId);
+        collection.setConnectionId(connected.getId());
+        collection.setCollectionId(COLLECTION);
+        collection.setName("Handbook");
+        collection.setState(OutlineCollection.MirrorState.ENABLED);
+        collection.setSyncStatus(OutlineCollection.SyncStatus.COMPLETE);
+        collections.saveAndFlush(collection);
+    }
+
+    @AfterEach
+    void dropBlocker() {
+        schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON outline_collection");
+        schemaOwner.execute("DROP FUNCTION IF EXISTS " + BLOCK + "()");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishDisconnectWhenAnAdminPausesOrRemovesTheCollectionFirst(boolean remove) throws Exception {
+        var edit = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            if (remove) admin.delete(workspaceId, connection.getId(), COLLECTION);
+            else admin.updateState(workspaceId, connection.getId(), COLLECTION, OutlineCollection.MirrorState.PAUSED);
+            collections.flush();
+        });
+        var ending = CompletableFuture.runAsync(this::disconnect);
+        edit.commitAfter(ending, () -> assertThat(ending).isNotDone());
+        ending.get(30, TimeUnit.SECONDS);
+
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(rows("outline_collection")).isZero();
+    }
+
+    @Test
+    void shouldEraseTheDocumentsAndTheirResultsAndKeepTheResultsOfOtherWork() {
+        long failed = StoredEventHandling.leased(inbox, jdbc, workspaceId, "outline.subscription.documents~update");
+        assertThat(inbox.dead(failed, 1, "Failure", Duration.ZERO)).isTrue();
+        Result onDocument = resultOn(document("handbook"));
+        Result onPullRequest = data.result(pullRequest, ResultOutcome.NOT_MET, Instant.now());
+
+        disconnect();
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, octet_length(payload) AS bytes FROM provider_event WHERE id = ?", failed))
+                .containsEntry("state", "DONE")
+                .containsEntry("bytes", 0);
+        assertThat(rows("outline_document")).isZero();
+        assertThat(rows("outline_collection")).isZero();
+        assertThat(exists(onDocument)).isFalse();
+        assertThat(exists(onPullRequest)).isTrue();
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+    }
+
+    @Test
+    void shouldEraseOnlyTheRowsOfTheEndedConnectionAfterAnotherServerWasConnected() {
+        long former = document(connection, "former", "same-document");
+        Result ofFormer = resultOn(connection, former);
+        feedbackOn(ofFormer);
+        ConnectionFixtures.removeAndKeepData(connection, Instant.now().minusSeconds(60));
+        connection = connections.saveAndFlush(connection);
+        var fresh = new Connection(
+                workspaceId, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org", "team-10"));
+        fresh.setCredentials(new BearerToken("outline-token", null), credentials);
+        var current = ConnectionFixtures.connect(connectionLifecycle, connections.saveAndFlush(fresh));
+        collection(current);
+        long kept = document(current, "current", "same-document");
+        Result ofCurrent = resultOn(current, kept);
+        UUID feedback = feedbackOn(ofCurrent);
+        assertThat(documents.existsById(former)).isTrue();
+
+        sweeper.sweepNow();
+
+        assertThat(reloaded().getEraseAfter()).isNull();
+        assertThat(storedDocuments()).extracting(OutlineDocument::getId).containsExactly(kept);
+        assertThat(collections.findByWorkspaceIdOrderByCreatedAtAsc(workspaceId))
+                .extracting(OutlineCollection::getConnectionId)
+                .containsExactly(current.getId());
+        assertThat(exists(ofFormer)).isFalse();
+        assertThat(exists(ofCurrent)).isTrue();
+        assertThat(jdbc.queryForList("SELECT id FROM feedback WHERE workspace_id = ?", UUID.class, workspaceId))
+                .containsExactly(feedback);
+        assertThat(access.access(workspaceId, current.getId())).isPresent();
+    }
+
+    /** The result names the kind of its item, so it goes also when the document that it came from is gone. */
+    @Test
+    void shouldEraseAResultWhoseDocumentIsNoLongerMirrored() {
+        Result orphaned = resultOn(4711L);
+
+        disconnect();
+
+        assertThat(exists(orphaned)).isFalse();
+    }
+
+    @Test
+    void shouldKeepTheErasureOfTheResultsAndEraseTheRestLaterWhenTheLastErasureFails() {
+        var collection = collections
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
+                .orElseThrow();
+        collection.recordTeamAccess(collection.selection(), collections.databaseNow(), "read");
+        collections.saveAndFlush(collection);
+        Result onDocument = resultOn(document("handbook"));
+        schemaOwner.execute("CREATE FUNCTION " + BLOCK
+                + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
+        schemaOwner.execute("CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline_collection FOR EACH ROW"
+                + " WHEN (OLD.workspace_id = " + workspaceId + ") EXECUTE FUNCTION " + BLOCK + "()");
+
+        assertThatThrownBy(this::disconnect).isInstanceOf(DataAccessException.class);
+
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
+        assertThat(exists(onDocument)).isFalse();
+        assertThat(rows("outline_document")).isOne();
+        assertThat(collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId()))
+                .singleElement()
+                .satisfies(kept -> {
+                    assertThat(kept.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+                    assertThat(kept.getReaders().getReadersSyncedAt()).isNull();
+                });
+        assertThat(facts()).containsExactly("CONNECTION_REMOVED");
+        assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, reloaded()))
+                .isInstanceOf(ConnectionDataKeptException.class);
+
+        dropBlocker();
+        sweeper.sweepNow();
+
+        assertThat(rows("outline_document")).isZero();
+        assertThat(rows("outline_collection")).isZero();
+        assertThat(reloaded().getEraseAfter()).isNull();
+        assertThat(facts()).containsExactly("CONNECTION_REMOVED", "CONNECTION_ERASED");
+        ConnectionFixtures.connect(connectionLifecycle, reloaded());
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.ACTIVE);
+    }
+
+    private List<String> facts() {
+        return jdbc
+                .queryForList(
+                        "SELECT kind FROM privacy_journal WHERE refs->>'connectionId'=? ORDER BY id",
+                        String.class,
+                        Long.toString(connection.getId()))
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    /** A sync read the document from Outline before the disconnect and writes it after the disconnect committed. */
+    @Test
+    void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
+        var grant = access.access(workspaceId, connection.getId()).orElseThrow();
+        var sync = requests.request(
+                        new SyncJobRequest(
+                                workspaceId,
+                                connection.getId(),
+                                IntegrationKind.OUTLINE,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.SCHEDULED,
+                                null),
+                        null)
+                .orElseThrow();
+
+        assertThatThrownBy(() -> mirror.upsertDocument(
+                        grant,
+                        "late",
+                        null,
+                        document -> {
+                            document.setCollectionId(COLLECTION);
+                            document.setTitle("Late");
+                            document.setBodyMarkdown("Read before the disconnect.");
+                            try {
+                                CompletableFuture.runAsync(this::disconnect).get(30, TimeUnit.SECONDS);
+                            } catch (Exception failure) {
+                                throw new IllegalStateException(failure);
+                            }
+                        },
+                        EventSteps.untracked()))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(rows("outline_document")).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",
+                        String.class,
+                        workspaceId,
+                        sync.getId()))
+                .isEqualTo("CANCELLED");
+    }
+
+    private void disconnect() {
+        ConnectionFixtures.disconnect(
+                connectionLifecycle,
+                erasures,
+                reloaded(),
+                Cause.byAccount(
+                        "DISCONNECT",
+                        "ADMIN",
+                        pullRequest.account().getId(),
+                        UUID.randomUUID().toString(),
+                        null),
+                strategies.stream()
+                        .filter(strategy -> IntegrationKind.OUTLINE.equals(strategy.kind()))
+                        .findFirst()
+                        .orElseThrow());
+    }
+
+    private Connection reloaded() {
+        return connections
+                .findByIdAndWorkspaceId(connection.getId(), workspaceId)
+                .orElseThrow();
+    }
+
+    private List<OutlineDocument> storedDocuments() {
+        return documents.findAll().stream()
+                .filter(document -> document.getWorkspaceId() == workspaceId)
+                .toList();
+    }
+
+    private long document(String title) {
+        return document(connection, title, UUID.randomUUID().toString());
+    }
+
+    private long document(Connection connection, String title, String documentId) {
+        var document = new OutlineDocument();
+        document.setWorkspaceId(workspaceId);
+        document.setConnectionId(connection.getId());
+        document.setDocumentId(documentId);
+        document.setCollectionId(COLLECTION);
+        document.setTitle(title);
+        document.setBodyMarkdown("The " + title + " document.");
+        return documents.saveAndFlush(document).getId();
+    }
+
+    private Result resultOn(long documentId) {
+        return resultOn(connection, documentId);
+    }
+
+    private Result resultOn(Connection connection, long documentId) {
+        return data.result(
+                data.onOtherWork(pullRequest, new ItemKind("docs.document"), documentId, connection.getId()),
+                ResultOutcome.NOT_MET,
+                Instant.now());
+    }
+
+    private UUID feedbackOn(Result result) {
+        var id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO feedback (id, workspace_id, review_id, item_id, item_kind, person_account_id, destination, state,
+                    body, created_at)
+                SELECT ?, r.workspace_id, r.review_id, r.item_id, i.kind, r.person_account_id, 'PRACTICE_PAGE', 'READY',
+                    'Name the owner of the runbook.', now()
+                FROM result r JOIN item i ON i.id = r.item_id AND i.workspace_id = r.workspace_id WHERE r.id = ?
+                """, id, result.getId());
+        jdbc.update("""
+                INSERT INTO text_source (id, workspace_id, feedback_id, result_id, person_account_id, ordinal)
+                SELECT ?, workspace_id, ?, id, person_account_id, 0 FROM result WHERE id = ?
+                """, UUID.randomUUID(), id, result.getId());
+        return id;
+    }
+
+    private boolean exists(Result result) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM result WHERE id = ?)", Boolean.class, result.getId()));
+    }
+
+    private long rows(String table) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, workspaceId));
+    }
+}

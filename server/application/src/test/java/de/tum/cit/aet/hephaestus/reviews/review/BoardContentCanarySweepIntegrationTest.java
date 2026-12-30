@@ -22,7 +22,9 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeWorkflows;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -50,7 +52,10 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminM
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
 import java.lang.reflect.AnnotatedElement;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -94,6 +99,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ValueConstants;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -111,6 +117,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       amendment). They still read the feedback on the work that rests on them.
  *   <li>The version that the former member sent carries a third marker. Their own export holds it, and no other route
  *       serves it.
+ *   <li>Each review has a run that pins a workflow with the review's marker as its name. Only the person of a review
+ *       opens the page of its run and the signal that the run changed.
  * </ul>
  *
  * A new GET route is either probed or listed here: the inventory test fails on one that is neither. A probed route
@@ -148,7 +156,19 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final String W = "/workspaces/{workspaceSlug}";
 
     private static final Set<String> WORK_ROUTES =
-            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}");
+            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts");
+    /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
+    private static final Map<String, String> QUESTIONS = Map.of(
+            W + "/work/items",
+            "type=figma.board",
+            W + "/work/counts",
+            "type=figma.board&by=type&of=activity&from="
+                    + LocalDate.now(ZoneOffset.UTC).minusDays(300)
+                    + "&to="
+                    + LocalDate.now(ZoneOffset.UTC).plusDays(2),
+            W + "/work/durations",
+            "measure=merge");
+
     private static final String OWN_EVIDENCE = W + "/practices/results/{resultId}/evidence/{piece}";
     /**
      * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
@@ -231,10 +251,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
             Map.entry(
                     W + "/my-reviews/{review}/runs/{run}/events",
-                    "These reviews predate the runtime. Neither has a pin for an event read. ReviewRuntimeIntegrationTest covers the owner read."),
+                    "These reviews predate the runtime. None has a pin for an event read. ReviewRuntimeIntegrationTest covers the owner read."),
             Map.entry(
                     W + "/my-reviews/{review}/runs/{run}/steps/{path}",
-                    "Neither review has a retained runtime step. ReviewRuntimeIntegrationTest opens a retained step as its owner."),
+                    "No review here has a retained runtime step. ReviewRuntimeIntegrationTest opens a retained step as its owner."),
             Map.entry(
                     W + "/my-reviews/{reviewId}/calls",
                     "The names, states and times of the steps of the person's own review, without contents"
@@ -283,6 +303,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
             Map.entry(W + "/work/outline/{itemId}/comparison", "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/durations", "WorkDurationsDTO: numbers and times of repository work."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
@@ -309,6 +330,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry(W + "/people", "Workspace members and linked accounts."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
             Map.entry(W + "/places", "Places visible to the reader in each tool."),
+            Map.entry(W + "/places/{placeKey}", "One place that the reader can see."),
+            Map.entry(W + "/tools", "ToolDTO: the names that each connected tool uses."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
             Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
@@ -347,6 +370,15 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static final Set<String> BOARD_ROUTES = Set.of(
             W + "/host/boards/{boardKey}/reviews", W + "/host/boards/{boardKey}/reviews/{reviewId}", HOST_EVIDENCE);
 
+    /**
+     * The page of a run of a person's own review, and the signal that the run changed. The signal carries no text, so
+     * the answer itself is its control.
+     */
+    private static final Set<String> OWN_RUN_ROUTES =
+            Set.of(W + "/my-reviews/{review}/runs/{run}/live", W + "/my-reviews/{review}/runs/{run}/page");
+
+    private static final String STANDING_RUN = "(standing run)";
+
     private enum Reader {
         PLAIN,
         MEMBER,
@@ -368,6 +400,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 if (rule != null) return INSTANCE_ADMIN.equals(rule.value().strip());
             }
             return false;
+        }
+
+        /** A stream never ends its response, so the sweep reads only its first event. */
+        boolean stream() {
+            return SseEmitter.class.isAssignableFrom(handler.getMethod().getReturnType());
         }
     }
 
@@ -416,6 +453,9 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     @Autowired
     private HostSessions hostSessions;
+
+    @Autowired
+    private PracticeWorkflows workflows;
 
     /** Each reader's editor-host session, by account, opened at the first read of a host route. */
     private final Map<Long, String> hostTokens = new HashMap<>();
@@ -548,6 +588,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         // What each reader got on each route, to read a failing control without a rerun.
         Map<String, List<String>> answers = new LinkedHashMap<>();
         Set<String> ownSeen = new TreeSet<>();
+        Set<String> signalSeen = new TreeSet<>();
         Set<String> submissionSeen = new TreeSet<>();
         Set<String> staffOnly = new TreeSet<>();
         Set<String> probedRoutes = new TreeSet<>();
@@ -572,6 +613,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 probes.add(new Probe("PLAIN(twin)", Reader.PLAIN, seeded.twinValues()));
                 probes.add(new Probe("ADMIN(twin)", Reader.ADMIN, seeded.twinValues(Reader.ADMIN)));
             }
+            // A run route: every reader also asks for the run of the plain member's standing, whose work that member
+            // can read.
+            if (names.contains("run"))
+                for (Reader reader : Reader.values())
+                    probes.add(new Probe(reader + STANDING_RUN, reader, seeded.standingRunValues(reader)));
             if (route.path().equals(OWN_EVIDENCE)) {
                 var standing = seeded.values(Reader.PLAIN);
                 standing.put("resultId", seeded.standingResult().toString());
@@ -588,7 +634,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             for (Probe probe : probes) {
                 if (!resolvable(route, probe.values())) continue;
                 String filled = fill(route, probe.values());
-                var response = get(filled, seeded.account(probe.reader()));
+                long account = seeded.account(probe.reader());
+                var response = route.stream() ? firstEvent(filled, appToken(account)) : get(filled, account);
                 if (route.path().equals("/user/work")) assertOwnWorkTrace(probe.reader(), response);
                 if (HOST_PATH.matcher(filled).matches()) {
                     hostProbes++;
@@ -656,6 +703,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                         leakRoutes.add(route.path());
                     }
                 }
+                if (OWN_RUN_ROUTES.contains(route.path()) && response.status() / 100 == 2) {
+                    // The plain member's own reviews are the twin and the standing. Their bare probe asks for the
+                    // board's.
+                    if (probe.reader() != Reader.PLAIN || probe.label().equals(Reader.PLAIN.name())) {
+                        leaks.add(probe.label() + " " + route.path() + " (the run of another person's review)");
+                        leakRoutes.add(route.path());
+                    } else if (route.stream() && content.equals("refresh")) signalSeen.add(route.path());
+                }
                 if (probe.label().equals("PLAIN(standing)")) {
                     var opened = json.readTree(body);
                     assertThat(opened.path("kind").asString()).isEqualTo("HEADER");
@@ -671,6 +726,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         var controlled = new TreeSet<String>(twinSeen);
         controlled.addAll(boardSeen);
         controlled.addAll(submissionSeen);
+        controlled.addAll(signalSeen);
         var uncontrolled = new TreeSet<>(probedRoutes);
         uncontrolled.removeAll(controlled);
         uncontrolled.removeAll(NO_REVIEW_CONTENT.keySet());
@@ -819,6 +875,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
                 continue;
             String name = param.name().isEmpty() ? param.value() : param.name();
+            // A map without a name takes every parameter of the request. With a name it is one required parameter.
+            if (name.isEmpty() && Map.class.isAssignableFrom(parameter.getParameterType())) continue;
             if (name.isEmpty()) name = Objects.requireNonNullElse(parameter.getParameterName(), "");
             names.add(name);
         }
@@ -828,6 +886,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
     private static String fill(Route route, Map<String, String> values) {
         String path = VARIABLE.matcher(route.path())
                 .replaceAll(match -> Objects.requireNonNull(value(route, match.group(1), values), match.group(1)));
+        var question = QUESTIONS.get(route.path());
+        if (question != null) return path + "?" + question;
         var required = requiredParameters(route);
         if (required.isEmpty()) return path;
         return path + "?"
@@ -862,6 +922,23 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 Optional.ofNullable(result.getResponseBody()).orElse(""));
     }
 
+    /** The data of a stream's first event, or the whole body of a refusal. The read of the first event ends the stream. */
+    private Response firstEvent(String path, String bearer) {
+        var result = client.get()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(bearer))
+                .exchange()
+                .returnResult(String.class);
+        var body = result.getResponseBody();
+        var wait = Duration.ofSeconds(30);
+        boolean stream = MediaType.TEXT_EVENT_STREAM.isCompatibleWith(
+                result.getResponseHeaders().getContentType());
+        var text = stream
+                ? Optional.ofNullable(body.blockFirst(wait))
+                : body.collectList().blockOptional(wait).map(lines -> String.join("", lines));
+        return new Response(result.getStatus().value(), text.orElse(""));
+    }
+
     private String hostToken(long account) {
         return hostTokens.computeIfAbsent(
                 account,
@@ -890,6 +967,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map<String, String> twin,
             Map<String, String> twinPage,
             UUID standingResult,
+            Map<String, String> standingRun,
             Set<String> boardIds,
             String boardKey) {
         /** The ids that the plain member's own review, the twin, fills instead. */
@@ -920,6 +998,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             sample.put("path", "a".repeat(64));
             sample.put("accountId", "1");
             sample.put("personKey", "member.1");
+            sample.put("placeKey", "github.repository.1");
             sample.put("from", uuid);
             sample.put("to", UUID.randomUUID().toString());
             sample.put("connectionId", "1");
@@ -959,6 +1038,13 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         Map<String, String> twinValues(Reader reader) {
             var values = values(reader);
             values.putAll(twin);
+            return values;
+        }
+
+        /** The reader's own values, with the plain member's standing and its run. */
+        Map<String, String> standingRunValues(Reader reader) {
+            var values = values(reader);
+            values.putAll(standingRun);
             return values;
         }
 
@@ -1028,7 +1114,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         Map<String, String> twinIds = Map.of(
                 "reviewId", twinReview.toString(),
                 "review", twinReview.toString(),
-                "run", runOf(ws, twinReview).toString(),
+                "run", runOf(twinResult, plain, TWIN).toString(),
                 "resultId", twinResult.toString(),
                 "problemId",
                         Objects.requireNonNull(jdbc.queryForObject(
@@ -1087,11 +1173,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("accountId", Long.toString(member));
         shared.put("personKey", "member." + member);
+        shared.put("placeKey", "github.repository.1");
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", review.reviewId().toString());
         shared.put("review", review.reviewId().toString());
         shared.put("path", "a".repeat(64));
-        shared.put("run", runOf(ws, review.reviewId()).toString());
+        shared.put("run", runOf(review.resultId(), member, BOARD).toString());
         shared.put("resultId", review.resultId().toString());
         shared.put("problemId", review.problemId().toString());
         shared.put("feedbackId", boardFeedback.toString());
@@ -1119,19 +1206,50 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                 twinIds,
                 Map.of("feedbackId", twinPage.toString()),
                 standing.resultId(),
+                standing.run(),
                 Set.of(review.resultId().toString(), review.problemId().toString()),
                 review.sourceKey().toString());
     }
 
-    private UUID runOf(long workspace, UUID review) {
+    /**
+     * An ended run of the review of {@code result}, which closed its one target with that result for {@code person}. It
+     * pins a published workflow with {@code marker} as its name: the run page shows the workflow of its run.
+     */
+    private UUID runOf(UUID result, long person, String marker) {
+        var basis = results.findById(result).orElseThrow();
+        long workspace = basis.getWorkspaceId();
         UUID run = UUID.randomUUID();
+        String workflow = "canary-" + run;
+        String digest = CanonicalDigest.sha256Hex(workflow);
+        // The files of the standard workflow: a reader of every package of the workspace finds a complete one.
+        var standard = workflows.defaultWorkflow();
         transactions.executeWithoutResult(status -> {
             ownerScope.ofWorkspaceJob(workspace);
+            long version = Objects.requireNonNull(jdbc.queryForObject(
+                    """
+                    INSERT INTO workflow_version(workspace_id,workflow_key,version,digest,files,runtime_package,created_at)
+                    VALUES (?,?,1,?,?::jsonb,jsonb_build_object('source',?::text,
+                        'graph',jsonb_build_object('name',?::text,'sequence','[]'::jsonb)),now())
+                    RETURNING id
+                    """,
+                    Long.class,
+                    workspace,
+                    workflow,
+                    standard.digest(),
+                    json.writeValueAsString(standard.files()),
+                    workflow,
+                    marker));
             jdbc.update("""
                     INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
                         queued_at,ended_at,last_position)
-                    VALUES (?,?,?,'{}','[]',now(),now(),0)
-                    """, workspace, review, run);
+                    VALUES (?,?,?,jsonb_build_object('id',?::text,'workflow',?::text,'digest',?::text),'[]',now(),now(),0)
+                    """, workspace, basis.getReviewId(), run, Long.toString(version), workflow, digest);
+            jdbc.update("""
+                    INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,
+                        item_id,person_account_id,role,closed_at,result_id)
+                    SELECT gen_random_uuid(),workspace_id,review_id,?,practice_version_id,practice_id,item_id,?,'AUTHOR',now(),id
+                    FROM result WHERE workspace_id=? AND id=?
+                    """, run, person, workspace, result);
         });
         return run;
     }
@@ -1273,10 +1391,12 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
         UUID id = receipt.resultIds().getFirst();
         mark(id, PERSONAL);
         feedback(review, id, plain, TWIN, "ON_WORK");
-        return new Standing(Objects.requireNonNull(snapshot.label().url()), id, connectionId);
+        var run = Map.of(
+                "review", review.toString(), "run", runOf(id, plain, TWIN).toString());
+        return new Standing(Objects.requireNonNull(snapshot.label().url()), id, connectionId, run);
     }
 
-    private record Standing(String url, UUID resultId, long connectionId) {}
+    private record Standing(String url, UUID resultId, long connectionId, Map<String, String> run) {}
 
     private void identity(long account) {
         int rows = jdbc.update(

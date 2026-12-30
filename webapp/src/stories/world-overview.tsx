@@ -64,7 +64,7 @@ import { DAY, WEEK } from "./world/world-types";
 export interface WorldOverviewOptions {
 	/** A place with everything below it. A team stands for the repositories that it reaches. */
 	placeId?: string;
-	days?: 7 | 30;
+	days?: 7 | 30 | 90 | 365;
 }
 
 const worlds = new Map<WorldSize, World>();

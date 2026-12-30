@@ -32,6 +32,8 @@ Each server requests its memory limit because the JVM sizes its heap from that l
 Check the waiting work and model calls in Runs before you add server replicas.
 A provider limit can keep a model call waiting even when the node has free CPU.
 Keep a single runtime replica for the bucket lease.
+The engine stops when it cannot renew this lease. Then Kubernetes starts it again.
+If the state bucket runs on the same small server, reserve CPU for it.
 
 ## PostgreSQL memory
 

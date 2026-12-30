@@ -31,21 +31,26 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest.ReplyCase;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReplyTest;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReplyTest.ReplyCase;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
-import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitActorReader;
+import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitIdentityProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.commit.GitLabCommitIdentityProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
@@ -60,16 +65,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService;
-import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitIdentityProvider;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -194,7 +189,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private @Nullable Instant batchDeadline;
     private Pause.Cause batchCause = Pause.Cause.THROTTLE;
     private boolean batchLostItsCredential;
-    private boolean asksAboutNewAuthors;
+    private boolean asksAboutEveryActor;
     private @Nullable CommitIdentityResolutionJob job;
 
     /** The workspace that monitors each repository unless a test names another. */
@@ -415,18 +410,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                                         Duration.ofSeconds(30),
                                         call.<Consumer<ProviderReply.Exchange>>getArgument(3))));
         var users = mock(GitHubUserProcessor.class);
-        var reader = new CommitAuthorEnrichmentService(
-                commits,
-                mock(CommitContributorRepository.class),
-                resolutions,
-                mock(CommitAuthorResolver.class),
-                erasure,
-                clients,
-                mock(GitHubGraphQlSyncCoordinator.class),
-                mock(GitHubExceptionClassifier.class),
-                users,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
-        return new GitHubCommitIdentityProvider(reader, users, removals);
+        return new GitHubCommitIdentityProvider(new GitHubCommitActorReader(clients), users, removals);
     }
 
     private GitLabCommitIdentityProvider gitLabIdentities(ExchangeFunction answers, Removals removals) {
@@ -608,38 +592,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(commit)).isEqualTo(correct.getId());
         assertThat(committerOf(commit)).isEqualTo(correct.getId());
-    }
-
-    @Test
-    void shouldReadNoAccountEmailsAndAnErasedEmailWithoutLosingTheNull() throws Exception {
-        Repository repository = repository();
-        long erased = commit(repository, null, null, "erased@example.com");
-        commit(repository, null, null, EMAIL);
-        seed();
-        jdbc.update("UPDATE commit_identity_resolution SET state = 'NO_ACCOUNT'");
-        jdbc.update("UPDATE git_commit SET author_email = NULL, committer_email = NULL WHERE id = ?", erased);
-
-        assertThat(resolutions.findNoAccountEmails(Objects.requireNonNull(repository.getId())))
-                .containsExactlyInAnyOrder(EMAIL, null);
-    }
-
-    @Test
-    void shouldKeepAClearWhenStoredEmailEnrichmentHasAnOlderExclusionList() throws Exception {
-        User stored = user("stored");
-        Repository repository = repository();
-        long commit = commit(repository, stored, stored, EMAIL);
-        seed();
-        assertThat(resolutions.findNoAccountEmails(Objects.requireNonNull(repository.getId())))
-                .isEmpty();
-        provider = question -> new Answer.NoAccount();
-        run(50);
-
-        assertThat(commits.bulkUpdateAuthorIdFromStoredEmail(EMAIL, repository.getId(), stored.getId()))
-                .isZero();
-        assertThat(commits.bulkUpdateCommitterIdFromStoredEmail(EMAIL, repository.getId(), stored.getId()))
-                .isZero();
-        assertThat(authorOf(commit)).isNull();
-        assertThat(committerOf(commit)).isNull();
     }
 
     @Test
@@ -1483,7 +1435,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAskOnceWhoWroteTheNewCommitsBehindTheEmailsThatWait() throws Exception {
-        asksAboutNewAuthors = true;
         Repository repository = repository();
         long older = commit(repository, null, null, "older@example.com");
         seed();
@@ -1510,7 +1461,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAskAgainForANewCommitOnlyWhenTheEmailHasAnAccount() throws Exception {
-        asksAboutNewAuthors = true;
         Repository repository = repository();
         User author = user("author");
         commit(repository, null, null, EMAIL);
@@ -1536,9 +1486,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The statements are those of the "Undo" section of the operator guide for commit links. */
-    @Test
-    void shouldKeepAnUndoneLinkOnceTheOperatorEndedTheQuestion() throws Exception {
-        asksAboutNewAuthors = true;
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepAnUndoneLinkOnceTheOperatorEndedTheQuestion(boolean everyActor) throws Exception {
+        asksAboutEveryActor = everyActor;
         Repository repository = repository();
         User wrong = user("wrong");
         long undone = commit(repository, null, null, EMAIL);
@@ -1551,11 +1502,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(undone)).isEqualTo(wrong.getId());
 
         assertThat(jdbc.update("""
-                UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = now()
+                UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
                   FROM git_commit asked, git_commit undone
                  WHERE undone.id = ? AND asked.id = q.commit_id
                    AND q.repository_id = undone.repository_id
-                   AND q.source = 'AUTHOR' AND asked.author_email = undone.author_email
+                   AND CASE q.source
+                         WHEN 'AUTHOR' THEN asked.author_email
+                         WHEN 'COMMITTER' THEN asked.committer_email
+                         ELSE (SELECT cc.email FROM commit_contributor cc WHERE cc.id = q.contributor_id)
+                       END = undone.author_email
                 """, undone)).isOne();
         jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ? AND author_id = ?", undone, wrong.getId());
         long later = commit(repository, null, null, EMAIL);
@@ -1566,20 +1521,83 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(later)).isNull();
     }
 
-    @Test
-    void shouldQueueNoNewAuthorOfARepositoryThatNoConnectionReads() throws Exception {
-        asksAboutNewAuthors = true;
-        monitoredByDefault = List.of();
-        commit(repository(), null, null, EMAIL);
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskAboutACommitterAndACoAuthorOnlyWhenTheProviderNamesEveryActor(boolean everyActor) throws Exception {
+        asksAboutEveryActor = everyActor;
+        User known = user("known");
+        User found = user("found");
+        long commit = commit(repository(), known, null, EMAIL);
+        long coAuthor = contributor(commit, null, "coauthor@example.com");
+        jdbc.update(
+                "UPDATE git_commit SET author_email = 'known@example.com', committer_email = 'committer@example.com'"
+                        + " WHERE id = ?",
+                commit);
+        List<String> asked = new ArrayList<>();
+        provider = question -> {
+            asked.add(question.email());
+            return new Answer.Account(id(found), found.getNativeId());
+        };
+
+        run(50);
+        run(50);
+
+        if (everyActor) {
+            assertThat(asked).containsExactlyInAnyOrder("committer@example.com", "coauthor@example.com");
+            assertThat(committerOf(commit)).isEqualTo(id(found));
+            assertThat(contributorUser(coAuthor)).isEqualTo(id(found));
+        } else {
+            assertThat(asked).isEmpty();
+        }
+    }
+
+    /** A person can add the address to their account after the commit. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskAgainADayAfterNoAccountOnlyWhenTheProviderNamesEveryActor(boolean everyActor) throws Exception {
+        asksAboutEveryActor = everyActor;
+        User author = user("author");
+        long commit = commit(repository(), null, null, EMAIL);
+        var asked = new AtomicInteger();
+        provider = question -> {
+            asked.incrementAndGet();
+            return new Answer.NoAccount();
+        };
+        run(50);
+        run(50);
+        assertThat(asked).as("no second question on the same day").hasValue(1);
+        jdbc.update("UPDATE commit_identity_resolution SET finished_at = finished_at - INTERVAL '25 hours'");
+        provider = question -> new Answer.Account(id(author), author.getNativeId());
 
         run(50);
 
-        assertThat(states()).isEmpty();
+        assertThat(authorOf(commit)).isEqualTo(everyActor ? id(author) : null);
     }
 
-    /** GitHub's own enrichment asks about the emails of new commits. */
     @Test
-    void shouldQueueNoNewAuthorOfAProviderWhoseSyncAsksItself() throws Exception {
+    void shouldAskAgainAfterNoAnswerOnlyWhenANewerCommitHasTheEmail() throws Exception {
+        asksAboutEveryActor = true;
+        Repository repository = repository();
+        commit(repository, null, null, EMAIL);
+        run(50);
+        jdbc.update("UPDATE commit_identity_resolution SET state = 'UNANSWERED', finished_at = now()");
+        List<String> asked = new ArrayList<>();
+        provider = question -> {
+            asked.add(question.email());
+            return new Answer.NoAccount();
+        };
+
+        run(50);
+        assertThat(asked).isEmpty();
+        commit(repository, null, null, EMAIL);
+        run(50);
+
+        assertThat(asked).containsExactly(EMAIL);
+    }
+
+    @Test
+    void shouldQueueNoNewAuthorOfARepositoryThatNoConnectionReads() throws Exception {
+        monitoredByDefault = List.of();
         commit(repository(), null, null, EMAIL);
 
         run(50);
@@ -1589,7 +1607,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRemoveAnErasedPersonsEmailFromANewCommitOfAKnownEmail() throws Exception {
-        asksAboutNewAuthors = true;
         Repository repository = repository();
         User author = user("author");
         commit(repository, null, null, EMAIL);
@@ -1610,7 +1627,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAskOnceAboutAnEmailThatACommitKeepsForAnotherPerson(boolean committer) throws Exception {
-        asksAboutNewAuthors = true;
         User other = user("other");
         jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
         long commit = commit(repository(), null, committer ? other : null, EMAIL);
@@ -1633,7 +1649,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldAskAboutAnotherCommitWhenOneKeepsTheEmailForAnotherPerson(boolean lowerId) throws Exception {
-        asksAboutNewAuthors = true;
         Repository repository = repository();
         User other = user("other");
         jdbc.update("UPDATE \"user\" SET email = ? WHERE id = ?", EMAIL, id(other));
@@ -1742,7 +1757,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     /** The person can close their account at the provider after the erasure. */
     @Test
     void shouldRemoveAnErasedPersonsEmailFromANewCommitWhenTheProviderNamesNoAccountAnyMore() throws Exception {
-        asksAboutNewAuthors = true;
         Repository repository = repository();
         commit(repository, null, null, EMAIL);
         provider = question -> new Answer.Erased();
@@ -1902,8 +1916,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
-        public boolean asksAboutNewAuthors() {
-            return asksAboutNewAuthors;
+        public boolean asksAboutEveryActor() {
+            return asksAboutEveryActor;
         }
 
         @Override

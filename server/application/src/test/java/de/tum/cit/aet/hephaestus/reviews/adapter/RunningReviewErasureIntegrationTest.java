@@ -27,9 +27,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
@@ -62,9 +62,9 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
@@ -385,37 +385,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(member(other)).isEqualTo(tuple("LISTED", null));
         assertThat(copies(other)).isEqualTo(2);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"QUEUED, DONE, CANCELLED", "RUNNING, DONE, CANCELLED"})
-    void shouldStopAnUnsettledJobOfAnEndedReview(String job, String processing, String endedJob) {
-        var resumed = running("scm.pull_request");
-        keepCopies(resumed);
-        // A feedback repair queues the settled job of an ended review again. The review keeps its status, and the job
-        // keeps the practice that its runtime did not measure.
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status=?,processing_status=?,admission_attempt=1,"
-                        + "admission_digest=repeat('d',64),completed_at=CASE WHEN ?='COMPLETED' THEN now() END,"
-                        + "capture=jsonb_build_object('nonResults',jsonb_build_array(jsonb_build_object("
-                        + "'practiceSlug',CAST(? AS text),'reason','TIMED_OUT'))) WHERE id=?",
-                job,
-                processing,
-                job,
-                resumed.scenario().practice().getSlug(),
-                resumed.jobId());
-        endReview(resumed);
-
-        erase(ErasedWork.CODE, () -> {});
-
-        assertThat(copies(resumed)).isZero();
-        assertThat(state(resumed)).isEqualTo(tuple("PARTIAL", true));
-        assertThat(sql.sql("SELECT status FROM review_job WHERE id=:id")
-                        .param("id", resumed.jobId())
-                        .query(String.class)
-                        .single())
-                .isEqualTo(endedJob);
     }
 
     @Test

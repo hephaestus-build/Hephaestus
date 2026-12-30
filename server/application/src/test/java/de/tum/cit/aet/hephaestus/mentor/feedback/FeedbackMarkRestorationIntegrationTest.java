@@ -10,15 +10,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionResult;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.FeedbackAfterReviewDTO.Outcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -1103,7 +1104,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
                 .findSeen(workspace.getId(), List.of(supportingResult.getId()))
                 .getFirst()
                 .getProblemId();
-        UUID other = seeAnotherProblem(supportingResult.getId(), problem);
+        UUID other = ReviewIntegrationData.seeAnotherProblem(jdbc, supportingResult.getId(), problem);
         prepare(
                 new FeedbackCompositionTrace(
                         List.of(
@@ -1122,25 +1123,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children())
                 .extracting(copy -> copy.getRemovalAskedAt() != null)
                 .containsExactly(false, true, false);
-    }
-
-    /** Lets the result see another problem than {@code problemId}, at the next position. */
-    private UUID seeAnotherProblem(UUID resultId, UUID problemId) {
-        return Objects.requireNonNull(jdbc.queryForObject("""
-            WITH other AS (
-              INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                || jsonb_build_object('id', gen_random_uuid()::text, 'key', 'key:other'))).*
-              FROM problem p WHERE p.id = ? RETURNING id),
-            seen AS (
-              INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
-                || jsonb_build_object('problem_id', other.id::text, 'position', 1))).*
-              FROM sighting s, other WHERE s.result_id = ? AND s.problem_id = ? RETURNING problem_id, result_id)
-            INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
-              || jsonb_build_object('id', gen_random_uuid()::text, 'problem_id', seen.problem_id::text, 'ordinal',
-                (SELECT max(ordinal) + 1 FROM evidence last WHERE last.result_id = e.result_id)))).*
-            FROM evidence e JOIN seen ON seen.result_id = e.result_id
-            WHERE e.problem_id = ? RETURNING problem_id
-            """, UUID.class, problemId, resultId, problemId, problemId));
     }
 
     private FeedbackCompositionTrace.CopySupport problemSupport(FeedbackCopyKind kind, int position, UUID problem) {

@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.util.List;
 import java.util.Objects;
@@ -32,6 +35,8 @@ class SessionCalls {
     private final SessionModel models;
     private final SessionRetention retention;
     private final TogetherCalls together;
+    private final FeedbackPractices practices;
+    private final Workspaces workspaces;
 
     /** @param hold locks what the session's access rests on until the transaction ends, or refuses */
     record Caller(
@@ -51,6 +56,7 @@ class SessionCalls {
             // A person who left asks nothing any more, but what they wrote still ends by age.
             case "retention" -> retention.answer(caller.workspace());
             case "together" -> together(caller, body);
+            case "practices" -> held(caller, go -> practices(caller.workspace()));
             case "opens" ->
                 held(caller, go -> {
                     var answer = JsonNodeFactory.instance.objectNode();
@@ -71,6 +77,29 @@ class SessionCalls {
                 });
             default -> throw new IllegalArgumentException("unsupported");
         };
+    }
+
+    /** The practices that people of the workspace see, whole and in catalog order. */
+    private JsonNode practices(long workspace) {
+        var answer = JsonNodeFactory.instance
+                .objectNode()
+                .put(
+                        "workspace",
+                        workspaces
+                                .find(workspace)
+                                .map(WorkspaceFacts::displayName)
+                                .orElseThrow());
+        var rows = answer.putArray("practices");
+        for (var practice : practices.list(workspace)) {
+            var row = rows.addObject()
+                    .put("id", practice.slug())
+                    .put("title", practice.name())
+                    .put("criteria", practice.criteria());
+            if (practice.whyItMatters() != null) row.put("whyItMatters", practice.whyItMatters());
+            if (practice.whatGoodLooksLike() != null) row.put("whatGoodLooksLike", practice.whatGoodLooksLike());
+            if (practice.guide() != null) row.put("guide", practice.guide());
+        }
+        return answer;
     }
 
     private JsonNode together(Caller caller, JsonNode body) {

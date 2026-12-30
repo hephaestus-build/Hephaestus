@@ -4,7 +4,7 @@ import type { Readers, Ref } from "#src/together/forms.ts";
 import { opens } from "./readers.ts";
 
 export const refused = new Error("Rejected change");
-type Draft = Pick<Note, "id" | "text" | "sources" | "about" | "readers" | "by">;
+type Draft = Pick<Note, "id" | "text" | "sources" | "about" | "readers" | "by" | "copied">;
 
 // The notes of one session. An ended note keeps its id and its reason, never its words.
 export class Memory {
@@ -67,6 +67,25 @@ export class Memory {
 			}
 		}
 		return ended;
+	}
+	// The notes about this subject are about the person `now`, and theirs to correct and to erase.
+	rename(subject: string, now: string) {
+		const named = (id: string) => (id === subject ? now : id);
+		let renamed = false;
+		for (const note of this.current()) {
+			const { about, by, readers } = note;
+			const people = "people" in readers ? readers.people : [];
+			if (about.includes(subject) || by === subject || people.includes(subject)) {
+				this.kv.put(`note:${note.id}`, {
+					...note,
+					about: [...new Set(about.map(named))],
+					by: named(by),
+					readers: people.length === 0 ? readers : { people: [...new Set(people.map(named))] },
+				} satisfies Note);
+				renamed = true;
+			}
+		}
+		return renamed;
 	}
 	// Ends every note that rests on one of these rows.
 	lost(sources: readonly Ref[]) {

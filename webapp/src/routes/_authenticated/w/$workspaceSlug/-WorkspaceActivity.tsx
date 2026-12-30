@@ -13,7 +13,7 @@ import {
 	type ActivityPeriod,
 	periodFromSearch,
 	periodSearch,
-	previousPeriodName,
+	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
@@ -59,6 +59,7 @@ import {
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
 import {
 	countsOfSources,
+	groupsOfSources,
 	overviewFromReads,
 	sourcesOf,
 } from "@/areas/work/overview/overview-reads";
@@ -165,7 +166,7 @@ export function WorkspaceActivity() {
 	// Each tool names its own counts, so the overview takes the words from the tools.
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 	const workOverview = overviewFromReads({
-		period: { label: periodLabel(period), previous: capitalise(previousPeriodName(period) ?? "") },
+		period: { label: periodLabel(period), previous: previousPeriodLabel(period) },
 		people: ready,
 		summary: countsOfSources(overviewReads?.summary.data, selection.otherSources),
 		year: countsOfSources(overviewReads?.year.data, selection.otherSources),
@@ -510,11 +511,15 @@ function useWorkspaceActivityReads(
 		enabled: readsOverview,
 		gcTime: 0,
 	});
+	// The read of code work cannot combine connections under a team: `answered` in use-work-list.ts.
+	// With another tool in the selection, the list comes from the read of all tools, which can.
+	const listRefused =
+		selection.all && selection.readCode && !selection.readOther && search.team !== undefined;
 	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
 		workspace: true,
-		enabled: selection.readCode,
+		enabled: selection.readCode && !listRefused,
 		copy: {
 			title: workspaceWorkTitle(search.team, selection.narrow(facets.data)?.teams, workspaceName),
 			people: true,
@@ -531,9 +536,12 @@ function useWorkspaceActivityReads(
 		facets,
 		ready,
 		syncing,
-		timeline,
+		timeline: listRefused ? undefined : timeline,
 		groups: grouped
-			? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
+			? panelState(groupedRead, (groups) => ({
+					status: "ready" as const,
+					groups: groupsOfSources(groups, selection.codeSources),
+				}))
 			: undefined,
 		// A read that is off keeps its last answer, so a source that left the workspace would stay on the page.
 		overviewReads: readsOverview ? { summary: summaryRead, year: yearRead } : undefined,

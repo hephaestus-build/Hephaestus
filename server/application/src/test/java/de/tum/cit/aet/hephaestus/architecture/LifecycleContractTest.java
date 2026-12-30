@@ -6,13 +6,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
+import de.tum.cit.aet.hephaestus.mentor.memory.LearningGoal;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
+import de.tum.cit.aet.hephaestus.mentor.runtime.SessionRecord;
+import de.tum.cit.aet.hephaestus.mentor.together.Entry;
+import de.tum.cit.aet.hephaestus.mentor.together.Intent;
+import de.tum.cit.aet.hephaestus.mentor.together.Problem;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -59,6 +64,11 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         MentorCheckIn.State.class,
                         EnumSet.allOf(MentorCheckIn.State.class),
                         EnumSet.allOf(MentorCheckIn.State.class)),
+                new Contract<>(LearningGoal.State.class, EnumSet.allOf(LearningGoal.State.class), Set.of()),
+                new Contract<>(
+                        SessionRecord.State.class,
+                        Set.of(SessionRecord.State.OPEN),
+                        Set.of(SessionRecord.State.CLOSED)),
                 new Contract<>(
                         ReviewItemState.class,
                         Set.of(ReviewItemState.LISTED, ReviewItemState.WITHHELD),
@@ -96,6 +106,9 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         Workspace.WorkspaceStatus.class,
                         Set.of(Workspace.WorkspaceStatus.ACTIVE),
                         Set.of(Workspace.WorkspaceStatus.PURGED)),
+                new Contract<>(Entry.State.class, Set.of(Entry.State.PLANNED), Set.of()),
+                new Contract<>(Intent.State.class, Set.of(Intent.State.SAVED), Set.of(Intent.State.CONFIRMED)),
+                new Contract<>(Problem.State.class, Set.of(Problem.State.OPEN), Set.of(Problem.State.WITHDRAWN)),
                 new Contract<>(
                         HostPairing.Status.class,
                         Set.of(HostPairing.Status.PENDING),

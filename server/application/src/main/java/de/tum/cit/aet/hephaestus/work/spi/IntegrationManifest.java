@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 
 /**
  * What one provider's adapter can do. The build and the server's start refuse a declared {@link Capability} without an
@@ -40,13 +39,13 @@ public interface IntegrationManifest {
         return List.of();
     }
 
-    default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
-        return descriptor.words().name();
+    /** The key of a type of work: the tool and its own name of the kind. It stands in addresses and never changes. */
+    default String workType(ItemKind kind) {
+        return kind().path() + kind.value().substring(kind.value().indexOf('.'));
     }
 
-    /** Whether a stored native review commit identifies the current work head; unknown without that authority. */
-    default String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
-        return "UNKNOWN";
+    default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
+        return descriptor.words().name();
     }
 
     /**

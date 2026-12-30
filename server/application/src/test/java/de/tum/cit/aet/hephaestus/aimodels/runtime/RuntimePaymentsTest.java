@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
@@ -23,13 +25,18 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageCallState;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
@@ -43,18 +50,18 @@ class RuntimePaymentsTest {
         when(used.getTurn()).thenReturn(true);
         when(used.getReviews()).thenReturn(5);
         when(used.getBusy()).thenReturn(7);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isTrue();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isTrue();
         when(used.getReviews()).thenReturn(6);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isFalse();
-        assertThat(RuntimePayments.hasRoom(limits, used, false)).isTrue();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isFalse();
+        assertThat(CallCapacity.hasRoom(limits, used, false)).isTrue();
         when(limits.getLearnedLimit()).thenReturn(4);
-        assertThat(RuntimePayments.hasRoom(limits, used, false)).isFalse();
+        assertThat(CallCapacity.hasRoom(limits, used, false)).isFalse();
         when(used.getBusy()).thenReturn(0);
         when(used.getReviews()).thenReturn(0);
         when(limits.getMaxConcurrentCalls()).thenReturn(1);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isTrue();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isTrue();
         when(used.getTurn()).thenReturn(false);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isFalse();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isFalse();
     }
 
     @Test
@@ -85,6 +92,10 @@ class RuntimePaymentsTest {
     private final LlmUsageRecorder usage = mock(LlmUsageRecorder.class);
     private final RunModelAdmission models = mock(RunModelAdmission.class);
     private final LlmCallPoolRepository pools = mock(LlmCallPoolRepository.class);
+    private final LlmConnectionRepository connections = mock(LlmConnectionRepository.class);
+    private final LlmModelRepository catalog = mock(LlmModelRepository.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final ModelCallOutcomes outcomes = new ModelCallOutcomes(connections, catalog, meters);
     private final RuntimePayments payments = new RuntimePayments(
             ledger,
             usage,
@@ -94,6 +105,7 @@ class RuntimePaymentsTest {
             models,
             mock(LlmModelResolver.class),
             mock(LlmAdmissionService.class),
+            outcomes,
             mapper);
     private final RuntimePayments.Attempt attempt =
             new RuntimePayments.Attempt(4L, UUID.randomUUID(), UUID.randomUUID(), "call", 1, "digest");
@@ -148,6 +160,7 @@ class RuntimePaymentsTest {
         payments.settle(
                 attempt, refused.put("lease", sibling.getId().toString()).put("cooldownMs", 100), "sibling");
         verify(pools).coolDown(8L, 100L);
+        assertThat(ended("no_longer_configured", "throttled")).isEqualTo(2);
         var tenant = grant();
         tenant.setRuntimePoolId(8L);
         tenant.setDispatchedAt(Instant.EPOCH);
@@ -157,6 +170,67 @@ class RuntimePaymentsTest {
         verifyNoMoreInteractions(pools);
         verify(usage, times(3)).complete(any(), eq(4L), eq(LlmUsageRecorder.CallUsage.NONE));
         verifyNoMoreInteractions(usage);
+    }
+
+    @Test
+    void shouldHaveEachOutcomeOfAProviderBeforeItsFirstCall() {
+        when(connections.findSlugs()).thenReturn(List.of("gpu"));
+        outcomes.register();
+        for (var provider : List.of("gpu", "workspace_owned"))
+            for (var outcome : List.of("finished", "throttled", "failed", "refused"))
+                assertThat(ended(provider, outcome)).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "usable,,true,finished",
+        "failed,ANSWER_TOO_LONG,true,finished",
+        "failed,PROVIDER_FAILED,true,failed",
+        "failed,PROVIDER_FAILED,false,failed",
+        "uncertain,UNCERTAIN,false,failed"
+    })
+    void shouldCountAnEndedCallOnceByItsProvider(
+            String end, @Nullable String reason, boolean measured, String outcome) {
+        when(catalog.findConnectionSlug(3)).thenReturn(Optional.of("gpu"));
+        when(usage.complete(any(), eq(4L), any())).thenReturn(true);
+        var row = grant();
+        row.setAppliedInstanceModelId(3L);
+        row.setDispatchedAt(Instant.EPOCH);
+        var body =
+                mapper.createObjectNode().put("lease", row.getId().toString()).put("end", end);
+        if (reason == null) body.putObject("response").put("id", "call").put("digest", "actual");
+        else body.put("reason", reason);
+        if (measured)
+            body.putObject("usage")
+                    .put("input", 9)
+                    .put("cached", 2)
+                    .put("output", 3)
+                    .put("elapsedMs", 16);
+        payments.settle(attempt, body, "ended");
+        payments.settle(attempt, body, "ended");
+        assertThat(ended("gpu", outcome)).isOne();
+        assertThat(meters.getMeters()).hasSize(1);
+    }
+
+    @Test
+    void shouldCountARefusedGrantAndNameNoWorkspace() {
+        when(usage.complete(any(), eq(4L), any())).thenReturn(true);
+        var row = grant();
+        row.setFundingSource(UsageFundingSource.WORKSPACE);
+        var body = mapper.createObjectNode()
+                .put("lease", row.getId().toString())
+                .put("end", "refused")
+                .put("reason", "MODEL_UNBOUND");
+        payments.settle(attempt, body, "refused");
+        assertThat(ended("workspace_owned", "refused")).isOne();
+        verifyNoInteractions(catalog);
+    }
+
+    private double ended(String provider, String outcome) {
+        return meters.get("llm.provider.calls.ended")
+                .tags("provider", provider, "outcome", outcome)
+                .counter()
+                .count();
     }
 
     @Test
@@ -174,7 +248,8 @@ class RuntimePaymentsTest {
         row.setCallState(UsageCallState.ENDED);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() ->
+                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("unbound");
     }
 
@@ -184,13 +259,13 @@ class RuntimePaymentsTest {
         when(pool.getTokensPerCall()).thenReturn(null);
         when(pool.getOutputTokensPerMinute()).thenReturn(null);
         when(pool.getTokensPerMinute()).thenReturn(null);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(32000);
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isEqualTo(32000);
         when(pool.getTokensPerCall()).thenReturn(20000L);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(19000);
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isEqualTo(19000);
         when(pool.getOutputTokensPerMinute()).thenReturn(8000L);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(8000);
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isEqualTo(8000);
         when(pool.getTokensPerMinute()).thenReturn(900L);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isZero();
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isZero();
     }
 
     @Test
@@ -227,9 +302,11 @@ class RuntimePaymentsTest {
     @Test
     void shouldNotOpenAnotherPaidCallOnReplayOrConflict() {
         var row = grant();
-        var duplicate = payments.reserve(attempt, route, "1", "judge", 50, true, true, null);
+        var duplicate =
+                payments.reserve(attempt, route, new RuntimePayments.Question("1", "judge", 50, true, true, null));
         assertThat(duplicate.path("lease").asString()).isEqualTo(row.getId().toString());
-        assertThatThrownBy(() -> payments.reserve(attempt, route, "1", "judge", 51, true, true, null))
+        assertThatThrownBy(() -> payments.reserve(
+                        attempt, route, new RuntimePayments.Question("1", "judge", 51, true, true, null)))
                 .hasMessage("conflict");
         verifyNoInteractions(usage, models);
     }
@@ -261,6 +338,8 @@ class RuntimePaymentsTest {
         assertThatThrownBy(() -> payments.settle(attempt, receipt, "different")).hasMessage("conflict");
         verify(usage).complete(eq(row.getId()), eq(4L), any());
         verifyNoMoreInteractions(usage);
+        assertThat(ended("no_longer_configured", "failed")).isOne();
+        assertThat(meters.getMeters()).hasSize(1);
     }
 
     @Test
@@ -276,10 +355,12 @@ class RuntimePaymentsTest {
         assertThat(row.getCallState()).isEqualTo(UsageCallState.OPEN);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() ->
+                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("unbound");
         var other = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "other");
-        assertThatThrownBy(() -> payments.reserve(other, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() -> payments.reserve(
+                        other, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("conflict");
     }
 
@@ -287,7 +368,8 @@ class RuntimePaymentsTest {
     void shouldRefuseTheNextAttemptWhileTheFirstIsNotSettled() {
         grant();
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() ->
+                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("outOfOrder");
         verifyNoInteractions(models);
     }

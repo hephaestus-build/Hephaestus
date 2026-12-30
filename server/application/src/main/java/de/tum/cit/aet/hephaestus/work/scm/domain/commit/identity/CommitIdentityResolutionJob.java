@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -71,6 +71,9 @@ public class CommitIdentityResolutionJob {
     /** One pass of the job: a deadline shorter than that would bring the same email back first at the next pass. */
     static final Duration MIN_DEFERRAL = Duration.ofMinutes(5);
 
+    /** A person can add an address to their account after a commit. */
+    static final Duration ASK_AGAIN_AFTER = Duration.ofDays(1);
+
     /** Bound repository batch reads. A stored pause takes no read slot. */
     static final int MAX_READS_PER_RUN = 50;
 
@@ -130,7 +133,7 @@ public class CommitIdentityResolutionJob {
         Map<CredentialGeneration, Instant> pausedThisRun = new HashMap<>();
         Set<Long> lostThisRun = new HashSet<>();
         int remaining = MAX_READS_PER_RUN;
-        queueUnlinkedAuthors();
+        queueUnlinkedPeople();
         var queue = resolutions.findPendingRepositories();
         var monitoring = monitoringScopes(queue);
         var withoutConnection = withoutConnection(queue, monitoring);
@@ -146,21 +149,24 @@ public class CommitIdentityResolutionJob {
     }
 
     /** Before the queue is read, so that this run already sees the new questions. They go behind the older ones. */
-    private void queueUnlinkedAuthors() {
-        var providerIds = providers.stream()
-                .filter(CommitIdentityProvider::asksAboutNewAuthors)
-                .flatMap(provider -> origins.findIdsByType(provider.kind().scmProviderType()).stream())
-                .toList();
+    private void queueUnlinkedPeople() {
+        for (var provider : providers) queueUnlinkedPeople(provider);
+    }
+
+    private void queueUnlinkedPeople(CommitIdentityProvider provider) {
+        var providerIds = origins.findIdsByType(provider.kind().scmProviderType());
         if (providerIds.isEmpty()) return;
-        var repositories = resolutions.findRepositoriesWithUnlinkedAuthors(providerIds);
+        boolean everyActor = provider.asksAboutEveryActor();
+        var repositories = resolutions.findRepositoriesWithUnlinkedPeople(providerIds, everyActor);
         var withoutConnection = withoutConnection(repositories, monitoringScopes(repositories));
         var readable = repositories.stream()
                 .map(CommitRepositoryRow::getRepositoryId)
                 .filter(repositoryId -> !withoutConnection.contains(repositoryId))
                 .toList();
         if (readable.isEmpty()) return;
-        int queued = resolutions.queueUnlinkedAuthors(readable);
-        if (queued > 0) log.info("Queued authors of new commits for the provider's answer: count={}", queued);
+        int queued = resolutions.queueUnlinkedPeople(
+                readable, everyActor, Instant.now().minus(ASK_AGAIN_AFTER));
+        if (queued > 0) log.info("Queued people of commits for the provider's answer: count={}", queued);
     }
 
     /** The scopes that monitor each of these repositories, by the id of the repository. */

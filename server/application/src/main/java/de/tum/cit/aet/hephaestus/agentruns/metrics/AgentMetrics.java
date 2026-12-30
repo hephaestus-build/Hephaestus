@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.agentruns.metrics;
 
 public final class AgentMetrics {
-    public static final String AGENT_JOB_DURATION = "agent.job.duration";
     public static final String AGENT_JOB_RETENTION_DELETED = "agent.job.retention.deleted";
     public static final String AGENT_JOB_RETENTION_STRIPPED = "agent.job.retention.stripped";
-    public static final String AGENT_JOB_TOTAL = "agent.job.total";
 
     public static final String EVIDENCE_RECONCILE_LAST_SUCCESS = "evidence.reconcile.last.success";
     public static final String EVIDENCE_RECONCILE_FAILURES = "evidence.reconcile.failures";
@@ -15,6 +13,11 @@ public final class AgentMetrics {
      * means that a personal call of this month has an unknown cost, which stops every personal call.
      */
     public static final String LLM_PERSONAL_GRANTS = "llm.personal.grants";
+    /**
+     * Ended model calls, by {@code provider} (the slug of an instance connection, or {@code workspace_owned}) and
+     * {@code outcome} ({@code finished}, {@code throttled}, {@code failed} or {@code refused}).
+     */
+    public static final String LLM_PROVIDER_CALLS_ENDED = "llm.provider.calls.ended";
     /**
      * This UTC month's calls of unknown cost, by {@code source}: {@code personal_conversation} or {@code probe}. One
      * personal call of unknown cost refuses every personal call until a trusted measurement prices it.

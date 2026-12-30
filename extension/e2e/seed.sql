@@ -66,14 +66,18 @@ FROM (VALUES (20), (21)) AS workspaces(workspace_id)
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
 INSERT INTO repository (id, created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-  name_with_owner, visibility, native_id, provider_id)
-SELECT r.id, now(), now(), r.html_url, false, false, false, r.name, r.name_with_owner, 'PUBLIC', r.id, p.id
+  name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access,
+  feature_access_read_at)
+SELECT r.id, now(), now(), r.html_url, false, false, false, r.name, r.name_with_owner, 'PUBLIC', r.id, p.id,
+  'ENABLED', 'ENABLED', 'ENABLED', statement_timestamp()
 FROM (VALUES
   (920001, 'https://gitlab.example.test/ext/demo', 'demo', 'ext/demo'),
   (922001, 'https://gitlab.example.test/ext/choice', 'choice', 'ext/choice')
 ) AS r(id, html_url, name, name_with_owner)
 JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET issues_access = EXCLUDED.issues_access,
+  merge_requests_access = EXCLUDED.merge_requests_access, repository_access = EXCLUDED.repository_access,
+  feature_access_read_at = EXCLUDED.feature_access_read_at;
 
 INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths,
   repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
@@ -332,10 +336,12 @@ BEGIN
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
       INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
-        about_account_id, about_role, outcome, summary, explanation, recorded_at)
+        about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
       VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader, 'AUTHOR',
         f.outcome, 'Synthetic browser-test result; no model reviewed this work.',
-        'Synthetic explanation for deterministic browser validation only.', fixture_time)
+        'Synthetic explanation for deterministic browser validation only.',
+        -- Without the sources that it read, a result hides its words and its practice.
+        CASE WHEN f.ordinal IN (1, 2) THEN ARRAY['scm.pull-request.diff'] ELSE '{}'::text[] END, fixture_time)
       ON CONFLICT (id) DO NOTHING;
       -- A not met result has at least one problem; the check runs when the transaction commits.
       IF f.outcome = 'NOT_MET' THEN
@@ -356,7 +362,7 @@ BEGIN
         'scm.pull-request.diff', 'work/change/diff.patch', 'README.md', 'NEW', 12, 12, cited_line,
         encode(sha256(convert_to(cited_line, 'UTF8')), 'hex')
       FROM generate_series(0, 1) q WHERE f.ordinal = 1 OR (f.ordinal = 2 AND q = 0)
-      ON CONFLICT (result_id, ordinal) DO NOTHING;
+      ON CONFLICT (result_id, workspace_id, ordinal) DO NOTHING;
       UPDATE review_item SET state = 'JUDGED'
       WHERE review_item.review_id = this_review AND practice_id = 923100 + f.ordinal AND item_id = target.item_id
         AND state = 'LISTED';

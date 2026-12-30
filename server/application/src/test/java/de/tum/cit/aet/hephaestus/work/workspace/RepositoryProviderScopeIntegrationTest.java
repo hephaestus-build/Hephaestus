@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
@@ -27,22 +28,40 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabInstanceProperties;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabProofFixture;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabInstanceProperties;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabProjectResponse;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuedependency.GitLabIssueDependencySyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.label.GitLabLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.GitLabMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.monitoring.GitLabStoppedProjectService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabDeletionSweepService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabRepositorySync;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.ActiveGitLabStops;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabEventPreparation;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabOrganizationLinkService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabReadProgress;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -58,27 +77,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.GitLabLabelSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabDeletionSweepService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabRepositorySync;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventPreparation;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -89,6 +90,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -96,8 +98,10 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
@@ -111,7 +115,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -237,11 +240,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     @MockitoBean
     private GitLabClient gitlab;
-
-    @BeforeEach
-    void configureAddress() {
-        when(gitlab.defaultServerUrl()).thenReturn(gitLabInstance.defaultServerUrl());
-    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -407,12 +405,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID), projectResponse(origin, NATIVE_ID + 1)));
         when(clients.forScope(eq(own.getId()), any())).thenReturn(projectClient(origin, answers));
 
-        assertThat(projects.syncProject(own.getId(), NAME)).isEmpty();
+        assertThat(projects.syncProject(own.getId(), origin, NAME)).isEmpty();
         assertThat(repositories.findByNameWithOwnerAndProviderId(NAME, sourceProviderId))
                 .isEmpty();
         assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
 
-        var reused = projects.syncProject(own.getId(), NAME).orElseThrow();
+        var reused = projects.syncProject(own.getId(), origin, NAME).orElseThrow();
         assertThat(reused.getNativeId()).isEqualTo(NATIVE_ID + 1);
         assertThat(repositories.findByNativeIdAndProviderId(NATIVE_ID, sourceProviderId))
                 .isEmpty();
@@ -424,6 +422,42 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .orElseThrow()
                         .getNativeId())
                 .isEqualTo(NATIVE_ID + 1);
+    }
+
+    /** Two GitLab servers can give two projects the same id and path. */
+    @Test
+    void shouldStoreTheProjectOfEachServerWhenTheIdsAreTheSame() {
+        Workspace own = workspace("two-servers", persistUser("two-servers-owner"));
+        var stored = new ArrayList<Repository>();
+        for (String origin : List.of(gitLabInstance.defaultServerUrl(), "https://gitlab.example.org")) {
+            IdentityProvider source = gitProviderRepository
+                    .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
+                    .orElseGet(() -> provider(origin));
+            long connectionId = Objects.requireNonNull(connect(own, source).getId());
+            WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
+            var access = mock(GitLabCalls.Access.class);
+            when(gitlab.ofWorkspace(own.getId(), connectionId)).thenReturn(access);
+            when(access.graphQl(any()))
+                    .thenReturn(projectClient(origin, new ArrayDeque<>(List.of(projectResponse(origin, NATIVE_ID)))));
+        }
+        // The real choice of the connection, over a GitLab that answers for each server.
+        when(clients.forScope(eq(own.getId()), any()))
+                .thenAnswer(call -> new GitLabGraphQlClientProvider(gitlab)
+                        .forScope(call.getArgument(0), call.<Duration>getArgument(1)));
+
+        for (var connection : connections.findByWorkspaceIdAndStateAndKindIn(
+                own.getId(), ConnectionState.ACTIVE, List.of(IntegrationKind.GITLAB))) {
+            String origin = ((GitLabConfig) connection.getConfig()).serverUrl();
+            stored.add(WorkReadTarget.withConnection(
+                    own.getId(),
+                    Objects.requireNonNull(connection.getId()),
+                    () -> projects.syncProject(own.getId(), origin, NAME).orElseThrow()));
+            assertThat(stored.getLast().getHtmlUrl()).startsWith(origin + "/");
+        }
+
+        assertThat(stored).extracting(Repository::getNativeId).containsExactly(NATIVE_ID, NATIVE_ID);
+        assertThat(stored).extracting(Repository::getId).doesNotHaveDuplicates();
+        assertThat(stored).extracting(Repository::getProviderId).doesNotHaveDuplicates();
     }
 
     @Test
@@ -486,7 +520,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 .orElseThrow();
         assertThat(current.getNativeId()).isEqualTo(NATIVE_ID);
         assertThat(stoppedIds(own)).isEmpty();
-        Repository recreated = projects.syncProject(own.getId(), NAME).orElseThrow();
+        Repository recreated = projects.syncProject(own.getId(), origin, NAME).orElseThrow();
         assertThat(recreated.getId()).isNotEqualTo(stopped.getId());
         assertThat(recreated.getNativeId()).isEqualTo(NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(own.getId()))
@@ -529,7 +563,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .getNativeId())
                 .isEqualTo(NATIVE_ID);
         assertThat(stoppedIds(own)).isEmpty();
-        Repository recreated = projects.syncProject(own.getId(), NAME).orElseThrow();
+        Repository recreated = projects.syncProject(own.getId(), origin, NAME).orElseThrow();
         assertThat(recreated.getId()).isNotEqualTo(stopped.getId());
         assertThat(recreated.getNativeId()).isEqualTo(NATIVE_ID);
         // The removed item names the deleted source row, so the new row never reactivates it.

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -94,6 +95,7 @@ public class ReviewIntegrationData {
     private final JsonMapper json;
     private final ProductItemQuery productItems;
     private final ClasspathSourceCatalogRegistry sourceCatalog;
+    private final OwnerScope owners;
 
     public record Scenario(Workspace workspace, Account account, Practice practice, Item item) {}
 
@@ -227,7 +229,7 @@ public class ReviewIntegrationData {
         return capturedSources(scenario, kinds);
     }
 
-    private JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
+    public JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
         var item = productItems.require(
                 scenario.workspace().getId(), scenario.item().getId());
         var sources = productItems.read(item, kinds, null, null).fingerprints();
@@ -788,6 +790,25 @@ public class ReviewIntegrationData {
         return new ReviewMethod(1, digest, slots, ReviewEngineBuild.CURRENT.digest());
     }
 
+    /** Lets the result see another problem than {@code problemId}, at the next position, with the same quotes. */
+    public static UUID seeAnotherProblem(JdbcTemplate jdbc, UUID resultId, UUID problemId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+            WITH other AS (
+              INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
+                || jsonb_build_object('id', gen_random_uuid()::text, 'key', 'key:other'))).*
+              FROM problem p WHERE p.id = ? RETURNING id),
+            seen AS (
+              INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
+                || jsonb_build_object('problem_id', other.id::text, 'position', 1))).*
+              FROM sighting s, other WHERE s.result_id = ? AND s.problem_id = ? RETURNING problem_id, result_id)
+            INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
+              || jsonb_build_object('id', gen_random_uuid()::text, 'problem_id', seen.problem_id::text, 'ordinal',
+                (SELECT max(ordinal) + 1 FROM evidence last WHERE last.result_id = e.result_id)))).*
+            FROM evidence e JOIN seen ON seen.result_id = e.result_id
+            WHERE e.problem_id = ? RETURNING problem_id
+            """, UUID.class, problemId, resultId, problemId, problemId));
+    }
+
     @Transactional
     public ResultMark mark(Result result, ResultMarkKind kind, long account) {
         return marks.saveAndFlush(ResultMark.builder()
@@ -851,6 +872,36 @@ public class ReviewIntegrationData {
             case FAILED -> ReviewStopReason.EXECUTION_FAILED;
             case CANCELLED -> ReviewStopReason.CANCELLED;
         };
+    }
+
+    /**
+     * A run of the review. It waits until {@code startedAt} and is open until {@code endedAt}, so the queue and the
+     * timing read it from its times alone.
+     */
+    @Transactional
+    public UUID run(
+            long workspace, UUID review, Instant queuedAt, @Nullable Instant startedAt, @Nullable Instant endedAt) {
+        owners.ofWorkspaceJob(workspace);
+        var id = UUID.randomUUID();
+        jdbc.sql("""
+            INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
+                queued_at,start_ack_at,ended_at,last_position)
+            VALUES(:ws,:review,:id,'{}','[]',:queued,:started,:ended,0)
+            """)
+                .param("ws", workspace)
+                .param("review", review)
+                .param("id", id)
+                .param("queued", Timestamp.from(queuedAt))
+                .param("started", startedAt == null ? null : Timestamp.from(startedAt), Types.TIMESTAMP)
+                .param("ended", endedAt == null ? null : Timestamp.from(endedAt), Types.TIMESTAMP)
+                .update();
+        return id;
+    }
+
+    /** A run of the review that waits since {@code since}. */
+    @Transactional
+    public UUID waitingRun(Review review, Instant since) {
+        return run(review.getWorkspaceId(), review.getId(), since, null, null);
     }
 
     /** An unfinished job of the result's review: QUEUED or RUNNING. */

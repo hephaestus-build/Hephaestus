@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRe
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
-import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.integrations.HeldResourcesFixture;
+import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;

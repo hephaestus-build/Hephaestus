@@ -7,9 +7,10 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.stereotype.Component;
@@ -26,20 +27,33 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
-@RequiredArgsConstructor
 class MentorStreams implements SmartLifecycle {
     /** The open pages of one person in one workspace. A page that lost its connection leaves at its next write. */
     static final int MAX_PER_PERSON = 10;
 
-    private static final Duration PAUSE = Duration.ofSeconds(1);
+    /** Reads without a change before the stream says that it is still open. A proxy may close a quiet one after 60 s. */
+    static final int QUIET_READS = 20;
+
     private static final Duration INSTALL = Duration.ofSeconds(5);
 
-    private record Reader(long workspace, long account) {}
+    private record Reader(long workspaceId, long accountId) {}
 
     private final MentorTimeline timeline;
     private final ObjectMapper json;
+    /** Each open stream holds one virtual thread. */
+    private final AsyncTaskExecutor executor;
+    /** Between two reads. */
+    Duration pause = Duration.ofSeconds(1);
+
     private final ConcurrentHashMap<Reader, Set<ConversationEventEmitter>> open = new ConcurrentHashMap<>();
     private volatile boolean running;
+
+    MentorStreams(
+            MentorTimeline timeline, ObjectMapper json, @Qualifier("monitoringExecutor") AsyncTaskExecutor executor) {
+        this.timeline = timeline;
+        this.json = json;
+        this.executor = executor;
+    }
 
     /** @param first the snapshot that proved the reader's access */
     SseEmitter open(
@@ -56,9 +70,7 @@ class MentorStreams implements SmartLifecycle {
         });
         emitter.onCompletion(() -> close(reader, emitter));
         emitter.onTimeout(emitter::complete);
-        Thread.ofVirtual()
-                .name("mentor-stream")
-                .start(new DelegatingSecurityContextRunnable(() -> follow(reader, conversation, first, emitter)));
+        executor.execute(new DelegatingSecurityContextRunnable(() -> follow(reader, conversation, first, emitter)));
         return emitter;
     }
 
@@ -78,11 +90,17 @@ class MentorStreams implements SmartLifecycle {
             if (!emitter.awaitInstalled(INSTALL)) return;
             long position = first.required("position").longValue();
             show(emitter, timeline.conversation(first));
+            int quiet = 0;
             while (follows(reader, emitter)) {
-                Thread.sleep(PAUSE);
-                var changes = timeline.changes(reader.workspace(), reader.account(), conversation, position);
+                Thread.sleep(pause);
+                var changes = timeline.changes(reader.workspaceId(), reader.accountId(), conversation, position);
                 long next = changes.required("position").longValue();
-                if (next == position) continue;
+                if (next == position) {
+                    if (++quiet % QUIET_READS == 0)
+                        emitter.send(SseEmitter.event().comment("ping").build());
+                    continue;
+                }
+                quiet = 0;
                 show(emitter, timeline.conversation(changes.required("snapshot")));
                 for (var turn : changes.required("turns")) send(emitter, "turn", timeline.turn(turn));
                 for (var entry : changes.required("entries")) send(emitter, "entry", timeline.entry(entry));

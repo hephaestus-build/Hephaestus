@@ -543,6 +543,7 @@ final class PersonErasureAllStoresFixture {
                 seeded.add(new SeededRow("evidence", Map.of("id", quote)));
         }
         seedMigratedResult(person);
+        seedWorkflowDecision(person);
         row(
                 "text_source",
                 "workspace_id",
@@ -567,6 +568,7 @@ final class PersonErasureAllStoresFixture {
         personalAnswer(person.account());
         seedMentorCheckIn(person);
         seedMentoringPlanPerson(person);
+        seedFeedbackPlan(person);
         seedMentorContactSettings(person);
         // A thread resolution goes with the person's copy on the work.
         UUID copyId = jdbc
@@ -1034,6 +1036,70 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, 'merged', ?, 3, false, now())
                 """, person.account(), plan, person.workspace());
         seeded.add(new SeededRow("mentoring_plan_person_milestone", Map.of("plan_id", plan)));
+    }
+
+    /** The feedback plan of the item that the person's result is about, and what the person's Mentor left there. */
+    private void seedFeedbackPlan(Subject person) {
+        long workspace = person.workspace();
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT item_id FROM result WHERE id=? AND workspace_id=?", Long.class, person.result(), workspace));
+        UUID problem = UUID.randomUUID();
+        String mentor = "mentor:" + workspace + "/" + person.account();
+        String entry = problem + "|" + person.account() + "|private";
+        String name = Long.toString(person.account());
+        jdbc.update(
+                "INSERT INTO item_news_head(item_id,workspace_id,n,revision) VALUES (?,?,1,'A') ON CONFLICT DO NOTHING",
+                item,
+                workspace);
+        jdbc.update("""
+                INSERT INTO feedback_plan_problem(item_id,workspace_id,problem_id,state,version,revision,personal,serious,
+                    places,names) VALUES (?,?,?,'OPEN',1,'A',true,false,'{}','{}')
+                """, item, workspace, problem);
+        jdbc.update("""
+                INSERT INTO feedback_plan(item_id,workspace_id,problem_id,person,account_id,place,state,owes,took_back,
+                    unsure,elsewhere) VALUES (?,?,?,CAST(? AS text),?,'PRIVATE','PLANNED',false,false,false,false)
+                """, item, workspace, problem, name, person.account());
+        jdbc.update("""
+                INSERT INTO send_intent(item_id,workspace_id,intent_key,by_session,kind,covers,depends_on,seen,state)
+                VALUES (?,?,?,?,'TELL',ARRAY[?],'{}',1,'SAVED')
+                """, item, workspace, name, mentor, entry);
+        jdbc.update("""
+                INSERT INTO item_news(item_id,workspace_id,n,news_id,what,touches,stops,by_session)
+                VALUES (?,?,?,?,'being said',ARRAY['entry:' || ?],'NEVER',?)
+                """, item, workspace, person.account(), name, entry, mentor);
+        jdbc.update("""
+                INSERT INTO feedback_plan_advice(item_id,workspace_id,account_id,kind,text,n)
+                VALUES (?,?,?,'WAIT',?,1)
+                """, item, workspace, person.account(), CANARY);
+        jdbc.update(
+                "INSERT INTO person_quiet(workspace_id,account_id,quiet_until) VALUES (?,?,now()+interval '1 day')",
+                workspace,
+                person.account());
+        jdbc.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, workspace, mentor);
+        jdbc.update(
+                "INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)",
+                item,
+                workspace,
+                mentor);
+        jdbc.update(
+                "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
+                item,
+                workspace,
+                mentor);
+        jdbc.update(
+                "INSERT INTO session_person(workspace_id,session,subject) VALUES (?,?,?)",
+                workspace,
+                "work:" + item,
+                name);
+        seeded.add(new SeededRow("session_person", Map.of("subject", name)));
+        seeded.add(new SeededRow("feedback_plan", Map.of("problem_id", problem)));
+        seeded.add(new SeededRow("send_intent", Map.of("intent_key", name)));
+        seeded.add(new SeededRow("item_news", Map.of("news_id", name)));
+        seeded.add(new SeededRow("feedback_plan_advice", Map.of("account_id", person.account())));
+        seeded.add(new SeededRow("send_pass", Map.of("sender", mentor)));
+        seeded.add(new SeededRow("session_item_read", Map.of("session", mentor)));
+        seeded.add(new SeededRow("feedback_plan_ended_session", Map.of("session", mentor)));
+        seeded.add(new SeededRow("person_quiet", Map.of("account_id", person.account())));
     }
 
     /** Erasure removes personal references while preserving security notices addressed to other accounts. */
@@ -1528,8 +1594,20 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow(table, Map.copyOf(keys)));
     }
 
+    /** What the person decided about a workflow as an administrator. */
+    private void seedWorkflowDecision(Subject person) {
+        owner.update(
+                "INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision) VALUES (?,'all-stores',1)",
+                person.workspace());
+        owner.update(
+                "INSERT INTO workflow_decision(workspace_id,workflow_key,revision,changed_at,admin_id,setting)"
+                        + " VALUES (?,'all-stores',1,now(),?,'{}')",
+                person.workspace(),
+                person.account());
+    }
+
     /**
-     * A result of migrated history, about nobody, in the person's workspace, with a quote and a mark. It has no copy
+     * A result of migrated history, about nobody, in the person's workspace, with a quote of the person and a mark. It has no copy
      * record, so the erasure clears the text of all three and keeps the rows.
      */
     private void seedMigratedResult(Subject person) {
@@ -1549,14 +1627,15 @@ final class PersonErasureAllStoresFixture {
                             FROM result r WHERE r.id=? AND r.workspace_id=?
                             """, migrated.toString(), CANARY, CANARY, person.result(), person.workspace());
                     jdbc.update(
-                            "INSERT INTO evidence(id,workspace_id,result_id,ordinal,use,source,path,quote,digest)"
-                                    + " VALUES (?,?,?,0,'CLAIM','scm',?,?,?)",
+                            "INSERT INTO evidence(id,workspace_id,result_id,ordinal,use,source,path,quote,digest,"
+                                    + "writer_account_ids) VALUES (?,?,?,0,'CLAIM','scm',?,?,?,ARRAY[?])",
                             quote,
                             person.workspace(),
                             migrated,
                             CANARY,
                             CANARY,
-                            "a".repeat(64));
+                            "a".repeat(64),
+                            person.account());
                     jdbc.update(
                             "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at)"
                                     + " VALUES (?,?,?,'INCORRECT',?,now())",

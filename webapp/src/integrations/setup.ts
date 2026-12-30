@@ -4,7 +4,6 @@ import type {
 	ScopeWords,
 	WorkNoun,
 } from "@/api/types.gen";
-import type { FileRouteTypes } from "@/routeTree.gen";
 import type { LibraryAdapter } from "./define-integration";
 
 export interface ScmSettings {
@@ -59,15 +58,10 @@ interface CredentialWords {
 	refused?: { title: string; happened: string; repair: string };
 }
 
-interface WorkspaceCreation {
-	description: string;
-	to: Extract<FileRouteTypes["to"], `/workspaces/new/${string}`>;
-}
-
 export interface Setup {
 	source: Pick<LibraryAdapter, "provider" | "name" | "mark" | "order">;
-	creation?: WorkspaceCreation;
-	connectLater?: boolean;
+	/** The button that connects one more, and the rest of its name for a reader who does not see the heading: "Add organization", "to GitHub". Absent when the tool is not connected on Integrations. */
+	add?: { label: string; rest: string };
 	scope: ScopeWords;
 	select?: (scope: ScopeWords, name: string) => string;
 	syncProgress?: boolean;
@@ -86,16 +80,6 @@ export const setupByProvider = new Map(setups.map((setup) => [setup.source.provi
 if (setupByProvider.size !== setups.length) {
 	throw new Error("Duplicate setup provider");
 }
-
-export function workspaceCreation(available: readonly string[]) {
-	return setups.flatMap(({ source, creation }) =>
-		creation && available.includes(source.provider) ? [{ source, ...creation }] : [],
-	);
-}
-
-export const connectLater = new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
-	setups.filter((setup) => setup.connectLater === true).map((setup) => setup.source.name),
-);
 
 interface SourceSettings {
 	scope?: ScopeWords;

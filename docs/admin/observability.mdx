@@ -33,6 +33,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Does the outbox carry out its actions, and do any end uncertain? | `action_backlog`, `action_oldest_due_seconds`, `action_oldest_open_seconds`, `action_ended_total`, by `kind` | `HephaestusOutboxStalled`, `HephaestusOutboxUncertain`, `HephaestusOutboxWaitingLong`, `HephaestusOutboxFailing` |
 | Does email reach the mail server? | `notification_email_delivery_total`, by `kind` and `outcome` | `HephaestusEmailNotSent` |
 | Does the runtime have an available Pod? | Deployment availability and container restarts from kube-state-metrics | `HephaestusRuntimeDown`, `HephaestusRuntimeRestarting` |
+| Does a model provider throttle or fail calls? | `llm_provider_calls_ended_total`, by `provider` and `outcome` | `HephaestusModelProviderFailing` |
 | Do review runs make progress? | `practice_review_run_age_seconds` | `HephaestusReviewRunStalled` |
 | Do reviews repeatedly end with gaps? | `practice_review_ended_total` by `status` and `reason` | `HephaestusReviewExecutionIncomplete` |
 | Which statements take the most database time, and do tables collect dead rows? | `pg_stat_statements_seconds_total` by `queryid`, `pg_stat_user_tables_n_dead_tup`, `pg_long_running_transactions_oldest_timestamp_seconds`, with the [database metrics](./monitoring#turn-on-database-metrics) on | `HephaestusDatabaseDeadlocks`, `HephaestusDatabaseTransactionOpenLong`, `HephaestusDatabaseDeadRowsHigh`, `HephaestusDatabaseTransactionIdAgeHigh` |

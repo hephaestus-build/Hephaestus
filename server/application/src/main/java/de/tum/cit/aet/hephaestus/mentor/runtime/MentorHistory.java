@@ -57,8 +57,6 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
                     workspace,
                     MentorOperations.owner(workspace, account),
                     "account:" + account,
-                    1,
-                    "PERSONAL",
                     "export",
                     body);
             var page = reply.required("value");
@@ -100,8 +98,6 @@ public class MentorHistory implements MentorContent, MentorAccountErasure {
                         event.workspaceId(),
                         "session:" + address,
                         "system",
-                        1,
-                        address.startsWith("mentor:") ? "PERSONAL" : "OPERATIONAL",
                         "erase",
                         MentorOperations.body(address).put("op", "erase").put("generation", 1));
         if (!reply.required("ok").asBoolean()

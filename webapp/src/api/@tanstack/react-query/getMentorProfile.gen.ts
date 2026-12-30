@@ -14,6 +14,9 @@ import type {
 export const getMentorProfileQueryKey = (options?: Options<GetMentorProfileData>) =>
 	createQueryKey("getMentorProfile", options, false, ["Account"]);
 
+/**
+ * Read your profile
+ */
 export const getMentorProfileOptions = (options?: Options<GetMentorProfileData>) =>
 	queryOptions<
 		GetMentorProfileResponse,

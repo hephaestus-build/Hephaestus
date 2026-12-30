@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor
 public class CalibrationTrials {
     private final CaseHold hold;
-    private final PinnedEvidence evidence;
+    private final CaseEvidence evidence;
     private final ReviewRequestTransactions transactions;
     private final AvailableCases cases;
     private final CaseRows rows;
@@ -32,16 +32,20 @@ public class CalibrationTrials {
     private final ReviewRequestAdmission admission;
     private final TrialComparisonsService comparisons;
 
+    /** One trial of a practice version on a saved case. A request with the same key and digest is the same trial. */
+    public record Start(UUID caseId, long practice, UUID key, String digest, JsonNode experiment) {}
+
     @Transactional
-    public UUID start(long ws, long account, UUID id, long practice, UUID key, String digest, JsonNode experiment) {
+    public UUID start(long ws, long account, Start trial) {
         hold.trial(ws, account);
-        var capture = cases.forTrial(ws, account, id);
+        var capture = cases.forTrial(ws, account, trial.caseId());
         var material = rows.material(capture);
         if (material.isEmpty()) throw AvailableCases.unknown();
-        var replay = admission.replay(ws, key, digest, ReviewKind.TRIAL);
+        var replay = admission.replay(ws, trial.key(), trial.digest(), ReviewKind.TRIAL);
         if (replay.isPresent()) return replay.orElseThrow();
-        var selection = planner.select(capture, List.of(practice)).getFirst();
-        return comparisons.recordTrial(ws, selection, key, digest, capture, material, experiment);
+        var selection = planner.select(capture, List.of(trial.practice())).getFirst();
+        return comparisons.recordTrial(
+                ws, selection, trial.key(), trial.digest(), capture, material, trial.experiment());
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

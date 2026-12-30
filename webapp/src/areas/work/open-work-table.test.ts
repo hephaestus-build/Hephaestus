@@ -28,23 +28,24 @@ describe("openWorkTableState", () => {
 		]);
 	});
 
-	it("groups all open work by type in the words of its tool", () => {
-		const { groups } = ready(OPEN_WORK);
+	it("groups the rest of the open work by type in the words of its tool", () => {
+		const { pinned, groups } = ready(OPEN_WORK);
 		expect(groups.map((group) => [group.name, rowsOf(group).length])).toStrictEqual([
-			["Pull requests", 12],
+			["Pull requests", 8],
 			["Issues", 2],
 		]);
+		const waiting = new Set(rowsOf(pinned).map((row) => row.reference.id));
+		expect(
+			groups.flatMap((group) => rowsOf(group)).filter((row) => waiting.has(row.reference.id)),
+		).toStrictEqual([]);
 	});
 
-	it("counts an item once when two lists of the read hold it", () => {
-		const { groups } = ready({
-			...NOTHING_OPEN,
-			reviewRequests: OPEN_WORK.reviewRequests,
-			teamReviewRequests: OPEN_WORK.reviewRequests,
-		});
-		expect(groups.map((group) => rowsOf(group).length)).toStrictEqual([
-			OPEN_WORK.reviewRequests.content.length,
-		]);
+	it("counts an item once when two connections of the read hold it", () => {
+		const once = ready(ONLY_WAITING).groups.map((group) => rowsOf(group).length);
+		expect(once).not.toStrictEqual([]);
+		expect(
+			ready(ONLY_WAITING, ONLY_WAITING).groups.map((group) => rowsOf(group).length),
+		).toStrictEqual(once);
 	});
 
 	it("has no first group when nothing waits for the reader", () => {

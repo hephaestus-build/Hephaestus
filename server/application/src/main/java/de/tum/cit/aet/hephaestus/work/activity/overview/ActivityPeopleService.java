@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
@@ -22,6 +23,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityRepositoryDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySparklineWeekDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityTeamDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWeekDTO;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -48,6 +51,7 @@ public class ActivityPeopleService {
     private final ActivityPeopleQueryRepository queries;
     private final ActivityScopeResolver scopes;
     private final ScmReferences references;
+    private final IntegrationManifestRegistry manifests;
     private final Clock clock;
     private final RepositoryReadAccess access;
     private final WorkspaceTeamSettingsService teamSettings;
@@ -120,7 +124,7 @@ public class ActivityPeopleService {
         return new ActivityFilters(workspace, repositories(source, rows, grants), offered);
     }
 
-    private static List<ActivityFilters.Repository> repositories(
+    private List<ActivityFilters.Repository> repositories(
             ScmReferences.Page page,
             List<ActivityPeopleQueryRepository.RepositoryRow> rows,
             Map<Source, Set<Feature>> grants) {
@@ -136,7 +140,12 @@ public class ActivityPeopleService {
                             row.getProviderId(),
                             row.getId(),
                             grants.getOrDefault(new Source(row.getConnectionId(), row.getId()), Set.of()),
-                            "GITLAB".equals(visible.origin().provider())),
+                            ScmManifest.find(
+                                            manifests,
+                                            IntegrationKind.fromName(
+                                                    visible.origin().provider()))
+                                    .map(ScmManifest::publishesStandaloneComments)
+                                    .orElse(false)),
                     "source:" + visible.origin().sourceKey(),
                     row.getPathCount() > 1,
                     new ActivityRepositoryDTO(row.getId(), row.getKey(), visible)));

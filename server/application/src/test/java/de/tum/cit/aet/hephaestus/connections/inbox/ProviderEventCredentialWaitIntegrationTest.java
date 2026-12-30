@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -495,7 +495,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'x' WHERE id = ?", dead);
         jdbc.update("UPDATE provider_event SET state = 'DONE', ended_at = now() WHERE id = ?", done);
 
-        assertThat(storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, "message:D9/100.1"))
+        assertThat(storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, null, "message:D9/100.1"))
                 .isEqualTo(2);
 
         for (long ended : List.of(queued, dead)) {
@@ -554,7 +554,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         long event = stored(connection, "leased", "D9/100.1");
         var claimed = claim(event);
 
-        storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, "message:D9/100.1");
+        storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, null, "message:D9/100.1");
 
         assertThatThrownBy(() -> store.claimStep(event, claimed.leaseEpoch(), "slack.message"))
                 .isInstanceOf(ProviderEventFenceException.class);

@@ -5,10 +5,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -154,6 +154,16 @@ public class ConnectionAdminService {
         }
     }
 
+    /** Only the settings of source control name a connection, so an admin could not choose between two of another tool. */
+    private void refuseSecondConnection(long workspaceId, IntegrationKind kind, ConnectionConfig config) {
+        if (kind.family() != IntegrationFamily.SCM
+                && connectionRepository.findViewsByWorkspaceId(workspaceId).stream()
+                        .anyMatch(other -> other.active()
+                                && other.kind().equals(kind)
+                                && !Objects.equals(other.providerAccountId(), config.providerAccountId())))
+            throw alreadyConnected(kind, null);
+    }
+
     static void requireAdmin(boolean held) {
         if (!held)
             throw new AccessForbiddenException(
@@ -193,6 +203,7 @@ public class ConnectionAdminService {
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
         adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
+        refuseSecondConnection(workspaceId, kind, config);
         // A workspace has one row for each account, so a disconnected one is connected again with the fresh config and
         // credentials. The check that made `inline` allows the lifecycle to do so.
         var previous = switch (inline) {

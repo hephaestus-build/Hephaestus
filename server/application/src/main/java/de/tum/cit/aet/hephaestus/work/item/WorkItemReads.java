@@ -30,6 +30,10 @@ interface WorkItemReads extends Repository<Item, Long>, WorkItems, WorkEvents {
             nativeQuery = true)
     List<KindRow> readKinds(long workspaceId, Long[] ids);
 
+    @Override
+    @Query(value = "SELECT id FROM item WHERE workspace_id = :workspaceId AND kind IN (:kinds)", nativeQuery = true)
+    List<Long> idsOfKinds(long workspaceId, Set<String> kinds);
+
     interface KindRow {
         long getId();
 

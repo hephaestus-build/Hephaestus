@@ -34,7 +34,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                     OR (m.id IN :#{#scope.changeMonitors()} AND (e.targetType IN ('pull_request', 'review', 'review_comment')
                           OR (e.targetType = 'issue_comment' AND type(issueTarget) = PullRequest)))
                     OR (m.id IN :#{#scope.issueMonitors()} AND m.id IN :#{#scope.changeMonitors()}))
-                  AND (e.targetType <> 'review_comment' OR m.id IN :#{#scope.gitLabMonitors()}
+                  AND (e.targetType <> 'review_comment' OR m.id IN :#{#scope.standaloneCommentMonitors()}
                       OR EXISTS (SELECT 1 FROM PullRequestReview linked WHERE linked.id=codeComment.review.id
                           AND linked.pullRequest.id=codeComment.pullRequest.id AND linked.providerId=codeComment.providerId
                           AND linked.state NOT IN ('PENDING','UNKNOWN')))
@@ -222,6 +222,35 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
             @Param("range") TimeRange range,
             @Param("groupKeys") Collection<String> groupKeys);
+
+    /** The latest event of each kind, actor and UTC day on each work. An event whose work is not known is in none. */
+    @Query(CANDIDATES + COUNTED + SELECT_IMPORT + """
+            )
+            SELECT g.id AS groupKey, g.connectionId AS connectionId, g.actorId AS actorId, g.eventType AS eventType,
+                MAX(g.occurredAt) AS occurredAt
+            FROM grouped g WHERE g.id LIKE 'work:%'
+            GROUP BY g.id, g.connectionId, g.actorId, g.eventType, floor(extract(epoch from g.occurredAt) / 86400)
+            """)
+    List<Day> days(
+            @Param("scope") ActivityScope scope,
+            @Param("eventTypes") Collection<ActivityEventType> eventTypes,
+            @Param("range") TimeRange range);
+
+    interface Day {
+        String getGroupKey();
+
+        long getConnectionId();
+
+        long getActorId();
+
+        ActivityEventType getEventType();
+
+        Instant getOccurredAt();
+
+        default long work() {
+            return Long.parseLong(getGroupKey().substring("work:".length()));
+        }
+    }
 
     interface Occurrence {
         String getGroupKey();

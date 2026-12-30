@@ -10,8 +10,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
-import de.tum.cit.aet.hephaestus.work.provider.scm.ReviewedDiff;
+import de.tum.cit.aet.hephaestus.work.integrations.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
@@ -79,11 +79,9 @@ public class ScmWorkDetail {
                 .toList();
     }
 
-    private boolean keepsReviewersListed(ItemRef item) {
-        return item.sourceTool() != null
-                && ScmManifest.find(manifests, IntegrationKind.fromName(item.sourceTool()))
-                        .map(ScmManifest::keepsReviewersListed)
-                        .orElse(false);
+    private Optional<ScmManifest> manifest(ItemRef item) {
+        return Optional.ofNullable(item.sourceTool())
+                .flatMap(tool -> ScmManifest.find(manifests, IntegrationKind.fromName(tool)));
     }
 
     public record Summary(@Nullable Integer approvalCount, List<LabelInfoDTO> labels) {}
@@ -127,7 +125,7 @@ public class ScmWorkDetail {
                         null,
                         reviews.getOrDefault(work.id(), List.of()),
                         requests.getOrDefault(work.id(), List.of()),
-                        keepsReviewersListed(item));
+                        manifest(item).map(ScmManifest::keepsReviewersListed).orElse(false));
                 approvals = Math.toIntExact(reviewers.stream()
                         .filter(reviewer -> reviewer.state() == ReviewerDTO.ReviewerState.APPROVED)
                         .count());
@@ -203,8 +201,10 @@ public class ScmWorkDetail {
                                 row.name(),
                                 row.avatar(),
                                 row.profile()));
-        // Preview supplies a GitLab revision only to a reader of the repository files.
-        boolean files = !IntegrationKind.GITLAB.name().equals(item.sourceTool()) || revision != null;
+        // Where files require a separate grant, preview supplies a revision only to a reader of the files.
+        var tool = manifest(item);
+        boolean files = revision != null
+                || tool.map(ScmManifest::repositoryGrantCoversAllFeatures).orElse(false);
         var work = new WorkItemDTO(
                 source,
                 pull ? WorkItemDTO.WorkItemType.PULL_REQUEST : WorkItemDTO.WorkItemType.ISSUE,
@@ -231,7 +231,7 @@ public class ScmWorkDetail {
                                         List.of(item.itemId()),
                                         List.of(connection),
                                         User.Type.USER),
-                                keepsReviewersListed(item))
+                                tool.map(ScmManifest::keepsReviewersListed).orElse(false))
                         : null,
                 pull ? requestedTeams(item, connection, row.providerId(), page) : null,
                 reference);

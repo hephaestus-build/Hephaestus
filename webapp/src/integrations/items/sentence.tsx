@@ -1,5 +1,6 @@
-import { ItemReference, RefGroup, ItemScope, refProps } from "./ItemReference";
+import { ItemReference, ItemScope, refProps } from "./ItemReference";
 import { planSentence, type SentencePart } from "./phrasing";
+import { RefGroup } from "./RefGroup";
 
 export {
 	activity,

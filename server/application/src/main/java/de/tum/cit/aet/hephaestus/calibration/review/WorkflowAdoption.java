@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.VersionDT
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
@@ -25,7 +26,6 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +34,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
-@ConditionalOnProperty("hephaestus.runtime.url")
+@ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 class WorkflowAdoption {
     private final WorkflowDrafts drafts;
@@ -88,7 +88,8 @@ class WorkflowAdoption {
                         .put("paused", "CASE_UNAVAILABLE_OR_CHANGED")
                         .put("replace", criterion.id().toString());
                 frozen.set("policy", json.valueToTree(revise(setting, state.revision() + 1)));
-                drafts.decide(ws, admin, setting.workflow(), state, frozen, null, null, true);
+                drafts.decide(
+                        ws, admin, setting.workflow(), state, new WorkflowDrafts.Decision(frozen, null, null, true));
                 return true;
             }
         }
@@ -108,10 +109,11 @@ class WorkflowAdoption {
                 account,
                 next.workflow(),
                 s,
-                frozen,
-                adoption == null ? null : adoption.to(),
-                adoption == null ? null : json.valueToTree(adoption),
-                automatic);
+                new WorkflowDrafts.Decision(
+                        frozen,
+                        adoption == null ? null : adoption.to(),
+                        adoption == null ? null : json.valueToTree(adoption),
+                        automatic));
     }
 
     WorkflowViewDTO view(long ws, long account, String key, @Nullable String version, String status) {

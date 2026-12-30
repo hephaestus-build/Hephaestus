@@ -86,6 +86,7 @@ function citation(sourceKind: string, overrides: Partial<EvidenceCitation> = {})
 	const isDiff = sourceKind === "scm.pull-request.diff";
 	return {
 		sourceKind,
+		hidden: null,
 		sourcePath: `inputs/context/${sourceKind}.json`,
 		path,
 		quote,
@@ -222,6 +223,7 @@ export const UnknownSource = meta.story({
 		citations: [
 			{
 				sourceKind: "wiki.page.body",
+				hidden: null,
 				sourcePath: "inputs/context/wiki.json",
 				path: "Onboarding",
 				quote: "New reviewers shadow an existing reviewer for their first week.",

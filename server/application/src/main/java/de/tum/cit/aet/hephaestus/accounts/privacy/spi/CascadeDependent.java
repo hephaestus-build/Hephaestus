@@ -32,6 +32,9 @@ public enum CascadeDependent {
     /** A conversation sandbox of the workspace: a physical copy of conversations outside PostgreSQL. */
     SANDBOX(Home.OUTSIDE),
 
+    /** A message, an answer or a note in the store that the runtime keeps for a durable session. */
+    SESSION_STORE(Home.OUTSIDE),
+
     /** The prompts and responses that the configured model provider received for a turn. */
     MODEL_PROVIDER_COPY(Home.OUTSIDE),
 
@@ -52,7 +55,7 @@ public enum CascadeDependent {
         STORE,
         /** The memory of each server. */
         MEMORY,
-        /** Outside PostgreSQL: a provider or a sandbox. */
+        /** Outside PostgreSQL: a provider, a sandbox or the runtime. */
         OUTSIDE
     }
 

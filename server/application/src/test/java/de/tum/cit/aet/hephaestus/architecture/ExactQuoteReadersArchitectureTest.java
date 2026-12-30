@@ -35,7 +35,6 @@ class ExactQuoteReadersArchitectureTest extends HephaestusArchitectureTest {
 
         assertThat(readers)
                 .containsExactlyInAnyOrder(
-                        BASE + "reviews.answers.ReviewAnswers$Capture",
                         BASE + "reviews.result.OpenEvidence",
                         // Writes the row of each quote, and makes the citation of a stored result again.
                         BASE + "reviews.result.ResultProofMapper",

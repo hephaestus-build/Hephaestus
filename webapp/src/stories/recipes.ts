@@ -52,7 +52,7 @@ export const workflows = [
 				[
 					[
 						"Stale data",
-						"connections-admin-integrations-workspaceintegrationoverviewcard--with-stale-resources",
+						"connections-admin-integrations-workspaceconnectionlist--errored-and-stale",
 					],
 					[
 						"Job progress",

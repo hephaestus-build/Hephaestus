@@ -25,8 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -1956,11 +1956,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1L, DAY);
         var source = WorkspaceTestFixtures.sourceId(workspace.getId());
         var selector = "source:" + source;
-        get("/me/open-work", uri -> uri.queryParam("source", source))
+        status("/me/open-work", uri -> uri.queryParam("source", source))
                 .isOk()
                 .expectBody()
                 .returnResult();
-        get("/me/open-work", uri -> uri.queryParam("source", "0")).isNotFound().expectBody(Void.class);
+        status("/me/open-work", uri -> uri.queryParam("source", "0"))
+                .isNotFound()
+                .expectBody(Void.class);
         for (String endpoint : List.of("/me", "/me/work", "/me/work/list", "/people", "/work", "/work/list")) {
             get(endpoint, uri -> uri.queryParam("repo", selector, monitored.getNameWithOwner()))
                     .isOk()
@@ -2214,6 +2216,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Issue issue = issue(monitored, Issue.State.CLOSED, ada);
             issue.setAuthor(ada);
             issueRepository.save(issue);
+            // A code comment counts only with the review that submitted it.
+            var approval = review(pull, zoe, PullRequestReview.State.APPROVED);
             var events = new EveryActivityEvent(
                     workspace.getId(),
                     Objects.requireNonNull(RepositoryRef.from(monitored)),
@@ -2221,9 +2225,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     zoe.getId(),
                     pull.getId(),
                     issue.getId(),
-                    review(pull, zoe, PullRequestReview.State.APPROVED).getId(),
+                    approval.getId(),
                     comment(pull, zoe).getId(),
-                    -171L,
+                    inlineComment(pull, approval, zoe),
                     thread,
                     -173L);
 
@@ -4131,11 +4135,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var parameters =
                 UriComponentsBuilder.fromUri(query.apply(raw).build()).build().getQueryParams();
         String login = parameters.getFirst("login");
-        return sum(members(query).stream()
+        // The people have no filter by login: the sum picks the person here.
+        var people = query.andThen(uri -> uri.replaceQueryParam("login"));
+        return sum(members(people).stream()
                 .filter(p -> login == null || p.person().login().equals(login))
                 .map(person -> {
                     var detail = Objects.requireNonNull(
-                            get("/people/" + person.person().id(), query)
+                            get("/people/" + person.person().id(), people)
                                     .isOk()
                                     .expectBody(ActivityPersonDetailDTO.class)
                                     .returnResult()

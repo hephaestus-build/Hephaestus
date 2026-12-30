@@ -219,7 +219,7 @@ public class ReviewResultQueryService {
     }
 
     /** @param access of {@link ReviewResultDetails}, which each reader uses */
-    ReviewResultDetailDTO get(long ws, UUID id, QuoteAccess access) {
+    public ReviewResultDetailDTO get(long ws, UUID id, QuoteAccess access) {
         var r = results.findForStaff(id, ws).orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
         var v = views.operatorViews(ws, List.of(r.facts())).getFirst();
         boolean permitted = authorization.permits(ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
@@ -301,7 +301,7 @@ public class ReviewResultQueryService {
      *
      * @param access of {@link ReviewResultDetails}, which each reader uses
      */
-    ReviewProblemDetailDTO problem(long ws, UUID id, QuoteAccess access) {
+    public ReviewProblemDetailDTO problem(long ws, UUID id, QuoteAccess access) {
         var seen = sightings.findByWorkspaceIdAndProblemIdIn(ws, List.of(id)).stream()
                 .filter(Sighting::isSeen)
                 .collect(Collectors.toMap(Sighting::getResultId, Function.identity()));

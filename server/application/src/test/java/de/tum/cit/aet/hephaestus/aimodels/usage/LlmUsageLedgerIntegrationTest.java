@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -93,12 +94,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageRepricer repricer;
-
-    @Autowired
-    private LlmUsageService llmUsageService;
-
-    @Autowired
-    private LlmUsageAdminService llmUsageAdminService;
 
     @Autowired
     private LlmModelService models;
@@ -195,7 +190,11 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private void record(Long workspaceId, Sample sample) {
         UUID call = Objects.requireNonNull(transactionTemplate.execute(status -> {
             var run = agentRuns.enqueue(
-                    workspaceId, AgentRunKind.REVIEW, AgentRunBand.BATCH, "ledger:" + UUID.randomUUID(), null);
+                    workspaceId,
+                    AgentRunKind.REVIEW,
+                    AgentRunBand.BATCH,
+                    "ledger:" + UUID.randomUUID(),
+                    Duration.ofMinutes(1));
             return recorder.open(new LlmUsageRecorder.OpenCall(
                     workspaceId,
                     run.id(),
@@ -524,7 +523,11 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         LlmPriceSnapshot price = pricedInstance("1000.00", "0.00"); // $1.00 per 1000 input tokens
         transactionTemplate.executeWithoutResult(status -> {
             var run = agentRuns.enqueue(
-                    workspace.getId(), AgentRunKind.REVIEW, AgentRunBand.BATCH, "ledger:" + UUID.randomUUID(), null);
+                    workspace.getId(),
+                    AgentRunKind.REVIEW,
+                    AgentRunBand.BATCH,
+                    "ledger:" + UUID.randomUUID(),
+                    Duration.ofMinutes(1));
             recorder.open(new LlmUsageRecorder.OpenCall(
                     workspace.getId(),
                     run.id(),

@@ -32,22 +32,14 @@ import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-/** @param confirmsConnect the page opened with the answer to a connect, so it reads the connection again. */
 export function useSlackIntegration(
 	workspaceSlug: string,
-	{
-		confirmsConnect = false,
-		connectionId: selectedId,
-	}: { confirmsConnect?: boolean; connectionId?: number } = {},
+	{ connectionId: selectedId }: { connectionId?: number } = {},
 ) {
 	const queryClient = useQueryClient();
 
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
-	const catalogQuery = useQuery({
-		...catalogQueryOptions,
-		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
-		refetchOnMount: confirmsConnect ? "always" : true,
-	});
+	const catalogQuery = useQuery(catalogQueryOptions);
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A failed refresh that can be retried keeps the connection this key last read, and what is open on
 	// it, beside the failure. A refusal withdraws it at once, before its entry is evicted, so nothing
@@ -146,7 +138,7 @@ export function useSlackIntegration(
 			invalidateSlackChannels();
 		},
 		onError: (e) => {
-			toast.error("We could not add the channel", { description: problemDetailOf(e) });
+			toast.error("Couldn’t add the channel", { description: problemDetailOf(e) });
 		},
 	});
 
@@ -169,9 +161,9 @@ export function useSlackIntegration(
 		},
 		onError: (e, variables) => {
 			if (variables.body.consentState === "REVOKED") {
-				toast.error("We could not remove the channel", { description: problemDetailOf(e) });
+				toast.error("Couldn’t remove the channel", { description: problemDetailOf(e) });
 			} else {
-				toast.error("We could not update the channel", { description: problemDetailOf(e) });
+				toast.error("Couldn’t update the channel", { description: problemDetailOf(e) });
 			}
 		},
 	});
@@ -187,7 +179,7 @@ export function useSlackIntegration(
 			throw new Error("The answer to connecting Slack has no page to open.");
 		},
 		onError: (e) => {
-			toast.error("We could not connect Slack", { description: problemDetailOf(e) });
+			toast.error("Couldn’t connect Slack", { description: problemDetailOf(e) });
 		},
 	});
 
@@ -197,7 +189,7 @@ export function useSlackIntegration(
 			toast.success("Slack disconnected");
 		},
 		onError: (e) => {
-			toast.error("We could not disconnect Slack", { description: problemDetailOf(e) });
+			toast.error("Couldn’t disconnect Slack", { description: problemDetailOf(e) });
 		},
 		// After an error too: the connection can have changed or ended, and a second try needs its current version.
 		// The button waits for the read, so the next confirm uses its answer.
@@ -214,7 +206,7 @@ export function useSlackIntegration(
 			toast.success("Erasing the Slack data");
 		},
 		onError: (e) => {
-			toast.error("We could not erase the Slack data", { description: problemDetailOf(e) });
+			toast.error("Couldn’t erase the Slack data", { description: problemDetailOf(e) });
 		},
 		// As after a disconnect: the button waits for the read, so a second try sends the current version.
 		onSettled: async () =>
