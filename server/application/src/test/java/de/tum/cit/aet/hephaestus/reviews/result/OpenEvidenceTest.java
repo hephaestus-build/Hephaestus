@@ -42,7 +42,7 @@ class OpenEvidenceTest {
 
     private final CurrentDeveloperLookup developer = mock();
     private final StandingWorkspaceAccess access = mock();
-    private final ResultRepository results = mock();
+    private final ResultReaderRepository results = mock();
     private final Result result = mock();
     private final ResultProofMapper proofs = mock();
     private final EvidenceAuthorization authorization = mock();
@@ -66,7 +66,7 @@ class OpenEvidenceTest {
 
     OpenEvidenceTest() {
         when(developer.currentDeveloperIdElseThrow()).thenReturn(7L);
-        when(results.findShown(id, 1)).thenReturn(Optional.of(result));
+        when(results.find(1, id, 7)).thenReturn(Optional.of(result));
         when(result.getId()).thenReturn(id);
         when(result.getWorkspaceId()).thenReturn(1L);
         when(result.getReviewId()).thenReturn(UUID.randomUUID());
@@ -159,6 +159,7 @@ class OpenEvidenceTest {
                 shown.endLine(),
                 "Different text",
                 shown.verification(),
+                null,
                 null);
         assertThat(guarded.inline(1, id, OpenEvidence.Piece.CITATION, 0, null, other))
                 .isEqualTo(EvidencePiece.UNAVAILABLE);

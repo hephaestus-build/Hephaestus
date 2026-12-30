@@ -117,6 +117,8 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             "llm_usage_event:id,workspace_id",
             // The assignment UUID identifies a run. Reassigning an account must not permit a second purchase.
             "llm_usage_event:workspace_id,source_id,runtime_call,source_attempt",
+            // A call without a workspace pays from the instance. Its source UUID identifies the run.
+            "llm_usage_event:source_id,runtime_call,source_attempt",
             "llm_usage_event:run_id,lease_epoch");
 
     private void assertMixedKeys(String schema, String table, boolean privateRows) {

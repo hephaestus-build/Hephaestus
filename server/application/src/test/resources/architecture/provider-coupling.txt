@@ -77,7 +77,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK | Nam
 de/tum/cit/aet/hephaestus/mentor/spi/Transport.java SLACK
 de/tum/cit/aet/hephaestus/practices/version/PracticeFiles.java scm.pull_request
 de/tum/cit/aet/hephaestus/mentor/adapter/CopiedIdentityMatch.java OUTLINE
-de/tum/cit/aet/hephaestus/mentor/feedback/CommandAnswers.java GITHUB | moved from ReviewCommandListener: the provider's own word for the work and its name
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITHUB
 de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java GITLAB
 de/tum/cit/aet/hephaestus/mentor/feedback/delivery/FeedbackSendService.java scm.pull_request

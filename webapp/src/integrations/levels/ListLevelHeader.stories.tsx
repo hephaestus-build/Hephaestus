@@ -30,7 +30,7 @@ const meta = preview.meta({
 			link: <WorkLevelLink level={placeLevel("gh:a/tidewater")} />,
 		},
 		period: "This week",
-		actions: <LevelActions page={<a href="#page" />} />,
+		actions: <LevelActions table={<a href="#table" />} />,
 	},
 	argTypes: {
 		path: { control: false },

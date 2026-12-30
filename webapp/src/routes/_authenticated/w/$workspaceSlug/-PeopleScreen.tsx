@@ -1,16 +1,13 @@
 import { useInfiniteQuery, useQuery, useQueries } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 import {
-	getWorkspaceMembershipOptions,
 	getWorkspaceOptions,
 	getPersonOptions,
 	listPlacesOptions,
 	listToolsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { Person } from "@/api/types.gen";
-import { workspaceMemberRows } from "@/areas/workspaces/admin/members/workspace-members";
-import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { directoryData, type PlaceList } from "@/areas/workspaces/people/directory";
 import { peopleStack } from "@/areas/workspaces/people/people-address";
 import {
@@ -18,12 +15,14 @@ import {
 	PeopleTable,
 	type DirectoryView,
 } from "@/areas/workspaces/people/PeopleDirectory";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { InlineLink } from "@/components/ui/inline-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { teamSetupLabel } from "@/integrations/items/team-noun";
@@ -41,7 +40,8 @@ import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/i
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { peopleRead } from "./-people-read";
-import { useMemberActions } from "./admin/-use-member-actions";
+
+const MemberAccess = lazy(async () => import("./-MemberAccess"));
 
 function usePeople(workspaceSlug: string, place?: string, q?: string, enabled = true) {
 	const options = peopleRead(workspaceSlug, place, q);
@@ -72,37 +72,8 @@ function Roster({
 			state={state}
 			more={state.status === "ready" ? state : undefined}
 			rows={data.people}
-			places={data.places}
 			selected={selected}
 		/>
-	);
-}
-
-function MemberAccess({
-	workspaceSlug,
-	accountId,
-	readerRole,
-	hasRoster,
-}: {
-	workspaceSlug: string;
-	accountId: string;
-	readerRole: WorkspaceRole;
-	hasRoster?: boolean;
-}) {
-	const options = getWorkspaceMembershipOptions({ path: { workspaceSlug, accountId } });
-	const query = useQuery({ ...options, gcTime: 0, staleTime: 0 });
-	useQueryReadRefusal(options.queryKey, query.isError, query.error);
-	const members = workspaceMemberRows(
-		query.isSuccess && query.data.account.id === accountId && query.data.leftAt === null
-			? [query.data]
-			: [],
-	);
-	const { controls, dialogs } = useMemberActions({ workspaceSlug, readerRole, members, hasRoster });
-	return (
-		<>
-			<WorkspaceMemberAccess member={members[0]} state={queryLoadState(query)} {...controls} />
-			{dialogs}
-		</>
 	);
 }
 
@@ -122,8 +93,10 @@ function Directory({
 }) {
 	const navigate = useNavigate();
 	const { place, q } = search;
-	const rows = usePeople(workspaceSlug, place, q, person === undefined);
-	const list = rows.status === "ready" && person === undefined ? rows.people : [];
+	const readable =
+		place === undefined || filters.places.some((node) => node.key === place && node.membersVisible);
+	const rows = usePeople(workspaceSlug, place, q, person === undefined && readable);
+	const list = rows.status === "ready" && person === undefined && readable ? rows.people : [];
 	const keys = new Set(
 		peopleStack(search)
 			.filter((entry) => entry.kind === "person")
@@ -160,13 +133,14 @@ function Directory({
 			memberAccess={
 				adminRole &&
 				((accountId) => (
-					<MemberAccess
-						key={accountId}
-						workspaceSlug={workspaceSlug}
-						accountId={accountId}
-						readerRole={adminRole}
-						hasRoster={hasRoster}
-					/>
+					<Suspense key={accountId} fallback={<Skeleton className="h-16 w-full" />}>
+						<MemberAccess
+							workspaceSlug={workspaceSlug}
+							accountId={accountId}
+							readerRole={adminRole}
+							hasRoster={hasRoster}
+						/>
+					</Suspense>
 				))
 			}
 			teamSetup={
@@ -271,25 +245,28 @@ export function PeopleScreen(props: ScreenProps) {
 	return (
 		<PageLayout>
 			{person === undefined && (
-				<PageHeader
-					title="People"
-					headingId={headingId}
-					actions={
-						adminRole && hasRoster === false ? (
-							<Button
-								render={
-									<Link
-										to="/w/$workspaceSlug/admin/members"
-										params={{ workspaceSlug }}
-										hash="invite"
-									/>
-								}
-							>
-								Invite
-							</Button>
-						) : undefined
-					}
-				/>
+				<PageSectionContext
+					value={{
+						title: "People",
+						tabs: null,
+						actions:
+							adminRole && hasRoster === false ? (
+								<Button
+									render={
+										<Link
+											to="/w/$workspaceSlug/admin/members"
+											params={{ workspaceSlug }}
+											hash="invite"
+										/>
+									}
+								>
+									Invite
+								</Button>
+							) : undefined,
+					}}
+				>
+					<PageHeader title="People" headingId={headingId} />
+				</PageSectionContext>
 			)}
 			{failure && <QueryErrorAlert title="Couldn’t refresh filters" {...failure} />}
 			{state.status === "loading" && <PageHeaderSkeleton />}

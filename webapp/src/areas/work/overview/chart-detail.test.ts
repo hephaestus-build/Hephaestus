@@ -101,6 +101,16 @@ describe("chartDetailOf", () => {
 		]);
 	});
 
+	it("gives the card of one tool only the part of that tool", () => {
+		const detail = chartDetailOf(
+			overview(30),
+			{ chart: "measures", query: {}, provider: "SLACK" },
+			typeKey,
+		);
+		expect(barsOf(detail).map(({ key }) => key)).toStrictEqual(["threads"]);
+		expect(detail?.sources?.map(({ provider }) => provider)).toStrictEqual(["SLACK"]);
+	});
+
 	it("has no detail where the chart has no data", () => {
 		const empty = overview(30, { measures: undefined });
 		for (const chart of [

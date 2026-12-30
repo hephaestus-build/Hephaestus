@@ -19,8 +19,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class EvidenceServiceTest {
@@ -68,7 +71,8 @@ class EvidenceServiceTest {
                 null,
                 List.of(),
                 new SourceKind("scm.record"),
-                null);
+                null,
+                List.of());
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
@@ -92,6 +96,72 @@ class EvidenceServiceTest {
             return "ver";
         });
         when(objects.get(eq(7L), any(), eq("ver"), any(Integer.class))).thenAnswer(_ -> bytes.get());
+    }
+
+    @Test
+    void shouldKeepACopyThatIsLargerThanOneObjectInSeveral() {
+        prepare(owner);
+        var text = "0123456789abcdef".repeat(EvidenceObjects.MAX_BYTES / 16) + "the end";
+        var entry = new SourceOperations.Entry(
+                "s",
+                "a",
+                "item/a.md",
+                text,
+                null,
+                null,
+                null,
+                List.of(),
+                new SourceKind("scm.record"),
+                null,
+                List.of());
+        when(sources.capture(owner.authority(), "4", "a"))
+                .thenReturn(Optional.of(new SourceOperations.Snapshot(
+                        "a",
+                        now,
+                        now.plusSeconds(60),
+                        List.of("origin"),
+                        List.of(3L),
+                        List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
+                        "proof")));
+        var rows = new HashMap<String, ArtifactIndex.Stored>();
+        var kept = new HashMap<UUID, byte[]>();
+        when(index.find(eq(7L), anyString())).thenAnswer(call -> Optional.ofNullable(rows.get(call.getArgument(1))));
+        when(index.begin(eq(7L), anyString(), any(), any(), any())).thenAnswer(call -> {
+            rows.put(
+                    call.getArgument(1),
+                    new ArtifactIndex.Stored(
+                            call.getArgument(2), call.getArgument(3), "ready", "ver", call.getArgument(4)));
+            return true;
+        });
+        when(objects.put(eq(7L), any(), any())).thenAnswer(call -> {
+            byte[] part = call.getArgument(2);
+            assertThat(part.length).isLessThanOrEqualTo(EvidenceObjects.MAX_BYTES);
+            kept.put(call.getArgument(1), part);
+            return "ver";
+        });
+        when(objects.get(eq(7L), any(), eq("ver"), any(Integer.class)))
+                .thenAnswer(call -> kept.get(call.<UUID>getArgument(1)));
+
+        var pin = evidence.pin(owner, review, 4, "a");
+
+        assertThat(kept).hasSize(2);
+        assertThat(rows.values())
+                .extracting(row -> Objects.requireNonNull(row.metadata()).dependencies())
+                .containsOnly(List.of("origin"));
+        var request = (ObjectNode) body(pin);
+        ((ObjectNode) request.path("query"))
+                .put("op", "search")
+                .put("mode", "literal")
+                .put("pattern", "the end");
+        var read = evidence.read(reader, review, run, request);
+        assertThat(read.at("/receipt/matches").asInt()).isEqualTo(1);
+        // An erasure removed one of the objects.
+        var last = rows.entrySet().stream()
+                .filter(row -> Objects.requireNonNull(row.getValue().metadata()).bytes() < EvidenceObjects.MAX_BYTES)
+                .findFirst()
+                .orElseThrow();
+        rows.remove(last.getKey());
+        assertThatThrownBy(() -> evidence.read(reader, review, run, request)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -241,7 +311,8 @@ class EvidenceServiceTest {
                 null,
                 List.of(),
                 new SourceKind("design.work.elements"),
-                null);
+                null,
+                List.of());
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
@@ -332,7 +403,8 @@ class EvidenceServiceTest {
                 null,
                 List.of(),
                 new SourceKind("tool.document"),
-                null);
+                null,
+                List.of());
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
@@ -379,7 +451,8 @@ class EvidenceServiceTest {
                         null,
                         List.of(),
                         new SourceKind("scm.record"),
-                        null);
+                        null,
+                        List.of());
                 var work = new PinnedRead(
                         pin,
                         "binding",

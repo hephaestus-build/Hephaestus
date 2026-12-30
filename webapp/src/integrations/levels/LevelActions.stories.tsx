@@ -21,6 +21,7 @@ const meta = preview.meta({
 	},
 	argTypes: {
 		work: { control: false },
+		table: { control: false },
 		only: { control: false },
 		tool: { control: false },
 		page: { control: false },
@@ -68,6 +69,18 @@ export const Person = meta.story({
 	},
 });
 
+/** A list of work has one action: the same work in the table, with the filters of the list. */
+export const List = meta.story({
+	args: { work: undefined, only: undefined, tool: undefined, table: <a href="#table" /> },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Show in table" })).toHaveAttribute(
+			"href",
+			"#table",
+		);
+		await expect(canvas.getAllByRole("link")).toHaveLength(1);
+	},
+});
+
 /** An item has its page. Its own header in the body holds the link to the tool. */
 export const PageOnly = meta.story({
 	args: { work: undefined, only: undefined, tool: undefined, page: <a href="#page" /> },
@@ -87,7 +100,7 @@ export const ToolOnly = meta.story({
 
 /** A narrow header shows the icons in the same order. Each icon has its words as its name. */
 export const Narrow = meta.story({
-	args: { page: <a href="#page" /> },
+	args: { table: <a href="#table" />, page: <a href="#page" /> },
 	decorators: [
 		(Story) => (
 			<div className="@container w-80 max-w-full">
@@ -100,7 +113,12 @@ export const Narrow = meta.story({
 	play: async ({ canvas }) => {
 		const tool = canvas.getByRole("link", { name: /^Open in GitHub \(opens in a new tab\)/u });
 		await expect(tool).not.toHaveTextContent("Open in GitHub");
-		await expect(canvas.getByRole("button", { name: "Show only this team" })).toBeVisible();
+		const only = canvas.getByRole("button", { name: "Show only this team" });
+		const table = canvas.getByRole("link", { name: "Show in table" });
+		await expect(table.compareDocumentPosition(only)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		await expect(canvas.getByRole("link", { name: "Work" }).compareDocumentPosition(table)).toBe(
+			Node.DOCUMENT_POSITION_FOLLOWING,
+		);
 		await expect(canvas.getByRole("link", { name: "Open as page" })).toBeVisible();
 		await userEvent.hover(tool);
 		await expect(await canvas.findByRole("tooltip")).toHaveTextContent("Open in GitHub");

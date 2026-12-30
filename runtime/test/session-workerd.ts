@@ -232,7 +232,7 @@ function workScript(view: View): Call {
 	}
 	const open = plan().find(([key, one]) => key === "p5|7|work" && one.state === "planned");
 	if (open) {
-		return results.at(-1)?.startsWith("Your turn ended") === true
+		return results.at(-1)?.startsWith("Your turn is not over yet") === true
 			? call("leave", {
 					entry: open[0],
 					reason: "It is repaired in the next commit",

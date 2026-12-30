@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import tools.jackson.databind.JsonNode;
@@ -106,6 +107,25 @@ record FeedbackCopyLocationPersonDataStore(
         erase(
                 "SELECT p.id FROM " + PLACES + " p WHERE p.recorded_at IS NOT NULL AND p.copy_id = ANY(:copyIds)",
                 parameters);
+    }
+
+    /** Removes the locations of the person's own answers that match. */
+    void forgetAnswers(PersonScope person, Predicate<ExternalDelivery> settled) {
+        var parameters = new HashMap<>(bindings.of(person, mapper));
+        var ids = jdbc
+                .query(
+                        "SELECT p.id, p.workspace_id, p.locator FROM " + PLACES + " p WHERE p.recorded_at IS NULL",
+                        parameters,
+                        (rs, row) -> Map.entry(
+                                rs.getLong(1),
+                                new ExternalDelivery(rs.getLong(2), Objects.requireNonNull(rs.getString(3)))))
+                .stream()
+                .filter(answer -> settled.test(answer.getValue()))
+                .map(Map.Entry::getKey)
+                .toArray();
+        if (ids.length == 0) return;
+        parameters.put("ids", new SqlArrayValue("bigint", ids));
+        erase("SELECT unnest(:ids)", parameters);
     }
 
     private long erase(String ids, Map<String, Object> parameters) {

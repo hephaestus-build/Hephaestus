@@ -52,11 +52,11 @@ public class AgentAction {
     @Column(name = "workspace_id")
     private @Nullable Long workspaceId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "kind", nullable = false, length = 32)
-    private ActionKind kind;
+    /** The name of the {@link ActionKind}. */
+    @Column(name = "kind", nullable = false, length = ActionKind.MAX_NAME_LENGTH)
+    private String kind;
 
-    /** What a {@link ActionKind#WORK_COMMENT} does; NULL for every other kind. */
+    /** What an action does whose kind {@link ActionKind#hasOperation()}; NULL for every other kind. */
     @Enumerated(EnumType.STRING)
     @Column(name = "operation", length = 16)
     private @Nullable FeedbackSendAction operation;

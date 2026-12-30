@@ -14,6 +14,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 /** A learning goal of a person, in words. It goes with the person to every workspace. */
 @Entity
@@ -40,19 +41,21 @@ class LearningGoal {
 
     private long accountId;
 
-    @Column(columnDefinition = "text")
+    @Column(nullable = false, columnDefinition = "text")
     private String words;
 
     @Enumerated(EnumType.STRING)
-    @Column(columnDefinition = "text")
+    @Column(nullable = false, columnDefinition = "text")
     private StartedBy startedBy;
 
     @Enumerated(EnumType.STRING)
-    @Column(columnDefinition = "text")
+    @Column(nullable = false, columnDefinition = "text")
     private State state;
 
+    @ColumnDefault("1")
     private long revision;
 
+    @Column(nullable = false)
     private Instant createdAt;
 
     LearningGoal(UUID id, long accountId, StartedBy startedBy, String words, State state, Instant createdAt) {

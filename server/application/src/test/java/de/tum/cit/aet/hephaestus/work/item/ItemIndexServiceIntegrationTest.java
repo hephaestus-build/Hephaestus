@@ -20,6 +20,7 @@ import java.util.stream.LongStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -86,6 +87,13 @@ class ItemIndexServiceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new WorkItems.Directory(List.of(removed.itemId()), 2));
         assertThat(reads.directory(workspace, "scm.issue", 1, 1))
                 .isEqualTo(new WorkItems.Directory(List.of(kept.itemId()), 2));
+        var jdbc = new JdbcTemplate(dataSource);
+        for (var item : List.of(kept, removed))
+            jdbc.update(
+                    "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
+                            + " VALUES(gen_random_uuid(),?,?,'scm.issue.opened','v1',now(),'WEBHOOK')",
+                    workspace,
+                    item.itemId());
         assertThat(reads.scopeItems(workspace, "scm.issue", Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"), 2))
                 .containsExactly(kept.itemId());
         assertThat(writer.findAll(workspace, List.of(kept.itemId(), removed.itemId(), other.itemId())))

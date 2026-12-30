@@ -83,7 +83,8 @@ class AdmittedSourceOperationsTest {
             null,
             List.of(),
             DOCUMENT.evidence().recordSource(),
-            null);
+            null,
+            List.of());
     private static final Section TEXT = new Section("document", "complete", List.of(PAGE), List.of());
 
     private final JsonMapper mapper = new JsonMapper();
@@ -211,7 +212,8 @@ class AdmittedSourceOperationsTest {
                 null,
                 List.of(),
                 descriptor.evidence().recordSource(),
-                null);
+                null,
+                List.of());
         when(items.find(1, 8)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(change, false, 31L)));
         when(items.find(1, 7)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(repo, false, 31L)));
         var operations =
@@ -275,6 +277,35 @@ class AdmittedSourceOperationsTest {
     }
 
     @Test
+    void shouldKeepACopyWhileTheWorkGainsKeysAndEndItWhenAKeyIsGone() {
+        var operations = documents();
+        var keys = operations.capture(REVIEW, "9", null).orElseThrow().dependencies();
+        when(reader.authorize(RUN, ITEM, "v2"))
+                .thenReturn(Optional.of(
+                        new Proof(PROOF.expiresAt(), List.of("epoch", "selection", "new-comment"), List.of(8L, 9L))))
+                .thenReturn(Optional.of(new Proof(PROOF.expiresAt(), List.of("epoch", "new-comment"), List.of(8L))));
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
+        // A list of true keys without the binding of this reader and item is not a copy of this reader.
+        assertThat(operations.permits(REVIEW, "9", "v2", List.of("epoch"))).isFalse();
+    }
+
+    @Test
+    void shouldNameWhatArrivedDuringACaptureAndDiscardItWhenAKeyWentAway() {
+        var operations = documents();
+        var grown = new Proof(PROOF.expiresAt(), List.of("epoch", "selection", "new-comment"), List.of(8L, 9L));
+        when(reader.authorize(REVIEW, ITEM, "v2"))
+                .thenReturn(Optional.of(PROOF))
+                .thenReturn(Optional.of(grown))
+                .thenReturn(Optional.of(grown))
+                .thenReturn(Optional.of(PROOF));
+        var snapshot = operations.capture(REVIEW, "9", null).orElseThrow();
+        assertThat(snapshot.dependencies()).contains("new-comment");
+        assertThat(snapshot.accounts()).contains(9L);
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+    }
+
+    @Test
     void shouldRejectWrongVersionsAndConnectionSubstitutionBeforeReading() {
         var operations = documents();
         when(source.pin(ITEM, new ItemVersion("old", null))).thenReturn(pinned(31));
@@ -318,7 +349,17 @@ class AdmittedSourceOperationsTest {
     void shouldRefuseDuplicateOccurrencesAndUndeclaredFields() {
         var operations = documents();
         var foreign = new Entry(
-                "other", "v2", "notes", "private", null, null, null, List.of(), CapturedWorkSource.ELEMENTS, null);
+                "other",
+                "v2",
+                "notes",
+                "private",
+                null,
+                null,
+                null,
+                List.of(),
+                CapturedWorkSource.ELEMENTS,
+                null,
+                List.of());
         when(reader.read(REVIEW, pinned(31)))
                 .thenReturn(List.of(TEXT, TEXT))
                 .thenReturn(List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())))

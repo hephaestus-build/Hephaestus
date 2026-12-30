@@ -13,13 +13,25 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.StoredKind;
+import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration;
+import de.tum.cit.aet.hephaestus.delivery.declared.ActionOutcome;
+import de.tum.cit.aet.hephaestus.delivery.declared.ActionPerformer.Target;
+import de.tum.cit.aet.hephaestus.delivery.declared.DeclaredActions;
+import de.tum.cit.aet.hephaestus.delivery.declared.DeclaredActions.Proposal;
+import de.tum.cit.aet.hephaestus.delivery.declared.DeclaredActions.Proposed;
+import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration;
+import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentActions;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
@@ -49,6 +61,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -104,6 +117,15 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private DeclaredActions declared;
+
+    @Autowired
+    private StampTool stamps;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     /** One scripted adapter per kind under test: a check returns what its payload's {@code n} names. */
     private final Map<String, CheckResult> script = new ConcurrentHashMap<>();
@@ -178,13 +200,14 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private List<ActionAdapter> adapters() {
         var scripted = List.<ActionAdapter>of(
-                new Scripted(ActionKind.FILE_ISSUE),
-                new Scripted(ActionKind.EMAIL),
-                new Scripted(ActionKind.WORK_COMMENT),
-                new Scripted(ActionKind.SLACK_NOTICE));
+                new Scripted(IssueActions.KIND),
+                new Scripted(EmailAdapter.KIND),
+                new Scripted(FeedbackSendAdapter.KIND),
+                new Scripted(SlackMessageAdapter.NOTICE));
         return Stream.concat(
                         context.getBeansOfType(ActionAdapter.class).values().stream()
-                                .filter(adapter -> scripted.stream().noneMatch(s -> s.kind() == adapter.kind())),
+                                .filter(adapter -> scripted.stream()
+                                        .noneMatch(s -> s.kind().equals(adapter.kind()))),
                         scripted.stream())
                 .toList();
     }
@@ -217,15 +240,15 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldHoldEveryClaimAndCheckEachPendingActionWhileTheBarrierIsUp() {
-        UUID found = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
-        UUID absent = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "absent");
+        UUID found = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
+        UUID absent = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "absent");
         script.put("found", new CheckResult.Found("issue-1"));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(found, absent));
 
         assertThat(store.claim(16, LEASE)).isEmpty();
         assertThat(store.claim(found, LEASE)).isEmpty();
-        assertThatThrownBy(() -> store.start(request(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "x"), LEASE))
+        assertThatThrownBy(() -> store.start(request(IssueActions.KIND, "lane:" + UUID.randomUUID(), "x"), LEASE))
                 .isInstanceOf(SendingHeldException.class);
         assertThat(barrier.isUp()).isTrue();
 
@@ -246,11 +269,108 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldFindAConfirmedDeclaredActionAgainAfterARestoreFromBeforeItWasSent() {
+        long workspaceId = workspace(997_963L);
+        String lane = stamp(workspaceId);
+        var backup = StampBackup.of(jdbc, workspaceId);
+        runStamp(lane);
+
+        restore(backup);
+
+        var stored = declared.find(workspaceId, "stamp").orElseThrow();
+        assertThat(stored.outcome()).isEqualTo(ActionOutcome.CONFIRMED);
+        assertThat(stored.nativeId()).isEqualTo("stamp-1");
+        assertThat(runStamp(lane)).isEmpty();
+        assertThat(stamps.writes).hasValue(1);
+    }
+
+    @Test
+    void shouldLeaveADeclaredActionUncertainAfterARestoreWhenItsLostWriteIsNotFound() {
+        long workspaceId = workspace(997_964L);
+        String lane = stamp(workspaceId);
+        stamps.losesAnswer = true;
+        runStamp(lane);
+        var backup = StampBackup.of(jdbc, workspaceId);
+        stamps.stamps.clear();
+
+        restore(backup);
+
+        assertThat(declared.find(workspaceId, "stamp").orElseThrow().outcome()).isEqualTo(ActionOutcome.UNCERTAIN);
+        assertThat(runStamp(lane)).isEmpty();
+        assertThat(stamps.writes).as("nothing is sent a second time").hasValue(1);
+    }
+
+    /** Proposes one stamp through a connection of its own, and returns its lane. */
+    private String stamp(long workspaceId) {
+        stamps.reset();
+        long connectionId = Objects.requireNonNull(connections
+                .saveAndFlush(StampIntegration.connection(workspaceId))
+                .getId());
+        var proposed = declared.propose(new Proposal(
+                new Target(workspaceId, connectionId, StampIntegration.WIDGET, "widget-1"),
+                StampIntegration.TOOL,
+                StampIntegration.STAMP,
+                ActionDeclaration.Account.APP,
+                null,
+                Map.of("text", "Seen"),
+                List.of(),
+                "stamp",
+                Instant.now()));
+        assertThat(proposed).isEqualTo(new Proposed.Accepted("stamp", ActionOutcome.PENDING));
+        return "act:" + connectionId + ":fixture.widget:widget-1";
+    }
+
+    private Optional<ActionResult> runStamp(String lane) {
+        ActionTestSupport.due(jdbc, lane);
+        return ActionTestSupport.runLane(context.getBean(ActionExecutor.class), jdbc, lane);
+    }
+
+    /** The outbox row and the row of the proposed action, as a backup holds them. */
+    private record StampBackup(long workspaceId, UUID id, String outbox, String action) {
+        static StampBackup of(JdbcTemplate jdbc, long workspaceId) {
+            return Objects.requireNonNull(jdbc.queryForObject(
+                    """
+                    SELECT a.id, to_jsonb(a)::text AS outbox, to_jsonb(t)::text AS action
+                      FROM agent_action a JOIN tool_action t ON t.workspace_id = a.workspace_id
+                       AND a.idempotency_key = 'act:' || t.action_key
+                     WHERE a.workspace_id = ?
+                    """,
+                    (rs, _) -> new StampBackup(
+                            workspaceId,
+                            rs.getObject("id", UUID.class),
+                            rs.getString("outbox"),
+                            rs.getString("action")),
+                    workspaceId));
+        }
+    }
+
+    /** Puts both rows back as the backup has them, raises the barrier and runs the check of the stamp. */
+    private void restore(StampBackup backup) {
+        transactions.executeWithoutResult(_ -> {
+            jdbc.update("DELETE FROM agent_action WHERE workspace_id = ?", backup.workspaceId());
+            jdbc.update("DELETE FROM tool_action WHERE workspace_id = ?", backup.workspaceId());
+            jdbc.update(
+                    "INSERT INTO agent_action SELECT * FROM jsonb_populate_record(NULL::agent_action, ?::jsonb)",
+                    backup.outbox());
+            jdbc.update(
+                    "INSERT INTO tool_action SELECT * FROM jsonb_populate_record(NULL::tool_action, ?::jsonb)",
+                    backup.action());
+        });
+        raise(List.of(backup.id()));
+        new RestoreChecks(
+                        checks,
+                        mapper,
+                        List.copyOf(context.getBean(ActionKinds.class).adapters()),
+                        new SimpleMeterRegistry())
+                .runDue();
+    }
+
+    @Test
     void shouldGiveTheStoredDeliveryKeyToBothTheCheckAndTheAttempt() {
         String identity = UUID.randomUUID().toString();
         String key = "task:v1:" + identity;
         UUID action = actions.enqueue(new ActionRequest(
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 workspace(),
                 "lane:" + identity,
                 "restore:" + identity + ":KNOWN",
@@ -260,7 +380,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 3,
                 null,
                 null,
-                fixtureScope(ActionKind.FILE_ISSUE)));
+                fixtureScope(IssueActions.KIND)));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(action));
 
@@ -277,8 +397,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldCheckTwoPendingActionsOfOneLaneAtOnce() {
         String lane = "lane:" + UUID.randomUUID();
-        UUID first = enqueue(ActionKind.FILE_ISSUE, lane, "absent");
-        UUID second = enqueue(ActionKind.FILE_ISSUE, lane, "found");
+        UUID first = enqueue(IssueActions.KIND, lane, "absent");
+        UUID second = enqueue(IssueActions.KIND, lane, "found");
         script.put("found", new CheckResult.Found(null));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(first, second));
@@ -291,7 +411,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepAnUnreadableCheckPendingWithoutSpendingAnAttempt() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "unreadable");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "unreadable");
         raise(List.of(id));
 
         restoreChecks().runDue();
@@ -370,7 +490,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldSuppressAnEmailThatWasLiveAtTheRestore() {
-        UUID id = enqueue(ActionKind.EMAIL, "lane:" + UUID.randomUUID(), "email");
+        UUID id = enqueue(EmailAdapter.KIND, "lane:" + UUID.randomUUID(), "email");
         raise(List.of(id));
 
         restoreChecks().runDue();
@@ -386,7 +506,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldSendAnEmailThatWasCreatedWhileTheBarrierWasUpAfterTheLift() {
         raise(List.of());
-        UUID id = enqueue(ActionKind.EMAIL, "lane:" + UUID.randomUUID(), "email");
+        UUID id = enqueue(EmailAdapter.KIND, "lane:" + UUID.randomUUID(), "email");
 
         restoreChecks().runDue();
 
@@ -409,7 +529,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     /** An action that its caller enqueued while the lift ran commits pending after it, and is still checked. */
     @Test
     void shouldCheckAnActionThatCommitsPendingAfterTheLift() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         raise(List.of());
         restoreChecks().runDue();
         assertThat(barrier.isUp()).isFalse();
@@ -465,7 +585,10 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "REVIEW_COMMAND_REPLY, NOT_NEEDED, false,"
     })
     void shouldApplyTheDeclaredScopeToAdmissions(
-            ActionKind kind, RestoreScopeRule rule, boolean delayed, @Nullable FeedbackSendAction operation) {
+            @ConvertWith(StoredKind.class) ActionKind kind,
+            RestoreScopeRule rule,
+            boolean delayed,
+            @Nullable FeedbackSendAction operation) {
         Instant earlier = raiseAndLift().minusSeconds(1);
         RestoreScope scope = switch (rule) {
             case SOURCE_TIME -> new RestoreScope.SourceTime(earlier);
@@ -539,7 +662,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldCheckANewRevisionThatStartsWhileTheBarrierIsUp() {
         var request = scopedRequest(
-                ActionKind.SLACK_NOTICE, workspace(), new RestoreScope.SourceTime(Instant.EPOCH), "absent", null);
+                SlackMessageAdapter.NOTICE, workspace(), new RestoreScope.SourceTime(Instant.EPOCH), "absent", null);
         UUID id = actions.enqueue(request);
         var claim = store.claim(id, LEASE).orElseThrow();
         store.settle(claim, new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {});
@@ -591,7 +714,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldStartAnActionThatNeedsNoCheckAfterTheLift() {
         raiseAndLift();
         var claim = store.start(
-                        scopedRequest(ActionKind.EMAIL, null, RestoreScope.NotNeeded.INSTANCE, "email", null), LEASE)
+                        scopedRequest(EmailAdapter.KIND, null, RestoreScope.NotNeeded.INSTANCE, "email", null), LEASE)
                 .orElseThrow();
 
         assertThat(row(claim.id())).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", null);
@@ -600,7 +723,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseASynchronousStartWhenTheSourceNeedsACheck() {
         Instant earlier = raiseAndLift().minusSeconds(1);
-        var request = scopedRequest(ActionKind.FILE_ISSUE, null, new RestoreScope.SourceTime(earlier), "found", null);
+        var request = scopedRequest(IssueActions.KIND, null, new RestoreScope.SourceTime(earlier), "found", null);
 
         assertThatThrownBy(() -> store.start(request, LEASE)).isInstanceOf(SendingHeldException.class);
         assertThat(repository.findKeptByIdempotencyKey(request.idempotencyKey()))
@@ -620,7 +743,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldRecordRestoreHeldWhenTheDeadlinePassesDuringTheCheck() {
         Instant heldSince = raiseAndLift();
         var request = scopedRequest(
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 workspace(),
                 new RestoreScope.Target("work:" + UUID.randomUUID(), heldSince.minusSeconds(1)),
                 "target",
@@ -766,7 +889,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         Instant heldSince = raiseAndLift();
         UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "follow-up");
         script.put("follow-up", new CheckResult.WithFollowUp(new CheckResult.Absent(), new ReadTarget("work:1")));
-        var scripted = new Scripted(ActionKind.FILE_ISSUE);
+        var scripted = new Scripted(IssueActions.KIND);
         ActionAdapter recordsNothing = new ActionAdapter() {
             @Override
             public ActionKind kind() {
@@ -802,7 +925,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             }
         };
         var adapters = Stream.concat(
-                        adapters().stream().filter(adapter -> adapter.kind() != ActionKind.FILE_ISSUE),
+                        adapters().stream().filter(adapter -> !adapter.kind().equals(IssueActions.KIND)),
                         Stream.of(recordsNothing))
                 .toList();
 
@@ -865,7 +988,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(barrier.isUp()).isFalse();
 
         var meters = new SimpleMeterRegistry();
-        var sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), meters);
+        var sampler = new ActionBacklogSampler(
+                repository, new ActionUncertainty(repository), context.getBean(ActionKinds.class), meters);
         sampler.sample();
 
         assertThat(meters.get(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS)
@@ -908,7 +1032,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     private ActionRequest removal() {
         String key = "restore:" + UUID.randomUUID();
         return new ActionRequest(
-                ActionKind.SLACK_POST,
+                SlackMessageAdapter.POST,
                 workspace(),
                 key,
                 key,
@@ -925,7 +1049,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldLiftWhenAnErasureDeletesAPendingAction() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "unreadable");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "unreadable");
         raise(List.of(id));
 
         jdbc.update("DELETE FROM agent_action WHERE id = ?", id);
@@ -938,7 +1062,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAnEndedActionThatStillWaitsForItsCheck() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         raise(List.of(id));
 
         assertThatThrownBy(() -> jdbc.update(
@@ -950,7 +1074,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAClaimOfAnActionThatWaitsForItsCheck() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         raise(List.of(id));
 
         // An older release does not know the barrier; the database still refuses its claim.
@@ -963,7 +1087,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndAnActionThatHasNotStartedOnlyThroughARestoreCheck() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
 
         assertThatThrownBy(() -> jdbc.update(
                         "UPDATE agent_action SET state = 'DONE', seen = wanted, stop_reason = 'COMPLETED', payload = NULL,"
@@ -994,7 +1118,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldSettleFoundWhenAWriteStartedBeforeTheRaiseSucceeds() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
 
@@ -1023,7 +1147,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldSendOnceAfterTheLiftWhenTheBarrierRefusesTheWrite() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "absent");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "absent");
         ActionStore.Claim attempt = claimNow(id);
         raise(List.of(id));
 
@@ -1048,12 +1172,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @MethodSource("unconfirmedResults")
     void shouldCheckThenSendOnceWhenTheLastAttemptCannotConfirmDelivery(ActionResult result, boolean marked) {
         UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 null,
                 "lane:" + UUID.randomUUID(),
                 "restore:" + UUID.randomUUID() + ":KNOWN",
                 payload("absent"),
-                new ActionRequest.Options(null, 1, null, null, fixtureScope(ActionKind.FILE_ISSUE))));
+                new ActionRequest.Options(null, 1, null, null, fixtureScope(IssueActions.KIND))));
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
 
@@ -1064,7 +1188,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldTellACheckThatAnUnknownRowMayHaveWrittenWhenItHasNoMark() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         jdbc.update("UPDATE agent_action SET seen = 'UNKNOWN' WHERE id = ?", id);
         raise(List.of(id));
 
@@ -1116,7 +1240,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     @ParameterizedTest
     @CsvSource({"RETRY, ADMITTED", "REREAD, EXECUTING"})
     void shouldKeepTheNormalWaitWhenAnotherAttemptRemains(String result, String state) {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
         ActionResult wait = "RETRY".equals(result)
@@ -1137,7 +1261,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndOnceWhenALateConfirmationBeatsTheClaimedCheck() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         ActionStore.Claim attempt = beginWrite(id);
         raise(List.of(id));
         jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
@@ -1162,7 +1286,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldCheckALeaseThatTheRestoreBroughtBackOnlyOnceItRunsOut() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         script.put("found", new CheckResult.Found("issue-1"));
         // The restored attempt is gone: nothing ends the action under this lease.
         claimNow(id);
@@ -1187,7 +1311,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldCheckARereadOnlyAfterItsWait() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "absent");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "absent");
         script.put("absent", new CheckResult.Absent());
         ActionStore.Claim attempt = claimNow(id);
         assertThat(store.settle(attempt, new ActionResult.Reread(Duration.ofMinutes(5)), ended -> {}))
@@ -1211,7 +1335,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldSuppressAnEmailUnderALiveLeaseOnlyOnceTheLeaseRunsOut() {
-        UUID id = enqueue(ActionKind.EMAIL, "lane:" + UUID.randomUUID(), "email");
+        UUID id = enqueue(EmailAdapter.KIND, "lane:" + UUID.randomUUID(), "email");
         claimNow(id);
         raise(List.of(id));
 
@@ -1231,7 +1355,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseACheckThatEndsAnActionUnderALiveLease() {
-        UUID id = enqueue(ActionKind.FILE_ISSUE, "lane:" + UUID.randomUUID(), "found");
+        UUID id = enqueue(IssueActions.KIND, "lane:" + UUID.randomUUID(), "found");
         claimNow(id);
         raise(List.of(id));
         // A check claimed by a release without the lease rule holds a token.
@@ -1273,7 +1397,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private UUID enqueueScoped(@Nullable Long workspaceId, RestoreScope scope, String n) {
         return actions.enqueue(scopedRequest(
-                workspaceId == null ? ActionKind.FILE_ISSUE : ActionKind.WORK_COMMENT, workspaceId, scope, n, null));
+                workspaceId == null ? IssueActions.KIND : FeedbackSendAdapter.KIND, workspaceId, scope, n, null));
     }
 
     private static ActionRequest scopedRequest(
@@ -1330,7 +1454,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private UUID enqueueIn(long workspaceId, FeedbackSendAction operation, String lane, String n) {
         return actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.WORK_COMMENT,
+                FeedbackSendAdapter.KIND,
                 workspaceId,
                 lane,
                 "restore:" + UUID.randomUUID() + ":KNOWN",
@@ -1342,13 +1466,13 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     void shouldEndAnUnreadableCheckAndSendItsValidNeighbourAfterTheLift() {
         var payload = JsonNodeFactory.instance.objectNode().put("choice", "RETIRED_VALUE");
         var unreadable = actions.enqueue(ActionRequest.keyedByIdempotency(
-                ActionKind.FILE_ISSUE,
+                IssueActions.KIND,
                 null,
                 "unreadable:" + UUID.randomUUID(),
                 "unreadable:" + UUID.randomUUID(),
                 payload,
-                new ActionRequest.Options(null, 3, null, null, fixtureScope(ActionKind.FILE_ISSUE))));
-        var valid = actions.enqueue(request(ActionKind.FILE_ISSUE, "valid:" + UUID.randomUUID(), "absent"));
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(IssueActions.KIND))));
+        var valid = actions.enqueue(request(IssueActions.KIND, "valid:" + UUID.randomUUID(), "absent"));
         script.put("absent", new CheckResult.Absent());
         raise(List.of(unreadable, valid));
 

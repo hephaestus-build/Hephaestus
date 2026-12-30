@@ -36,6 +36,7 @@ async function openPerson(id: string) {
 	}
 	await userEvent.click(link);
 	const panel = await screen.findByRole("dialog");
+	await within(panel).findByRole("link", { name: "Open as page" });
 	await expectSettledVisible(panel);
 	return within(panel);
 }
@@ -43,7 +44,10 @@ export const Directory = meta.story({
 	play: async ({ canvas }) => {
 		const page = within(canvas.getByRole("table", { name: "People" }));
 		const ada = within(page.getByRole("row", { name: /Ada Lindqvist/u }));
-		await userEvent.click(ada.getByRole("link", { name: /more memberships for Ada Lindqvist/u }));
+		await expect(page.getByRole("columnheader", { name: "Accounts" })).toBeVisible();
+		await expect(page.queryByRole("columnheader", { name: "Workspace role" })).toBeNull();
+		await expect(page.queryByRole("columnheader", { name: "Memberships" })).toBeNull();
+		await userEvent.click(ada.getByRole("link", { name: "Ada Lindqvist" }));
 		const drawer = within(await screen.findByRole("dialog", { name: "Ada Lindqvist" }));
 		await expect(drawer.getByRole("link", { name: "Lab handbook" })).toBeVisible();
 		await userEvent.click(drawer.getByRole("button", { name: "Close" }));
@@ -83,9 +87,8 @@ export const SeveralTools = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
 		const reader = within(table.getByRole("row", { name: /Ilse Brandvold/u }));
-		await expect(
-			reader.getByRole("link", { name: "GitHub tidewater-project" }),
-		).toHaveAccessibleDescription("Owner");
+		await expect(reader.getByRole("cell")).toHaveTextContent("GitHub");
+		await expect(reader.queryByText("Owner")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Show more people" })).toBeVisible();
 	},
 });
@@ -98,7 +101,7 @@ export const SearchByHandle = meta.story({
 		await expect(
 			person.getByRole("link", { name: /^Ilse Brandvold/u }),
 		).toHaveAccessibleDescription(/Slack @ilse/u);
-		const handle = person.getByText("@ilse");
+		const handle = within(table.getByRole("cell", { name: /Slack @ilse/u })).getByText("@ilse");
 		await expect(handle).toBeVisible();
 		await expect(handle.scrollWidth).toBeLessThanOrEqual(handle.clientWidth);
 	},
@@ -126,6 +129,25 @@ export const LinkedAccounts = meta.story({
 	},
 });
 
+export const AdminDirectory = meta.story({
+	args: {
+		memberAccess: () => null,
+		data: {
+			...atlas,
+			people: atlas.people.map((person) => ({
+				...person,
+				workspaceRole: person.accountId === undefined ? undefined : "MEMBER",
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getByRole("columnheader", { name: "Workspace role" })).toBeVisible();
+		const row = within(table.getByRole("row", { name: /Ada Lindqvist/u }));
+		await expect(row.getByRole("cell", { name: "Member" })).toBeVisible();
+		await expect(row.queryByText("Owner")).toBeNull();
+	},
+});
 export const MorePeople = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
@@ -177,6 +199,35 @@ export const GitLabGroup = meta.story({
 	},
 });
 export const GitHubTeam = meta.story({ args: { view: { place: "11/2" } } });
+export const RestrictedParent = meta.story({
+	args: {
+		view: { place: "11/org-1" },
+		data: {
+			...atlas,
+			places: atlas.places
+				.filter((place) => place.key === "11/org-1")
+				.map((place) => ({
+					...place,
+					children: place.children
+						.filter((child) => child.key === "11/2")
+						.map((child) => ({ ...child, membersVisible: false, members: [] })),
+				})),
+			people: atlas.people.map((person) => ({
+				...person,
+				accounts: person.accounts.map((account) => ({
+					...account,
+					places: account.places.filter((key) => key !== "11/2"),
+				})),
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		const row = within(table.getByRole("row", { name: /Ada Lindqvist/u }));
+		await expect(row.getByRole("link", { name: "GitHub API" })).toBeVisible();
+		await expect(row.queryByText("Platform")).toBeNull();
+	},
+});
 export const SlackWorkspace = meta.story({
 	args: { view: { place: "31/1" } },
 	play: async ({ canvas }) => {
@@ -184,6 +235,24 @@ export const SlackWorkspace = meta.story({
 		await expect(canvas.getByRole("row", { name: /Ada Lindqvist/u })).toHaveTextContent(
 			"#research",
 		);
+	},
+});
+export const MembersNotVisible = meta.story({
+	args: {
+		view: { place: "31/1" },
+		data: {
+			...atlas,
+			places: atlas.places.map((place) =>
+				place.key === "31/1"
+					? { ...place, membersVisible: false, children: [], members: [] }
+					: place,
+			),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Members not visible")).toBeVisible();
+		await expect(canvas.queryByRole("table")).toBeNull();
+		await expect(canvas.queryByText("#research")).toBeNull();
 	},
 });
 export const OutlineWorkspace = meta.story({
@@ -357,7 +426,7 @@ export const MissingPlace = meta.story({
 	},
 	play: async () => {
 		const panel = await screen.findByRole("dialog", { name: "Membership" });
-		await expect(within(panel).getByText("Unavailable")).toBeVisible();
+		await expect(await within(panel).findByText("Place unavailable")).toBeVisible();
 		await expect(within(panel).queryByRole("link")).not.toBeInTheDocument();
 	},
 });
@@ -414,6 +483,7 @@ export const Phone = meta.story({
 });
 export const SubgroupOnly = meta.story({
 	args: {
+		view: { place: "experiments" },
 		data: directoryData(
 			{
 				tools: [
@@ -475,7 +545,7 @@ export const SubgroupOnly = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
-		await expect(table.getByRole("link", { name: /^GitLab Experiments/u })).toBeVisible();
+		await expect(table.getByRole("cell", { name: "Guest" })).toBeVisible();
 		await expect(table.queryByText("Research Cloud")).not.toBeInTheDocument();
 		await expect(table.getByText(/mina on lab\.example\.org/u)).toBeVisible();
 	},

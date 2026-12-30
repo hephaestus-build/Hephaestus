@@ -32,7 +32,7 @@ enum SearchedText {
      * A quote is searched with its paths, and with the id, the scope and the label of the part that it names. The
      * author of a diagram can choose the id of an element.
      */
-    EVIDENCE("use", "revision", "source", "side", "part_type", "digest", "source_digest"),
+    EVIDENCE("use", "revision", "source", "side", "part_type", "digest", "source_digest", "writer_keys"),
     /**
      * {@code checks} holds codes, times and flags of each check. A row that a migration copied can hold more there, and
      * it has no record of a person whom it only names, so the search never reads it. {@code provenance} is a signed

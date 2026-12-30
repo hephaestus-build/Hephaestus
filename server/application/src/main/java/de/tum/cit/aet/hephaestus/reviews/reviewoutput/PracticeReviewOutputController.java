@@ -54,6 +54,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Validated
 public class PracticeReviewOutputController {
     private final ReviewResultQueryService query;
+    private final ReviewResultDetails details;
     private final ResultMarkService marks;
     private final ResultPresentation presentation;
     private final ReviewLineageService lineage;
@@ -82,7 +83,8 @@ public class PracticeReviewOutputController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewResult", summary = "Get a review result")
     public ReviewResultDetailDTO result(WorkspaceContext ws, @PathVariable UUID resultId) {
-        return query.get(ws.id(), resultId);
+        return details.result(
+                ws.id(), resultId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @GetMapping("/problems")
@@ -112,7 +114,8 @@ public class PracticeReviewOutputController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewProblem", summary = "Get a review problem")
     public ReviewProblemDetailDTO problem(WorkspaceContext ws, @PathVariable UUID problemId) {
-        return query.problem(ws.id(), problemId);
+        return details.problem(
+                ws.id(), problemId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @GetMapping("/results/{resultId}/marks")

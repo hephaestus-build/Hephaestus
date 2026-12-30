@@ -46,6 +46,7 @@ class ScmItemRecordTest extends BaseUnitTest {
             mock(IssueEvidenceVersion.class),
             mapper,
             mock(ScmWorkCapture.class),
+            mock(ScmGitTree.class),
             mock(ScmRetainedOccasionEvidence.class),
             new ScmItemTransactions(),
             Clock.systemUTC());

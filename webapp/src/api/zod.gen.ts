@@ -2924,6 +2924,16 @@ export const zMentoringPlanVersionSummary = z.object({
 	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zMergeStateStatus = z.enum([
+	"BEHIND",
+	"BLOCKED",
+	"CLEAN",
+	"DIRTY",
+	"HAS_HOOKS",
+	"UNKNOWN",
+	"UNSTABLE",
+]);
+
 export const zMessage = z.object({
 	newRun: z.uuid().optional(),
 	position: z.int(),
@@ -7029,14 +7039,6 @@ export const zAdmittedWorkItem = z.object({
 	reference: zVisibleReference,
 });
 
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoAdmittedWorkItem = z.object({
-	content: z.array(zAdmittedWorkItem),
-	nextCursor: z.string().optional(),
-});
-
 export const zFigJamDetail = z.object({
 	sections: z.array(zFigJamSection),
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -7077,6 +7079,16 @@ export const zPersonAccount = z.object({
 	key: z.string(),
 	places: z.array(zPersonPlace),
 	reference: zVisibleReference,
+});
+
+/**
+ * A pointer to a person of this workspace
+ */
+export const zPersonRef = z.object({
+	account: zVisibleReference,
+	avatarUrl: z.string().optional(),
+	key: z.string(),
+	name: z.string(),
 });
 
 export const zProviderReference = z.intersection(
@@ -8520,6 +8532,7 @@ export const zSlackMonitoredChannel = z.object({
 export const zSourceOccurrence = z.object({
 	actor: zVisibleReference.optional(),
 	decision: z.string().optional(),
+	id: z.string().optional(),
 	kind: z.string(),
 	line: z
 		.int()
@@ -8617,6 +8630,28 @@ export const zActivityPersonDetail = z.object({
 	repositories: z.array(zActivityRepositoryCounts),
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	weeks: z.array(zActivityWeek),
+});
+
+/**
+ * What GitHub says about merging a pull request. Each null value is not known.
+ */
+export const zGitHubMerge = z.object({
+	mergeCommitSha: z.string().optional(),
+	mergeCommitUrl: z.string().optional(),
+	mergeStateStatus: zMergeStateStatus.optional(),
+	mergeable: z.boolean().optional(),
+	mergedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	mergedBy: zUserInfo.optional(),
+});
+
+/**
+ * What GitLab says about the merge of a merge request. Each null value is not known.
+ */
+export const zGitLabMerge = z.object({
+	mergeCommitSha: z.string().optional(),
+	mergeCommitUrl: z.string().optional(),
+	mergeUser: zUserInfo.optional(),
+	mergedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
 /**
@@ -8880,10 +8915,96 @@ export const zWorkCheckRuns = z.object({
 	sha: z.string(),
 });
 
+export const zWorkCommit = z.object({
+	author: zUserInfo.optional(),
+	authoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	sha: z.string(),
+	title: z.string(),
+	url: z.string().optional(),
+});
+
+/**
+ * The commits of a pull request or merge request at its current head.
+ */
+export const zWorkCommits = z.object({
+	commits: z.array(zWorkCommit),
+	partial: z.boolean(),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
+export const zWorkCountBefore = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	query: z.string(),
+});
+
+/**
+ * A number of work items with the query that lists exactly those items
+ */
+export const zWorkCount = z.object({
+	before: zWorkCountBefore.optional(),
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	query: z.string(),
+});
+
+export const zWorkCountGroup = z.object({
+	by: z.record(z.string(), z.string()),
+	count: zWorkCount,
+	latest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * The work that a query selects, counted as a whole and by the asked keys
+ */
+export const zWorkCounts = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	from: z.iso.date().pipe(z.coerce.date()).optional(),
+	groups: z.array(zWorkCountGroup),
+	to: z.iso.date().pipe(z.coerce.date()).optional(),
+	total: zWorkCount.optional(),
+});
+
 export const zWorkEvent = z.object({
 	key: z.string(),
 	label: z.string(),
 	versionScheme: zItemVersionScheme,
+});
+
+/**
+ * One hunk header as Git writes it, and how many of the file's lines follow it.
+ */
+export const zWorkHunk = z.object({
+	header: z.string(),
+	lines: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	newLines: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	newStart: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	oldLines: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	oldStart: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zWorkFile = z.object({
@@ -8892,23 +9013,34 @@ export const zWorkFile = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
+	binary: z.boolean().optional(),
 	deletions: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
+	hunks: z.array(zWorkHunk).optional(),
 	lines: z.array(zEvidenceLine),
 	partial: z.boolean(),
 	path: z.string(),
+	previousPath: z.string().optional(),
 	status: z.string(),
 	url: z.string().optional(),
 });
 
+/**
+ * The changed files between two commits, read from the Git mirror.
+ */
 export const zWorkChanges = z.object({
 	baseSha: z.string(),
 	files: z.array(zWorkFile),
 	headSha: z.string(),
 	partial: z.boolean(),
+	totalFiles: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 });
 
 export const zWorkItemType = z.enum(["PULL_REQUEST", "ISSUE"]);
@@ -8955,6 +9087,11 @@ export const zActivitySourcePeople = z.object({
 	source: zProviderReference,
 });
 
+export const zWorkLabel = z.object({
+	color: z.string().optional(),
+	name: z.string(),
+});
+
 export const zWorkMessageDetails = z.object({
 	files: z.array(zWorkAttachment),
 	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8986,6 +9123,16 @@ export const zWorkDiscussion = z.object({
 	messages: z.array(zWorkMessage),
 	partial: z.boolean(),
 	threadTs: z.string(),
+});
+
+/**
+ * The milestone of a pull request, merge request or issue.
+ */
+export const zWorkMilestone = z.object({
+	dueOn: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	state: z.string(),
+	title: z.string(),
+	url: z.string().optional(),
 });
 
 export const zWorkNoun = z.object({
@@ -9022,6 +9169,48 @@ export const zWorkOptions = z.object({
 	kinds: z.array(zWorkOption),
 });
 
+export const zWorkPerson = z.object({
+	person: zPersonRef,
+	role: z.enum(["author", "assignee", "reviewer"]),
+});
+
+/**
+ * One item of work with the facts its tool shows in a list
+ */
+export const zWorkItemRow = z.object({
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	commentCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	draft: z.boolean().optional(),
+	id: z.string(),
+	kind: z.string(),
+	labels: z.array(zWorkLabel),
+	lastEventAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	lastEventKind: z.string().optional(),
+	mergedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	milestone: z.string().optional(),
+	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	people: z.array(zWorkPerson),
+	place: z.string().optional(),
+	reference: zVisibleReference,
+	reviewRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	sourceBranch: z.string().optional(),
+	state: z.string().optional(),
+	targetBranch: z.string().optional(),
+	tool: z.string(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoWorkItemRow = z.object({
+	content: z.array(zWorkItemRow),
+	nextCursor: z.string().optional(),
+});
+
 /**
  * A place of a connected tool that you can see
  */
@@ -9034,6 +9223,30 @@ export const zWorkPlace = z.object({
 	parentKey: z.string().optional(),
 	reference: zVisibleReference,
 	tool: zIntegrationKind,
+});
+
+/**
+ * The lower and upper quartile in seconds
+ */
+export const zWorkQuartiles = z.object({
+	lower: z.int(),
+	upper: z.int(),
+});
+
+export const zWorkDurationGroup = z.object({
+	by: z.record(z.string(), z.string()),
+	median: z.int().optional(),
+	n: zWorkCount,
+	quartiles: zWorkQuartiles.optional(),
+});
+
+/**
+ * How long a step of the work took, for the work that a query selects
+ */
+export const zWorkDurations = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	groups: z.array(zWorkDurationGroup),
+	measure: z.string(),
 });
 
 export const zWorkRelationKind = z.enum(["PARENT", "CHILD", "CLOSES", "CLOSED_BY"]);
@@ -10392,6 +10605,7 @@ export const zGitHubDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
+	assignees: z.array(zUserInfo).optional(),
 	body: z.string().optional(),
 	changedFiles: z
 		.int()
@@ -10400,7 +10614,10 @@ export const zGitHubDetail = z.object({
 		.optional(),
 	changes: zWorkChanges.optional(),
 	checkRuns: zWorkCheckRuns.optional(),
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	closedBy: zUserInfo.optional(),
 	commitUrl: z.string().optional(),
+	commits: zWorkCommits.optional(),
 	deletions: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -10409,6 +10626,8 @@ export const zGitHubDetail = z.object({
 	discussions: zWorkDiscussions,
 	headSha: z.string().optional(),
 	labels: z.array(z.lazy((): any => zLabelInfo)),
+	merge: zGitHubMerge.optional(),
+	milestone: zWorkMilestone.optional(),
 	sourceBranch: z.string().optional(),
 	targetBranch: z.string().optional(),
 	work: z.lazy((): any => zWorkItem),
@@ -10420,6 +10639,7 @@ export const zGitLabDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
+	assignees: z.array(zUserInfo).optional(),
 	body: z.string().optional(),
 	changedFiles: z
 		.int()
@@ -10428,7 +10648,10 @@ export const zGitLabDetail = z.object({
 		.optional(),
 	changes: zWorkChanges.optional(),
 	checkRuns: zWorkCheckRuns.optional(),
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	closedBy: zUserInfo.optional(),
 	commitUrl: z.string().optional(),
+	commits: zWorkCommits.optional(),
 	deletions: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -10437,6 +10660,8 @@ export const zGitLabDetail = z.object({
 	discussions: zWorkDiscussions,
 	headSha: z.string().optional(),
 	labels: z.array(z.lazy((): any => zLabelInfo)),
+	merge: zGitLabMerge.optional(),
+	milestone: zWorkMilestone.optional(),
 	pipelineStatus: z.string().optional(),
 	pipelineUrl: z.string().optional(),
 	sourceBranch: z.string().optional(),

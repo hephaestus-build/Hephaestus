@@ -10,7 +10,7 @@ import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/Adm
 import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
 import type { PersonalActivityView } from "@/areas/work/activity/activity-search";
-import { ActivityPage } from "@/areas/work/activity/ActivityPage";
+import { ActivityPage } from "@/areas/work/overview/ActivityPage";
 import { GetStartedCard } from "@/areas/workspaces/onboarding/GetStartedCard";
 import { GetStartedMenuItem } from "@/areas/workspaces/onboarding/GetStartedMenuItem";
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
@@ -38,6 +38,7 @@ import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
 import type { RunningBuild } from "@/lib/running-build";
 
 import { ada, OPEN_WORK, OVERVIEW, readyOverview, WORK_LOG } from "./activity-story-data";
+import { overviewOf } from "./overview-story-data";
 import { SettingsExample } from "./settings-example";
 
 export const ORBIT = {
@@ -376,6 +377,8 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 			<ActivityPage
 				view={view}
 				onViewChange={setView}
+				charts={overviewOf({})}
+				groupings={[]}
 				account={{ status: "ready" }}
 				period={{ kind: "preset", preset: "90d" }}
 				onPeriodChange={fn()}

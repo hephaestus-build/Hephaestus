@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.notification.email;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.LastAttempt;
@@ -36,7 +35,7 @@ public class Emails {
 
     /** The newest email that this instance tried to send. */
     Optional<LastAttempt> lastAttempt() {
-        return actions.lastAttempt(ActionKind.EMAIL);
+        return actions.lastAttempt(EmailAdapter.KIND);
     }
 
     /** Enqueues the email the event asks for, or records why it is withheld. */
@@ -53,7 +52,7 @@ public class Emails {
         EmailNotice.Address address = notice.address(event);
         String idempotencyKey = "email:" + notice.kind().tag() + ":" + address.key();
         return ActionRequest.keyedByIdempotency(
-                ActionKind.EMAIL,
+                EmailAdapter.KIND,
                 address.workspaceId(),
                 idempotencyKey,
                 idempotencyKey,

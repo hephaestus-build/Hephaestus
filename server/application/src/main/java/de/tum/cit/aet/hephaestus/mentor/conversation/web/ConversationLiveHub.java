@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence.Scope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationWorkLinks;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
@@ -35,6 +37,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -43,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -109,6 +113,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private final ConversationLedgerNotifications notifications;
     private final ConversationTimeline timeline;
+    private final ConversationWorkLinks work;
     private final ConversationScopeFence scopeFence;
     private final MentorAuthorization authorization;
     private final OwnerScope owners;
@@ -145,6 +150,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     public ConversationLiveHub(
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
+            ConversationWorkLinks work,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -154,6 +160,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this(
                 notifications,
                 timeline,
+                work,
                 scopeFence,
                 authorization,
                 owners,
@@ -167,6 +174,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     ConversationLiveHub(
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
+            ConversationWorkLinks work,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -177,6 +185,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             int queueCapacity) {
         this.notifications = notifications;
         this.timeline = timeline;
+        this.work = work;
         this.scopeFence = scopeFence;
         this.authorization = authorization;
         this.owners = owners;
@@ -307,19 +316,45 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long workspaceId = change.workspaceId();
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
-            change.entryIds()
-                    .forEach(entryId -> read(
-                            workspaceId,
-                            () -> readFor(
-                                    new Developer(workspaceId, accountId),
-                                    null,
-                                    () -> owned(accountId, () -> {
-                                        long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
-                                        return timeline.liveEntry(workspaceId, accountId, entryId)
-                                                .map(entry -> event(ENTRY, entry, scopeEpoch));
-                                    }))));
+            var developer = new Developer(workspaceId, accountId);
+            for (var entryId : change.entryIds()) {
+                Supplier<Optional<LiveEntry>> message = () -> owned(accountId, () -> {
+                    long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
+                    return timeline.liveEntry(workspaceId, accountId, entryId)
+                            .map(entry -> new LiveEntry(entry, scopeEpoch));
+                });
+                // Read again after the tools answered, so a change that came meanwhile is not undone.
+                Consumer<Set<Long>> sendAgain = open -> read(
+                        workspaceId,
+                        () -> readFor(
+                                developer,
+                                null,
+                                () -> message.get()
+                                        .map(live -> event(
+                                                ENTRY,
+                                                ConversationWorkLinks.withOpen(live.entry(), open),
+                                                live.scopeEpoch()))));
+                read(
+                        workspaceId,
+                        () -> readFor(
+                                developer,
+                                null,
+                                () -> message.get().flatMap(live -> {
+                                    var items = ConversationWorkLinks.items(List.of(live.entry()));
+                                    if (items.isEmpty())
+                                        return Optional.of(event(ENTRY, live.entry(), live.scopeEpoch()));
+                                    // The tools answer outside the reader's one thread, so a slow tool delays no other
+                                    // stream.
+                                    Executor tools =
+                                            check -> writers.execute(LoggingUtils.inWorkspace(workspaceId, check));
+                                    work.openOn(tools, workspaceId, accountId, items, sendAgain);
+                                    return Optional.empty();
+                                })));
+            }
         }
     }
+
+    private record LiveEntry(ConversationEntryDTO entry, long scopeEpoch) {}
 
     /** Another device of the developer moved the read marker. */
     @Override

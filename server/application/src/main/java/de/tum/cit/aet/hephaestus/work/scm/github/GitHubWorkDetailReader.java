@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.GitHubMergeDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
@@ -39,9 +40,27 @@ class GitHubWorkDetailReader implements WorkDetailReader {
                                 read.headSha(),
                                 read.commitUrl(),
                                 read.discussions(),
-                                read.changes()),
+                                read.changes(),
+                                read.commits(),
+                                read.assignees(),
+                                read.closedAt(),
+                                read.closedBy(),
+                                merge(read.merge()),
+                                read.milestone()),
                         null,
                         null,
                         null));
+    }
+
+    private static @Nullable GitHubMergeDTO merge(ScmWorkDetail.@Nullable Merge merge) {
+        return merge == null
+                ? null
+                : new GitHubMergeDTO(
+                        merge.mergedAt(),
+                        merge.mergedBy(),
+                        merge.mergeCommitSha(),
+                        merge.mergeCommitUrl(),
+                        merge.mergeable(),
+                        merge.mergeStateStatus());
     }
 }

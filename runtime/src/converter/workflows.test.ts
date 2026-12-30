@@ -353,6 +353,44 @@ await test("the default workflow reads every page of the uses of each changed na
 	assert.deepEqual(untouched.reads, ["change", "repository", "repository"]);
 });
 
+await test("uses that do not fit beside the change get their own calls with the changed declaration", async () => {
+	const diff = page(
+		"src/reader.ts",
+		"@@ -1 +1 @@\n-export function readRoute(id) {\n+export function readRoute(id, fallback) {\n@@ -9 +9 @@\n+const other = 1;",
+	);
+	const use = "readRoute(4);\n".repeat(4000);
+	const files = [page("src/map.ts", use), page("test/reader.test.ts", use)];
+	const practice = { ...target.practice, required: ["change", "repository"] as const };
+	const result = await run(
+		standard,
+		{ change: [diff], repository: files },
+		({ name, pages }) => verdict(line(pages), name === "checkUses"),
+		[{ ...target, practice: { ...practice, required: [...practice.required] } }],
+	);
+	const main = result.calls.find((c) => c.name === "judge");
+	const uses = result.calls.filter((c) => c.name === "checkUses");
+	const seen = main?.pages.map((p) => p.path) ?? [];
+	assert.ok(seen.includes("src/reader.ts"));
+	assert.ok(!seen.includes("src/map.ts"));
+	assert.doesNotMatch(main?.prompt ?? "", /repository searches show/u);
+	assert.ok(uses.length >= 2);
+	for (const call of uses) {
+		assert.match(call.prompt, /the name readRoute changed/u);
+		assert.equal(
+			call.pages.find((p) => p.path === "src/reader.ts")?.text.includes("const other"),
+			false,
+		);
+		assert.ok(JSON.stringify(call.pages.map((p) => p.text)).length < 90_000);
+	}
+	for (const file of files) {
+		const sent = uses.flatMap((c) => c.pages).filter((p) => p.path === file.path);
+		assert.equal(sent.map((p) => p.text).join("\n"), file.text);
+	}
+	assert.equal(result.outcome, "NOT_MET");
+	assert.ok(result.value?.kind === "result" && result.value.judgment.outcome === "NOT_MET");
+	assert.equal(result.value.judgment.problems.length, uses.length);
+});
+
 await test("preserve the item body paths when the default workflow reads the required scope", async () => {
 	for (const [scope, path] of [
 		["record", "item/description.md"],

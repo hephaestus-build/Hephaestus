@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.delivery.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PracticePageFeedbackBody;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -222,17 +222,7 @@ final class WorkflowFeedbackAnswers {
                 .map(AfterReview.Evidence::quote)
                 .toList();
         var refusal = FeedbackTextPolicy.suppliedBy(quotes).refusal(texts);
-        if (refusal != null) {
-            var change = switch (refusal.rule()) {
-                case CREDENTIAL -> "without the credential";
-                case HIDDEN_CHARACTER -> "without the hidden character";
-                case MENTION -> "without the mention";
-                case HTML -> "without raw HTML";
-                case IMAGE -> "without the image";
-                case LINK -> "without the link that the evidence does not supply";
-            };
-            throw refused("Rewrite " + refusal.field() + " " + change + ".");
-        }
+        if (refusal != null) throw refused(refusal.repair());
     }
 
     private record Line(UUID problem, CommentAnchor anchor) {}

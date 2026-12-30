@@ -6,7 +6,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -47,6 +50,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     private final SlackMessageRepository messages = mock();
     private final SlackThreadProjector projector = mock();
     private final ThreadItemSource source = mock();
+    private final GitProviderRegistry providers = mock();
     private final ObjectMapper json = new ObjectMapper();
     private final SlackDiscussion discussion = new SlackDiscussion(
             live,
@@ -55,6 +59,7 @@ class SlackDiscussionTest extends BaseUnitTest {
             messages,
             source,
             projector,
+            providers,
             json,
             Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC),
             TransactionOperations.withoutTransaction());
@@ -184,6 +189,7 @@ class SlackDiscussionTest extends BaseUnitTest {
     @Test
     void shouldChangeProofAfterResumeAndRefuseAReaderWhoLeft() {
         allow();
+        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         when(thread.getLastTs()).thenReturn(REPLY);
         var payload = json.createObjectNode().put("truncated", false);
         var message = payload.putArray("messages")
@@ -200,6 +206,7 @@ class SlackDiscussionTest extends BaseUnitTest {
                 .contains(
                         SlackDependencies.message(7, "T1", "C1", REPLY),
                         SlackDependencies.author(7, "T1", "U1"),
+                        SourceDependencies.writer(new PersonIdentity(3, "U1", "T1")),
                         SlackDependencies.account(7, "T1", 56));
         assertThat(first.accounts()).containsExactly(55L, 56L);
         when(thread.getIngestAfter()).thenReturn(Instant.ofEpochSecond(2));
@@ -232,12 +239,15 @@ class SlackDiscussionTest extends BaseUnitTest {
         assertThat(message.reply()).isTrue();
         assertThat(message.edited()).isTrue();
         assertThat(message.sentAt()).isEqualTo(Instant.ofEpochSecond(1790000000, 2000));
+        assertThat(discussion.read(access, pinned)).isEmpty();
+        when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         var section = discussion.read(access, pinned).getFirst();
         assertThat(section.status()).isEqualTo("partial");
         assertThat(section.omissions()).isNotEmpty();
         assertThat(section.entries()).singleElement().satisfies(entry -> {
             assertThat(entry.text()).isEqualTo("  yes\n");
             assertThat(entry.author()).isEqualTo("U1");
+            assertThat(entry.writers()).containsExactly(new PersonIdentity(3, "U1", "T1"));
             assertThat(entry.path()).isEqualTo("item/messages/" + REPLY + ".txt");
         });
         reply.put("text", "changed");

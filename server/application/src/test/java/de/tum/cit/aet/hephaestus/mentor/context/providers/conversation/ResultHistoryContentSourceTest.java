@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -14,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
-import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
+import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessmentsFixture;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
@@ -37,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -156,7 +158,7 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
             """.replace("@", key)));
         when(results.find(1, id, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(Optional.of(stored));
 
-        var detail = source(results, mock(RegisteredItemLabels.class))
+        var detail = source(results, mock(RegisteredItemLabels.class), stored)
                 .inspect(1, 2, id)
                 .path("result");
 
@@ -216,6 +218,52 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
                         .path("number")
                         .asInt())
                 .isEqualTo(421);
+    }
+
+    @Test
+    void shouldKeepAnObservationAndNotNameItsWorkWhenTheDeveloperCannotOpenTheWork() {
+        var results = mock(ResultHistoryQuery.class);
+        var labels = mock(RegisteredItemLabels.class);
+        UUID openId = UUID.randomUUID();
+        UUID closedId = UUID.randomUUID();
+        var openWork = new ItemRef(1, 41, new ItemKind("scm.pull_request"), 421L, null);
+        var closedWork = new ItemRef(1, 42, new ItemKind("scm.pull_request"), 422L, null);
+        var recordedAt = Instant.parse("2026-11-01T22:30:48Z");
+        var open = notMet(openId, openWork, recordedAt, "open-version");
+        var closed = notMet(closedId, closedWork, recordedAt, "closed-version");
+        when(results.forDeveloper(eq(1L), eq(2L), any(), eq(91))).thenReturn(List.of(open, closed));
+        when(results.find(1, closedId, 2, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                .thenReturn(Optional.of(closed));
+        when(labels.modelLabels(1, List.of(openWork)))
+                .thenReturn(Map.of(
+                        41L,
+                        new ItemLabel(
+                                41,
+                                "#421",
+                                "Add retry",
+                                "pull request",
+                                421,
+                                "org/repo",
+                                "https://example.com/pr/421",
+                                IntegrationKind.GITHUB)));
+        var source = source(PracticeAssessmentsFixture.assessments(
+                results, mock(ReviewAssignmentQuery.class), labels, Set.of(42L)));
+
+        var rows = source.buildPayload(1L, 2L).path("results");
+        var detail = source.inspect(1, 2, closedId).path("result");
+
+        assertThat(rows.get(0).path("itemId").asString()).isEqualTo("41");
+        assertThat(rows.get(0).path("work").path("number").asInt()).isEqualTo(421);
+        for (var row : List.of(rows.get(1), detail)) {
+            assertThat(row.path("resultId").asString()).isEqualTo(closedId.toString());
+            assertThat(row.path("practiceName").asString()).isEqualTo("Explains why");
+            assertThat(row.path("outcome").asString()).isEqualTo("NOT_MET");
+            assertThat(row.path("recordedAt").asString()).isEqualTo(recordedAt.toString());
+            assertThat(row.has("itemId")).isFalse();
+            assertThat(row.has("itemVersion")).isFalse();
+            assertThat(row.has("work")).isFalse();
+        }
+        verify(labels, never()).modelLabels(1, List.of(closedWork));
     }
 
     /** Work without a number is named by its kind. */
@@ -349,18 +397,19 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         }
     }
 
-    private ResultHistoryContentSource source(ResultHistoryQuery results, RegisteredItemLabels labels) {
+    private ResultHistoryContentSource source(
+            ResultHistoryQuery results, RegisteredItemLabels labels, ResultHistoryEntry... quoted) {
+        return source(
+                PracticeAssessmentsFixture.assessments(results, mock(ReviewAssignmentQuery.class), labels, quoted));
+    }
+
+    private ResultHistoryContentSource source(PracticeAssessments assessments) {
         return new ResultHistoryContentSource(
-                assessments(results, labels),
+                assessments,
                 answers,
                 new JsonMapper(),
                 new HistoryCopies(mock(PersonDataCopyRecorder.class)),
                 mock(ConversationConsentGate.class));
-    }
-
-    private static PracticeAssessments assessments(ResultHistoryQuery results, RegisteredItemLabels labels) {
-        return new PracticeAssessments(
-                results, mock(ReviewAssignmentQuery.class), labels, mock(DeveloperPracticeStandings.class));
     }
 
     private static ResultHistoryEntry notMet(UUID id, ItemRef item, Instant recordedAt, String itemVersion) {
@@ -371,7 +420,8 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         lenient().when(entry.practiceName()).thenReturn("Explains why");
         when(entry.itemId()).thenReturn(item.itemId());
         when(entry.itemKind()).thenReturn(item.kind().value());
-        when(entry.revision()).thenReturn(itemVersion);
+        // Read only where the developer can open the work.
+        lenient().when(entry.revision()).thenReturn(itemVersion);
         when(entry.outcome()).thenReturn(ResultOutcome.NOT_MET);
         when(entry.recordedAt()).thenReturn(recordedAt);
         when(entry.item()).thenReturn(item);

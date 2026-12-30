@@ -17,21 +17,8 @@ import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
 import { PlacePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
+import { membershipDetails } from "./membership-details";
 import type { DirectoryEntry } from "./PeopleDirectory";
-
-export function membershipDetails(place: PeoplePlace, member: PlaceMembership) {
-	const columns = place.tool.people?.places.get(place.kind)?.columns ?? [];
-	return columns.map((column) => {
-		const value = column.text(member, place);
-		return (
-			value !== undefined && (
-				<span className="text-sm text-muted-foreground" key={column.title}>
-					{column.detail?.(value) ?? value}
-				</span>
-			)
-		);
-	});
-}
 
 function MembershipName({ root }: { root: PeoplePlace }) {
 	const view = root.tool.people?.places.get(root.kind);
@@ -198,12 +185,33 @@ export function PersonProfile({
 			<p className="text-sm text-muted-foreground">No connected accounts</p>
 		) : null;
 	}
+	const tools = new Set(groups.map((group) => group.root.tool));
+	return (
+		<div className="space-y-5">
+			{[...tools].map((tool) => (
+				<ToolMemberships
+					key={tool.provider}
+					name={tool.name}
+					groups={groups.filter((group) => group.root.tool === tool)}
+				/>
+			))}
+		</div>
+	);
+}
+
+function ToolMemberships({
+	name,
+	groups,
+}: {
+	name: string;
+	groups: ReturnType<typeof personGroups>;
+}) {
 	const columns = [...new Set(groups.flatMap((group) => [...group.facts.keys()]))];
 	const hasChildren = groups.some((group) => group.memberships.length > 0);
 	const kind = commonLabel(groups.map((group) => group.kind));
 	const noun = commonLabel(groups.map((group) => group.noun));
 	return (
-		<Table aria-label="Memberships" stacked className="table-fixed" data-agent-hidden>
+		<Table aria-label={`${name} memberships`} stacked className="table-fixed" data-agent-hidden>
 			<TableHeader>
 				<TableRow>
 					<TableHead scope="col" className="w-[30%] ps-0">

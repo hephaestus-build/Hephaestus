@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.object;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -45,6 +46,7 @@ class ReviewOperations {
     private final ReviewMemberAiPolicy policy;
     private final ReviewMethodVerifier methods;
     private final RunHistory history;
+    private final AccountIdentityQuery accounts;
 
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
@@ -78,9 +80,11 @@ class ReviewOperations {
                                                 && c.path("read").isEmpty()
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
-                        ? new RunJudgment(Map.of())
-                        : new RunJudgment(evidence.verified(id.access(), id.review(), binding.run(), body)
-                                .orElseThrow(() -> new IllegalArgumentException("invalid")));
+                        ? new RunJudgment(Map.of(), accounts)
+                        : new RunJudgment(
+                                evidence.verified(id.access(), id.review(), binding.run(), body)
+                                        .orElseThrow(() -> new IllegalArgumentException("invalid")),
+                                accounts);
                 yield held(binding, locked -> {
                     check(locked, body, true);
                     return outcomes.close(locked, body, proof);

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
@@ -45,7 +46,8 @@ class ReviewOperationsTest {
             mock(RuntimePayments.class),
             mock(ReviewMemberAiPolicy.class),
             mock(ReviewMethodVerifier.class),
-            history);
+            history,
+            mock(AccountIdentityQuery.class));
     private final JsonNode pin = RuntimeProtocol.object().put("revision", "1");
     private static final String STEP = "b".repeat(64);
     private final UUID source = UUID.randomUUID();
@@ -147,7 +149,8 @@ class ReviewOperationsTest {
 
         // The source closes while the bucket answers.
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP))
-                .thenReturn(Optional.of(step), Optional.empty());
+                .thenReturn(Optional.of(step))
+                .thenReturn(Optional.empty());
         assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
 
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));

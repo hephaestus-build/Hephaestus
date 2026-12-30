@@ -195,7 +195,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadMigratedTextAndQuotesAsUnverifiedHistoryWithoutCustodyReceipts() {
+    void shouldReadMigratedTextAsUnverifiedHistoryWithoutCustodyReceipts() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         migrated(result);
         get("/practices/reviews/results/" + result.getId())
@@ -212,8 +212,11 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()
                 .jsonPath("$.evidenceHidden")
                 .isEqualTo(false)
+                // No connected tool has this work, so nobody can open it there and the quote keeps only its place.
+                .jsonPath("$.evidence.citations[0].hidden")
+                .isNotEmpty()
                 .jsonPath("$.evidence.citations[0].quote")
-                .isEqualTo("changed();");
+                .isEmpty();
         get("/practices/items/" + scenario.item().getId() + "/reviews")
                 .expectStatus()
                 .isOk()

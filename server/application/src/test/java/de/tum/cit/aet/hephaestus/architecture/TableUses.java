@@ -71,9 +71,13 @@ final class TableUses {
             "conversation_entry",
             "conversation_turn",
             "feedback_copy_location",
+            "feedback_preference",
+            "learning_goal",
             "mentoring_plan",
             "mentoring_plan_person",
-            "review_feedback");
+            "own_note",
+            "review_feedback",
+            "session");
 
     /**
      * The functions that a module offers to the modules above it, as a contract, and that module. A call from below counts

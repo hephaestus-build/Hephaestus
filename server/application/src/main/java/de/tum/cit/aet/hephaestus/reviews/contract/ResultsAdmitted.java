@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.contract;
 
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -22,8 +23,12 @@ public record ResultsAdmitted(
     }
 
     /**
-     * @param aboutAccountId the tool account whose contribution the result is about; null when it is about the work
+     * @param aboutAccountId the Hephaestus account whose contribution the result is about; null when it is about the
+     *     work. A person who never signed in has an unclaimed account, so the id alone does not mean that somebody
+     *     can read feedback
      * @param aboutRole that account's role on the item; null exactly when {@code aboutAccountId} is
+     * @param lapsed the name of the {@code NoLongerHolds} reason why the result already says nothing that holds when it
+     *     is stored, such as a newer result or changed work; null when it holds or nobody can tell
      */
     public record Admitted(
             UUID resultId,
@@ -31,8 +36,9 @@ public record ResultsAdmitted(
             long practiceVersionId,
             @Nullable Long workflowVersionId,
             @Nullable Long aboutAccountId,
-            @Nullable String aboutRole,
-            String outcome,
+            @ContentFree @Nullable String aboutRole,
+            @ContentFree String outcome,
+            @ContentFree @Nullable String lapsed,
             List<ProblemNews> problems) {
         public Admitted {
             problems = List.copyOf(problems);
@@ -44,7 +50,9 @@ public record ResultsAdmitted(
      *     not see the problem
      */
     public record ProblemNews(
-            UUID problemId, News news, @Nullable String severity) {}
+            UUID problemId,
+            News news,
+            @ContentFree @Nullable String severity) {}
 
     public enum News {
         /** No earlier result saw this problem. */

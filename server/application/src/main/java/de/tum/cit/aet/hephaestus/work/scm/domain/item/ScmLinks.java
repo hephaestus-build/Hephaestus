@@ -52,6 +52,17 @@ public final class ScmLinks {
         return base + "blob/" + sha + "/" + UriUtils.encodePath(path, StandardCharsets.UTF_8);
     }
 
+    /** A milestone of the repository of the work. A milestone of a group has no address here. */
+    public @Nullable String milestone(ProviderReference work, @Nullable String url) {
+        var base = repository(work);
+        return base != null
+                        && url != null
+                        && url.startsWith(base)
+                        && url.substring(base.length()).matches("milestones?/[0-9]+")
+                ? url
+                : null;
+    }
+
     public @Nullable String comment(Visible source, @Nullable String url) {
         if (source.url() == null || url == null || !url.startsWith(source.url() + "#")) return null;
         var anchor = url.substring(source.url().length() + 1);

@@ -22,6 +22,7 @@ query GetMergeRequestDiscussions($fullPath: ID!, $iid: String!, $first: Int!, $a
                     notes(first: 100) {
                         pageInfo {
                             hasNextPage
+                            endCursor
                         }
                         nodes {
                             id

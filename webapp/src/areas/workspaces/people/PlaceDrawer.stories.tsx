@@ -53,11 +53,11 @@ export const Group = meta.story({ args: group("21/1") });
 export const Channel = meta.story({ args: group("31/2") });
 export const Collection = meta.story({ args: group("41/2") });
 export const Empty = meta.story({
-	args: { roster: <PeopleTable rows={[]} places={[]} /> },
+	args: { roster: <PeopleTable rows={[]} /> },
 });
 export const Loading = meta.story({
 	args: {
-		roster: <PeopleTable state={{ status: "loading" }} rows={[]} places={[]} />,
+		roster: <PeopleTable state={{ status: "loading" }} rows={[]} />,
 	},
 });
 const onRetry = fn();
@@ -68,7 +68,6 @@ export const ErrorState = meta.story({
 			<PeopleTable
 				state={{ status: "error", error: new Error("offline"), pending: false, onRetry }}
 				rows={[]}
-				places={[]}
 			/>
 		),
 	},
@@ -76,6 +75,17 @@ export const ErrorState = meta.story({
 		const panel = within(await settledDrawerPanel());
 		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
 		await expect(onRetry).toHaveBeenCalledOnce();
+	},
+});
+export const MembersNotVisible = meta.story({
+	args: {
+		place: { ...group("41/2").place, membersVisible: false, members: [] },
+		roster: undefined,
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("Members not visible")).toBeVisible();
+		await expect(panel.queryByRole("table")).toBeNull();
 	},
 });
 export const Unavailable = meta.story({

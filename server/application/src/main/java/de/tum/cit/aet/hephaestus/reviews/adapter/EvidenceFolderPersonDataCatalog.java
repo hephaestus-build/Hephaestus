@@ -68,15 +68,24 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>Exact-person receipts span workspaces. Every job mutation also pins its workspace key.
  */
 @Component
-@PersonDataStores({
-    "person_evidence_copy",
-    "review_attempt_input",
-    "review_step",
-    "calibration_capture",
-    "calibration_session",
-    "calibration_file"
+@PersonDataStores(
+        value = {
+            "person_evidence_copy",
+            "review_attempt_input",
+            "review_step",
+            "calibration_capture",
+            "calibration_session",
+            "calibration_file"
+        },
+        dependents = @PersonDataStores.Dependent(table = "case_expectation", store = "calibration_capture"))
+@ErasesColumns({
+    "calibration_session.account_id",
+    "calibration_capture.account_id",
+    "review_step.reader_id",
+    // The case of an expected answer goes for the admin who wrote the answer and for the person it is about.
+    "case_expectation.about_account_id",
+    "case_expectation.changed_by"
 })
-@ErasesColumns({"calibration_session.account_id", "calibration_capture.account_id", "review_step.reader_id"})
 public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEvidence, WorkspacePurgeContributor {
     public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 

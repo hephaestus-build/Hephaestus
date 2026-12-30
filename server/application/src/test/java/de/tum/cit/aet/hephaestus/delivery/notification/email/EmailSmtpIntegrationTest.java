@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.delivery.notification.email;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import io.github.bucket4j.Bucket;
@@ -68,7 +67,7 @@ class EmailSmtpIntegrationTest {
                         var result = gateway.execute(new ActionAttempt(
                                 UUID.randomUUID(),
                                 null,
-                                ActionKind.EMAIL,
+                                EmailAdapter.KIND,
                                 "email:test:smtp",
                                 "v0:key",
                                 mapper.createObjectNode()

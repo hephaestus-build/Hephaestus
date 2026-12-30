@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
 	listMyRunEventsQueryKey,
@@ -14,22 +14,22 @@ import environment from "@/environment";
 import { openEventStream } from "@/lib/event-stream";
 import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 
-export function useRunJournal(
-	workspaceSlug: string,
-	reviewId: string,
-	run: string,
-	own: boolean,
-	enabled: boolean,
-) {
-	const client = useQueryClient();
-	const [paused, setPaused] = useState(false);
+interface JournalAddress {
+	workspaceSlug: string;
+	reviewId: string;
+	run: string;
+	own: boolean;
+}
+
+function journalOptions(client: QueryClient, address: JournalAddress, enabled: boolean) {
+	const { workspaceSlug, reviewId, run, own } = address;
 	const key = journalKey(workspaceSlug, reviewId, run, own);
-	const result = useQuery({
+	return {
 		queryKey: key,
 		enabled,
 		gcTime: 0,
 		retry: retryQuery,
-		queryFn: async ({ signal }) => {
+		queryFn: async ({ signal }: { signal: AbortSignal }) => {
 			const rows = [...(client.getQueryData<RunEvent[]>(key) ?? [])];
 			let cursor = rows.at(-1)?.position.toString();
 			do {
@@ -57,50 +57,96 @@ export function useRunJournal(
 			} while (cursor !== undefined);
 			return rows;
 		},
+	};
+}
+
+/** Reads the review and the journal of one run again at each change that its live stream names. */
+function follow(
+	client: QueryClient,
+	{ workspaceSlug, reviewId, run, own }: JournalAddress,
+	onPausedChange: (paused: boolean) => void,
+) {
+	const path = { workspaceSlug, reviewId };
+	const prefix = own ? `my-reviews/${encodeURIComponent(reviewId)}/` : "";
+	const base = `${environment.serverUrl}/workspaces/${encodeURIComponent(workspaceSlug)}/${prefix}runs/${encodeURIComponent(run)}`;
+	const read = async () => {
+		const keys = own
+			? [
+					getMyReviewQueryKey({ path }),
+					getOwnReviewQueryKey({ path }),
+					getMyRunPageQueryKey({ path: { workspaceSlug, review: reviewId, run } }),
+				]
+			: [getReviewQueryKey({ path })];
+		await Promise.all(
+			[...keys, journalKey(workspaceSlug, reviewId, run, own)].map(async (queryKey) =>
+				client.invalidateQueries({ queryKey }),
+			),
+		);
+	};
+	// Do not cancel a slow journal read when several targets close together.
+	const refresh = coalesce(read);
+	const close = openEventStream(`${base}/live`, {
+		events: {
+			changed: () => {
+				void refresh.run();
+			},
+		},
+		onPausedChange,
+		canReconnect: async () => {
+			await refresh.run();
+			return (
+				client.getQueryState(journalKey(workspaceSlug, reviewId, run, own))?.status !== "error"
+			);
+		},
 	});
+	return () => {
+		refresh.dispose();
+		close();
+	};
+}
+
+/** The journals of the runs of one review, each kept current by the live stream of its run. */
+export function useRunJournals(
+	workspaceSlug: string,
+	reviewId: string,
+	runs: readonly { run: string; enabled: boolean }[],
+	own: boolean,
+) {
+	const client = useQueryClient();
+	const [paused, setPaused] = useState<readonly string[]>([]);
+	const journals = useQueries({
+		queries: runs.map(({ run, enabled }) =>
+			journalOptions(client, { workspaceSlug, reviewId, run, own }, enabled),
+		),
+	});
+	// A stream opens after the first read of its run, and closes when a read fails.
+	const live = runs
+		.filter(({ enabled }, index) => {
+			const journal = journals[index];
+			return enabled && journal?.isSuccess === true && !journal.isError;
+		})
+		.map(({ run }) => run)
+		.join("\n");
 	useEffect(() => {
-		if (!enabled || result.isError || !result.isSuccess) {
+		if (live === "") {
 			return;
 		}
-		const path = { workspaceSlug, reviewId };
-		const prefix = own ? `my-reviews/${encodeURIComponent(reviewId)}/` : "";
-		const base = `${environment.serverUrl}/workspaces/${encodeURIComponent(workspaceSlug)}/${prefix}runs/${encodeURIComponent(run)}`;
-		const read = async () => {
-			const keys = own
-				? [
-						getMyReviewQueryKey({ path }),
-						getOwnReviewQueryKey({ path }),
-						getMyRunPageQueryKey({ path: { workspaceSlug, review: reviewId, run } }),
-					]
-				: [getReviewQueryKey({ path })];
-			await Promise.all(
-				[...keys, journalKey(workspaceSlug, reviewId, run, own)].map(async (queryKey) =>
-					client.invalidateQueries({ queryKey }),
-				),
-			);
-		};
-		// Do not cancel a slow journal read when several targets close together.
-		const refresh = coalesce(read);
-		const close = openEventStream(`${base}/live`, {
-			events: {
-				changed: () => {
-					void refresh.run();
-				},
-			},
-			onPausedChange: setPaused,
-			canReconnect: async () => {
-				await refresh.run();
-				return (
-					client.getQueryState(journalKey(workspaceSlug, reviewId, run, own))?.status !== "error"
+		const closers = live.split("\n").map((run) =>
+			follow(client, { workspaceSlug, reviewId, run, own }, (value) => {
+				setPaused((current) =>
+					value ? [...new Set([...current, run])] : current.filter((item) => item !== run),
 				);
-			},
-		});
+			}),
+		);
 		return () => {
-			refresh.dispose();
-			close();
+			for (const close of closers) {
+				close();
+			}
 		};
-	}, [client, enabled, own, reviewId, run, workspaceSlug, result.isError, result.isSuccess]);
-	return { ...result, paused };
+	}, [client, live, own, reviewId, workspaceSlug]);
+	// A stream that closed keeps no pause.
+	const followed = live.split("\n");
+	return { journals, paused: paused.some((run) => followed.includes(run)) };
 }
 
 function journalKey(workspaceSlug: string, reviewId: string, run: string, own: boolean) {

@@ -76,7 +76,7 @@ export const REVIEW_STATUS_DEFS = {
 		description: "It stopped on an error. Observations it recorded before then still stand.",
 	},
 	CANCELLED: {
-		label: "Cancelled",
+		label: "Canceled",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "It was stopped before it finished.",
@@ -121,7 +121,7 @@ export const OWN_REVIEW_STATUS_DEFS = {
 		description: "The review stopped before it finished. What it recorded up to then still stands.",
 	},
 	CANCELLED: {
-		label: "Cancelled",
+		label: "Canceled",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "The review was stopped before it finished.",
@@ -155,9 +155,9 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	PROCESSING_FAILED: "Processing the review’s output failed.",
 	PERSON_DATA_ERASED: "A person’s data was erased.",
 	STALE_ROLLOUT_REVISION: "Review settings changed while it waited.",
-	CANCELLED_BY_ADMIN: "A workspace admin cancelled it.",
+	CANCELLED_BY_ADMIN: "A workspace admin canceled it.",
 	REPLACED: "A newer review of the work measures what this one did not.",
-	LEGACY_FAILURE: "It was cancelled before Hephaestus recorded why.",
+	LEGACY_FAILURE: "It was canceled before Hephaestus recorded why.",
 	EXECUTION_INCOMPLETE: "The review did not record an observation for every selected practice.",
 	COMPOSITION_UNCONFIRMED:
 		"The observations are kept, but we could not confirm where the feedback went.",
@@ -174,7 +174,7 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	BUDGET: "The review’s budget was used up.",
 	DEADLINE: "The review did not finish before its deadline.",
-	CANCELLED: "It was cancelled.",
+	CANCELLED: "It was canceled.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
 	LEGACY_SCOPE_UNKNOWN: "It ran before Hephaestus recorded what it covered.",
 	ENGINE_CHANGED: "Hephaestus was updated before the review finished.",
@@ -348,7 +348,7 @@ export const REVIEW_JOB_STATUS_DEFS: StatusDefs<ReviewJobStatus> = {
 		description: "It ran past the time it is allowed and was stopped.",
 	},
 	CANCELLED: {
-		label: "Cancelled",
+		label: "Canceled",
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description: "It was stopped before it finished.",

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { ActivityCalendar } from "@/components/patterns/metrics/ActivityCalendar";
@@ -14,12 +14,19 @@ import { formatDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 
-import { FIRST_ROW, OVERVIEW_ORDER, type OverviewBlock, overviewRows } from "./overview-order";
+import {
+	chartTitle,
+	FIRST_ROW,
+	OVERVIEW_ORDER,
+	type OverviewBlock,
+	overviewRows,
+} from "./overview-order";
 import { OverviewFlows } from "./OverviewFlows";
 import { OverviewMeasures } from "./OverviewMeasures";
 import { OverviewNewcomers } from "./OverviewNewcomers";
 import { OverviewPlaces } from "./OverviewPlaceTables";
 import { OverviewReviewing } from "./OverviewReviewing";
+import { OverviewToolCards } from "./OverviewToolCards";
 import type {
 	OverviewCoverage,
 	OverviewLane,
@@ -42,14 +49,17 @@ const utcDay = (date: Date) => date.toISOString().slice(0, 10);
 const TWO_IN_A_ROW = "grid grid-cols-1 gap-x-10 gap-y-8 @5xl:grid-cols-2 @5xl:items-start";
 
 /**
- * The Overview of the Work page, over its table: charts, in the fixed order of
- * `overview-order.ts`. The first two that have data stand open side by side, and "Show all charts"
- * opens every other one in place. A chart needs what a connected tool supplies (activity, states,
- * places, steps), so the data decides which there are, and a chart with no data takes no room.
- * Every number and mark opens the work behind it through the links that the page passes in; a
- * link that the page does not pass is plain text. The period and the filters belong to the page.
+ * The Overview of the Work page, over its table. First one card per connected tool with that
+ * tool's own counts of the period, then every chart behind "Show all charts", in the fixed order
+ * of `overview-order.ts`, each under the name of its tool. A chart needs what a connected tool
+ * supplies (activity, states, places, steps), so the data decides which there are, and a card or
+ * chart with no data takes no room. Every number and mark opens the work behind it through the
+ * links that the page passes in; a link that the page does not pass is plain text. The period and
+ * the filters belong to the page.
  */
 export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewProps) {
+	const [ownOpen, setOpen] = useState(false);
+	const open = charts?.open ?? ownOpen;
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -71,20 +81,36 @@ export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewPr
 	const block = (key: OverviewBlock) => (
 		<Block key={key} block={key} overview={overview} trends={trends} links={links} />
 	);
-	const first = blocks.slice(0, FIRST_ROW);
-	const folded = overviewRows(blocks.slice(FIRST_ROW));
+	const tools = (overview.measures ?? []).some(({ total }) => total > 0);
+	// Without a card of a tool, the first two charts stand where the cards would.
+	const first = tools ? [] : blocks.slice(0, FIRST_ROW);
+	const folded = overviewRows(blocks.slice(first.length));
 	return (
 		<Section size="lg" title="Overview" className="@container">
 			<div className="space-y-8">
 				<Coverage coverage={overview.coverage} listLink={links.listLink} />
-				{first.length === 1 ? (
-					first.map((key) => block(key))
-				) : (
-					<div className={TWO_IN_A_ROW}>{first.map((key) => block(key))}</div>
+				{tools && (
+					<OverviewToolCards
+						measures={overview.measures ?? []}
+						openWork={overview.openWork ?? []}
+						span={overview.period.span}
+						listLink={links.listLink}
+						chartLink={links.chartLink}
+					/>
 				)}
+				{first.length === 1 && first.map((key) => block(key))}
+				{first.length > 1 && <div className={TWO_IN_A_ROW}>{first.map((key) => block(key))}</div>}
 				{folded.length > 0 && (
-					<Collapsible open={charts?.open} onOpenChange={charts?.onOpenChange}>
-						<CollapsibleSummary>Show all charts</CollapsibleSummary>
+					<Collapsible
+						open={open}
+						onOpenChange={(next) => {
+							setOpen(next);
+							charts?.onOpenChange(next);
+						}}
+					>
+						<CollapsibleSummary>
+							{open ? "Show fewer charts" : "Show all charts"}
+						</CollapsibleSummary>
 						<CollapsibleContent>
 							<div className="space-y-8 pt-6">
 								{folded.map((row) =>
@@ -151,11 +177,7 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 		}
 		case "flows": {
 			return (
-				<Section
-					size="md"
-					level={3}
-					title={<Title block="flows" title="Time to merge" links={links} />}
-				>
+				<Section size="md" level={3} title={<Title block="flows" links={links} />}>
 					<OverviewFlows
 						flows={overview.flows ?? []}
 						previous={overview.period.previous}
@@ -166,11 +188,7 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 		}
 		case "measures": {
 			return (
-				<Section
-					size="md"
-					level={3}
-					title={<Title block="measures" title="Activity" links={links} />}
-				>
+				<Section size="md" level={3} title={<Title block="measures" links={links} />}>
 					<OverviewMeasures
 						measures={overview.measures ?? []}
 						period={overview.period.label}
@@ -183,11 +201,11 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 		case "reviewing": {
 			const reviewing = overview.reviewing ?? [];
 			return (
-				<Section size="md" level={3} title="Code reviews">
+				<Section size="md" level={3} title={<Title block="reviewing" links={links} />}>
 					<ul className="space-y-6">
 						{reviewing.map((entry) => (
 							<li key={entry.key} className="space-y-2">
-								{reviewing.length > 1 && <Tool provider={entry.provider} />}
+								<Tool provider={entry.provider} />
 								<OverviewReviewing reviewing={entry} listLink={listLink} />
 							</li>
 						))}
@@ -201,12 +219,7 @@ function Block({ block, overview, trends, links }: BlockProps): ReactNode {
 				<Section
 					size="md"
 					level={3}
-					title={
-						<Counted
-							title={<Title block="newcomers" title="New contributors" links={links} />}
-							count={rows.length}
-						/>
-					}
+					title={<Counted title={<Title block="newcomers" links={links} />} count={rows.length} />}
 				>
 					<OverviewNewcomers rows={rows} total={total} {...links} />
 				</Section>
@@ -233,21 +246,19 @@ function OpenRequests({
 	links: OverviewLinks;
 }) {
 	return (
-		<Section
-			size="md"
-			level={3}
-			title={<Title block="openRequests" title="Open work" links={links} />}
-		>
+		<Section size="md" level={3} title={<Title block="openRequests" links={links} />}>
 			<div className="space-y-6">
 				{open.map((entry) => (
-					<Lanes
-						key={entry.key}
-						title={entry.title}
-						lanes={entry.lanes}
-						axis={entry.axis}
-						query={entry.query}
-						{...links}
-					/>
+					<div key={entry.key} className="space-y-2">
+						<Tool provider={entry.provider} />
+						<Lanes
+							title={entry.title}
+							lanes={entry.lanes}
+							axis={entry.axis}
+							query={entry.query}
+							{...links}
+						/>
+					</div>
 				))}
 			</div>
 		</Section>
@@ -264,7 +275,7 @@ function Years({
 		<ul className="grid grid-cols-1 gap-x-10 gap-y-6 @5xl:grid-cols-2">
 			{tools.map((year) => (
 				<li key={year.key} className="min-w-0 space-y-2">
-					{tools.length > 1 && <Tool provider={year.provider} />}
+					<Tool provider={year.provider} />
 					<ActivityCalendar
 						days={year.days}
 						span={year.span}
@@ -374,18 +385,10 @@ export function Tool({ provider }: { provider: string }) {
 }
 
 /** The heading of a chart. It opens the detail of the chart where the page has one. */
-function Title({
-	block,
-	title,
-	links,
-}: {
-	block: OverviewBlock;
-	title: string;
-	links: OverviewLinks;
-}) {
+function Title({ block, links }: { block: OverviewBlock; links: OverviewLinks }) {
 	return (
 		<InlineLink tone="inherit" render={links.chartLink?.(block)}>
-			{title}
+			{chartTitle(block)}
 		</InlineLink>
 	);
 }

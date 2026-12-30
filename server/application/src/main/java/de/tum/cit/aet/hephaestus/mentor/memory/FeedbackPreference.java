@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -14,7 +15,12 @@ import org.jspecify.annotations.Nullable;
 /** How a person wants feedback, always or on one practice or place. */
 @Entity
 @PersonOwned
-@Table(name = "feedback_preference")
+@Table(
+        name = "feedback_preference",
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uq_feedback_preference_on",
+                        columnNames = {"account_id", "on_kind", "on_id"}))
 @Getter(AccessLevel.PACKAGE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class FeedbackPreference {
@@ -30,7 +36,7 @@ class FeedbackPreference {
     @Column(columnDefinition = "text")
     private @Nullable String onId;
 
-    @Column(columnDefinition = "text")
+    @Column(nullable = false, columnDefinition = "text")
     private String words;
 
     FeedbackPreference(UUID id, long accountId, @Nullable String onKind, @Nullable String onId, String words) {

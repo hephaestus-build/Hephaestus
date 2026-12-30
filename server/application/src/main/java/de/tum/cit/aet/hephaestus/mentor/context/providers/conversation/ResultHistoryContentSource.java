@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -53,7 +54,7 @@ public class ResultHistoryContentSource implements ContentSource {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NEVER)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
         ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
         payload.path("results").forEach(row -> name(row, request.sources(), OUTPUT_KEY));
@@ -62,7 +63,7 @@ public class ResultHistoryContentSource implements ContentSource {
 
     /** One listed result's detail, read now for the developer; {@code NOT_FOUND} when it is not theirs to read. */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NEVER)
     public Optional<JsonNode> read(
             long workspaceId, long accountId, String path, ConversationContextRequest.Sources sources) {
         return resultIdOf(path).map(id -> {
@@ -124,7 +125,7 @@ public class ResultHistoryContentSource implements ContentSource {
 
     ObjectNode inspect(long workspaceId, long developerId, UUID resultId) {
         var root = objectMapper.createObjectNode().put("readAt", Instant.now().toString());
-        var selected = assessments.observation(workspaceId, developerId, resultId);
+        var selected = assessments.quotedObservation(workspaceId, developerId, resultId);
         if (selected.isEmpty()) return root.put("status", "NOT_FOUND");
         var entry = selected.get();
         copies.record(entry.custody());
@@ -207,12 +208,14 @@ public class ResultHistoryContentSource implements ContentSource {
                 .put("practiceSlug", entry.practiceSlug())
                 .put("practiceName", entry.practiceName())
                 .put("practiceVersion", entry.practiceVersion())
-                .put("itemId", Long.toString(entry.itemId()))
                 .put("itemKind", entry.itemKind())
-                .put("itemVersion", entry.revision())
                 .put("outcome", entry.outcome().name())
                 .put("recordedAt", entry.recordedAt().toString())
                 .put("resource", resourceOf(entry.resultId()));
+        Long itemId = entry.itemId();
+        if (itemId != null) row.put("itemId", Long.toString(itemId));
+        String itemVersion = entry.revision();
+        if (itemVersion != null) row.put("itemVersion", itemVersion);
         String endReason = endReason(entry.lapsed());
         if (endReason != null) row.put("endReason", endReason);
         var work = entry.work();

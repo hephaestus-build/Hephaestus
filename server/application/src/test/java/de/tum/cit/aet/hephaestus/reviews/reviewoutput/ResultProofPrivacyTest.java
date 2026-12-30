@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
@@ -54,7 +55,7 @@ class ResultProofPrivacyTest extends BaseUnitTest {
                 .workspaceId(1)
                 .recordedSourceKinds(new String[] {"scm.pull-request.diff"})
                 .build();
-        assertThat(presentation.evidence(result, false)).isNull();
+        assertThat(presentation.evidence(result, false, QuoteAccess.CLOSED)).isNull();
     }
 
     @Test

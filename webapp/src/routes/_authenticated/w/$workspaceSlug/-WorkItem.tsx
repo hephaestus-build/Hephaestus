@@ -1,5 +1,7 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
+import { lazyRouteComponent, useLocation } from "@tanstack/react-router";
+import { Suspense } from "react";
+
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkResult, VisibleReference } from "@/api/types.gen";
 import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
@@ -14,6 +16,7 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { refKey } from "@/integrations/items/ladder";
+import { LevelLoading } from "@/integrations/levels/LevelStates";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
@@ -21,7 +24,12 @@ import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { PersonalFeedback } from "./-PersonalFeedback";
-import { WorkReviewRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
+
+/** Only an admin can open the review history. */
+const WorkReviewRead = lazyRouteComponent(
+	async () => import("./admin/practices/reviews/-PracticeReviewDrawer"),
+	"WorkReviewRead",
+);
 
 const relationLabels = new Map([
 	["PARENT", "Part of"],
@@ -148,7 +156,9 @@ export function WorkItem({
 							<CollapsibleSummary>Review history and requests</CollapsibleSummary>
 						</h2>
 						<CollapsibleContent>
-							<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+							<Suspense fallback={<LevelLoading label="Loading reviews…" />}>
+								<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+							</Suspense>
 						</CollapsibleContent>
 					</Collapsible>
 				) : undefined,

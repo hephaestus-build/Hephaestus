@@ -1,0 +1,35 @@
+package de.tum.cit.aet.hephaestus.mentor.together;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * One line of the feedback plan as a session reads it.
+ *
+ * @param elsewhere closed because the same person is told in the other place; it opens again if that text never comes
+ */
+public record Entry(
+        EntryKey key,
+        State state,
+        @Nullable String held,
+        @Nullable String receipt,
+        boolean owes,
+        boolean tookBack,
+        boolean unsure,
+        boolean elsewhere,
+        @Nullable String reason,
+        @Nullable Because because) {
+    /** A reason in the work for which a problem is left out of a place. What a person prefers is no such reason. */
+    public enum Because {
+        FIXED,
+        SAID_THERE,
+        /** Wrong after a look at the code. */
+        WRONG,
+    }
+
+    public enum State {
+        PLANNED,
+        SAYING,
+        SAID,
+        CLOSED,
+    }
+}

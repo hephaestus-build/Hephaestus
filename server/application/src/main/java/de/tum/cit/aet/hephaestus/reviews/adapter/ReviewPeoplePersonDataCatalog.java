@@ -9,12 +9,15 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -33,7 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores(
         value = {"review_person", "review_target", "evidence_author"},
         dependents = @PersonDataStores.Dependent(table = "run_event", store = "review_target"))
-@ErasesColumns({"review_target.person_account_id", "evidence.author_account_id"})
+@ErasesColumns({"review_target.person_account_id", "evidence.writer_keys", "evidence.writer_account_ids"})
 public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -63,17 +66,36 @@ public class ReviewPeoplePersonDataCatalog implements PersonDataCatalog {
                         "workspace_id,review_id,account_id,role",
                         ""),
                 targets(),
-                // The text of a quote goes with the account that wrote the quoted part, also in a result about somebody
-                // else. The row and its digests stay.
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "evidence_author",
-                        "evidence",
-                        "t.author_account_id=:account",
-                        "id,workspace_id,result_id,item_id,revision,source,path,quote,author_account_id",
-                        "id,workspace_id",
-                        "quote=NULL,author_account_id=NULL"));
+                quotes());
+    }
+
+    /**
+     * The text of a quote goes with each person who wrote a part of it, also in a result about somebody else. The row
+     * and its digests stay. The person's key finds a quote from before they had an account, and after they unlinked it.
+     */
+    private PersonDataContributor quotes() {
+        return new JdbcPersonDataStore(
+                jdbc,
+                mapper,
+                "evidence_author",
+                "evidence",
+                "t.writer_account_ids @> ARRAY[:account] OR t.writer_keys && :writers",
+                "id,workspace_id,result_id,item_id,revision,source,path,quote",
+                "id,workspace_id",
+                "quote=NULL,writer_keys=NULL,writer_account_ids=NULL") {
+            @Override
+            public PersonDataSelection select(PersonScope scope) {
+                var bindings = new HashMap<>(parameters(scope, mapper));
+                bindings.put(
+                        "writers",
+                        new SqlArrayValue(
+                                "text",
+                                scope.identities().stream()
+                                        .map(SourceDependencies::writer)
+                                        .toArray()));
+                return selectUsing(bindings);
+            }
+        };
     }
 
     private PersonDataContributor targets() {

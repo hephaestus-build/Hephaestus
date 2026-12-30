@@ -97,12 +97,13 @@ const SLOT = {
 
 /**
  * The one context that may stand over another, by the kind it stands over: a person in a place is
- * another answer than the person or the place alone, and a category narrows a person the same way.
- * No other two contexts stack, which is what keeps a stack at four levels.
+ * another answer than the person or the place alone, and a category or a list narrows a person
+ * the same way. No other two contexts stack, which is what keeps a stack at four levels.
  */
 const NARROWS: Partial<Record<WorkLevelKind, WorkLevelKind>> = {
 	person: "place",
 	activity: "person",
+	list: "person",
 };
 
 /** A part and a result are places in an item. A review is a thing of its own and can open without one. */

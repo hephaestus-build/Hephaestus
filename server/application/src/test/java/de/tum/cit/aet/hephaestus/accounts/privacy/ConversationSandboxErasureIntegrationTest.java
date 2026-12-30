@@ -301,13 +301,6 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         var person = persistUser("personal-space-copy-person");
         long personId = accountId(person);
         long spaceId = PersonalSpaceFixtures.insert(jdbc, personId);
-        // A source check can have no event. The account purge must still remove it with its item.
-        assertThat(PostgreSQLTestContainer.ownerJdbc().update("""
-                WITH work AS (INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.repository',42)
-                    RETURNING id,workspace_id)
-                INSERT INTO review_occasion(id,workspace_id,item_id,state,decided_at,retry_at,waiting_since)
-                SELECT gen_random_uuid(),workspace_id,id,'OBSERVED',now(),now(),now() FROM work
-                """, spaceId)).isOne();
         UUID conversation = PersonalSpaceFixtures.insertFinishedTurn(jdbc, spaceId, personId);
         var otherPerson = persistUser("personal-space-copy-other");
         var otherWorkspace =

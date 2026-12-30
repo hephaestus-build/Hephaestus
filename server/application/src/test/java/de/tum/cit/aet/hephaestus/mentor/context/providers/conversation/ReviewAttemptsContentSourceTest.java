@@ -20,8 +20,8 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttemp
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessments;
+import de.tum.cit.aet.hephaestus.reviews.result.PracticeAssessmentsFixture;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
@@ -68,8 +68,8 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final OutlineDocumentStates documents = mock(OutlineDocumentStates.class);
 
-    private final PracticeAssessments assessments = new PracticeAssessments(
-            mock(ResultHistoryQuery.class), assignments, labels, mock(DeveloperPracticeStandings.class));
+    private final PracticeAssessments assessments =
+            PracticeAssessmentsFixture.assessments(mock(ResultHistoryQuery.class), assignments, labels);
 
     private ReviewAttemptsContentSource attempts() {
         when(outline.kinds()).thenReturn(Set.of(DOCUMENT.kind()));

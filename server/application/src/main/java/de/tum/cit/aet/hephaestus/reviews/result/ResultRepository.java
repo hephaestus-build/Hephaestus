@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -13,7 +12,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -62,15 +60,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         ORDER BY r.recorded_at,r.id
         """, nativeQuery = true)
     List<Result> ownItemAnswers(long workspaceId, UUID reviewId, long itemId, long account, Long[] enabled);
-
-    /** All of the reader's results of the latest completed item review per item, in one batch. */
-    @Query(value = """
-        SELECT ranked.id FROM (
-          SELECT r.id, dense_rank() OVER (PARTITION BY r.item_id ORDER BY v.ordered_at DESC, v.id DESC) AS position
-          FROM result r JOIN review v ON (v.workspace_id,v.id,v.item_id)=(r.workspace_id,r.review_id,r.item_id)
-          WHERE r.workspace_id=:workspaceId AND r.item_id IN (:items) AND r.about_account_id=:reader
-            AND v.kind='ITEM' AND v.status='COMPLETE' AND\s""" + BoardAudience.RESULT + ") ranked WHERE ranked.position=1", nativeQuery = true)
-    List<UUID> latestOwnActivityResults(long workspaceId, long reader, Collection<Long> items);
 
     /** Select a whole operational review, including any result whose subject is absent or different. */
     @Query(value = """
@@ -339,12 +328,14 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             + " AND n.id <> r.id"
             + " AND NOT EXISTS (SELECT 1 FROM result_mark nm WHERE nm.workspace_id = n.workspace_id"
             + " AND nm.result_id = n.id AND nm.kind = 'INCORRECT' AND nm.removed_at IS NULL)"
-            + " AND (nv.ordered_at, n.recorded_at, nv.id::text) > (ov.ordered_at, r.recorded_at, ov.id::text)";
+            + " AND (nv.ordered_at, n.recorded_at, nv.id::text, n.id::text)"
+            + " > (ov.ordered_at, r.recorded_at, ov.id::text, r.id::text)";
 
     /**
      * Result {@code r} no longer says what holds, because a newer result of its item, practice and subject does: one of
      * the same workflow, or any when one of the two names no workflow, as each result of a release before the runs.
-     * The order is that of {@code ReviewOrder}. A result that is marked incorrect replaces nothing, so removing a mark
+     * The order is that of {@code ReviewOrder}, and then of the ids: one review can hold two results about one person
+     * after an account claim. A result that is marked incorrect replaces nothing, so removing a mark
      * changes every read at once.
      */
     String REPLACED = "EXISTS (SELECT 1" + REPLACERS + ")";
@@ -400,8 +391,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         Instant getSealedAt();
     }
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT r FROM Result r WHERE r.id = :id AND r.workspaceId = :workspaceId")
+    /** A result never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
+    @Query(
+            value = "SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId FOR UPDATE",
+            nativeQuery = true)
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /** Locks the results in id order, the order every deletion of results takes them in. */

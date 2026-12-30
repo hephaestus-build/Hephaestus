@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
@@ -106,7 +107,7 @@ public class OwnItemTraceQueryService {
 
     private List<Result> found(long ws, long itemId, UUID reviewId, long account) {
         return results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws, reviewId).stream()
-                .filter(r -> Objects.equals(r.getAboutAccountId(), account) && r.getItemId() == itemId)
+                .filter(r -> ResultReaders.isAbout(r, account) && r.getItemId() == itemId)
                 .toList();
     }
 

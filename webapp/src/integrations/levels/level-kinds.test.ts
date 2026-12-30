@@ -33,6 +33,14 @@ describe("parseWorkLevels", () => {
 		]);
 	});
 
+	it("opens a list over a person, and no list over a place", () => {
+		expect(
+			parseWorkLevels(["person:maya", "list:status=open", "item:231"], WORK_LEVEL_KINDS),
+		).toHaveLength(3);
+		expect(parseWorkLevels(["place:atlas", "list:status=open"], WORK_LEVEL_KINDS)).toHaveLength(1);
+		expect(parseWorkLevels(["list:status=open", "person:maya"], WORK_LEVEL_KINDS)).toHaveLength(1);
+	});
+
 	it.each([
 		["a part with no item under it", ["person:maya", "part:message:1712.33"], 1],
 		["a result with no item under it", ["place:atlas", "result:9"], 1],

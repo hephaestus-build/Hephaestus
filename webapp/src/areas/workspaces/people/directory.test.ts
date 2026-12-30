@@ -31,7 +31,7 @@ const member = {
 	accounts: [account],
 };
 describe("People directory", () => {
-	it("keeps a member and a visible account in Everything when no roster is visible", () => {
+	it("keeps a member and a visible account in All connections when no roster is visible", () => {
 		const data = directoryData({ tools: [], places: [] }, [
 			{ key: "member/12", name: " ", member: { id: "12" }, accounts: [] },
 			{ key: "bot", name: "Build bot", accounts: [{ ...account, automated: true }] },
@@ -132,7 +132,7 @@ describe("People directory", () => {
 			{ origin: undefined, roleName: undefined, from: undefined, expiresAt: undefined },
 		]);
 	});
-	it("only identifies the granting group if its roster is visible", () => {
+	it("keeps a visible parent without revealing the source of a grant through a restricted roster", () => {
 		const group = place("parent", "GROUP", "GITLAB");
 		const child = { ...place("nested", "SUBGROUP", "GITLAB"), parentKey: "parent" };
 		const row = {
@@ -168,8 +168,11 @@ describe("People directory", () => {
 			{ tools: [], places: [child, { ...group, membersVisible: false }] },
 			[row],
 		);
-		expect(limited.places.map((root) => root.name)).toStrictEqual(["nested"]);
-		expect(limited.places[0]?.members[0]).toMatchObject({ origin: "INHERITED", from: undefined });
+		expect(limited.places[0]).toMatchObject({ name: "parent", membersVisible: false, members: [] });
+		expect(limited.places[0]?.children[0]?.members[0]).toMatchObject({
+			origin: "INHERITED",
+			from: undefined,
+		});
 	});
 	it("does not display removed accounts, unknown place kinds, or a different tool’s membership", () => {
 		const removed = { ...account, reference: { ...account.reference, availability: "REMOVED" } };
@@ -177,7 +180,8 @@ describe("People directory", () => {
 			{
 				tools: [],
 				places: [
-					place("alpha", "REPOSITORY"),
+					{ ...place("alpha", "REPOSITORY"), membersVisible: false },
+					place("unknown", "UNKNOWN"),
 					{ ...place("mismatch", "TEAM"), tool: "GITLAB", kind: "GROUP" },
 					{ ...place("hidden-kind", "TEAM"), kind: undefined, parentKey: undefined },
 					place("beta", "GROUP", "GITLAB"),
@@ -187,8 +191,8 @@ describe("People directory", () => {
 			[member, { key: "removed", name: "Sam Park", accounts: [removed] }],
 		);
 		expect(data.people.map((row) => row.id)).toStrictEqual(["member/1"]);
-		expect(data.places.map((root) => root.key)).toStrictEqual(["beta"]);
-		expect(data.places[0]?.members).toStrictEqual([]);
+		expect(data.places.map((root) => root.key)).toStrictEqual(["alpha", "beta", "gamma"]);
+		expect(data.places.flatMap((root) => root.members)).toStrictEqual([]);
 		expect(data.people[0]?.accounts[0]?.places).toStrictEqual([]);
 	});
 });
