@@ -10,7 +10,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryP
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +24,16 @@ public record TeamInfoDTO(
         Long id,
 
         @NonNull ProviderReference reference,
+        @NonNull String kind,
+        @NonNull String path,
+        @NonNull String host,
+        @NonNull Long providerId,
+        @NonNull Long connectionId,
+        @NonNull Long nativeId,
+        @Nullable Instant lastSyncAt,
+        @Nullable String webUrl,
+        @Nullable String membershipUrl,
+        @NonNull List<TeamRosterMemberDTO> roster,
 
         @NonNull @Schema(description = "Stable team key for URL filters")
         String slug,
@@ -77,16 +90,62 @@ public record TeamInfoDTO(
                 .filter(permission -> scope.monitoredRepoIds()
                         .contains(permission.getRepository().getId()))
                 .toList();
-        List<UserInfoDTO> members = team.getMemberships().stream()
-                .map(m -> m.getUser())
-                .filter(u -> u != null
-                        && !User.Type.BOT.equals(u.getType())
-                        && !scope.hiddenMemberIds().contains(u.getId()))
-                .map(user -> UserInfoDTO.fromUser(user, page))
+        var source = Objects.requireNonNull(page.sources().get(team.getProviderId()));
+        var organization = Objects.requireNonNull(team.getOrganization());
+        var root = organization.getLogin();
+        var node = source.manifest()
+                .teamPage(
+                        root,
+                        team.getSlug(),
+                        team.getNativeId().equals(organization.getNativeId()),
+                        team.getParentId() != null);
+        var own = team.getMemberships().stream()
+                .filter(m -> m.getUser().getProviderId().equals(team.getProviderId())
+                        && !User.Type.BOT.equals(m.getUser().getType())
+                        && !scope.hiddenMemberIds().contains(m.getUser().getId()))
+                .map(m -> new TeamRosterMemberDTO(
+                        Objects.requireNonNull(UserInfoDTO.fromUser(m.getUser(), page)),
+                        m.getUser().getNativeId(),
+                        m.getNativeRole(),
+                        m.getMembershipOrigin()))
                 .toList();
+        var roster = new LinkedHashMap<Long, TeamRosterMemberDTO>();
+        own.forEach(member -> roster.put(member.user().id(), member));
+        if (source.manifest().rootIsTeam()) {
+            for (var inherited : team.getInheritedMembers()) {
+                var user = inherited.getUser();
+                if (!user.getProviderId().equals(team.getProviderId())
+                        || user.getType() != User.Type.USER
+                        || scope.hiddenMemberIds().contains(user.getId())) continue;
+                var member = roster.get(user.getId());
+                if (member == null
+                        || "PROJECT".equals(member.origin())
+                        || (member.nativeRole() != null
+                                && source.manifest()
+                                        .inheritedRoleIsHigher(inherited.getNativeRole(), member.nativeRole()))) {
+                    roster.put(
+                            user.getId(),
+                            new TeamRosterMemberDTO(
+                                    Objects.requireNonNull(UserInfoDTO.fromUser(user, page)),
+                                    user.getNativeId(),
+                                    inherited.getNativeRole(),
+                                    "INHERITED"));
+                }
+            }
+        }
         return new TeamInfoDTO(
                 team.getId(),
                 page.team(team.getProviderId(), team.getId(), team.getName(), team.getSlug()),
+                node.kind(),
+                node.path(),
+                Objects.requireNonNull(source.origin().host()),
+                team.getProviderId(),
+                source.connectionId(),
+                team.getNativeId(),
+                team.getLastSyncAt(),
+                source.pageUrl(node.address()),
+                source.pageUrl(node.members()),
+                List.copyOf(roster.values()),
                 team.getSlug(),
                 team.getParentId(),
                 team.getDescription(),
@@ -104,8 +163,8 @@ public record TeamInfoDTO(
                 scopeLabels.stream()
                         .map(label -> LabelInfoDTO.fromLabel(label, page, true))
                         .toList(),
-                members,
-                members.size(),
+                own.stream().map(TeamRosterMemberDTO::user).toList(),
+                own.size(),
                 monitored.size());
     }
 }

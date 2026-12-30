@@ -10,3 +10,7 @@ hephaestus:
     runtime:
         server:
             enabled: false
+
+logging:
+    level:
+        liquibase: INFO

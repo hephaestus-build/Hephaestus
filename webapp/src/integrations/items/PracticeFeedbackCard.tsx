@@ -8,7 +8,9 @@ import {
 } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { isNumbered, refKey, type NumberedRef } from "@/integrations/items/ladder";
 import { useWorkGlyph } from "@/integrations/registry";
+import { isAvailableReference } from "@/lib/item-reference";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -472,7 +474,7 @@ function CopyOnlyCard({
 				<p className="text-sm text-muted-foreground">
 					On <ItemReference to={work.reference} />
 				</p>
-				<h3 id={headingId} className="max-w-3xl text-lg font-semibold">
+				<h3 id={headingId} className="text-lg font-semibold">
 					{COPY_ONLY_HEADING}
 				</h3>
 				<p className="max-w-3xl text-sm text-foreground">Only its copy on the work shows here.</p>
@@ -669,7 +671,7 @@ function WordedCard({
 			>
 				<div className="flex flex-col gap-3 p-4">
 					{head}
-					<h3 id={headingId} className="max-w-3xl text-lg font-semibold">
+					<h3 id={headingId} className="text-lg font-semibold">
 						This feedback was withdrawn
 					</h3>
 					<p className="max-w-3xl text-sm text-foreground">
@@ -711,7 +713,7 @@ function WordedCard({
 					{head}
 					<h3
 						id={headingId}
-						className={cn("max-w-3xl text-lg font-semibold", point !== undefined && "sr-only")}
+						className={cn("text-lg font-semibold", point !== undefined && "sr-only")}
 					>
 						{headline}
 					</h3>
@@ -720,7 +722,7 @@ function WordedCard({
 					 * The whole explanation under a heading that names it: it is short, and a clamp only hid the
 					 * reason behind a click.
 					 */}
-					<CardExplanation point={point} body={body} />
+					<CardExplanation point={point} body={body} reviewedWork={reviewedWork} />
 					{onLearnMore && (
 						// Muted at rest; while the card is hovered or this link focused it is a link as the app draws
 						// one everywhere (`InlineLink`): in the accent and underlined, one pixel thick at the
@@ -915,14 +917,59 @@ function WordedCard({
 	);
 }
 
-function CardExplanation({ point, body }: { point?: ReactNode; body: string }) {
+/** The same number can name two projects or an issue and a merge request. */
+function reviewedMentions(items: readonly ReviewedWorkOutcome[]) {
+	const targets = new Map<string, NumberedRef | null>();
+	for (const {
+		ref: { reference },
+	} of items) {
+		if (!isNumbered(reference)) {
+			continue;
+		}
+		const { nativeLabel } = reference;
+		const known = targets.get(nativeLabel);
+		if (
+			!isAvailableReference(reference) ||
+			known === null ||
+			(known &&
+				(known.origin.provider !== reference.origin.provider ||
+					refKey(known) !== refKey(reference)))
+		) {
+			targets.set(nativeLabel, null);
+		} else {
+			targets.set(nativeLabel, reference);
+		}
+	}
+	if (targets.size === 0) {
+		return;
+	}
+	return (value: string) =>
+		value
+			.split(/(?<![\p{L}\p{N}_./#!-])(?<number>[#!]\d+)(?![\p{L}\p{N}_/#-])/u)
+			.map((token, index) => {
+				const to = targets.get(token);
+				return to ? <ItemReference key={index} to={to} level="number" /> : token;
+			});
+}
+
+function CardExplanation({
+	point,
+	body,
+	reviewedWork,
+}: {
+	point?: ReactNode;
+	body: string;
+	reviewedWork: ReviewedWorkOutcome[];
+}) {
 	return (
 		<div className="flex flex-col gap-1">
 			{point === undefined ? (
 				<>
 					<h4 className={ZONE_HEADING}>Why this was raised</h4>
 					<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
-						<UntrustedMarkdown>{body}</UntrustedMarkdown>
+						<UntrustedMarkdown renderText={reviewedMentions(reviewedWork)}>
+							{body}
+						</UntrustedMarkdown>
 					</div>
 				</>
 			) : (
@@ -1207,7 +1254,11 @@ function FeedbackAction({
 							pending={pending}
 							aria-label={iconOnly ? label : undefined}
 							aria-describedby={descriptionId}
-							onPressedChange={onPress}
+							onPressedChange={(_pressed, details) => {
+								// A press asks the caller to save an answer or open a form. Only saved answers stay pressed.
+								details.cancel();
+								onPress();
+							}}
 						/>
 					}
 				>

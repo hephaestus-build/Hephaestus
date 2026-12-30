@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
@@ -18,7 +20,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.node.ObjectNode;
 
 @Service
 @ConditionalOnServerRole
@@ -28,7 +29,9 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final Evidence evidence;
-    private final FeedbackSendQueue sends;
+    private final FeedbackBasisRepository basis;
+    private final FeedbackSendQueue sendQueue;
+    private final FoundCopies recovered;
     private final WorkCopyGenerationRepository generations;
 
     @Override
@@ -69,14 +72,16 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
                 .target();
         // The copy lane names the account that the copy was queued for, which a claim can change since. The lane of the
         // action names only the work, so a match of that lane with the current target still proves the same target.
-        if (!new WorkCopyDelivery(workspaceId, target, accountId).lane().equals(copyLane)
+        var work = new WorkCopyDelivery(workspaceId, target, accountId);
+        if (!work.lane().equals(copyLane)
                 && !FeedbackSendQueue.workLane(workspaceId, target).equals(source.laneKey()))
             throw new IllegalArgumentException("The provider target changed since the copy was enqueued.");
 
-        var planned = copies.lockByFeedbackId(workspaceId, feedbackId).stream()
-                .filter(copy -> copy.getState() == FeedbackCopyState.PLANNED)
+        var recoverable = copies.lockByFeedbackId(workspaceId, feedbackId).stream()
+                .filter(copy -> copy.getState() == FeedbackCopyState.PLANNED || FeedbackRestoreLookup.heldBack(copy))
                 .collect(Collectors.toMap(WorkCopyDelivery::part, Function.identity()));
         if (found.isEmpty()) throw new IllegalArgumentException("A found copy has no native parts.");
+        var problemIds = basis.findProblemIds(workspaceId, feedbackId);
         var parts = new HashSet<String>();
         var nativeRefs = new HashSet<String>();
         for (var part : found) {
@@ -93,21 +98,41 @@ class WorkCopyGenerationsAdapter implements WorkCopyGenerations {
             // A native part carries one marker, so two found parts never share a part name or a provider reference.
             if (!parts.add(part.part()) || !nativeRefs.add(part.nativeRef()))
                 throw new IllegalArgumentException("A found part does not identify one planned copy.");
-            // The review package contributes its generation but has no editable copy.
+            // The package marker raises the floor. The package has no copy row.
             if ("package".equals(part.part())) continue;
-            var copy = planned.get(part.part());
+            var copy = recoverable.get(part.part());
             if (copy == null) throw new IllegalArgumentException("A found part does not identify one planned copy.");
             if (copy.getPath() != null && thread == null)
                 throw new IllegalArgumentException("The found anchored note has no thread reference.");
+            if (copies.otherFeedbackRecords(workspaceId, feedbackId, part.nativeRef())) continue;
             copies.locate(copy, part.nativeRef(), url, thread, marker, part.deliveryKey() + ":" + part.part());
+            if (!work.key(FeedbackSendAction.POST, problemIds, part.generation())
+                    .equals(part.deliveryKey())) continue;
+            copies.mark(copy, marker);
+            if (!recovered.record(
+                    copy,
+                    new DeliveryMarkers.Marker(
+                            part.deliveryKey(),
+                            part.nativeRef(),
+                            thread,
+                            copyLane,
+                            part.generation(),
+                            part.part(),
+                            null,
+                            List.of(),
+                            false)))
+                throw new IllegalStateException("The found comment could not become a posting receipt.");
         }
         floor(workspaceId, accountId, copyLane, observedMax);
         if (!actions.replaceUnstartedCopy(workspaceId, actionId))
             throw new IllegalStateException("The locked action could not be replaced.");
-        var composition = (ObjectNode) row.getComposition().deepCopy();
-        composition.put("adopted", true);
-        row.setComposition(composition);
-        sends.follow(row, FeedbackSendAction.EDIT);
+        copies.withholdPlanned(workspaceId, feedbackId, FeedbackStopReason.LINEAGE_CLOSED.name());
+        recovered.project(row);
+        sendQueue.selectCorrections(row);
+        if (copies.lockByFeedbackId(workspaceId, feedbackId).stream()
+                .anyMatch(copy -> copy.needsRemoval()
+                        || (copy.getState() == FeedbackCopyState.POSTED && "GONE".equals(copy.getWanted()))))
+            sendQueue.follow(row, FeedbackSendAction.RETRACT);
         return Adoption.REPLACED;
     }
 }

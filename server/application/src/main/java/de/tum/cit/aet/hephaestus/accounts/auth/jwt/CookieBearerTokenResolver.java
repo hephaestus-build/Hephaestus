@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.jwt;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.platform.security.StaleAuthCookieFilter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.WebAppRequests;
@@ -29,6 +30,7 @@ public class CookieBearerTokenResolver implements BearerTokenResolver {
      */
     private static final RequestMatcher IDENTITY_FREE = new OrRequestMatcher(
             WebAppRequests.MATCHER,
+            PasskeySignInPaths.MATCHER,
             ApiPath.matchers().matcher(HttpMethod.GET, "/identity-providers"),
             ApiPath.matchers().matcher(HttpMethod.POST, "/auth/dev-login"),
             ApiPath.matchers().matcher(HttpMethod.GET, "/auth/dev-login/client"));

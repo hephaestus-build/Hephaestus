@@ -20,6 +20,7 @@ import { panelState } from "@/lib/panel-state";
 
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import { useActivityFilters } from "./-use-activity-filters";
+import { WorkLevels } from "./-WorkLevels";
 
 import { isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
@@ -34,14 +35,12 @@ import type {
 import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
 
 import {
-	activityLevels,
-	peopleDir,
-	peopleOrder,
-	WORKSPACE_ACTIVITY_LEVEL_KINDS,
+	openCategory,
+	WORKSPACE_WORK_LEVEL_KINDS,
 	type WorkSearch,
+	workStack,
 } from "@/areas/work/activity/activity-search";
-import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
-import type { PeopleOrder } from "@/areas/work/activity/ActivityPeopleTable";
+
 import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
@@ -64,7 +63,10 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
-import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import {
+	invalidateWorkspaceReads,
+	resetWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 /** The reads that list an account among the people or the automation, or only the work of people. */
@@ -95,14 +97,15 @@ const HEADING_ID = "workspace-activity-heading";
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
 function workspaceList(search: WorkSearch) {
-	const detailStack = activityLevels(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
-	const view = search.list === "open" ? "timeline" : search.list;
-	const peopleEnabled =
-		view !== "timeline" || detailStack.some(({ target }) => target.kind === "person");
+	const detailStack = workStack(search.detail, WORKSPACE_WORK_LEVEL_KINDS);
+	const login = detailStack.find(({ kind }) => kind === "person")?.id;
+	const view = search.list === "open" ? "timeline" : (search.list ?? "people");
 	return {
 		detailStack,
+		login,
+		category: openCategory(detailStack),
 		view,
-		peopleEnabled,
+		peopleEnabled: view !== "timeline" || login !== undefined,
 	} as const;
 }
 
@@ -114,7 +117,7 @@ export function WorkspaceActivity() {
 	const router = useRouter();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const { detailStack, view, peopleEnabled } = workspaceList(search);
+	const { detailStack, login, category, view, peopleEnabled } = workspaceList(search);
 	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
@@ -130,9 +133,6 @@ export function WorkspaceActivity() {
 		workspace?.displayName,
 	);
 	const stackControls = useDetailStack();
-	const targets = detailStack.map(({ target }) => target);
-	const login = targets.find((target) => target.kind === "person")?.login;
-	const category = targets.find((target) => target.kind === "activity")?.category;
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
 	// A login in a shared address can name people on different servers.
 	const matches =
@@ -213,11 +213,8 @@ export function WorkspaceActivity() {
 		},
 		onSuccess: async (_data, { request, subject }) => {
 			const submitted = { path: { workspaceSlug: request.path.workspaceSlug } };
-			await invalidateWorkspaceReads(
-				queryClient,
-				submitted.path.workspaceSlug,
-				MEMBER_VISIBILITY_READS,
-			);
+			const refresh = request.query.hidden ? resetWorkspaceReads : invalidateWorkspaceReads;
+			await refresh(queryClient, submitted.path.workspaceSlug, MEMBER_VISIBILITY_READS);
 			void queryClient.invalidateQueries({ queryKey: listHiddenContributorsQueryKey(submitted) });
 			const description = inWorkspace(submitted.path.workspaceSlug);
 			if (request.query.hidden) {
@@ -268,8 +265,8 @@ export function WorkspaceActivity() {
 				match.routeId === Route.id &&
 				match.params.workspaceSlug === submittedWorkspace &&
 				match.search.view === "workspace" &&
-				activityLevels(stackInSearch(match.search.detail), WORKSPACE_ACTIVITY_LEVEL_KINDS).some(
-					({ target }) => target.kind === "person" && target.login === submittedLogin,
+				workStack(stackInSearch(match.search.detail), WORKSPACE_WORK_LEVEL_KINDS).some(
+					({ kind, id }) => kind === "person" && id === submittedLogin,
 				),
 		);
 	// Members are hidden and shown again under Members. This is for a person with no membership, who
@@ -324,16 +321,18 @@ export function WorkspaceActivity() {
 				onTeamChange={(team) => setView({ team })}
 				repo={search.repo ?? []}
 				onRepoChange={(repo) => setView({ repo: nonEmpty(repo) })}
-				order={peopleOrder(search.sort, search.dir)}
-				onOrderChange={({ sort, desc }: PeopleOrder) =>
-					setView({ sort, dir: peopleDir(sort, desc) })
+				byName={search.sort === "name"}
+				onByNameChange={(byName) =>
+					setView({ sort: byName ? "name" : "last-work", dir: undefined })
 				}
 				people={people}
 				facets={selection.narrow(facets.data)}
 				facetsError={facets.error}
 				timeline={timeline}
 			/>
-			<ActivityDetailDrawer
+			<WorkLevels
+				workspaceSlug={workspaceSlug}
+				kinds={WORKSPACE_WORK_LEVEL_KINDS}
 				stack={detailStack}
 				onClose={stackControls.close}
 				removedFocusId={HEADING_ID}

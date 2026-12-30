@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -32,7 +32,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     private final WorkspaceRepository workspaces;
     private final WorkspaceRoots.Organizations links;
-    private final MembershipService memberships;
+    private final MembershipRepository memberships;
 
     @Override
     @Transactional(readOnly = true)
@@ -105,7 +105,7 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
 
     @Override
     public boolean holdMember(long workspaceId, long accountId) {
-        return memberships.holdStandingMembership(workspaceId, accountId);
+        return !memberships.lockStandingMembership(workspaceId, accountId).isEmpty();
     }
 
     @Override

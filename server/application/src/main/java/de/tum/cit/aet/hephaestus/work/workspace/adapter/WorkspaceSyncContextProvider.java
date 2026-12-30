@@ -24,7 +24,7 @@ public class WorkspaceSyncContextProvider implements SyncContextProvider {
                 context.slug(),
                 context.displayName(),
                 null, // accountType not needed for sync operations
-                context.installationId(), // publicActivityEnabled not relevant for sync
+                context.installationId(),
                 Set.of() // No roles for system sync operations
                 );
 

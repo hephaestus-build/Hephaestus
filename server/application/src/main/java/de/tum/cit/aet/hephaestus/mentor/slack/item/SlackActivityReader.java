@@ -52,12 +52,12 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
                 ? List.<Long>of()
                 : List.copyOf(query.team().accountIds());
         if (query.team() != null && accounts.isEmpty()) return List.of();
-        var end = query.range().to();
+        var end = query.to();
         var now = clock.instant();
-        if (query.range().from().isAfter(now) || !query.range().from().isBefore(end)) return List.of();
+        if (query.from().isAfter(now) || !query.from().isBefore(end)) return List.of();
         var window = new Window(
                 query.accountId(),
-                ceiling(query.range().from()),
+                ceiling(query.from()),
                 ceiling(end.isAfter(now) ? now.plusNanos(1) : end),
                 query.own(),
                 query.daily(),
@@ -87,13 +87,12 @@ public class SlackActivityReader implements SourceActivityReader, WorkDetailRead
 
     private List<Entry> page(MessageTeam team, Query query, Window window) {
         var before = query.before();
-        var cursor = before == null
-                        || before.at().isAfter(query.range().to())
-                        || before.at().isAfter(clock.instant())
-                ? new Cursor(window.end(), 0)
-                : new Cursor(
-                        ceiling(before.at()),
-                        before.at().equals(before.at().truncatedTo(ChronoUnit.MICROS)) ? before.itemId() : 0);
+        var cursor =
+                before == null || before.at().isAfter(query.to()) || before.at().isAfter(clock.instant())
+                        ? new Cursor(window.end(), 0)
+                        : new Cursor(
+                                ceiling(before.at()),
+                                before.at().equals(before.at().truncatedTo(ChronoUnit.MICROS)) ? before.itemId() : 0);
         var selected = new ArrayList<Entry>();
         while (selected.size() < query.limit()) {
             var candidates =

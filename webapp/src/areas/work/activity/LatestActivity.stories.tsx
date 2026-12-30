@@ -118,9 +118,11 @@ export const Mixed = meta.story({
 		state: { ...ready, items: [...WORKSPACE_WORK_LOG.slice(0, 2), ...GITLAB_WORK_LOG.slice(3, 5)] },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /#2301.*Pull request.*GitHub/u })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /!2287.*Merge request.*GitLab/u })).toBeVisible();
-		await expect(canvas.getByText("40 comments on code")).toBeVisible();
+		// Each row is its tool's own.
+		const pulls = await canvas.findAllByRole("img", { name: /^pull request · /u });
+		await expect(pulls).toHaveLength(2);
+		await expect(canvas.getByRole("img", { name: /^Merge request · /u })).toBeVisible();
+		await expect(await canvas.findByText("40 comments on code")).toBeVisible();
 	},
 });
 

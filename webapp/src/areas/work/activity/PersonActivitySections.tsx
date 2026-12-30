@@ -114,13 +114,14 @@ export function ActivityRepositories({
 }
 
 export function workLogCopy(workLog: ActivityWorkLogState) {
-	if (workLog.status !== "ready" || workLog.items.length === 0 || !workLog.copy) {
+	if (workLog.status !== "ready" || !workLog.copy) {
 		return;
 	}
-	return (
-		<CopyWorkAction
-			{...workLog.copy}
-			codeOnly={workLog.period !== undefined && workLog.sourceItems !== undefined}
-		/>
-	);
+	if (
+		workLog.items.length === 0 &&
+		(workLog.period ? (workLog.sourceItems?.length ?? 0) : 0) === 0
+	) {
+		return;
+	}
+	return <CopyWorkAction {...workLog.copy} />;
 }

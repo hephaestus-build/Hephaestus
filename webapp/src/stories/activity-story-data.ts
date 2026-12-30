@@ -12,7 +12,6 @@ import type {
 	ActivityTeam,
 	ActivityWork,
 	OpenWork,
-	PublicActivity,
 	RepositoryInfo,
 	Reviewer,
 	UserInfo,
@@ -25,7 +24,6 @@ import {
 	type ActivityKind,
 	tallyActions,
 } from "@/areas/work/activity/activity-kind-defs";
-import { publicPeopleRows } from "@/areas/work/activity/activity-people-rows";
 import {
 	type ActivityPreset,
 	DEFAULT_ACTIVITY_PRESET,
@@ -36,10 +34,7 @@ import {
 	type ActivityTally,
 	weekStarts,
 } from "@/areas/work/activity/activity-tally";
-import type {
-	ActivityPeopleState,
-	PeopleTableState,
-} from "@/areas/work/activity/ActivityPeopleTable";
+import type { ActivityPeopleState } from "@/areas/work/activity/workspace-people";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -953,40 +948,6 @@ export function peopleOf(
 
 export function readyPeople(people: ActivityPeople): ActivityPeopleState {
 	return { status: "ready", people, stale: false };
-}
-
-/**
- * What the public page reads for `people`: the same figures, keyed by login in the public highlights,
- * and only the public repositories.
- */
-export function publicActivityOf(
-	people: ActivityPerson[],
-	overrides: Partial<PublicActivity> = {},
-): PublicActivity {
-	return {
-		workspaceName: "Hephaestus",
-		allowSearchEngines: false,
-		...spanOf(DEFAULT_ACTIVITY_PRESET),
-		coverage: storyCoverage,
-		repositories: REPOSITORIES.map(({ key, reference }) => ({ key, reference })),
-		highlights: {
-			firstContributors: people
-				.filter(({ person }) => person.id === elodie.id)
-				.map(({ person }) => person.login),
-		},
-		people: people.map(({ person, counts, firstContributionAt, weeks }) => ({
-			login: person.login,
-			reference: person.reference,
-			counts,
-			firstContributionAt,
-			weeks,
-		})),
-		...overrides,
-	};
-}
-
-export function readyPublicPeople(activity: PublicActivity): PeopleTableState {
-	return { status: "ready", people: publicPeopleRows(activity), stale: false };
 }
 
 const FIRST_NAMES = [

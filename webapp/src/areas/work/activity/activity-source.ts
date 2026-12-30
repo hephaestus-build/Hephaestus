@@ -2,7 +2,7 @@ import type { ActivityFacets, ProviderReference, ProviderOrigin, Workspace } fro
 import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { isAvailableReference } from "@/lib/item-reference";
 
-import { WORKSPACE_ACTIVITY_LEVEL_KINDS, type WorkSearch } from "./activity-search";
+import { WORKSPACE_WORK_LEVEL_KINDS, type WorkSearch } from "./activity-search";
 
 export function isWorkspaceTeam(key: string) {
 	return /^(?:team|group):[1-9]\d*$/u.test(key);
@@ -11,12 +11,12 @@ export function isWorkspaceTeam(key: string) {
 /** A team, a repository path and a person can each occur on more than one tool. */
 export function activityScope(search: WorkSearch) {
 	const own = search.view === "yours";
-	const details = parseDetailStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
+	const details = parseDetailStack(search.detail, WORKSPACE_WORK_LEVEL_KINDS);
 	const paths = own ? undefined : search.repo;
 	const scoped =
 		(search.team !== undefined && !isWorkspaceTeam(search.team)) ||
 		(search.repo?.length ?? 0) > 0 ||
-		details.some(({ kind }) => kind !== "item");
+		details.some(({ kind }) => kind === "person" || kind === "activity");
 	return { paths, scoped, combined: !scoped };
 }
 

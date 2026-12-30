@@ -20,7 +20,8 @@ BEGIN
         expected AS (
             SELECT name || ':' || state || CASE WHEN started THEN ':started' ELSE '' END, state, started, wanted, 1,
                    CASE WHEN seen = 'WANTED' THEN wanted ELSE seen END
-            FROM message CROSS JOIN disposition),
+            FROM message CROSS JOIN disposition
+            WHERE name <> 'wanted-and-seen:EDIT_FEEDBACK' OR state NOT IN ('ADMITTED', 'EXECUTING')),
         actual AS (
             SELECT idempotency_key::text, state::text, write_started_at IS NOT NULL, wanted::text, wanted_revision,
                    seen::text

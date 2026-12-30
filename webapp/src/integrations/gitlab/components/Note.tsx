@@ -1,8 +1,10 @@
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import type { Register } from "@/integrations/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import { hasText } from "@/lib/text";
 import { Badge } from "./Badge";
 import { type Actor, GitLabAvatar } from "./Identity";
 import { GitLabLineRange, type Selection } from "./LineRange";
@@ -13,6 +15,8 @@ import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface Note {
 	text: string;
+	/** The formatted text of a note from the tool. It replaces `text` on the screen. */
+	body?: ReactNode;
 	location?: string;
 	author?: Actor;
 	age?: string;
@@ -52,9 +56,11 @@ export function GitLabNote({ note, register }: { note: Note; register: Register 
 								{author && (
 									<>
 										<bdi className={css.strong}>{author.name}</bdi>
-										<bdi className={css.subtle} dir="ltr">
-											@{author.handle}
-										</bdi>
+										{hasText(author.handle) && (
+											<bdi className={css.subtle} dir="ltr">
+												@{author.handle}
+											</bdi>
+										)}
 									</>
 								)}
 								{(at !== undefined || age !== undefined) && (
@@ -68,8 +74,8 @@ export function GitLabNote({ note, register }: { note: Note; register: Register 
 							</div>
 						</div>
 					)}
-					<div dir="auto" className={css.prose}>
-						{note.text}
+					<div dir="auto" className={cn(css.prose, note.body !== undefined && css.rich)}>
+						{note.body ?? note.text}
 					</div>
 					{edited !== undefined && <div className={css.subtle}>Edited {edited}</div>}
 					{reactions && reactions.length > 0 && (

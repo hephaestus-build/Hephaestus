@@ -20,6 +20,7 @@ interface PostedLink {
 	level?: number;
 	/** What the page keeps of the link's parameters. */
 	search: Record<string, unknown>;
+	destination?: { href: string };
 }
 
 /**
@@ -48,8 +49,9 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	{ url: "/w/acme/admin/integrations/outline", heading: "Outline", search: {} },
 	{
 		url: "/w/acme/admin/practices/reviews/?itemId=101&detail=item%3A101",
-		heading: "Reviews",
-		search: { itemId: "101", detail: "item:101" },
+		heading: "Work",
+		search: {},
+		destination: { href: "/w/acme/work/items/101#reviews" },
 	},
 	{ url: "/admin/feedback", heading: "Product feedback", search: {} },
 	{ url: "/admin/audit", heading: "Settings", search: {} },
@@ -67,21 +69,24 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, level = 1, search }) => {
-	server.use(
-		// The drawer over the reviews opens before its data, which the fixtures do not hold.
-		http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
-			HttpResponse.json({ status: 404 }, { status: 404 }),
-		),
-		...accountHandlers,
-		...instanceHandlers,
-		...workspaceHandlers(),
-	);
-	const { router } = renderRouteAtWithRouter(url);
-	await screen.findByRole("heading", { level, name: heading }, ROUTE_RENDER_WAIT);
-	await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
-	expect(router.state.location.search).toMatchObject(search);
-});
+it.each(POSTED_LINKS)(
+	"$url still opens its page",
+	async ({ url, heading, level = 1, search, destination }) => {
+		server.use(
+			// The drawer over the reviews opens before its data, which the fixtures do not hold.
+			http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
+				HttpResponse.json({ status: 404 }, { status: 404 }),
+			),
+			...accountHandlers,
+			...instanceHandlers,
+			...workspaceHandlers(),
+		);
+		const { router } = renderRouteAtWithRouter(url);
+		await screen.findByRole("heading", { level, name: heading }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
+		expect(router.state.location).toMatchObject({ search, ...destination });
+	},
+);
 
 it("opens the setting that the footer of a comment names", async () => {
 	server.use(...accountHandlers, ...workspaceHandlers());

@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
@@ -136,6 +137,9 @@ import reactor.core.publisher.Mono;
 
 /** Stored jobs, full repository bodies and row writes; only provider responses are controlled. */
 class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private GitHubTimelineRecorder timelineRecorder;
+
     @Autowired
     private ApplicationContext application;
 
@@ -314,6 +318,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                         application.getBean(GitHubGraphQlConfig.class),
                         coordinator),
                 application.getBean(GitHubIssueProcessor.class),
+                timelineRecorder,
                 application.getBean(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
                 sourceWrites,

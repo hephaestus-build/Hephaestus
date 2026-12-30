@@ -264,10 +264,6 @@ public class FeedbackCopyRepository {
         return rows.withRemovableCopy(workspaceId, developerId, feedbackIds, itemIds);
     }
 
-    public boolean removalAskedOfComment(long workspaceId, UUID feedbackId, String externalRef) {
-        return rows.removalAskedOfComment(workspaceId, feedbackId, externalRef);
-    }
-
     /** Whether a comment that a restore check found for this feedback belongs to other feedback on the same work. */
     public boolean otherFeedbackRecords(long workspaceId, UUID feedbackId, String externalRef) {
         return rows.otherFeedbackRecords(workspaceId, feedbackId, externalRef);
@@ -309,21 +305,10 @@ public class FeedbackCopyRepository {
         return corrections.oweRemoval(workspaceId, feedbackId, copyId);
     }
 
-    public int beginWrite(
-            long workspaceId,
-            UUID feedbackId,
-            UUID copyId,
-            Instant startedAt,
-            @Nullable String editedRef,
-            @Nullable String editedUrl) {
+    public int beginWrite(long workspaceId, UUID feedbackId, UUID copyId, Instant startedAt) {
         lockByFeedbackId(workspaceId, feedbackId);
         if (rows.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copyId, workspaceId)) return 0;
-        return writes.beginWrite(workspaceId, feedbackId, copyId, startedAt, editedRef, editedUrl);
-    }
-
-    public int nameEditedComment(
-            long workspaceId, UUID feedbackId, UUID copyId, String editedRef, @Nullable String editedUrl) {
-        return writes.nameEditedComment(workspaceId, feedbackId, copyId, editedRef, editedUrl);
+        return writes.beginWrite(workspaceId, feedbackId, copyId, startedAt);
     }
 
     public int confirmPosted(
@@ -378,14 +363,6 @@ public class FeedbackCopyRepository {
 
     public int recordWriteSent(long workspaceId, UUID feedbackId, Instant at) {
         return writes.recordWriteSent(workspaceId, feedbackId, at);
-    }
-
-    public int planRefused(long workspaceId, UUID feedbackId, UUID copyId) {
-        lockByFeedbackId(workspaceId, feedbackId);
-        boolean removed = rows.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copyId, workspaceId);
-        int changed = writes.planRefused(workspaceId, feedbackId, copyId, removed);
-        if (changed > 0) rows.reason(workspaceId, List.of(copyId), removed ? "REACTED_DISAGREE" : null);
-        return changed;
     }
 
     public int withholdNotWritten(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
@@ -446,13 +423,6 @@ public class FeedbackCopyRepository {
     public int withholdCopy(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
         lockByFeedbackId(workspaceId, feedbackId);
         int changed = plans.withholdCopy(workspaceId, feedbackId, copyId);
-        if (changed > 0) rows.reason(workspaceId, List.of(copyId), reason);
-        return changed;
-    }
-
-    public int withholdUnwritten(long workspaceId, UUID feedbackId, UUID copyId, String reason) {
-        lockByFeedbackId(workspaceId, feedbackId);
-        int changed = plans.withholdUnwritten(workspaceId, feedbackId, copyId);
         if (changed > 0) rows.reason(workspaceId, List.of(copyId), reason);
         return changed;
     }

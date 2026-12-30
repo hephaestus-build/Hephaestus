@@ -66,6 +66,19 @@ it("connects a page to a shared pattern and the pattern to its primitive", () =>
 	);
 });
 
+it("files the item pages under Work and keeps the tool components in Integrations", () => {
+	const { titles } = sharedStories();
+	expect(titles.get("integrations/github/components/WorkPage")).toBe(
+		"product/work/GitHub/WorkPage",
+	);
+	expect(titles.get("integrations/github/components/WorkContent")).toBe(
+		"integrations/GitHub/Components/WorkContent",
+	);
+	expect(titles.get("integrations/slack/items/thread/ThreadPage")).toBe(
+		"product/work/Slack/ThreadPage",
+	);
+});
+
 it("keeps review IDs unique", () => {
 	const ids = Object.values(reviewIds);
 	expect(new Set(ids).size).toBe(ids.length);

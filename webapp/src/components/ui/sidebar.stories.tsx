@@ -397,7 +397,7 @@ export const MobileNavigation = meta.story({
 		const last = await screen.findByRole("dialog", { name: "Navigation" });
 		await userEvent.click(within(last).getByRole("button", { name: "Close navigation" }));
 		await waitFor(async () => expect(trigger).toHaveFocus());
-		await expect(screen.queryByRole("dialog")).toBeNull();
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 	},
 });
 

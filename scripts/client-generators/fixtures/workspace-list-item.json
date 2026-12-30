@@ -7,9 +7,9 @@
 	"linkHosts": ["github.com"],
 	"onlyOwner": false,
 	"practicesEnabled": true,
-	"publishesPublicActivity": false,
 	"sites": [],
 	"status": "ACTIVE",
+	"workSources": [],
 	"workspaceAddress": "https://hephaestus.example/w/octo-org",
 	"workspaceSlug": "octo-org",
 	"propertyOfALaterRelease": { "kind": "unknown to this client", "count": 3 }

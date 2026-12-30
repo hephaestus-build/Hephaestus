@@ -127,12 +127,10 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldAnswerNotFoundWhenAWorkspacePublicActivityEnabledAndTheReaderIsNoMember() {
-        Workspace workspace = workspace("conversation-access-public");
-        workspace.setPublicActivityEnabled(true);
-        workspaces.save(workspace);
+    void shouldAnswerNotFoundWhenTheReaderIsNoMember() {
+        Workspace workspace = workspace("conversation-access-outsider");
 
-        // A public workspace does not admit a signed-in non-member: the filter answers as for a missing workspace.
+        // The filter answers a signed-in non-member as for a missing workspace.
         conversation(MEMBER, workspace).expectStatus().isNotFound().expectBody(Void.class);
         ask(MEMBER, workspace).expectStatus().isNotFound().expectBody(Void.class);
         client.get()

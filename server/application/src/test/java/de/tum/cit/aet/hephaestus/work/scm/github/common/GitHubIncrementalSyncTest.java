@@ -237,6 +237,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                             """, List.of());
                 }),
                 mock(GitHubIssueProcessor.class),
+                mock(GitHubTimelineRecorder.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(transactions),
@@ -252,6 +253,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                 mock(PullRequestRepository.class),
                 clients,
                 mock(GitHubPullRequestProcessor.class),
+                mock(GitHubTimelineRecorder.class),
                 mock(GitHubClosingIssueClient.class),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),

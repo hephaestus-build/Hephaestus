@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
@@ -163,6 +164,7 @@ public class GitHubHistoricalBackfillService {
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubIssueProcessor issueProcessor;
+    private final GitHubTimelineRecorder timelines;
     private final GitHubIssueCommentProcessor issueCommentProcessor;
     private final GitHubPullRequestProcessor prProcessor;
     private final GitHubClosingIssueClient closingIssueClient;
@@ -197,7 +199,8 @@ public class GitHubHistoricalBackfillService {
             SourceWrites sourceWrites,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
             ActivityLedgerRepair activityLedgerRepair,
-            GitHubBackfillRepair backfillRepair) {
+            GitHubBackfillRepair backfillRepair,
+            GitHubTimelineRecorder timelines) {
         this.syncTargetProvider = syncTargetProvider;
         this.backfillStateProvider = backfillStateProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
@@ -205,6 +208,7 @@ public class GitHubHistoricalBackfillService {
         this.graphQlClientProvider = graphQlClientProvider;
         this.exceptionClassifier = exceptionClassifier;
         this.issueProcessor = issueProcessor;
+        this.timelines = timelines;
         this.issueCommentProcessor = issueCommentProcessor;
         this.prProcessor = prProcessor;
         this.closingIssueClient = closingIssueClient;
@@ -1233,6 +1237,7 @@ public class GitHubHistoricalBackfillService {
                 if (issueData != null && issueData.issue() != null) {
                     Issue processed = issueProcessor.process(issueData.issue(), context);
                     if (processed != null) {
+                        timelines.record(processed, issueData.timeline(), context);
                         issueCount++;
                         // Track min/max for progress visibility
                         int number = processed.getNumber();
@@ -1338,6 +1343,7 @@ public class GitHubHistoricalBackfillService {
                 {
                     PullRequest processed = prProcessor.process(prData.pullRequest(), context);
                     if (processed != null) {
+                        timelines.record(processed, prData.timeline(), context);
                         prCount++;
                         // Track min/max for progress visibility
                         int number = processed.getNumber();

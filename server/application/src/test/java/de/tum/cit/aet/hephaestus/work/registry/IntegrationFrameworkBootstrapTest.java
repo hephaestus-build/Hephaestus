@@ -8,9 +8,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor.Words;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -94,6 +98,58 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         assertThatThrownBy(bootstrap(registry, tools, List.of())::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Conflicting integration declarations for GITLAB");
+    }
+
+    @Test
+    void shouldRefusePlacesAndActivitiesThatContradictThemselvesWhenTheToolIsOff() {
+        var words = new Words("place", "places");
+        var role = new PlaceKind.Role("OWNER", "Owner");
+        var board = new ItemKind(ItemKind.CAPTURED_BOARD);
+        var registry = new IntegrationManifestRegistry(List.of(new IntegrationManifest() {
+            @Override
+            public IntegrationKind kind() {
+                return IntegrationKind.SLACK;
+            }
+
+            @Override
+            public Capabilities capabilities() {
+                return CapabilitiesFixture.declaring(Set.of());
+            }
+
+            @Override
+            public ReviewContribution reviewContribution() {
+                return ReviewContribution.none();
+            }
+
+            @Override
+            public Set<ItemKind> submittedKinds() {
+                return Set.of(board);
+            }
+
+            @Override
+            public List<PlaceKind> placeKinds() {
+                return List.of(
+                        new PlaceKind("SHELF", words, Set.of("ROOM"), List.of(role, role)),
+                        new PlaceKind("ROOM", words, Set.of("ROOM")),
+                        new PlaceKind("ROOM", words, Set.of("SHELF")));
+            }
+
+            @Override
+            public List<ActivityWord> activityWords() {
+                return List.of(
+                        new ActivityWord("SENT", board, "sent", words),
+                        new ActivityWord("SENT", board, "sent", words),
+                        new ActivityWord("WROTE", new ItemKind(ItemKind.DOCUMENT), "wrote", words));
+            }
+        }));
+
+        assertThatThrownBy(bootstrap(registry, tool(IntegrationKind.SLACK, false), List.of())::validate)
+                .hasMessageContaining("SLACK puts the place SHELF within ROOM, which it does not declare before it")
+                .hasMessageContaining("SLACK declares a role of SHELF twice")
+                .hasMessageContaining("SLACK declares the place ROOM twice")
+                .hasMessageContaining("SLACK declares the activity SENT twice")
+                .hasMessageContaining("SLACK declares the activity WROTE on work that it does not have")
+                .hasMessageNotContaining("ROOM within ROOM");
     }
 
     private static Connections tool(IntegrationKind kind, boolean turnedOn) {

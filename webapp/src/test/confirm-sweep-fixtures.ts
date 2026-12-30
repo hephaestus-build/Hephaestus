@@ -3,6 +3,7 @@ import { exampleWireReference, exampleReference } from "@/stories/integrations/t
 
 import type {
 	AccountAiChoice,
+	Person,
 	ActivityWork,
 	ActivityWorkList,
 	AdmittedWorkDetail,
@@ -24,7 +25,6 @@ import type {
 	GitHubInstallation,
 	IntegrationCatalogEntry,
 	ModelAssignment,
-	PublicActivityWorkspaceSettings,
 	Workspace,
 	WorkspaceOnboardingLink,
 	WorkspaceOnboardingSettings,
@@ -101,7 +101,7 @@ import {
 	ACROSS_WORKSPACE,
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
-import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
+import { openProfileReviewDetail, profileReviews } from "@/stories/profile-reviews-story-mock-data";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
 
@@ -227,9 +227,6 @@ export const instanceHandlers = [
 	http.get("*/admin/settings/silent-mode", () =>
 		HttpResponse.json({ engaged: false, etag: '"1"' }),
 	),
-	http.get("*/admin/settings/public-activity", () =>
-		HttpResponse.json({ allowed: true, etag: '"1"' }),
-	),
 	http.get("*/admin/settings/public-usage", () => HttpResponse.json({ allowed: true })),
 	http.get("*/admin/release", () => HttpResponse.json(release)),
 	http.get("*/admin/configuration-readiness", () => HttpResponse.json([])),
@@ -313,7 +310,11 @@ export const instanceHandlers = [
 export const accountHandlers = [
 	http.get("*/workspaces", () =>
 		HttpResponse.json([
-			workspaceListItem(WORKSPACE, { displayName: "Acme", practicesEnabled: true }),
+			workspaceListItem(WORKSPACE, {
+				displayName: "Acme",
+				practicesEnabled: true,
+				activitySources: [exampleReference({ provider: "GITHUB", kind: "tool", id: "17" })],
+			}),
 			workspaceListItem(GITLAB_WORKSPACE, {
 				id: 2,
 				displayName: "LRZ",
@@ -393,6 +394,7 @@ export const accountHandlers = [
 					id: "U0OCTO",
 					title: "Octo in Slack",
 				}),
+				canDisconnect: true,
 				subject: "U0OCTO",
 				displayName: "Octo in Slack",
 			},
@@ -456,7 +458,7 @@ const workspace = {
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
 	hasScmIdentity: true,
-	ownActivitySources: [],
+	ownActivitySources: [ada.reference.origin.sourceKey],
 	hasRoster: true,
 	createdAt: CREATED,
 	updatedAt: CREATED,
@@ -465,7 +467,6 @@ const workspace = {
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,
-	publicActivityEnabled: true,
 } satisfies Wire<Workspace>;
 
 const integrations = [
@@ -699,11 +700,10 @@ const onboarding = {
 	revision: 1,
 } satisfies WorkspaceOnboardingSettings;
 
-const publicActivity = {
-	enabled: true,
-	allowSearchEngines: false,
-	contributorsWithoutAccount: false,
-} satisfies PublicActivityWorkspaceSettings;
+export const DIRECTORY_PERSON = {
+	key: "person.ada",
+	accounts: [{ key: "account.ada", automated: false, places: [], reference: ada.reference }],
+} satisfies Person;
 
 const people = peopleOf(PEOPLE);
 
@@ -830,9 +830,6 @@ export function workspaceHandlers() {
 			HttpResponse.json({ total: 0 }),
 		),
 		http.get("*/workspaces/:workspaceSlug/config-audit", () => HttpResponse.json({ content: [] })),
-		http.get("*/workspaces/:workspaceSlug/public-activity", () =>
-			HttpResponse.json(publicActivity),
-		),
 		http.get("*/workspaces/:workspaceSlug/activity/hidden-contributors", () =>
 			HttpResponse.json([]),
 		),
@@ -1000,7 +997,35 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () =>
 			HttpResponse.json(Object.values(groupStandings)),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () => HttpResponse.json([])),
+		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () =>
+			HttpResponse.json([
+				{
+					slug: "explain-the-change",
+					name: "Explain the change",
+					whyItMatters: "Readers need context.",
+					whatGoodLooksLike: null,
+					group: null,
+				},
+			]),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/explain-the-change/guidance", () =>
+			HttpResponse.json({ practiceSlug: "explain-the-change", guide: null, visual: null }),
+		),
+		http.get("*/workspaces/:workspaceSlug/practice-profile/reviews/:reviewId", () =>
+			HttpResponse.json(openProfileReviewDetail),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/results/:resultId/evidence/HEADER", () =>
+			HttpResponse.json({ kind: "UNAVAILABLE" }),
+		),
+		http.get("*/workspaces/:workspaceSlug/places", () =>
+			HttpResponse.json({ places: [], tools: [] }),
+		),
+		http.get("*/workspaces/:workspaceSlug/people", () =>
+			HttpResponse.json({ content: [DIRECTORY_PERSON] }),
+		),
+		http.get(`*/workspaces/:workspaceSlug/people/${DIRECTORY_PERSON.key}`, () =>
+			HttpResponse.json(DIRECTORY_PERSON),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),
 		),

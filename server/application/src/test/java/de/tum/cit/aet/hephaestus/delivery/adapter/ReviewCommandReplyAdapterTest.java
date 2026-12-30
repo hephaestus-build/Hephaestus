@@ -103,7 +103,6 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                         requests.getAllValues().get(2).deliveryKey(),
                         requests.getAllValues().get(3).deliveryKey());
         assertThat(first.payload().path("provider").asString()).isEqualTo("GITHUB");
-        assertThat(adapter.variants()).isNotNull();
         verifyNoInteractions(sink, fence);
     }
 

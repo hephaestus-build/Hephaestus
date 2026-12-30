@@ -265,6 +265,24 @@ public sealed interface ProviderReference {
                     null);
         }
 
+        public Visible withState(State current) {
+            return new Visible(
+                    availability,
+                    id,
+                    kind,
+                    origin,
+                    noun,
+                    nativeLabel,
+                    title,
+                    path,
+                    url,
+                    avatarUrl,
+                    current,
+                    traits,
+                    place,
+                    itemId);
+        }
+
         /** Call only after Work admits this exact item for the reader of a member response. */
         public Visible withItemId(String admittedId) {
             return new Visible(

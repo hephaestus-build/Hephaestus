@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import java.io.ByteArrayOutputStream;
@@ -56,6 +57,7 @@ public class ReviewedDiff {
     private final GitRepositoryManager git;
     private final ScmItemSourceAccess authors;
     private final RepositoryReadAccess access;
+    private final ScmLinks links;
 
     public @Nullable WorkChangesDTO current(
             ItemRef item,
@@ -72,7 +74,12 @@ public class ReviewedDiff {
                 || connection == null
                 || !connection.toString().equals(work.origin().sourceKey())
                 || !work.origin().provider().equals(item.sourceTool())
-                || access.proof(item.workspaceId(), connection, repositoryId, accountId)
+                || access.proof(
+                                item.workspaceId(),
+                                connection,
+                                repositoryId,
+                                accountId,
+                                Set.of(Feature.CHANGES, Feature.FILES))
                         .isEmpty()
                 || !authors.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
                         .isEmpty()
@@ -80,13 +87,14 @@ public class ReviewedDiff {
         try {
             return git.read(
                     new RepositoryKey(item.workspaceId(), repositoryId),
-                    repo -> files(repo, work, ObjectId.fromString(target), ObjectId.fromString(head)));
+                    repo -> files(repo, work, ObjectId.fromString(target), ObjectId.fromString(head), links));
         } catch (GitRepositoryManager.GitOperationException missing) {
             return null;
         }
     }
 
-    static @Nullable WorkChangesDTO files(Repository repo, ProviderReference work, ObjectId target, ObjectId head)
+    static @Nullable WorkChangesDTO files(
+            Repository repo, ProviderReference work, ObjectId target, ObjectId head, ScmLinks links)
             throws IOException {
         var base = RepositoryDiff.reviewBase(repo, target, head);
         if (base == null) return null;
@@ -110,7 +118,7 @@ public class ReviewedDiff {
                 boolean removed = trees.getFileMode(1).equals(FileMode.MISSING);
                 String status =
                         removed ? "DELETED" : trees.getFileMode(0).equals(FileMode.MISSING) ? "ADDED" : "MODIFIED";
-                String url = ScmLinks.file(work, removed ? base.name() : head.name(), path);
+                String url = links.file(work, removed ? base.name() : head.name(), path);
                 var change = patch(blob(repo, before, path), blob(repo, after, path));
                 var shown = new ArrayList<EvidencePiece.Line>();
                 boolean partial = change == null;
@@ -198,7 +206,7 @@ public class ReviewedDiff {
                             blob(repo, base, location.path()), blob(repo, head, location.path()), citation, location);
                 }
             });
-            var url = ScmLinks.file(source, location.revision(), location.path());
+            var url = links.file(source, location.revision(), location.path());
             var numbered = hunk == null ? List.<EvidencePiece.Line>of() : lines(hunk, url, location.side());
             if (hunk != null && !numbered.isEmpty())
                 return new EvidencePiece.Diff(

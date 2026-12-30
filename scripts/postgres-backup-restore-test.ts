@@ -187,11 +187,10 @@ try {
 			target,
 			"pg_restore",
 			"-U",
-			"hephaestus_owner",
+			"root",
 			"-d",
 			"hephaestus",
-			"--no-owner",
-			"--no-acl",
+			"--exit-on-error",
 			"--single-transaction",
 		],
 		{ input: dump, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...bounded(6 * 60 * 1000) },
@@ -200,7 +199,8 @@ try {
 		throw new Error(`restore ${howItEnded(restore)}:\n${restore.stdout}${restore.stderr}`);
 	}
 
-	// A dump without database ACLs can restore the change-set history without the revocation.
+	// A restore into an existing database leaves the ACL of that database, so the change-set history can say that
+	// TEMPORARY is revoked while the database still grants it.
 	applyDatabaseRoles(target, "hephaestus", credentials);
 	if (
 		sql(

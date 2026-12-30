@@ -45,7 +45,7 @@ export const Default = meta.story({
 
 /** Where there is room — a tile, a chart's legend — each count says what it counts. */
 export const Labelled = meta.story({
-	args: { display: "labelled" },
+	args: { display: "labelled", provider: "GITLAB" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("on code")).toBeVisible();
 		await expect(canvas.getByText("changes requested")).toBeVisible();

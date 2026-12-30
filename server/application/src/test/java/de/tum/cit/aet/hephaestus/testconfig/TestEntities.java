@@ -110,7 +110,6 @@ public final class TestEntities {
         ws.setDisplayName("Workspace " + slug);
         ws.setAccountLogin(slug + "-org");
         ws.setAccountType(AccountType.ORG);
-        ws.setPublicActivityEnabled(true);
         ws.resume();
         return ws;
     }

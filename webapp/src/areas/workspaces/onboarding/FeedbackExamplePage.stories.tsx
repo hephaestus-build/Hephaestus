@@ -85,7 +85,9 @@ export const GitLab = meta.story({
 		]),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/!28 fixed.*!34 fixed/u)).toBeVisible();
+		const explanation = canvas.getByText(/fixed the coupon check/u);
+		await expect(explanation).toBeVisible();
+		await expect(explanation).toHaveTextContent(/!28 fixed.*!34 fixed/u);
 		await expect(canvas.getByText("Recurring in two merge requests")).toBeVisible();
 	},
 });

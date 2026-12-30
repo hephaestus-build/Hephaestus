@@ -246,6 +246,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
         boolean getConfirmedPublic();
 
+        boolean getGitLab();
+
         long getConnectionId();
 
         long getGeneration();
@@ -261,10 +263,11 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query(
             value =
                     "SELECT m.id AS \"id\", m.native_id AS \"nativeId\", m.connection_id AS \"connectionId\","
-                            + " m.proof_generation AS generation, m.repository_visibility_confirmed_at AS \"publicAt\","
+                            + " p.type = 'GITLAB' AS \"gitLab\", m.proof_generation AS generation, m.repository_visibility_confirmed_at AS \"publicAt\","
                             + " m.readers_synced_at AS \"readersAt\", coalesce(("
                             + PublicRepositoryVisibility.MONITOR
                             + "), false) AS \"confirmedPublic\" FROM repository_to_monitor m"
+                            + " JOIN identity_provider_view p ON p.id=m.provider_id"
                             + " JOIN repository_proof current_proof ON current_proof.monitor_id=m.id AND current_proof.workspace_id=m.workspace_id"
                             + " WHERE m.workspace_id = :workspaceId AND m.unavailable_since IS NULL AND current_proof.is_current",
             nativeQuery = true)

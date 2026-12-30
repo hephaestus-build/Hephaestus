@@ -22,6 +22,7 @@ import {
 	getWorkspaceSyncProgressOptions,
 	getOwnActivityQueryKey,
 	getSourceActivityInfiniteQueryKey,
+	getSourceActivityQueryKey,
 	getOwnActivityWorkInfiniteQueryKey,
 	getOwnActivityWorkListQueryKey,
 } from "@/api/@tanstack/react-query.gen";
@@ -36,7 +37,13 @@ import {
 	getActivityWork,
 	getActivityWorkList,
 } from "@/api/sdk.gen";
-import type { VisibleReference, ActivityWork, ActivityPeople } from "@/api/types.gen";
+import type {
+	VisibleReference,
+	ActivityWork,
+	ActivityPeople,
+	ActivityWorkList,
+	GetSourceActivityResponse,
+} from "@/api/types.gen";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
 import { activityKind, type ActivityKind } from "@/areas/work/activity/activity-kind-defs";
 import {
@@ -46,11 +53,16 @@ import {
 	previousPeriod,
 } from "@/areas/work/activity/activity-period";
 import { overviewOf, tallyOf } from "@/areas/work/activity/activity-tally";
-import type { ActivityPeopleState } from "@/areas/work/activity/ActivityPeopleTable";
 import type { MemberWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
-import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
+import {
+	SOURCE_COPY_SIZE,
+	copyCount,
+	sourceActivityMarkdown,
+	workLogMarkdown,
+} from "@/areas/work/activity/work-log-markdown";
+import type { ActivityPeopleState } from "@/areas/work/activity/workspace-people";
 import { refKey } from "@/integrations/items/ladder";
 import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";
@@ -316,25 +328,38 @@ export function useWorkspaceSyncing(workspaceSlug: string, enabled: boolean): bo
 	return syncing;
 }
 
-/**
- * The whole range as text to copy. It is read when the dialog opens, in one response that holds all
- * of it or, above the server's limit, none of it. An earlier opening's text never stands in, since
- * what the dialog shows is what is copied.
- */
-function useWorkCopy({
-	userId,
-	own = false,
-	workspace = false,
-	kinds,
-	copy,
-	enabled = true,
-	...scope
-}: ActivityWorkRequest): CopyWorkActionProps {
+function sourceFilter(work: ActivityWorkRequest, source?: string) {
+	return { ...periodQuery(work.period), own: work.own === true, source, team: work.team };
+}
+
+/** Read the selected scope again on open. The preview and the clipboard use the same response. */
+function useWorkCopy(
+	{
+		userId,
+		own = false,
+		workspace = false,
+		kinds,
+		copy,
+		enabled = true,
+		...scope
+	}: ActivityWorkRequest,
+	combined?: ReturnType<typeof sourceFilter>,
+): CopyWorkActionProps {
 	const { workspaceSlug, period } = scope;
 	const [openFor, setOpenFor] = useState<string>();
 	const subjectKnown = own || workspace || userId !== undefined;
 	const query = { ...scopeQuery(scope), kinds: kinds && [...kinds] };
 	const options = (() => {
+		if (combined) {
+			const request = { path: { workspaceSlug }, query: { ...combined, size: SOURCE_COPY_SIZE } };
+			return {
+				queryKey: getSourceActivityQueryKey(request),
+				queryFn: async ({ signal }: { signal: AbortSignal }) => {
+					const { data } = await getSourceActivity({ ...request, signal, throwOnError: true });
+					return data;
+				},
+			};
+		}
 		if (userId !== undefined) {
 			const request = { path: { workspaceSlug, userId }, query };
 			return {
@@ -373,9 +398,10 @@ function useWorkCopy({
 		setOpenFor(undefined);
 	}
 	const open = openFor !== undefined && openFor === subject;
-	const list = useQuery({
+	const list = useQuery<ActivityWorkList | GetSourceActivityResponse>({
 		...options,
 		enabled: open,
+		gcTime: 0,
 		staleTime: 0,
 		refetchOnWindowFocus: false,
 	});
@@ -384,8 +410,16 @@ function useWorkCopy({
 		open,
 		onOpenChange: (next) => setOpenFor(next ? subject : undefined),
 		state: panelState(list, (data): WorkCopyState => {
-			if (list.isFetching) {
+			if (list.fetchStatus !== "idle") {
 				return { status: "loading" };
+			}
+			const format = {
+				title: `${copy.title}, ${periodDays(period, "to" in data ? data.to : new Date(list.dataUpdatedAt))}`,
+				people: copy.people,
+				timeZone: browserTimeZone(),
+			};
+			if (!("tooLong" in data)) {
+				return { status: "ready", copy: sourceActivityMarkdown(data, format) };
 			}
 			if (data.tooLong) {
 				return { status: "tooLong" };
@@ -393,15 +427,13 @@ function useWorkCopy({
 			return {
 				status: "ready",
 				copy: workLogMarkdown(data.content, {
-					title: `${copy.title}, ${periodDays(period, data.to)}`,
-					people: copy.people,
-					timeZone: browserTimeZone(),
+					...format,
 					coverage: data.coverage,
 				}),
 			};
 		}),
 		onCopy: (content) => {
-			void copyRichText(content, `Copied ${itemCount(content.count)}`).then((copied) => {
+			void copyRichText(content, `Copied ${copyCount(content)}`).then((copied) => {
 				if (copied) {
 					setOpenFor(undefined);
 				}
@@ -414,20 +446,16 @@ function useWorkCopy({
 function useSourceActivity({
 	workspaceSlug,
 	period,
-	own,
-	source,
-	team,
+	combined,
 	copy,
 	enabled,
 }: Pick<ActivityScope, "workspaceSlug" | "period"> & {
-	own: boolean;
-	source?: string;
-	team?: string;
-	copy?: CopyWorkActionProps;
+	combined: ReturnType<typeof sourceFilter>;
+	copy: CopyWorkActionProps;
 	enabled: boolean;
 }): MemberWorkLogState | undefined {
 	const path = { workspaceSlug };
-	const filter = { ...periodQuery(period), own, source, team, size: WORK_PAGE_SIZE };
+	const filter = { ...combined, size: WORK_PAGE_SIZE };
 	const queryKey = getSourceActivityInfiniteQueryKey({ path, query: filter });
 	const query = useInfiniteQuery({
 		// Revoking a channel or disconnecting a source can erase work while this page is closed.
@@ -541,23 +569,25 @@ export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 	return useCodeActivity(work, copy);
 }
 
-/** Source control exports have their own bounded read, even when the timeline spans tools. */
+/** The preview uses the same filters as the timeline, including for members without a code account. */
 export function useMemberTimeline(
 	work: ActivityWorkRequest,
 	mixed: boolean,
 	source: string | undefined,
 	ready: boolean,
 ) {
-	const copy = useWorkCopy(work);
+	const combined = sourceFilter(work, source);
+	const copy = useWorkCopy(
+		mixed ? { ...work, enabled: ready } : work,
+		mixed ? combined : undefined,
+	);
 	const code = useCodeActivity({ ...work, enabled: !mixed && work.enabled !== false }, copy);
 	const history = useSourceActivity({
 		workspaceSlug: work.workspaceSlug,
 		period: work.period,
-		team: work.team,
-		own: work.own === true,
-		source,
+		combined,
 		enabled: mixed && ready,
-		copy: work.enabled === false ? undefined : copy,
+		copy,
 	});
 	return history ?? code;
 }

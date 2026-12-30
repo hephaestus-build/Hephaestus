@@ -1,8 +1,8 @@
 import type { AccountRef, TeamInfo, WorkspaceMembership } from "@/api/types.gen";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 function team(id: number, name: string, logins: string[]): TeamInfo {
-	return {
+	return exampleTeam({
 		id,
 		reference: exampleReference({ kind: "team", provider: "GITHUB", id: String(id), title: name }),
 		slug: `team-${id}`,
@@ -21,7 +21,7 @@ function team(id: number, name: string, logins: string[]): TeamInfo {
 				nativeLabel: login,
 			}),
 		})),
-	};
+	});
 }
 
 export function memberAccount(id: string, overrides: Partial<AccountRef> = {}): AccountRef {
@@ -46,7 +46,6 @@ export function membership(
 		eligibleForPracticeReview: true,
 		inReviewScope: true,
 		roleSource: "PROVIDER",
-		publicActivity: null,
 		...overrides,
 	};
 }

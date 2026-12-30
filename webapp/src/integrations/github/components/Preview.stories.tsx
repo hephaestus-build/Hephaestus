@@ -21,7 +21,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Save the last stop")).toBeVisible();
-		await expect(canvas.getByText("Merged")).toBeVisible();
+		await expect(await canvas.findByText("Merged")).toBeVisible();
 	},
 });
 export const Light = meta.story({ globals: { theme: "light" } });
@@ -45,7 +45,7 @@ export const PullRequestPreview = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Open")).toBeVisible();
 		await expect(canvas.getByText("Failure")).toBeVisible();
-		await expect(canvas.queryByText("Some checks were not successful")).toBeNull();
+		await expect(canvas.queryByText("Checks failing")).toBeNull();
 		await expect(canvas.queryByText("Review required")).toBeNull();
 	},
 });

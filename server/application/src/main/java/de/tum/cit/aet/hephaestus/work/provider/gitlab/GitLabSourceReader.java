@@ -26,12 +26,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -97,7 +99,12 @@ class GitLabSourceReader implements SourceOperationManifest.Reader {
                         .filter(provider -> provider.type() == IdentityProviderType.GITLAB
                                 && ScmOrigin.same(provider.serverUrl(), active.origin()))
                         .isEmpty()) return Optional.empty();
-        var grant = readers.proof(workspace, connection, origin.repositoryId(), access.accountId())
+        var grant = readers.proof(
+                        workspace,
+                        connection,
+                        origin.repositoryId(),
+                        access.accountId(),
+                        Set.of(item.kind().equals(ScmItemEvents.ISSUE) ? Feature.ISSUES : Feature.CHANGES))
                 .filter(proof -> proof.expiresAt().isAfter(clock.instant()))
                 .orElse(null);
         var purpose = access.ownerKind().equals("mentor")

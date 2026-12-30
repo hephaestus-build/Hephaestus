@@ -9,8 +9,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** One delivery path for answers, notices and channel announcements. Each stored kind keeps its own payload. */
-public record SlackMessageAdapter(ActionKind kind, Owner owner, ActionVariants variants)
-        implements ActionAdapter, RestoreFollowUp {
+public record SlackMessageAdapter(ActionKind kind, Owner owner) implements ActionAdapter, RestoreFollowUp {
     public static final Duration REREAD = Duration.ofMinutes(1);
     // Leave time for the write fence even if Slack limits the second page.
     private static final int LOOK_PAGES = 2;

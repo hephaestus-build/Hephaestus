@@ -463,7 +463,6 @@ const workspaceDetail: Wire<Workspace> = {
 	boardReviewsEnabled: false,
 	practicesEnabled: true,
 	providerType: "GITHUB",
-	publicActivityEnabled: false,
 	status: "ACTIVE",
 	updatedAt: daysAgo(2),
 	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,

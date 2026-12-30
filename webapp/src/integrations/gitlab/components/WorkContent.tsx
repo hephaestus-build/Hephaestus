@@ -1,55 +1,79 @@
 import { cn } from "cn";
+import type { ReactNode } from "react";
 import type { GitLabDetail } from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
+import { useNow } from "@/hooks/use-now";
 import { adapter } from "@/integrations/gitlab/artwork";
-import { QuestionO } from "@/integrations/gitlab/foundations/glyphs";
 import { GitLabDiffStat } from "@/integrations/gitlab/items/pull-request/DiffStat";
+import { GitLabReviewers } from "@/integrations/gitlab/items/pull-request/Review";
+import { GitLabTestReport } from "@/integrations/gitlab/items/pull-request/TestReport";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ScmContent } from "@/integrations/items/ScmContent";
-import { asDate, durationBetween } from "@/lib/dates";
+import { timeAgo } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
-import { hasText } from "@/lib/text";
+import { noteActor } from "./actor";
 import { Badge } from "./Badge";
 import { GitLabDiff } from "./Diff";
-import { GitLabIdentity } from "./Identity";
+import { GitLabAvatar, GitLabIdentity } from "./Identity";
 import { Label as GitLabLabel } from "./Label";
+import { GitLabNote } from "./Note";
 import { GitLabReference } from "./Reference";
-import { state } from "./states";
-import { Timestamp } from "./Timestamp";
+import { sidebarParts } from "./work-sidebar";
+import { PipelineJobs, pipelineStatus } from "./WorkPipeline";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface WorkContentProps {
 	detail: GitLabDetail;
 	level: 2 | 3;
+	afterSummary?: ReactNode;
 }
 
-export function WorkContent({ detail, level }: WorkContentProps) {
-	const { checks, reviewDecision } = detail.work;
-	const { checkRuns, changedFiles, additions, deletions, pipelineUrl, headSha, commitUrl } = detail;
-	const showHead = hasText(headSha) && headSha !== checkRuns?.sha;
+export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
+	const now = useNow();
+	const { reviewDecision, type } = detail.work;
+	const { changedFiles, additions, deletions, pipelineUrl } = detail;
 	const hasChanges =
-		changedFiles !== undefined || additions !== undefined || deletions !== undefined;
-	let pipeline = checks && adapter.state("scm.check_rollup", checks);
-	if (hasText(detail.pipelineStatus)) {
-		const status = adapter.state("scm.pipeline", detail.pipelineStatus);
-		pipeline = status
-			? { ...status, label: `Pipeline ${status.label.toLowerCase()}` }
-			: state("Pipeline status unknown", QuestionO);
-	}
+		type === "PULL_REQUEST" &&
+		(changedFiles !== undefined || additions !== undefined || deletions !== undefined);
+	const pipeline = pipelineStatus(detail);
 	const decision = reviewDecision && adapter.state("scm.review_decision", reviewDecision);
 	return (
 		<ScmContent
 			detail={detail}
-			level={level}
-			renderAuthor={({ id, login, title, avatarUrl, url }) => (
-				<ProviderLink href={url}>
-					<GitLabIdentity
-						register="compact"
-						actor={{ id, name: title ?? login, handle: login, avatarUrl: address(avatarUrl)?.href }}
-					/>
-				</ProviderLink>
+			renderComment={({ author, body, createdAt, url }) => (
+				<GitLabNote
+					register="native"
+					note={{
+						author: noteActor(author),
+						at: createdAt,
+						age: timeAgo(createdAt, now),
+						timeUrl: url,
+						text: body,
+					}}
+				/>
 			)}
+			afterSummary={afterSummary}
+			level={level}
+			renderAuthor={({ id, login, title, avatarUrl, url }) => {
+				const actor = {
+					id,
+					name: title ?? login,
+					handle: login,
+					avatarUrl: address(avatarUrl)?.href,
+				};
+				return address(url) ? (
+					<ProviderLink href={url}>
+						<GitLabIdentity register="compact" actor={actor} />
+					</ProviderLink>
+				) : (
+					<>
+						<GitLabAvatar actor={actor} />
+						<AccountRef provider={adapter.provider} name={actor.name} login={login} />
+					</>
+				);
+			}}
 			renderBranch={(name) => (
 				<GitLabReference value={{ kind: "branch", name }} register="compact" />
 			)}
@@ -57,7 +81,6 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 			renderDiffStat={(file) => (
 				<GitLabDiffStat additions={file.additions} deletions={file.deletions} />
 			)}
-			renderLabel={(label) => <GitLabLabel label={label} register="compact" />}
 			checks={
 				pipeline && (
 					<ProviderLink href={pipelineUrl}>
@@ -67,95 +90,83 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 			}
 			review={decision && <Badge value={decision} register="native" />}
 		>
-			{detail.work.type === "PULL_REQUEST" && (hasChanges || checkRuns || showHead) ? (
-				<div className={cn(css.base, css.stack)}>
-					{hasChanges && (
-						<div className={css.row}>
-							<b>Changes</b>
-							{changedFiles !== undefined && (
-								<span>
-									{formatNumber(changedFiles)} {changedFiles === 1 ? "file" : "files"}
-								</span>
-							)}
-							<GitLabDiffStat additions={additions} deletions={deletions} />
-						</div>
+			{hasChanges ? (
+				<div className={cn(css.base, css.row)}>
+					<b>Changes</b>
+					{changedFiles !== undefined && (
+						<span>
+							{formatNumber(changedFiles)} {changedFiles === 1 ? "file" : "files"}
+						</span>
 					)}
-					{showHead && (
-						<div className={css.row}>
-							<b>Latest commit</b>
-							<ProviderLink href={commitUrl}>
-								<GitLabReference
-									value={{ kind: "commit", sha: headSha.slice(0, 8) }}
-									register="compact"
-								/>
-							</ProviderLink>
-							<CopyButton value={headSha} aria-label="Copy commit hash" />
-						</div>
-					)}
-					{checkRuns && (
-						<PipelineJobs
-							checkRuns={checkRuns}
-							commitUrl={headSha === checkRuns.sha ? commitUrl : undefined}
-						/>
-					)}
+					<GitLabDiffStat additions={additions} deletions={deletions} />
 				</div>
 			) : null}
 		</ScmContent>
 	);
 }
 
-function PipelineJobs({
-	checkRuns,
-	commitUrl,
-}: {
-	checkRuns: NonNullable<GitLabDetail["checkRuns"]>;
-	commitUrl?: string;
-}) {
+/** Reviewers, labels, and the pipeline with its jobs and tests, beside the merge request. */
+export function WorkSidebar({ detail, level }: Pick<WorkContentProps, "detail" | "level">) {
+	const { reviewers, labels, jobs, latestCommit, report } = sidebarParts(detail);
+	const { headSha, commitUrl } = detail;
+	const pipeline = jobs !== undefined || latestCommit !== undefined || report !== undefined;
+	if (reviewers.length === 0 && labels.length === 0 && !pipeline) {
+		return null;
+	}
+	const Title = `h${level}` as const;
 	return (
-		<div className={cn(css.panel, css.dense)}>
-			<div className={css.bar}>
-				<b>Jobs</b>
-				<ProviderLink href={commitUrl}>
-					<GitLabReference
-						value={{ kind: "commit", sha: checkRuns.sha.slice(0, 8) }}
-						register="compact"
-					/>
-				</ProviderLink>
-				<CopyButton value={checkRuns.sha} aria-label="Copy checked commit hash" />
-				<span className={css.subtle}>
-					Checked <Timestamp at={checkRuns.observedAt} />
-				</span>
-			</div>
-			{!checkRuns.complete && <p className={css.inset}>The job list is incomplete.</p>}
-			{checkRuns.complete && checkRuns.runs.length === 0 && (
-				<p className={css.inset}>No jobs for this commit.</p>
-			)}
-			{checkRuns.runs.length > 0 && (
-				<ul aria-label="Pipeline jobs" className={css.inset}>
-					{checkRuns.runs.map((job, index) => {
-						const status =
-							adapter.state("scm.job", job.state) ?? state("Job status unknown", QuestionO);
-						const start = asDate(job.startedAt);
-						const end = asDate(job.finishedAt);
-						return (
-							<li
-								key={JSON.stringify([job.group, job.name, index])}
-								className={cn(css.job, "w-full")}
-							>
-								<Badge value={status} register="compact" />
-								<span className={cn(css.grow, css.row)}>
-									{hasText(job.group) && <bdi className={css.subtle}>{job.group}</bdi>}
-									<ProviderLink href={job.url}>
-										<bdi>{job.name}</bdi>
-									</ProviderLink>
-								</span>
-								{job.finished && start && end && end >= start && (
-									<span className={css.subtle}>{durationBetween(start, end)}</span>
-								)}
-							</li>
-						);
+		<div data-agent-hidden className={cn(css.base, css.sidebar)}>
+			{reviewers.length > 0 && (
+				<GitLabReviewers
+					register="compact"
+					level={level}
+					reviewers={reviewers.map(({ id, login, reference, verdict }) => {
+						const name = reference.title ?? login;
+						return {
+							actor: { id, handle: login, name, avatarUrl: address(reference.avatarUrl)?.href },
+							verdict,
+							label: address(reference.url) ? (
+								<ProviderLink href={reference.url}>{name}</ProviderLink>
+							) : (
+								<AccountRef provider={reference.origin.provider} name={name} login={login} />
+							),
+						};
 					})}
-				</ul>
+				/>
+			)}
+			{labels.length > 0 && (
+				<div className={css.stack}>
+					<Title className={css.strong}>Labels</Title>
+					<div className={css.row}>
+						{labels.map(({ id, ...label }) => (
+							<GitLabLabel key={id} label={label} register="compact" />
+						))}
+					</div>
+				</div>
+			)}
+			{pipeline && (
+				<div className={css.stack}>
+					<Title className={css.strong}>Pipeline</Title>
+					{latestCommit !== undefined && (
+						<div className={css.row}>
+							Latest commit
+							<ProviderLink href={commitUrl}>
+								<GitLabReference
+									value={{ kind: "commit", sha: latestCommit.slice(0, 8) }}
+									register="compact"
+								/>
+							</ProviderLink>
+							<CopyButton value={latestCommit} aria-label="Copy commit hash" />
+						</div>
+					)}
+					{jobs && (
+						<PipelineJobs
+							checkRuns={jobs}
+							commitUrl={headSha === jobs.sha ? commitUrl : undefined}
+						/>
+					)}
+					{report && <GitLabTestReport report={report} register="compact" />}
+				</div>
 			)}
 		</div>
 	);

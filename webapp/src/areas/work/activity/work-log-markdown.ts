@@ -1,10 +1,18 @@
-import type { ActivityCoverage, ActivityWork } from "@/api/types.gen";
-import { describeRef, describeText, referenceScope } from "@/integrations/items/ladder";
+import type {
+	ActivityCoverage,
+	ActivityWork,
+	GetSourceActivityResponse,
+	ProviderReference,
+} from "@/api/types.gen";
+import { describeRef, describeText, referenceScope, refKey } from "@/integrations/items/ladder";
+import { count as countPhrase } from "@/integrations/items/phrasing";
+import { byProvider } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { hasText } from "@/lib/text";
+import { capitalise, hasText } from "@/lib/text";
 
 import { actionPhrase, goneWork } from "./activity-kind-defs";
+import { hasActivityName } from "./timeline-events";
 
 /**
  * Whose work a copy lists, and of which category, as its heading names it before the range:
@@ -49,6 +57,17 @@ export interface CopiedList {
 	html: string;
 	/** How many pieces of work it lists. */
 	count: number;
+	firstPageOnly?: boolean;
+}
+
+export const SOURCE_COPY_SIZE = 50;
+
+export function copyCount({ count, firstPageOnly }: Pick<CopiedList, "count" | "firstPageOnly">) {
+	if (firstPageOnly !== true) {
+		return itemCount(count);
+	}
+	const limit = `first ${itemCount(SOURCE_COPY_SIZE)}`;
+	return count === SOURCE_COPY_SIZE ? limit : `${itemCount(count)} from the ${limit}`;
 }
 
 /** Escape titles, labels, names and places before a Markdown reader interprets them. */
@@ -77,25 +96,73 @@ export function workLogMarkdown(
 	items: readonly ActivityWork[],
 	options: WorkLogMarkdownOptions,
 ): CopiedList {
-	const workScope = referenceScope(items.flatMap(({ work }) => (work ? [work.reference] : [])));
-	const peopleScope = referenceScope(
-		options.people ? items.flatMap((item) => item.people.map((user) => user.reference)) : [],
-	);
-	const lines = items.map(({ work, actions, people }) => {
-		const reference = work?.reference;
+	const rows = items.map(({ work, actions, people }) => ({
+		reference: work?.reference,
+		fallback: goneWork(actions.map((action) => action.kind)),
+		actions: actions.map(actionPhrase),
+		people: options.people ? people.map((person) => person.reference) : [],
+	}));
+	return clipboardList(rows, options.title, scopeNotes(items.length, options));
+}
+
+/** Preserve the order and omission counts of a single page across tools. */
+export function sourceActivityMarkdown(
+	page: GetSourceActivityResponse,
+	options: Omit<WorkLogMarkdownOptions, "coverage">,
+): CopiedList {
+	const rows = page.content
+		.filter((item) => isAvailableReference(item.reference))
+		.map(({ reference, scm, actions, occurrences, omitted }) => {
+			const nouns = byProvider.get(reference.origin.provider)?.activityNouns;
+			const actors =
+				scm?.people.map((person) => person.reference).filter(isAvailableReference) ??
+				occurrences.map((event) => event.actor);
+			const named = actors.filter(hasActivityName);
+			return {
+				reference,
+				actions: scm
+					? scm.actions.map(actionPhrase)
+					: actions.map(({ kind, count }) =>
+							countPhrase(count, nouns?.get(kind) ?? { one: "event", many: "events" }),
+						),
+				people: options.people
+					? [...new Map(named.map((actor) => [refKey(actor), actor])).values()]
+					: [],
+				omitted,
+			};
+		});
+	const firstPageOnly = page.nextCursor !== undefined;
+	const quantity = copyCount({ count: rows.length, firstPageOnly });
+	const notes = [`${capitalise(quantity)}. Days are in ${options.timeZone} time.`];
+	return { ...clipboardList(rows, options.title, notes), firstPageOnly };
+}
+
+interface CopyRow {
+	reference?: ProviderReference;
+	fallback?: string;
+	actions: string[];
+	people: ProviderReference[];
+	omitted?: number;
+}
+
+function clipboardList(rows: CopyRow[], heading: string, notes: string[]): CopiedList {
+	const workScope = referenceScope(rows.flatMap(({ reference }) => (reference ? [reference] : [])));
+	const peopleScope = referenceScope(rows.flatMap((row) => row.people));
+	const lines = rows.map(({ reference, fallback, actions, people, omitted = 0 }) => {
 		const title = reference
 			? describeText(reference, "placed", undefined, workScope)
-			: goneWork(actions.map((action) => action.kind));
+			: (fallback ?? "Work unavailable");
 		const url = isAvailableReference(reference)
 			? describeRef(reference, "placed", workScope).href
 			: undefined;
-		const details = [actions.map(actionPhrase).join(", ")];
-		if (options.people && people.length > 0) {
+		const details = actions.length > 0 ? [actions.join(", ")] : [];
+		if (people.length > 0) {
 			details.push(
-				people
-					.map((person) => describeText(person.reference, "named", undefined, peopleScope))
-					.join(", "),
+				people.map((person) => describeText(person, "named", undefined, peopleScope)).join(", "),
 			);
+		}
+		if (omitted > 0) {
+			details.push(`${countPhrase(omitted, { one: "event", many: "events" })} omitted`);
 		}
 		return { title, url, details };
 	});
@@ -109,10 +176,9 @@ export function workLogMarkdown(
 		const head = url === undefined ? label : `<a href="${escapeHtml(url)}">${label}</a>`;
 		return `<li>${[head, ...details.map(escapeHtml)].join(" · ")}</li>`;
 	});
-	const notes = scopeNotes(items.length, options);
 	return {
-		text: [`## ${escapeMarkdown(options.title)}`, "", ...notes, "", ...markdownLines].join("\n"),
-		html: `<h2>${escapeHtml(options.title)}</h2><p>${notes.map(escapeHtml).join("<br>")}</p><ul>${htmlItems.join("")}</ul>`,
-		count: items.length,
+		text: [`## ${escapeMarkdown(heading)}`, "", ...notes, "", ...markdownLines].join("\n"),
+		html: `<h2>${escapeHtml(heading)}</h2><p>${notes.map(escapeHtml).join("<br>")}</p><ul>${htmlItems.join("")}</ul>`,
+		count: rows.length,
 	};
 }

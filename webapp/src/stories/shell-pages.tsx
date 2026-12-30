@@ -54,7 +54,6 @@ export const ORBIT = {
 	],
 	createdAt: new Date("2025-01-15T00:00:00Z"),
 	practicesEnabled: true,
-	publishesPublicActivity: false,
 	onlyOwner: false,
 	linkHosts: [],
 } satisfies WorkspaceListItem;
@@ -62,6 +61,8 @@ export const ORBIT = {
 const RELEASE: RunningBuild = { version: "0.74.0" };
 
 export interface ShellExampleProps {
+	account?: { name: string; username: string };
+	children?: ReactNode;
 	/** `signed-out` shows the landing page, the others a page of the app. */
 	reader: "signed-out" | "member" | "admin" | "owner";
 	isAppAdmin?: boolean;
@@ -87,6 +88,8 @@ export interface ShellExampleProps {
  * app, so the links lead from the workspace to instance administration, and Settings opens over it.
  */
 export function ShellExample({
+	account,
+	children,
 	reader,
 	isAppAdmin = false,
 	waitingReports = 0,
@@ -193,9 +196,9 @@ export function ShellExample({
 					account={
 						<AccountMenu
 							ref={narrow ? undefined : menuButton}
-							name={ada.reference.title}
-							username={ada.login}
-							email="ada@example.org"
+							name={account?.name ?? ada.reference.title}
+							username={account?.username ?? ada.login}
+							email={account ? `${account.username}@example.org` : "ada@example.org"}
 							workspaceSlug={slug}
 							isAppAdmin={isAppAdmin}
 							waitingReports={waitingReports}
@@ -239,12 +242,14 @@ export function ShellExample({
 				{workspacesLoading ? (
 					<PageSkeleton />
 				) : (
-					<ExamplePage
-						pathname={pathname}
-						entry={entry}
-						slug={slug}
-						workspaceCreation={workspaceCreation}
-					/>
+					(children ?? (
+						<ExamplePage
+							pathname={pathname}
+							entry={entry}
+							slug={slug}
+							workspaceCreation={workspaceCreation}
+						/>
+					))
 				)}
 			</StandardPageSurface>
 			<SettingsExample finalFocus={() => menuButton.current} />
@@ -266,6 +271,7 @@ function SignedOutExample() {
 					session="signed-out"
 					sessionRetryPending={false}
 					onSignIn={openSignIn}
+					passkey={{ pending: false, onSignIn: fn() }}
 					onRetrySession={fn()}
 				/>
 			}
@@ -274,6 +280,7 @@ function SignedOutExample() {
 			<LandingPage onSignIn={openSignIn} />
 			<LoginDialog
 				open={signInOpen}
+				passkey={{ status: "ready", onSignIn: fn() }}
 				host="hephaestus.example.org"
 				options={{
 					status: "ready",

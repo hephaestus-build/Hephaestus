@@ -201,6 +201,15 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
         @Nullable
         Instant getReadersListedAt();
+
+        Repository.@Nullable FeatureAccess getIssuesAccess();
+
+        Repository.@Nullable FeatureAccess getMergeRequestsAccess();
+
+        Repository.@Nullable FeatureAccess getRepositoryAccess();
+
+        @Nullable
+        Instant getFeatureAccessReadAt();
     }
 
     /** The monitored repositories and the facts needed to check who may read and check out each one. */
@@ -211,7 +220,9 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
                 AND r.isPrivate = false THEN true ELSE false END AS publicOnProvider,
             CASE WHEN r.visibility = de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibility.PRIVATE
                 THEN true ELSE false END AS privateOnProvider,
-            r.readersListedAt AS readersListedAt
+            r.readersListedAt AS readersListedAt,
+            r.issuesAccess AS issuesAccess, r.mergeRequestsAccess AS mergeRequestsAccess,
+            r.repositoryAccess AS repositoryAccess, r.featureAccessReadAt AS featureAccessReadAt
         FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
             AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         WHERE m.workspaceId = :workspaceId

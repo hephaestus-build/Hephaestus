@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -17,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-class ScmItemReferences implements ItemReferenceSource.Local {
+public class ScmItemReferences implements ItemReferenceSource.Local {
     private final ScmItemQueryRepository queries;
     private final RepositoryReadAccess access;
     private final ScmReferences references;
@@ -59,21 +60,30 @@ class ScmItemReferences implements ItemReferenceSource.Local {
         return result;
     }
 
+    private static Feature feature(ItemKind kind) {
+        if (kind.equals(ScmItemEvents.ISSUE)) return Feature.ISSUES;
+        if (ScmItemEvents.CHANGES.contains(kind)) return Feature.CHANGES;
+        return Feature.FILES;
+    }
+
     Map<Long, Preview> readIds(long workspaceId, long accountId, List<Long> ids, boolean currentOnly) {
         if (ids.isEmpty()) return Map.of();
         var rows = queries.references(workspaceId, ids, ScmItemAccess.KINDS);
         if (rows.isEmpty()) return Map.of();
         var all = references.page(workspaceId);
-        var allowed = access.confirmedByConnection(workspaceId, accountId);
+        var allowed = access.features(workspaceId, accountId);
         var result = new HashMap<Long, Preview>();
         for (var row : rows) {
             if (currentOnly && (row.getDeleted() || row.getErased())) continue;
-            if (!allowed.getOrDefault(row.getConnectionId(), Set.of()).contains(row.getRepositoryId())) continue;
+            var grants = allowed.getOrDefault(
+                    new RepositoryReadAccess.Source(row.getConnectionId(), row.getRepositoryId()), Set.of());
+            if (grants.isEmpty()) continue;
+            var kind = new ItemKind(row.getKind());
+            if (!kind.equals(ScmItemEvents.REPOSITORY) && !grants.contains(feature(kind))) continue;
             var page = all.onConnection(row.getConnectionId());
             var provider = row.getProviderId();
             var repository = page.repository(provider, row.getRepositoryId(), row.getPath(), row.getRepositoryUrl());
             if (!(repository instanceof ProviderReference.Visible place)) continue;
-            var kind = new ItemKind(row.getKind());
             ProviderReference reference;
             if (kind.equals(ScmItemEvents.REPOSITORY)) reference = place;
             else
@@ -103,7 +113,7 @@ class ScmItemReferences implements ItemReferenceSource.Local {
                         ProviderReference.UNAVAILABLE);
             }
             var at = row.getActivityAt();
-            var revision = row.getRevision();
+            var revision = grants.contains(Feature.FILES) ? row.getRevision() : null;
             if (revision != null && !revision.matches("[0-9a-f]{40}|[0-9a-f]{64}")) revision = null;
             result.put(row.getId(), new Preview(reference, at, revision, at == null ? null : row.getActivityKind()));
         }

@@ -13,7 +13,7 @@ public enum IdentityProviderUse {
         return type.isLinkOnly() ? LINK_ONLY : SIGN_IN;
     }
 
-    /** The unlink guard counts identities by type even after the registration is gone. */
+    /** An identity keeps the use of its type even after the registration is gone. */
     static @Nullable IdentityProviderUse forIdentity(String providerType) {
         for (var type : LoginProvider.ProviderType.values()) {
             if (type.name().equals(providerType)) return of(type);

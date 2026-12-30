@@ -6,7 +6,7 @@ import { server } from "@/mocks/server";
 import { OVERVIEW_FIXTURE } from "@/stories/practice-profile-story-mock-data";
 import { ObserverStub } from "@/test/observers";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
-import { practiceDetail } from "./-PracticeDetail";
+import { practiceDetail } from "./-workspace-details";
 
 const practice = {
 	slug: "explain-the-change",

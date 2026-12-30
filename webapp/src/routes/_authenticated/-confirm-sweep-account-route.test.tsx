@@ -73,7 +73,6 @@ describe("the confirm sweep", () => {
  */
 const CONSENTS = [
 	"Allow research use of my data",
-	"Public activity",
 	"Public GitHub issues",
 	"Mention @octocat on public issues",
 	"Use your channel messages in Acme",

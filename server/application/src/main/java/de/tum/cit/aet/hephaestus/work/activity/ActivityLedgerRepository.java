@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
@@ -92,8 +93,8 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                        'REVIEW_COMMENT_CREATED' event_type, 'review_comment.created' key_type,
                        'review_comment' target_type
                 FROM pull_request_review_comment c JOIN issue i ON i.id=c.pull_request_id
-                WHERE i.repository_id=:repositoryId AND i.deleted_at IS NULL
-                """;
+                WHERE i.repository_id=:repositoryId AND i.deleted_at IS NULL AND
+                """ + PullRequestReviewCommentRepository.SUBMITTED;
 
     String SOURCES = "SELECT 'INVALID_ISSUE' source_type, s.* FROM (" + INVALID_ISSUE_ROWS + ") s" + " UNION ALL "
             + "SELECT 'ISSUE' source_type, s.* FROM (" + ISSUE_ROWS + ") s" + " UNION ALL "

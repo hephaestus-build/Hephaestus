@@ -1,10 +1,9 @@
-import { use, useId } from "react";
+import { useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
-import { ActivityDetailSource, useActivityGrammar } from "./activity-grammar";
+import { useActivityGrammar } from "./activity-grammar";
 import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { STAT_TILE_GRID, StatTile, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FOCUS_RING } from "@/components/ui/focus";
@@ -21,10 +20,11 @@ import {
 	weekRows,
 	weeksSummary,
 } from "./activity-buckets";
-import { activityCategory, type ActivityCategoryDef, tallyActions } from "./activity-kind-defs";
-import { ACTIVITY_CATEGORIES, type ActivityCategory, categoryLevel } from "./activity-search";
+import { activityTile, tallyActions } from "./activity-kind-defs";
+import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-search";
 import type { ActivityOverview } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
+import { CategoryLink } from "./CategoryLink";
 
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
@@ -106,9 +106,8 @@ function ActivityTile({
 	previous: PreviousPeriod | undefined;
 }) {
 	const descriptionId = useId();
-	const source = use(ActivityDetailSource);
 	const grammar = useActivityGrammar();
-	const def: ActivityCategoryDef = activityCategory(category, grammar);
+	const def = activityTile(category, grammar);
 	const Icon = def.icon;
 	const headline = def.headline.count(overview.tally);
 	const chips = tallyActions(overview.tally, def.chips);
@@ -121,7 +120,10 @@ function ActivityTile({
 			icon={
 				<Icon
 					size={16}
-					className={cn("shrink-0", opens ? ACTIVITY_TONES[def.tone] : "text-muted-foreground")}
+					className={cn(
+						"shrink-0",
+						opens ? (def.ink ?? ACTIVITY_TONES[def.tone]) : "text-muted-foreground",
+					)}
 				/>
 			}
 			title={def.label}
@@ -130,7 +132,7 @@ function ActivityTile({
 			detail={delta !== undefined && <p className="text-xs text-muted-foreground">{delta}</p>}
 		>
 			{headline > 0 && overview.weeks.length > 0 && (
-				<TileChart category={category} overview={overview} span={span} />
+				<TileChart def={def} overview={overview} span={span} />
 			)}
 			{chips.length > 0 && <ActionChips actions={chips} display="labelled" />}
 		</StatTile>
@@ -149,13 +151,9 @@ function ActivityTile({
 					{card}
 				</button>
 			) : (
-				<DetailStackLink
-					entry={categoryLevel(category)}
-					levelSearch={source === undefined ? undefined : { source }}
-					{...trigger}
-				>
+				<CategoryLink category={category} {...trigger}>
 					{card}
-				</DetailStackLink>
+				</CategoryLink>
 			)}
 			<span id={descriptionId} hidden>
 				{[weeksSummary(overview, span, def.headline.count, def.headline.noun), delta]
@@ -170,24 +168,24 @@ function ActivityTile({
  * The category level holds the breakdown by kind.
  */
 function TileChart({
-	category,
+	def,
 	overview,
 	span,
 }: {
-	category: ActivityCategory;
+	def: ReturnType<typeof activityTile>;
 	overview: ActivityOverview;
 	span: DateSpan | undefined;
 }) {
-	const grammar = useActivityGrammar();
-	const def: ActivityCategoryDef = activityCategory(category, grammar);
 	return (
-		<BucketBars
-			rows={weekRows(overview.weeks, def.headline.count)}
-			bucket="WEEK"
-			span={span}
-			name={capitalise(def.headline.qualifier ?? def.label)}
-			fill={def.fill}
-		/>
+		<div className={def.ink}>
+			<BucketBars
+				rows={weekRows(overview.weeks, def.headline.count)}
+				bucket="WEEK"
+				span={span}
+				name={capitalise(def.headline.qualifier ?? def.label)}
+				fill={def.ink === undefined ? def.fill : "currentColor"}
+			/>
+		</div>
 	);
 }
 

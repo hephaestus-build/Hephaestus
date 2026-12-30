@@ -128,6 +128,12 @@ Therefore, the operator of a provider can sign in as any person who uses that pr
 By default, the Helm chart also requires a [passkey](./passkeys) for instance administration.
 Enable only providers whose operator you trust with every account that uses them.
 
+A person who can use a registered passkey and unlock its device can sign in without a new check at the provider.
+Block the account in Hephaestus to stop this access.
+Passkey sign-in satisfies a recent sign-in requirement.
+A passkey policy or personal protection can require separate confirmation.
+The same passkey can confirm the action, so the two checks are not independent factors.
+
 The compromise of a trusted principal is outside the isolation guarantees described here.
 
 ## Mitigations index

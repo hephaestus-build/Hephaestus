@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -248,7 +250,10 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                         owner.getWorkspaceId(),
                         IntegrationKind.GITLAB,
                         new CheckedConnect.ReconnectSource(
-                                new BearerToken(newToken, null), owner.getId(), "group", owner.getConfig()),
+                                new BearerToken(newToken, null),
+                                owner.getId(),
+                                new TokenCheck.Account("group", AccountType.ORG),
+                                owner.getConfig()),
                         admin())
                 .connection();
     }

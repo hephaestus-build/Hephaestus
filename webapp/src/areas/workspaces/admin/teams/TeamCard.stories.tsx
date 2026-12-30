@@ -1,6 +1,6 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import type { TeamInfo } from "@/api/types.gen";
 
@@ -14,7 +14,7 @@ const meta = preview.meta({
 	component: TeamCard,
 	parameters: { layout: "centered" },
 	args: {
-		team: {
+		team: exampleTeam({
 			id: 1,
 			reference: exampleReference({
 				provider: "GITHUB",
@@ -54,7 +54,7 @@ const meta = preview.meta({
 				},
 			],
 			labels: [],
-		} satisfies TeamInfo,
+		}) satisfies TeamInfo,
 	},
 });
 
@@ -75,7 +75,7 @@ export const Default = meta.story({
 
 export const Hidden = meta.story({
 	args: {
-		team: {
+		team: exampleTeam({
 			id: 1,
 			reference: exampleReference({
 				provider: "GITHUB",
@@ -90,7 +90,7 @@ export const Hidden = meta.story({
 			members: [],
 			repositories: [],
 			labels: [],
-		} satisfies TeamInfo,
+		}) satisfies TeamInfo,
 
 		onToggleVisibility: fn(),
 	},

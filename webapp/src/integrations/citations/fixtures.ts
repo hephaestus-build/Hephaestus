@@ -63,7 +63,7 @@ export const diff = {
 	version: "c86e43937220ed42281582a92f2ea31f56644138",
 	comment: comment(pull, "6", "lane", ["```suggestion", suggestion, "```"].join("\n"), 33),
 	suggestion,
-	omissions: ["Only the hunk around this line appears here."],
+	omissions: [],
 } satisfies EvidencePiece;
 
 export const conversation = {

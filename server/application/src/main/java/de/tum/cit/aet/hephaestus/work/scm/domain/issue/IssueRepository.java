@@ -522,6 +522,8 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             html_url = EXCLUDED.html_url,
             is_locked = COALESCE(:isLocked, issue.is_locked),
             closed_at = EXCLUDED.closed_at,
+            closed_by_id = CASE WHEN date_trunc('second', issue.closed_at) = date_trunc('second', EXCLUDED.closed_at)
+                THEN issue.closed_by_id END,
             comments_count = COALESCE(:commentsCount, issue.comments_count),
             last_sync_at = EXCLUDED.last_sync_at,
             updated_at = EXCLUDED.updated_at,

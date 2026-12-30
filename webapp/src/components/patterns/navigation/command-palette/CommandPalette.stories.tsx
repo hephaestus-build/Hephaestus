@@ -270,7 +270,7 @@ export const RunsFromTheKeyboard = meta.story({
 		await userEvent.type(await search(), "activity");
 		await expect(
 			screen.getAllByRole("option").map((option) => option.getAttribute("aria-keyshortcuts")),
-		).toStrictEqual([null, null, null]);
+		).toStrictEqual([null, null]);
 		// Each shows its Go to keys, G then a letter, which ARIA has no notation for.
 		const shown = screen.getAllByRole("option").map((option) => [
 			// The search wraps the matched letters in <mark>, so the name is not the span's own text.
@@ -280,8 +280,6 @@ export const RunsFromTheKeyboard = meta.story({
 		await expect(shown).toStrictEqual([
 			["Work: Yours", "\u2066G\u2069 \u2066A\u2069"],
 			["Work: Workspace", "\u2066G\u2069 \u2066W\u2069"],
-			// It holds the choice about public activity.
-			["Settings", "\u2066G\u2069 \u2066S\u2069"],
 		]);
 		await userEvent.keyboard("{ArrowDown}");
 		await expect(screen.getByRole("option", { name: "Work: Workspace" })).toHaveAttribute(

@@ -169,8 +169,8 @@ class ConnectionControllerTest extends BaseUnitTest {
     void shouldAnswerOkWithTheConnectionWhenGitLabReconnects() {
         long workspaceId = 17L;
         var confirmed = new GitLabConfig("https://gitlab.com", 200L, null);
-        var reconnect =
-                new CheckedConnect.ReconnectSource(new BearerToken("glpat-fake", null), 99L, "group", confirmed);
+        var reconnect = new CheckedConnect.ReconnectSource(
+                new BearerToken("glpat-fake", null), 99L, new TokenCheck.Account("group", AccountType.ORG), confirmed);
         var question = new Question("https://gitlab.com", "glpat-fake", "200", List.of());
         gitlabStrategy.nextInitiation =
                 new ConnectInitiation.CheckDisconnected(List.of(new ConnectInitiation.Disconnected(99L, question)));
