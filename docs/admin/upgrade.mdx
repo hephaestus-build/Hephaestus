@@ -192,8 +192,8 @@ If a workspace has incomplete or inconsistent output, [restore the backup](#if-m
 
 ## Transfer conversations to the runtime
 
-Use this procedure once, after the schema migration and before you start the server.
-Keep the server and its scheduled work stopped.
+Use this procedure before phase 2 of the [stopped upgrade](#stopped-schema-upgrades).
+Take the final backup first. Keep all roles stopped until the transfer and the migration finish.
 Before you stop the previous release, let queued and running conversation turns finish.
 The converter refuses a source with an open turn.
 
@@ -219,8 +219,9 @@ The converter refuses a source with an open turn.
    Compare `records` with the sum of the row counts in `conversation`, `conversation_entry` and `conversation_turn`.
    The engine checks each record against the preceding digest.
    The converter checks each receipt before it sends the next record.
-6. Stop the transfer engine and wait for it to release the bucket before you start the runtime Deployment.
-   After startup, check a thread, a vote and a read mark with their owner before you reopen access.
+6. If either count differs, stop the upgrade.
+   Otherwise, stop the transfer engine and wait for it to release the bucket before phase 2.
+   After phase 3, check a thread, a vote and a read mark with their owner before you reopen access.
 
 If the transfer stops, keep the server stopped.
 Check permissions, the migration lock, the state bucket and the engine connection.
@@ -425,6 +426,7 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
 3. If the previous release used sandbox claims, [remove its sandbox workloads](#remove-previous-sandbox-workloads).
 4. Take and verify the final restore point while the server is stopped.
    Without `postgresql.backup.enabled`, take a [logical restore point](#take-a-logical-restore-point-without-backups) from the host.
+   If the release requires a [conversation transfer](#transfer-conversations-to-the-runtime), complete it now.
 5. Do phase 2.
    Expect one PostgreSQL restart: each release builds its PostgreSQL image again with current security fixes.
    Read the new revision with `helm history "$release" --namespace "$namespace"`.
@@ -435,7 +437,7 @@ Each phase is a separate `helm upgrade` with that phase's chart, profile and sit
    If the Job fails or times out, do not do phase 3.
    Keep the server stopped. Save the log and the failed change set: the chart deletes the Job after 24 hours.
    Then follow [If migration fails](#if-migration-fails).
-8. Complete the transfers in the release migration guide before phase 3. Then do phase 3.
+8. Complete the remaining transfers in the release migration guide before phase 3. Then do phase 3.
    Phase 3 runs another migration Job for the same release, which has no change to apply.
 9. Resume deployment automation only after its release and replica counts match the verified installation.
    On one host, keep it paused through the final installer run of [Upgrade the host](./k3s#upgrade-the-host).
