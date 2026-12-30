@@ -19,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,10 +58,11 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
                         .upsertIdentity(accountId, login, account.providerId())
                         .getId();
                 if (workspaceId != null) {
-                    sources.findActive(workspaceId, IntegrationKind.GITHUB)
-                            .filter(source -> InstallationFacts.installationOf(source)
-                                    .filter(id -> id == installationId)
-                                    .isPresent())
+                    DataAccessUtils.optionalResult(sources.activeSources(workspaceId).stream()
+                                    .filter(source -> IntegrationKind.GITHUB.equals(source.kind()))
+                                    .filter(source -> InstallationFacts.installationOf(source)
+                                            .filter(id -> id == installationId)
+                                            .isPresent()))
                             .ifPresent(source -> link(workspaceId, source.connectionId(), organizationId));
                 }
             }

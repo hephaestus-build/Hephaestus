@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -479,7 +480,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                     return access;
                 })
                 .when(gitlab)
-                .ofWorkspace(anyLong());
+                .ofWorkspace(anyLong(), any(ConnectionFencingToken.class));
         doAnswer(invocation -> projectSyncService.fetchProject(
                         Objects.requireNonNull(workspaceOf.get(invocation.<GitLabCalls.Access>getArgument(0))),
                         invocation.<String>getArgument(1)))

@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -109,7 +110,7 @@ public class GitLabCommitSyncService {
         }
 
         Long providerId = Objects.requireNonNull(repository.getProviderId());
-        var access = gitlab.ofWorkspace(scopeId);
+        var access = ScmReadTarget.access(gitlab, scopeId);
         long nativeId = repository.getNativeId();
 
         int totalSynced = 0;

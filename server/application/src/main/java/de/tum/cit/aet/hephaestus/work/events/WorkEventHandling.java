@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +43,12 @@ public abstract class WorkEventHandling<T> implements EventHandler {
             return new Answer.Unreadable(root.getClass().getName());
         }
         if (payload == null) return new Answer.Unreadable("");
+        if (event.workspaceId() != null && event.connectionId() != null) {
+            return ScmReadTarget.duringDelivery(event.workspaceId(), event.connectionId(), () -> {
+                handlePayload(event, payload, steps);
+                return new Answer.Done();
+            });
+        }
         handlePayload(event, payload, steps);
         return new Answer.Done();
     }

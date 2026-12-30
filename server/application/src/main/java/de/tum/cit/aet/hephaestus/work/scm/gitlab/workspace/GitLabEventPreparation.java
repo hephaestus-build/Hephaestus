@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedJson;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -158,6 +159,12 @@ public class GitLabEventPreparation {
         if (connectionId == null
                 || !(event.connection() instanceof VerifiedJson proof)
                 || !proof.content().equals(event.content())) return new Answer.Skipped();
+        return ScmReadTarget.duringDelivery(
+                workspaceId, connectionId, () -> prepare(workspaceId, connectionId, proof, attempt, handling));
+    }
+
+    private Answer prepare(
+            long workspaceId, long connectionId, VerifiedJson proof, EventSteps attempt, Supplier<Answer> handling) {
         AdmittedRoute known = transaction.execute(status -> resolve(workspaceId, connectionId, proof));
         if (known == null) return new Answer.Skipped();
         JsonNode payload = proof.payload();

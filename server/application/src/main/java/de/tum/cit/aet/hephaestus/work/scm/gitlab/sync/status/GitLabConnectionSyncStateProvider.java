@@ -84,7 +84,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
 
         // The limit is counted for the token in use, which only the active connection has.
         RateLimitSnapshot rateLimit =
-                active.isPresent() ? gitlab.limitOf(workspaceId).orElse(null) : null;
+                active.isPresent() ? gitlab.limitOf(workspaceId, connectionId).orElse(null) : null;
 
         // GitLab's scheduled backfill (GitLabHistoricalBackfillService#runBackfillCycle) writes the same
         // repository_to_monitor high-water-mark / checkpoint columns as GitHub, honors the same

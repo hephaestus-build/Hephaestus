@@ -171,7 +171,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
             active(githubAppConnection());
             RateLimitSnapshot snapshot =
                     new RateLimitSnapshot(5000, 4200, Instant.now().plusSeconds(1800), Instant.now(), null);
-            when(gitHub.limitOf(WORKSPACE_ID)).thenReturn(Optional.of(snapshot));
+            when(gitHub.limitOf(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(snapshot));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 

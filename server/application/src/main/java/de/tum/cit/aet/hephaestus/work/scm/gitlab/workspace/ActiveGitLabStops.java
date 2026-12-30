@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.StoppedRepositories.Stop;
 import java.util.List;
@@ -35,7 +36,8 @@ public class ActiveGitLabStops {
     /** Empty when the workspace has no active GitLab connection. */
     @Transactional(readOnly = true)
     public Optional<StoppedProjects> find(long workspaceId) {
-        return sources.findActive(workspaceId, IntegrationKind.GITLAB).map(source -> projects(workspaceId, source));
+        return ScmReadTarget.active(sources, workspaceId, IntegrationKind.GITLAB)
+                .map(source -> projects(workspaceId, source));
     }
 
     @Transactional(readOnly = true)

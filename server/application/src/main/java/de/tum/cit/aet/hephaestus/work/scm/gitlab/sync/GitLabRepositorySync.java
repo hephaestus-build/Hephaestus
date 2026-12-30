@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -1048,6 +1049,7 @@ public class GitLabRepositorySync {
 
     /** The instance the scope's active connection is on; the same group path can exist on another one. */
     private @Nullable Long getGitLabProviderId(Long scopeId) {
-        return repositorySources.providerId(scopeId, IntegrationKind.GITLAB).orElse(null);
+        return ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
+                .orElse(null);
     }
 }

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -122,8 +123,7 @@ public class GitLabGroupMemberSyncService {
      * @param groupFullPath the full path of the connected group (e.g., "org/team")
      */
     public Optional<Organization> connectedOrganization(long scopeId, String groupFullPath) {
-        return repositorySources
-                .providerId(scopeId, IntegrationKind.GITLAB)
+        return ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
                 .flatMap(providerId ->
                         organizationRepository.findByLoginIgnoreCaseAndProviderId(groupFullPath, providerId));
     }

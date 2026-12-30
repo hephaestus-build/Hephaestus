@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -131,11 +131,11 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private void connected(Workspace workspace, ConnectionState state) {
         locked(workspace);
         when(recorded.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
-        when(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
+        when(connections.activeSources(workspace.getId()))
                 .thenReturn(
                         state == ConnectionState.ACTIVE
-                                ? Optional.of(ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID))
-                                : Optional.empty());
+                                ? List.of(ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID))
+                                : List.of());
     }
 
     private static Workspace workspace(long id, String slug) {

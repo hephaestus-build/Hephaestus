@@ -11,7 +11,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,9 +49,9 @@ class GitHubInstalledRepositoriesTest extends BaseUnitTest {
         var organization = new Organization();
         organization.setId(7L);
         when(organizations.upsertIdentity(99L, "acme", 3L)).thenReturn(organization);
-        when(sources.findActive(42L, IntegrationKind.GITHUB))
-                .thenReturn(Optional.of(gitHubApp(11L, INSTALLATION + 1)))
-                .thenReturn(Optional.of(gitHubApp(12L, INSTALLATION)));
+        when(sources.activeSources(42L))
+                .thenReturn(List.of(gitHubApp(11L, INSTALLATION + 1)))
+                .thenReturn(List.of(gitHubApp(11L, INSTALLATION + 1), gitHubApp(12L, INSTALLATION)));
         var installed = new GitHubInstalledRepositories(
                 sources, roots, mock(), organizations, mock(), mock(), monitors, scopeFilter);
         var account = new InstalledAccount(3L, 99L, "acme", InstalledAccount.Type.ORGANIZATION, null, null);

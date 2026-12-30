@@ -99,7 +99,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 webhookRegistered,
                 CronSchedules.nextRun(syncSchedulerProperties.cron(), clock),
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
-                gitHub.limitOf(workspaceId).orElse(null),
+                gitHub.limitOf(workspaceId, connectionId).orElse(null),
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
                         monitors.monitors(workspaceId).stream()

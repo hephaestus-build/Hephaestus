@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import java.time.Duration;
@@ -46,7 +47,7 @@ public class GitLabProjectUsersClient {
      */
     public Set<Long> list(Long scopeId, long projectId) throws InterruptedException {
         Set<Long> ids = new HashSet<>();
-        var access = gitlab.ofWorkspace(scopeId);
+        var access = ScmReadTarget.access(gitlab, scopeId);
         for (int page = 1; page <= MAX_PAGINATION_PAGES; page++) {
             rateLimit.waitIfRateLimitLow(scopeId);
             var response = access.read(

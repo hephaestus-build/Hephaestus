@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -35,7 +36,7 @@ public class GitHubGraphQlClientProvider {
 
     /** @throws IllegalStateException if the scope has no active GitHub connection with a usable credential */
     public HttpGraphQlClient forScope(Long scopeId, Duration longest) {
-        return gitHub.ofWorkspace(scopeId).graphQl(longest);
+        return ScmReadTarget.access(gitHub, scopeId).graphQl(longest);
     }
 
     /** As {@link #forScope(Long, Duration)}, for the connection that the caller has read already. */
@@ -56,17 +57,19 @@ public class GitHubGraphQlClientProvider {
 
     /** The calls that a sync may count on. Never show it to a person: it is a guess until GitHub names a number. */
     public int getRateLimitRemaining(Long scopeId) {
-        return remaining(gitHub.limitOf(scopeId));
+        return remaining(ScmReadTarget.limit(gitHub, scopeId));
     }
 
     /** When GitHub counts from zero again, or null if that is unknown or over. */
     public @Nullable Instant getRateLimitResetAt(Long scopeId) {
-        return gitHub.limitOf(scopeId).map(RateLimitSnapshot::resetAt).orElse(null);
+        return ScmReadTarget.limit(gitHub, scopeId)
+                .map(RateLimitSnapshot::resetAt)
+                .orElse(null);
     }
 
     /** Pauses the thread until GitHub counts from zero again, for five minutes at most, if few calls are left. */
     public boolean waitIfRateLimitLow(Long scopeId) throws InterruptedException {
-        var count = gitHub.limitOf(scopeId);
+        var count = ScmReadTarget.limit(gitHub, scopeId);
         int remaining = remaining(count);
         Instant resetAt = count.map(RateLimitSnapshot::resetAt).orElse(null);
         if (remaining >= CRITICAL || resetAt == null) return false;

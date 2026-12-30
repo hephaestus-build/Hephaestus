@@ -26,6 +26,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -81,12 +82,12 @@ public class GitHubInstallationLifecycle {
                 .flatMap(workspaceLocks::lock)
                 .orElse(null);
         if (workspace == null) return false;
-        ActiveConnection source = connections
-                .findActive(workspace.id(), IntegrationKind.GITHUB)
-                .filter(c -> c.isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL))
-                .filter(c -> InstallationFacts.installationOf(c)
-                        .filter(id -> id == installationId)
-                        .isPresent())
+        ActiveConnection source = DataAccessUtils.optionalResult(connections.activeSources(workspace.id()).stream()
+                        .filter(c -> IntegrationKind.GITHUB.equals(c.kind()))
+                        .filter(c -> c.isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL))
+                        .filter(c -> InstallationFacts.installationOf(c)
+                                .filter(id -> id == installationId)
+                                .isPresent()))
                 .orElse(null);
         if (source == null
                 || !installations.renameInstallation(

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -71,7 +72,7 @@ public class GitLabOrganizationLinkService {
      */
     @Transactional(readOnly = true)
     public Optional<Long> connectedGroupId(long scopeId) {
-        return sources.findActive(scopeId, IntegrationKind.GITLAB).flatMap(GroupFacts::groupOf);
+        return ScmReadTarget.active(sources, scopeId, IntegrationKind.GITLAB).flatMap(GroupFacts::groupOf);
     }
 
     /** The stored row of a connected group; empty until the group sync stored it. */
@@ -83,7 +84,7 @@ public class GitLabOrganizationLinkService {
     /** The scope's active connection, which names the group; empty without one. */
     @Transactional(readOnly = true)
     public Optional<ActiveConnection> connectedGroup(long scopeId) {
-        return sources.findActive(scopeId, IntegrationKind.GITLAB);
+        return ScmReadTarget.active(sources, scopeId, IntegrationKind.GITLAB);
     }
 
     /**
@@ -105,8 +106,8 @@ public class GitLabOrganizationLinkService {
         long groupId = locks.recordGroupPath(scopeId, fencingToken, path)
                 .orElseThrow(() -> new ConnectionEndedException(scopeId));
         fence.check();
-        Long providerId =
-                repositorySources.providerId(scopeId, IntegrationKind.GITLAB).orElse(null);
+        Long providerId = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
+                .orElse(null);
         if (providerId != null) {
             organizations.upsertIdentity(groupId, path, providerId);
         }
@@ -157,8 +158,7 @@ public class GitLabOrganizationLinkService {
     }
 
     private Optional<Long> writeProviderId(long scopeId, String groupPath) {
-        return repositorySources
-                .providerId(scopeId, IntegrationKind.GITLAB)
+        return ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
                 .filter(providerId -> organizationRepository
                         .findByLoginIgnoreCaseAndProviderId(groupPath, providerId)
                         .map(organization -> ownsGroup(scopeId, organization))
@@ -183,7 +183,8 @@ public class GitLabOrganizationLinkService {
     private boolean ownsGroup(long scopeId, Organization organization) {
         Long providerId = organization.getProviderId();
         if (providerId == null
-                || !Optional.of(providerId).equals(repositorySources.providerId(scopeId, IntegrationKind.GITLAB))) {
+                || !Optional.of(providerId)
+                        .equals(ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB))) {
             return false;
         }
         return connectedGroup(scopeId)
@@ -215,8 +216,7 @@ public class GitLabOrganizationLinkService {
         }
         // Another GitLab instance can host the same group path, so only the connected instance's
         // row is linked.
-        repositorySources
-                .providerId(workspace.getId(), IntegrationKind.GITLAB)
+        ScmReadTarget.providerId(repositorySources, workspace.getId(), IntegrationKind.GITLAB)
                 .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(login, providerId))
                 .ifPresent(org -> {
                     if (providerAccounts.organizationBound(org.getId())

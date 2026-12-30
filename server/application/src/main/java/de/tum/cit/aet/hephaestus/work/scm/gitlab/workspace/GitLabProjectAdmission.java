@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
@@ -90,12 +91,8 @@ public class GitLabProjectAdmission {
             boolean discovery,
             @Nullable Long connectionId) {
         if (provider.type() != IdentityProviderType.GITLAB) return Optional.empty();
-        var target = connectionId != null
-                ? connectionId
-                : SyncRunFence.current()
-                        .map(SyncRunFence.RunConnection::connectionId)
-                        .orElse(null);
-        if (target != null) SyncRunFence.requireTarget(workspaceId, target);
+        var target = connectionId != null ? connectionId : ScmReadTarget.connectionId(workspaceId);
+        if (target != null) ScmReadTarget.requireTarget(workspaceId, target);
         var stopped = (target == null
                         ? stops.findForServer(workspaceId, provider.serverUrl())
                         : stops.find(workspaceId, target))

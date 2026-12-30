@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -114,8 +115,7 @@ public class GitHubBackfillRepair {
     }
 
     public Optional<Repository> findRepository(SyncTarget target) {
-        return repositorySources
-                .providerId(target.scopeId(), IntegrationKind.GITHUB)
+        return ScmReadTarget.providerId(repositorySources, target.scopeId(), IntegrationKind.GITHUB)
                 .flatMap(providerId -> repositories.findByNativeIdAndProviderId(target.nativeId(), providerId));
     }
 

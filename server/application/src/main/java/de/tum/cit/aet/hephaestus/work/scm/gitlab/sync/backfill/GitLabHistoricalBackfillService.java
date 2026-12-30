@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -552,6 +553,7 @@ public class GitLabHistoricalBackfillService {
 
     /** The provider of the active connection, including workspaces with no mirrored organization. */
     private @Nullable Long getGitLabProviderId(long workspaceId) {
-        return repositorySources.providerId(workspaceId, IntegrationKind.GITLAB).orElse(null);
+        return ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
+                .orElse(null);
     }
 }

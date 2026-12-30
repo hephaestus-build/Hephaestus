@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItemChanges;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
@@ -286,8 +287,7 @@ public class GitLabDeletionSweepService {
         var cancellation = new GitLabSyncReports.Cancellation(handle);
         // Only the connected instance's rows: another instance can host a project at the same path, and this
         // scope's credentials list only its own.
-        List<Repository> repositories = repositorySources
-                .providerId(scopeId, IntegrationKind.GITLAB)
+        List<Repository> repositories = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
                 .map(providerId -> repositoryRepository.findAllByWorkspaceMonitorsOnProvider(scopeId, providerId))
                 .orElseGet(List::of);
         if (repositories.isEmpty()) {

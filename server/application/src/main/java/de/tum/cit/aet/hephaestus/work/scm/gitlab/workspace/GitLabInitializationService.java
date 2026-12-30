@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
@@ -104,8 +105,8 @@ public class GitLabInitializationService {
     }
 
     public SyncResult initialize(Workspace workspace, @Nullable SyncExecutionHandle handle) {
-        var source =
-                sources.findActive(workspace.getId(), IntegrationKind.GITLAB).orElse(null);
+        var source = ScmReadTarget.active(sources, workspace.getId(), IntegrationKind.GITLAB)
+                .orElse(null);
         if (source == null) {
             return SyncResult.completed(0);
         }

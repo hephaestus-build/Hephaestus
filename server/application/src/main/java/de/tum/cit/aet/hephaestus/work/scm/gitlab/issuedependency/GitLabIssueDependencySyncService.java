@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -88,7 +89,7 @@ public class GitLabIssueDependencySyncService {
                 .toList();
         if (issuesToProcess.isEmpty()) return SyncResult.completed(0);
 
-        var access = gitlab.ofWorkspace(scopeId);
+        var access = ScmReadTarget.access(gitlab, scopeId);
         long nativeId = repository.getNativeId();
 
         int totalDeps = 0;

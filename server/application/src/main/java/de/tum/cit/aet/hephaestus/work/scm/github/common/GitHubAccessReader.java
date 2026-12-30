@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -67,7 +68,7 @@ public class GitHubAccessReader {
 
     /** The person's role in the organization, {@code admin} or {@code member}. An open invitation is not membership. */
     public Optional<String> organizationRole(long scopeId, String organization, long userId) {
-        var github = calls.ofWorkspace(scopeId);
+        var github = ScmReadTarget.access(calls, scopeId);
         return login(github, userId)
                 .flatMap(login -> get(github, Membership.class, "/orgs/{org}/memberships/{login}", organization, login))
                 .filter(membership -> "active".equals(membership.state()))
@@ -77,7 +78,7 @@ public class GitHubAccessReader {
 
     /** A login can pass to another organization before its webhook arrives. */
     public boolean organizationMatches(long scopeId, String organization, long nativeId) {
-        return get(calls.ofWorkspace(scopeId), OrganizationIdentity.class, "/orgs/{org}", organization)
+        return get(ScmReadTarget.access(calls, scopeId), OrganizationIdentity.class, "/orgs/{org}", organization)
                 .filter(answered ->
                         Objects.equals(answered.id(), nativeId) && organization.equalsIgnoreCase(answered.login()))
                 .isPresent();
@@ -85,14 +86,19 @@ public class GitHubAccessReader {
 
     /** A slug can be reassigned before its webhook arrives. A redirect to a renamed team is not a match. */
     public boolean teamMatches(long scopeId, String organization, String slug, long nativeId) {
-        return get(calls.ofWorkspace(scopeId), TeamIdentity.class, "/orgs/{org}/teams/{team}", organization, slug)
+        return get(
+                        ScmReadTarget.access(calls, scopeId),
+                        TeamIdentity.class,
+                        "/orgs/{org}/teams/{team}",
+                        organization,
+                        slug)
                 .filter(team -> Objects.equals(team.id(), nativeId) && slug.equalsIgnoreCase(team.slug()))
                 .isPresent();
     }
 
     /** The person's role in the team, {@code member} or {@code maintainer}. An open invitation is not membership. */
     public Optional<String> teamRole(long scopeId, String organization, String teamSlug, long userId) {
-        var github = calls.ofWorkspace(scopeId);
+        var github = ScmReadTarget.access(calls, scopeId);
         return login(github, userId)
                 .flatMap(login -> get(
                         github,
@@ -111,7 +117,7 @@ public class GitHubAccessReader {
      * list counts them. The permission read alone cannot tell: it also answers for people who are not collaborators.
      */
     public Optional<String> collaboratorRole(long scopeId, String owner, String repository, long userId) {
-        var github = calls.ofWorkspace(scopeId);
+        var github = ScmReadTarget.access(calls, scopeId);
         Optional<String> login = login(github, userId);
         if (login.isEmpty() || !isCollaborator(github, owner, repository, login.get())) {
             return Optional.empty();
@@ -135,7 +141,7 @@ public class GitHubAccessReader {
     public Optional<String> teamRepositoryRole(
             long scopeId, String organization, String teamSlug, String owner, String repository) {
         // Without this media type GitHub answers a team with access with an empty 204.
-        return answer(() -> calls.ofWorkspace(scopeId)
+        return answer(() -> ScmReadTarget.access(calls, scopeId)
                         .readAs(
                                 "application/vnd.github.v3.repository+json",
                                 syncProperties.graphqlTimeout(),

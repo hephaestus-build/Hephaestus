@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection.Outcome;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -96,8 +97,8 @@ class GitLabSelectionSnapshots {
      * GitLab nothing.
      */
     Capture capture(long workspaceId) {
-        ActiveConnection source =
-                sources.findActive(workspaceId, IntegrationKind.GITLAB).orElse(null);
+        ActiveConnection source = ScmReadTarget.active(sources, workspaceId, IntegrationKind.GITLAB)
+                .orElse(null);
         var workspace = workspaceLookup.refreshTeam(workspaceId).orElse(null);
         if (source == null
                 || workspace == null
@@ -108,7 +109,7 @@ class GitLabSelectionSnapshots {
                 || !states.followsSelectedOnly(workspaceId, source.connectionId())) {
             return Capture.skip(Outcome.NOT_SELECTED);
         }
-        Optional<Long> providerId = repositorySources.providerId(workspaceId, IntegrationKind.GITLAB);
+        Optional<Long> providerId = ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB);
         Optional<Map<Long, Monitored>> monitored = monitored(workspaceId, source.connectionId(), source.accountPath());
         if (providerId.isEmpty() || monitored.isEmpty()) {
             log.warn("Skipped selected membership changes: reason=unresolvedMonitor, workspaceId={}", workspaceId);
@@ -171,8 +172,7 @@ class GitLabSelectionSnapshots {
                 && providerAccounts
                         .providerAccount(workspaceId, snapshot.grant().connectionId())
                         .isPresent()
-                && repositorySources
-                        .providerId(workspaceId, IntegrationKind.GITLAB)
+                && ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
                         .filter(providerId -> providerId == snapshot.providerId())
                         .isPresent()
                 && Objects.equals(

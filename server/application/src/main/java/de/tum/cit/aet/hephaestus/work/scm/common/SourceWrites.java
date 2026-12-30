@@ -67,14 +67,11 @@ public class SourceWrites implements SyncRunWriteCheck {
      * has no active connection of the kind.
      */
     public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind) {
-        var run = SyncRunFence.current();
-        return run.isPresent()
-                ? find(workspaceId, kind, run.get().connectionId())
-                : grant(workspaceId, sources.findActive(workspaceId, kind));
+        return grant(workspaceId, ScmReadTarget.active(sources, workspaceId, kind));
     }
 
     public Optional<SourceGrant> find(long workspaceId, IntegrationKind kind, long connectionId) {
-        SyncRunFence.requireTarget(workspaceId, connectionId);
+        ScmReadTarget.requireTarget(workspaceId, connectionId);
         return grant(
                 workspaceId,
                 sources.findActive(workspaceId, connectionId).filter(source -> kind.equals(source.kind())));

@@ -75,7 +75,8 @@ public class GitLabDeletedIssues {
     }
 
     private Answers answers(ProjectRead read, Repository repository, Kind kind) {
-        var access = gitlab.ofWorkspace(read.connection().workspaceId());
+        var access = gitlab.ofWorkspace(
+                read.connection().workspaceId(), read.connection().fencingToken());
         return new Answers(
                 access,
                 access.graphQl(properties.graphqlTimeout()),
