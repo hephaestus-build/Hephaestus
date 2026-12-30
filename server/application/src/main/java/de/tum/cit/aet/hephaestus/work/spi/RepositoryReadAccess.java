@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -29,6 +30,12 @@ public interface RepositoryReadAccess {
      * @param accountIds read only when a repository is not public
      */
     Set<Long> confirmedForAll(long workspaceId, Collection<Long> repositoryIds, Supplier<List<Long>> accountIds);
+
+    /** Repository IDs by the connection whose monitor proved access. */
+    Map<Long, Set<Long>> confirmedByConnection(long workspaceId, long accountId);
+
+    /** Monitor IDs on the named connection that all of these accounts may read. */
+    Set<Long> confirmedMonitors(long workspaceId, long connectionId, Supplier<List<Long>> accountIds);
 
     /** Provider ids with at least one monitored repository that the account may read. */
     Set<Long> confirmedProviders(long workspaceId, long accountId);

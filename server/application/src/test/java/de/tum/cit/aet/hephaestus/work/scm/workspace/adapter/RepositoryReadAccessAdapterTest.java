@@ -162,6 +162,21 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepProofOnTheMonitorThatConfirmedTheRepository() {
+        when(repositories.findMonitoredRepositories(WORKSPACE))
+                .thenReturn(List.of(
+                        new Stored(5, 50, 42, 7, "lab/api", null, true, false, null),
+                        new Stored(5, 60, 42, 7, "lab/api", null, true, false, null)));
+        when(confirmations.availableMonitors(WORKSPACE))
+                .thenReturn(List.of(
+                        new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW),
+                        new AvailableMonitor(60, 42, false, 8L, 1L, NOW, NOW)));
+
+        assertThat(access.confirmedByConnection(WORKSPACE, 1L)).isEqualTo(Map.of(7L, Set.of(5L)));
+        assertThat(access.confirmedMonitors(WORKSPACE, 8L, () -> List.of(1L))).isEmpty();
+    }
+
+    @Test
     void shouldReadNoAccountWhenTheRepositoriesArePublic() {
         monitored(new Row(5L, 7L, Visibility.PUBLIC, null), new Row(6L, 7L, Visibility.INTERNAL, null));
 
