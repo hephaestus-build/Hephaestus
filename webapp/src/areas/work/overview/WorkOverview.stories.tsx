@@ -169,6 +169,38 @@ export const ToolCardsInRegistryOrder = meta.story({
 	},
 });
 
+/** The count over the chart of one card: the first count of that tool. */
+const WITH_GAPS = EVERY_BLOCK.measures?.find(({ provider }) => provider === "GITLAB");
+
+/**
+ * One tool withholds the count of two days. Its card says so over its chart, and the charts of
+ * the row still start and end on one line.
+ */
+export const ToolCardsWithGaps = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			overview: {
+				...EVERY_BLOCK,
+				measures: EVERY_BLOCK.measures?.map((measure) =>
+					measure === WITH_GAPS
+						? {
+								...measure,
+								buckets: measure.buckets.map((bucket, index) =>
+									index === 3 || index === 4 ? { ...bucket, count: null } : bucket,
+								),
+							}
+						: measure,
+				),
+			},
+		},
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expect(canvas.getAllByText("Gaps: Count withheld")).toHaveLength(1);
+		await expectChartsOnOneLine(canvasElement);
+	},
+});
+
 /** The widest page is no wider than a desktop: the cards stay in one row. */
 export const ToolCardsWide = meta.story({
 	globals: { viewport: { value: "wide" } },
