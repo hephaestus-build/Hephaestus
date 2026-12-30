@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -36,7 +37,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class DerivedResultEraser {
     private final PracticesPrivacyRepository rows;
-    private final java.util.Optional<CalibrationCleanup> calibration;
+    private final Optional<CalibrationCleanup> calibration;
     private final PrivateFeedbackCalls privateCalls;
     private final ReviewTermination termination;
     private final ReviewCopies copies;

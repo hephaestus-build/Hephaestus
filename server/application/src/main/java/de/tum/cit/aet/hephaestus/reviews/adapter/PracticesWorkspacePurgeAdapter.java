@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 public class PracticesWorkspacePurgeAdapter implements WorkspacePurgeContributor {
     private final Optional<RuntimeControls> controls;
     private final PracticesPrivacyRepository rows;
-    private final java.util.Optional<CalibrationCleanup> calibration;
+    private final Optional<CalibrationCleanup> calibration;
     private final FeedbackErasure erasure;
     private final SubmittedVersions submitted;
 

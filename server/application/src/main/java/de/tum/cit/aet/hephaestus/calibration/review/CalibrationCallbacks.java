@@ -83,13 +83,13 @@ class CalibrationCallbacks implements SessionCallbacks {
         var row = sessions.held(ws, account, id, op.equals("cancel"), Function.identity());
         var workflow = row.getWorkflowKey();
         var saved = row.getCaseId();
-        switch (op) {
+        return switch (op) {
             case "context" -> {
                 if (data.hasNonNull("run")) {
                     var run = UUID.fromString(data.required("run").asString());
                     if (saved == null) throw CalibrationSessions.denied();
                     history.requireScope(ws, account, run, workflow, saved);
-                    return json.valueToTree(operations.inspect(
+                    yield json.valueToTree(operations.inspect(
                             ws, account, run, data.path("path").asString(null)));
                 }
                 var head =
@@ -105,7 +105,7 @@ class CalibrationCallbacks implements SessionCallbacks {
                 if (row.getSourceRun() != null) view.put("sourceRun", String.valueOf(row.getSourceRun()));
                 view.set("files", json.valueToTree(head.files()));
                 if (saved != null) view.set("pin", trials.pin(ws, account, saved));
-                return view;
+                yield view;
             }
             case "read" -> {
                 if (saved == null) throw CalibrationSessions.denied();
@@ -116,12 +116,12 @@ class CalibrationCallbacks implements SessionCallbacks {
                         pin,
                         data.required("query"));
                 sessions.scope(ws, account, id, workflow, saved);
-                return result;
+                yield result;
             }
             case "edit" -> {
                 var edit = data.deepCopy().put("workflow", workflow);
                 var savedEdit = operations.save(ws, account, json.treeToValue(edit, CalibrationDTO.EditDTO.class));
-                return json.createObjectNode().put("state", savedEdit ? "saved" : "conflict");
+                yield json.createObjectNode().put("state", savedEdit ? "saved" : "conflict");
             }
             case "trial" -> {
                 if (saved == null) throw CalibrationSessions.denied();
@@ -135,15 +135,15 @@ class CalibrationCallbacks implements SessionCallbacks {
                                 "requestKey",
                                 UUID.nameUUIDFromBytes((id + "/" + key).getBytes(StandardCharsets.UTF_8))
                                         .toString());
-                return json.valueToTree(operations.experiment(
+                yield json.valueToTree(operations.experiment(
                         ws, account, json.treeToValue(trial, CalibrationDTO.TryVersionDTO.class)));
             }
             case "cancel" -> {
                 boolean stopped = history.cancel(
                         ws, account, UUID.fromString(data.required("run").asString()), id);
-                return json.createObjectNode().put("state", stopped ? "stopped" : "ended");
+                yield json.createObjectNode().put("state", stopped ? "stopped" : "ended");
             }
             default -> throw new IllegalArgumentException("unsupported");
-        }
+        };
     }
 }

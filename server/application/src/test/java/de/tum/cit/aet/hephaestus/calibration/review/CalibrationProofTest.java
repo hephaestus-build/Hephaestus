@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class CalibrationProofTest {
@@ -77,9 +78,7 @@ class CalibrationProofTest {
                         original, fault, report(2, passing, null, List.of("OMITTED_EVIDENCE")), "MET"))
                 .isFalse();
         assertThat(CalibrationProof.repaired(original, fault, fault, "MET")).isFalse();
-        ((tools.jackson.databind.node.ObjectNode) fault.steps().getFirst())
-                .putArray("sourcePath")
-                .add("other");
+        ((ObjectNode) fault.steps().getFirst()).putArray("sourcePath").add("other");
         assertThat(CalibrationProof.repaired(original, fault, full, "MET")).isFalse();
     }
 

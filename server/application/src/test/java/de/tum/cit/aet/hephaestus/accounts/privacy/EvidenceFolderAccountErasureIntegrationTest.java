@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager.InputArchive;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -204,8 +205,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         runtime.getBeanProvider(SandboxGatewaySessions.class),
                         lifecycles,
                         new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class),
-                        new org.springframework.beans.factory.support.DefaultListableBeanFactory()
-                                .getBeanProvider(de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup.class)),
+                        new DefaultListableBeanFactory().getBeanProvider(CalibrationCleanup.class)),
                 receipts,
                 new EvidenceCaptures(
                         layout,

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ class DerivedResultEraserOrderTest {
     private final ReviewCopies copies = mock(ReviewCopies.class);
     private final ItemIndexService items = mock(ItemIndexService.class);
     private final DerivedResultEraser eraser = new DerivedResultEraser(
-            rows, java.util.Optional.empty(), calls, termination, copies, erasure, reports, results, context, items);
+            rows, Optional.empty(), calls, termination, copies, erasure, reports, results, context, items);
 
     @Test
     void shouldEraseTheFeedbackBetweenTheResultLocksAndTheResultDelete() {

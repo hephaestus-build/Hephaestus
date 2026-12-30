@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.DefaultReviewExecutionHandler;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
@@ -111,6 +112,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
 import org.mockito.Answers;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
@@ -450,8 +452,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 beans.getBeanProvider(SandboxGatewaySessions.class),
                 beans.getBeanProvider(ReviewJobLifecycleService.class),
                 beans.getBeanProvider(UnattributedResults.class),
-                new org.springframework.beans.factory.support.DefaultListableBeanFactory()
-                        .getBeanProvider(de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup.class));
+                new DefaultListableBeanFactory().getBeanProvider(CalibrationCleanup.class));
         var files = new JobEvidenceFiles(
                 layout,
                 jobs,

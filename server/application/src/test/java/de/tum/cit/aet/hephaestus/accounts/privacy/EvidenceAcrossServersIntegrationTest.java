@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -1409,8 +1410,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
                     lifecycles,
                     new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class),
-                    new org.springframework.beans.factory.support.DefaultListableBeanFactory()
-                            .getBeanProvider(de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup.class));
+                    new DefaultListableBeanFactory().getBeanProvider(CalibrationCleanup.class));
             inputs = new AttemptInputs(
                     inputRows,
                     checkouts.apply(new ScmCapturedCheckouts(
