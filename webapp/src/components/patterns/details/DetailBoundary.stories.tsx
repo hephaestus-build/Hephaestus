@@ -228,6 +228,13 @@ async function openListItem() {
 }
 export const BesideList = meta.story({
 	args: { mode: "list", resolve: resolveList },
+	decorators: [
+		(Story) => (
+			<DetailBoundary workspaceSlug="acme" resolve={resolve}>
+				<Story />
+			</DetailBoundary>
+		),
+	],
 	play: async ({ canvas }) => {
 		const item = await openListItem();
 		await userEvent.keyboard("{ArrowDown}");

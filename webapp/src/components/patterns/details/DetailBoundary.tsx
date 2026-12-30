@@ -1,4 +1,5 @@
 import {
+	type HistoryState,
 	Link,
 	type LinkOptions,
 	type RegisteredRouter,
@@ -53,6 +54,8 @@ declare module "@tanstack/react-router" {
 		/** The number of visits since this drawer opened on the underlying page. */
 		detailDepth?: number;
 		detailParent?: DetailAddress;
+		/** A list and its workspace can both resolve the same item. Only the opener handles it. */
+		detailMode?: "detail" | "list";
 	}
 }
 
@@ -86,7 +89,7 @@ export function DetailBoundary({
 }: {
 	workspaceSlug: string;
 	/** A list keeps its rows usable beside the panel. On a phone the panel fills the screen. */
-	mode?: "detail" | "list";
+	mode?: HistoryState["detailMode"];
 	resolve: (address: DetailAddress) => DetailView | undefined;
 	children: ReactNode;
 }) {
@@ -103,6 +106,7 @@ export function DetailBoundary({
 	const inside = (path: string) => path.startsWith(`${root}/`);
 	const target =
 		mask &&
+		(location.state.detailMode ?? "detail") === mode &&
 		inside(mask.pathname) &&
 		Number.isSafeInteger(depth) &&
 		depth > 0 &&
@@ -145,7 +149,11 @@ export function DetailBoundary({
 			to: location.pathname,
 			// The router compares the underlying search to identify the active link.
 			search: (previous) => ({ ...previous, detailPage: destination.href }),
-			state: { detailDepth: replace ? depth : (target ? depth : 0) + 1, detailParent: origin },
+			state: {
+				detailMode: mode,
+				detailDepth: replace ? depth : (target ? depth : 0) + 1,
+				detailParent: origin,
+			},
 			mask: { ...address, unmaskOnReload: true },
 			resetScroll: false,
 		};
