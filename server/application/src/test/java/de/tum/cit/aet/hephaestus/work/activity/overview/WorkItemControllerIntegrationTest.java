@@ -411,8 +411,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Consumer<PullRequest> facts) {
         long space = Objects.requireNonNull(workspace.getId());
         var root = index.importRoot(
-                new ItemRegistration(
-                        space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null, null),
+                new ItemRegistration(space, ScmItemEvents.REPOSITORY, Objects.requireNonNull(repository.getId()), null),
                 WorkspaceTestFixtures.sourceId(space));
         var work = new PullRequest();
         work.setNativeId(nativeIds.incrementAndGet());

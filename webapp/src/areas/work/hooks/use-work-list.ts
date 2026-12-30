@@ -13,9 +13,9 @@ import {
 import { type ActivityPeriod, periodQuery } from "@/areas/work/activity/activity-period";
 import { activitySelection, activitySources } from "@/areas/work/activity/activity-source";
 import { activityWorkPage } from "@/areas/work/person-work";
-import { filterText, type WorkQuery } from "@/areas/work/work-address";
-import { typeOfKey } from "@/areas/work/work-types";
+import { filterText, toolKey, type WorkQuery } from "@/areas/work/work-address";
 import type { WorkListProps } from "@/areas/work/WorkList";
+import { workTypeOfKey } from "@/integrations/registry";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { queryLoadState } from "@/lib/panel-state";
@@ -25,8 +25,8 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 /**
  * The list of work of a query, on the activity read of the code tools. That read takes one
- * connection, one team, the events of one type and a period. It takes no status, no place, no
- * other person and no second choice of a filter.
+ * connection or all of them, one team, the events of one type and a period. It takes no status, no
+ * place, no other person and no second choice of a filter.
  *
  * This file is the one place that changes when the work reads take a query: `answered` then
  * returns its query, and `useWorkList` gives it to that read unchanged.
@@ -53,20 +53,28 @@ function one<T>(values: readonly T[] | undefined): T | undefined {
  * when the query asks for more. A list of a wider query would show work that the query excludes.
  */
 export function answered(query: WorkQuery, { workspace, grants }: WorkSites) {
-	const type = query.type === undefined ? undefined : typeOfKey(one(query.type) ?? "");
+	const type = query.type === undefined ? undefined : workTypeOfKey(one(query.type) ?? "");
 	const events = type && EVENTS.get(type.kind);
-	const ofTool = activitySources(workspace.activitySources).filter(
-		(source) => source.provider === type?.provider,
+	const named = one(query.tool);
+	const tool = named ?? (type && toolKey(type.provider));
+	const code = activitySources(workspace.activitySources);
+	const ofTool = code.filter((source) => toolKey(source.provider) === tool);
+	const others = [...workspace.workSources, ...grants];
+	// The read takes one connection, or all of the workspace together. So it answers a tool with
+	// two connections only when the workspace has no other one.
+	const whole =
+		ofTool.length > 1 && ofTool.length === code.length && activitySources(others).length === 0;
+	const connection = whole ? undefined : one(ofTool)?.sourceKey;
+	const selection = activitySelection(
+		workspace.activitySources,
+		connection,
+		undefined,
+		true,
+		others,
 	);
-	// The read names a tool only by one connection.
-	const connection = one(query.connection) ?? (type && one(ofTool)?.sourceKey);
-	const selection = activitySelection(workspace.activitySources, connection, undefined, true, [
-		...workspace.workSources,
-		...grants,
-	]);
 	const team = one(query.team);
 	const asked: WorkQuery = {
-		connection: query.connection && connection !== undefined ? [connection] : undefined,
+		tool: named === undefined ? undefined : [named],
 		type: type && events && [type.key],
 		team: team === undefined ? undefined : [team],
 		// The period of the page answers its days.
@@ -77,8 +85,10 @@ export function answered(query: WorkQuery, { workspace, grants }: WorkSites) {
 		filterText(asked) !== filterText(query) ||
 		// The read has code work only. An empty list for another tool would say that it has none.
 		!selection.readCode ||
-		(type !== undefined && selection.selected?.provider !== type.provider) ||
-		(connection !== undefined && selection.selected === undefined)
+		(type !== undefined && toolKey(type.provider) !== tool) ||
+		// A list of all connections, or of one of two, is not the list of the tool.
+		(tool !== undefined && !whole && selection.selected?.sourceKey !== connection) ||
+		(tool !== undefined && !whole && connection === undefined)
 	) {
 		return;
 	}

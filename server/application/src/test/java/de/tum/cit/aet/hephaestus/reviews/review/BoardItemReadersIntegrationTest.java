@@ -116,11 +116,10 @@ class BoardItemReadersIntegrationTest extends BaseIntegrationTest {
     void shouldSelectNoBoardForABatchOrARecurringCheck() {
         for (long item :
                 new long[] {boardItem, Objects.requireNonNull(scm.item().getId())})
-            jdbc.update(
-                    "INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
-                            + " VALUES(gen_random_uuid(),?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK')",
-                    scm.workspace().getId(),
-                    item);
+            jdbc.sql("INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
+                            + " VALUES(gen_random_uuid(),?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK')")
+                    .params(scm.workspace().getId(), item)
+                    .update();
         assertThat(scope.select(scm.workspace().getId(), BOARD_KIND, Instant.EPOCH, FAR, 100))
                 .as("a recurring check of boards opens nothing")
                 .isEmpty();

@@ -2,6 +2,9 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { chartLevelId } from "@/areas/work/chart-level";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { listLevel } from "@/integrations/levels/level-kinds";
 import { atlasWeek, atlasPage as allWork } from "@/stories/atlas-activity";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
@@ -353,6 +356,32 @@ const workSources = atlasWeek.sourceItems.map((item) => item.reference);
 const codeSources = atlasWeek.items.map(({ work }) => work.reference);
 const connectedWorkspace = workspaceListItem("acme", { activitySources: codeSources, workSources });
 
+/** Two tools outside code of that workspace, the counts of both, and the workspace after the first left. */
+function twoToolsOfWhichOneLeaves() {
+	const [thread, document] = atlasWeek.sourceItems;
+	assert(thread && document);
+	const left = thread.reference.origin;
+	const stays = document.reference.origin;
+	const answer = {
+		current: {
+			counts: [
+				{ origin: left, kind: "REPLIED", day: people.from, count: 417 },
+				{ origin: stays, kind: "REVISED", day: people.from, count: 523 },
+			],
+			from: people.from,
+			to: people.to,
+		},
+	};
+	const without = workspaceListItem("acme", {
+		activitySources: codeSources,
+		workSources: workSources.filter(({ origin }) => origin.sourceKey !== left.sourceKey),
+	});
+	return { left, stays, answer, without };
+}
+
+/** The table of the counts, as it stands now: a new answer draws it again. */
+const activityTable = () => within(screen.getByRole("table", { name: "Activity" }));
+
 describe("Your activity", () => {
 	let reads: URL[] = [];
 	const record = (request: Request) => {
@@ -465,6 +494,38 @@ describe("Your activity", () => {
 		expect(screen.queryByRole("tab")).toBeNull();
 		expect(screen.queryByText("No connected account")).toBeNull();
 		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+	});
+
+	it("drops what a tool counted for you when it left the workspace, and keeps the other tool", async () => {
+		const { left, stays, answer, without } = twoToolsOfWhichOneLeaves();
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...connectedWorkspace, hasScmIdentity: false, ownActivitySources: [] }),
+			),
+			http.get("*/workspaces/acme/work/activity", () => HttpResponse.json({ content: [] })),
+			http.get("*/workspaces/acme/work/activity/summary", () => HttpResponse.json(answer)),
+		);
+		const user = userEvent.setup();
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		// The charts stand behind the cards of the tools.
+		await user.click(
+			await screen.findByRole("button", { name: "Show all charts" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByRole("table", { name: "Activity" });
+		activityTable().getByText("417");
+		activityTable().getByText("523");
+		expect(activityTable().getAllByText(left.name).length).toBeGreaterThan(0);
+
+		// The address stays, so the reads keep their answers, which still hold the tool that left.
+		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+		});
+		await waitFor(() => expect(activityTable().queryByText("417")).toBeNull());
+		expect(activityTable().queryAllByText(left.name)).toHaveLength(0);
+		activityTable().getByText("523");
+		expect(activityTable().getAllByText(stays.name).length).toBeGreaterThan(0);
 	});
 
 	it("copies a fresh page for the selected tool without a code account", async () => {
@@ -2640,6 +2701,51 @@ describe("Workspace activity", () => {
 		// A read that is switched off keeps its last answer: the page must not show it.
 		await waitFor(() => expect(screen.queryByRole("table", { name: "Activity" })).toBeNull());
 		expect(screen.queryByText("We could not load all charts")).toBeNull();
+	});
+
+	it("drops the counts of a tool that left the workspace under all tools, also in the detail of the chart", async () => {
+		const { left, stays, answer, without } = twoToolsOfWhichOneLeaves();
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme/activity/by-source", () => HttpResponse.json([])),
+			http.get("*/workspaces/acme/work/activity", () => HttpResponse.json({ content: [] })),
+			http.get("*/workspaces/acme/work/activity/summary", () => HttpResponse.json(answer)),
+		);
+		const user = userEvent.setup();
+		const { router, queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		// The charts stand behind the cards of the tools.
+		await user.click(
+			await screen.findByRole("button", { name: "Show all charts" }, ROUTE_RENDER_WAIT),
+		);
+		await screen.findByRole("table", { name: "Activity" });
+		activityTable().getByText("417");
+		activityTable().getByText("523");
+		expect(activityTable().getAllByText(left.name).length).toBeGreaterThan(0);
+
+		// The address stays, so the reads keep their answers, which still hold the tool that left.
+		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+		});
+		await waitFor(() => expect(activityTable().queryByText("417")).toBeNull());
+		expect(activityTable().queryAllByText(left.name)).toHaveLength(0);
+		activityTable().getByText("523");
+		expect(activityTable().getAllByText(stays.name).length).toBeGreaterThan(0);
+
+		// The detail of the chart makes the same reads, and counts the same sources.
+		await act(async () => {
+			await router.navigate({
+				to: ".",
+				search: (previous) => ({
+					...previous,
+					...detailSearch(listLevel(chartLevelId({ chart: "measures", query: {} }))),
+				}),
+			});
+		});
+		const detail = within(await screen.findByRole("dialog"));
+		const kept = await detail.findAllByText(/\b523\b/u);
+		expect(kept.length).toBeGreaterThan(0);
+		expect(detail.queryAllByText(/\b417\b/u)).toHaveLength(0);
 	});
 
 	it("opens by item without counting people and reads its filter options once", async () => {
