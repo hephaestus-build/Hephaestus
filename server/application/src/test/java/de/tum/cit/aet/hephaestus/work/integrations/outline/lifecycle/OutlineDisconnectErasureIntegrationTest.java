@@ -149,6 +149,14 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         collections.saveAndFlush(collection);
     }
 
+    private String registration() {
+        return collections
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
+                .orElseThrow()
+                .getId()
+                .toString();
+    }
+
     @AfterEach
     void dropBlocker() {
         schemaOwner.execute("DROP TRIGGER IF EXISTS " + BLOCK + " ON outline_collection");
@@ -159,7 +167,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldFinishDisconnectWhenAnAdminPausesOrRemovesTheCollectionFirst(boolean remove) throws Exception {
         var edit = HeldTransaction.holdIn(transactions, jdbc, () -> {
-            if (remove) admin.delete(workspaceId, connection.getId(), COLLECTION);
+            if (remove) admin.delete(workspaceId, connection.getId(), COLLECTION, registration());
             else admin.updateState(workspaceId, connection.getId(), COLLECTION, OutlineCollection.MirrorState.PAUSED);
             collections.flush();
         });
