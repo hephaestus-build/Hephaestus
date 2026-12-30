@@ -280,8 +280,9 @@ class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionInteg
     }
 
     private ReviewAdmissionData.Pending running(ItemKind kind) {
+        var source = connection();
         var pending = admissions.pending(
-                data.onOtherWork(base, kind, randomId()),
+                data.onOtherWork(base, kind, randomId(), kind.equals(workOf(source.getKind())) ? source.getId() : null),
                 Instant.now(),
                 Objects.requireNonNull(base.account().getId()));
         admissions.running(pending, 1);

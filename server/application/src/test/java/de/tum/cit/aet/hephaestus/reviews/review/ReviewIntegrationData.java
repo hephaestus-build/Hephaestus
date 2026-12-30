@@ -192,6 +192,13 @@ public class ReviewIntegrationData {
     public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId, @Nullable Long connectionId) {
         var item = new Item();
         item.setConnectionId(connectionId);
+        if (connectionId != null) {
+            item.setSourceTool(jdbc.sql("SELECT kind FROM connection WHERE workspace_id=:ws AND id=:id")
+                    .param("ws", s.workspace().getId())
+                    .param("id", connectionId)
+                    .query(String.class)
+                    .single());
+        }
         item.setWorkspaceId(s.workspace().getId());
         item.setKind(kind);
         item.setSourceId(sourceId);
