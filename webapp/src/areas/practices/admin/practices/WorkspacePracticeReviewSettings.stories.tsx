@@ -87,6 +87,16 @@ export const Configured = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Review changes" }));
+		await expect(
+			canvas.getByRole("switch", { name: "Start requested reviews" }),
+		).toHaveAccessibleDescription(
+			/\/hephaestus review.*a GitHub pull request or a GitLab merge request.*FigJam board reviews/u,
+		);
+		await expect(
+			canvas.getByText(
+				/Slack threads.*monitored channels.*Outline documents.*selected collections/u,
+			),
+		).toBeVisible();
 		// Sending feedback lives in the Feedback mode tab.
 		await expect(canvas.queryByRole("switch", { name: "Send feedback" })).not.toBeInTheDocument();
 		await expectNoPageOverflow();

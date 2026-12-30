@@ -17,3 +17,14 @@ export const Default = meta.story({
 		).toBeVisible();
 	},
 });
+
+export const Conversation = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "What can I ask Hephaestus?" }));
+		await expect(
+			canvas.getByText(
+				/monitored Slack channels.*selected Outline collections.*turn off use of your Slack channel messages/u,
+			),
+		).toBeVisible();
+	},
+});
