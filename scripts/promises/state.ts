@@ -158,14 +158,15 @@ export async function teamWorkspace(
 	);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
-			gitlab_group_id, config, created_at, updated_at, version)
-		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
-		[id, gitlab, native],
+			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version)
+		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, $3, $4, 'ORG', '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
+		[id, gitlab, native, slug],
 	);
 	await query(
 		"INSERT INTO workspace_organization (workspace_id, connection_id, organization_id) VALUES ($1, $2, $3)",
 		[id, connectionId, group],
 	);
+	await query("UPDATE workspace SET membership_connection_id = $2 WHERE id = $1", [id, connectionId]);
 	const project = `${slug}/project`;
 	const mirrored = await insert(
 		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
@@ -327,6 +328,17 @@ export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> 
 			'{"WEBHOOK_UNAVAILABLE":{"since":"2026-01-01T00:00:00Z","revision":1,"projectIds":[],"announced":true}}'::jsonb
 		WHERE id = $1`,
 		[workspace.connectionId],
+	);
+}
+
+/** An old token connection. A reconnect must find this exact row before it can check a token. */
+export async function disconnectedGitHub(workspace: TeamWorkspace): Promise<string> {
+	return insert(
+		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
+			config, created_at, updated_at, version)
+		VALUES ($1, 'GITHUB', gen_random_uuid()::text, 'DISCONNECTED', 'https://github.com', 'https://github.com',
+			'{"mode":"GITHUB_PAT"}'::jsonb, now(), now(), 0)`,
+		[workspace.id],
 	);
 }
 

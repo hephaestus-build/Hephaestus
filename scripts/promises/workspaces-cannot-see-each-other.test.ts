@@ -18,6 +18,12 @@ const HERE = "/workspaces/{workspaceSlug}";
 
 /** Refusals that look like one of the form, and still say that the workspace does not have the thing. */
 const REFUSED_BY_THE_THING = [
+	'POST /workspaces/{workspaceSlug}/connections body connectionId: 400 {"detail":"Choose a disconnected connection in this workspace."',
+	'DELETE /workspaces/{workspaceSlug}/repositories query connectionId: 409 {"detail":"This repository connection is unavailable',
+	'POST /workspaces/{workspaceSlug}/repositories query connectionId: 409 {"detail":"This repository connection is unavailable',
+	'DELETE /workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId} query connectionId: 409 {"detail":"This GitLab connection is unavailable',
+	'GET /workspaces/{workspaceSlug}/repositories/selection query connectionId: 409 {"detail":"This GitLab connection is unavailable',
+	'PATCH /workspaces/{workspaceSlug}/repositories/selection query connectionId: 409 {"detail":"This GitLab connection is unavailable',
 	"PATCH /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state body expectedVersionId",
 	"PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug} body expectedVersionId",
 	"PATCH /workspaces/{workspaceSlug}/admin/review-settings body generatedPaths",
@@ -54,6 +60,9 @@ const valueOf = (values: Values, operation: Operation, input: Input) => {
 const actorOf =
 	(one: Awaited<ReturnType<typeof everyRecordWithClient>>) =>
 	({ route }: Operation) => {
+		if (route.startsWith(`${HERE}/work/activity`)) {
+			return one.people.developer;
+		}
 		if (route.startsWith(`${HERE}/host/`)) {
 			return one.editor;
 		}
@@ -185,7 +194,11 @@ void test("workspaces cannot see each other", async (t) => {
 			const pairs = reads.map(([, { operation, input, kind }]) => ({
 				operation,
 				input,
-				first: theirs,
+				// The developer submitted a board. This gives both the page and its native summary a positive
+				// control. The isolation probes above use the other workspace's actual connection id.
+				first: kind === "source" && operation.route.startsWith(`${HERE}/work/activity`)
+					? { ...theirs, source: "submission:FIGMA" }
+					: theirs,
 				second: { ...theirs, [kind]: unknown[kind] ?? "" },
 				valueOf,
 			}));

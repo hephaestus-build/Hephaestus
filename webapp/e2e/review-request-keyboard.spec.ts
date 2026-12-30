@@ -277,10 +277,12 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 	});
 
 	await test.step("the level and the list under it pass axe in the dark theme and fit 320 px", async () => {
-		// The theme follows the system from the page's load, so the level opens again from its address.
+		// A direct visit opens the full page. Use the same link to test the drawer over the list.
 		await page.emulateMedia({ colorScheme: "dark" });
-		await page.goto(levelUrl);
 		await expect(page.locator("html")).toHaveClass(/dark/u);
+		await expect(opener).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(page).toHaveURL(levelUrl);
 		await expect(level).toBeVisible();
 		await settled(page);
 		expect(await axeViolations(page)).toEqual([]);
@@ -303,6 +305,13 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 			contentType: "image/png",
 			body: await page.screenshot(),
 		});
+		await page.goto(levelUrl);
+		await expect(
+			page.getByRole("heading", { name: "Review", level: 1, exact: true }),
+		).toBeVisible();
+		await expect(page.getByRole("link", { name: "Back to Practice reviews" })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Request another review" })).toBeVisible();
+		await expect(page.getByRole("dialog")).toHaveCount(0);
 		// The level covers the list, so the list's own rows are read with the level closed.
 		await page.goto(`/w/${WORKSPACE}/admin/practices/reviews`);
 		await settled(page);

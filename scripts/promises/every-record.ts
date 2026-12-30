@@ -16,6 +16,7 @@ import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
 import {
 	accountOf,
+	disconnectedGitHub,
 	finishedWorkReview,
 	storedCall,
 	teamAtProvider,
@@ -276,6 +277,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackSettingsEtag: idOf(asRecord(feedbackSettings, "feedback settings"), "etag"),
 		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
+		source: workspace.connectionId,
 		teamAtProvider: atProvider.id,
 		teamNameAtProvider: atProvider.name,
 		trial: idOf(trial),
@@ -297,6 +299,7 @@ export async function everyRecordWithClient() {
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
 	const values: Values = {
 		...base.values,
+		reconnect: await disconnectedGitHub(base.workspace),
 		grant: idOf(asRecord(grant, "grant")),
 		call: await storedCall(asString(base.values.workReview, "work review")),
 		privateCall: await storedCall(asString(base.values.review, "developer's review"), {
