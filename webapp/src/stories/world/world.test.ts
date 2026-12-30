@@ -207,6 +207,17 @@ const pageOf = (world: World) => {
 		goodFirstIssues: page.goodFirstIssues.length,
 		reviewed: count(world.items, (item) => practiceReview(world, item) !== undefined),
 		members: count(selectPeople(world).people, (person) => person.member !== undefined),
+		otherAccountTools: [
+			...new Set(
+				selectPeople(world).people.flatMap((person) =>
+					person.accounts.map((account) => account.reference.origin.provider),
+				),
+			),
+		].filter((tool) => tool !== "GITHUB" && tool !== "GITLAB"),
+		grants: count(
+			selectPeople(world).people.flatMap((person) => person.accounts),
+			(account) => account.places.length > 0,
+		),
 		privatePlaces: count(world.places, (place) => place.isPrivate || place.kind === "scm.team"),
 	};
 };
@@ -401,7 +412,11 @@ describe("the story world", () => {
 			reviewed: 0,
 			members: 0,
 			privatePlaces: 0,
+			grants: 0,
 		});
+		expect(guest.otherAccountTools).toStrictEqual([]);
+		expect(member.otherAccountTools).toHaveLength(3);
+		expect(member.grants).toBeGreaterThan(50);
 		expect(guest.people).toBeLessThan(member.people / 2);
 		expect(guest.rows).toBeLessThanOrEqual(guest.people);
 		expect(guest.releases).toBeGreaterThan(5);
