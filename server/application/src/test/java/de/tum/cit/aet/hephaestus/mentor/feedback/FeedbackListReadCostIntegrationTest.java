@@ -408,7 +408,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", id)
                 .param("result", result.getId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .update();
         return id;
     }
@@ -423,7 +423,7 @@ class FeedbackListReadCostIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .update();
         return id;

@@ -119,6 +119,23 @@ class RunHistoryTest {
     }
 
     @Test
+    void shouldGiveAContinuingRunOnlyAFinishedStepThatTheEarlierRunMayStillRead() {
+        var event = RuntimeProtocol.object();
+        var progress = event.putObject("progress").put("state", "finished");
+        progress.putObject("detail").put("id", STEP).put("digest", "d".repeat(64));
+        when(runs.step(9, run, STEP)).thenReturn(Optional.of(new RunEvent(9, run, 1, "hash", event)));
+        assertThat(history.finishedStep(9, run, ReviewAudience.OPERATIONAL, STEP))
+                .isEmpty();
+        when(evidence.permits(any(), eq(review), eq(run), any())).thenReturn(true);
+        assertThat(history.finishedStep(9, run, ReviewAudience.OPERATIONAL, STEP))
+                .hasValueSatisfying(step -> assertThat(step.digest()).isEqualTo("d".repeat(64)));
+        assertThat(history.finishedStep(9, run, ReviewAudience.PERSONAL, STEP)).isEmpty();
+        progress.put("state", "failed");
+        assertThat(history.finishedStep(9, run, ReviewAudience.OPERATIONAL, STEP))
+                .isEmpty();
+    }
+
+    @Test
     void shouldReturnOnlyTheOriginalBytesWhenTheReferenceIsCurrent() {
         respond("original");
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("available", "original"));
@@ -237,7 +254,8 @@ class RunHistoryTest {
         when(reviews.findByIdAndWorkspaceId(review, 9)).thenReturn(Optional.of(row));
         when(runs.step(9, run, STEP)).thenReturn(Optional.empty());
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
-        var recorded = new ReviewRun(9, review, RuntimeProtocol.object(), RuntimeProtocol.object(), Instant.EPOCH);
+        var recorded =
+                new ReviewRun(9, review, RuntimeProtocol.object(), RuntimeProtocol.object(), null, Instant.EPOCH);
         recorded.record(1, true, Instant.EPOCH);
         when(runs.findByWorkspaceIdAndRunId(9, run)).thenReturn(Optional.of(recorded));
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("deleted", null));

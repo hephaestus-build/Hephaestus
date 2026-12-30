@@ -116,7 +116,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-places.example"));
         scenario = data.scenario();
         result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        developer = Objects.requireNonNull(result.getDeveloperId());
+        developer = Objects.requireNonNull(result.getAboutAccountId());
     }
 
     @Test
@@ -548,7 +548,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     private long anotherAccount() {
         return Objects.requireNonNull(data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now())
-                .getDeveloperId());
+                .getAboutAccountId());
     }
 
     private List<ExternalDelivery> listed(PersonScope person) {

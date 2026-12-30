@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -35,14 +34,14 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
     @Autowired
     ProblemAnswers problemAnswers;
 
-    private Problem problem;
+    private UUID problem;
 
     @BeforeEach
-    void identifyTheProblem() {
-        problem = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
-                        workspace.getId(), List.of(supportingResult.getId()))
-                .getFirst();
-        jdbc.update("UPDATE problem SET identity='cover-failure' WHERE id=?", problem.getId());
+    void findTheProblem() {
+        problem = sightings
+                .findSeen(workspace.getId(), List.of(supportingResult.getId()))
+                .getFirst()
+                .getProblemId();
     }
 
     @ParameterizedTest
@@ -56,68 +55,53 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
     })
     void shouldFindAnswersFromAnyDestinationBeforeThePlanCutoff(
             FeedbackDestination destination, FeedbackResolution resolution) {
-        var earlier = copyEarlier(jdbc, reviewId, supportingResult.getId(), problem.getId());
-        answer(destination, resolution, earlier.review(), earlier.result(), earlier.problem());
+        var earlier = copyEarlier(reviewId, supportingResult.getId());
+        answer(destination, resolution, earlier.review(), earlier.result(), problem);
 
         assertThat(answered(AT)).isEmpty();
-        assertThat(answered(AT.plusSeconds(1))).containsExactly(problem.getId());
-        assertThat(answers.answered(
-                        workspace.getId(), developerId + 1, List.of(problem.getId()), AT.plusSeconds(1), reviewId))
+        assertThat(answered(AT.plusSeconds(1))).containsExactly(problem);
+        assertThat(answers.answered(workspace.getId(), developerId + 1, List.of(problem), AT.plusSeconds(1), reviewId))
                 .isEmpty();
     }
 
     @Test
     void shouldFindAnAnsweredOccurrenceFromAnEarlierReview() {
-        answer(
-                FeedbackDestination.ON_WORK,
-                FeedbackResolution.DISAGREE,
-                reviewId,
-                supportingResult.getId(),
-                problem.getId());
+        answer(FeedbackDestination.ON_WORK, FeedbackResolution.DISAGREE, reviewId, supportingResult.getId(), problem);
 
         assertThat(answers.answered(
-                        workspace.getId(), developerId, List.of(problem.getId()), AT.plusSeconds(1), UUID.randomUUID()))
-                .containsExactly(problem.getId());
+                        workspace.getId(), developerId, List.of(problem), AT.plusSeconds(1), UUID.randomUUID()))
+                .containsExactly(problem);
     }
 
     @Test
     void shouldIgnoreAnAnswerToThisReviewsOwnFeedback() {
-        answer(
-                FeedbackDestination.ON_WORK,
-                FeedbackResolution.DISAGREE,
-                reviewId,
-                supportingResult.getId(),
-                problem.getId());
+        answer(FeedbackDestination.ON_WORK, FeedbackResolution.DISAGREE, reviewId, supportingResult.getId(), problem);
 
         assertThat(answered(AT.plusSeconds(1))).isEmpty();
     }
 
     @Test
     void shouldGiveAConversationTheStandingAnswerToFeedbackOfAnyReview() {
-        var earlier = copyEarlier(jdbc, reviewId, supportingResult.getId(), problem.getId());
+        var earlier = copyEarlier(reviewId, supportingResult.getId());
         answer(
                 FeedbackDestination.PRACTICE_PAGE,
                 FeedbackResolution.NOT_APPLICABLE,
                 earlier.review(),
                 earlier.result(),
-                earlier.problem());
-        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.NOT_APPLICABLE));
-        assertThat(problemAnswers.answeredNow(workspace.getId(), developerId + 1, List.of(problem.getId())))
+                problem);
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem, FeedbackResolution.NOT_APPLICABLE));
+        assertThat(problemAnswers.answeredNow(workspace.getId(), developerId + 1, List.of(problem)))
                 .isEmpty();
 
-        // The feedback of this review counts too, and its later answer is the newest. Without an identity, only the
-        // problem
-        // itself matches.
+        // The feedback of this review counts too, and its later answer is the newest.
         var own = answer(
                 FeedbackDestination.PRACTICE_PAGE,
                 FeedbackResolution.DISAGREE,
                 reviewId,
                 supportingResult.getId(),
-                problem.getId(),
+                problem,
                 AT.plusSeconds(1));
-        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
-        jdbc.update("UPDATE problem SET identity=NULL WHERE id=?", problem.getId());
-        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.DISAGREE));
+        assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem, FeedbackResolution.DISAGREE));
 
         responses.saveAndFlush(FeedbackResponse.builder()
                 .id(UUID.randomUUID())
@@ -136,7 +120,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                 FeedbackResolution.DISAGREE,
                 reviewId,
                 supportingResult.getId(),
-                problem.getId(),
+                problem,
                 AT);
         responses.saveAndFlush(FeedbackResponse.builder()
                 .id(UUID.randomUUID())
@@ -149,24 +133,20 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
 
         jdbc.update("UPDATE feedback_copy SET removal_asked_at=? WHERE id=?", Timestamp.from(AT), copy.getId());
 
-        assertThat(answeredByAnotherReview()).containsExactly(problem.getId());
+        assertThat(answeredByAnotherReview()).containsExactly(problem);
         assertThat(answeredNow()).isEmpty();
     }
 
     /** The comment that went was about another problem of the same result, so nothing would post this one again. */
     @Test
     void shouldNotCountATakenBackDisagreementWhenAnotherProblemsCommentWasRemoved() {
-        UUID other = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                  || jsonb_build_object('id', gen_random_uuid()::text, 'position', 1, 'identity', NULL))).*
-                FROM problem p WHERE p.id = ? RETURNING id
-                """, UUID.class, problem.getId()));
+        UUID other = seeAnotherProblem(jdbc, supportingResult.getId(), problem);
         UUID prior = answer(
                 FeedbackDestination.PRACTICE_PAGE,
                 FeedbackResolution.DISAGREE,
                 reviewId,
                 supportingResult.getId(),
-                problem.getId(),
+                problem,
                 AT);
         responses.saveAndFlush(FeedbackResponse.builder()
                 .id(UUID.randomUUID())
@@ -182,54 +162,75 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
 
         assertThat(answeredByAnotherReview()).isEmpty();
 
-        jdbc.update("UPDATE text_source SET problem_id=? WHERE feedback_id=?", problem.getId(), comment.getId());
-        assertThat(answeredByAnotherReview()).containsExactly(problem.getId());
+        jdbc.update("UPDATE text_source SET problem_id=? WHERE feedback_id=?", problem, comment.getId());
+        assertThat(answeredByAnotherReview()).containsExactly(problem);
     }
 
     private Set<UUID> answeredByAnotherReview() {
-        return answers.answered(
-                workspace.getId(), developerId, List.of(problem.getId()), AT.plusSeconds(5), UUID.randomUUID());
+        return answers.answered(workspace.getId(), developerId, List.of(problem), AT.plusSeconds(5), UUID.randomUUID());
     }
 
     private Map<UUID, FeedbackResolution> answeredNow() {
-        return problemAnswers.answeredNow(workspace.getId(), developerId, List.of(problem.getId()));
+        return problemAnswers.answeredNow(workspace.getId(), developerId, List.of(problem));
     }
 
     private Set<UUID> answered(Instant asOf) {
-        return answers.answered(workspace.getId(), developerId, List.of(problem.getId()), asOf, reviewId);
+        return answers.answered(workspace.getId(), developerId, List.of(problem), asOf, reviewId);
     }
 
-    record Earlier(UUID review, UUID result, UUID problem) {}
+    private record Earlier(UUID review, UUID result) {}
 
-    /** An earlier review of the same practice on the same work, whose ended result found the same problem. */
-    static Earlier copyEarlier(JdbcTemplate jdbc, UUID reviewId, UUID resultId, UUID problemId) {
+    /** An earlier review of the same practice on the same work, whose result saw the same problem. */
+    private Earlier copyEarlier(UUID laterReviewId, UUID laterResultId) {
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
-              || jsonb_build_object('id', ?::text))).* FROM review v WHERE v.id = ?
-            """, review.toString(), reviewId);
+              || jsonb_build_object('id', ?::text, 'ordered_at', v.ordered_at - interval '1 hour'))).*
+            FROM review v WHERE v.id = ?
+            """, review.toString(), laterReviewId);
         jdbc.update("""
             INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
               || jsonb_build_object('review_id', ?::text))).* FROM review_practice p WHERE p.review_id = ?
-            """, review.toString(), reviewId);
+            """, review.toString(), laterReviewId);
         jdbc.update("""
             INSERT INTO review_item (workspace_id, review_id, practice_id, item_id,item_kind, item_version)
             SELECT workspace_id, ?, practice_id, item_id,item_kind, item_version FROM review_item WHERE review_id = ?
-            """, review, reviewId);
-        // One statement: a NOT_MET result must hold its problem when the statement ends.
-        UUID copiedProblem = Objects.requireNonNull(
-                jdbc.queryForObject("""
-                    WITH copied AS (
-                      INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                        || jsonb_build_object('id', ?::text, 'review_id', ?::text,
-                          'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
-                      FROM result r WHERE r.id = ? RETURNING id)
-                    INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                      || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', (SELECT id FROM copied)::text))).*
-                    FROM problem p WHERE p.id = ? RETURNING id
-                    """, UUID.class, result.toString(), review.toString(), resultId, problemId));
-        return new Earlier(review, result, copiedProblem);
+            """, review, laterReviewId);
+        // One statement: a NOT_MET result must have seen a problem when the statement ends.
+        jdbc.update("""
+            WITH copied AS (
+              INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                || jsonb_build_object('id', ?::text, 'review_id', ?::text))).*
+              FROM result r WHERE r.id = ? RETURNING id),
+            seen AS (
+              INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
+                || jsonb_build_object('result_id', copied.id::text))).*
+              FROM sighting s, copied WHERE s.result_id = ? RETURNING result_id)
+            INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
+              || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', seen.result_id::text))).*
+            FROM evidence e, seen WHERE e.result_id = ?
+            """, result.toString(), review.toString(), laterResultId, laterResultId, laterResultId);
+        return new Earlier(review, result);
+    }
+
+    /** Lets the result see another problem than {@code problemId}, at the next position. */
+    static UUID seeAnotherProblem(JdbcTemplate jdbc, UUID resultId, UUID problemId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+            WITH other AS (
+              INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
+                || jsonb_build_object('id', gen_random_uuid()::text, 'key', 'key:other'))).*
+              FROM problem p WHERE p.id = ? RETURNING id),
+            seen AS (
+              INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
+                || jsonb_build_object('problem_id', other.id::text, 'position', 1))).*
+              FROM sighting s, other WHERE s.result_id = ? AND s.problem_id = ? RETURNING problem_id, result_id)
+            INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
+              || jsonb_build_object('id', gen_random_uuid()::text, 'problem_id', seen.problem_id::text, 'ordinal',
+                (SELECT max(ordinal) + 1 FROM evidence last WHERE last.result_id = e.result_id)))).*
+            FROM evidence e JOIN seen ON seen.result_id = e.result_id
+            WHERE e.problem_id = ? RETURNING problem_id
+            """, UUID.class, problemId, resultId, problemId, problemId));
     }
 
     /** Delivers a piece of {@code review} to {@code destination} about the problem, and records the developer's answer. */

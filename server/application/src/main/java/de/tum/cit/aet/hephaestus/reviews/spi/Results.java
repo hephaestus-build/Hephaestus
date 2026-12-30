@@ -8,10 +8,11 @@ import java.util.UUID;
 public interface Results {
     /**
      * Share-locks the workspace's results among {@code resultIds} in id order, until the caller's transaction ends, then
-     * reads what each one is. A held result cannot be marked, emptied, ended or deleted before that. Each call reads
-     * again, so a repeated or late call answers for its own time. The answer has an entry for each id, and the caller
-     * decides which reason counts. It says nothing about the practice, which can have changed since the result. Requires
-     * a transaction with READ COMMITTED: a snapshot from before the locks would not show what they waited for.
+     * reads what each one is. A held result cannot be marked, emptied or deleted before that. A newer result is
+     * admitted under its item's lock, so a caller that must exclude one holds that lock. Each call reads again, so a
+     * repeated or late call answers for its own time. The answer has an entry for each id, and the caller decides which
+     * reason counts. It says nothing about the practice, which can have changed since the result. Requires a
+     * transaction with READ COMMITTED: a snapshot from before the locks would not show what they waited for.
      */
     Map<UUID, Held> hold(long workspaceId, Collection<UUID> resultIds);
 
@@ -25,15 +26,15 @@ public interface Results {
 
     /**
      * What a held result is: it stands, or the reason why not. When more than one reason is true, the answer is the first
-     * of {@link MarkedIncorrect}, {@link Emptied} and {@link Ended}.
+     * of {@link MarkedIncorrect}, {@link Emptied} and {@link Lapsed}.
      */
     sealed interface Held {
-        /** An ended result can still supply text about earlier work. */
+        /** A result that no longer holds can still supply text about earlier work. */
         default boolean hasUnmarkedText() {
-            return this instanceof Stands || this instanceof Ended;
+            return this instanceof Stands || this instanceof Lapsed;
         }
 
-        /** Open, with its text, and not marked incorrect. */
+        /** It says what holds now, with its text, and is not marked incorrect. */
         record Stands() implements Held {}
 
         /** No such result in the scope of the hold. */
@@ -45,7 +46,11 @@ public interface Results {
         /** The result is still there, but it holds no text. Only a migrated result can lose its text. */
         record Emptied() implements Held {}
 
-        /** Ended for good. */
-        record Ended(ResultEndReason reason) implements Held {}
+        /**
+         * It no longer says what holds. A hold answers {@link NoLongerHolds#NEWER_RESULT} only: a result goes with
+         * its work, and whether the work changed is a read of the work, which no lock holds still. Nothing stores the
+         * reason, so the answer is of the moment of the call.
+         */
+        record Lapsed(NoLongerHolds reason) implements Held {}
     }
 }

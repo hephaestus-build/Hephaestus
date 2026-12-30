@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.people;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +23,17 @@ public record PersonDTO(
         @Nullable @Schema(description = "Absent if no current member linked this account")
         AccountRefDTO member,
 
+        @Nullable
+        @Schema(
+                description =
+                        "The member's role in this workspace. Only workspace admins get it. Absent without a member")
+        WorkspaceRole workspaceRole,
+
         @NonNull List<PersonAccountDTO> accounts) {
+
+    PersonDTO withWorkspaceRole(@Nullable WorkspaceRole role) {
+        return new PersonDTO(key, name, avatarUrl, member, role, accounts);
+    }
 
     public record PersonAccountDTO(
             @NonNull String key,

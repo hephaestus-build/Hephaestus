@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, unlinkSync } from "node:fs";
 import { createServer, connect, type Socket } from "node:net";
 // One process per connection. A V8 heap failure or a synchronous loop must not stop the engine.
@@ -6,13 +7,39 @@ import { createServer, connect, type Socket } from "node:net";
 import { env } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 
-let active = 0;
-async function serve(socket: Socket) {
-	if (active >= 4) {
-		socket.end("HTTP/1.1 503 Busy\r\nConnection: close\r\n\r\n");
-		return;
+const PLACES = 4;
+interface Level {
+	active: number;
+	waiting: Socket[];
+}
+// A workflow keeps its place while a workflow that it calls runs. One pool for both could fill with callers
+// that wait for each other. The path of the request names the level.
+const levels = new Map<string, Level>();
+function next(level: Level) {
+	while (level.active < PLACES) {
+		const socket = level.waiting.shift();
+		if (!socket) {
+			return;
+		}
+		if (!socket.destroyed) {
+			void run(socket, level);
+		}
 	}
-	active += 1;
+}
+/** The file of a socket exists before its worker accepts a connection. */
+async function reach(path: string, socket: Socket) {
+	while (!socket.destroyed) {
+		const upstream = connect(path);
+		try {
+			await once(upstream, "connect");
+			return upstream;
+		} catch {
+			await delay(10);
+		}
+	}
+}
+async function run(socket: Socket, level: Level) {
+	level.active += 1;
 	const path = `/tmp/worker-${crypto.randomUUID()}`;
 	const child = spawn(
 		"/usr/bin/prlimit",
@@ -38,25 +65,20 @@ async function serve(socket: Socket) {
 	});
 	child.once("close", () => {
 		clearTimeout(timer);
-		active -= 1;
+		level.active -= 1;
 		socket.destroy();
 		if (existsSync(path)) {
 			unlinkSync(path);
 		}
-	});
-	socket.on("error", () => {
-		socket.destroy();
+		next(level);
 	});
 	socket.once("close", () => {
 		child.kill("SIGKILL");
 	});
-	for (let n = 0; n < 500 && !socket.destroyed && !existsSync(path); n += 1) {
-		await delay(10);
-	}
-	if (socket.destroyed) {
+	const upstream = await reach(path, socket);
+	if (!upstream) {
 		return;
 	}
-	const upstream = connect(path);
 	upstream.on("error", () => {
 		socket.destroy();
 	});
@@ -66,7 +88,18 @@ async function serve(socket: Socket) {
 	socket.pipe(upstream).pipe(socket);
 }
 const server = createServer((socket) => {
-	void serve(socket);
+	socket.on("error", () => {
+		socket.destroy();
+	});
+	socket.once("data", (start: Buffer) => {
+		socket.pause();
+		socket.unshift(start);
+		const name = start.toString("latin1").split(" ", 2)[1] ?? "";
+		const level = levels.get(name) ?? { active: 0, waiting: [] };
+		levels.set(name, level);
+		level.waiting.push(socket);
+		next(level);
+	});
 });
 server.listen(Number(env.PORT ?? 8790), "127.0.0.1", () => {
 	const address = server.address();

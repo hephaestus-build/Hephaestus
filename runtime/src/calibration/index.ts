@@ -7,8 +7,8 @@ import {
 	type SubmissionId,
 } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
+import { Erasable, forget } from "#src/erasable.ts";
 import { refused } from "#src/registry.ts";
 import { id, query, read } from "#src/schema.ts";
 import { metered } from "#src/session-model.ts";
@@ -103,7 +103,8 @@ export async function receiveCalibration(
 	if (!authorized(headers, binding, erase)) {
 		return Response.json(refused("denied"));
 	}
-	const agent = env.CALIBRATION.getByName(await sha(JSON.stringify([workspace, session])));
+	const name = await sha(JSON.stringify([workspace, session]));
+	const agent = env.CALIBRATION.getByName(name);
 	try {
 		if ("event" in body) {
 			return Response.json(
@@ -114,7 +115,11 @@ export async function receiveCalibration(
 			return Response.json(await agent.exportInputs(binding));
 		}
 		if ("op" in body && (body.op === "erase" || body.op === "revoke")) {
-			return Response.json(await agent.erase(binding, body.op));
+			const answer = await agent.erase(binding, body.op);
+			if (answer.ok) {
+				await forget(() => env.CALIBRATION.getByName(name));
+			}
+			return Response.json(answer);
 		}
 		return Response.json(await agent.inspect(binding, "after" in body ? body.after : 0));
 	} catch {
@@ -122,7 +127,7 @@ export async function receiveCalibration(
 	}
 }
 
-export class Calibration extends DurableObject<Env> {
+export class Calibration extends Erasable<Env> {
 	private session?: Promise<Awaited<ReturnType<Calibration["open"]>>>;
 	private allowed(binding: SessionBinding) {
 		const { kv } = this.ctx.storage;
@@ -485,8 +490,7 @@ export class Calibration extends DurableObject<Env> {
 		}
 		return this.ctx.blockConcurrencyWhile(async () => {
 			await storage.deleteAlarm();
-			await storage.deleteAll();
-			storage.kv.put("revoked", true);
+			await this.clear("revoked");
 			return success({ state: "canceled" });
 		});
 	}

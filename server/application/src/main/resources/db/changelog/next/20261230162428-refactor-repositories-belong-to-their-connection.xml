@@ -1475,4 +1475,35 @@ ALTER TABLE public.repository
         <sql>ALTER TABLE public.membership ADD COLUMN work_visit_starts timestamp(6) with time zone[]</sql>
         <rollback><sql>ALTER TABLE public.membership DROP COLUMN work_visit_starts</sql></rollback>
     </changeSet>
+    <changeSet id="1798560698824-33" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists schemaName="public" tableName="issue" columnName="id"/>
+            <columnExists schemaName="public" tableName="issue" columnName="provider_id"/>
+            <columnExists schemaName="public" tableName="issue" columnName="issue_type"/>
+            <columnExists schemaName="public" tableName="issue" columnName="discussion_read_whole"/>
+            <columnExists schemaName="public" tableName="identity_provider" columnName="id"/>
+            <columnExists schemaName="public" tableName="identity_provider" columnName="type"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="pull_request_id"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="provider_id"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="authored_text_erased"/>
+        </preConditions>
+        <comment>Some GitHub comments arrived before their reviews. Incremental sync can skip an unchanged pull request even when a comment still needs its review. Set the flag to false so the discussion backfill reads these pull requests again. Skip erased comments.</comment>
+        <sql>
+UPDATE public.issue p
+SET discussion_read_whole = FALSE
+FROM public.identity_provider ip
+WHERE ip.id = p.provider_id AND ip.type = 'GITHUB'
+  AND p.issue_type = 'PULL_REQUEST'
+  AND p.discussion_read_whole IS DISTINCT FROM FALSE
+  AND EXISTS (
+      SELECT 1 FROM public.pull_request_review_comment c
+      WHERE c.pull_request_id = p.id AND c.provider_id = p.provider_id
+        AND c.review_id IS NULL AND NOT c.authored_text_erased
+  );
+        </sql>
+        <rollback>
+            <stop>Restore the verified database backup from before the repository connection migration.</stop>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -57,6 +58,7 @@ public class ReviewAttemptsContentSource implements ContentSource {
     private final RegisteredItemLabels labels;
     private final ItemIndexService items;
     private final OutlineDocumentStates documents;
+    private final WorkReadAccess access;
     private final ObjectMapper objectMapper;
 
     @Override
@@ -168,10 +170,18 @@ public class ReviewAttemptsContentSource implements ContentSource {
                         .map(job -> new ReviewAssignmentQuery.RetainedRun(
                                 job.reviewId(), job.id(), job.input().assignments()))
                         .toList());
-        var candidatesForReader = runs.values().stream()
+        var assigned = runs.values().stream()
                 .flatMap(List::stream)
                 .filter(entry -> entry.people().contains(developerId))
                 .map(ReviewAssignmentQuery.Retained::item)
+                .distinct()
+                .toList();
+        var repositoryItems = assigned.stream()
+                .filter(item -> item.kind().isRepositoryWork())
+                .map(ItemRef::itemId)
+                .collect(Collectors.toSet());
+        var readable = access.readableAttempts(workspaceId, repositoryItems, developerId);
+        var candidatesForReader = assigned.stream()
                 .filter(documents::owns)
                 .map(ItemRef::sourceId)
                 .filter(Objects::nonNull)
@@ -207,28 +217,31 @@ public class ReviewAttemptsContentSource implements ContentSource {
                     .filter(entry -> permitted.computeIfAbsent(entry.item(), this::permitsConversation))
                     .findFirst();
             if (pinned.isEmpty()) continue;
+            var item = pinned.get().item();
+            boolean accessible = !item.kind().isRepositoryWork() || readable.contains(item.itemId());
+            if (!accessible && selection.isPresent()) continue;
             if (rows.size() == MAX_ATTEMPTS) {
                 coverage.put("hasMore", true);
                 break;
             }
-            var item = pinned.get().item();
             var row = rows.addObject()
                     .put("reviewId", job.reviewId().toString())
                     .put("jobId", jobId.toString())
                     .put("status", job.status().name())
                     .put("attempt", job.attempt())
                     .put("processingStatus", job.processingStatus().name())
-                    .put("itemId", Long.toString(item.itemId()))
                     .put("itemKind", item.kind().value())
                     .put("availableAt", job.availableAt().toString());
+            if (job.startedAt() != null) row.put("startedAt", job.startedAt().toString());
+            if (job.completedAt() != null)
+                row.put("completedAt", job.completedAt().toString());
+            if (!accessible) continue;
+            row.put("itemId", Long.toString(item.itemId()));
             Long sourceId = item.sourceId();
             Optional<String> segment = segmentOf(item.kind());
             if (sourceId != null && segment.isPresent()) {
                 row.put("reviewsResource", ConversationContextPaths.reviewAttempts(segment.get(), sourceId));
             }
-            if (job.startedAt() != null) row.put("startedAt", job.startedAt().toString());
-            if (job.completedAt() != null)
-                row.put("completedAt", job.completedAt().toString());
             listed.add(new Listed(row, item, new AssessmentPort.ReviewedItem(job.reviewId(), item.itemId())));
         }
         coverage.put("attributionComplete", attributionComplete);

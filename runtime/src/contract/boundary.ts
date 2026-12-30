@@ -18,6 +18,7 @@ import type {
 	Query,
 	Question,
 	Read,
+	Reason,
 	Ref,
 	Result,
 } from "./review.ts";
@@ -32,12 +33,26 @@ interface Session {
 }
 type Owner = Run | Mentor | Session;
 type Status = "queued" | "running" | "waiting" | "finished" | "failed" | "canceled";
-type Start = Assignment & {
+/** One model call without tools, sources or a workspace. Only this start uses the scope `instance`. */
+interface TextStart {
+	mode: "text";
+	run: string;
+	system: string;
+	prompt: string;
+	deadline: string;
+}
+type ReviewStart = Assignment & {
 	review: string;
 	pin: Pin;
 	cause: Cause;
 	question?: Question;
 } & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
+type Start = ReviewStart | TextStart;
+/** The one record of a text run. */
+type TextEnd = { run: string; position: 1; kind: "text" } & (
+	| { state: "finished"; text: string }
+	| { state: "failed"; reason: Reason }
+);
 type Event = { cause: Cause } & (
 	| { to: Mentor; event: MentorEvent }
 	| {
@@ -131,7 +146,17 @@ export interface Java {
 		},
 		Detail<Ref | Executable | { text: string; cursor?: string }>
 	>;
-	detail: Pair<{ owner: Run; part: number; parts: number; text: string } & Ref, Ref>;
+	// `continued` names the steps of the earlier run whose texts this run read before it wrote this one.
+	detail: Pair<
+		{
+			owner: Run;
+			part: number;
+			parts: number;
+			text: string;
+			continued?: readonly string[];
+		} & Ref,
+		Ref
+	>;
 	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
 	profile: Pair<{ owner: Mentor }, Profile>;
 	cancel: Pair<
@@ -154,7 +179,7 @@ export interface Java {
 			),
 		{ recorded: true }
 	>;
-	record: Pair<RunEvent, { position: number }>;
+	record: Pair<RunEvent | TextEnd, { position: number }>;
 	close: Pair<
 		Closure,
 		| { kind: "official"; closure: Exclude<Closure, { kind: "result" }> | Result }

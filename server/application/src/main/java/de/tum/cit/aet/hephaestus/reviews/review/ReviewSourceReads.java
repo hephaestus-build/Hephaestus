@@ -30,7 +30,7 @@ class ReviewSourceReads {
     private final List<CapturedApplicability> applicability;
 
     /**
-     * What an item review reads before it takes the workspace lock: the currentness of the item's open results that an
+     * What an item review reads before it takes the workspace lock: the currentness of the item's newest results that an
      * event review compares, the sources that every practice the gate selects reads, and their fingerprints. A practice
      * that the item's results or its readiness leave out still counts, because the locked step can queue it.
      */

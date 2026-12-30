@@ -4,12 +4,9 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
-import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -26,8 +23,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class ResultStoreService implements ResultStore {
     private final ResultAdmissionWriter admission;
-    private final ItemIndexService itemLocks;
-    private final ResultRepository results;
     private final ResultMarkRepository marks;
     private final ResultMarkService marking;
     private final PlatformTransactionManager transactions;
@@ -56,15 +51,6 @@ public class ResultStoreService implements ResultStore {
             if (cause instanceof SQLException sql
                     && ("40001".equals(sql.getSQLState()) || "40P01".equals(sql.getSQLState()))) return true;
         return false;
-    }
-
-    @Override
-    public int endCurrent(long workspaceId, long itemId, ResultEndReason reason, Instant at) {
-        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
-            itemLocks.lock(workspaceId, itemId);
-            results.lockOpenInIdOrder(workspaceId, itemId);
-            return results.endCurrent(workspaceId, itemId, reason, at);
-        }));
     }
 
     @Override

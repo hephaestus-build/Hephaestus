@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -21,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.runtime.RunResultCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultProofAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -73,11 +71,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final HistoryCustodyQuery custody;
     private final ResultRepository results;
     private final ReviewItemCustody custodies;
-    private final ClasspathSourceCatalogRegistry sources;
     private final Removals removals;
     private final PersonIdentityResolver people;
     private final People accounts;
-    private final ProblemRepository problems;
+    private final EvidenceRepository evidence;
     private final WorkItems itemRows;
     private final ResultWorkRefusals refusals;
     private final RunResultCustody runtime;
@@ -159,7 +156,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
 
     /**
      * Rows that share a work item, a source, a person, an account or a capture job look each up once, and the rows'
-     * assignments and problems load in a bounded number of queries rather than one per row.
+     * assignments and the quotes of their problems load in a bounded number of queries rather than one per row.
      *
      * @param history whether a row recorded before the current result model is read as history
      */
@@ -219,7 +216,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         return checked;
     }
 
-    /** Each row's custody, read after the rows' assignments and problems and before what its checks read. */
+    /** Each row's custody, read after the rows' assignments and problem quotes and before what its checks read. */
     private Map<UUID, HistoryCustody> prefetchedCustody(long workspaceId, List<ResultFacts> owned, Lookups lookups) {
         lookups.prefetch(workspaceId, owned);
         // Every producing job's receipt in one batch, not one fenced read per job.
@@ -306,7 +303,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<ReviewItem.Id, ReviewItem> producers = new HashMap<>();
         private final Set<UUID> prefetchedResults = new HashSet<>();
         private final Map<ReviewItem.Id, Optional<HistoryCustody>> storedCustody = new HashMap<>();
-        private final Map<UUID, List<Problem>> children = new HashMap<>();
+        private final Map<UUID, List<EvidenceRepository.ProblemQuote>> problemQuotes = new HashMap<>();
         // Registered by prefetchChecks and read in one batch at the first check that asks for one of them, so a read
         // whose checks never reach an item or a job reads none.
         private final Set<Long> pendingItems = new LinkedHashSet<>();
@@ -314,8 +311,8 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private long pendingWorkspace;
 
         /**
-         * Loads the assignments and problems of the rows in {@code owned} this read has not seen, in chunked collection
-         * queries, so the checks below read them from memory.
+         * Loads the assignments and problem quotes of the rows in {@code owned} this read has not seen, in chunked
+         * collection queries, so the checks below read them from memory.
          */
         void prefetch(long workspaceId, List<ResultFacts> owned) {
             var reviews = owned.stream()
@@ -339,12 +336,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                     .distinct()
                     .toList())) readCustody(workspaceId, chunk);
             for (var chunk : chunks(ids)) {
-                // Every row may reach its problems: a processing read checks the source kinds they cite at any
+                // Every row may reach the quotes of its problems: a processing read checks their sources at any
                 // evidence version.
-                problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(workspaceId, chunk)
-                        .forEach(
-                                problem -> children.computeIfAbsent(problem.getResultId(), ignored -> new ArrayList<>())
-                                        .add(problem));
+                evidence.findProblemQuotes(workspaceId, chunk)
+                        .forEach(quote -> problemQuotes
+                                .computeIfAbsent(quote.resultId(), ignored -> new ArrayList<>())
+                                .add(quote));
             }
         }
 
@@ -503,10 +500,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         }
 
         @Override
-        public List<Problem> problems(ResultFacts result) {
+        public List<EvidenceRepository.ProblemQuote> problemQuotes(ResultFacts result) {
             if (!prefetchedResults.contains(result.id()))
-                return problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(result.workspaceId(), result.id());
-            return children.getOrDefault(result.id(), List.of());
+                return evidence.findProblemQuotes(result.workspaceId(), List.of(result.id()));
+            return problemQuotes.getOrDefault(result.id(), List.of());
         }
 
         /** The live repository items of the workspace for a provider repository: one, unless it was removed or doubled. */
@@ -806,17 +803,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         // Null when a cited or consulted source is not named, which withholds the result.
         var own = result.sourceKinds();
         if (own == null || refusals.readsWithheldPart(result, own, facts, audience, lookups)) return false;
-        try {
-            for (var kind : own) if (!sources.isSourceUsePermitted(new SourceKind(kind), purpose)) return false;
-            for (var problem : lookups.problems(result))
-                for (var citation : problem.getCitations())
-                    if (!citation.path("sourceKind").isString()
-                            || !sources.isSourceUsePermitted(
-                                    new SourceKind(citation.path("sourceKind").asString()), purpose)) return false;
-        } catch (IllegalArgumentException unavailable) {
-            return false;
-        }
-        return true;
+        return refusals.permitsKinds(own, purpose)
+                && refusals.permitsKinds(
+                        lookups.problemQuotes(result).stream()
+                                .map(EvidenceRepository.ProblemQuote::source)
+                                .toList(),
+                        purpose);
     }
 
     private boolean visibleSource(

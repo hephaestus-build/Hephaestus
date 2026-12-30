@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +46,7 @@ class ReviewNarrativeHistoryIntegrationTest extends BaseIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
-    ProblemRepository problems;
+    SightingRepository sightings;
 
     @Autowired
     ResultRepository results;
@@ -58,9 +59,9 @@ class ReviewNarrativeHistoryIntegrationTest extends BaseIntegrationTest {
                 .param("ws", r.getWorkspaceId())
                 .param("id", job)
                 .update();
-        assertThat(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(r.getWorkspaceId(), r.getId()))
+        assertThat(sightings.findSeen(r.getWorkspaceId(), List.of(r.getId())))
                 .singleElement()
-                .extracting(Problem::getNextStep)
+                .extracting(Sighting::getNextStep)
                 .isEqualTo("Adjust the changed branch.");
         assertThat(results.findByIdAndWorkspaceId(r.getId(), r.getWorkspaceId()))
                 .isPresent();

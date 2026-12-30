@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.ArchivedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence.Copy;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -139,6 +140,8 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
                 proof = legacy.proof(copy);
                 expiry = Instant.parse(copy.receipt().at("/copy/expiresAt").asString(""));
                 if (!expiry.isAfter(copy.created())) throw new IllegalArgumentException();
+                var last = copy.created().plus(PinnedEvidence.LONGEST);
+                if (expiry.isAfter(last)) expiry = last;
             } catch (IllegalArgumentException | DateTimeParseException invalid) {
                 unresolved++;
                 continue;

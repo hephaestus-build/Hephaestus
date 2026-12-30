@@ -45,6 +45,34 @@ public class OwnerScope {
     }
 
     /**
+     * Runs one step of a maintenance transaction that spans workspaces, such as the removal of an item that two of them
+     * import. The step keeps the locks and the rollback of its transaction: a second transaction would wait for them.
+     * Write the pending changes of the entities before the step and at its end, because each write needs its own owner.
+     * An account or a board never changes its workspace.
+     */
+    public void inWorkspaceJob(long workspace, Runnable step) {
+        requireTransaction();
+        Long previous = jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class);
+        if (previous != null && previous == workspace) {
+            step.run();
+            return;
+        }
+        String scope = jdbc.queryForObject("""
+            SELECT CASE WHEN public.current_owner_account() IS NULL AND public.current_owner_board() IS NULL
+                        THEN pg_catalog.set_config('hephaestus.owner_workspace', ?::text, true) END
+            """, String.class, workspace);
+        if (scope == null) {
+            throw new IllegalStateException("Workspace owner scope could not be set.");
+        }
+        step.run();
+        // A failed step rolls the transaction back, and the setting with it.
+        jdbc.queryForObject(
+                "SELECT pg_catalog.set_config('hephaestus.owner_workspace', ?, true)",
+                String.class,
+                previous == null ? "" : previous.toString());
+    }
+
+    /**
      * The owner is a board of a workspace, from the stored job or an admitted maintenance operation. A board worker
      * never binds an account, so the board's rows open and no person's rows do.
      */

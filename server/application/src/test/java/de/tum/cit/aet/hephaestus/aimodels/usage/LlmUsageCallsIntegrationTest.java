@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
@@ -523,11 +522,10 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldMeasureAnInstanceDraftWithoutAWorkspace() {
-        var draft = openInstanceDraft();
-        UUID call = draft.call();
+        UUID call = openInstanceDraft();
         assertThat(row(call))
                 .containsEntry("workspace_id", null)
-                .containsEntry("run_id", draft.lease().runId())
+                .containsEntry("run_id", null)
                 .containsEntry("call_state", "OPEN");
         var usage = new LlmUsageRecorder.CallUsage(1_000_000, 100_000, 0, 0, 0, 0);
         Boolean first = transactions.execute(tx -> recorder.complete(call, null, usage));
@@ -543,8 +541,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldKeepTheBoundWhenAnInstanceDraftEndsWithoutUsage() {
-        var draft = openInstanceDraft();
-        UUID call = draft.call();
+        UUID call = openInstanceDraft();
         transactions.executeWithoutResult(tx -> recorder.complete(call, null, null));
         assertThat(row(call))
                 .containsEntry("call_state", "ENDED")
@@ -556,9 +553,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldSettleAnEndedDraftCallAndAcceptLateMeasurementAtTheFrozenPrice() {
-        var draft = openInstanceDraft();
-        UUID call = draft.call();
-        endDraft(draft);
+        UUID call = openInstanceDraft();
+        abandon(call);
         assertThat(row(call))
                 .containsEntry("call_state", "SETTLED")
                 .containsEntry("measurement_verification", "UNVERIFIABLE")
@@ -573,8 +569,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldKeepAnInstanceCallsFirstFailureWhenItsSettledUsageArrivesLate() {
-        var draft = openInstanceDraft();
-        UUID call = draft.call();
+        UUID call = openInstanceDraft();
         var other = leasedRun("instance-failure-other");
         var firstFailure = new ModelCallFailure("upstream_stalled", null);
         Boolean wrongScope =
@@ -582,7 +577,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(wrongScope).isFalse();
         assertThat(jdbc.queryForObject("SELECT failed_at FROM llm_usage_event WHERE id=?", Timestamp.class, call))
                 .isNull();
-        endDraft(draft);
+        abandon(call);
         Boolean unmeasured = transactions.execute(tx -> recorder.complete(call, null, null, firstFailure));
         assertThat(unmeasured).isFalse();
         Instant firstTime = failedAt(call);
@@ -597,19 +592,19 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(failedAt(call)).isEqualTo(firstTime);
         assertThat(row(call))
                 .containsEntry("workspace_id", null)
-                .containsEntry("run_id", draft.lease().runId())
+                .containsEntry("run_id", null)
                 .containsEntry("call_state", "ENDED")
                 .containsEntry("input_tokens", 1_000_000L);
         assertThat((BigDecimal) row(call).get("cost_usd")).isEqualByComparingTo("2.80");
     }
 
     @Test
-    void shouldSettleOnlyTheCallOwnedByTheEndingDraft() {
-        var selected = openInstanceDraft();
-        var other = openInstanceDraft();
-        endDraft(selected);
-        assertThat(row(selected.call())).containsEntry("call_state", "SETTLED");
-        assertThat(row(other.call())).containsEntry("call_state", "OPEN");
+    void shouldSettleOnlyTheAbandonedDraft() {
+        UUID selected = openInstanceDraft();
+        UUID other = openInstanceDraft();
+        abandon(selected);
+        assertThat(row(selected)).containsEntry("call_state", "SETTLED");
+        assertThat(row(other)).containsEntry("call_state", "OPEN");
     }
 
     @ParameterizedTest
@@ -836,8 +831,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 tx -> recorder.complete(probe, null, new LlmUsageRecorder.CallUsage(10_000, 0, 0, 0, 0, 0)));
         var workspace = leasedRun("installation-control");
         open(workspace, workspace.epoch(), PRICED);
-        var first = draftRequest().row();
-        var second = draftRequest().row();
+        var first = draftCall();
+        var second = draftCall();
         var holder = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
@@ -872,7 +867,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseABoundedDraftWhenAnEarlierProbeHasUnknownCost() {
         BudgetFixtures.installation(jdbc, new BigDecimal("10"));
         openUnpricedProbe();
-        var call = draftRequest().row();
+        var call = draftCall();
         transactions.executeWithoutResult(
                 tx -> assertThat(recorder.openInstallation(call, recorder.lockInstallationBudget()))
                         .isEmpty());
@@ -882,45 +877,34 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isTrue();
     }
 
-    private record DraftRequest(LlmUsageRecorder.OpenCall row, AgentRunLease lease) {}
-
-    private DraftCall openInstanceDraft() {
-        return Objects.requireNonNull(transactions.execute(tx -> {
-            var request = draftRequest();
-            return new DraftCall(recorder.open(request.row()), request.lease());
-        }));
+    private UUID openInstanceDraft() {
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(draftCall())));
     }
 
-    private DraftRequest draftRequest() {
-        UUID report = UUID.randomUUID();
-        String key = "draft:" + report + ":1";
-        return Objects.requireNonNull(transactions.execute(tx -> {
-            runs.enqueueReportDraft(key, Duration.ofMinutes(1));
-            var lease = runs.claimSubject(AgentRunRef.INSTANCE_SCOPE, key, Set.of(AgentRunKind.DRAFT_REPORT))
-                    .orElseThrow();
-            var row = new LlmUsageRecorder.OpenCall(
-                    null,
-                    lease.runId(),
-                    lease.epoch(),
-                    "REPORT_DRAFT",
-                    UsageSourceType.PRODUCT_FEEDBACK_DRAFT,
-                    report,
-                    1,
-                    null,
-                    ModelKind.CHAT,
-                    null,
-                    "draft-model",
-                    PRICED,
-                    new BigDecimal("0.25"));
-            return new DraftRequest(row, lease);
-        }));
+    private LlmUsageRecorder.OpenCall draftCall() {
+        return new LlmUsageRecorder.OpenCall(
+                null,
+                null,
+                null,
+                "REPORT_DRAFT",
+                UsageSourceType.PRODUCT_FEEDBACK_DRAFT,
+                UUID.randomUUID(),
+                1,
+                null,
+                ModelKind.CHAT,
+                null,
+                "draft-model",
+                PRICED,
+                new BigDecimal("0.25"),
+                null,
+                Instant.now().plusSeconds(60));
     }
 
-    private void endDraft(DraftCall draft) {
-        transactions.executeWithoutResult(tx -> runs.end(draft.lease().fence(), AgentRunStopReason.CANCELLED));
+    /** The deadline of the call passes without a measurement. */
+    private void abandon(UUID call) {
+        jdbc.update("UPDATE llm_usage_event SET settle_after=clock_timestamp() WHERE id=?", call);
+        recorder.recoverInstanceCalls();
     }
-
-    private record DraftCall(UUID call, AgentRunLease lease) {}
 
     /** A run of a new workspace, leased by its first claim. */
     private AgentRunLease leasedRun(String slug) {

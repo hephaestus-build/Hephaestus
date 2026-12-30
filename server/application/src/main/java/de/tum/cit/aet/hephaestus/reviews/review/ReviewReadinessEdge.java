@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Steps 1 to 3 of an item's readiness edge: of the practices that an event review's occasions select, those that the
- * review measures now, given the item's earlier reviews and the currentness of its open results. A review with an
+ * review measures now, given the item's earlier reviews and the currentness of its newest results. A review with an
  * active or unsettled job is still in progress ({@code REVIEW_IN_PROGRESS}): it holds the edge for the practices that
  * it measures, and it does not close until that job settles.
  */
@@ -51,7 +51,7 @@ class ReviewReadinessEdge {
     private final Practices meanings;
 
     /**
-     * The currentness of the item's open results, for an event review whose occasions a
+     * The currentness of the item's newest results, for an event review whose occasions a
      * continuing result can skip. A result that the locked step finds but this read did not judge is not current, so
      * its practice is measured.
      */
@@ -60,7 +60,7 @@ class ReviewReadinessEdge {
                 || request.occasions().stream()
                         .anyMatch(name -> itemOptions.occasion(pinned.item().kind(), name) == OccasionKind.MILESTONE))
             return Map.of();
-        var claims = results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(request.workspaceId(), request.itemId());
+        var claims = results.findNewestOfItem(request.workspaceId(), request.itemId());
         return freshness.states(request.workspaceId(), claims);
     }
 
@@ -121,7 +121,7 @@ class ReviewReadinessEdge {
                     ReviewRequestReason.FEEDBACK_MODE_OFF);
         if (occasions.stream().anyMatch(name -> itemOptions.occasion(kind, name) == OccasionKind.MILESTONE))
             return selected;
-        var current = results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspaceId, itemId).stream()
+        var current = results.findNewestOfItem(workspaceId, itemId).stream()
                 .filter(result ->
                         currentness.get(result.getId()) == Currentness.CURRENT && result.getPracticeVersionId() != null)
                 .toList();

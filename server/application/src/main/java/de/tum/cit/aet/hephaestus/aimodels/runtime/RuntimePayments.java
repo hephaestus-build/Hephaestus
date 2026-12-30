@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallLimit;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver.InstanceModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
@@ -26,8 +28,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -39,7 +44,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The caller holds the review or session lock. The open usage row owns the grant and its maximum charge. */
+/**
+ * The caller holds the lock of the review, the session or the report. The open usage row owns the grant and its maximum
+ * charge.
+ */
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
@@ -52,11 +60,14 @@ public class RuntimePayments {
     private final LlmCallPoolProperties poolSettings;
     private final RunModelAdmission models;
     private final LlmModelResolver resolver;
+    private final LlmAdmissionService admission;
     private final JsonMapper json;
 
+    /** @param workspace {@code null} for a report draft, whose {@code run} is the id of the report */
     public record Attempt(
-            long workspace, @Nullable UUID review, UUID run, String call, int attempt, String inputDigest) {
+            @Nullable Long workspace, @Nullable UUID review, UUID run, String call, int attempt, String inputDigest) {
         UsageSourceType source() {
+            if (workspace == null) return UsageSourceType.PRODUCT_FEEDBACK_DRAFT;
             return review == null ? UsageSourceType.CONVERSATION_TURN : UsageSourceType.REVIEW_JOB;
         }
     }
@@ -69,9 +80,47 @@ public class RuntimePayments {
     }
 
     private @Nullable LlmUsageEvent existing(Attempt attempt, int number) {
-        return ledger.findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(
-                        attempt.workspace(), attempt.run(), attempt.call(), number)
+        Long workspace = attempt.workspace();
+        return (workspace == null
+                        ? ledger.findByWorkspaceIdIsNullAndSourceIdAndRuntimeCallAndSourceAttempt(
+                                attempt.run(), attempt.call(), number)
+                        : ledger.findByWorkspaceIdAndSourceIdAndRuntimeCallAndSourceAttempt(
+                                workspace, attempt.run(), attempt.call(), number))
                 .orElse(null);
+    }
+
+    private ObjectNode request(Attempt attempt, String version, String role, int input) {
+        return json.createObjectNode()
+                .put("version", version)
+                .put("role", role)
+                .put("maxInput", input)
+                .put("inputDigest", attempt.inputDigest());
+    }
+
+    /** The grant that this exact attempt already holds, or null when a new row may open for it. */
+    private @Nullable JsonNode held(Attempt attempt, JsonNode request) {
+        var prior = existing(attempt, attempt.attempt());
+        if (prior != null) {
+            check(Objects.equals(attempt.review(), prior.getReviewId()), "conflict");
+            var stored = Objects.requireNonNull(prior.getRuntimeAttempt());
+            for (var key : request.propertyNames()) check(stored.path(key).equals(request.path(key)), "conflict");
+            check(prior.getCallState() == UsageCallState.OPEN, "stale");
+            return grant(prior, stored);
+        }
+        if (attempt.attempt() == 1) return null;
+        var previous = existing(attempt, attempt.attempt() - 1);
+        if (previous == null) throw new IllegalArgumentException("outOfOrder");
+        var settled = Objects.requireNonNull(previous.getRuntimeAttempt());
+        String end = settled.path("end").asString("");
+        // A call whose answer was lost stays open with its charge, and the same call may ask again.
+        boolean lost = previous.getCallState() == UsageCallState.OPEN && end.equals("uncertain");
+        if (!lost && previous.getCallState() != UsageCallState.ENDED) throw new IllegalArgumentException("outOfOrder");
+        check(
+                (lost || end.equals("failed"))
+                        && settled.path("role").equals(request.path("role"))
+                        && settled.path("inputDigest").asString().equals(attempt.inputDigest()),
+                "conflict");
+        return null;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -83,34 +132,10 @@ public class RuntimePayments {
             int input,
             boolean deciding,
             boolean needsDecision) {
-        var prior = existing(attempt, attempt.attempt());
-        var request = json.createObjectNode()
-                .put("version", version)
-                .put("role", role)
-                .put("maxInput", input)
-                .put("inputDigest", attempt.inputDigest());
-        if (prior != null) {
-            check(Objects.equals(attempt.review(), prior.getReviewId()), "conflict");
-            var stored = Objects.requireNonNull(prior.getRuntimeAttempt());
-            for (var key : request.propertyNames()) check(stored.path(key).equals(request.path(key)), "conflict");
-            check(prior.getCallState() == UsageCallState.OPEN, "stale");
-            return grant(prior, stored);
-        }
-        if (attempt.attempt() > 1) {
-            var previous = existing(attempt, attempt.attempt() - 1);
-            if (previous == null) throw new IllegalArgumentException("outOfOrder");
-            var settled = Objects.requireNonNull(previous.getRuntimeAttempt());
-            String end = settled.path("end").asString("");
-            // A call whose answer was lost stays open with its charge, and the same call may ask again.
-            boolean lost = previous.getCallState() == UsageCallState.OPEN && end.equals("uncertain");
-            if (!lost && previous.getCallState() != UsageCallState.ENDED)
-                throw new IllegalArgumentException("outOfOrder");
-            check(
-                    (lost || end.equals("failed"))
-                            && settled.path("role").asString().equals(role)
-                            && settled.path("inputDigest").asString().equals(attempt.inputDigest()),
-                    "conflict");
-        }
+        long workspace = Objects.requireNonNull(attempt.workspace());
+        var request = request(attempt, version, role, input);
+        var held = held(attempt, request);
+        if (held != null) return held;
         var frozen = models.freeze(route).orElseThrow(() -> new IllegalArgumentException("unbound"));
         var model = ConfigSnapshot.fromJson(frozen.json(), json).model();
         var price = Objects.requireNonNull(model.priceSnapshot());
@@ -126,35 +151,26 @@ public class RuntimePayments {
         check(bound == null || bound.compareTo(LlmPriceSnapshot.MAX_COST) < 0, "budget");
         var allowance = needsDecision && !deciding ? price.upperBound(MAX_REQUEST, modelOutput) : BigDecimal.ZERO;
         var required = bound == null || allowance == null ? null : bound.add(allowance);
-        var hold = budgets.hold(
-                attempt.workspace(), attempt.source(), price.fundingSource(), price.pricingState(), required);
+        var hold = budgets.hold(workspace, attempt.source(), price.fundingSource(), price.pricingState(), required);
         if (hold == LlmBudgetHold.HELD_BY_OPEN_CALLS) return waiting();
         check(hold == LlmBudgetHold.FITS, "budget");
         var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
         check(pool.equals(resolver.resolveCallPool(model.connectionRef())), "unbound");
-        var used = ledger.runtimeCapacity(pool, attempt.workspace(), attempt.run());
+        var used = ledger.runtimeCapacity(pool, workspace, attempt.run());
         int output = withinPool(modelOutput, input, limits);
         check(output > 0, "budget");
         request.put("maxOutput", output);
         boolean review = attempt.review() != null;
-        if (!hasRoom(limits, used, review)
-                || exceeds(limits.getRequestsPerMinute(), used.getCalls() + 1L)
-                || exceeds(limits.getInputTokensPerMinute(), used.getInputs() + input)
-                || exceeds(limits.getOutputTokensPerMinute(), used.getOutputs() + output)
-                || exceeds(limits.getTokensPerMinute(), used.getInputs() + used.getOutputs() + input + output)) {
-            if (review) pools.waitForTurn(pool, attempt.workspace(), attempt.run());
+        if (!fits(limits, used, review, input, output)) {
+            if (review) pools.waitForTurn(pool, workspace, attempt.run());
             return waiting();
         }
-        if (review) pools.leaveQueue(pool, attempt.workspace(), attempt.run());
-        var mark = limits.getThrottleMark();
-        if (mark != null) request.put("throttleMark", mark.longValue());
-        int limit = LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls());
-        if (used.getBusy() + 1 == limit || (review && used.getReviews() + 1 == limit - LlmCallLimit.reserve(limit)))
-            request.put("saturated", true);
+        if (review) pools.leaveQueue(pool, workspace, attempt.run());
+        observe(request, limits, used, review);
         var target = frozen.target();
         var scope = Objects.requireNonNull(target.scope());
         var id = usage.open(new LlmUsageRecorder.OpenCall(
-                attempt.workspace(),
+                workspace,
                 null,
                 null,
                 attempt.review() == null ? "RUNTIME_SESSION" : "RUNTIME_REVIEW",
@@ -170,16 +186,137 @@ public class RuntimePayments {
                 null,
                 null,
                 scope == UsageFundingSource.INSTANCE ? target.modelId() : null));
-        var row = ledger.lockCall(id, attempt.workspace()).orElseThrow();
-        request.putObject("binding")
-                .put("id", scope.name().toLowerCase(Locale.ROOT) + ":" + target.modelId())
-                .put("digest", CanonicalDigest.sha256Hex(frozen.upstreamModelId()));
+        request.set("binding", binding(scope, Objects.requireNonNull(target.modelId()), frozen.upstreamModelId()));
         request.set("frozen", frozen.json());
+        return opened(id, attempt, request, pool);
+    }
+
+    private ObjectNode binding(UsageFundingSource scope, long modelId, String upstreamModelId) {
+        return json.createObjectNode()
+                .put("id", scope.name().toLowerCase(Locale.ROOT) + ":" + modelId)
+                .put("digest", CanonicalDigest.sha256Hex(upstreamModelId));
+    }
+
+    private JsonNode opened(UUID id, Attempt attempt, ObjectNode request, long pool) {
+        var row = ledger.lockCall(id, attempt.workspace()).orElseThrow();
         row.setRuntimeAttempt(request);
         row.setRuntimeCall(attempt.call());
         row.setRuntimePoolId(pool);
         row.setRuntimeExpiresAt(ledger.databaseClock().plusSeconds(60).truncatedTo(ChronoUnit.MILLIS));
         return grant(row, request);
+    }
+
+    /**
+     * Opens a call that the installation pays for. It locks the budget, the model and the pool in this order. The
+     * caller holds the report.
+     *
+     * @param outputLimit the most tokens that the answer needs
+     * @param settleAfter when an answer that never came counts at its bound
+     * @param admitted takes the report's own quota as the last lock; {@code false} opens nothing
+     * @return empty when {@code admitted} refused
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<JsonNode> reserveForInstance(
+            Attempt attempt,
+            long modelId,
+            String role,
+            int input,
+            int outputLimit,
+            Instant settleAfter,
+            BooleanSupplier admitted) {
+        check(attempt.workspace() == null && attempt.review() == null, "denied");
+        var request = request(attempt, role, role, input);
+        var held = held(attempt, request);
+        if (held != null) return Optional.of(held);
+        check(input <= MAX_REQUEST, "invalid");
+        var budget = usage.lockInstallationBudget();
+        InstanceModel model = resolver.resolveInstanceModel(modelId);
+        if (model == null) throw new IllegalArgumentException("unbound");
+        var charge = admission.admitInstance(modelId);
+        String upstream = model.credential().upstreamModelId();
+        check(charge.model().equals(upstream), "unbound");
+        long pool = model.credential().callPoolId();
+        Integer modelOutput = model.maxOutputTokens() != null
+                ? model.maxOutputTokens()
+                : ModelLimits.derivedMaxOutputTokens(model.contextWindow());
+        int most = modelOutput == null ? outputLimit : Math.min(modelOutput, outputLimit);
+        var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
+        int output = withinPool(most, input, limits);
+        check(output > 0, "budget");
+        // Workspace 0 does not exist. A draft takes no place in the order of the reviews.
+        var used = ledger.runtimeCapacity(pool, 0, attempt.run());
+        if (!fits(limits, used, false, input, output)) return Optional.of(waiting());
+        if (!admitted.getAsBoolean()) return Optional.empty();
+        request.put("maxOutput", output);
+        observe(request, limits, used, false);
+        request.set("binding", binding(UsageFundingSource.INSTANCE, modelId, upstream));
+        var id = usage.openInstallation(
+                        new LlmUsageRecorder.OpenCall(
+                                null,
+                                null,
+                                null,
+                                "REPORT_DRAFT",
+                                attempt.source(),
+                                attempt.run(),
+                                attempt.attempt(),
+                                null,
+                                ModelKind.CHAT,
+                                null,
+                                upstream,
+                                charge.price(),
+                                charge.price().upperBound(input, output),
+                                null,
+                                settleAfter,
+                                modelId),
+                        budget)
+                .orElseThrow(() -> new IllegalArgumentException("budget"));
+        return Optional.of(opened(id, attempt, request, pool));
+    }
+
+    /** Permits the request once, while the instance still offers the model that the reservation froze. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public JsonNode dispatchForInstance(Attempt attempt, long modelId, String lease) {
+        var row = leased(attempt, lease);
+        if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return reconcile();
+        InstanceModel model = resolver.resolveInstanceModel(modelId);
+        check(
+                model != null
+                        && Objects.equals(
+                                row.getRuntimePoolId(), model.credential().callPoolId())
+                        && binding(
+                                        UsageFundingSource.INSTANCE,
+                                        modelId,
+                                        model.credential().upstreamModelId())
+                                .equals(Objects.requireNonNull(row.getRuntimeAttempt())
+                                        .path("binding")),
+                "unbound");
+        return sent(row);
+    }
+
+    private static boolean fits(
+            LlmCallPoolRepository.Admission limits,
+            LlmUsageEventRepository.Capacity used,
+            boolean review,
+            int input,
+            int output) {
+        return hasRoom(limits, used, review)
+                && !exceeds(limits.getRequestsPerMinute(), used.getCalls() + 1L)
+                && !exceeds(limits.getInputTokensPerMinute(), used.getInputs() + input)
+                && !exceeds(limits.getOutputTokensPerMinute(), used.getOutputs() + output)
+                && !exceeds(limits.getTokensPerMinute(), used.getInputs() + used.getOutputs() + input + output);
+    }
+
+    /** What the settlement needs to teach the pool its limit. */
+    private static void observe(
+            ObjectNode request,
+            LlmCallPoolRepository.Admission limits,
+            LlmUsageEventRepository.Capacity used,
+            boolean review) {
+        var mark = limits.getThrottleMark();
+        if (mark != null) request.put("throttleMark", mark.longValue());
+        int limit = LlmCallLimit.effective(limits.getLearnedLimit(), limits.getMaxConcurrentCalls());
+        if (used.getBusy() + 1 == limit || (review && used.getReviews() + 1 == limit - LlmCallLimit.reserve(limit)))
+            request.put("saturated", true);
     }
 
     static boolean hasRoom(
@@ -202,7 +339,7 @@ public class RuntimePayments {
         return (int) Math.max(output, 0);
     }
 
-    private boolean exceeds(@Nullable Number maximum, long actual) {
+    private static boolean exceeds(@Nullable Number maximum, long actual) {
         return maximum != null && actual > maximum.longValue();
     }
 
@@ -225,6 +362,7 @@ public class RuntimePayments {
 
     private LlmUsageEvent leased(Attempt attempt, String lease) {
         var row = existing(attempt, attempt.attempt());
+        if (row == null && attempt.workspace() == null) row = detached(attempt, UUID.fromString(lease));
         if (row == null || !row.getId().toString().equals(lease)) throw new IllegalArgumentException("denied");
         check(
                 Objects.requireNonNull(row.getRuntimeAttempt())
@@ -236,15 +374,30 @@ public class RuntimePayments {
         return row;
     }
 
+    /** The erasure of a report takes the report from the charge. A late answer finds its charge by the lease. */
+    private @Nullable LlmUsageEvent detached(Attempt attempt, UUID lease) {
+        return ledger.lockCall(lease, null)
+                .filter(row ->
+                        attempt.call().equals(row.getRuntimeCall()) && row.getSourceAttempt() == attempt.attempt())
+                .orElse(null);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode dispatch(Attempt attempt, ModelRoute route, String lease) {
         var row = leased(attempt, lease);
-        if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN)
-            return json.createObjectNode().put("state", "reconcile");
+        if (row.getDispatchedAt() != null || row.getCallState() != UsageCallState.OPEN) return reconcile();
         var snapshot = Objects.requireNonNull(row.getRuntimeAttempt()).required("frozen");
         check(models.readmit(route, snapshot).isPresent(), "unbound");
         var ref = ConfigSnapshot.fromJson(snapshot, json).model().connectionRef();
         check(Objects.requireNonNull(row.getRuntimePoolId()).equals(resolver.resolveCallPool(ref)), "unbound");
+        return sent(row);
+    }
+
+    private JsonNode reconcile() {
+        return json.createObjectNode().put("state", "reconcile");
+    }
+
+    private JsonNode sent(LlmUsageEvent row) {
         var now = ledger.databaseClock();
         check(send(now, row.getDispatchedAt(), Objects.requireNonNull(row.getRuntimeExpiresAt())), "stale");
         row.setDispatchedAt(now);
@@ -253,11 +406,21 @@ public class RuntimePayments {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public JsonNode settle(Attempt attempt, JsonNode body, String digest) {
+        return settle(attempt, body, digest, _ -> {});
+    }
+
+    /** @param counted takes the measured tokens once, in this transaction */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public JsonNode settle(
+            Attempt attempt, JsonNode body, String digest, Consumer<LlmUsageRecorder.CallUsage> counted) {
         var row = leased(attempt, body.required("lease").asString());
         var state = (ObjectNode) Objects.requireNonNull(row.getRuntimeAttempt()).deepCopy();
         var recorded = json.createObjectNode().put("recorded", true);
         if (digest.equals(state.path("settlement").asString(""))) return recorded;
-        check(row.getCallState() == UsageCallState.OPEN, "conflict");
+        // An erasure and the deadline settle the call of a report draft at its bound. Its measurement still replaces
+        // that.
+        boolean late = attempt.workspace() == null && row.getCallState() == UsageCallState.SETTLED;
+        check(late || row.getCallState() == UsageCallState.OPEN, "conflict");
         String end = body.required("end").asString();
         boolean dispatched = row.getDispatchedAt() != null;
         check(dispatched || (end.equals("refused") && !body.has("usage")), "conflict");
@@ -289,13 +452,10 @@ public class RuntimePayments {
         if (measured != null)
             state.put("elapsedMs", body.path("usage").path("elapsedMs").longValue());
         row.setRuntimeAttempt(state);
-        if (!uncertain)
-            check(
-                    usage.complete(
-                            row.getId(),
-                            attempt.workspace(),
-                            dispatched && measured != null ? measured : LlmUsageRecorder.CallUsage.NONE),
-                    "conflict");
+        if (uncertain) return recorded;
+        var charged = dispatched && measured != null ? measured : LlmUsageRecorder.CallUsage.NONE;
+        check(usage.complete(row.getId(), attempt.workspace(), charged), "conflict");
+        counted.accept(charged);
         return recorded;
     }
 

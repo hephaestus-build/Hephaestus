@@ -75,7 +75,12 @@ export const target = z.strictObject({
 	),
 	earlier: z.strictObject({ run: id, target: id, revision: id, problems: z.array(id) }).optional(),
 });
-export const cause = z.strictObject({ source: id, id, at: z.iso.datetime() });
+export const cause = z.strictObject({
+	source: id,
+	id,
+	at: z.iso.datetime(),
+	root: id.optional(),
+});
 export const question = z.strictObject({ words: text, sources: z.array(ref) });
 const base = z.strictObject({
 	run: id,
@@ -90,7 +95,7 @@ const base = z.strictObject({
 		.tuple([target], target)
 		.refine((xs) => xs.length <= 512 && new Set(xs.map((x) => x.id)).size === xs.length),
 });
-export const start = z
+export const reviewStart = z
 	.discriminatedUnion("mode", [
 		base.extend({ mode: z.literal("official") }),
 		base.extend({
@@ -120,7 +125,20 @@ export const start = z
 		(x) =>
 			x.mode === "official" ||
 			(equal(x.trial.version, x.version) && (!("pin" in x.trial) || equal(x.trial.pin, x.pin))),
-	) satisfies z.ZodType<Runtime["start"]["request"]>;
+	);
+export type ReviewStart = z.infer<typeof reviewStart>;
+export const textStart = z.strictObject({
+	mode: z.literal("text"),
+	run: id,
+	system: text,
+	// The request limit of the call is larger. RuntimePayments applies it.
+	prompt: z.string().min(1).max(262_144),
+	deadline: z.iso.datetime(),
+});
+export type TextStart = z.infer<typeof textStart>;
+export const start = z.union([reviewStart, textStart]) satisfies z.ZodType<
+	Runtime["start"]["request"]
+>;
 export type Start = z.infer<typeof start>;
 export const reason = z.enum([
 	"INELIGIBLE",

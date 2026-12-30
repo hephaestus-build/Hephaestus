@@ -61,6 +61,7 @@ public class ReviewRequestController {
         return ResponseEntity.ok(requests.request(
                 context.id(),
                 Long.parseLong(request.itemId()),
-                SecurityUtils.getCurrentAccountId().orElseThrow()));
+                SecurityUtils.getCurrentAccountId().orElseThrow(),
+                request.question()));
     }
 }

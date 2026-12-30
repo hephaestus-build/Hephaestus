@@ -5,6 +5,8 @@ import type { CalendarDay, CalendarMark } from "@/components/patterns/metrics/Ac
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import type { WaitingItem, WaitingLane } from "@/components/patterns/metrics/WaitingLanes";
 
+import type { OverviewBlock } from "./overview-order";
+
 /**
  * Where the marks of an overview lead. The page passes the links, so a picture never knows a
  * route, a drawer or a tool's address. A link that is left out leaves its mark as plain text.
@@ -18,6 +20,8 @@ export interface OverviewLinks {
 	itemLink?: (id: string, at?: string) => ReactElement | undefined;
 	/** All repositories, or channels, or another kind of one tool, by the query of the places read: `tool=github&kind=scm.repository`. */
 	placesLink?: (query: string) => ReactElement | undefined;
+	/** The detail of one chart, from its heading. A chart that has no detail takes none. */
+	chartLink?: (chart: OverviewBlock) => ReactElement | undefined;
 }
 
 export interface Noun {
@@ -195,7 +199,8 @@ export interface WorkOverviewData {
 		label: string;
 		/** "Previous 30 days" */
 		previous: string;
-		span: DateSpan;
+		/** The days that the server counted. Left out until a read of the period says them. */
+		span?: DateSpan;
 	};
 	/** What the numbers rest on, when that is not everything or not current. */
 	coverage?: OverviewCoverage;

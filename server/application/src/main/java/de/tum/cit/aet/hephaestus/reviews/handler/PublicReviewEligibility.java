@@ -40,7 +40,7 @@ public class PublicReviewEligibility {
 
     public Set<UUID> publicResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
         return publishable(job, results).stream()
-                .filter(result -> result.candidate().developerId() != null)
+                .filter(result -> result.candidate().about().accountId() != null)
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toSet());
     }
@@ -48,7 +48,7 @@ public class PublicReviewEligibility {
     /** The results that would be public if they named a linked author. Each names none, so it stays private. */
     public Set<UUID> unlinkedAuthorResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
         return publishable(job, results).stream()
-                .filter(result -> result.candidate().developerId() == null)
+                .filter(result -> result.candidate().about().accountId() == null)
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toSet());
     }
@@ -59,7 +59,7 @@ public class PublicReviewEligibility {
      */
     public Set<UUID> placeWithheldResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
         return authorResults(job, results, false).stream()
-                .filter(result -> result.candidate().developerId() != null)
+                .filter(result -> result.candidate().about().accountId() != null)
                 .map(AdmittedResultSnapshot::id)
                 .collect(Collectors.toSet());
     }
@@ -116,7 +116,7 @@ public class PublicReviewEligibility {
             long workspaceId, UUID reviewId, List<AdmittedResultSnapshot> results, Instant asOf) {
         var candidates = new HashMap<Long, List<UUID>>();
         for (var result : results) {
-            Long developer = result.candidate().developerId();
+            Long developer = result.candidate().about().accountId();
             if (developer == null || result.candidate().outcome() != ResultOutcome.NOT_MET) continue;
             result.problems().stream()
                     .map(AdmittedProblemSnapshot::id)

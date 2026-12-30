@@ -20,25 +20,25 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
     @NativeQuery("SELECT public.clear_earlier_result_calls(:workspaceId, CAST(:results AS uuid[]))")
     long clearEarlierResults(long workspaceId, UUID[] results);
 
-    // A workflow can supply the call field. Bind it to the result's review and captured copy before using it.
+    // A workflow can supply the call of a quote. Bind it to the result's review and captured copy before using it.
+    // The index counts the quotes of one problem, or the result's own quotes, in their order.
     @NativeQuery("""
-        SELECT s.id AS "callId", refs.problem_id AS "problemId", CAST(c.n - 1 AS integer) AS "citationIndex", refs.example
+        SELECT s.id AS "callId", refs.problem_id AS "problemId", refs.n AS "citationIndex", refs.example
         FROM (
-            SELECT r.workspace_id,r.id,r.review_id,r.evidence_copy_id,r.evidence,r.example
+            SELECT r.workspace_id,r.id,r.review_id,r.evidence_copy_id
             FROM result r WHERE r.workspace_id=:workspaceId AND r.id=:resultId AND\s""" + BoardAudience.STAFF_RESULT + """
         ) r
-        CROSS JOIN LATERAL (
-            SELECT p.id AS problem_id,p.citations,false AS example FROM problem p
-            WHERE p.workspace_id=r.workspace_id AND p.result_id=r.id
-            UNION ALL SELECT NULL,r.evidence->'citations',false
-            UNION ALL SELECT NULL,jsonb_build_array(r.example->'citation'),true
-        ) refs
-        CROSS JOIN LATERAL jsonb_array_elements(refs.citations) WITH ORDINALITY c(citation,n)
+        JOIN LATERAL (
+            SELECT e.problem_id, e.call, e.use='EXAMPLE' AS example,
+              CAST(row_number() OVER (PARTITION BY e.problem_id, e.use ORDER BY e.ordinal) - 1 AS integer) AS n
+            FROM evidence e
+            WHERE e.workspace_id=r.workspace_id AND e.result_id=r.id AND e.use IN ('CLAIM','EXAMPLE')
+        ) refs ON true
         JOIN review_job j ON j.workspace_id=r.workspace_id AND j.review_id=r.review_id
         JOIN review_step s ON s.workspace_id=j.workspace_id AND s.job_id=j.id AND s.evidence_copy_id=r.evidence_copy_id
-          AND CAST(s.id AS text)=c.citation->>'call'
+          AND CAST(s.id AS text)=refs.call
         WHERE s.status='SUCCEEDED' AND s.content IS NOT NULL
-        ORDER BY refs.problem_id,refs.example,c.n
+        ORDER BY refs.problem_id,refs.example,refs.n
         """)
     List<ReviewStepQuery.CitationCall> citationCalls(long workspaceId, UUID resultId);
 

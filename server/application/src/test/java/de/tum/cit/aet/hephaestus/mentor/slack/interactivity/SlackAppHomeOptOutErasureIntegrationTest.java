@@ -302,7 +302,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(participantIds(threadId)).containsExactly(otherMemberId);
         assertThat(feedbackRepository.findById(meConv.feedbackId())).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id = ?",
+                        "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id = ?",
                         Long.class,
                         workspaceId,
                         meMemberId))
@@ -421,7 +421,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity));
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT person_account_id FROM result WHERE id = ?", Long.class, slackConv.resultId()))
+                        "SELECT about_account_id FROM result WHERE id = ?", Long.class, slackConv.resultId()))
                 .isEqualTo(meMemberId);
         assertThat(jdbcTemplate.update(
                         "UPDATE identity SET disabled_at = now()"
@@ -437,7 +437,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
             assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
             assertThat(jdbcTemplate.queryForObject(
-                            "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id IN (?, ?)",
+                            "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id IN (?, ?)",
                             Long.class,
                             workspaceId,
                             unclaimed,
@@ -508,7 +508,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
         assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id IN (?, ?)",
+                        "SELECT count(*) FROM result WHERE workspace_id = ? AND about_account_id IN (?, ?)",
                         Long.class,
                         workspaceId,
                         unclaimed,

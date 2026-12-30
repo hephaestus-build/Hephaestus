@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.handler;
 
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,5 +32,25 @@ public final class AdmittedResultFixtures {
                 .put("itemSha256", "a".repeat(64))
                 .put("quoteSha256", CitationVerification.quoteDigest(quote));
         return evidence;
+    }
+
+    /** A verified quote of {@code sourceKind}, for a result that a test stores or offers for admission. */
+    public static EvidenceCitation citation(String sourceKind) {
+        return citation(sourceKind, "verified quote");
+    }
+
+    public static EvidenceCitation citation(String sourceKind, String quote) {
+        return new EvidenceCitation(
+                new SourceKind(sourceKind),
+                "context/evidence.txt",
+                "evidence.txt",
+                null,
+                null,
+                1,
+                1,
+                quote,
+                new CitationProof(
+                        CitationVerificationStatus.VERIFIED, "a".repeat(64), CitationVerification.quoteDigest(quote)),
+                null);
     }
 }

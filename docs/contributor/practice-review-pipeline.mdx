@@ -454,6 +454,9 @@ Such a choice has these results:
   Only two answers come first: what the workspace refuses, and that the person may not ask.
 - A person who chose No AI cannot ask for a review of a teammate's work.
   The answer is the status `REFUSED` with the reason `MEMBER_AI_DECLINED`.
+- A request can carry a question. The model reads the question, which is the words of the person who asks.
+  Thus, the full choice of that person decides the model, as for a board.
+  The review stops if that person leaves the workspace or changes to No AI.
 - The pin of a document or a thread can fail for the choice of a person who wrote it.
   Thus, only an admin reads the cause of a failed pin. Any other person gets the 403, also the person who wrote the work.
 - A trial of another person's work gives the stored reason in `withheldReason`.
@@ -1172,8 +1175,8 @@ Withdrawal and correction address the stored provider references in place.
 
 ### Thread resolution
 
-Result admission records problem lineage. After the commit, the event publication registry starts the decision about which of the developer's threads on the item to resolve.
-A thread resolves when every problem that its note cites is No longer present.
+Result admission adds the sightings of each problem. After the commit, the event publication registry starts the decision about which of the developer's threads on the item to resolve.
+A thread resolves when every problem that its note cites is Repaired or Withdrawn.
 If a problem comes back, the thread stays resolved. Hephaestus can raise the problem in a new note.
 
 One `WORK_THREAD` action changes one thread on GitHub or GitLab.

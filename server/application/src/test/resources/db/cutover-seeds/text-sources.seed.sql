@@ -40,18 +40,16 @@ INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version%
 VALUES('00000000-0000-0000-0000-000000976811',976801,976804,976806,'native-v1'%s)
 $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
         CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
-has_kind := EXISTS (SELECT FROM information_schema.columns
-                    WHERE table_schema='public' AND table_name='result' AND column_name='item_kind');
-EXECUTE format($seed$
-INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_version,person_account_id,outcome,summary,%s,recorded_at%s)
-VALUES('00000000-0000-0000-0000-000000976821',976801,'00000000-0000-0000-0000-000000976811',976804,976805,976806,
- 'native-v1',976803,'MET','The change explains its purpose.',
- '{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}',now()%s)
-$seed$, CASE WHEN EXISTS (SELECT FROM information_schema.columns
-                          WHERE table_schema='public' AND table_name='result' AND column_name='facts')
-             THEN 'facts' ELSE 'coverage' END,
-        CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
-        CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
+-- Each release takes the columns that it has. An earlier one names the version, the person and the coverage differently.
+INSERT INTO result
+SELECT written.* FROM jsonb_populate_record(NULL::result, jsonb_build_object(
+    'id', '00000000-0000-0000-0000-000000976821', 'workspace_id', 976801,
+    'review_id', '00000000-0000-0000-0000-000000976811', 'practice_id', 976804, 'practice_version_id', 976805,
+    'item_id', 976806, 'item_kind', 'scm.pull_request', 'item_version', 'native-v1', 'revision', 'native-v1',
+    'person_account_id', 976803, 'about_account_id', 976803, 'about_role', 'AUTHOR',
+    'outcome', 'MET', 'summary', 'The change explains its purpose.', 'evidence_version', 1, 'recorded_at', now())
+    || (SELECT jsonb_build_object('coverage', c, 'facts', c) FROM (VALUES
+        ('{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb)) AS facts(c))) written;
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='feedback' AND column_name='item_kind');
 EXECUTE format($seed$

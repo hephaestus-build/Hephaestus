@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevo
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
@@ -441,10 +441,12 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 Instant.now().plusSeconds(30),
                 100L);
         when(drafts.waiting(id, 3))
-                .thenReturn(Optional.of(new ProductFeedbackDraftCalls.DraftCall(8L, "system", "report", 100)));
+                .thenReturn(Optional.of(
+                        new ProductFeedbackDraftCalls.DraftCall(8L, "system", "report", 100, Instant.EPOCH)));
         assertThat(policy.refusal(request)).isNull();
         when(drafts.waiting(id, 3))
-                .thenReturn(Optional.of(new ProductFeedbackDraftCalls.DraftCall(9L, "system", "report", 100)));
+                .thenReturn(Optional.of(
+                        new ProductFeedbackDraftCalls.DraftCall(9L, "system", "report", 100, Instant.EPOCH)));
         assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);
         when(drafts.waiting(id, 3)).thenReturn(Optional.empty());
         assertThat(policy.refusal(request)).isEqualTo(ProxyRefusal.AI_CHOICE);

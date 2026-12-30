@@ -97,13 +97,13 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
             """;
 
     /** The newest comments with their author, thread and parent. The caller applies delivery provenance. */
-    @WorkspaceAgnostic("Reads the shared mirror rows of one pull request that the caller resolved in its workspace")
     @Query("SELECT prrc FROM PullRequestReviewComment prrc LEFT JOIN FETCH prrc.author "
             + "LEFT JOIN FETCH prrc.thread LEFT JOIN FETCH prrc.inReplyTo "
             + "WHERE prrc.pullRequest.id = :pullRequestId "
             + "AND (:gitLab = true OR EXISTS (SELECT 1 FROM PullRequestReview linked WHERE linked.id=prrc.review.id "
             + "AND linked.providerId=prrc.providerId AND linked.pullRequest.id=prrc.pullRequest.id AND linked.state NOT IN ('PENDING','UNKNOWN'))) "
             + "ORDER BY prrc.createdAt DESC, prrc.id DESC")
+    @WorkspaceAgnostic("Reads the shared mirror rows of one pull request that the caller resolved in its workspace")
     List<PullRequestReviewComment> findRecentWithContextByPullRequestId(
             @Param("pullRequestId") Long pullRequestId, @Param("gitLab") boolean gitLab, Pageable pageable);
 

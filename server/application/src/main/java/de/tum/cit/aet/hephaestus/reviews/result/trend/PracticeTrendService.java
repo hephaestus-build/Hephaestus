@@ -36,7 +36,7 @@ public class PracticeTrendService {
 
     /**
      * The trend of live runs a standing reader selected itself: each piece of work's live run that still stands,
-     * also one a requested or backfilled review replaced as the current claim.
+     * also one that the result of a requested or backfilled review replaced.
      */
     public PracticeTrend calculateSelectedPractice(List<ResultView> selectedLiveRuns, Instant since) {
         return PracticeTrendCalculator.calculateSelected(selectedLiveRuns, since, properties);

@@ -266,6 +266,24 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
+    void shouldGiveTheWorkspaceRoleOfMembersOnlyToAnAdmin() {
+        var visitor = persistUser("visitor");
+        openIssue(readable, visitor, 1);
+        String admins = read("/people", TestAuthUtils.withCurrentUser());
+
+        assertThat(keys(admins, role(memberKey(reader)))).containsExactly("MEMBER");
+        assertThat(keys(admins, "$.content[*].workspaceRole")).contains("ADMIN");
+        assertThat(keys(admins, "$.content[*].key")).contains("github.account." + visitor.getId());
+        assertThat(keys(admins, role("github.account." + visitor.getId()))).isEmpty();
+        assertThat(keys("[" + read(person(reader), TestAuthUtils.withCurrentUser()) + "]", "$[*].workspaceRole"))
+                .containsExactly("MEMBER");
+
+        assertThat(read("/people", as(reader))).doesNotContain("workspaceRole");
+        assertThat(read(person(reader), as(reader))).doesNotContain("workspaceRole");
+    }
+
+    @Test
+    @WithAdminUser
     void shouldNeitherRepeatNorSkipAPersonBetweenPages() {
         member("first");
         member("second");
@@ -314,6 +332,10 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static List<String> keys(String body, String path) {
         return JsonPath.read(body, path);
+    }
+
+    private static String role(String person) {
+        return "$.content[?(@.key=='" + person + "')].workspaceRole";
     }
 
     private static List<String> places(String person) {

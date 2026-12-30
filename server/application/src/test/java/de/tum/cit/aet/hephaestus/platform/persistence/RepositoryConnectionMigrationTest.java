@@ -53,6 +53,14 @@ class RepositoryConnectionMigrationTest {
             VALUES (981020,981001,'GITLAB','981020','DISCONNECTED','{"mode":"GITLAB"}','https://b.example.test','https://b.example.test',88);
             INSERT INTO repository(id,provider_id,native_id,name_with_owner,is_private,is_archived,is_disabled)
             SELECT id,id,42,'lab/api',true,false,false FROM identity_provider WHERE id BETWEEN 981001 AND 981003;
+            INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,comments_count,is_locked,discussion_read_whole)
+            OVERRIDING SYSTEM VALUE SELECT n,'PULL_REQUEST',n,p,p,n,1,false,complete
+            FROM (VALUES (982001,981003,true),(982002,981003,NULL),(982003,981003,true),
+                         (982004,981001,true),(982005,981003,false),(982006,981003,true)) seed(n,p,complete);
+            INSERT INTO pull_request_review_thread(id,native_id,provider_id,pull_request_id,state)
+            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,'UNRESOLVED' FROM issue WHERE id BETWEEN 982001 AND 982005;
+            INSERT INTO pull_request_review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,original_line,authored_text_erased)
+            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,id,1,1,id=982003 FROM issue WHERE id BETWEEN 982001 AND 982005;
             INSERT INTO repository_to_monitor(id,workspace_id,name_with_owner,native_id,generated_paths)
             SELECT n,n,CASE WHEN n=981002 THEN 'lab/before-rename' ELSE 'lab/api' END,
                 CASE WHEN n=981006 THEN 43 ELSE 42 END,'[]' FROM generate_series(981001,981012) n;
@@ -183,6 +191,9 @@ class RepositoryConnectionMigrationTest {
                 """);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM issue WHERE id BETWEEN 982001 AND 982006 AND discussion_read_whole IS FALSE ORDER BY id
+                """)).containsExactly("982001", "982002", "982005");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT r.item_id || ':' || r.evidence_version || ':' || r.summary || ':' || p.summary || ':' || m.reason
                 FROM result r JOIN problem p ON (r.workspace_id,r.id)=(p.workspace_id,p.result_id)

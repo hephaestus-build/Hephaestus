@@ -75,6 +75,20 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         """)
     boolean tested(long workspaceId, UUID saved, long practice, long person, String role);
 
+    /**
+     * The run that a new run of the workflow on the item continues: the newest ended one that gave a result, by the order
+     * of the reviews. A test continues nothing and nothing continues a test.
+     */
+    @Query(value = """
+        SELECT a.run_id FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id
+        WHERE r.workspace_id=:workspaceId AND r.item_id=:item AND r.id<>:review AND r.kind='ITEM'
+          AND r.status<>'CANCELLED' AND a.ended_at IS NOT NULL AND a.workflow_version->>'workflow'=:workflow
+          AND EXISTS (SELECT 1 FROM review_target t WHERE t.workspace_id=a.workspace_id AND t.review_id=a.review_id
+            AND t.run_id=a.run_id AND t.result_id IS NOT NULL)
+        ORDER BY r.ordered_at DESC, a.queued_at DESC, a.run_id LIMIT 1
+        """, nativeQuery = true)
+    Optional<UUID> earlier(long workspaceId, long item, UUID review, String workflow);
+
     interface Audience {
         ReviewAudience getAudience();
 

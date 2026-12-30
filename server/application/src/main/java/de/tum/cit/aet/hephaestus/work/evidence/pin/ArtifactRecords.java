@@ -218,7 +218,7 @@ class ArtifactRecords implements ArtifactIndex {
                 reason == Reason.EXPIRED ? "expired" : "deleted");
     }
 
-    int retire(long workspaceId, String dependency, @Nullable Long account) {
+    public int retire(long workspaceId, String dependency, @Nullable Long account) {
         bind(workspaceId);
         return retire(
                 workspaceId,
@@ -236,21 +236,28 @@ class ArtifactRecords implements ArtifactIndex {
                 Reason.WITHDRAWN);
     }
 
-    int retirePerson(long workspaceId, long account, List<UUID> frozen) {
+    public int retirePerson(long workspaceId, @Nullable Long account, List<String> writers, List<UUID> frozen) {
         bind(workspaceId);
         return retire(
                 workspaceId,
-                jdbc.query("""
+                jdbc.query(
+                        """
                 SELECT a.id,a.review_id,a.request_key FROM artifact a
                 WHERE a.workspace_id=? AND a.id=ANY(?) AND EXISTS (
                   SELECT 1 FROM artifact_dependency d
-                  WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id=?
+                  WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id
+                    AND (d.account_id=? OR d.source_key=ANY(?))
                 )
-                """, Candidate::of, workspaceId, new SqlArrayValue("uuid", frozen.toArray()), account),
+                """,
+                        Candidate::of,
+                        workspaceId,
+                        new SqlArrayValue("uuid", frozen.toArray()),
+                        account,
+                        new SqlArrayValue("text", writers.toArray())),
                 Reason.WITHDRAWN);
     }
 
-    void purge(long workspaceId) {
+    public void purge(long workspaceId) {
         bind(workspaceId);
         retire(
                 workspaceId,
@@ -273,13 +280,25 @@ class ArtifactRecords implements ArtifactIndex {
                 Reason.PURGED);
     }
 
+    @Override
+    public void retireRequests(long workspaceId, List<String> requests) {
+        bind(workspaceId);
+        retire(
+                workspaceId,
+                jdbc.query("""
+                SELECT id,review_id,request_key FROM artifact
+                WHERE workspace_id=? AND request_key=ANY(?) AND metadata IS NOT NULL
+                """, Candidate::of, workspaceId, new SqlArrayValue("text", requests.toArray())),
+                Reason.PURGED);
+    }
+
     record Address(long workspaceId, UUID id) {}
 
     /**
      * Invalidate before any network call, including after a crash between PUT and publication.
      * The run repeats the write of a detail until it is published, so a pending detail waits for its expiry.
      */
-    List<Address> due(long workspaceId, int limit) {
+    public List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
         var candidates = jdbc.query("""
                   SELECT id,request_key,CASE WHEN state='ready' THEN review_id END AS review_id FROM artifact
@@ -292,7 +311,7 @@ class ArtifactRecords implements ArtifactIndex {
         return candidates.stream().map(c -> new Address(workspaceId, c.id())).toList();
     }
 
-    void removed(Address address) {
+    public void removed(Address address) {
         bind(address.workspaceId());
         jdbc.update("""
                 UPDATE artifact SET erased_at=now()

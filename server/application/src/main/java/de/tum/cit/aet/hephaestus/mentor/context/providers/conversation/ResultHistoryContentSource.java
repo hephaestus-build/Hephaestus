@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -184,6 +184,20 @@ public class ResultHistoryContentSource implements ContentSource {
         return problems;
     }
 
+    /**
+     * Why the result no longer holds, in the words that the field guide of a conversation explains. A mark has no
+     * reason here: {@code activeMarks} names it.
+     */
+    private static @Nullable String endReason(@Nullable NoLongerHolds lapsed) {
+        if (lapsed == null) return null;
+        return switch (lapsed) {
+            case MARKED_INCORRECT -> null;
+            case NEWER_RESULT -> "REPLACED";
+            case WORK_GONE -> "REMOVED";
+            case WORK_CHANGED -> "WORK_CHANGED";
+        };
+    }
+
     private ObjectNode describe(
             AssessmentPort.Observation entry, Map<UUID, FeedbackResolution> answered, boolean detail) {
         var row = objectMapper
@@ -195,14 +209,12 @@ public class ResultHistoryContentSource implements ContentSource {
                 .put("practiceVersion", entry.practiceVersion())
                 .put("itemId", Long.toString(entry.itemId()))
                 .put("itemKind", entry.itemKind())
-                .put("itemVersion", entry.itemVersion())
+                .put("itemVersion", entry.revision())
                 .put("outcome", entry.outcome().name())
                 .put("recordedAt", entry.recordedAt().toString())
                 .put("resource", resourceOf(entry.resultId()));
-        Instant endedAt = entry.endedAt();
-        if (endedAt != null) row.put("endedAt", endedAt.toString());
-        ResultEndReason endReason = entry.endReason();
-        if (endReason != null) row.put("endReason", endReason.name());
+        String endReason = endReason(entry.lapsed());
+        if (endReason != null) row.put("endReason", endReason);
         var work = entry.work();
         if (work != null) putWork(row, work.name(), work.number(), work.url());
         row.set("activeMarks", objectMapper.valueToTree(entry.activeMarks()));
