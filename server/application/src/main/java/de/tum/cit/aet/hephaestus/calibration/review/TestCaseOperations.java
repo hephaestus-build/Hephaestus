@@ -322,7 +322,7 @@ public class TestCaseOperations {
                 if (ofPractice.isEmpty()) continue;
                 var practiceVersion = Long.toString(practice.id());
                 var after = tests.get(new Tested(id, practiceVersion, version));
-                var before = comparing ? tests.get(new Tested(id, practiceVersion, active)) : null;
+                var before = comparing && active != null ? tests.get(new Tested(id, practiceVersion, active)) : null;
                 for (var target : TestTargets.of(before, after)) {
                     var expectation = TestTargets.expectation(ofPractice, target);
                     var expected = expectation == null || expectation.expected() == null
