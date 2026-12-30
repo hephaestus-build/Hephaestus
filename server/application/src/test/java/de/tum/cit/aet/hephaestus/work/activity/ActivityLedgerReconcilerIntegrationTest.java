@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.sql.Timestamp;
@@ -32,7 +31,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -94,7 +92,6 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     private SqlStatementCounter reads;
 
     private ActivityLedgerReconciler reconciler;
-    private WorkspaceActorSelector actorSelector;
     private long workspaceId;
     private long providerId;
     private long repositoryId;
@@ -135,13 +132,10 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 SELECT workspace_id,id,?,?,1,'[]' FROM connected RETURNING id
                 """, Long.class, workspaceId, workspaceId, providerId, providerId, "repair/" + unique));
         authorId = author(2, "author");
-        actorSelector = mock(WorkspaceActorSelector.class);
-        when(actorSelector.connectedProviderId(workspaceId)).thenReturn(Optional.of(providerId));
         reconciler = new ActivityLedgerReconciler(
                 ledgerRepository,
                 new ActivityPersonWriteAdmission(users, removals),
                 transactions,
-                actorSelector,
                 identityProviders,
                 workspaceLocks,
                 writeCheck);
@@ -191,7 +185,6 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 "UPDATE issue SET is_merged=true,merged_at=?,state='MERGED' WHERE id=?",
                 Timestamp.from(at.plusSeconds(5)),
                 pr);
-        when(actorSelector.connectedProviderId(workspaceId + 10000)).thenReturn(Optional.of(providerId));
         assertThat(reconciler.reconcileRepository(workspaceId + 10000, repositoryId))
                 .isZero();
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isEqualTo(4);
@@ -246,8 +239,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO activity_event(id,event_key,event_type,occurred_at,actor_id,workspace_id,
-                    repository_id,target_type,target_id,ingested_at)
-                VALUES (?,?,'REVIEW_COMMENTED',?,?,?,?,'review',?,now())
+                    repository_id,target_type,target_id,ingested_at,connection_id)
+                VALUES (?,?,'REVIEW_COMMENTED',?,?,?,?,'review',?,now(),
+                    (SELECT connection_id FROM repository_to_monitor WHERE workspace_id=? AND id=?))
                 """,
                 UUID.randomUUID(),
                 ActivityEvent.buildKey(ActivityEventType.REVIEW_COMMENTED, replyReview, at),
@@ -255,7 +249,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 replyAuthor,
                 workspaceId,
                 repositoryId,
-                replyReview);
+                replyReview,
+                workspaceId,
+                monitorId);
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isEqualTo(4);
         assertThat(jdbc.queryForList(
                         "SELECT target_id FROM activity_event WHERE workspace_id=? AND target_type='review'",
@@ -296,7 +292,6 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 ledgerRepository,
                 new ActivityPersonWriteAdmission(users, observed),
                 transactions,
-                actorSelector,
                 identityProviders,
                 workspaceLocks,
                 writeCheck);
@@ -385,8 +380,8 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 """
                 INSERT INTO activity_event(id,event_key,event_type,occurred_at,actor_id,workspace_id,
-                    repository_id,target_type,target_id,ingested_at)
-                VALUES (?,?,?,?,?,?,?,?,?,now())
+                    repository_id,target_type,target_id,ingested_at,connection_id)
+                VALUES (?,?,?,?,?,?,?,?,?,now(),(SELECT connection_id FROM repository_to_monitor WHERE workspace_id=? AND id=?))
                 """,
                 UUID.randomUUID(),
                 key,
@@ -396,7 +391,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 repositoryId,
                 targetType,
-                target);
+                target,
+                workspace,
+                monitorId);
         return key;
     }
 

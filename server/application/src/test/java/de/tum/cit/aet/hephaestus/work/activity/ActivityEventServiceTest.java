@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -40,14 +39,12 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     private final ActivityPersonWriteAdmission admission = Mockito.mock(ActivityPersonWriteAdmission.class);
     private final ActivityLedgerRepository ledger = Mockito.mock(ActivityLedgerRepository.class);
-    private final RepositorySources repositorySources = Mockito.mock(RepositorySources.class);
 
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
         Mockito.lenient().when(admission.holdActor(ArgumentMatchers.anyLong())).thenReturn(true);
-        service = new ActivityEventService(
-                eventRepository, workspaces, meterRegistry, admission, ledger, repositorySources);
+        service = new ActivityEventService(eventRepository, workspaces, meterRegistry, admission, ledger);
     }
 
     /** A corrected comment's facts move to its author when the fence admits them (#6206). */
@@ -119,8 +116,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheActorAndRepositoryIdsItIsGiven() {
-        when(repositorySources.providerId(1L)).thenReturn(Optional.of(5L));
-        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(true);
+        when(ledger.owner(1L, 3L)).thenReturn(Optional.of(new ActivityLedgerRepository.Owner(4L, 5L)));
         when(workspaces.find(1L)).thenReturn(Optional.of(WorkspaceSummaryFixtures.team(1L)));
         when(eventRepository.insertIfAbsent(
                         any(UUID.class),
@@ -149,8 +145,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotRecordAnEventWhoseActorCannotBeHeldForWriting() {
-        when(repositorySources.providerId(1L)).thenReturn(Optional.of(5L));
-        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(true);
+        when(ledger.owner(1L, 3L)).thenReturn(Optional.of(new ActivityLedgerRepository.Owner(4L, 5L)));
         when(admission.holdActor(7L)).thenReturn(false);
 
         boolean result = service.record(
@@ -214,8 +209,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCountAndRefuseAnActInARepositoryThatTheWorkspaceDoesNotFollow() {
-        when(repositorySources.providerId(1L)).thenReturn(Optional.of(5L));
-        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(false);
+        when(ledger.owner(1L, 3L)).thenReturn(Optional.empty());
 
         assertThat(recordWithItsChange()).isFalse();
 
@@ -226,7 +220,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
     @Test
     void shouldCountAFailedWriteAndLetItFailTheChange() {
         var failure = new TransientDataAccessResourceException("database unavailable");
-        when(repositorySources.providerId(1L)).thenThrow(failure);
+        when(ledger.owner(1L, 3L)).thenThrow(failure);
 
         assertThatThrownBy(this::recordWithItsChange).isSameAs(failure);
 

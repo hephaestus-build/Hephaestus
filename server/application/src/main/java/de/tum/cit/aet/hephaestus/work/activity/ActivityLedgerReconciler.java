@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.activity;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -22,17 +21,17 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private final ActivityLedgerRepository repository;
     private final ActivityPersonWriteAdmission admission;
     private final PlatformTransactionManager transactionManager;
-    private final WorkspaceActorSelector actors;
     private final IdentityProviderLookup providers;
     private final WorkspaceLocks workspaceLocks;
     private final SyncRunWriteCheck writeCheck;
 
     @Override
     public int reconcileRepository(long workspaceId, long repositoryId) {
-        var connectedProvider = actors.connectedProviderId(workspaceId).flatMap(providers::findById);
+        var owner = repository.owner(workspaceId, repositoryId).orElse(null);
+        if (owner == null) return 0;
+        var connectedProvider = providers.findById(owner.providerId());
         if (connectedProvider.isEmpty()) return 0;
         var provider = connectedProvider.get();
-        if (!repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
         var transaction = new TransactionTemplate(transactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         int inserted = 0;
@@ -47,7 +46,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
             // transaction could deadlock with an erasure that locks them in the other order.
             for (Source source : Source.values()) {
                 inserted += Objects.requireNonNull(transaction.execute(
-                        status -> reconcileSource(workspaceId, repositoryId, provider, source, lower, last)));
+                        status -> reconcileSource(workspaceId, repositoryId, owner, provider, source, lower, last)));
             }
             after = last;
         }
@@ -64,6 +63,7 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
     private int reconcileSource(
             long workspaceId,
             long repositoryId,
+            ActivityLedgerRepository.Owner owner,
             IdentityProviderLookup.Provider provider,
             Source source,
             long after,
@@ -71,17 +71,17 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
         var chunk = new ActivityLedgerRepository.Chunk(provider.type().name(), source.name(), after, last);
         if (source == Source.REPLY_REVIEW) {
             writeCheck.checkWithConnection();
-            repository.deleteReplyEvents(workspaceId, repositoryId, chunk);
+            repository.deleteReplyEvents(workspaceId, owner.connectionId(), repositoryId, chunk);
             return 0;
         }
         if (source == Source.INVALID_ISSUE) {
             writeCheck.checkWithConnection();
-            repository.deleteInvalidIssueEvents(workspaceId, repositoryId, chunk);
+            repository.deleteInvalidIssueEvents(workspaceId, owner.connectionId(), repositoryId, chunk);
             return 0;
         }
         if (source == Source.MERGED_WORK) {
             writeCheck.checkWithConnection();
-            repository.deleteClosesOfMergedWork(workspaceId, repositoryId, after, last);
+            repository.deleteClosesOfMergedWork(workspaceId, owner.connectionId(), repositoryId, after, last);
             return 0;
         }
         var candidates = repository.findChunkActors(repositoryId, chunk);
@@ -91,7 +91,10 @@ public class ActivityLedgerReconciler implements ActivityLedgerRepair {
         // The other workspaces of the repository keep its rows, so only this check keeps the repair from restoring
         // them.
         if (!workspaceLocks.holdActive(workspaceId)
-                || !repository.isMonitored(workspaceId, repositoryId, provider.id())) return 0;
+                || repository
+                        .owner(workspaceId, repositoryId)
+                        .filter(owner::equals)
+                        .isEmpty()) return 0;
         writeCheck.checkWithConnection();
         return repository.insertChunk(workspaceId, repositoryId, chunk, admitted);
     }

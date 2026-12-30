@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
-import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.activity.metrics.ActivityMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.Counter;
@@ -27,7 +26,6 @@ public class ActivityEventService {
     private final ActivityPersonWriteAdmission admission;
     private final Workspaces workspaceQueries;
     private final ActivityLedgerRepository ledger;
-    private final RepositorySources repositorySources;
     private final Counter eventsRecordedCounter;
     private final Counter eventsDuplicateCounter;
     private final Counter eventsFailedCounter;
@@ -40,12 +38,10 @@ public class ActivityEventService {
             Workspaces workspaceQueries,
             MeterRegistry meterRegistry,
             ActivityPersonWriteAdmission admission,
-            ActivityLedgerRepository ledger,
-            RepositorySources repositorySources) {
+            ActivityLedgerRepository ledger) {
         this.eventRepository = eventRepository;
         this.admission = admission;
         this.ledger = ledger;
-        this.repositorySources = repositorySources;
         this.workspaceQueries = workspaceQueries;
         this.eventsRecordedCounter = Counter.builder(ActivityMetrics.ACTIVITY_EVENTS_RECORDED)
                 .description("Number of activity events recorded")
@@ -87,7 +83,7 @@ public class ActivityEventService {
             ActivityTargetType targetType,
             Long targetId) {
         try {
-            if (repositoryId != null && !follows(workspaceId, repositoryId)) {
+            if (repositoryId != null && ledger.owner(workspaceId, repositoryId).isEmpty()) {
                 eventsFailedCounter.increment();
                 return false;
             }
@@ -96,13 +92,6 @@ public class ActivityEventService {
             eventsFailedCounter.increment();
             throw failure;
         }
-    }
-
-    private boolean follows(long workspaceId, long repositoryId) {
-        return repositorySources
-                .providerId(workspaceId)
-                .filter(providerId -> ledger.isMonitored(workspaceId, repositoryId, providerId))
-                .isPresent();
     }
 
     private boolean persist(

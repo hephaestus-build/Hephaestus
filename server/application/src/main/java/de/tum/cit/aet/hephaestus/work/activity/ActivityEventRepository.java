@@ -43,7 +43,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
 
     // Resolve ownership in the insert itself. The repair and the live writer use the same monitor proof.
     String ACTIVITY_OWNER = """
-        SELECT min(rtm.connection_id) AS connection_id FROM repository r JOIN repository_to_monitor rtm ON
+        SELECT min(rtm.connection_id) AS connection_id, min(r.provider_id) AS provider_id FROM repository r JOIN repository_to_monitor rtm ON
         """ + MonitoredRepositoryScope.NATIVE_RTM_R + """
         WHERE rtm.workspace_id=:workspaceId AND r.id=:repositoryId
         HAVING count(*) = 1 OR CAST(:repositoryId AS bigint) IS NULL

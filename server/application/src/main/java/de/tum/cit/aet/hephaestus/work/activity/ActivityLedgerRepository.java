@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -120,15 +120,10 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
               AND parent_id <= :#{#chunk.last()})
             """;
 
-    @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM repository r JOIN repository_to_monitor rtm ON
-            """ + MonitoredRepositoryScope.NATIVE_RTM_R + """
-            WHERE rtm.workspace_id=:workspaceId AND r.id=:repositoryId AND r.provider_id=:providerId)
-            """, nativeQuery = true)
-    boolean isMonitored(
-            @Param("workspaceId") long workspaceId,
-            @Param("repositoryId") long repositoryId,
-            @Param("providerId") long providerId);
+    record Owner(long connectionId, long providerId) {}
+
+    @Query(value = ActivityEventRepository.ACTIVITY_OWNER, nativeQuery = true)
+    Optional<Owner> owner(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
 
     @WorkspaceAgnostic("Provider source rows are shared; repository identity bounds this read")
     @Query(value = "SELECT coalesce(max(id),0) FROM issue WHERE repository_id=:repositoryId", nativeQuery = true)
@@ -158,11 +153,12 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     @Modifying
     @Query(value = CANDIDATES + """
             DELETE FROM activity_event e USING candidate c
-            WHERE e.workspace_id=:workspaceId AND e.target_type='review'
+            WHERE e.workspace_id=:workspaceId AND e.connection_id=:connectionId AND e.target_type='review'
               AND e.event_type='REVIEW_COMMENTED' AND e.target_id=c.target_id
             """, nativeQuery = true)
     int deleteReplyEvents(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryId") long repositoryId,
             @Param("chunk") Chunk chunk);
 
@@ -173,11 +169,12 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     @Modifying
     @Query(value = CANDIDATES + """
             DELETE FROM activity_event e USING candidate c
-            WHERE e.workspace_id=:workspaceId AND e.repository_id=:repositoryId AND e.target_type='issue'
+            WHERE e.workspace_id=:workspaceId AND e.connection_id=:connectionId AND e.repository_id=:repositoryId AND e.target_type='issue'
               AND e.event_type IN ('ISSUE_CREATED','ISSUE_CLOSED','ISSUE_REOPENED') AND e.target_id=c.target_id
             """, nativeQuery = true)
     int deleteInvalidIssueEvents(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryId") long repositoryId,
             @Param("chunk") Chunk chunk);
 
@@ -190,12 +187,13 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
             DELETE FROM activity_event e USING issue i
             WHERE i.repository_id=:repositoryId AND i.id > :after AND i.id <= :last
               AND i.issue_type='PULL_REQUEST' AND i.merged_at IS NOT NULL
-              AND e.workspace_id=:workspaceId AND e.repository_id=:repositoryId AND e.target_type='pull_request'
+              AND e.workspace_id=:workspaceId AND e.connection_id=:connectionId AND e.repository_id=:repositoryId AND e.target_type='pull_request'
               AND e.event_type='PULL_REQUEST_CLOSED' AND e.target_id=i.id
               AND (e.occurred_at >= i.merged_at OR e.occurred_at=i.closed_at)
             """, nativeQuery = true)
     int deleteClosesOfMergedWork(
             @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
             @Param("repositoryId") long repositoryId,
             @Param("after") long after,
             @Param("last") long last);
