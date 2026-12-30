@@ -23,3 +23,42 @@ it("never guesses a source from the name of the repository", () => {
 	expect(activitySelection([{ availability: "UNAVAILABLE" }]).selected).toBeUndefined();
 	expect(activitySelection([pull], "missing", ["org/app"]).repo).toStrictEqual(["org/app"]);
 });
+
+it("shows work across sources without offering team or path filters", () => {
+	const sources = [pull, merge];
+	const records = sources.map((reference, id) => ({ id, key: "org/app", reference }));
+	const all = activitySelection(sources, undefined, [], true);
+	expect(all.canSelectAll).toBe(true);
+	expect(all.selected).toBeUndefined();
+	expect(all.repo).toBeUndefined();
+	expect(all.narrow()).toStrictEqual({ teams: [], repositories: [] });
+	expect(all.narrow({ teams: records, repositories: records })).toStrictEqual({
+		teams: [],
+		repositories: [],
+	});
+	const selected = activitySelection(sources, merge.origin.sourceKey, undefined, true);
+	expect(selected.canSelectAll).toBe(true);
+	expect(selected.repo).toStrictEqual([`source:${merge.origin.sourceKey}`]);
+	expect(selected.narrow({ teams: records, repositories: records })).toStrictEqual({
+		teams: [records[1]],
+		repositories: [records[1]],
+	});
+});
+
+it("keeps a stale source or a path scoped and requires two distinct available sites", () => {
+	const sources = [pull, merge];
+	expect(activitySelection(sources, "missing", undefined, true).repo).toStrictEqual([
+		"source:atlas",
+	]);
+	const filtered = activitySelection(sources, undefined, ["org/app"], true);
+	expect(filtered.canSelectAll).toBe(false);
+	expect(filtered.repo).toStrictEqual(["source:atlas", "org/app"]);
+	const single = activitySelection(
+		[pull, pull, { availability: "UNAVAILABLE" }],
+		undefined,
+		undefined,
+		true,
+	);
+	expect(single.canSelectAll).toBe(false);
+	expect(single.selected).toStrictEqual(pull.origin);
+});

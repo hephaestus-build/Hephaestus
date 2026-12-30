@@ -13,10 +13,18 @@ export interface ActivitySourcePickerProps {
 	choices: readonly ProviderOrigin[];
 	selected?: ProviderOrigin;
 	onChange: (source: string) => void;
+	onSelectAll?: () => void;
 }
 
-export function ActivitySourcePicker({ choices, selected, onChange }: ActivitySourcePickerProps) {
-	if (!selected) {
+const allSources = { value: "", label: "All sources" };
+
+export function ActivitySourcePicker({
+	choices,
+	selected,
+	onChange,
+	onSelectAll,
+}: ActivitySourcePickerProps) {
+	if (!selected && (!onSelectAll || choices.length < 2)) {
 		return null;
 	}
 	function label(origin: ProviderOrigin) {
@@ -37,22 +45,30 @@ export function ActivitySourcePicker({ choices, selected, onChange }: ActivitySo
 			/>
 		);
 	}
-	if (choices.length === 1) {
+	if (choices.length === 1 && selected) {
 		return label(selected);
 	}
+	const items = choices.map((choice) => ({
+		value: choice.sourceKey,
+		label: [choice.name, choice.host].join(" "),
+	}));
 	return (
 		<Select
-			items={choices.map((choice) => ({
-				value: choice.sourceKey,
-				label: [choice.name, choice.host].join(" "),
-			}))}
-			value={selected.sourceKey}
-			onValueChange={requireSelection(onChange)}
+			items={onSelectAll ? [allSources, ...items] : items}
+			value={selected?.sourceKey ?? allSources.value}
+			onValueChange={requireSelection((key) => {
+				if (key === allSources.value && onSelectAll) {
+					onSelectAll();
+				} else {
+					onChange(key);
+				}
+			})}
 		>
 			<SelectTrigger aria-label="Activity source" size="sm">
-				{label(selected)}
+				{selected ? label(selected) : allSources.label}
 			</SelectTrigger>
 			<SelectContent align="start" aria-label="Activity source">
+				{onSelectAll && <SelectItem value={allSources.value}>{allSources.label}</SelectItem>}
 				{choices.map((choice) => (
 					<SelectItem key={choice.sourceKey} value={choice.sourceKey}>
 						{label(choice)}
