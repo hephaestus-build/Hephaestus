@@ -71,9 +71,13 @@ record GrantedGitHubContent(
                             "first", Math.min(start, left < 100 ? Math.max(5, start / 4) : Math.max(10, start / 2)));
             }
             var response = execute(bound.client().document(text).variables(variables));
-            if (!response.isValid()) return new Failed(reason(ProviderReply.graphQlSignal(response, null, e -> false)));
+            var errors = response.getErrors();
+            if (!response.isValid())
+                return new Failed(
+                        reason(ProviderReply.graphQlSignal(response, null, e -> false)),
+                        errors.size() == 1 ? errors.getFirst().getPath() : null);
             var gaps = new ArrayList<Gap>();
-            for (var error : response.getErrors()) {
+            for (var error : errors) {
                 var cause = reason(ProviderReply.graphQlSignal(response, null, other -> !error.equals(other)));
                 if (error.getPath() == null || error.getPath().isEmpty()) return new Failed(cause);
                 gaps.add(new Gap(error.getPath(), cause));
@@ -103,8 +107,6 @@ record GrantedGitHubContent(
             if (limit != null) return new Failed(new Wait(limit.until()));
             var http = ProviderReply.refusalOf(failure);
             var cause = http == null ? Failure.UNAVAILABLE : reason(ProviderReply.signalOf(http));
-            if (cause == Failure.FORBIDDEN || cause == Failure.AUTH_ERROR)
-                return new Failed(new Denied(cause == Failure.AUTH_ERROR));
             // The transport already exhausted its outage retries. Only a GraphQL error can repeat a page.
             return new Failed(cause == Failure.RETRYABLE ? Failure.UNAVAILABLE : cause);
         }

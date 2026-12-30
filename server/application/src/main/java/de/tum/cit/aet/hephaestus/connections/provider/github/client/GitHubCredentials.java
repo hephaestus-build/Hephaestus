@@ -45,17 +45,15 @@ class GitHubCredentials {
 
     /** Every attempt must use the credential that also authorizes the write of the complete list. */
     Function<Duration, GitHubCredential> granted(Grant grant) {
-        long workspaceId = grant.connection().workspaceId();
+        var account = grant.connection().providerAccountId();
         return left -> {
             var stored = connections.require(
                     grant,
                     IntegrationKind.GITHUB,
                     ConnectionPurpose.WORK,
                     connection -> accessOf(connection).isAt(PersonSourceNamespace.GITHUB_DEFAULT_URL)
-                            && Objects.equals(
-                                    connection.config().providerAccountId(),
-                                    grant.connection().providerAccountId()));
-            return current(workspaceId, stored, left);
+                            && Objects.equals(connection.config().providerAccountId(), account));
+            return current(grant.connection().workspaceId(), stored, left);
         };
     }
 

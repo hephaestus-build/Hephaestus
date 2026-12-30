@@ -197,6 +197,10 @@ public class GitHubReads {
                     refusal = refused;
                     break;
                 }
+                if (!strict && missingParent(field, failed.path(), failed.reason())) {
+                    complete = true;
+                    break;
+                }
                 var reason = classify(workspace, failed.reason());
                 if (!(strict && reason.category() == Category.RATE_LIMITED)
                         && coordinator.handleGraphQlClassification(new GraphQlClassificationContext(
@@ -222,9 +226,8 @@ public class GitHubReads {
                     if (!gaps.isEmpty()) {
                         var gap = gaps.getFirst();
                         missingField = classify(workspace, gap.reason());
-                        if (!strict
-                                && missingField.category() == Category.NOT_FOUND
-                                && field.lastIndexOf('.') == gap.path().length()) complete = true;
+                        if (!strict && data.unanswered().size() == 1 && missingParent(field, gap.path(), gap.reason()))
+                            complete = true;
                     }
                     break;
                 }
@@ -295,6 +298,10 @@ public class GitHubReads {
                 refusal);
     }
 
+    private static boolean missingParent(String field, @Nullable String path, Reason reason) {
+        return reason == Failure.NOT_FOUND && path != null && field.equals(path + ".comments");
+    }
+
     private ClassificationResult invalid(String field, long workspace) {
         var failure = ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub item");
         coordinator.handleFinalGraphQlFailure(failure, field, "workspaceId", workspace, log);
@@ -308,10 +315,6 @@ public class GitHubReads {
             case GitHubContent.Refused refused ->
                 throw new InstallationRefusedException(refused.installationId(), null);
             case GitHubContent.Wait wait -> ClassificationResult.rateLimited(wait.until(), "GitHub limit");
-            case GitHubContent.Denied denied -> {
-                var category = denied.credential() ? Category.AUTH_ERROR : Category.FORBIDDEN;
-                yield ClassificationResult.of(category, category.name());
-            }
             case Failure.ENDED -> throw new ConnectionEndedException(workspaceId);
             case Failure.INVALID -> ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub answer");
             case Failure other -> ClassificationResult.of(Category.valueOf(other.name()), other.name());

@@ -304,6 +304,28 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNeverCompleteAStrictListWhenItsParentDisappears() {
+        var content = mock(GitHubContent.class);
+        var reads = GitHubRepositoryPagesFixture.reads(content);
+        var args = new GitHubContent.Arguments(Map.of(), Map.of(), null);
+        when(content.read(grant, "Read", args, GitHubContent.Waiter.SYNC))
+                .thenReturn(new GitHubContent.Failed(GitHubContent.Failure.NOT_FOUND, "repository.issue"));
+
+        var result = reads.collect(
+                grant,
+                "Read",
+                args,
+                GitHubContent.Waiter.SYNC,
+                "repository.issue.comments",
+                GHLabel.class,
+                Coverage.REQUIRE_COMPLETE,
+                null);
+
+        assertThat(result.complete()).isFalse();
+        verify(content).read(grant, "Read", args, GitHubContent.Waiter.SYNC);
+    }
+
+    @Test
     void shouldNotAskForAPageWhenAlreadyInterrupted() {
         var content = mock(GitHubContent.class);
         var reads = GitHubRepositoryPagesFixture.reads(content);

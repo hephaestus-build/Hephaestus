@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -33,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
@@ -57,12 +64,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.domain.Limit;
+import org.springframework.graphql.client.GraphQlClient.RequestSpec;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Mono;
 
 class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
@@ -978,7 +990,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         var reads = GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
             assertThat(document).isEqualTo("GetIssueComments");
             cursors.add(args.text().get("after"));
-            return commentPage(TEST_COMMENT_ID + cursors.size(), cursors.size() == 1, missingNode, body);
+            return commentPage("issue", TEST_COMMENT_ID + cursors.size(), cursors.size() == 1, missingNode, body);
         });
         var service = new GitHubIssueCommentSyncService(
                 processor, repositoryRepository, SourceWritesFixture.over(transactionTemplate), reads);
@@ -1001,11 +1013,56 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 .hasSize(2);
     }
 
-    private GitHubContent.Data commentPage(long nativeId, boolean hasNext, boolean missingNode, String body) {
+    @ParameterizedTest
+    @CsvSource({
+        "issue,issue,NOT_FOUND,true",
+        "pullRequest,pullRequest,NOT_FOUND,true",
+        "issue,pullRequest,NOT_FOUND,false",
+        "pullRequest,pullRequest,FORBIDDEN,false",
+        "issue,issue,none,false"
+    })
+    void shouldFinishOnlyWhenTheCommentParentDisappears(
+            String parent, String errorParent, String type, boolean complete, @Autowired ApplicationContext context) {
+        Issue item = parent.equals("issue") ? testIssue : storedPullRequest(testRepository, 43, TEST_ISSUE_ID + 1);
+        long id = TEST_COMMENT_ID + 1;
+        var first = commentPage(parent, id, true, false, "Already read").text();
+        var last = type.equals("none") ? "{\"data\":null}" : """
+                {"data":null,"errors":[{"message":"Unavailable","path":["repository","%s"],"extensions":{"type":"%s"}}]}
+                """.formatted(errorParent, type);
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(RequestSpec.class);
+        when(client.document(anyString())).thenReturn(request);
+        when(request.variables(anyMap())).thenReturn(request);
+        when(request.execute())
+                .thenReturn(Mono.just(GitHubGraphQlTestResponses.decode("{\"data\":" + first + "}")))
+                .thenReturn(Mono.just(GitHubGraphQlTestResponses.decode(last)));
+        var service = new GitHubIssueCommentSyncService(
+                processor,
+                repositoryRepository,
+                SourceWritesFixture.over(transactionTemplate),
+                GitHubRepositoryPagesFixture.over(context, client));
+
+        var result = item instanceof PullRequest pull
+                ? service.syncRemainingComments(testWorkspace.getId(), pull, "embedded")
+                : service.syncIssueComments(
+                        GitHubRepositoryPagesFixture.grant(testWorkspace.getId()), item, "embedded");
+
+        verify(request, times(2)).execute();
+        assertThat(result).isEqualTo(complete ? SyncResult.completed(1) : SyncResult.completedWithWarnings(1));
+        assertThat(commentRepository.findByNativeIdAndProviderId(id, githubProviderId()))
+                .hasValueSatisfying(comment -> {
+                    assertThat(Objects.requireNonNull(comment.getIssue()).getId())
+                            .isEqualTo(item.getId());
+                    assertThat(comment.getBody()).isEqualTo("Already read");
+                });
+    }
+
+    private GitHubContent.Data commentPage(
+            String parent, long nativeId, boolean hasNext, boolean missingNode, String body) {
         String prefix = hasNext && missingNode ? "null," : "";
         return new GitHubContent.Data(
                 """
-                {"repository":{"issue":{"comments":{"nodes":[%4$s{"id":"IC_%1$d","fullDatabaseId":"%1$d",
+                {"repository":{"%7$s":{"comments":{"nodes":[%4$s{"id":"IC_%1$d","fullDatabaseId":"%1$d",
                 "url":"https://github.com/%2$s/issues/42#issuecomment-%1$d","body":%6$s,
                 "createdAt":"2026-10-17T12:00:00Z","updatedAt":"2026-10-17T12:00:00Z"}],"totalCount":%5$d,
                 "pageInfo":{"hasNextPage":%3$b,"endCursor":"next-page"}}}}}
@@ -1015,7 +1072,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                         hasNext,
                         prefix,
                         missingNode ? 3 : 2,
-                        tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(body)),
+                        tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(body),
+                        parent),
                 List.of());
     }
 

@@ -36,7 +36,11 @@ public interface GitHubContent {
 
     record Gap(String path, Reason reason) {}
 
-    record Failed(Reason reason) implements Answer {}
+    record Failed(Reason reason, @Nullable String path) implements Answer {
+        public Failed(Reason reason) {
+            this(reason, null);
+        }
+    }
 
     sealed interface Reason {}
 
@@ -45,9 +49,6 @@ public interface GitHubContent {
     record Refused(long installationId) implements Reason {}
 
     record Wait(Instant until) implements Reason {}
-
-    /** A refusal of the request, distinct from a field that the query cannot read. */
-    record Denied(boolean credential) implements Reason {}
 
     enum Failure implements Reason {
         ENDED,
