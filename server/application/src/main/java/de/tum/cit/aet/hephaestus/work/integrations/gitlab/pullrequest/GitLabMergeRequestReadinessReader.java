@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProce
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import java.time.Instant;
 import java.util.List;
@@ -71,7 +72,7 @@ public class GitLabMergeRequestReadinessReader {
             @Nullable Boolean approved,
             GitLabHeadPipeline headPipeline,
             @Nullable List<GitLabMergeRequestProcessor.SyncReviewerData> reviewers,
-            @Nullable List<GitLabMergeRequestProcessor.SyncUserData> approvers,
+            @Nullable List<GitLabUserLookup> approvers,
             Merge merge,
             GitLabApprovalClient.@Nullable Snapshot approvalRows,
             @Nullable DiffRefs diffRefs) {
@@ -86,7 +87,7 @@ public class GitLabMergeRequestReadinessReader {
                 @Nullable Boolean approved,
                 GitLabHeadPipeline headPipeline,
                 @Nullable List<GitLabMergeRequestProcessor.SyncReviewerData> reviewers,
-                @Nullable List<GitLabMergeRequestProcessor.SyncUserData> approvers,
+                @Nullable List<GitLabUserLookup> approvers,
                 Merge merge,
                 GitLabApprovalClient.@Nullable Snapshot approvalRows) {
             this(
@@ -142,7 +143,7 @@ public class GitLabMergeRequestReadinessReader {
      *     fields</a>
      */
     public record Merge(
-            GitLabMergeRequestProcessor.@Nullable SyncUserData user,
+            @Nullable GitLabUserLookup user,
             @Nullable Instant mergedAt,
             @Nullable String commitSha) {
         public static final Merge UNKNOWN = new Merge(null, null, null);
@@ -247,8 +248,7 @@ public class GitLabMergeRequestReadinessReader {
                 GitLabMergeRequestFields.headPipeline(response, MERGE_REQUEST, node),
                 GitLabMergeRequestFields.wholePage(
                         response, MERGE_REQUEST, node, "reviewers", GitLabMergeRequestFields::reviewer),
-                GitLabMergeRequestFields.wholePage(
-                        response, MERGE_REQUEST, node, "approvedBy", GitLabMergeRequestFields::user),
+                GitLabMergeRequestFields.wholePage(response, MERGE_REQUEST, node, "approvedBy", GitLabUserLookup::from),
                 merge(response, node),
                 null,
                 GitLabMergeRequestFields.diffRefs(response, MERGE_REQUEST, node, headSha));
@@ -257,11 +257,11 @@ public class GitLabMergeRequestReadinessReader {
     /** The merge's facts, each read without an error or left unknown. */
     @SuppressWarnings("unchecked")
     private static Merge merge(ClientGraphQlResponse response, Map<String, Object> node) {
-        GitLabMergeRequestProcessor.SyncUserData user = null;
+        GitLabUserLookup user = null;
         if (!GitLabMergeRequestFields.failed(response, MERGE_REQUEST + ".mergeUser")
                 && node.get("mergeUser") instanceof Map<?, ?> mergeUser
                 && mergeUser.get("id") instanceof String) {
-            user = GitLabMergeRequestFields.user((Map<String, Object>) mergeUser);
+            user = GitLabUserLookup.from((Map<String, Object>) mergeUser);
         }
         Instant mergedAt = GitLabMergeRequestFields.failed(response, MERGE_REQUEST + ".mergedAt")
                 ? null

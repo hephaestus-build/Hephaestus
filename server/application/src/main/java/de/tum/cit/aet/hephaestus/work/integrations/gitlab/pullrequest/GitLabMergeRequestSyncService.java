@@ -9,10 +9,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabListReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabRetryPage;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.SyncLabelData;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.RefusedReviewRetry;
@@ -31,10 +33,10 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -95,6 +97,7 @@ public class GitLabMergeRequestSyncService {
     private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
     private final GitLabReadProgress progress;
+    private final GitLabListReader lists;
 
     public GitLabMergeRequestSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -105,7 +108,8 @@ public class GitLabMergeRequestSyncService {
             GitLabSyncProperties gitLabProperties,
             GitLabApprovalClient approvalClient,
             GitLabProjectAdmission admission,
-            GitLabReadProgress progress) {
+            GitLabReadProgress progress,
+            GitLabListReader lists) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.mergeRequestProcessor = mergeRequestProcessor;
@@ -115,6 +119,7 @@ public class GitLabMergeRequestSyncService {
         this.approvalClient = approvalClient;
         this.admission = admission;
         this.progress = progress;
+        this.lists = lists;
     }
 
     public SyncResult syncMergeRequests(Long scopeId, Repository repository, @Nullable OffsetDateTime updatedAfter) {
@@ -630,15 +635,34 @@ public class GitLabMergeRequestSyncService {
         UserFields author = extractUserFields(node, "author");
         UserFields mergeUser = extractUserFields(node, "mergeUser");
 
-        List<GitLabMergeRequestProcessor.SyncLabelData> syncLabels =
-                extractLabels(node, scopeId, projectPath, fields.iid(), mrContext);
-        List<GitLabMergeRequestProcessor.SyncUserData> syncAssignees =
-                extractAssignees(node, scopeId, projectPath, fields.iid(), mrContext);
+        List<SyncLabelData> syncLabels = GitLabListReader.wholeOrNull(lists.startingWith(
+                response,
+                nodePath,
+                scopeId,
+                listOf(node, projectPath, GET_MR_LABELS_DOCUMENT, "labels", SyncLabelData::from)));
+        List<GitLabUserLookup> syncAssignees = GitLabListReader.wholeOrNull(lists.startingWith(
+                response,
+                nodePath,
+                scopeId,
+                listOf(node, projectPath, GET_MR_ASSIGNEES_DOCUMENT, "assignees", GitLabUserLookup::from)));
         List<GitLabMergeRequestProcessor.SyncReviewerData> syncReviewers =
-                extractReviewers(response, nodePath, node, scopeId, projectPath, fields.iid(), mrContext);
-        List<GitLabMergeRequestProcessor.SyncUserData> syncApprovers =
-                extractApprovers(response, nodePath, node, scopeId, projectPath, fields.iid(), mrContext);
-        List<GitLabMergeRequestProcessor.SyncUserData> syncParticipants = extractParticipants(node, mrContext);
+                GitLabListReader.wholeOrNull(lists.startingWith(
+                        response,
+                        nodePath,
+                        scopeId,
+                        listOf(
+                                node,
+                                projectPath,
+                                GET_MR_REVIEWERS_DOCUMENT,
+                                "reviewers",
+                                GitLabMergeRequestFields::reviewer)));
+        // Read as empty, an unknown list would dismiss every approval.
+        List<GitLabUserLookup> syncApprovers = GitLabListReader.wholeOrNull(lists.startingWith(
+                response,
+                nodePath,
+                scopeId,
+                listOf(node, projectPath, GET_MR_APPROVALS_DOCUMENT, "approvedBy", GitLabUserLookup::from)));
+        List<GitLabUserLookup> syncParticipants = participants(node);
 
         @SuppressWarnings("unchecked")
         GitLabMilestoneDTO milestone = GitLabMilestoneDTO.fromGraphQlNode((Map<String, Object>) node.get("milestone"));
@@ -860,560 +884,30 @@ public class GitLabMergeRequestSyncService {
                 GitLabUserLookup.botOf(userMap));
     }
 
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncLabelData> extractLabels(
-            Map<String, Object> node, Long scopeId, String projectPath, @Nullable String iid, String context) {
-        Map<String, Object> labelsMap = (Map<String, Object>) node.get("labels");
-        if (labelsMap == null) return null;
-
-        List<Map<String, Object>> labelNodes = (List<Map<String, Object>>) labelsMap.get("nodes");
-        if (labelNodes == null) return null;
-
-        List<GitLabMergeRequestProcessor.SyncLabelData> syncLabels = new ArrayList<>(labelNodes.size());
-        for (Map<String, Object> lbl : labelNodes) {
-            syncLabels.add(new GitLabMergeRequestProcessor.SyncLabelData(
-                    (String) lbl.get("id"), (String) lbl.get("title"), (String) lbl.get("color")));
-        }
-
-        NestedOverflow overflow = detectNestedOverflow(labelsMap, "labels", labelNodes.size(), context);
-        if (overflow.hasOverflow()) {
-            List<GitLabMergeRequestProcessor.SyncLabelData> remaining =
-                    fetchRemainingLabels(scopeId, projectPath, iid, overflow.endCursor(), context);
-            if (remaining == null) {
-                // Do not reconcile with incomplete source-of-truth data.
-                return null;
-            }
-            syncLabels.addAll(remaining);
-        }
-
-        return syncLabels;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncUserData> extractAssignees(
-            Map<String, Object> node, Long scopeId, String projectPath, @Nullable String iid, String context) {
-        Map<String, Object> assigneesMap = (Map<String, Object>) node.get("assignees");
-        if (assigneesMap == null) return null;
-
-        List<Map<String, Object>> assigneeNodes = (List<Map<String, Object>>) assigneesMap.get("nodes");
-        if (assigneeNodes == null) return null;
-
-        List<GitLabMergeRequestProcessor.SyncUserData> syncAssignees = new ArrayList<>(assigneeNodes.size());
-        for (Map<String, Object> a : assigneeNodes) {
-            syncAssignees.add(GitLabMergeRequestFields.user(a));
-        }
-
-        NestedOverflow overflow = detectNestedOverflow(assigneesMap, "assignees", assigneeNodes.size(), context);
-        if (overflow.hasOverflow()) {
-            List<GitLabMergeRequestProcessor.SyncUserData> remaining =
-                    fetchRemainingAssignees(scopeId, projectPath, iid, overflow.endCursor(), context);
-            if (remaining == null) {
-                // Do not reconcile with incomplete source-of-truth data.
-                return null;
-            }
-            syncAssignees.addAll(remaining);
-        }
-
-        return syncAssignees;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncReviewerData> extractReviewers(
-            ClientGraphQlResponse response,
-            String nodePath,
-            Map<String, Object> node,
-            Long scopeId,
+    private static <T> GitLabListReader.Query<T> listOf(
+            Map<String, Object> mergeRequest,
             String projectPath,
-            @Nullable String iid,
-            String context) {
-        List<Map<String, Object>> reviewerNodes = GitLabMergeRequestFields.nodes(response, nodePath, node, "reviewers");
-        if (reviewerNodes == null) return null; // Not read, or read with an error: unknown, not empty
-        Map<String, Object> reviewersMap = (Map<String, Object>) Objects.requireNonNull(node.get("reviewers"));
-
-        List<GitLabMergeRequestProcessor.SyncReviewerData> syncReviewers = new ArrayList<>(reviewerNodes.size());
-        for (Map<String, Object> r : reviewerNodes) {
-            syncReviewers.add(GitLabMergeRequestFields.reviewer(r));
-        }
-
-        NestedOverflow overflow = detectNestedOverflow(reviewersMap, "reviewers", reviewerNodes.size(), context);
-        if (overflow.hasOverflow()) {
-            List<GitLabMergeRequestProcessor.SyncReviewerData> remaining =
-                    fetchRemainingReviewers(scopeId, projectPath, iid, overflow.endCursor(), context);
-            if (remaining == null) {
-                return null; // Do not reconcile with incomplete data
-            }
-            syncReviewers.addAll(remaining);
-        }
-
-        return syncReviewers;
+            String document,
+            String list,
+            Function<Map<String, Object>, T> entry) {
+        return new GitLabListReader.Query<>(
+                document,
+                Map.of("fullPath", projectPath, "iid", String.valueOf(mergeRequest.get("iid"))),
+                "project.mergeRequests.nodes[0]",
+                String.valueOf(mergeRequest.get("id")),
+                list,
+                entry);
     }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncUserData> extractApprovers(
-            ClientGraphQlResponse response,
-            String nodePath,
-            Map<String, Object> node,
-            Long scopeId,
-            String projectPath,
-            @Nullable String iid,
-            String context) {
-        // A list GitLab failed to give is unknown: read as empty, it would dismiss every approval.
-        List<Map<String, Object>> approverNodes =
-                GitLabMergeRequestFields.nodes(response, nodePath, node, "approvedBy");
-        if (approverNodes == null) return null;
-        Map<String, Object> approvedByMap = (Map<String, Object>) Objects.requireNonNull(node.get("approvedBy"));
-
-        List<GitLabMergeRequestProcessor.SyncUserData> syncApprovers = new ArrayList<>(approverNodes.size());
-        for (Map<String, Object> a : approverNodes) {
-            syncApprovers.add(GitLabMergeRequestFields.user(a));
-        }
-
-        NestedOverflow overflow = detectNestedOverflow(approvedByMap, "approvedBy", approverNodes.size(), context);
-        if (overflow.hasOverflow()) {
-            List<GitLabMergeRequestProcessor.SyncUserData> remaining =
-                    fetchRemainingApprovers(scopeId, projectPath, iid, overflow.endCursor(), context);
-            if (remaining == null) {
-                return null; // Do not reconcile with incomplete data
-            }
-            syncApprovers.addAll(remaining);
-        }
-
-        return syncApprovers;
-    }
-
-    // Participants extraction (identity-harvest only, best-effort)
 
     /**
-     * Extracts the participants connection as a list of {@link GitLabMergeRequestProcessor.SyncUserData}.
-     * <p>
-     * Participants are harvested purely to seed {@link de.tum.cit.aet.hephaestus.work.scm.domain.user.User}
-     * rows for anyone who has interacted with the merge request (notes, reviews, approvals, etc.).
-     * They are <em>not</em> attached to the MR as a relationship — the entity has no participants column.
-     * <p>
-     * Overflow is observable via the warning in {@link #detectNestedOverflow} but we deliberately
-     * skip follow-up pagination: missed participants will surface naturally via their own
-     * notes/reviews/commits, which each carry identity data.
+     * The people on the first page of the participants. They only become known users: the merge request stores no
+     * participants, and whoever is on a later page is named by their own notes, reviews and commits.
      */
     @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncUserData> extractParticipants(
-            Map<String, Object> node, String context) {
-        Map<String, Object> participantsMap = (Map<String, Object>) node.get("participants");
-        if (participantsMap == null) return null;
-
-        List<Map<String, Object>> participantNodes = (List<Map<String, Object>>) participantsMap.get("nodes");
-        if (participantNodes == null) return null;
-
-        List<GitLabMergeRequestProcessor.SyncUserData> syncParticipants = new ArrayList<>(participantNodes.size());
-        for (Map<String, Object> p : participantNodes) {
-            syncParticipants.add(GitLabMergeRequestFields.user(p));
-        }
-
-        // Observability only — identity harvest is best-effort.
-        detectNestedOverflow(participantsMap, "participants", participantNodes.size(), context);
-
-        return syncParticipants;
-    }
-
-    // Nested overflow detection and follow-up pagination
-
-    private record NestedOverflow(
-            boolean hasOverflow, @Nullable String endCursor, int count) {}
-
-    // Not GitHub's GraphQlConnectionOverflowDetector: it belongs to the GitHub adapter and only reports a truncated
-    // list, where GitLab's follow-up pagination also needs the connection's end cursor to read the rest.
-    @SuppressWarnings("unchecked")
-    private static NestedOverflow detectNestedOverflow(
-            Map<String, Object> connectionMap, String connectionName, int fetchedCount, String context) {
-        int count = -1;
-        Object countField = connectionMap.get("count");
-        if (countField instanceof Number number) {
-            count = number.intValue();
-        }
-
-        Map<String, Object> pageInfo = (Map<String, Object>) connectionMap.get("pageInfo");
-        boolean hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.get("hasNextPage"));
-        String endCursor = pageInfo != null ? (String) pageInfo.get("endCursor") : null;
-
-        boolean overflow = hasNextPage || (count >= 0 && count > fetchedCount);
-
-        if (overflow) {
-            log.warn(
-                    "GraphQL nested connection overflow: connection={}, fetchedCount={}, count={}, "
-                            + "hasNextPage={}, context={}",
-                    connectionName,
-                    fetchedCount,
-                    count,
-                    hasNextPage,
-                    context);
-        }
-
-        return new NestedOverflow(overflow, endCursor, count);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncLabelData> fetchRemainingLabels(
-            Long scopeId, String projectPath, @Nullable String iid, @Nullable String afterCursor, String context) {
-        if (afterCursor == null) return null;
-
-        List<GitLabMergeRequestProcessor.SyncLabelData> allRemaining = new ArrayList<>();
-        String cursor = afterCursor;
-        String previousLabelCursor = null;
-        int followUpPages = 0;
-
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.waitIfRateLimitLow(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_LABELS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor));
-
-                var handleResult = responseHandler.handle(response, "remaining MR labels for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    break;
-                }
-
-                @SuppressWarnings("rawtypes")
-                List mrNodesRaw = Objects.requireNonNull(response)
-                        .field("project.mergeRequests.nodes")
-                        .toEntityList(Map.class);
-                List<Map<String, Object>> mrNodes = (List<Map<String, Object>>) mrNodesRaw;
-
-                if (mrNodes == null || mrNodes.isEmpty()) break;
-
-                Map<String, Object> labelsMap =
-                        (Map<String, Object>) mrNodes.get(0).get("labels");
-                if (labelsMap == null) break;
-
-                List<Map<String, Object>> labelNodes = (List<Map<String, Object>>) labelsMap.get("nodes");
-                if (labelNodes == null || labelNodes.isEmpty()) break;
-
-                for (Map<String, Object> lbl : labelNodes) {
-                    allRemaining.add(new GitLabMergeRequestProcessor.SyncLabelData(
-                            (String) lbl.get("id"), (String) lbl.get("title"), (String) lbl.get("color")));
-                }
-
-                Map<String, Object> pageInfo = (Map<String, Object>) labelsMap.get("pageInfo");
-                if (pageInfo == null || !Boolean.TRUE.equals(pageInfo.get("hasNextPage"))) break;
-                cursor = (String) pageInfo.get("endCursor");
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousLabelCursor, "remaining MR labels for " + context, log)) {
-                    break;
-                }
-                previousLabelCursor = cursor;
-                followUpPages++;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception e) {
-            log.warn("Error during label follow-up pagination, aborting to prevent data loss: context={}", context, e);
-            return null;
-        }
-
-        if (!allRemaining.isEmpty()) {
-            log.info(
-                    "Fetched {} additional MR labels via follow-up pagination: context={}",
-                    allRemaining.size(),
-                    context);
-        }
-
-        return allRemaining;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncUserData> fetchRemainingAssignees(
-            Long scopeId, String projectPath, @Nullable String iid, @Nullable String afterCursor, String context) {
-        if (afterCursor == null) return null;
-
-        List<GitLabMergeRequestProcessor.SyncUserData> allRemaining = new ArrayList<>();
-        String cursor = afterCursor;
-        String previousAssigneeCursor = null;
-        int followUpPages = 0;
-
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.waitIfRateLimitLow(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_ASSIGNEES_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor));
-
-                var handleResult = responseHandler.handle(response, "remaining MR assignees for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    break;
-                }
-
-                @SuppressWarnings("rawtypes")
-                List mrNodesRaw = Objects.requireNonNull(response)
-                        .field("project.mergeRequests.nodes")
-                        .toEntityList(Map.class);
-                List<Map<String, Object>> mrNodes = (List<Map<String, Object>>) mrNodesRaw;
-
-                if (mrNodes == null || mrNodes.isEmpty()) break;
-
-                Map<String, Object> assigneesMap =
-                        (Map<String, Object>) mrNodes.get(0).get("assignees");
-                if (assigneesMap == null) break;
-
-                List<Map<String, Object>> assigneeNodes = (List<Map<String, Object>>) assigneesMap.get("nodes");
-                if (assigneeNodes == null || assigneeNodes.isEmpty()) break;
-
-                for (Map<String, Object> a : assigneeNodes) {
-                    allRemaining.add(GitLabMergeRequestFields.user(a));
-                }
-
-                Map<String, Object> pageInfo = (Map<String, Object>) assigneesMap.get("pageInfo");
-                if (pageInfo == null || !Boolean.TRUE.equals(pageInfo.get("hasNextPage"))) break;
-                cursor = (String) pageInfo.get("endCursor");
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousAssigneeCursor, "remaining MR assignees for " + context, log)) {
-                    break;
-                }
-                previousAssigneeCursor = cursor;
-                followUpPages++;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception e) {
-            log.warn(
-                    "Error during assignee follow-up pagination, aborting to prevent data loss: context={}",
-                    context,
-                    e);
-            return null;
-        }
-
-        if (!allRemaining.isEmpty()) {
-            log.info(
-                    "Fetched {} additional MR assignees via follow-up pagination: context={}",
-                    allRemaining.size(),
-                    context);
-        }
-
-        return allRemaining;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncReviewerData> fetchRemainingReviewers(
-            Long scopeId, String projectPath, @Nullable String iid, @Nullable String afterCursor, String context) {
-        if (afterCursor == null) return null;
-
-        List<GitLabMergeRequestProcessor.SyncReviewerData> allRemaining = new ArrayList<>();
-        String cursor = afterCursor;
-        String previousReviewerCursor = null;
-        int followUpPages = 0;
-        // Only the list's own end makes it whole: a page limit or a repeating cursor stops early.
-        boolean reachedEnd = false;
-
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.waitIfRateLimitLow(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_REVIEWERS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor));
-
-                var handleResult = responseHandler.handle(response, "remaining MR reviewers for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    return null;
-                }
-
-                @SuppressWarnings("rawtypes")
-                List mrNodesRaw = Objects.requireNonNull(response)
-                        .field("project.mergeRequests.nodes")
-                        .toEntityList(Map.class);
-                List<Map<String, Object>> mrNodes = (List<Map<String, Object>>) mrNodesRaw;
-
-                if (mrNodes == null || mrNodes.isEmpty()) {
-                    reachedEnd = true;
-                    break;
-                }
-
-                if (GitLabMergeRequestFields.failed(response, "project.mergeRequests.nodes[0].reviewers")) {
-                    return null;
-                }
-                Map<String, Object> reviewersMap =
-                        (Map<String, Object>) mrNodes.get(0).get("reviewers");
-                if (reviewersMap == null) {
-                    reachedEnd = true;
-                    break;
-                }
-
-                List<Map<String, Object>> reviewerNodes = (List<Map<String, Object>>) reviewersMap.get("nodes");
-                if (reviewerNodes == null) {
-                    return null;
-                }
-                if (reviewerNodes.isEmpty()) {
-                    reachedEnd = true;
-                    break;
-                }
-
-                for (Map<String, Object> r : reviewerNodes) {
-                    allRemaining.add(GitLabMergeRequestFields.reviewer(r));
-                }
-
-                Map<String, Object> pageInfo = (Map<String, Object>) reviewersMap.get("pageInfo");
-                if (pageInfo == null || !Boolean.TRUE.equals(pageInfo.get("hasNextPage"))) {
-                    reachedEnd = true;
-                    break;
-                }
-                cursor = (String) pageInfo.get("endCursor");
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousReviewerCursor, "remaining MR reviewers for " + context, log)) {
-                    break;
-                }
-                previousReviewerCursor = cursor;
-                followUpPages++;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception e) {
-            log.warn(
-                    "Error during reviewer follow-up pagination, aborting to prevent data loss: context={}",
-                    context,
-                    e);
-            return null;
-        }
-
-        if (!reachedEnd) {
-            log.warn(
-                    "Reviewer follow-up pagination stopped before the list ended, keeping the stored reviewers:"
-                            + " context={}",
-                    context);
-            return null;
-        }
-
-        if (!allRemaining.isEmpty()) {
-            log.info(
-                    "Fetched {} additional MR reviewers via follow-up pagination: context={}",
-                    allRemaining.size(),
-                    context);
-        }
-
-        return allRemaining;
-    }
-
-    @SuppressWarnings("unchecked")
-    @Nullable
-    private List<GitLabMergeRequestProcessor.SyncUserData> fetchRemainingApprovers(
-            Long scopeId, String projectPath, @Nullable String iid, @Nullable String afterCursor, String context) {
-        if (afterCursor == null) return null;
-
-        List<GitLabMergeRequestProcessor.SyncUserData> allRemaining = new ArrayList<>();
-        String cursor = afterCursor;
-        String previousApproverCursor = null;
-        int followUpPages = 0;
-        // As for reviewers: only the list's own end makes it whole, and a part-read list would dismiss the rest.
-        boolean reachedEnd = false;
-
-        try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
-            while (cursor != null && followUpPages < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.waitIfRateLimitLow(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_APPROVALS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor));
-
-                var handleResult = responseHandler.handle(response, "remaining MR approvers for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    return null;
-                }
-
-                @SuppressWarnings("rawtypes")
-                List mrNodesRaw = Objects.requireNonNull(response)
-                        .field("project.mergeRequests.nodes")
-                        .toEntityList(Map.class);
-                List<Map<String, Object>> mrNodes = (List<Map<String, Object>>) mrNodesRaw;
-
-                if (mrNodes == null || mrNodes.isEmpty()) {
-                    reachedEnd = true;
-                    break;
-                }
-
-                if (GitLabMergeRequestFields.failed(response, "project.mergeRequests.nodes[0].approvedBy")) {
-                    return null;
-                }
-                Map<String, Object> approvedByMap =
-                        (Map<String, Object>) mrNodes.get(0).get("approvedBy");
-                if (approvedByMap == null) {
-                    reachedEnd = true;
-                    break;
-                }
-
-                List<Map<String, Object>> approverNodes = (List<Map<String, Object>>) approvedByMap.get("nodes");
-                if (approverNodes == null) {
-                    return null;
-                }
-                if (approverNodes.isEmpty()) {
-                    reachedEnd = true;
-                    break;
-                }
-
-                for (Map<String, Object> a : approverNodes) {
-                    allRemaining.add(GitLabMergeRequestFields.user(a));
-                }
-
-                Map<String, Object> pageInfo = (Map<String, Object>) approvedByMap.get("pageInfo");
-                if (pageInfo == null || !Boolean.TRUE.equals(pageInfo.get("hasNextPage"))) {
-                    reachedEnd = true;
-                    break;
-                }
-                cursor = (String) pageInfo.get("endCursor");
-                if (responseHandler.isPaginationLoop(
-                        cursor, previousApproverCursor, "remaining MR approvers for " + context, log)) {
-                    break;
-                }
-                previousApproverCursor = cursor;
-                followUpPages++;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (Exception e) {
-            log.warn(
-                    "Error during approver follow-up pagination, aborting to prevent data loss: context={}",
-                    context,
-                    e);
-            return null;
-        }
-
-        if (!reachedEnd) {
-            log.warn(
-                    "Approver follow-up pagination stopped before the list ended, keeping the stored approvals:"
-                            + " context={}",
-                    context);
-            return null;
-        }
-
-        if (!allRemaining.isEmpty()) {
-            log.info(
-                    "Fetched {} additional MR approvers via follow-up pagination: context={}",
-                    allRemaining.size(),
-                    context);
-        }
-
-        return allRemaining;
+    private static @Nullable List<GitLabUserLookup> participants(Map<String, Object> node) {
+        if (!(node.get("participants") instanceof Map<?, ?> connection)
+                || !(connection.get("nodes") instanceof List<?> people)) return null;
+        return ((List<Map<String, Object>>) people)
+                .stream().filter(Objects::nonNull).map(GitLabUserLookup::from).toList();
     }
 }

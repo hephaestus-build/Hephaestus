@@ -2,6 +2,7 @@ query GetMergeRequestAssignees($fullPath: ID!, $iid: String!, $first: Int!, $aft
     project(fullPath: $fullPath) {
         mergeRequests(iids: [$iid]) {
             nodes {
+                id
                 assignees(first: $first, after: $after) {
                     count
                     pageInfo {

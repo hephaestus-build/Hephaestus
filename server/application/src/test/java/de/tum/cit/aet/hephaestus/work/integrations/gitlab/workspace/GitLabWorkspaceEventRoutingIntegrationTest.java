@@ -97,7 +97,6 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabGro
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.organization.GitLabSyncResult;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.repository.GitLabProjectSyncService;
@@ -2534,7 +2533,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                             null,
                             null,
                             new GitLabMergeRequestReadinessReader.Merge(
-                                    new GitLabMergeRequestProcessor.SyncUserData(
+                                    new GitLabUserLookup(
                                             "gid://gitlab/User/" + MEMBER_USER_ID,
                                             "ab12cde",
                                             "Muster, Max (Erika)",
