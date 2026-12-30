@@ -19,10 +19,14 @@ import tools.jackson.databind.JsonNode;
 @Table(
         name = "review_assignment",
         uniqueConstraints = {
-            @UniqueConstraint(columnNames = {"workspace_id", "review_id", "run_id"}),
-            @UniqueConstraint(columnNames = {"workspace_id", "run_id"})
+            @UniqueConstraint(
+                    name = "uk_review_assignment_review",
+                    columnNames = {"workspace_id", "review_id", "run_id"}),
+            @UniqueConstraint(
+                    name = "uk_review_assignment_run",
+                    columnNames = {"workspace_id", "run_id"})
         },
-        indexes = @Index(columnList = "workspace_id,start_ack_at,queued_at"))
+        indexes = @Index(name = "idx_review_assignment_pending", columnList = "workspace_id,start_ack_at,queued_at"))
 @Getter
 @NoArgsConstructor
 class ReviewRun {

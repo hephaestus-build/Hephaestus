@@ -19,7 +19,11 @@ import tools.jackson.databind.JsonNode;
 @Entity
 @Table(
         name = "review_target",
-        indexes = @Index(name = "idx_review_target_person", columnList = "person_account_id,workspace_id,review_id"),
+        indexes = {
+            @Index(name = "idx_review_target_person", columnList = "person_account_id,workspace_id,review_id"),
+            @Index(name = "idx_review_target_run", columnList = "workspace_id,review_id,run_id"),
+            @Index(name = "idx_review_target_version", columnList = "practice_version_id,workspace_id")
+        },
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_review_target_subject",
