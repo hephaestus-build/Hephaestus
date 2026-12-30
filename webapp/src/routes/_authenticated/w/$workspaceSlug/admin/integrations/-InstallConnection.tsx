@@ -8,11 +8,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { WorkspaceGitHubInstall } from "@/areas/connections/admin/integrations/WorkspaceGitHubInstall";
 import { selectedScmOffer } from "@/areas/connections/lib/settings";
-import { InstallActionSkeleton } from "@/areas/workspaces/create-workspace/CreateWorkspaceSkeletons";
 import { useArrived } from "@/components/patterns/details/drawer/use-arrived";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { LevelNotAvailable } from "@/integrations/levels/LevelStates";
 import { queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -58,55 +54,39 @@ export function InstallConnection({
 	});
 	const setup = queryLoadState(catalog);
 	const loading =
-		setup.status === "loading" ||
-		(setup.status === "ready" && (!catalog.isFetchedAfterMount || (!offer && connect.isPending)));
-
-	let body = <LevelNotAvailable what="connection" />;
-	if (setup.status === "error") {
-		body = <QueryErrorAlert title={`Couldn’t load ${title.toLowerCase()}`} {...setup} />;
-	} else if (loading) {
-		body = <InstallActionSkeleton />;
-	} else if (offer) {
-		body = credentialConfirmation(connect, titleId) ?? (
-			<WorkspaceGitHubInstall
-				workspaceName={workspace.data?.displayName ?? workspaceSlug}
-				pending={connect.isPending}
-				onInstall={() =>
-					connect.mutate(
-						{ path, body: { kind } },
-						{
-							// The per-call callback runs only while this dialog is still open.
-							onSuccess: ({ nextAction }) => {
-								if (nextAction?.type === "REDIRECT") {
-									window.location.assign(nextAction.url);
-								} else {
-									toast.error(`Couldn’t open ${offer.displayName}. Try again.`);
-								}
-							},
-						},
-					)
-				}
-			/>
-		);
-	}
+		setup.status === "ready" && (!catalog.isFetchedAfterMount || (!offer && connect.isPending));
 
 	return (
-		<Dialog
+		<WorkspaceGitHubInstall
 			open={arrived}
 			onOpenChange={(open) => {
 				if (!open) {
 					onClose();
 				}
 			}}
-		>
-			<DialogContent finalFocus={() => document.getElementById(returnFocusId)}>
-				<DialogHeader>
-					<DialogTitle id={titleId} tabIndex={-1}>
-						{title}
-					</DialogTitle>
-				</DialogHeader>
-				<div className="flex flex-col gap-4">{body}</div>
-			</DialogContent>
-		</Dialog>
+			title={title}
+			titleId={titleId}
+			workspaceName={workspace.data?.displayName ?? workspaceSlug}
+			setup={loading ? { status: "loading" } : setup}
+			available={offer !== undefined}
+			pending={connect.isPending}
+			confirmation={credentialConfirmation(connect, titleId)}
+			finalFocus={() => document.getElementById(returnFocusId)}
+			onInstall={() =>
+				connect.mutate(
+					{ path, body: { kind } },
+					{
+						// The per-call callback runs only while this dialog is still open.
+						onSuccess: ({ nextAction }) => {
+							if (nextAction?.type === "REDIRECT") {
+								window.location.assign(nextAction.url);
+							} else {
+								toast.error("Couldn’t open GitHub. Try again.");
+							}
+						},
+					},
+				)
+			}
+		/>
 	);
 }
