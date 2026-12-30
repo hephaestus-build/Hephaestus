@@ -151,6 +151,9 @@ export class Calibration extends DurableObject<Env> {
 			input,
 			key,
 		});
+		if (!this.allowed(binding)) {
+			throw new Error("Stopped");
+		}
 		if (!reply.ok) {
 			if (op === "context" && (reply.reason === "denied" || reply.reason === "gone")) {
 				this.ctx.storage.kv.put("stopped", true);
@@ -472,13 +475,19 @@ export class Calibration extends DurableObject<Env> {
 		if (!(op === "erase" && binding.principal === "system") && !this.allowed(binding)) {
 			return refused("denied");
 		}
+		// Stop new work before closing Pi. A concurrent open cannot claim the empty object during deletion.
+		const { storage } = this.ctx;
+		storage.kv.put("revoked", true);
 		if (this.session) {
 			const { harness } = await this.session;
 			await harness.close(cx);
+			this.session = undefined;
 		}
-		await this.ctx.storage.deleteAlarm();
-		await this.ctx.storage.deleteAll();
-		this.ctx.storage.kv.put("revoked", true);
-		return success({ state: "canceled" });
+		return this.ctx.blockConcurrencyWhile(async () => {
+			await storage.deleteAlarm();
+			await storage.deleteAll();
+			storage.kv.put("revoked", true);
+			return success({ state: "canceled" });
+		});
 	}
 }
