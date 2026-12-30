@@ -31,32 +31,32 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"default",
 		{
 			original: "75d7d0f9fadb1fcb8e98f05f12d4528cfe132d199c18a136e2a4d6fe839e9535",
-			source: "1fc1afaa2d406d2b419a85e21ccea195638a2ce6dd0353caf690e3d19849b509",
-			executable: "c46d3195ec376e9ccd3736f848a185a541cface62bb29bcb872f48b5478c89d5",
+			source: "2154bd85d678774f9780451644ceed425a61cd3def879492cfecf2d4eea5b18f",
+			executable: "bc62a8388fb7358ff1b28e26913043f5ad978c19c748c5884d4790c559567d54",
 		},
 	],
 	[
 		"asks-answerable-questions",
 		{
 			original: "185a5e733b31613f4d00d7eb3ac1d39191c1a364e4f57bd901c832f45b0fff81",
-			source: "c6ca5abe35365aab2809bc70b5c5d3e9df13a6d19c10588a2fd026ba1f01dd92",
-			executable: "64e612804535d5c547c8417136f606ac1eafef667cf248394f4fb64078e5e050",
+			source: "4f0eb79cdab62e4acf8d8cc0e6e13611bf90da01c9d5bfdb9927e8e0cb37eb2b",
+			executable: "5a49503957ef0fb04cf29ea944f0f7417df3bbc6ff09eca1b68bd26532c656e3",
 		},
 	],
 	[
 		"changes-dependencies-deliberately",
 		{
 			original: "6031d3295dbcf068998230d09a8c0bb36d77b56ba0ccf044cc023eea9d5b85c3",
-			source: "2797867084164d8434f795935eb0e29af46f75ae7c1894fc5de4d4521aff6a38",
-			executable: "c2d945d4983a6518de1975362c6fc695413a88edcd5c34abd7bc6286b6c53692",
+			source: "75da718d981a8f15210daf43134e373833d9ae1327748f67b9350b277668a70f",
+			executable: "30d6facd535323f23c475b01939787a38741032d34fb76acdf00cc72d3c07945",
 		},
 	],
 	[
 		"closed-issue-outcome-recorded",
 		{
 			original: "b424bacaeb0eab06692e793e6c85dd69fc3356da8bdba40c99ce73ee67457a7b",
-			source: "f6c5367b3c16e3e987d3a3fb080cfbafcd76c4fba1e0acb71d274b0d06aac19b",
-			executable: "792e067d0dbc3ff52b65f63e8490f93ac1da3d41649865d60167ed5547edb4c1",
+			source: "92f2677fe8497147e4e5304ea7ec28aef6a1e23e9c6e40dc9c4c4a8a9c29aa99",
+			executable: "716a3a4365ad3dfdeb73ac399db7a256c874e902c1bdc91d8a2a35a925269aa2",
 		},
 	],
 	[
@@ -71,40 +71,40 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"commits-are-atomic-and-cohesive",
 		{
 			original: "848b2a1fd61b2dce7b973d2e6ac74467dbd351d11fef9a7ccd44e580265d9ccf",
-			source: "ca6229a1fcd16a069cd6b3e76fb9adb699ad5dedda02951c24915da5b514e1f9",
-			executable: "882a6131d6267d1cb02ec909ec7d1e05205b5faff6a7e3e0cbc4bda5512e6111",
+			source: "ff54e86ddeff129473f8929a5640d04c08d126edf988fe2e795c7719906e282a",
+			executable: "514d133b9843d17fe5e48649e67ca63a462e3386303bc0597b87f6a5661f63aa",
 		},
 	],
 	[
 		"defers-review-asks-into-tracked-work",
 		{
 			original: "caa58a2a3be0880b7044182c7672db3bf723e683e080390d1bf9d16d5716dca0",
-			source: "bb5b6f50574c016b21f3239b889e0f4412038ff0f0983b7bba214aa5ebf42573",
-			executable: "a1e1f25b1725147a27835d7864dc2d15a0685d45221f831f1334eafe37515d04",
+			source: "e5a49e9477c266ecd33a940dbe668c0b826a6dd3e9965897c98f7deacea13cfd",
+			executable: "64536781abf6faa27d60701cc7f4b9d24b047260312dbe5563fd8a50538d6def",
 		},
 	],
 	[
 		"engaging-with-inline-review-comments",
 		{
 			original: "bdd2bfa55bcd031fb10c9468a68f132f7370c973e7cb41afe6106bdf49589f8e",
-			source: "e9f4e57879394a023b388c837fab87262431a04059abac785bdffb0691340c9f",
-			executable: "97e681e1a910e634409a001086f9fe96169c9c19347315330fb2df7f461896c6",
+			source: "999d0458cf4de3da91563e91d2a3f904d7d947f7b18bbb5eb5b5fa39dce4854d",
+			executable: "25c3180664ff191d59e9c50c66554639fecdfa8a3ce9c3747eec3779ff95258d",
 		},
 	],
 	[
 		"links-the-change-to-its-issue",
 		{
 			original: "f1a7118a54fc6f3207ca5503e2514c7dd13e6c010f3a121cf8f2826503aa0b9c",
-			source: "34e8dbe6eeb1b604bf9adc3c8b5564fe7d414982467e76fbbc71699220d453a3",
-			executable: "3c67e8b660d115b8afe43cd953d65346ddd173af909ed5ac2aac5a87be1458bb",
+			source: "483a2bf6088c3bec94ce82bc5574a0cc9e9f1b37591b3711ab699d08a594aa9f",
+			executable: "60df1a93b14e0a37e49fccc08066e050536b6bfc41743cbb7f72191fd7dd7375",
 		},
 	],
 	[
 		"merged-past-unresolved-review-threads",
 		{
 			original: "22ab975bb83d1426a7f6a9404a8c0886de274f0d3eafd9e8da391dc49fc5a558",
-			source: "666461192e88bfe5438148f356445044bf2e433ae674ec1e1466ce4174260312",
-			executable: "641681061db2ab7602da94b8812344b5532dcd8746592ad5ac2f6c065a150011",
+			source: "7881f2f2cc6e8af8110298ff615f4c82fac404399977dea5af3a9e83105dd6bc",
+			executable: "b0538f650c007f95a0b71f23db901dfaf0f7946a8d496950b0ab765a386e8480",
 		},
 	],
 	[
@@ -119,32 +119,32 @@ export const catalog: ReadonlyMap<string, Digests> = new Map([
 		"plans-the-work-in-an-issue-first",
 		{
 			original: "cf8dbdd220ba85dc6726e5141d875446308c4decb0159fc8ce4fa21f77626086",
-			source: "f6db92d835412bcc1940c8de5d3d68a9b81871d316b94b4d5f30e344e6f5d74e",
-			executable: "e1c5eeadde99a865a2060fccf64389bc675409755f02cb844e6a06b111e6f0df",
+			source: "f0080eaaafa49764f582675d35e8dd4a5657631abfa3fd9d6498f61292924daf",
+			executable: "6fb618fcef06f4b683c4be547c4c9000bb9b9a9494d62b6686b0a9c7d0a6e85a",
 		},
 	],
 	[
 		"published-decisions-name-the-alternatives",
 		{
 			original: "65fdf3bb916858674a0f2efdae1da7e137707dd99b9ce248867b98c6550911b1",
-			source: "fb3d39e9985f8f86dbd507e31588a29c4e1312740a15c8355be26bd6663430a9",
-			executable: "d590c0379cb2d3fca3d457d32921238edf17b89e15ae88b3e09bc183e77949b4",
+			source: "bd952bc434123e30f25a4487916f5db8c87436999c596669debfb5a82d706103",
+			executable: "1972dd9ce235b3e6c991041d283f82132b2cbc29e87067965dc04c883b489f18",
 		},
 	],
 	[
 		"ships-a-preview-with-each-new-view",
 		{
 			original: "b9737d5ddb2818d22884951e7caad7448c5e7db6589699069b1ecb1f18cc45f3",
-			source: "10997fb292df98f4a14c110728f4910bc481fec8d91cf32035fcb102a991137f",
-			executable: "66e511e607c77189817a454a2b8df0361e166209656f30d2c98affc53f5feab2",
+			source: "86be9d303ba9f57ce5a8a86eb7c7c66a6f1cef028651f06692df829095d74429",
+			executable: "211066c7bacc8802d9269c006b41bf3c0828a85dc26c4bb1226108bfad598bc6",
 		},
 	],
 	[
 		"validates-and-escapes-untrusted-input",
 		{
 			original: "42c78af24c77477c6d54ca7e6492e14e2c6ed95a069fb8850895d7b10bb85476",
-			source: "ba5a78c0cc52fa9cf878112558ec64a27fe36b52efd58745b5523d18a1fa8ee7",
-			executable: "2e03ad52544ee2364ed95975f695c20b2b5378b1f6b3d1d5c21031086f35e795",
+			source: "5de9133fb3bcf5336f8dfd3e08776f489bc5ddffcf21505718d2ec40a22ed6e0",
+			executable: "38445d36a36b6c2dc37e704e202ca816eb119d1d147139a76bc171b07991d371",
 		},
 	],
 ]);

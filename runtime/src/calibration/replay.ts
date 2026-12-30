@@ -13,7 +13,7 @@ const packet = z.strictObject({
 	output: z.unknown(),
 	round: z.number(),
 	target: z.string().optional(),
-	tools: z.array(query).max(64),
+	tools: z.array(query),
 	rejections: z
 		.array(
 			z.strictObject({
@@ -22,7 +22,6 @@ const packet = z.strictObject({
 				field: z.string().optional(),
 			}),
 		)
-		.max(2)
 		.optional(),
 });
 export function inputOf(target: Target | undefined, reads: Read[], focus: unknown) {

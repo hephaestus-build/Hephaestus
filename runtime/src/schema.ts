@@ -16,7 +16,8 @@ const resultText = (limit: number) =>
 		.max(limit)
 		.refine((s) => s.trim() !== "" && !s.includes("\0") && s.isWellFormed());
 const detail = resultText(4096);
-const summary = resultText(160);
+// The summary columns of a result and of a problem hold 255 characters.
+const summary = resultText(255);
 const statement = resultText(4000);
 const natural = z.int().nonnegative();
 const line = z.int().positive();
@@ -162,8 +163,9 @@ const receipt = z.strictObject({
 });
 const complete = receipt.extend({ status: z.literal("complete"), omitted: z.tuple([]) });
 const span = z.strictObject({ source: id, revision: id, from: line, to: line });
-export const quote = span
-	.extend({ quote: detail })
+// The model writes an answer. An answer drops fields that it does not know.
+export const quote = z
+	.object({ ...span.shape, quote: detail })
 	.refine((x) => x.from <= x.to && x.quote.trim().length > 0);
 const page = span.extend({
 	id,
@@ -192,8 +194,8 @@ export const read = z
 	) satisfies z.ZodType<Read>;
 
 const fields = { statement, quotes: z.tuple([quote], quote) };
-export const observed = z.strictObject({ ...fields, kind: z.literal("observed") });
-const missing = z.strictObject({
+export const observed = z.object({ ...fields, kind: z.literal("observed") });
+const missing = z.object({
 	...fields,
 	kind: z.literal("missing"),
 	expected: detail,
@@ -213,32 +215,27 @@ const problem = z.union([
 	missing.extend({ ...severity, quotes: z.array(quote) }),
 ]);
 export const answer = z.discriminatedUnion("kind", [
-	z.strictObject({ kind: z.literal("unchecked"), reason }),
-	z.strictObject({ kind: z.literal("partial"), missing: z.tuple([omission], omission) }),
-	z.strictObject({ kind: z.literal("checked"), reason: detail, evidence }),
-	z.strictObject({
+	z.object({ kind: z.literal("unchecked"), reason }),
+	z.object({ kind: z.literal("partial"), missing: z.tuple([omission], omission) }),
+	z.object({ kind: z.literal("checked"), reason: detail, evidence }),
+	z.object({
 		kind: z.literal("result"),
-		judgment: z
-			.discriminatedUnion("outcome", [
-				z.strictObject({ outcome: z.literal("MET"), summary, evidence, example: quote.optional() }),
-				z.strictObject({
-					outcome: z.literal("NOT_MET"),
-					summary,
-					problems: z.tuple([problem], problem),
-				}),
-				z.strictObject({ outcome: z.literal("DOES_NOT_APPLY"), summary, evidence }),
-				z.strictObject({
-					outcome: z.literal("COULD_NOT_DETERMINE"),
-					summary,
-					evidence,
-					question: detail,
-					settledBy: detail,
-				}),
-			])
-			.refine((j) => {
-				const claims = "problems" in j ? j.problems : j.evidence;
-				return claims.map((c) => c.statement.trim()).join("\n").length <= 10_000;
+		judgment: z.discriminatedUnion("outcome", [
+			z.object({ outcome: z.literal("MET"), summary, evidence, example: quote.optional() }),
+			z.object({
+				outcome: z.literal("NOT_MET"),
+				summary,
+				problems: z.tuple([problem], problem),
 			}),
+			z.object({ outcome: z.literal("DOES_NOT_APPLY"), summary, evidence }),
+			z.object({
+				outcome: z.literal("COULD_NOT_DETERMINE"),
+				summary,
+				evidence,
+				question: detail,
+				settledBy: detail,
+			}),
+		]),
 	}),
 ]);
 export function equal(a: unknown, b: unknown) {
@@ -279,34 +276,98 @@ function correlated(value: unknown): value is Answer {
 	return claims.every((c) => c.kind === "observed" || c.scope === c.search.scope);
 }
 export function parseAnswer(value: unknown) {
-	if (!correlated(value)) {
+	const stripped: unknown = answer.parse(value);
+	if (!correlated(stripped)) {
 		throw new Error("UNPROVEN_ABSENCE");
 	}
-	return value;
+	return stripped;
+}
+export interface Fault {
+	field: string;
+	reason: "BAD_QUOTE" | "UNPROVEN_ABSENCE" | "INVALID_ANSWER" | "INVALID_READ" | "TOO_LONG";
+	maximum?: number;
+	length?: number;
+}
+// A refused quote or absence names itself. Every other fault is an invalid answer.
+export function failureOf(faults: readonly Fault[]) {
+	for (const { reason: why } of faults) {
+		if (why === "BAD_QUOTE" || why === "UNPROVEN_ABSENCE") {
+			return why;
+		}
+	}
+	return "INVALID_ANSWER";
+}
+export function faultOf(issue: z.core.$ZodIssue, prefix?: string): Fault {
+	const field = [prefix, ...issue.path].filter((part) => part !== undefined).join(".") || "root";
+	return issue.code === "too_big" && issue.origin === "string"
+		? { field, reason: "TOO_LONG", maximum: Number(issue.maximum) }
+		: { field, reason: "INVALID_ANSWER" };
+}
+const loose = z.looseObject({});
+function claimsOf(value: unknown) {
+	const top = loose.safeParse(value);
+	if (!top.success) {
+		return;
+	}
+	if (top.data.kind === "checked") {
+		return { top: top.data, holder: top.data, key: "evidence", path: "" } as const;
+	}
+	const judgment = loose.safeParse(top.data.judgment);
+	if (top.data.kind === "result" && judgment.success) {
+		const key = judgment.data.outcome === "NOT_MET" ? "problems" : "evidence";
+		return { top: top.data, holder: judgment.data, key, path: "judgment." } as const;
+	}
+}
+// One wrong claim does not make the other claims wrong. `kept` is the answer without the
+// wrong claims. It is absent if the rest cannot stand alone.
+export function assess(value: unknown, reads: readonly Read[]): { faults: Fault[]; kept?: Answer } {
+	const faults: Fault[] = [];
+	const at = claimsOf(value);
+	const list = at?.holder[at.key];
+	let candidate = value;
+	if (at && Array.isArray(list)) {
+		const items: unknown[] = list;
+		const kept: unknown[] = [];
+		for (const [i, item] of items.entries()) {
+			const field = `${at.path}${at.key}.${i}`;
+			const parsed = (at.key === "problems" ? problem : claim).safeParse(item);
+			if (!parsed.success) {
+				faults.push(...parsed.error.issues.map((issue) => faultOf(issue, field)));
+			} else if (parsed.data.kind === "missing" && !proven(parsed.data, reads)) {
+				faults.push({ field, reason: "UNPROVEN_ABSENCE" });
+			} else if (verifyQuotes(parsed.data.quotes, reads)) {
+				kept.push(item);
+			} else {
+				faults.push({ field: `${field}.quotes`, reason: "BAD_QUOTE" });
+			}
+		}
+		const holder = { ...at.holder, [at.key]: kept };
+		const example = quote.safeParse(holder.example);
+		if (holder.example !== undefined && !(example.success && verifyQuotes([example.data], reads))) {
+			faults.push({ field: "judgment.example", reason: "BAD_QUOTE" });
+			delete holder.example;
+		}
+		candidate = at.path === "" ? holder : { ...at.top, judgment: holder };
+		if (kept.length === 0) {
+			return { faults: faults.length > 0 ? faults : [{ field: at.key, reason: "INVALID_ANSWER" }] };
+		}
+	}
+	const parsed = answer.safeParse(candidate);
+	if (!parsed.success) {
+		return { faults: [...faults, ...parsed.error.issues.map((issue) => faultOf(issue))] };
+	}
+	// Each kept absence passed `proven`, which compares its scope with the search.
+	const kept: unknown = parsed.data;
+	return correlated(kept)
+		? { faults, kept }
+		: { faults: [...faults, { field: "root", reason: "UNPROVEN_ABSENCE" }] };
 }
 export function checked(value: unknown, reads: readonly Read[]): Answer {
-	const parsed = answer.safeParse(value);
-	if (!parsed.success) {
-		return { kind: "unchecked", reason: "INVALID_ANSWER" };
+	const { faults, kept } = assess(value, reads);
+	if (kept) {
+		return kept;
 	}
-	const a = parsed.data;
-	if (a.kind === "unchecked" || a.kind === "partial") {
-		return a;
-	}
-	const j = a.kind === "checked" ? a : a.judgment;
-	const claims = "problems" in j ? j.problems : j.evidence;
-	for (const c of claims) {
-		if (c.kind === "missing" && !proven(c, reads)) {
-			return { kind: "unchecked", reason: "UNPROVEN_ABSENCE" };
-		}
-		if (!verifyQuotes(c.quotes, reads)) {
-			return { kind: "unchecked", reason: "BAD_QUOTE" };
-		}
-	}
-	if ("example" in j && j.example && !verifyQuotes([j.example], reads)) {
-		return { kind: "unchecked", reason: "BAD_QUOTE" };
-	}
-	return parseAnswer(a);
+	return { kind: "unchecked", reason: failureOf(faults) };
 }
 
 const branch = z.union([

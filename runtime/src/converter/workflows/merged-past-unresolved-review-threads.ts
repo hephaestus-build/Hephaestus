@@ -116,7 +116,7 @@ export default (async (kit) => {
 						schema: kit.answer,
 						evidence,
 						target,
-						tools: { maxCalls: 8, maxInputTokens: 1_000_000 },
+						tools: {},
 					},
 				),
 		);

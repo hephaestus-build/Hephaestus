@@ -358,7 +358,7 @@ async function review(sources: Sources, replies: unknown[]) {
 						async (query) => readSchema.parse(await kit.read("extra", query)),
 						async (body) => {
 							prompts.push(body.map((message) => message.content).join("\n"));
-							return JSON.stringify(replies.shift());
+							return { answer: JSON.stringify(replies.shift()) };
 						},
 						options.target,
 					);

@@ -146,7 +146,7 @@ export class Author extends WorkerEntrypoint {
 						format = "quotes";
 					}
 					let correction: string | undefined;
-					for (let round = 1; round <= 2; round += 1) {
+					for (let round = 1; ; round += 1) {
 						const value = await call("agent", {
 							role,
 							prompt,
@@ -162,6 +162,7 @@ export class Author extends WorkerEntrypoint {
 							correction,
 							format,
 						});
+						const previous = correction;
 						try {
 							const result = schema.parse(value);
 							correction = check?.(result);
@@ -172,8 +173,11 @@ export class Author extends WorkerEntrypoint {
 						} catch {
 							correction = "The draft did not match the schema.";
 						}
+						// The same correction twice means that the answer no longer improves.
+						if (correction === previous) {
+							throw new Error("INVALID_ANSWER");
+						}
 					}
-					throw new Error("INVALID_ANSWER");
 				}),
 			child: async (name, version, input, schema) =>
 				named(name, async () => schema.parse(await call("child", { version, input }))),

@@ -50,7 +50,7 @@ export default (async (kit) => {
 				target,
 				schema: answer,
 				evidence,
-				tools: { allow: ["diff", "range", "search"], maxCalls: 6, maxInputTokens: 48_000 },
+				tools: { allow: ["diff", "range", "search"] },
 			},
 		);
 	});

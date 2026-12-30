@@ -46,21 +46,21 @@ class RuntimeControllerTest {
     }
 
     @Test
-    void shouldOnlyAcceptBoundedPausesOnAnUncertainDispatchWithoutUsage() {
+    void shouldOnlyAcceptBoundedPausesOnARateRefusalWithoutUsage() {
         var body = JsonNodeFactory.instance
                 .objectNode()
                 .put("lease", "one")
-                .put("end", "uncertain")
-                .put("reason", "UNCERTAIN")
+                .put("end", "failed")
+                .put("reason", "PROVIDER_FAILED")
                 .put("cooldownMs", 5000);
         RuntimeProtocol.settlement(body);
         for (long invalid : new long[] {-1, 0, 2147483648L}) {
             body.put("cooldownMs", invalid);
             assertThatThrownBy(() -> RuntimeProtocol.settlement(body)).hasMessage("invalid");
         }
-        body.put("cooldownMs", 5000).put("end", "failed");
+        body.put("cooldownMs", 5000).put("end", "uncertain");
         assertThatThrownBy(() -> RuntimeProtocol.settlement(body)).hasMessage("invalid");
-        body.put("end", "uncertain").putObject("usage");
+        body.put("end", "failed").putObject("usage");
         assertThatThrownBy(() -> RuntimeProtocol.settlement(body)).hasMessage("invalid");
     }
 

@@ -116,8 +116,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                         null));
             }
         }
-        require(explanation.length() <= 10000, "invalid");
-        var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE
+var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE
                 ? List.of(new OpenQuestion(
                         readerText(judgment, "question"), readerText(judgment, "settledBy"), citations.getFirst()))
                 : List.<OpenQuestion>of();

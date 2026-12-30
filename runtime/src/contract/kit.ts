@@ -45,9 +45,8 @@ export interface Kit {
 				| false
 				| {
 						allow?: readonly Query["op"][];
-						maxCalls: number;
-						maxInputTokens: number;
-						maxContextTokens?: number;
+						maxCalls?: number;
+						maxInputTokens?: number;
 				  };
 		},
 	) => Promise<T>;

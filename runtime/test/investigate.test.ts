@@ -39,13 +39,19 @@ const options = {
 	prompt: "Check.",
 	format: "answer" as const,
 	schema: {},
-	tools: { maxCalls: 4, maxInputTokens: 64_000 },
+	tools: {},
 };
+const say = (value: unknown) => ({ answer: JSON.stringify(value) });
 const good = {
 	kind: "checked",
 	reason: "Checked.",
 	evidence: [{ kind: "observed", statement: "One.", quotes: [citation] }],
 };
+const wrong = (statement: string) => ({
+	kind: "observed",
+	statement,
+	quotes: [{ ...citation, source: "absent" }],
+});
 void test("the tool exposes its fields and repairs a malformed read without dispatching it", async () => {
 	const queries: unknown[] = [];
 	const result = await investigate(
@@ -55,22 +61,22 @@ void test("the tool exposes its fields and repairs a malformed read without disp
 			queries.push(request);
 			return original;
 		},
-		async (messages, index, _retry, tool) => {
+		async (messages, index, tool) => {
 			const schema = tool?.tools[0]?.function.parameters;
 			assert.ok(schema?.properties?.judgment !== undefined);
 			assert.ok(schema.properties.kind !== undefined);
 			assert.ok(schema.properties.query !== undefined);
 			assert.ok(schema.properties.op !== undefined);
 			if (index === 0) {
-				return JSON.stringify({ read: "untrusted-value" });
+				return say({ read: "untrusted-value" });
 			}
 			if (index === 1) {
 				const message = messages.at(-1)?.content ?? "";
 				assert.match(message, /op.*read.*query/u);
 				assert.doesNotMatch(message, /untrusted-value/u);
-				return JSON.stringify({ op: "read", query });
+				return say({ op: "read", query });
 			}
-			return JSON.stringify(good);
+			return say(good);
 		},
 	);
 	assert.deepEqual(queries, [query]);
@@ -82,20 +88,20 @@ void test("a judgment in a read request needs a fresh answer and cannot trigger 
 		options,
 		[original],
 		async () => assert.fail("unexpected read"),
-		async (messages, index, _retry, tool) => {
+		async (messages, index, tool) => {
 			if (index === 0) {
-				return JSON.stringify({ op: "read", query: JSON.stringify(good) });
+				return say({ op: "read", query: JSON.stringify(good) });
 			}
 			assert.equal(tool?.tools[0]?.function.parameters.properties?.query, undefined);
 			assert.match(messages.at(-1)?.content ?? "", /answer only/u);
 			assert.match(messages.at(-1)?.content ?? "", /omit op and query/u);
-			return JSON.stringify(good);
+			return say(good);
 		},
 	);
 	assert.deepEqual(result.value, good);
 });
 
-void test("a second malformed read ends the step without spending another correction", async () => {
+void test("a second malformed read ends the step", async () => {
 	let attempts = 0;
 	await assert.rejects(
 		investigate(
@@ -104,33 +110,36 @@ void test("a second malformed read ends the step without spending another correc
 			async () => assert.fail("unexpected read"),
 			async () => {
 				attempts += 1;
-				return JSON.stringify(attempts === 1 ? { read: query } : { query });
+				return say(attempts === 1 ? { read: query } : { query });
 			},
 		),
 		{ message: "INVALID_ANSWER" },
 	);
 	assert.equal(attempts, 2);
 });
-void test("reserve one answer after truncation without accepting partial text or starting over", async () => {
+void test("an answer that stops with nothing written is asked again for the answer only", async () => {
 	const requests: string[] = [];
+	const session = conversation();
 	const result = await investigate(
 		options,
 		[original],
 		async () => assert.fail("unexpected read"),
 		async (messages, index) => {
 			requests.push(JSON.stringify(messages));
-			if (index === 0) {
-				throw new WorkflowError("ANSWER_TOO_LONG");
-			}
-			return JSON.stringify(good);
+			return index === 0 ? { partial: "" } : say(good);
 		},
+		undefined,
+		session,
 	);
 	assert.equal(requests.length, 2);
 	assert.match(requests[1] ?? "", /a.ts/u);
 	assert.match(requests[1] ?? "", /answer only/iu);
 	assert.deepEqual(result.value, good);
+	assert.deepEqual(session.rejections, [
+		{ attempt: 1, reason: "ANSWER_TOO_LONG", field: "answer" },
+	]);
 });
-void test("a second truncation ends the step and uncertain dispatch never gets an answer retry", async () => {
+void test("two stops with nothing written end the step and an uncertain dispatch is never repeated", async () => {
 	for (const reason of ["ANSWER_TOO_LONG", "UNCERTAIN"] as const) {
 		let calls = 0;
 		await assert.rejects(
@@ -140,13 +149,61 @@ void test("a second truncation ends the step and uncertain dispatch never gets a
 				async () => original,
 				async () => {
 					calls += 1;
-					throw new WorkflowError(reason);
+					if (reason === "UNCERTAIN") {
+						throw new WorkflowError(reason);
+					}
+					return { partial: "" };
 				},
 			),
 			{ message: reason },
 		);
 		assert.equal(calls, reason === "ANSWER_TOO_LONG" ? 2 : 1);
 	}
+});
+void test("an answer that stops at the output maximum continues as text and is joined", async () => {
+	const full = JSON.stringify(good);
+	const session = conversation();
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (messages, index, tool) => {
+			if (index === 0) {
+				assert.ok(tool !== undefined);
+				return { partial: full.slice(0, 40) };
+			}
+			assert.equal(index, 1);
+			assert.equal(tool, undefined);
+			assert.deepEqual(messages.at(-2), { role: "assistant", content: full.slice(0, 40) });
+			assert.match(messages.at(-1)?.content ?? "", /Continue at the exact character/u);
+			return { answer: full.slice(40) };
+		},
+		undefined,
+		session,
+	);
+	assert.deepEqual(result.value, good);
+	assert.equal(session.calls, 2);
+	assert.deepEqual(
+		session.messages.map((message) => message.role),
+		["user", "assistant"],
+	);
+	assert.equal(session.messages[1]?.content, full);
+});
+void test("a continuation that writes nothing starts the answer again without the old piece", async () => {
+	const full = JSON.stringify(good);
+	const replies = [{ partial: full.slice(0, 40) }, { partial: "" }, { answer: full }];
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (messages, index) => {
+			if (index === 2) {
+				assert.equal(messages.length, 1);
+			}
+			return replies[index] ?? assert.fail("unexpected call");
+		},
+	);
+	assert.deepEqual(result.value, good);
 });
 void test("citation repair stays in the same conversation with the read, bad answer and verified observations", async () => {
 	const prompts: string[] = [];
@@ -164,7 +221,7 @@ void test("citation repair stays in the same conversation with the read, bad ans
 		async () => original,
 		async (messages) => {
 			prompts.push(JSON.stringify(messages));
-			return JSON.stringify(responses.shift());
+			return say(responses.shift());
 		},
 	);
 	const last = prompts.at(-1) ?? "";
@@ -176,17 +233,17 @@ void test("citation repair stays in the same conversation with the read, bad ans
 	assert.equal(result.observations[0]?.statement, "One.");
 	assert.deepEqual(result.value, good);
 });
-void test("a workflow check reopens the same agent and cannot reset its call allowance", async () => {
+void test("a workflow check reopens the same agent and cannot reset the allowance of the workflow", async () => {
 	const state = conversation();
 	const prompts: string[] = [];
 	const run = async (correction?: string) =>
 		investigate(
-			{ ...options, tools: false, correction },
+			{ ...options, tools: { maxCalls: 2 }, correction },
 			[original],
 			async () => original,
 			async (messages) => {
 				prompts.push(JSON.stringify(messages));
-				return JSON.stringify(good);
+				return say(good);
 			},
 			undefined,
 			state,
@@ -196,8 +253,9 @@ void test("a workflow check reopens the same agent and cannot reset its call all
 	assert.match(prompts.at(-1) ?? "", /Checked\./u);
 	assert.match(prompts.at(-1) ?? "", /check the author/u);
 	await assert.rejects(run("again"), /RESOURCE_LIMIT/u);
+	assert.equal(prompts.length, 2);
 });
-void test("a read outside the allowlist and an exhausted allowance cannot reach Work", async () => {
+void test("a read outside the allowlist and a spent allowance of the workflow cannot reach Work", async () => {
 	let reads = 0;
 	let calls = 0;
 	const work = async () => {
@@ -206,18 +264,156 @@ void test("a read outside the allowlist and an exhausted allowance cannot reach 
 	};
 	const ask = async () => {
 		calls += 1;
-		return JSON.stringify({ op: "read", query });
+		return say({ op: "read", query });
 	};
 	await assert.rejects(
-		investigate({ ...options, tools: { ...options.tools, allow: ["search"] } }, [], work, ask),
-		/UNSUPPORTED/u,
+		investigate({ ...options, tools: { allow: ["search"] } }, [], work, ask),
+		/INVALID_ANSWER/u,
 	);
+	assert.equal(calls, 2);
 	await assert.rejects(
-		investigate({ ...options, tools: { ...options.tools, maxInputTokens: 1 } }, [], work, ask),
+		investigate({ ...options, tools: { maxInputTokens: 1 } }, [], work, ask),
 		/RESOURCE_LIMIT/u,
 	);
+	await assert.rejects(investigate({ ...options, tools: false }, [], work, ask), /INVALID_ANSWER/u);
 	assert.equal(reads, 0);
-	assert.equal(calls, 1);
+	assert.equal(calls, 4);
+});
+void test("an investigation has no call limit of its own", async () => {
+	const queries: unknown[] = [];
+	const session = conversation();
+	const result = await investigate(
+		options,
+		[original],
+		async (request) => {
+			queries.push(request);
+			return original;
+		},
+		async (_messages, index) =>
+			index < 30
+				? say({ op: "read", query: { op: "range", path: "a.ts", from: index + 1, to: index + 1 } })
+				: say(good),
+		undefined,
+		session,
+	);
+	assert.equal(queries.length, 30);
+	assert.equal(session.calls, 31);
+	assert.deepEqual(result.value, good);
+});
+void test("the same read gets a correction the second time and forces the answer the third time", async () => {
+	let reads = 0;
+	const requests: string[] = [];
+	const result = await investigate(
+		options,
+		[original],
+		async () => {
+			reads += 1;
+			return original;
+		},
+		async (messages, index, tool) => {
+			requests.push(messages.at(-1)?.content ?? "");
+			const canRead = tool?.tools[0]?.function.parameters.properties?.query !== undefined;
+			assert.equal(canRead, index < 3);
+			return index < 3 ? say({ op: "read", query }) : say(good);
+		},
+	);
+	assert.equal(reads, 1);
+	assert.equal(requests.length, 4);
+	assert.match(requests[2] ?? "", /already have the result of this read/u);
+	assert.doesNotMatch(requests[2] ?? "", /answer only/u);
+	assert.match(requests[3] ?? "", /answer only/u);
+	assert.deepEqual(result.value, good);
+});
+void test("a conversation above the request size gives up its oldest read and keeps its quotes", async () => {
+	const session = conversation();
+	const sizes: number[] = [];
+	const result = await investigate(
+		options,
+		[original],
+		async (_query, index) => ({
+			...original,
+			pages: [{ ...page, source: `large-${index}`, text: "x".repeat(200_000) }],
+		}),
+		async (messages, index) => {
+			sizes.push(JSON.stringify(messages).length);
+			return index < 3
+				? say({ op: "read", query: { op: "range", path: "a.ts", from: index + 1, to: index + 1 } })
+				: say(good);
+		},
+		undefined,
+		session,
+	);
+	assert.ok(sizes.every((size) => size < 512_000));
+	assert.match(session.messages[2]?.content ?? "", /left the conversation/u);
+	assert.doesNotMatch(session.messages[4]?.content ?? "", /left the conversation/u);
+	assert.equal(session.reads.length, 4);
+	assert.deepEqual(result.value, good);
+});
+void test("corrections continue while an answer has fewer faults", async () => {
+	const session = conversation();
+	const drafts = [3, 2, 0].map((faults) => ({
+		...good,
+		evidence: [...good.evidence, ...Array.from({ length: faults }, (_, i) => wrong(`Bad ${i}.`))],
+	}));
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (_messages, index) => say(drafts[index]),
+		undefined,
+		session,
+	);
+	assert.equal(session.calls, 3);
+	assert.deepEqual(
+		session.rejections.map((r) => r.attempt),
+		[1, 1, 1, 2, 2],
+	);
+	assert.deepEqual(result.value, good);
+});
+void test("an answer that does not improve returns the verified claims of the best answer", async () => {
+	const session = conversation();
+	const first = { kind: "observed", statement: "First.", quotes: [citation] };
+	const second = { kind: "observed", statement: "Second.", quotes: [citation] };
+	const drafts = [first, second].map((claim) => ({
+		...good,
+		evidence: [wrong("Bad one."), claim, wrong("Bad two.")],
+	}));
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (_messages, index) => say(drafts[index] ?? assert.fail("unexpected call")),
+		undefined,
+		session,
+	);
+	assert.equal(session.calls, 2);
+	assert.deepEqual(result.value, { ...good, evidence: [first] });
+	assert.doesNotMatch(JSON.stringify(result.value), /absent|Bad/u);
+	assert.deepEqual(
+		session.rejections.map((r) => [r.attempt, r.reason, r.field]),
+		[
+			[1, "BAD_QUOTE", "evidence.0.quotes"],
+			[1, "BAD_QUOTE", "evidence.2.quotes"],
+			[2, "BAD_QUOTE", "evidence.0.quotes"],
+			[2, "BAD_QUOTE", "evidence.2.quotes"],
+		],
+	);
+});
+void test("an answer with no verified claim never becomes a result", async () => {
+	const session = conversation();
+	await assert.rejects(
+		investigate(
+			options,
+			[original],
+			async () => assert.fail("unexpected read"),
+			async () => say({ ...good, evidence: [wrong("Bad.")] }),
+			undefined,
+			session,
+		),
+		{ message: "BAD_QUOTE" },
+	);
+	assert.equal(session.calls, 2);
+	assert.equal(session.failure?.reason, "BAD_QUOTE");
 });
 void test("a malformed judgment gets a field-specific correction without copying the draft", async () => {
 	const requests: string[] = [];
@@ -229,12 +425,12 @@ void test("a malformed judgment gets a field-specific correction without copying
 		async (messages, index) => {
 			requests.push(messages.at(-1)?.content ?? "");
 			if (index === 0) {
-				return JSON.stringify({
+				return say({
 					kind: "result",
 					judgment: { outcome: "MET", extra: "untrusted draft" },
 				});
 			}
-			return JSON.stringify(good);
+			return say(good);
 		},
 		undefined,
 		session,
@@ -243,45 +439,50 @@ void test("a malformed judgment gets a field-specific correction without copying
 	assert.equal(requests.length, 2);
 	assert.deepEqual(session.rejections, [
 		{ attempt: 1, reason: "INVALID_ANSWER", field: "judgment.summary" },
+		{ attempt: 1, reason: "INVALID_ANSWER", field: "judgment.evidence" },
 	]);
 	assert.match(requests[1] ?? "", /judgment\.summary/u);
 	assert.doesNotMatch(requests[1] ?? "", /untrusted draft/u);
 });
-void test("judgment lengths are checked before submission and the correction names the limit", async () => {
-	const summary = "a".repeat(160);
+void test("a summary holds 255 characters and the correction names the field and the limit", async () => {
+	const summary = "a".repeat(255);
 	const judgment = { outcome: "MET", summary, evidence: good.evidence };
 	const valid = { kind: "result", judgment };
+	const session = conversation();
 	const result = await investigate(
 		options,
 		[original],
 		async () => assert.fail("unexpected read"),
 		async (messages, index) => {
 			if (index === 0) {
-				return JSON.stringify({ ...valid, judgment: { ...judgment, summary: `${summary}x` } });
+				return say({ ...valid, judgment: { ...judgment, summary: `${summary}x` } });
 			}
-			assert.match(messages.at(-1)?.content ?? "", /judgment\.summary.*160/u);
-			return JSON.stringify(valid);
+			assert.match(messages.at(-1)?.content ?? "", /judgment\.summary: at most 255 characters/u);
+			return say(valid);
 		},
+		undefined,
+		session,
 	);
 	assert.deepEqual(result.value, valid);
+	assert.equal(session.calls, 2);
 	const claim = { ...good.evidence[0], statement: "x".repeat(4000) };
 	const accepted = (evidence: object[]) =>
 		answer.safeParse({ ...valid, judgment: { ...judgment, evidence } }).success;
-	assert.ok(accepted([claim, claim, { ...claim, statement: "x".repeat(1998) }]));
-	assert.ok(!accepted([claim, claim, { ...claim, statement: "x".repeat(1999) }]));
+	assert.ok(accepted([claim, claim, claim]));
 	assert.ok(!accepted([{ ...claim, statement: `${claim.statement}x` }]));
 	assert.ok(!accepted([{ ...claim, quotes: [{ ...citation, quote: "x".repeat(4097) }] }]));
 	assert.ok(!accepted([{ ...claim, statement: "bad\0text" }]));
-	assert.ok(
-		!answer.safeParse({
+	const problem = (statement: string) =>
+		answer.safeParse({
 			kind: "result",
 			judgment: {
 				outcome: "NOT_MET",
 				summary,
-				problems: [{ ...claim, statement: `${summary}x`, severity: "MAJOR" }],
+				problems: [{ ...claim, statement, severity: "MAJOR" }],
 			},
-		}).success,
-	);
+		}).success;
+	assert.ok(problem(summary));
+	assert.ok(!problem(`${summary}x`));
 });
 void test("a quote from a different revision triggers one correction", async () => {
 	let calls = 0;
@@ -290,7 +491,7 @@ void test("a quote from a different revision triggers one correction", async () 
 		[original],
 		async () => original,
 		async () =>
-			JSON.stringify(
+			say(
 				(calls += 1) === 1
 					? {
 							...good,
@@ -333,9 +534,9 @@ void test("a diff presents exact citation coordinates both initially and after a
 		async (messages, index) => {
 			requests.push(messages.at(-1)?.content ?? "");
 			if (index === 0) {
-				return JSON.stringify({ op: "read", query });
+				return say({ op: "read", query });
 			}
-			return JSON.stringify({
+			return say({
 				...good,
 				evidence: [
 					{
@@ -359,34 +560,6 @@ void test("a diff presents exact citation coordinates both initially and after a
 		);
 	}
 });
-void test("schema, length and workflow corrections share one allowance", async () => {
-	for (const first of ["schema", "length", "workflow"]) {
-		const state = conversation();
-		const run = async (correction?: string) =>
-			investigate(
-				{ ...options, correction },
-				[original],
-				async () => assert.fail("unexpected read"),
-				async (_messages, index) => {
-					if (first === "schema" && index === 0) {
-						return "{}";
-					}
-					if ((first === "length" && index === 0) || (first === "workflow" && index === 1)) {
-						throw new WorkflowError("ANSWER_TOO_LONG");
-					}
-					return JSON.stringify(good);
-				},
-				undefined,
-				state,
-			);
-		await run();
-		await assert.rejects(run("Check again."), {
-			message: first === "workflow" ? "ANSWER_TOO_LONG" : "INVALID_ANSWER",
-		});
-		assert.equal(state.calls, 2);
-	}
-});
-
 const changeTarget = {
 	id: "t",
 	practice: {
@@ -414,7 +587,7 @@ void test("a complete change asks for a verdict with single-line observations an
 		{ ...options, tools: false },
 		[change],
 		async () => assert.fail("unexpected read"),
-		async (messages, index, _retry, tool) => {
+		async (messages, index, tool) => {
 			const schema = tool?.tools[0]?.function.parameters;
 			assert.ok(schema?.properties?.outcome !== undefined);
 			assert.ok(schema.properties.observations !== undefined);
@@ -423,7 +596,7 @@ void test("a complete change asks for a verdict with single-line observations an
 			if (index === 1) {
 				assert.match(messages.at(-1)?.content ?? "", /BAD_QUOTE/u);
 			}
-			return JSON.stringify({
+			return say({
 				outcome: "MET",
 				summary: "It has a test.",
 				observations: [responses[index]],
@@ -455,19 +628,11 @@ void test("a change asks for severity on each problem and repairs a missing one"
 		{ ...options, tools: false },
 		[change],
 		async () => assert.fail("unexpected read"),
-		async (messages, index, _retry, tool) => {
+		async (messages, index, tool) => {
 			const schema = tool?.tools[0]?.function.parameters;
 			assert.ok(schema?.properties?.outcome !== undefined);
 			assert.equal(schema.properties.query, undefined);
-
-			assert.deepEqual(schema.oneOf?.[0], {
-				properties: {
-					outcome: { const: "NOT_MET" },
-					observations: {
-						items: { required: ["severity"], properties: { statement: { maxLength: 160 } } },
-					},
-				},
-			});
+			assert.equal(schema.oneOf, undefined);
 			assert.match(JSON.stringify(schema), /"TRIVIAL","MINOR","MAJOR","CRITICAL"/u);
 			if (index === 1) {
 				assert.match(
@@ -475,7 +640,7 @@ void test("a change asks for severity on each problem and repairs a missing one"
 					/observations\.0\.severity.*NOT_MET.*TRIVIAL.*MINOR.*MAJOR.*CRITICAL/u,
 				);
 			}
-			return JSON.stringify({
+			return say({
 				outcome: "NOT_MET",
 				summary: "Explain the reason.",
 				observations: [index === 0 ? observation : { ...observation, severity: "MINOR" }],
@@ -488,13 +653,14 @@ void test("a change asks for severity on each problem and repairs a missing one"
 	assert.equal(parsed.judgment.problems[0].severity, "MINOR");
 });
 
-void test("a Met observation drops an extra severity without a correction on either answer format", async () => {
+void test("a Met observation drops an extra severity and an unknown key without a correction on either answer format", async () => {
 	for (const compact of [false, true]) {
 		const session = conversation();
 		const evidence = {
 			kind: "observed",
 			statement: "It has a test.",
 			severity: "MAJOR",
+			note: "unknown",
 			quotes: [citation],
 		};
 		const raw = compact
@@ -507,6 +673,7 @@ void test("a Met observation drops an extra severity without a correction on eit
 							quote: "two",
 							statement: evidence.statement,
 							severity: evidence.severity,
+							note: evidence.note,
 						},
 					],
 				}
@@ -515,13 +682,13 @@ void test("a Met observation drops an extra severity without a correction on eit
 			{ ...options, tools: false },
 			[compact ? change : original],
 			async () => assert.fail("unexpected read"),
-			async () => JSON.stringify(raw),
+			async () => say(raw),
 			compact ? changeTarget : undefined,
 			session,
 		);
 		assert.equal(session.calls, 1);
 		assert.deepEqual(session.rejections, []);
-		assert.ok(!JSON.stringify(result.value).includes("severity"));
+		assert.doesNotMatch(JSON.stringify(result.value), /severity|note/u);
 	}
 });
 void test("a rejected decision identifies the field without changing the model answer", async () => {
@@ -531,15 +698,14 @@ void test("a rejected decision identifies the field without changing the model a
 		[{ ...valid, observations: [{ ...observation, quote: "invented" }] }, "observations.0.quote"],
 		[{ ...valid, observations: [{ ...observation, quote: "o" }] }, "observations.0.quote"],
 		[{ ...valid, observations: [{ ...observation, page: 2 }] }, "observations.0.page"],
-		[{ ...valid, summary: "x".repeat(161) }, "summary"],
+		[{ ...valid, summary: "x".repeat(256) }, "summary"],
 		[{ summary: "Missing outcome", observations: [observation] }, "outcome"],
-		[{ ...valid, extra: true }, "root"],
 		[{ ...valid, outcome: "NOT_MET" }, "observations.0.severity"],
 		[
 			{
 				...valid,
 				outcome: "NOT_MET",
-				observations: [{ ...observation, severity: "MINOR", statement: "x".repeat(161) }],
+				observations: [{ ...observation, severity: "MINOR", statement: "x".repeat(256) }],
 			},
 			"observations.0.statement",
 		],
@@ -550,7 +716,7 @@ void test("a rejected decision identifies the field without changing the model a
 				{ ...options, tools: false },
 				[change],
 				async () => assert.fail("unexpected read"),
-				async () => JSON.stringify(raw),
+				async () => say(raw),
 				changeTarget,
 				session,
 			),
@@ -592,10 +758,10 @@ void test("a complete change and record distinguish an empty list of issues from
 		{ ...options, tools: false },
 		[description, change, issues],
 		async () => assert.fail("unexpected read"),
-		async (messages, _index, _retry, model) => {
+		async (messages, _index, model) => {
 			assert.ok(model?.tools[0]?.function.parameters.properties?.observations !== undefined);
 			assert.match(messages[0]?.content ?? "", /issues: complete, 0 entries/u);
-			return JSON.stringify({
+			return say({
 				outcome: "DOES_NOT_APPLY",
 				summary: "The change closes no issue.",
 				observations: [
@@ -626,7 +792,7 @@ void test("one encoded judgment is parsed and still needs verified quotes", asyn
 			[original],
 			async () => assert.fail(),
 			async (_messages, index) =>
-				index === 0 ? JSON.stringify({ kind: "result", judgment: text }) : JSON.stringify(good),
+				index === 0 ? say({ kind: "result", judgment: text }) : say(good),
 			undefined,
 			session,
 		);
@@ -635,6 +801,7 @@ void test("one encoded judgment is parsed and still needs verified quotes", asyn
 			assert.equal(session.calls, 1);
 		} else {
 			assert.equal(session.calls, 2);
+			assert.deepEqual(result.value, good);
 		}
 	}
 });
@@ -656,7 +823,7 @@ void test("a missing reference cites the verified empty search without an unrela
 			},
 		],
 	};
-	const ask = async () => JSON.stringify(draft);
+	const ask = async () => say(draft);
 	const result = await investigate(
 		{ ...options, tools: false },
 		[change, { receipt, pages: [] }],
@@ -696,7 +863,7 @@ void test("a short citation selects only the numbered page, even with repeated p
 		async () => assert.fail(),
 		async (messages, index) => {
 			assert.match(messages[0]?.content ?? "", /Page 2 .*a\.ts/u);
-			return JSON.stringify({
+			return say({
 				outcome: "MET",
 				summary: "Checked.",
 				observations: [{ page: index + 1, quote: "separate line", statement: "Separate." }],
@@ -725,7 +892,7 @@ void test("an encoded array still needs valid JSON and a checked citation", asyn
 		encoded.replace("two", "invented"),
 	]) {
 		const session = conversation();
-		await investigate(
+		const result = await investigate(
 			{ ...options, tools: false },
 			[change],
 			async () => assert.fail(),
@@ -733,7 +900,7 @@ void test("an encoded array still needs valid JSON and a checked citation", asyn
 				if (index === 1 && !first.includes("invented")) {
 					assert.match(messages.at(-1)?.content ?? "", /array.*string/u);
 				}
-				return JSON.stringify({
+				return say({
 					outcome: "MET",
 					summary: "Checked.",
 					observations: index === 0 ? first : observations,
@@ -743,39 +910,188 @@ void test("an encoded array still needs valid JSON and a checked citation", asyn
 			session,
 		);
 		assert.equal(session.calls, first === encoded ? 1 : 2);
+		assert.doesNotMatch(JSON.stringify(result.value), /invented/u);
+		assert.equal(answer.parse(result.value).kind, "result");
 		if (first.includes("invented")) {
 			assert.equal(session.rejections[0]?.reason, "BAD_QUOTE");
 		}
 	}
 });
 
-void test("the single correction names the actual problem length and asks for a shorter statement", async () => {
+void test("a problem statement of 168 characters and a summary of 200 characters need no correction", async () => {
 	const session = conversation();
-	await investigate(
+	const result = await investigate(
 		{ ...options, tools: false },
 		[change],
 		async () => assert.fail(),
-		async (messages, index) => {
-			if (index === 1) {
-				assert.match(messages.at(-1)?.content ?? "", /observations\.0\.statement.*168.*160/u);
-			}
-			return JSON.stringify({
+		async () =>
+			say({
 				outcome: "NOT_MET",
-				summary: "Fix it.",
-				observations: [
-					{
-						page: 1,
-						quote: "two",
-						severity: "MINOR",
-						statement: index === 0 ? "x".repeat(168) : "Too long.",
-					},
-				],
-			});
-		},
+				summary: "s".repeat(200),
+				observations: [{ page: 1, quote: "two", severity: "MINOR", statement: "x".repeat(168) }],
+			}),
 		changeTarget,
 		session,
 	);
+	assert.equal(session.calls, 1);
+	assert.deepEqual(session.rejections, []);
+	const parsed = answer.parse(result.value);
+	assert.ok(parsed.kind === "result" && parsed.judgment.outcome === "NOT_MET");
+	assert.equal(parsed.judgment.summary.length, 200);
+	assert.equal(parsed.judgment.problems[0].statement.length, 168);
+});
+void test("a correction names the field, the limit and the actual length, then the shorter text is accepted", async () => {
+	for (const field of ["summary", "observations.0.statement"] as const) {
+		const session = conversation();
+		const text = (index: number, short: string) => (index === 0 ? "x".repeat(300) : short);
+		const result = await investigate(
+			{ ...options, tools: false },
+			[change],
+			async () => assert.fail(),
+			async (messages, index) => {
+				if (index === 1) {
+					const told = messages.at(-1)?.content ?? "";
+					assert.ok(told.includes(`${field}: at most 255 characters.`));
+					assert.equal(told.includes("It has 300 characters."), field !== "summary");
+				}
+				return say({
+					outcome: "NOT_MET",
+					summary: field === "summary" ? text(index, "Fix it.") : "Fix it.",
+					observations: [
+						{
+							page: 1,
+							quote: "two",
+							severity: "MINOR",
+							statement: field === "summary" ? "Too long." : text(index, "Too long."),
+						},
+					],
+				});
+			},
+			changeTarget,
+			session,
+		);
+		assert.deepEqual(session.rejections, [{ attempt: 1, field, reason: "TOO_LONG" }]);
+		assert.equal(session.calls, 2);
+		assert.doesNotMatch(JSON.stringify(result.value), /x{300}/u);
+	}
+});
+
+// The next cases repeat stored answers that once ended a check. The text is invented.
+// Only the structure and the lengths follow the stored answers.
+const fill = (seed: string, length: number) =>
+	seed.repeat(Math.ceil(length / seed.length)).slice(0, length);
+function pagesWith(count: number, quoted: Record<number, string>) {
+	return Array.from({ length: count }, (_, i) => ({
+		...page,
+		id: `page-${i + 1}`,
+		source: `source-${i + 1}`,
+		path: `src/file-${i + 1}.ts`,
+		from: 1,
+		to: 2,
+		text: `${quoted[i + 1] ?? `Filler line of file ${i + 1}.`}\nreturn ${i + 1};`,
+	}));
+}
+void test("a decision with keys of another outcome is accepted and the extra keys are dropped", async () => {
+	for (const stored of [
+		{
+			outcome: "MET",
+			summary: 125,
+			extra: { question: 60 },
+			observations: [
+				{ page: 13, quote: 88, statement: 150 },
+				{ page: 17, quote: 65, statement: 146 },
+			],
+		},
+		{
+			outcome: "DOES_NOT_APPLY",
+			summary: 102,
+			extra: { question: 94, settledBy: 261 },
+			observations: [
+				{ page: 1, quote: 45, statement: 148 },
+				{ page: 19, quote: 55, statement: 117 },
+			],
+		},
+	]) {
+		const observations = stored.observations.map((o) => ({
+			page: o.page,
+			quote: fill(`The handler on page ${o.page} checks its input. `, o.quote).trimEnd(),
+			statement: fill("This line shows the behavior that the practice asks for. ", o.statement),
+		}));
+		const pages = pagesWith(19, Object.fromEntries(observations.map((o) => [o.page, o.quote])));
+		const extra = Object.fromEntries(
+			Object.entries(stored.extra).map(([key, length]) => [
+				key,
+				fill("Which case applies? ", length),
+			]),
+		);
+		const session = conversation();
+		const result = await investigate(
+			{ ...options, tools: false },
+			[{ ...change, pages }],
+			async () => assert.fail("unexpected read"),
+			async () =>
+				say({
+					...extra,
+					outcome: stored.outcome,
+					summary: fill("The change follows the practice. ", stored.summary),
+					observations,
+				}),
+			changeTarget,
+			session,
+		);
+		assert.equal(session.calls, 1);
+		assert.deepEqual(session.rejections, []);
+		const parsed = answer.parse(result.value);
+		assert.ok(parsed.kind === "result" && parsed.judgment.outcome === stored.outcome);
+		assert.ok(!("question" in parsed.judgment) && !("settledBy" in parsed.judgment));
+		assert.ok("evidence" in parsed.judgment);
+		assert.deepEqual(
+			parsed.judgment.evidence.map((claim) => claim.quotes[0]?.source),
+			stored.observations.map((o) => `source-${o.page}`),
+		);
+	}
+});
+void test("a decision keeps the observation with an exact quote and never the one with a quote on no page", async () => {
+	const exact = fill("The second file documents the excluded case. ", 43).trimEnd();
+	const invented = fill("No page holds this sentence ", 27);
+	const pages = pagesWith(2, { 2: exact });
+	const session = conversation();
+	const first = {
+		page: 1,
+		quote: invented,
+		statement: fill("The first file is out of scope. ", 90),
+	};
+	const second = {
+		page: 2,
+		quote: exact,
+		statement: fill("The second file is out of scope. ", 96),
+	};
+	const result = await investigate(
+		{ ...options, tools: false },
+		[{ ...change, pages }],
+		async () => assert.fail("unexpected read"),
+		async (_messages, index) =>
+			say({
+				observations: [index === 0 ? { ...first, severity: "MINOR" } : first, second],
+				outcome: "DOES_NOT_APPLY",
+				summary: fill("The practice does not apply to this change. ", 140),
+			}),
+		changeTarget,
+		session,
+	);
+	assert.equal(session.calls, 2);
 	assert.deepEqual(session.rejections, [
-		{ attempt: 1, field: "observations.0.statement", reason: "TOO_LONG" },
+		{ attempt: 1, reason: "BAD_QUOTE", field: "observations.0.quote" },
+		{ attempt: 2, reason: "BAD_QUOTE", field: "observations.0.quote" },
+	]);
+	assert.ok(!JSON.stringify(result.value).includes(invented));
+	const parsed = answer.parse(result.value);
+	assert.ok(parsed.kind === "result" && parsed.judgment.outcome === "DOES_NOT_APPLY");
+	assert.deepEqual(parsed.judgment.evidence, [
+		{
+			kind: "observed",
+			statement: second.statement,
+			quotes: [{ source: "source-2", revision: "r", from: 1, to: 1, quote: exact }],
+		},
 	]);
 });

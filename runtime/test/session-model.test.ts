@@ -31,6 +31,7 @@ void test("a session waits for capacity and honors cancellation before reserving
 		lease: "1",
 		expires: "2026-01-01T00:01:00Z",
 		binding: { id: "a", digest: "b" },
+		maxOutput: 8192,
 	};
 	const abort = new AbortController();
 	let calls = 0;

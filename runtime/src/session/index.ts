@@ -49,7 +49,7 @@ export async function conversation(
 	return session.createConversation(
 		{
 			ownership: { kind: "ownerless" },
-			agent: { model: { provider: "gw", modelId }, instructions: systemPrompt, maxTurns: 16 },
+			agent: { model: { provider: "gw", modelId }, instructions: systemPrompt },
 		},
 		cx,
 	);

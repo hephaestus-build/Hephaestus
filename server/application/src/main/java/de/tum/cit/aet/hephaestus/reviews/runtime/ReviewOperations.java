@@ -122,7 +122,7 @@ class ReviewOperations {
             fields(body, ATTEMPT + "lease");
             return payments.dispatch(attempt, route, text(body, "lease"));
         }
-        fields(body, ATTEMPT + "role maxInput maxOutput version");
+        fields(body, ATTEMPT + "role maxInput version");
         var role = text(body, "role");
         String version =
                 body.has("version") ? text(body, "version") : text(locked.run().getVersion(), "id");
@@ -143,7 +143,6 @@ class ReviewOperations {
                 version,
                 role,
                 RuntimeProtocol.positive(body, "maxInput"),
-                RuntimeProtocol.positive(body, "maxOutput"),
                 review.getBudgetUsd(),
                 deciding,
                 needsDecision);

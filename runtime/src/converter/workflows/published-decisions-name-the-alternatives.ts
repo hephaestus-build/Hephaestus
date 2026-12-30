@@ -90,7 +90,7 @@ export default (async (kit) => {
 				schema: kit.answer,
 				role: "judge",
 				label: meta.name,
-				tools: { allow: ["range", "search", "source"], maxCalls: 8, maxInputTokens: 1_500_000 },
+				tools: { allow: ["range", "search", "source"] },
 				check: (answer) => {
 					if (answer.kind !== "result") {
 						return "Give a judgment for this practice.";

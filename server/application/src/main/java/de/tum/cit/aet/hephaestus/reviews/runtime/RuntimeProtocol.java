@@ -13,6 +13,9 @@ import tools.jackson.databind.node.ObjectNode;
 final class RuntimeProtocol {
     private RuntimeProtocol() {}
 
+    /** The summary columns of a result and of a problem hold this many characters. */
+    private static final int SUMMARY = 255;
+
     private static final Set<String> REASONS = Set.of(
             "INELIGIBLE",
             "WITHHELD",
@@ -88,7 +91,7 @@ final class RuntimeProtocol {
             require(Set.of("uncertain", "refused", "failed").contains(text(body, "end")), "invalid");
             text(body, "reason");
             if (body.has("cooldownMs")) {
-                require(text(body, "end").equals("uncertain") && !body.has("usage"), "invalid");
+                require(text(body, "end").equals("failed") && !body.has("usage"), "invalid");
                 positive(body, "cooldownMs");
             }
         }
@@ -201,7 +204,6 @@ final class RuntimeProtocol {
                     require(
                             "agent".equals(step.path("operation").asString(""))
                                     && calls.isArray()
-                                    && calls.size() <= 64
                                     && calls.valueStream()
                                             .allMatch(call -> call.isString()
                                                     && call.asString().matches("[0-9a-f]{64}"))
@@ -285,7 +287,7 @@ final class RuntimeProtocol {
     }
 
     static void judgment(JsonNode value) {
-        require(text(value, "summary").length() <= 160, "invalid");
+        require(text(value, "summary").length() <= SUMMARY, "invalid");
         var outcome = text(value, "outcome");
         switch (outcome) {
             case "MET" -> {
@@ -313,7 +315,7 @@ final class RuntimeProtocol {
                 Severity.valueOf(text(claim, "severity"));
                 if (claim.has("why")) require(text(claim, "why").length() <= 4000, "invalid");
             }
-            require(text(claim, "statement").length() <= (problems ? 160 : 4000), "invalid");
+            require(text(claim, "statement").length() <= (problems ? SUMMARY : 4000), "invalid");
             if (text(claim, "kind").equals("missing")) {
                 names += " expected scope search";
                 var search = claim.path("search");

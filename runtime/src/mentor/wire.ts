@@ -25,7 +25,7 @@ const message = z.strictObject({
 	revision: id,
 	at,
 	replyTo: id.optional(),
-	pageContext: z.string().max(500).optional(),
+	pageContext: z.string().optional(),
 	text,
 	attachments: z.array(z.strictObject({ id, digest: id })).max(32),
 });

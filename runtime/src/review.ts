@@ -38,7 +38,7 @@ const command = z.discriminatedUnion("op", [
 		op: z.literal("agent"),
 		path,
 		role: id,
-		prompt: z.string().max(65_536),
+		prompt: z.string(),
 		target: id.optional(),
 		evidence: z.array(
 			z.strictObject({
@@ -48,8 +48,8 @@ const command = z.discriminatedUnion("op", [
 		),
 		focus: z.array(quote).optional(),
 		schema: z.record(z.string(), z.unknown()),
-		round: z.int().min(1).max(2),
-		correction: z.string().max(4096).optional(),
+		round: z.int().positive(),
+		correction: z.string().optional(),
 		format: z.enum(["answer", "quotes", "custom"]),
 		tools: tools.optional(),
 	}),
@@ -74,7 +74,7 @@ const command = z.discriminatedUnion("op", [
 	z.strictObject({ op: z.literal("finish"), path }),
 	z.strictObject({ op: z.literal("fail"), path, reason }),
 	z.strictObject({ op: z.literal("wait"), path, event: selector }),
-	z.strictObject({ op: z.literal("log"), path, text: z.string().max(4096) }),
+	z.strictObject({ op: z.literal("log"), path, text: z.string() }),
 	z.strictObject({ op: z.literal("child"), path, version, input: z.unknown() }),
 ]);
 type EventBody<T> = T extends RunEvent ? Omit<T, "position" | "run"> : never;
@@ -297,7 +297,7 @@ export async function runReview(host: Host, a: Start) {
 		const group = [...where, String(c.round)];
 		const key = JSON.stringify(where);
 		const session = sessions.get(key) ?? conversation();
-		if (c.round === 2 && !sessions.has(key)) {
+		if (c.round > 1 && !sessions.has(key)) {
 			throw new WorkflowError("WORKFLOW_FAILED");
 		}
 		sessions.delete(key);
@@ -307,13 +307,12 @@ export async function runReview(host: Host, a: Start) {
 				c,
 				evidence,
 				async (q, i) => collect([...group, "read", String(i)], q, owner, collected),
-				async (messages, i, countRetry, tool) =>
+				async (messages, i, tool) =>
 					model(
 						host,
 						[...group, "model", String(i)],
 						c.role,
 						messages,
-						countRetry,
 						child,
 						(call) => {
 							calls.push(call);
@@ -323,9 +322,7 @@ export async function runReview(host: Host, a: Start) {
 				target,
 				session,
 			);
-			if (c.round === 1) {
-				sessions.set(key, session);
-			}
+			sessions.set(key, session);
 			const material = session.reads;
 			const detail = await detailOf(
 				["agent", ...group],

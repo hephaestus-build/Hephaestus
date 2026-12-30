@@ -47,12 +47,7 @@ export default (async (kit) =>
 				}
 				cursor = part.receipt.cursor;
 				// An oversized match can be omitted even when a later page is available.
-				if (
-					part.receipt.matches > part.pages.length ||
-					cursor === undefined ||
-					seen.has(cursor) ||
-					evidence.length >= 128
-				) {
+				if (part.receipt.matches > part.pages.length || cursor === undefined || seen.has(cursor)) {
 					return { kind: "partial", missing: part.receipt.omitted };
 				}
 				seen.add(cursor);
@@ -75,16 +70,13 @@ export default (async (kit) =>
 		const { selected, context, parts, skipped } = plan(evidence, target, overview);
 		if (skipped.length > 0) {
 			const note = skipped.map((p) => p.path).join("\n");
-			kit.log(
-				"excluded",
-				`${skipped.length} files outside the practice or generated.\n${note.slice(0, 3900)}`,
-			);
+			kit.log("excluded", `${skipped.length} files outside the practice or generated.\n${note}`);
 		}
 		if (parts.length > 0) {
 			const decisions = await kit.parallel("parts", parts, async (part) =>
 				kit.agent(
 					"checkPart",
-					`Check part ${part.id} of ${parts.length}. Decide only from these files and hunks. Never infer absence elsewhere. Return DOES_NOT_APPLY if this part has no applicable changes. Keep each statement under 160 characters.`,
+					`Check part ${part.id} of ${parts.length}. Decide only from these files and hunks. Never infer absence elsewhere. Return DOES_NOT_APPLY if this part has no applicable changes. Write each statement as one short sentence.`,
 					{
 						role: "judge",
 						label: "Check this part",
@@ -119,7 +111,7 @@ export default (async (kit) =>
 				schema: kit.answer,
 				target,
 				evidence: selected,
-				tools: supplied ? false : { maxCalls: 24, maxInputTokens: 1_500_000 },
+				tools: supplied ? false : {},
 			},
 		);
 	})) satisfies Workflow;

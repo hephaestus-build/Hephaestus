@@ -135,7 +135,7 @@ export default (async (kit) => {
 						schema: kit.answer,
 						evidence: evidence.filter((r) => r.receipt.scope === "change"),
 						focus: [view.place],
-						tools: { maxCalls: 12, maxInputTokens: 1_500_000 },
+						tools: {},
 					},
 				),
 		);

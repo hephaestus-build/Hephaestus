@@ -328,6 +328,7 @@ const server = createServer((req, res) => {
 				lease: "a",
 				expires: "2030-01-01T00:00:00Z",
 				binding: { id: "instance:17", digest: createHash("sha256").update("test").digest("hex") },
+				maxOutput: 8192,
 			},
 		],
 		["dispatch", { state: "send" }],

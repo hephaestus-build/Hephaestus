@@ -119,7 +119,7 @@ export default (async (kit) => {
 						value.kind === "result" && value.judgment.outcome !== "DOES_NOT_APPLY"
 							? undefined
 							: "Give a judgment for this commit.",
-					tools: { allow: ["diff", "range", "search"], maxCalls: 6, maxInputTokens: 512_000 },
+					tools: { allow: ["diff", "range", "search"] },
 				},
 			),
 		);

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallLimit;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolProperties;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
@@ -60,6 +61,9 @@ public class RuntimePayments {
         }
     }
 
+    /** The bytes of one request on the wire. The runtime keeps a conversation within them. */
+    private static final int MAX_REQUEST = 512000;
+
     private static void check(boolean valid, String reason) {
         if (!valid) throw new IllegalArgumentException(reason);
     }
@@ -77,7 +81,6 @@ public class RuntimePayments {
             String version,
             String role,
             int input,
-            int output,
             @Nullable BigDecimal cap,
             boolean deciding,
             boolean needsDecision) {
@@ -86,7 +89,6 @@ public class RuntimePayments {
                 .put("version", version)
                 .put("role", role)
                 .put("maxInput", input)
-                .put("maxOutput", output)
                 .put("inputDigest", attempt.inputDigest());
         if (prior != null) {
             check(Objects.equals(attempt.review(), prior.getReviewId()), "conflict");
@@ -111,14 +113,15 @@ public class RuntimePayments {
         var price = Objects.requireNonNull(model.priceSnapshot());
         var pool = resolver.resolveCallPool(model.connectionRef());
         if (pool == null) throw new IllegalArgumentException("unbound");
-        check(
-                input <= 512000
-                        && output <= 8192
-                        && (frozen.maxOutputTokens() == null || output <= frozen.maxOutputTokens()),
-                "invalid");
-        var bound = price.upperBound(input, output);
+        check(input <= MAX_REQUEST, "invalid");
+        // An answer can use the output maximum of the model. The call holds that charge until it settles.
+        Integer modelOutput = frozen.maxOutputTokens() != null
+                ? frozen.maxOutputTokens()
+                : ModelLimits.derivedMaxOutputTokens(frozen.contextWindow());
+        if (modelOutput == null) throw new IllegalArgumentException("unbound");
+        var bound = price.upperBound(input, modelOutput);
         check(bound == null || bound.compareTo(LlmPriceSnapshot.MAX_COST) < 0, "budget");
-        var allowance = needsDecision && !deciding ? price.upperBound(512000, 8192) : BigDecimal.ZERO;
+        var allowance = needsDecision && !deciding ? price.upperBound(MAX_REQUEST, modelOutput) : BigDecimal.ZERO;
         if (cap != null) {
             var spent = ledger.reviewSpend(attempt.workspace(), Objects.requireNonNull(attempt.review()));
             check(
@@ -133,7 +136,9 @@ public class RuntimePayments {
         var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
         check(pool.equals(resolver.resolveCallPool(model.connectionRef())), "unbound");
         var used = ledger.runtimeCapacity(pool, attempt.workspace(), attempt.run());
-        check(!exceeds(limits.getTokensPerCall(), (long) input + output), "budget");
+        int output = withinPool(modelOutput, input, limits);
+        check(output > 0, "budget");
+        request.put("maxOutput", output);
         boolean review = attempt.review() != null;
         if (!hasRoom(limits, used, review)
                 || exceeds(limits.getRequestsPerMinute(), used.getCalls() + 1L)
@@ -188,6 +193,18 @@ public class RuntimePayments {
                 && (!review || (used.getTurn() && used.getReviews() < limit - LlmCallLimit.reserve(limit)));
     }
 
+    /** The admin's limits of the pool can make one answer shorter than the model allows. */
+    static int withinPool(int modelOutput, int input, LlmCallPoolRepository.Admission limits) {
+        long output = modelOutput;
+        Number perCall = limits.getTokensPerCall();
+        Number outputPerMinute = limits.getOutputTokensPerMinute();
+        Number perMinute = limits.getTokensPerMinute();
+        if (perCall != null) output = Math.min(output, perCall.longValue() - input);
+        if (outputPerMinute != null) output = Math.min(output, outputPerMinute.longValue());
+        if (perMinute != null) output = Math.min(output, perMinute.longValue() - input);
+        return (int) Math.max(output, 0);
+    }
+
     private boolean exceeds(@Nullable Number maximum, long actual) {
         return maximum != null && actual > maximum.longValue();
     }
@@ -202,6 +219,7 @@ public class RuntimePayments {
         return json.createObjectNode()
                 .put("state", "granted")
                 .put("lease", row.getId().toString())
+                .put("maxOutput", request.required("maxOutput").intValue())
                 .put(
                         "expires",
                         Objects.requireNonNull(row.getRuntimeExpiresAt()).toString())
@@ -260,10 +278,12 @@ public class RuntimePayments {
             check(
                     "uncertain".equals(state.path("end").asString()) && measured != null && !end.equals("uncertain"),
                     "conflict");
-        // A provider error without a measurement cannot license a second purchase.
-        boolean uncertain = end.equals("uncertain") || (dispatched && measured == null);
-        if (body.has("cooldownMs")) {
-            check(dispatched && end.equals("uncertain") && measured == null, "invalid");
+        // A provider that is over its rate refuses the request before it does work: no answer, no charge.
+        boolean throttled = body.has("cooldownMs");
+        // Any other provider error without a measurement cannot license a second purchase.
+        boolean uncertain = end.equals("uncertain") || (dispatched && measured == null && !throttled);
+        if (throttled) {
+            check(dispatched && end.equals("failed") && measured == null, "invalid");
             learn(row, state, body.required("cooldownMs").intValue());
         } else if (end.equals("usable") && state.path("saturated").asBoolean(false)) {
             learn(row, state, 0);
@@ -275,7 +295,9 @@ public class RuntimePayments {
         if (!uncertain)
             check(
                     usage.complete(
-                            row.getId(), attempt.workspace(), dispatched ? measured : LlmUsageRecorder.CallUsage.NONE),
+                            row.getId(),
+                            attempt.workspace(),
+                            dispatched && measured != null ? measured : LlmUsageRecorder.CallUsage.NONE),
                     "conflict");
         return recorded;
     }

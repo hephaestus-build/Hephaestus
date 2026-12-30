@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempDisposableSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -38,11 +38,29 @@ function completion() {
 	}
 	return { index: 0, delta: { role: "assistant", content: "Ready." }, finish_reason: "stop" };
 }
+// The provider refuses the first request because it is over its rate.
+let limited = false;
+const sent: [string, string][] = [];
 await using java = createServer((req, res) => {
-	req.resume();
+	void respond(req, res);
+});
+async function respond(req: IncomingMessage, res: ServerResponse) {
+	let raw = "";
+	for await (const part of req) {
+		raw += part;
+	}
 	const op = req.url?.split("/").at(-1);
 	if (op === undefined) {
 		res.writeHead(400).end();
+		return;
+	}
+	if (sent.length < 8) {
+		sent.push([op, raw]);
+	}
+	if (op === "completions" && !limited) {
+		limited = true;
+		calls.push("rate limit");
+		res.writeHead(429, { "retry-after": "1" }).end();
 		return;
 	}
 	calls.push(op);
@@ -70,6 +88,7 @@ await using java = createServer((req, res) => {
 			lease: "lease",
 			expires: new Date(Date.now() + 60_000).toISOString(),
 			binding: { id: "instance:17", digest: createHash("sha256").update("test").digest("hex") },
+			maxOutput: 8192,
 		};
 	} else if (op === "dispatch") {
 		value = { state: "send" };
@@ -90,7 +109,7 @@ await using java = createServer((req, res) => {
 		return;
 	}
 	res.end(JSON.stringify({ ok: true, value }));
-});
+}
 java.listen(0, "127.0.0.1");
 await once(java, "listening");
 const addr = java.address();
@@ -186,7 +205,39 @@ async function until(count: number) {
 	return current;
 }
 const current = await until(2);
-assert.deepEqual(calls, ["reserve", "dispatch", "completions", "settle"]);
+assert.deepEqual(calls, [
+	"reserve",
+	"dispatch",
+	"rate limit",
+	"settle",
+	"reserve",
+	"dispatch",
+	"completions",
+	"settle",
+]);
+const packet = z.object({
+	body: z
+		.looseObject({
+			attempt: z.int(),
+			end: z.string().optional(),
+			reason: z.string().optional(),
+			cooldownMs: z.number().optional(),
+		})
+		.optional(),
+});
+const bodies = sent.map(([, raw]) => packet.parse(JSON.parse(raw)).body);
+assert.deepEqual(
+	bodies.map((body) => body?.attempt),
+	[1, 1, undefined, 1, 2, 2, undefined, 2],
+);
+assert.ok(bodies[0] !== undefined && !("maxOutput" in bodies[0]));
+const pause = bodies[3];
+assert.deepEqual(
+	[pause?.end, pause?.reason, pause?.cooldownMs, pause !== undefined && "usage" in pause],
+	["failed", "PROVIDER_FAILED", 1000, false],
+);
+assert.equal(bodies[7]?.end, "usable");
+assert.match(sent[6]?.[1] ?? "", /"max_tokens":8192/u);
 assert.equal(current.messages.at(-1)?.text, "Ready.");
 const stop = await event("three", { kind: "stop" });
 assert.ok(stop.ok);

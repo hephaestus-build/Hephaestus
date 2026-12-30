@@ -53,7 +53,7 @@ export async function execute(
 					resolve(output);
 					return;
 				}
-				if (msg.seq !== (seq += 1) || seq > 4096) {
+				if (msg.seq !== (seq += 1)) {
 					failed();
 					return;
 				}

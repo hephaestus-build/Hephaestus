@@ -189,17 +189,19 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
     /**
      * The pool lock serializes turns. A wide Review waits once, regardless of how many branches ask.
      * Prefer the least occupied workspace, then the oldest grant in a tie. Apply the same rule to runs.
-     * A lost dispatch keeps its cost bound, but the provider request times out after 150 seconds.
+     * A provider request ends after 25 minutes at most. A call that settled without a measurement keeps
+     * its cost bound, but it no longer holds a place.
      */
     @WorkspaceAgnostic("A shared pool returns aggregate use and whether the caller has the next turn")
     @Query(value = """
         WITH grants AS (
           SELECT workspace_id,source_id,review_id,occurred_at,runtime_attempt,
-            call_state='OPEN' AND (dispatched_at IS NOT NULL OR runtime_expires_at>statement_timestamp()) AS busy,
+            call_state='OPEN' AND runtime_attempt->>'end' IS NULL
+              AND (dispatched_at IS NOT NULL OR runtime_expires_at>statement_timestamp()) AS busy,
             coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '1 minute' AS recent
           FROM llm_usage_event WHERE runtime_pool_id=:pool
-            AND occurred_at>statement_timestamp()-interval '4 minutes'
-            AND coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '3 minutes'
+            AND occurred_at>statement_timestamp()-interval '28 minutes'
+            AND coalesce(dispatched_at,occurred_at)>statement_timestamp()-interval '27 minutes'
         ), waiting AS (
           SELECT workspace_id,source_id,acquired_at FROM llm_call_permit
           WHERE pool_id=:pool AND state='WAITING' AND worker_id='runtime'

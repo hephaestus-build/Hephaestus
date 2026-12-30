@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { grant, providerFailure, resolveModel } from "./models.ts";
+import { grant, providerFailure, providerTimeoutMs, resolveModel } from "./models.ts";
 import {
 	bounded,
 	boundedText,
@@ -116,37 +116,42 @@ export function metered(
 		const owner = binding.owner.startsWith("mentor:")
 			? { kind: "mentor", person: binding.owner.slice(7) }
 			: { kind: "calibration", id: binding.owner.slice(12) };
-		const attempt = { owner, call, attempt: 1, inputDigest: await sha(content) };
-		const res = await waitForGrant(async () => {
-			const reservation = await javaRequest(env, binding, "reserve", call, {
-				...attempt,
-				role: owner.kind,
-				maxInput,
-				maxOutput: 8192,
-			});
-			if (!reservation.ok) {
-				throw new Error("Reservation refused");
+		const inputDigest = await sha(content);
+		// A rate limit ends one attempt. The next attempt waits while the pool pauses.
+		for (let number = 1; ; number += 1) {
+			const attempt = { owner, call, attempt: number, inputDigest };
+			const res = await waitForGrant(async () => {
+				const reservation = await javaRequest(env, binding, "reserve", call, {
+					...attempt,
+					role: owner.kind,
+					maxInput,
+				});
+				if (!reservation.ok) {
+					throw new Error("Reservation refused");
+				}
+				return reservation.value;
+			}, request.signal);
+			const info = { ...attempt, lease: res.lease };
+			const model = await resolveModel(env.MODELS, binding.workspace, res.binding);
+			if (!model) {
+				await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
+				throw new Error("Model unavailable");
 			}
-			return reservation.value;
-		}, request.signal);
-		const info = { ...attempt, lease: res.lease };
-		const model = await resolveModel(env.MODELS, binding.workspace, res.binding);
-		if (!model) {
-			await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
-			throw new Error("Model unavailable");
+			const dispatch = await javaRequest(env, binding, "dispatch", call, info);
+			if (!dispatch.ok || !authorized.safeParse(dispatch.value).success) {
+				throw new Error("Dispatch refused");
+			}
+			const result = await complete(env, model, input, request.signal, call, res.maxOutput);
+			const receipt = { ...info, ...result.receipt };
+			await storage.put(key, receipt);
+			await settle(receipt);
+			if (result.stream !== undefined) {
+				return new Response(result.stream, { headers: { "content-type": "text/event-stream" } });
+			}
+			if (!("cooldownMs" in result.receipt)) {
+				throw new Error("Completion unavailable");
+			}
 		}
-		const dispatch = await javaRequest(env, binding, "dispatch", call, info);
-		if (!dispatch.ok || !authorized.safeParse(dispatch.value).success) {
-			throw new Error("Dispatch refused");
-		}
-		const result = await complete(env, model, input, request.signal, call);
-		const receipt = { ...info, ...result.receipt };
-		await storage.put(key, receipt);
-		await settle(receipt);
-		if (result.stream === undefined) {
-			throw new Error("Completion unavailable");
-		}
-		return new Response(result.stream, { headers: { "content-type": "text/event-stream" } });
 	};
 }
 
@@ -156,13 +161,14 @@ async function complete(
 	input: z.infer<typeof prompt>,
 	signal: AbortSignal,
 	call: string,
+	maxOutput: number,
 ) {
 	const started = Date.now();
 	try {
 		const response = await env.PROVIDER.fetch(model.url, {
 			method: "POST",
 			redirect: "manual",
-			signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
+			signal: AbortSignal.any([signal, AbortSignal.timeout(providerTimeoutMs)]),
 			headers: {
 				"content-type": "application/json",
 				...(model.key === undefined ? {} : { authorization: `Bearer ${model.key}` }),
@@ -171,7 +177,7 @@ async function complete(
 				...input,
 				model: model.model,
 				n: 1,
-				max_tokens: 8192,
+				max_tokens: maxOutput,
 				max_completion_tokens: undefined,
 				stream_options: { include_usage: true },
 			}),

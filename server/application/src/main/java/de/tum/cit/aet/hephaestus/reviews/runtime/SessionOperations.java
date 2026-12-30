@@ -65,7 +65,7 @@ class SessionOperations {
                 fields(body, "owner call attempt inputDigest lease");
                 return payments.dispatch(attempt, route, text(body, "lease"));
             }
-            fields(body, "owner call attempt inputDigest role maxInput maxOutput");
+            fields(body, "owner call attempt inputDigest role maxInput");
             require(kind.equals(text(body, "role")), "denied");
             return payments.reserve(
                     attempt,
@@ -73,7 +73,6 @@ class SessionOperations {
                     kind,
                     kind,
                     positive(body, "maxInput"),
-                    positive(body, "maxOutput"),
                     null,
                     false,
                     false);
@@ -84,8 +83,7 @@ class SessionOperations {
         String call = text(body, "call");
         String input = text(body, "inputDigest");
         require(
-                call.matches("[0-9a-f]{64}") && input.matches("[0-9a-f]{64}") && positive(body, "attempt") == 1,
-                "invalid");
+                call.matches("[0-9a-f]{64}") && input.matches("[0-9a-f]{64}"), "invalid");
         var key = new CanonicalDigest()
                 .add(binding.owner())
                 .add(Long.toString(binding.account()))
@@ -96,6 +94,6 @@ class SessionOperations {
                 .add(call)
                 .hex();
         var id = new UUID(Long.parseUnsignedLong(key, 0, 16, 16), Long.parseUnsignedLong(key, 16, 32, 16));
-        return new RuntimePayments.Attempt(binding.workspace(), null, id, call, 1, input);
+        return new RuntimePayments.Attempt(binding.workspace(), null, id, call, positive(body, "attempt"), input);
     }
 }

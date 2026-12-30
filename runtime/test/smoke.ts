@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { platform, argv } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
 import { Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
@@ -41,7 +42,12 @@ let peak = 0;
 let callbacks = 0;
 let peakCallbacks = 0;
 const firstWave = Promise.withResolvers<null>();
-const failFirstCall = fault === "known" || fault === "limit" || fault === "truncated";
+const failFirstCall = fault === "known" || fault === "truncated" || fault === "throttled";
+// The workflow check asks for another round until the round in the map.
+const rounds = new Map([
+	["rounds", 3],
+	["stuck", 2],
+]).get(fault ?? "");
 const waiting = fault === "wait" || fault === "timeout";
 const nested = fault?.startsWith("child") ?? false;
 const childSource = `export default async ({agent,answer,read})=>{
@@ -88,6 +94,7 @@ function workflow() {
 })`
 		: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
+ let round=0
  const page=await read("read",{op:"source",scope:"record"})
  ${
 		fault === undefined
@@ -96,7 +103,9 @@ function workflow() {
 			: ""
  }
  return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page],
- ${fault === "limit" ? "tools:{maxCalls:1,maxInputTokens:64000}" : ""}})
+ ${fault === "limit" ? "tools:{maxInputTokens:1}," : ""}
+ ${fault === "rounds" ? 'check:()=>(round+=1)<3?"Again "+round:undefined,' : ""}
+ ${fault === "stuck" ? 'check:()=>"Again.",' : ""}})
 })`;
 }
 await using server = createServer((req, res) => {
@@ -197,12 +206,30 @@ function refuseClose(slot: string, body: object, res: ServerResponse) {
 	}
 	return false;
 }
+const modelCalls = () => calls.filter((c) => c === "model").length;
 function finishReason() {
-	if (!failFirstCall || calls.filter((c) => c === "model").length !== 1) {
+	if (!failFirstCall || modelCalls() !== 1) {
 		return "stop";
 	}
 	return fault === "truncated" ? "length" : "error";
 }
+// A stopped answer arrives in two pieces. The second request must ask for the rest.
+function content(raw: string) {
+	const full = JSON.stringify({ kind: "result", judgment });
+	if (fault === "throttled-correction" && modelCalls() === 1) {
+		return JSON.stringify({ kind: "result" });
+	}
+	if (fault !== "truncated" || modelCalls() > 2) {
+		return full;
+	}
+	if (modelCalls() === 2) {
+		assert.match(raw, /Continue at the exact character/u);
+	}
+	return modelCalls() === 1 ? full.slice(0, 30) : full.slice(30);
+}
+const overRate = () =>
+	(fault === "throttled" && modelCalls() === 1) ||
+	(fault === "throttled-correction" && modelCalls() === 2);
 async function awaitFirstWave() {
 	if (wide) {
 		await Promise.race([firstWave.promise, delay(8000, undefined, { ref: false })]);
@@ -222,12 +249,16 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		if (await interrupt("provider")) {
 			return;
 		}
+		if (overRate()) {
+			res.writeHead(429, { "retry-after": "1" }).end();
+			return;
+		}
 		res.end(
 			JSON.stringify({
 				choices: [
 					{
 						finish_reason: finishReason(),
-						message: { content: JSON.stringify({ kind: "result", judgment }) },
+						message: { content: content(raw) },
 					},
 				],
 				usage: { prompt_tokens: 12, completion_tokens: 10 },
@@ -397,6 +428,7 @@ async function payment(
 				lease: "lease",
 				expires: new Date(Date.now() + 60_000).toISOString(),
 				binding: { id: "instance:17", digest: digest("test") },
+				maxOutput: 8192,
 			});
 		}
 		case "dispatch": {
@@ -410,6 +442,11 @@ async function payment(
 		}
 		case "settle": {
 			assert.ok("end" in body && typeof body.end === "string");
+			if (fault?.startsWith("throttled") === true && body.end === "failed") {
+				// A refused request did no work: the settlement carries the pause and no usage.
+				assert.ok("cooldownMs" in body && body.cooldownMs === 1000 && !("usage" in body));
+				paused.push(slot);
+			}
 			if (wide) {
 				assert.ok("call" in body && typeof body.call === "string" && active.delete(body.call));
 			}
@@ -438,6 +475,7 @@ async function payment(
 	}
 }
 const failures: Error[] = [];
+const paused: string[] = [];
 async function handle(req: IncomingMessage, res: ServerResponse) {
 	try {
 		await mock(req, res);
@@ -749,13 +787,22 @@ function assertCalls() {
 			fault === "child-unbound" ? "a=MODEL_UNBOUND" : "a=UNAVAILABLE",
 		]);
 	} else if (fault === "limit") {
+		assert.deepEqual(calls, ["b=WORKFLOW_FAILED", "a=RESOURCE_LIMIT"]);
+	} else if (fault === "throttled-correction") {
+		const paid = (end: string) => ["reserve", "dispatch", "model", end];
 		assert.deepEqual(calls, [
 			"b=WORKFLOW_FAILED",
-			"reserve",
-			"dispatch",
-			"model",
-			"failed",
-			"a=RESOURCE_LIMIT",
+			...paid("usable"),
+			...paid("failed"),
+			...paid("usable"),
+			"a=MET",
+		]);
+		assert.equal(paused.length, 1);
+	} else if (rounds !== undefined) {
+		assert.deepEqual(calls, [
+			"b=WORKFLOW_FAILED",
+			...Array.from({ length: rounds }, () => ["reserve", "dispatch", "model", "usable"]).flat(),
+			fault === "stuck" ? "a=INVALID_ANSWER" : "a=MET",
 		]);
 	} else if (waiting) {
 		assert.ok(records.some((r) => r.includes(digest("sample detail"))));
@@ -774,6 +821,7 @@ function assertModelCalls() {
 		fault !== undefined &&
 		fault !== "known" &&
 		fault !== "truncated" &&
+		fault !== "throttled" &&
 		fault !== "reject" &&
 		fault !== "trial" &&
 		!nested
@@ -781,6 +829,15 @@ function assertModelCalls() {
 		assert.ok(interrupted);
 	}
 	const uncertain = fault === "provider" || fault === "after-dispatch";
+	if (fault === "throttled") {
+		assert.equal(paused.length, 1);
+		// The second attempt of the same call reserves again.
+		const attempts = [...writes.keys()].filter((key) => key.startsWith('["reserve"'));
+		assert.deepEqual(
+			attempts.map((key) => z.tuple([z.string(), z.string(), z.int()]).parse(JSON.parse(key))[2]),
+			[1, 2],
+		);
+	}
 	if (fault === undefined) {
 		for (const operation of ["read", "agent"]) {
 			const entry = records.find(

@@ -115,7 +115,7 @@ export default (async (kit) => {
 						label: "Find input traces",
 						schema,
 						evidence: [{ receipt: part.receipt, pages: [part.page] }],
-						tools: { maxCalls: 8, maxInputTokens: 1_000_000 },
+						tools: {},
 						check: (flows) =>
 							flows.every((flow) => flow.quotes.every((place) => supported(part.page, place)))
 								? undefined
@@ -139,7 +139,7 @@ export default (async (kit) => {
 								schema: kit.answer,
 								evidence: [{ receipt: part.receipt, pages: [part.page] }],
 								focus: flow.quotes,
-								tools: { maxCalls: 8, maxInputTokens: 1_000_000 },
+								tools: {},
 							},
 						);
 						if (result.kind === "result" && result.judgment.outcome === "NOT_MET") {

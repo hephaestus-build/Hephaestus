@@ -117,15 +117,16 @@ export interface Java {
 	>;
 	trial: Pair<{ owner: Session; trial: Trial }, { review: string; run: string }>;
 	reserve: Pair<
-		Attempt & { version?: string; role: string; maxInput: number; maxOutput: number },
-		| { state: "granted"; lease: string; expires: string; binding: Ref }
+		Attempt & { version?: string; role: string; maxInput: number },
+		| { state: "granted"; lease: string; expires: string; binding: Ref; maxOutput: number }
 		| { state: "waiting"; retryAt: string }
 	>;
 	dispatch: Pair<Attempt & { lease: string }, { state: "send" | "reconcile" }>;
 	settle: Pair<
 		Attempt & { lease: string } & (
 				| { end: "usable"; usage: Usage; response: Ref }
-				| { end: "uncertain"; reason: string; cooldownMs?: number }
+				| { end: "uncertain"; reason: string }
+				| { end: "failed"; reason: string; cooldownMs: number }
 				| { end: "refused" | "failed"; reason: string; usage?: Usage }
 			),
 		{ recorded: true }

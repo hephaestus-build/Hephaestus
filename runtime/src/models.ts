@@ -1,12 +1,19 @@
 import { z } from "zod";
 import { WorkflowError } from "./channel.ts";
-import { inputBound, type Message, type ResponseTool } from "./investigate.ts";
+import { inputBound, type Message, type Reply, type ResponseTool } from "./investigate.ts";
 import { id } from "./schema.ts";
 import { bounded, type Host, policy, sha } from "./transport.ts";
 
 const binding = z.strictObject({ id, digest: id });
 export const grant = z.union([
-	z.strictObject({ state: z.literal("granted"), lease: id, expires: z.iso.datetime(), binding }),
+	z.strictObject({
+		state: z.literal("granted"),
+		lease: id,
+		expires: z.iso.datetime(),
+		binding,
+		// The output maximum of the model that Java froze for this call.
+		maxOutput: z.int().positive(),
+	}),
 	z.strictObject({ state: z.literal("waiting"), retryAt: z.iso.datetime() }),
 ]);
 const config = z.record(
@@ -41,24 +48,25 @@ const oneResponse = z.tuple([
 const measured = z.strictObject({ input: count, output: count, cached: count, elapsedMs: count });
 const reply = z.union([
 	z.strictObject({ state: z.literal("usable"), answer: z.string(), usage: measured }),
+	z.strictObject({ state: z.literal("truncated"), partial: z.string(), usage: measured }),
+	z.strictObject({ state: z.literal("throttled"), cooldownMs: z.int().positive() }),
 	z.strictObject({
 		state: z.enum(["uncertain", "refused", "failed"]),
-		reason: z.enum(["UNCERTAIN", "PROVIDER_FAILED", "ANSWER_TOO_LONG", "MODEL_UNBOUND"]),
+		reason: z.enum(["UNCERTAIN", "PROVIDER_FAILED", "MODEL_UNBOUND"]),
 		usage: measured.optional(),
-		cooldownMs: z.int().positive().optional(),
 	}),
 ]);
 
-// A provider can ask the pool to pause without proving whether it charged for this call.
+// A provider that is over its rate refuses the request before it does work. It made no
+// answer and no charge. The pool pauses and the same call asks again.
 export function providerFailure(response: Response) {
-	const uncertain = { end: "uncertain", reason: "UNCERTAIN" } as const;
 	if (![429, 503, 529].includes(response.status)) {
-		return uncertain;
+		return { end: "uncertain", reason: "UNCERTAIN" } as const;
 	}
 	const retry = response.headers.get("retry-after")?.trim() ?? "";
 	const ms = /^\d+$/u.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
 	const cooldownMs = Number.isNaN(ms) ? 5000 : Math.max(1, Math.min(ms, 2_147_483_647));
-	return { ...uncertain, cooldownMs };
+	return { end: "failed", reason: "PROVIDER_FAILED", cooldownMs } as const;
 }
 
 export async function resolveModel(
@@ -83,7 +91,7 @@ export async function resolveModel(
 export async function purchase(
 	bindings: string,
 	workspace: string,
-	res: { binding: z.infer<typeof binding>; expires: string },
+	res: { binding: z.infer<typeof binding>; expires: string; maxOutput: number },
 	messages: readonly Message[],
 	authorize: () => Promise<unknown>,
 	send: (url: string, init: RequestInit) => Promise<Response>,
@@ -119,7 +127,7 @@ export async function purchase(
 		const r = await send(m.url, {
 			method: "POST",
 			redirect: "manual",
-			signal: AbortSignal.timeout(150_000),
+			signal: AbortSignal.timeout(providerTimeoutMs),
 			headers: {
 				"content-type": "application/json",
 				...(m.key === undefined ? {} : { authorization: `Bearer ${m.key}` }),
@@ -128,20 +136,25 @@ export async function purchase(
 				model: m.model,
 				messages,
 				...(request === undefined ? {} : { ...request, temperature: 0.2 }),
-				max_tokens: maxOutput,
+				max_tokens: res.maxOutput,
 				stream: false,
 			}),
 		});
 		if (!r.ok) {
-			const { end, ...reason } = providerFailure(r);
-			return { state: end, ...reason };
+			const { cooldownMs } = providerFailure(r);
+			return cooldownMs === undefined
+				? { state: "uncertain", reason: "UNCERTAIN" }
+				: { state: "throttled", cooldownMs };
 		}
 		return await providerResult(r, started, request !== undefined);
 	} catch {
 		return { state: "uncertain", reason: "UNCERTAIN" };
 	}
 }
-const maxOutput = 8192;
+// A connection that sends nothing more must end. A complete answer at the output maximum
+// of a slow model takes many minutes.
+export const providerTimeoutMs = 1_500_000;
+const purchasePolicy = { ...policy, timeout: "30 minutes" } as const;
 
 export async function invocation(
 	owner: { workspace: string; run: string; mode: "official" | "trial" },
@@ -154,11 +167,10 @@ export async function model(
 	path: string[],
 	role: string,
 	messages: readonly Message[],
-	countRetry: () => void,
 	version?: string,
 	onCall?: (call: string) => void,
 	tool?: ResponseTool,
-) {
+): Promise<Reply> {
 	const inputDigest = await sha(JSON.stringify([version, role, messages, tool]));
 	const call = await invocation({ ...host.binding, mode: host.mode }, path);
 	onCall?.(call);
@@ -167,11 +179,9 @@ export async function model(
 		throw new WorkflowError("WORKFLOW_FAILED");
 	}
 	let number = 1;
+	let failed = false;
 	const maxInput = inputBound(messages, tool);
 
-	if (maxInput > 512_000) {
-		throw new WorkflowError("RESOURCE_LIMIT");
-	}
 	for (let i = 0; ; i += 1) {
 		await host.active();
 		const attempt = { owner: host.owner, call, attempt: number, inputDigest };
@@ -179,7 +189,7 @@ export async function model(
 		const res = await host.java(
 			"reserve",
 			`${key}-${i}`,
-			{ ...attempt, ...(version === undefined ? {} : { version }), role, maxInput, maxOutput },
+			{ ...attempt, ...(version === undefined ? {} : { version }), role, maxInput },
 			grant,
 		);
 		if (res.state === "waiting") {
@@ -190,7 +200,7 @@ export async function model(
 		}
 		const { lease } = res;
 		const info = { ...attempt, lease };
-		const raw = await host.step.do(`provider-${key}`, policy, async (ctx) => {
+		const raw = await host.step.do(`provider-${key}`, purchasePolicy, async (ctx) => {
 			await host.active();
 			return JSON.stringify(
 				await purchase(
@@ -207,25 +217,43 @@ export async function model(
 		});
 		const result = reply.parse(JSON.parse(raw));
 		const recorded = z.strictObject({ recorded: z.literal(true) });
-		if (result.state !== "usable") {
+		if (result.state === "throttled") {
+			const { cooldownMs } = result;
 			await host.java(
 				"settle",
 				key,
-				{
-					...info,
-					end: result.state,
-					reason: result.reason,
-					usage: result.usage,
-					cooldownMs: result.cooldownMs,
-				},
+				{ ...info, end: "failed", reason: "PROVIDER_FAILED", cooldownMs },
 				recorded,
 			);
-			if (number === 1 && result.state === "failed" && result.reason === "PROVIDER_FAILED") {
-				countRetry();
+			// The reservation waits while the pool pauses. A rate limit never ends a check.
+			number += 1;
+			continue;
+		}
+		if (result.state === "truncated") {
+			const { usage, partial } = result;
+			await host.java(
+				"settle",
+				key,
+				{ ...info, end: "failed", reason: "ANSWER_TOO_LONG", usage },
+				recorded,
+			);
+			return { partial };
+		}
+		if (result.state !== "usable") {
+			const { state: end, reason, usage } = result;
+			await host.java(
+				"settle",
+				key,
+				end === "uncertain" ? { ...info, end, reason } : { ...info, end, reason, usage },
+				recorded,
+			);
+			// The same input failed twice with a measurement. A third request cannot differ.
+			if (!failed && end === "failed" && reason === "PROVIDER_FAILED") {
+				failed = true;
 				number += 1;
 				continue;
 			}
-			throw new WorkflowError(result.reason);
+			throw new WorkflowError(reason);
 		}
 		await host.java(
 			"settle",
@@ -238,7 +266,7 @@ export async function model(
 			},
 			recorded,
 		);
-		return result.answer;
+		return { answer: result.answer };
 	}
 }
 
@@ -272,6 +300,11 @@ async function providerResult(
 			return { state: "usable", answer: parsed.data[0].function.arguments, usage: totals };
 		}
 	}
+	if (choice.finish_reason === "length") {
+		const call = oneResponse.safeParse(tool_calls);
+		const partial = call.success ? call.data[0].function.arguments : (content ?? "");
+		return { state: "truncated", partial, usage: totals };
+	}
 	if (
 		structured ||
 		choice.finish_reason !== "stop" ||
@@ -280,8 +313,8 @@ async function providerResult(
 		tool_calls != null
 	) {
 		return {
-			state: ["error", "length"].includes(choice.finish_reason) ? "failed" : "refused",
-			reason: choice.finish_reason === "length" ? "ANSWER_TOO_LONG" : "PROVIDER_FAILED",
+			state: choice.finish_reason === "error" ? "failed" : "refused",
+			reason: "PROVIDER_FAILED",
 			usage: totals,
 		};
 	}

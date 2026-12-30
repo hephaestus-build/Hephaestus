@@ -155,11 +155,12 @@ public class ResultAdmissionWriter {
         return detail;
     }
 
+    /** The summary columns of a result and of a problem hold this many characters. */
+    private static final int SUMMARY = 255;
+
     static @Nullable CandidateRefusal refusal(ResultCandidate c) {
-        if (c.summary().isBlank()
-                || c.summary().length() > 160
-                || c.explanation().isBlank()
-                || c.explanation().length() > 10000) return CandidateRefusal.MALFORMED_CANDIDATE;
+        if (c.summary().isBlank() || c.summary().length() > SUMMARY || c.explanation().isBlank())
+            return CandidateRefusal.MALFORMED_CANDIDATE;
         if ((c.outcome() == ResultOutcome.NOT_MET) != !c.problems().isEmpty())
             return CandidateRefusal.OUTCOME_PROBLEM_MISMATCH;
         var keys = new HashSet<String>();
@@ -168,9 +169,8 @@ public class ResultAdmissionWriter {
             if (!positions.add(p.position())
                     || p.position() < 0
                     || p.summary().isBlank()
-                    || p.summary().length() > 160
+                    || p.summary().length() > SUMMARY
                     || p.explanation().isBlank()
-                    || p.explanation().length() > 4000
                     || (p.nextStep() != null && p.nextStep().length() > 1000))
                 return CandidateRefusal.MALFORMED_CANDIDATE;
             if (p.key() != null && !keys.add(p.key())) return CandidateRefusal.DUPLICATE_PROBLEM_KEY;
