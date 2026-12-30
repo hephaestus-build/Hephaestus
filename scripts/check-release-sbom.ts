@@ -308,7 +308,7 @@ export const WEBAPP_IMAGE_BUNDLE: NpmBundle = {
 
 export const RUNTIME_BUNDLE: NpmBundle = {
 	packages: "/app/dist/packages/",
-	known: ["zod", "pg", "@typescript/typescript6"],
+	known: ["zod", "pg", "pg-types", "@typescript/typescript6"],
 };
 
 /** The web app taken from the server image's own jar (`lib/web-app-scan.ts`). */

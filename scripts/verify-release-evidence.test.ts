@@ -528,6 +528,16 @@ void it("requires both scanners to cover the runtime packages including transiti
 	assert.throws(
 		() =>
 			validateImageBundleInventory(
+				{ ...syft, files: syft.files.slice(0, -1) },
+				trivy,
+				"runtime",
+				2,
+			),
+		/no bundled pg-types/u,
+	);
+	assert.throws(
+		() =>
+			validateImageBundleInventory(
 				{ ...syft, artifacts: syft.artifacts.slice(0, -1) },
 				trivy,
 				"runtime",
