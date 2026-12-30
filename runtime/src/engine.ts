@@ -8,6 +8,8 @@ import { event as runEvent } from "./signals.ts";
 import { bounded, Host, ownerKey, sha, type Env, type Assignment } from "./transport.ts";
 
 const runOwner = z.strictObject({ kind: z.literal("run"), id });
+const inspect = z.strictObject({ owner: runOwner, op: z.literal("detail"), id, digest: id });
+const draft = z.strictObject({ workflow: id, source: z.string().min(1).max(262_144) });
 const control = z.strictObject({
 	owner: runOwner,
 	generation: z.int().positive(),
@@ -16,7 +18,7 @@ const control = z.strictObject({
 const message = z.strictObject({
 	workspace: id,
 	key: id,
-	op: z.enum(["start", "control", "event"]),
+	op: z.enum(["start", "control", "event", "inspect", "compile"]),
 	body: z.unknown(),
 });
 const identity = z.strictObject({
@@ -27,6 +29,9 @@ const identity = z.strictObject({
 	audience: z.enum(["PERSONAL", "BOARD", "OPERATIONAL"]),
 });
 function parse(op: string, body: unknown) {
+	if (op === "inspect") {
+		return inspect.safeParse(body);
+	}
 	if (op === "event") {
 		return runEvent.safeParse(body);
 	}
@@ -34,7 +39,7 @@ function parse(op: string, body: unknown) {
 }
 function authenticate(
 	headers: Headers,
-	data: z.infer<typeof runEvent | typeof control | typeof start>,
+	data: z.infer<typeof runEvent | typeof control | typeof start | typeof inspect>,
 	workspace: string,
 ) {
 	let run: string;
@@ -66,6 +71,32 @@ async function authorized(r: Request, env: Env) {
 	}
 	return (await sha(r.headers.get("authorization") ?? "")) === (await sha(`Bearer ${env.TOKEN}`));
 }
+async function compile(
+	env: Env,
+	headers: Headers,
+	{ key, body, workspace }: z.infer<typeof message>,
+) {
+	const input = draft.safeParse(body);
+	if (!input.success || key !== input.data.workflow) {
+		return Response.json(refused("invalid"));
+	}
+	if (
+		!/^[1-9]\d*$/u.test(workspace) ||
+		headers.get("x-runtime-workspace") !== workspace ||
+		headers.get("x-runtime-owner") !== `workflow:${key}` ||
+		!/^account:[1-9]\d*$/u.test(headers.get("x-runtime-principal") ?? "") ||
+		headers.get("x-runtime-generation") !== "1" ||
+		headers.get("x-runtime-audience") !== "PERSONAL"
+	) {
+		return Response.json(refused("denied"));
+	}
+	return env.EXECUTOR.fetch("http://executor/compile", {
+		method: "POST",
+		body: input.data.source,
+		redirect: "manual",
+		signal: AbortSignal.timeout(15_000),
+	});
+}
 const api = {
 	async fetch(r: Request, env: Env) {
 		if (!(await authorized(r, env))) {
@@ -80,55 +111,68 @@ const api = {
 		}
 		const { workspace, key, body, op } = m.data;
 		const { headers } = r;
+		if (op === "compile") {
+			return compile(env, headers, m.data);
+		}
 		if (op === "event" && headers.get("x-runtime-owner")?.startsWith("mentor:") === true) {
 			return receiveResult(env, headers, workspace, key, body);
 		}
-		const parsed = parse(op, body);
-		if (!parsed.success) {
-			return Response.json(refused("invalid"));
-		}
-		const { data } = parsed;
-		const auth = authenticate(headers, data, workspace);
-		if (!auth) {
-			return Response.json(refused("denied"));
-		}
-		const { run } = auth;
-		if (op === "start" && key !== run) {
-			return Response.json(refused("invalid"));
-		}
-		const instance = await ownerKey(auth);
-		try {
-			if ("to" in data) {
-				if (data.cause.id !== key) {
-					return Response.json(refused("invalid"));
-				}
-				const binding =
-					data.event.kind === "reply"
-						? {
-								thread: id.parse(headers.get("x-runtime-thread")),
-								author: id.parse(headers.get("x-runtime-author")),
-							}
-						: {};
-				return Response.json(
-					await env.RUN.getByName(instance).signal(instance, auth, { ...data, ...binding }),
-				);
-			}
-			return Response.json(
-				await env.RUN.getByName(instance).accept(
-					instance,
-					auth,
-					"op" in data ? data.op : "start",
-					JSON.stringify(data),
-				),
-			);
-		} catch (error) {
-			if (error instanceof z.ZodError) {
-				return Response.json(refused("invalid"));
-			}
-			return new Response(null, { status: 503 });
-		}
+		return operate(env, headers, m.data);
 	},
 };
+async function operate(
+	env: Env,
+	headers: Headers,
+	{ key, body, workspace, op }: z.infer<typeof message>,
+) {
+	const parsed = parse(op, body);
+	if (!parsed.success) {
+		return Response.json(refused("invalid"));
+	}
+	const { data } = parsed;
+	const auth = authenticate(headers, data, workspace);
+	if (!auth) {
+		return Response.json(refused("denied"));
+	}
+	const { run } = auth;
+	if (op === "start" && key !== run) {
+		return Response.json(refused("invalid"));
+	}
+	const instance = await ownerKey(auth);
+	try {
+		if ("op" in data && data.op === "detail") {
+			return Response.json(await env.RUN.getByName(instance).inspect(auth, data.id, data.digest));
+		}
+		if ("to" in data) {
+			if (data.cause.id !== key) {
+				return Response.json(refused("invalid"));
+			}
+			const binding =
+				data.event.kind === "reply"
+					? {
+							thread: id.parse(headers.get("x-runtime-thread")),
+							author: id.parse(headers.get("x-runtime-author")),
+						}
+					: {};
+			return Response.json(
+				await env.RUN.getByName(instance).signal(instance, auth, { ...data, ...binding }),
+			);
+		}
+		return Response.json(
+			await env.RUN.getByName(instance).accept(
+				instance,
+				auth,
+				"op" in data ? data.op : "start",
+				JSON.stringify(data),
+			),
+		);
+	} catch (error) {
+		if (error instanceof z.ZodError) {
+			return Response.json(refused("invalid"));
+		}
+		return new Response(null, { status: 503 });
+	}
+}
 
 export class Review extends WorkflowEntrypoint<Env, Assignment> {
 	async run(event: WorkflowEvent<Assignment>, step: WorkflowStep) {

@@ -31,7 +31,23 @@ class Bridge extends RpcTarget {
 }
 
 const loader = {
-	fetch(_request: Request, env: { LOADER: WorkerLoader; PRELUDE: string }) {
+	async fetch(request: Request, env: { LOADER: WorkerLoader; PRELUDE: string }) {
+		if (request.method === "POST" && new URL(request.url).pathname === "/compile") {
+			const { publish } = await import("./graph/publish.ts");
+			try {
+				const source = z
+					.string()
+					.min(1)
+					.max(262_144)
+					.parse(await request.text());
+				return Response.json({
+					ok: true,
+					value: { ...publish("workflow.ts", source), dependencies: [] },
+				});
+			} catch {
+				return Response.json({ ok: false, reason: "invalid" });
+			}
+		}
 		const { 0: client, 1: socket } = new WebSocketPair();
 		const bridge = new Bridge(socket);
 		let started = false;

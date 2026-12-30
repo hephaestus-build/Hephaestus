@@ -535,7 +535,62 @@ async function wake() {
 	assert.ok(!received.includes("end"));
 	assert.deepEqual(await signal("e3", "author", "thread"), { ok: true, value: { position: 3 } });
 }
+async function inspectDetail() {
+	const entry = records.find((r) => r.includes(digest("sample detail")));
+	assert.ok(entry !== undefined);
+	const { body: event } = parseRequest(entry);
+	assert.ok("progress" in event && event.progress !== null && typeof event.progress === "object");
+	const body = event.progress;
+	assert.ok(
+		"detail" in body &&
+			body.detail !== null &&
+			typeof body.detail === "object" &&
+			"id" in body.detail,
+	);
+	const { id } = body.detail;
+	async function inspect(hash: string, generation = "1") {
+		const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/inspect`, {
+			method: "POST",
+			headers: { ...headers, "x-runtime-generation": generation },
+			body: JSON.stringify({
+				op: "inspect",
+				workspace: "17",
+				key: id,
+				body: { owner: { kind: "run", id: run }, op: "detail", id, digest: hash },
+			}),
+		});
+		return response.json();
+	}
+	assert.deepEqual(await inspect(digest("sample detail")), { ok: true, value: "sample detail" });
+	assert.deepEqual(await inspect(digest("wrong")), { ok: false, reason: "gone" });
+	assert.deepEqual(await inspect(digest("sample detail"), "2"), { ok: false, reason: "denied" });
+}
+async function compileDraft() {
+	const owner = "workflow:check";
+	async function compile(code: string, principal = "account:7") {
+		const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/compile`, {
+			method: "POST",
+			headers: { ...headers, "x-runtime-principal": principal, "x-runtime-owner": owner },
+			body: JSON.stringify({
+				op: "compile",
+				workspace: "17",
+				key: "check",
+				body: { workflow: "check", source: code },
+			}),
+		});
+		return response.json();
+	}
+	const draft =
+		'export const meta={name:"Check",inputs:[],roles:{}}; throw Error("must not execute"); export default async ({log}) => log("one","ok")';
+	assert.deepEqual(await compile(draft, "system"), { ok: false, reason: "denied" });
+	assert.deepEqual(await compile("!"), { ok: false, reason: "invalid" });
+	const result = await compile(draft);
+	assert.match(JSON.stringify(result), /"nodes":\["one"\]/u);
+}
 async function exercise() {
+	if (fault === undefined) {
+		await compileDraft();
+	}
 	assert.deepEqual(await post(assignment, { ...headers, "x-runtime-workspace": "18" }), {
 		ok: false,
 		reason: "denied",
@@ -571,6 +626,7 @@ async function exercise() {
 		await notify();
 	}
 	if (fault === "timeout") {
+		await inspectDetail();
 		await erasure();
 	}
 	if (fault === "child") {
