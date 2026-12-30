@@ -67,6 +67,46 @@ export const DarkMode = meta.story({
 	globals: { theme: "dark" },
 });
 
+/** A trace that still runs. The dark parts of a bar are work, the light parts are waiting. */
+export const Running = meta.story({
+	args: {
+		"aria-label": "Review run",
+		spanLabel: "Step",
+		defaultExpanded: ["checks"],
+		items: [
+			{ value: "read", label: "Read the work", note: "14 files", start: 0, duration: 4000 },
+			{
+				value: "checks",
+				label: "Check practices",
+				note: "1 of 3",
+				start: 4000,
+				duration: 9000,
+				open: true,
+				children: [
+					{
+						value: "tests",
+						label: "Test the failure path",
+						tone: "warning",
+						start: 4000,
+						duration: 6000,
+						segments: [
+							{ start: 4500, duration: 2000 },
+							{ start: 8000, duration: 1500 },
+						],
+					},
+					{ value: "names", label: "Name methods clearly", start: 4000, duration: 9000, open: true },
+					{ value: "access", label: "Check access", start: 0, duration: 0, pending: true },
+				],
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Step" })).toBeVisible();
+		await expect(canvas.getByRole("rowheader", { name: /Check practices 1 of 3/u })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: /Check access/u })).not.toHaveTextContent("ms");
+	},
+});
+
 const calls = [
 	{ value: "context", label: "Read context", start: 0, duration: 190 },
 	{ value: "generate", label: "Generate answer", start: 190, duration: 12_345 },
