@@ -216,21 +216,24 @@ for (const display of ["light", "dark", "phone"] as const) {
 			await member(context, sourceHandlers("mixed"));
 			await page.clock.setFixedTime(NOW);
 			await page.goto(PROFILE);
-			const button = page.getByRole("button", {
-				name: /^Recurring in two pieces of reviewed work/u,
-			});
-			await expect(button).toBeVisible();
 			await settled(page);
-			await button.click();
-			const list = page.getByRole("dialog", { name: /^Recurring in/u }).getByRole("list");
-			await expect(list.getByRole("link", { name: /#219/u })).toHaveAttribute(
-				"href",
-				"https://github.com/orbit-labs/dashboard/pull/219",
-			);
-			await expect(list.getByRole("link", { name: /!219/u })).toHaveAttribute(
-				"href",
-				"https://gitlab.example.com/orbit-labs/dashboard/-/merge_requests/219",
-			);
+			for (const [label, url] of [
+				[
+					"Recurring in one pull request on GitHub",
+					"https://github.com/orbit-labs/dashboard/pull/219",
+				],
+				[
+					"Recurring in one merge request on GitLab",
+					"https://gitlab.example.com/orbit-labs/dashboard/-/merge_requests/219",
+				],
+			] as const) {
+				const trigger = page.getByRole("button", { name: label });
+				await trigger.click();
+				const panel = page.getByRole("dialog", { name: label, exact: true });
+				await expect(panel.getByRole("link")).toHaveAttribute("href", url);
+				await page.keyboard.press("Escape");
+				await expect(trigger).toBeFocused();
+			}
 			await settled(page);
 			await shot(page, `mixed-${display}`);
 		});

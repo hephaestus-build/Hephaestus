@@ -994,8 +994,12 @@ export const MixedWork = meta.story({
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(3);
 		await expect(linkedWork(list)).toStrictEqual(["#17", "#13"]);
 		await expect(within(list).getByRole("button", { name: /#releases/u })).toBeVisible();
-		// Two kinds of work: the head names neither, and counts only the work the feedback rests on.
-		await expect(canvas.getByText("Recurring in two pieces of reviewed work")).toBeVisible();
+		await expect(canvas.getByText("Recurring in one pull request")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /^Recurring in one issue:/u }));
+		const panel = await screen.findByRole("dialog", { name: "Recurring in one issue" });
+		await expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+		await expect(panel).toHaveTextContent("#13");
+		await expect(panel).not.toHaveTextContent("#17");
 	},
 });
 

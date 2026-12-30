@@ -17,7 +17,7 @@ import {
 	type ProviderReference,
 } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { capitalise, hasText } from "@/lib/text";
+import { andList, capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
 import { Citation, ItemPreview } from "./ItemPreview";
 import { usePresentation } from "./presentation";
@@ -38,7 +38,7 @@ import {
 	type RefProps,
 	type VisibleRef,
 } from "./ladder";
-import { groupCount, groupList, groupText, type RefGroupProps } from "./phrasing";
+import { groupCount, groupCounts, groupList, groupText, type RefGroupProps } from "./phrasing";
 
 export {
 	refLevels,
@@ -472,12 +472,14 @@ export function ItemReference({ to, level, facts, interactive = true, onOpen }: 
 
 function GroupButton({
 	items,
+	title = groupCount(items),
 	children,
 	name,
 }: {
 	items: readonly ProviderReference[];
 	children: ReactNode;
 	name: string;
+	title?: string;
 }) {
 	return (
 		<TipPopover
@@ -493,7 +495,7 @@ function GroupButton({
 			}
 			content={
 				<>
-					<PopoverTitle>{groupCount(items)}</PopoverTitle>
+					<PopoverTitle>{title}</PopoverTitle>
 					<ul className="grid gap-2">
 						{items.map((to, index) => (
 							<li className="min-w-0" key={index}>
@@ -513,7 +515,24 @@ function GroupContents(props: RefGroupProps) {
 	const scope = useRefScope();
 	const { variant, items, interactive = true } = props;
 	if (variant === "count") {
-		return groupCount(items);
+		if (!interactive) {
+			return groupCount(items);
+		}
+		const groups = groupCounts(items);
+		return andList.formatToParts(groups.map((_, index) => String(index))).map(({ type, value }) => {
+			if (type === "literal") {
+				return value;
+			}
+			const group = groups[Number(value)];
+			if (!group || group.key === "unavailable") {
+				return group?.label;
+			}
+			return (
+				<GroupButton key={group.key} items={group.pieces} name={group.label} title={group.label}>
+					{group.label}
+				</GroupButton>
+			);
+		});
 	}
 	const { shown, rest, parts } = groupList(props);
 	if (variant === "stack") {

@@ -24,7 +24,18 @@ export const ShortList = meta.story({
 	},
 });
 
-export const Counts = meta.story({ args: { variant: "count", items: [pull, merge, articleRef] } });
+export const Counts = meta.story({
+	args: { variant: "count", items: [pull, merge, articleRef] },
+	play: async ({ canvas, userEvent }) => {
+		const name = "1 document on Quillroom";
+		const trigger = canvas.getByRole("button", { name });
+		await userEvent.click(trigger);
+		const panel = await screen.findByRole("dialog", { name });
+		await expect(within(panel).getByRole("link")).toHaveAttribute("href", articleRef.url);
+		await userEvent.keyboard("{Escape}");
+		await expect(trigger).toHaveFocus();
+	},
+});
 export const People = meta.story({
 	args: { variant: "stack", items: people },
 	play: async ({ canvas, userEvent }) => {

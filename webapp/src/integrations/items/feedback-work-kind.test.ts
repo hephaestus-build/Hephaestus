@@ -19,44 +19,45 @@ const ref = (
 describe("workSeenIn", () => {
 	it("names the provider's kind of work and counts each piece once", () => {
 		expect(
-			workSeenIn([ref(17), ref(20), ref(19), ref(17)])?.pieces.map((piece) => piece.id),
+			workSeenIn([ref(17), ref(20), ref(19), ref(17)])[0]?.pieces.map((piece) => piece.id),
 		).toStrictEqual(["17", "20", "19"]);
-		expect(workSeenIn([ref(17), ref(20), ref(19), ref(17)])?.label).toBe(
+		expect(workSeenIn([ref(17), ref(20), ref(19), ref(17)])[0]?.label).toBe(
 			"Recurring in three pull requests",
 		);
-		expect(workSeenIn([ref(4, ITEM_KIND.pullRequest, "GITLAB")])?.label).toBe(
+		expect(workSeenIn([ref(4, ITEM_KIND.pullRequest, "GITLAB")])[0]?.label).toBe(
 			"Recurring in one merge request",
 		);
 	});
 
 	it("follows the kind the practice was tracked on", () => {
-		expect(workSeenIn([ref(1, ITEM_KIND.issue), ref(2, ITEM_KIND.issue)])?.label).toBe(
+		expect(workSeenIn([ref(1, ITEM_KIND.issue), ref(2, ITEM_KIND.issue)])[0]?.label).toBe(
 			"Recurring in two issues",
 		);
-		expect(workSeenIn([ref(1, ITEM_KIND.thread, "SLACK")])?.label).toBe("Recurring in one thread");
-	});
-
-	it("only shows a tool-specific icon for work from one provider", () => {
-		const merge = ref(2, ITEM_KIND.pullRequest, "GITLAB");
-		expect(workSeenIn([merge])?.provider).toBe("GITLAB");
-		expect(workSeenIn([ref(1), merge])?.provider).toBeUndefined();
-	});
-
-	it("uses reviewed work when the providers differ", () => {
-		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.pullRequest, "GITLAB")])?.kind).toBe(
-			ITEM_KIND.pullRequest,
-		);
-		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.pullRequest, "GITLAB")])?.label).toBe(
-			"Recurring in two pieces of reviewed work",
+		expect(workSeenIn([ref(1, ITEM_KIND.thread, "SLACK")])[0]?.label).toBe(
+			"Recurring in one thread",
 		);
 	});
 
-	it("falls back to a neutral noun for mixed or unknown kinds", () => {
-		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.issue)])?.kind).toBeUndefined();
-		expect(workSeenIn([ref(1), ref(2, ITEM_KIND.issue)])?.label).toBe(
-			"Recurring in two pieces of reviewed work",
-		);
-		expect(workSeenIn([ref(1, "scm.wiki_page")])?.label).toBe("Recurring in one piece of work");
+	it("separates the native counts even when a kind or a noun is shared", () => {
+		const groups = workSeenIn([
+			ref(1),
+			ref(2, ITEM_KIND.pullRequest, "GITLAB"),
+			ref(3, ITEM_KIND.issue),
+			ref(4, ITEM_KIND.issue, "GITLAB"),
+			ref(1),
+			ref(5),
+		]);
+		expect(groups.map(({ label }) => label)).toStrictEqual([
+			"Recurring in two pull requests on GitHub",
+			"Recurring in one merge request on GitLab",
+			"Recurring in one issue on GitHub",
+			"Recurring in one issue on GitLab",
+		]);
+		expect(groups[0]?.pieces.map((piece) => piece.id)).toStrictEqual(["1", "5"]);
+	});
+
+	it("keeps the descriptor of an unknown kind", () => {
+		expect(workSeenIn([ref(1, "scm.wiki_page")])[0]?.label).toBe("Recurring in one piece of work");
 	});
 
 	it("counts identical native IDs on two hosts separately", () => {
@@ -64,24 +65,27 @@ describe("workSeenIn", () => {
 			workSeenIn([
 				ref(17, ITEM_KIND.pullRequest, "GITLAB", "one.example.com"),
 				ref(17, ITEM_KIND.pullRequest, "GITLAB", "two.example.com"),
-			])?.pieces,
-		).toHaveLength(2);
+			]).map(({ label }) => label),
+		).toStrictEqual([
+			"Recurring in one merge request on one.example.com",
+			"Recurring in one merge request on two.example.com",
+		]);
 	});
 	it("does not infer the noun of unavailable work from a sibling", () => {
 		expect(
 			workSeenIn([
 				ref(17),
 				{ id: "18", kind: ITEM_KIND.pullRequest, reference: { availability: "UNAVAILABLE" } },
-			])?.label,
-		).toBe("Recurring in two pieces of reviewed work");
+			]).map(({ label }) => label),
+		).toStrictEqual(["Recurring in one pull request", "Work unavailable"]);
 	});
 	it("goes to digits from ten", () => {
-		expect(workSeenIn(Array.from({ length: 12 }, (_, index) => ref(index)))?.label).toBe(
+		expect(workSeenIn(Array.from({ length: 12 }, (_, index) => ref(index)))[0]?.label).toBe(
 			"Recurring in 12 pull requests",
 		);
 	});
 
 	it("says nothing without work", () => {
-		expect(workSeenIn([])).toBeUndefined();
+		expect(workSeenIn([])).toStrictEqual([]);
 	});
 });

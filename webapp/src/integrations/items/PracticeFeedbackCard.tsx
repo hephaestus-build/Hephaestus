@@ -1,6 +1,5 @@
 import {
 	ArrowRightIcon,
-	Repeat2Icon,
 	CheckIcon,
 	ChevronRightIcon,
 	ClockIcon,
@@ -521,12 +520,46 @@ function CopyOnlyCard({
 	);
 }
 
-function useRecurringIcon(seenIn: WorkSeenIn | undefined) {
-	const Icon = useWorkGlyph(seenIn?.kind ?? "", seenIn?.provider);
-	if (seenIn?.kind === undefined || seenIn.provider === undefined) {
-		return Repeat2Icon;
+function RecurringCount({
+	seenIn,
+	headline,
+	reviewedWork,
+}: {
+	seenIn: WorkSeenIn;
+	headline: string;
+	reviewedWork: ReviewedWorkOutcome[];
+}) {
+	const SeenIcon = useWorkGlyph(seenIn.kind ?? "", seenIn.provider);
+	if (seenIn.kind === undefined) {
+		return <span className="text-xs text-muted-foreground">{seenIn.label}</span>;
 	}
-	return Icon;
+
+	return (
+		<TipPopover
+			align="end"
+			trigger={
+				<button
+					type="button"
+					// The words first, then the card's headline: a page of cards has one name per chip.
+					aria-label={`${seenIn.label}: ${headline}`}
+					data-work-seen-in=""
+					className={cn(
+						"inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground data-open:text-foreground",
+						FOCUS_RING,
+					)}
+				/>
+			}
+			content={
+				<>
+					<PopoverTitle className="sr-only">{seenIn.label}</PopoverTitle>
+					<RecurringWorks seenIn={seenIn} reviewedWork={reviewedWork} />
+				</>
+			}
+		>
+			<SeenIcon className="size-3.5 shrink-0" aria-hidden />
+			{seenIn.label}
+		</TipPopover>
+	);
 }
 
 function WordedCard({
@@ -594,9 +627,7 @@ function WordedCard({
 	const missing = resolved || closed ? 0 : Math.max(cleanNeeded - cleanCount, 0);
 	// The kind and number of the work it was seen on, from the work itself; a withdrawn card says
 	// nothing about the work.
-	const seenIn =
-		state === "withdrawn" ? undefined : workSeenIn(reviewedWork.map((piece) => piece.ref));
-	const SeenIcon = useRecurringIcon(seenIn);
+	const seenIn = state === "withdrawn" ? [] : workSeenIn(reviewedWork.map((piece) => piece.ref));
 	// What the feedback is about: the practice, its group, the work it was seen on, and where the
 	// feedback stands.
 	const head = (
@@ -611,34 +642,14 @@ function WordedCard({
 				onOpenGroup={group && onOpenGroup && (() => onOpenGroup(group.slug))}
 			/>
 			<span className="ml-auto inline-flex flex-wrap items-center gap-2">
-				{seenIn && (
-					// The count stays short in the head at any number of works; a hover, press or tap names
-					// them, linked as the timeline below links them.
-					<TipPopover
-						align="end"
-						trigger={
-							<button
-								type="button"
-								// The words first, then the card's headline: a page of cards has one name per chip.
-								aria-label={`${seenIn.label}: ${headline}`}
-								data-work-seen-in=""
-								className={cn(
-									"inline-flex cursor-help items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground data-open:text-foreground",
-									FOCUS_RING,
-								)}
-							/>
-						}
-						content={
-							<>
-								<PopoverTitle className="sr-only">{seenIn.label}</PopoverTitle>
-								<RecurringWorks seenIn={seenIn} reviewedWork={reviewedWork} />
-							</>
-						}
-					>
-						<SeenIcon className="size-3.5 shrink-0" aria-hidden />
-						{seenIn.label}
-					</TipPopover>
-				)}
+				{seenIn.map((group) => (
+					<RecurringCount
+						key={group.key}
+						seenIn={group}
+						headline={headline}
+						reviewedWork={reviewedWork}
+					/>
+				))}
 				<StatusBadge
 					def={FEEDBACK_STATE_DEFS[state]}
 					className={FEEDBACK_STATE_DEFS[state].className}
