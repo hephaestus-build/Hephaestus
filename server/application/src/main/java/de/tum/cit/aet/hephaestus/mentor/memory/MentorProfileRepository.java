@@ -12,10 +12,4 @@ interface MentorProfileRepository extends JpaRepository<MentorProfile, Long> {
                     "SELECT count(pg_advisory_xact_lock(hashtextextended('mentor-profile:' || CAST(:accountId AS text), 0)))",
             nativeQuery = true)
     long lockOwner(@Param("accountId") long accountId);
-
-    @Query(
-            value =
-                    "SELECT public.person_row_sweep('EXPORT_SOURCES_CHANGED', :accountId, CAST(NULL AS bigint), CAST(NULL AS timestamptz))",
-            nativeQuery = true)
-    int invalidateExports(@Param("accountId") long accountId);
 }

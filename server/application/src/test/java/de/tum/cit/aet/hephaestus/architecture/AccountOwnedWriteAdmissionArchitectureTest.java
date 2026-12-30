@@ -435,6 +435,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 case "saveAndFlush" -> create;
                 case "lockByIdAndAccountId" -> finish;
                 case "save" -> finish || fail;
+                case "lockSourceChange", "expireReadyForOwner" ->
+                    origin.equals(writer.getMethod("changed", long.class));
                 // Retention only expires existing rows and clears their payloads.
                 case "expireReadyBefore" -> true;
                 default -> NON_WRITING_REPOSITORY_METHODS.contains(operation);
@@ -465,16 +467,23 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     @Test
-    void shouldReserveDirectExportDmlForErasure() throws IOException {
+    void shouldReserveDirectExportDmlForErasureAndSourceExpiry() throws IOException {
         var erasure = classes.get(ERASURE_REPOSITORY).getMethod("deleteExports", Long.class);
         assertThat(exportDml(SourceSql.annotationSql(erasure, false)))
                 .as("Account erasure may delete exports after locking their account")
                 .containsExactly(
                         "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
                                 + " ORDER BY id FOR UPDATE ) DELETE FROM account_export WHERE id IN (SELECT id FROM locked)");
+        var expiry = classes.get(AccountExportRepository.class).getMethod("expireReadyForOwner", long.class);
+        assertThat(exportDml(SourceSql.annotationSql(expiry, false)))
+                .as("A source change may only expire the owner's ready exports and clear their payload")
+                .containsExactly(
+                        "WITH locked AS MATERIALIZED ( SELECT id FROM account_export WHERE account_id = :accountId"
+                                + " AND status = 'READY' ORDER BY id FOR UPDATE ) UPDATE account_export SET status = 'EXPIRED',"
+                                + " payload = NULL WHERE id IN (SELECT id FROM locked)");
         assertThat(exportQueryViolations(classes.stream()
                         .flatMap(type -> type.getMethods().stream())
-                        .filter(method -> !method.equals(erasure))))
+                        .filter(method -> !method.equals(erasure) && !method.equals(expiry))))
                 .as("Use AccountExportWriter for modifying queries on exports")
                 .isEmpty();
 

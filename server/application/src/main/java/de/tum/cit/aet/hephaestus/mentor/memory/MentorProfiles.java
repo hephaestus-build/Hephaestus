@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.memory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
@@ -32,6 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 public class MentorProfiles implements MentorAccountErasure, RestoredRecordDeletions, MentorContent {
     private final MentorProfileRepository profiles;
+    private final ExportSources exports;
     private final OwnerScope owners;
     private final Removals removals;
     private final PrivacyJournal journal;
@@ -59,7 +61,7 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
         if (!profile.view().revision().equals(revision))
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Your profile changed. Open it again before you save.");
-        profiles.invalidateExports(account);
+        exports.changed(account);
         return profile;
     }
 
@@ -92,7 +94,7 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
     public void eraseAccount(long accountId) {
         owners.ofJob(accountId);
         profiles.lockOwner(accountId);
-        profiles.invalidateExports(accountId);
+        exports.changed(accountId);
         profiles.deleteById(accountId);
     }
 
@@ -103,7 +105,7 @@ public class MentorProfiles implements MentorAccountErasure, RestoredRecordDelet
         profiles.findById(accountId)
                 .filter(profile -> recordIds.contains(profile.recordId()))
                 .ifPresent(profile -> {
-                    profiles.invalidateExports(accountId);
+                    exports.changed(accountId);
                     profiles.delete(profile);
                 });
     }

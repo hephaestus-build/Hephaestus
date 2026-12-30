@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportA
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -133,6 +134,54 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
+    }
+
+    @Autowired
+    private MentorProfiles profiles;
+
+    @Test
+    void shouldExpireOnlyTheOwnersPublishedCopyWhenTheProfileIsErased() {
+        var scenario = data.scenario();
+        long owner = Objects.requireNonNull(scenario.account().getId());
+        long unrelated =
+                Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            ownerScope.ofJob(owner);
+            jdbc.update(
+                    "INSERT INTO mentor_profile(account_id,record_id,revision,development_areas,work_preferences)"
+                            + " VALUES (?, ?, 1, '[]', '[\"short replies\"]')",
+                    owner,
+                    UUID.randomUUID());
+        });
+        long published = readyExport(owner);
+        long sibling = readyExport(unrelated);
+        long pending = seedExport(owner);
+        assertThat(payload(published, owner)).contains("short replies");
+
+        profiles.eraseAccount(owner);
+
+        var expired = read(published, owner);
+        assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+        assertThat(expired.getPayload()).isNull();
+        assertThat(read(sibling, unrelated).getStatus()).isEqualTo(AccountExport.Status.READY);
+        assertThat(read(pending, owner).getStatus()).isEqualTo(AccountExport.Status.PENDING);
+    }
+
+    @Test
+    void shouldExpireAnExportPublishedWhileProfileErasureWaitsForTheSources() throws Exception {
+        long owner = Objects.requireNonNull(data.scenario().account().getId());
+        long pending = seedExport(owner);
+        var publication = HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbc, () -> {
+            ownerScope.ofJob(owner);
+            assertThat(writer.finish(pending, owner, () -> ERASED.getBytes(StandardCharsets.UTF_8), "FAILED"))
+                    .isEqualTo(AccountExportWriter.Generation.READY);
+        });
+        var erasure = CompletableFuture.runAsync(() -> profiles.eraseAccount(owner));
+        publication.commitAfter(erasure, () -> assertThat(erasure).isNotDone());
+        erasure.get(30, TimeUnit.SECONDS);
+        var expired = read(pending, owner);
+        assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+        assertThat(expired.getPayload()).isNull();
     }
 
     @Test
