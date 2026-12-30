@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
