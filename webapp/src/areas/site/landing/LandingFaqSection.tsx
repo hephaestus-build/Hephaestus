@@ -10,7 +10,7 @@ const faqItems = [
 	{
 		key: "ai-mentor",
 		q: "What does an AI mentor do?",
-		a: "You can tell Hephaestus what you want to get better at. In the app, you can weigh a decision, rehearse a conversation and come back later to discuss how it went. You choose which workspace can use your goal in private answers.",
+		a: "You can tell Hephaestus what you want to get better at. In the app, you can weigh a decision, rehearse a conversation and come back later to discuss how it went. It keeps your goals in mind in each workspace.",
 	},
 	{
 		key: "audiences",

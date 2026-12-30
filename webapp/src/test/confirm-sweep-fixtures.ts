@@ -10,6 +10,7 @@ import type {
 	ConsentStatus,
 	IdentityView,
 	MentoringPlan,
+	MentorProfile,
 	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
@@ -1245,8 +1246,20 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/tiles", () =>
 			HttpResponse.json(ACROSS_WORKSPACE_TILES),
 		),
-		http.get("*/user/personal-goal", () =>
-			HttpResponse.json({ revision: 1, words: "Keep my pull requests small" }),
+		http.get("*/user/mentor-profile", () =>
+			HttpResponse.json({
+				goals: [
+					{
+						id: "goal",
+						revision: 1,
+						words: "Keep my pull requests small",
+						startedBy: "PERSON",
+						state: "ACTIVE",
+					},
+				],
+				preferences: [{ id: "preference", words: "Ask me a question first" }],
+				note: { id: "note", revision: 1, text: "I am new to this language" },
+			} satisfies MentorProfile),
 		),
 	];
 }

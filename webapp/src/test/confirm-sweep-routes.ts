@@ -39,7 +39,7 @@ export const ACCOUNT_ROUTES = {
 		url: "/product-feedback",
 		heading: "Feedback you sent",
 	},
-	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
+	"/_authenticated/our-work": { url: "/our-work", heading: "Goals and preferences" },
 	"/_authenticated/integrations": {
 		url: "/integrations",
 		heading: "Open an integration from workspace administration",
@@ -272,7 +272,7 @@ export const MEMBER_ROUTES = {
 	},
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
-		heading: "Goal and plans",
+		heading: "Goals and plans",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
