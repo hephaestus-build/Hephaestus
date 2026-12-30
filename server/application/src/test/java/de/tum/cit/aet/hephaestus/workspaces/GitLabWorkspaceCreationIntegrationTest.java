@@ -322,7 +322,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldNameThePathAndNotTheSlugWhenTheGroupsPathIsTooLong() {
         doReturn(new Answer.Confirmed(
                         new GitLabConfig(DEFAULT_INSTANCE, 42L, null),
-                        new TokenCheck.Account("deep/".repeat(24) + "x", AccountType.ORG),
+                        new TokenCheck.Account("deep/".repeat(51) + "x", AccountType.ORG),
                         List.of()))
                 .when(fixtureGitLabGroups)
                 .check(any());
@@ -335,7 +335,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .getResponseBody();
 
         assertThat(Objects.requireNonNull(problem).getDetail())
-                .isEqualTo("The path of this group or organization is longer than 120 characters."
+                .isEqualTo("The path of this group or organization is longer than 255 characters."
                         + " Choose one with a shorter path.");
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-long-path")).isEmpty();
     }

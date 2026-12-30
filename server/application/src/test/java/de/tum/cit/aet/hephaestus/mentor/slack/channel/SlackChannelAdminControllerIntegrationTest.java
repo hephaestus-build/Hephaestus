@@ -393,6 +393,65 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     @WithAdminUser
+    void shouldStartFreshOnlyAfterAnAdminErasesAnUnboundChannelWithMessagesFromTwoTeams() {
+        ensureAdminMembership(workspace);
+        long ws = workspace.getId();
+        String id = "C0123456789";
+        var legacy = new SlackThreadTestSupport(jdbc);
+        legacy.seedChannel(ws, "T1", id, "ACTIVE");
+        legacy.seedMessage(ws, "T1", id, "1700000000.000001", null, "Old root");
+        legacy.seedMessage(ws, "T2", id, "1700000001.000001", null, "Unrelated message");
+        legacy.seedThread(ws, id, "1700000000.000001", "1700000000.000001", 1, "{}");
+        var old = channel(id);
+        assertThat(old.getConnectionId()).isNull();
+        postRegistration(id).expectStatus().isNotFound().expectBody(Void.class);
+        assertThat(currentState(id)).isEqualTo(ConsentState.ACTIVE);
+
+        patchConsent(id, ConsentState.REVOKED, null).expectStatus().isOk().expectBody(Void.class);
+        assertThat(currentState(id)).isEqualTo(ConsentState.REVOKED);
+        assertThat(threadRepository.findIdsByWorkspaceIdAndSlackChannelId(ws, id))
+                .isEmpty();
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(ws, id, "1700000000.000001"))
+                .isFalse();
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(ws, id, "1700000001.000001"))
+                .isFalse();
+
+        var added = register(id, HttpStatus.OK);
+        var fresh = channel(id);
+        assertThat(fresh.getId()).isNotEqualTo(old.getId());
+        assertThat(fresh.getSlackTeamId()).isEqualTo("T1");
+        assertThat(fresh.getConnectionId()).isEqualTo(connectionId);
+        assertThat(fresh.getConsentState()).isEqualTo(ConsentState.PENDING);
+        assertThat(fresh.getConsentAnnouncementId()).isNull();
+        assertThat(fresh.getIngestAfter()).isNull();
+        assertThat(fresh.getChannelName()).isNull();
+        assertThat(register(id, HttpStatus.OK)).isEqualTo(added);
+        assertThat(consentEventRepository.findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(ws, id))
+                .extracting(event -> event.getToState())
+                .containsExactly(ConsentState.REVOKED, ConsentState.PENDING);
+        patchConsent(id, ConsentState.ACTIVE, null).expectStatus().isOk().expectBody(Void.class);
+        assertThat(currentState(id)).isEqualTo(ConsentState.ACTIVATING);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseToReplaceAnUnboundMonitorWithResidualDataOrAnotherTeam() {
+        ensureAdminMembership(workspace);
+        long ws = workspace.getId();
+        var legacy = new SlackThreadTestSupport(jdbc);
+        legacy.seedChannel(ws, "T2", "C00000001", "REVOKED");
+        legacy.seedChannel(ws, "T1", "C00000002", "REVOKED");
+        legacy.seedMessage(ws, "T2", "C00000002", "1700000000.000001", null, "Old message");
+        legacy.seedChannel(ws, "T1", "C00000003", "REVOKED");
+        legacy.seedThread(ws, "C00000003", "1700000000.000001", "1700000000.000001", 1, "{}");
+        for (String id : List.of("C00000001", "C00000002", "C00000003")) {
+            postRegistration(id).expectStatus().isNotFound().expectBody(Void.class);
+            assertThat(channel(id).getConnectionId()).isNull();
+        }
+    }
+
+    @Test
+    @WithAdminUser
     void shouldPutAChannelOnTheListOnceUnderItsNameInSlack() {
         ensureAdminMembership(workspace);
         String channelId = "C0123456789";
@@ -595,14 +654,18 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                 .exchange();
     }
 
-    private @Nullable SlackMonitoredChannelDTO register(String channelId, HttpStatus expected) {
+    private WebTestClient.ResponseSpec postRegistration(String channelId) {
         return webTestClient
                 .post()
                 .uri("/workspaces/{slug}/slack/channels", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("slackChannelId", channelId))
-                .exchange()
+                .exchange();
+    }
+
+    private @Nullable SlackMonitoredChannelDTO register(String channelId, HttpStatus expected) {
+        return postRegistration(channelId)
                 .expectStatus()
                 .isEqualTo(expected)
                 .expectBody(SlackMonitoredChannelDTO.class)

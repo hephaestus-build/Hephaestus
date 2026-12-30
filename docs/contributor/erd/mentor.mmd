@@ -436,7 +436,7 @@ erDiagram
         VARCHAR(32) slack_user_id PK
         BOOLEAN ingestion_opted_out "NOT NULL"
         TIMESTAMPTZ decided_at "NOT NULL"
-        VARCHAR(32) slack_team_id PK
+        VARCHAR(128) slack_team_id PK
     }
 
     SlackPersonalContextGrant {

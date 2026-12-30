@@ -15,11 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public interface SlackParticipantConsentRepository
         extends JpaRepository<SlackParticipantConsent, SlackParticipantConsent.Id> {
-    // A blank team is a refusal carried through the upgrade. Only a later choice for the exact team overrides it.
     String DECISION = """
         SELECT ingestion_opted_out, decided_at FROM slack_participant_consent
-        WHERE workspace_id=:workspaceId AND slack_user_id=:subject AND slack_team_id IN ('', :teamId)
-        ORDER BY decided_at DESC, ingestion_opted_out DESC LIMIT 1
+        WHERE workspace_id=:workspaceId AND slack_user_id=:subject AND slack_team_id=:teamId
         """;
 
     @Query(
@@ -30,7 +28,7 @@ public interface SlackParticipantConsentRepository
             @Param("teamId") String slackTeamId,
             @Param("subject") String slackUserId);
 
-    /** The people who opted out in a workspace, the latest first. */
+    /** The people whose messages are excluded, most recent exclusion first. */
     List<SlackParticipantConsent> findByWorkspaceIdAndSlackTeamIdAndIngestionOptedOutTrueOrderByDecidedAtDesc(
             Long workspaceId, String teamId);
 
@@ -69,9 +67,7 @@ public interface SlackParticipantConsentRepository
     @Query(value = """
         INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id, ingestion_opted_out, decided_at)
         SELECT :workspaceId, :teamId, :slackUserId, :optedOut, :decidedAt
-        WHERE :teamId <> '' AND NOT EXISTS (
-            SELECT 1 FROM slack_participant_consent old WHERE old.workspace_id=:workspaceId
-              AND old.slack_team_id='' AND old.slack_user_id=:slackUserId AND old.decided_at >= :decidedAt)
+        WHERE btrim(:teamId) <> ''
         ON CONFLICT (workspace_id, slack_team_id, slack_user_id) DO UPDATE SET
             ingestion_opted_out = EXCLUDED.ingestion_opted_out,
             decided_at = EXCLUDED.decided_at

@@ -160,6 +160,32 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         assertThat(store.complete(leased.id(), leased.leaseEpoch())).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"QUEUED", "LEASED", "DONE"})
+    void shouldKeepAnUnassignedReceiptEffectiveAfterUpgrade(String state) {
+        var source = connected(IntegrationKind.GITLAB);
+        var delivery = arrival(source, "before-upgrade", "none/0");
+        var receipt = store.row(delivery, null);
+        long id;
+        if ("DONE".equals(state)) {
+            id = Objects.requireNonNull(transactions.execute(
+                    status -> events.storeHandled(receipt).orElseThrow().getId()));
+        } else {
+            id = stored(source, "before-upgrade");
+            if ("LEASED".equals(state)) claim(id);
+        }
+        assertThat(jdbc.update(
+                        "UPDATE provider_event SET connection_id=NULL WHERE workspace_id=? AND id=?",
+                        source.getWorkspaceId(),
+                        id))
+                .isOne();
+        assertThat(store.store(List.of(delivery))).isZero();
+        transactions.executeWithoutResult(
+                status -> assertThat(events.storeHandled(receipt)).isEmpty());
+        assertThat(store.store(List.of(arrival(source, "new-delivery", "none/0"))))
+                .isOne();
+    }
+
     @Test
     void shouldTryALaterEventOfTheScopeAndKeepTheOrderAfterTheWait() {
         var connection = connected(IntegrationKind.GITLAB);

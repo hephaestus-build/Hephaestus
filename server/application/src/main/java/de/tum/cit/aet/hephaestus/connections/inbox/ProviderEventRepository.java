@@ -163,6 +163,16 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             nativeQuery = true)
     List<BacklogRow> backlog();
 
+    /** A pre-upgrade receipt without a proven connection still covers the original workspace delivery. */
+    String NEW_DELIVERY = """
+            WHERE NOT EXISTS (
+                SELECT 1 FROM provider_event prior
+                WHERE prior.workspace_id = CAST(:#{#event.workspaceId()} AS bigint)
+                  AND prior.connection_id IS NULL AND prior.provider = :#{#event.provider()}
+                  AND prior.delivery_key = :#{#event.deliveryKey()})
+            ON CONFLICT (workspace_id, connection_id, provider, delivery_key) DO NOTHING
+            """;
+
     /** One row as the receiver stores it. */
     @SuppressWarnings("ArrayRecordComponent") // The payload is the bytes as received; the record is only a parameter.
     record NewEvent(
@@ -186,13 +196,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             INSERT INTO provider_event
               (workspace_id, provider, subject, handler_key, scope_key, delivery_key, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch)
-            VALUES (CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
+            SELECT CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
                     :#{#event.handlerKey()}, :#{#event.scopeKey()}, :#{#event.deliveryKey()},
                     :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
                     CAST(:#{#event.traceContext()} AS jsonb),
-                    :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'QUEUED', 0, 0, 0)
-            ON CONFLICT (workspace_id, connection_id, provider, delivery_key) DO NOTHING
-            """, nativeQuery = true)
+                    :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'QUEUED', 0, 0, 0
+            """ + NEW_DELIVERY, nativeQuery = true)
     int store(@Param("event") NewEvent event);
 
     interface ReceiptRow {
@@ -205,12 +214,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             INSERT INTO provider_event
               (workspace_id, provider, subject, scope_key, delivery_key, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch, ended_at)
-            VALUES (CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
+            SELECT CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
                     :#{#event.scopeKey()}, :#{#event.deliveryKey()},
                     :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
                     CAST(:#{#event.traceContext()} AS jsonb),
-                    :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'DONE', 0, 0, 0, clock_timestamp())
-            ON CONFLICT (workspace_id, connection_id, provider, delivery_key) DO NOTHING
+                    :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'DONE', 0, 0, 0, clock_timestamp()
+            """ + NEW_DELIVERY + """
             RETURNING id, received_at AS "receivedAt"
             """, nativeQuery = true)
     Optional<ReceiptRow> storeHandled(@Param("event") NewEvent event);

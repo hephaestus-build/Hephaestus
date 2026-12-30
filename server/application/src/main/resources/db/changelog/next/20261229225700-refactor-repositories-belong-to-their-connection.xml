@@ -8,6 +8,10 @@
             <tableExists tableName="workspace_sync_state"/>
             <tableExists tableName="stopped_repository"/>
             <sqlCheck expectedResult="0">SELECT count(*) FROM (SELECT workspace_id FROM public.connection WHERE state='ACTIVE' AND kind IN ('GITHUB','GITLAB') GROUP BY workspace_id HAVING count(*) &gt; 1) extra</sqlCheck>
+            <sqlCheck expectedResult="0">SELECT count(*) FROM public.slack_participant_consent p
+                WHERE p.ingestion_opted_out AND NOT EXISTS (
+                    SELECT 1 FROM public.connection c WHERE c.workspace_id=p.workspace_id
+                    AND c.kind='SLACK' AND c.provider_team_id IS NOT NULL)</sqlCheck>
         </preConditions>
         <comment>Stop every role before this change. A monitor keeps its connection after access ends. A new listing must confirm each repository’s readers. To go back, restore the backup.</comment>
         <sql splitStatements="false"><![CDATA[
@@ -45,25 +49,25 @@ ALTER TABLE public.source_candidates ADD PRIMARY KEY (workspace_id,id);
 
 -- An installation number is not an account number. An adopted installation can have no login.
 ALTER TABLE public.connection ADD COLUMN root_native_id bigint, ADD COLUMN root_type varchar(10), ADD COLUMN root_path text, ADD COLUMN root_management_url text;
-ALTER TABLE public.workspace ADD COLUMN membership_connection_id bigint;
+ALTER TABLE public.workspace ALTER COLUMN account_login TYPE varchar(255), ADD COLUMN membership_connection_id bigint;
 CREATE INDEX idx_workspace_membership_connection ON public.workspace(membership_connection_id);
 CREATE TABLE public.verified_roots AS
-SELECT s.workspace_id,s.id,s.provider_id,w.account_login AS path,w.account_type AS root_type,
+SELECT s.workspace_id,s.id,s.provider_id,coalesce(o.login,w.account_login) AS path,w.account_type AS root_type,
        coalesce(o.native_id,u.native_id) AS native_id,o.id AS organization_id
 FROM public.source_candidates s
 JOIN public.workspace w ON w.id=s.workspace_id
 JOIN public.connection c ON (c.workspace_id,c.id)=(s.workspace_id,s.id)
 LEFT JOIN public.organization o ON o.id=w.organization_id AND o.provider_id=s.provider_id
-    AND lower(o.login)=lower(w.account_login) AND w.account_type='ORG'
+    AND btrim(o.login)<>'' AND w.account_type='ORG'
 LEFT JOIN public.github_installation g ON g.workspace_id=s.workspace_id AND g.installation_id=c.github_installation_id
     AND g.status='ADOPTED'
 LEFT JOIN public."user" u ON u.provider_id=s.provider_id AND u.native_id=g.account_id
     AND lower(u.login)=lower(w.account_login) AND w.account_type='USER' AND w.organization_id IS NULL
-WHERE length(w.account_login)>0 AND w.status<>'PURGED' AND (
+WHERE w.status<>'PURGED' AND (
     (s.kind='GITLAB' AND o.native_id=c.gitlab_group_id)
-    OR (s.kind='GITHUB' AND ((o.id IS NOT NULL AND (c.github_installation_id IS NULL
+    OR (s.kind='GITHUB' AND ((o.id IS NOT NULL AND ((c.github_installation_id IS NULL AND c.config->>'accountId'=o.native_id::text)
             OR (g.account_type='ORGANIZATION' AND g.account_id=o.native_id)))
-        OR (g.account_type='USER' AND u.id IS NOT NULL))));
+        OR (g.account_type='USER' AND u.id IS NOT NULL AND btrim(w.account_login)<>''))));
 UPDATE public.connection c SET root_native_id=r.native_id,root_path=r.path,root_type=r.root_type
 FROM public.verified_roots r WHERE (c.workspace_id,c.id)=(r.workspace_id,r.id);
 ALTER TABLE public.connection ADD CONSTRAINT ck_connection_root CHECK (
@@ -72,12 +76,34 @@ ALTER TABLE public.connection ADD CONSTRAINT ck_connection_root CHECK (
      AND root_type IN ('ORG','USER') AND btrim(root_path)<>''));
 -- A name or an active connection alone cannot designate a membership source.
 CREATE TABLE public.organization_owners AS
-SELECT w.id AS workspace_id,w.organization_id,CASE WHEN count(v.id)=1 THEN min(v.id) END AS connection_id
+SELECT w.id AS workspace_id,w.organization_id,
+    CASE WHEN count(v.id)=1 THEN min(v.id)
+         WHEN count(v.id) FILTER (WHERE s.state='ACTIVE')=1 THEN min(v.id) FILTER (WHERE s.state='ACTIVE') END AS connection_id
 FROM public.workspace w LEFT JOIN public.verified_roots v ON v.workspace_id=w.id AND v.organization_id=w.organization_id
+LEFT JOIN public.source_candidates s ON (s.workspace_id,s.id)=(v.workspace_id,v.id)
 WHERE w.organization_id IS NOT NULL AND w.status<>'PURGED' GROUP BY w.id,w.organization_id;
-UPDATE public.workspace w SET membership_connection_id=o.connection_id
+UPDATE public.workspace w SET membership_connection_id=o.connection_id,account_login=v.path
 FROM public.organization_owners o JOIN public.source_candidates s ON (s.workspace_id,s.id)=(o.workspace_id,o.connection_id)
+JOIN public.verified_roots v ON (v.workspace_id,v.id)=(s.workspace_id,s.id)
 WHERE w.id=o.workspace_id AND w.account_type='ORG' AND s.state='ACTIVE';
+-- A join link that the previous roster blocked must not become usable on upgrade.
+DO $$
+DECLARE affected bigint; grants bigint; closed bigint;
+BEGIN
+    SELECT count(DISTINCT w.id),count(*) INTO affected,grants
+    FROM public.workspace w JOIN public.membership m ON m.workspace_id=w.id
+    WHERE w.account_type='ORG' AND w.status<>'PURGED' AND w.membership_connection_id IS NULL
+      AND m.left_at IS NULL AND m.role_source='PROVIDER'
+      AND EXISTS (SELECT 1 FROM public.source_candidates s WHERE s.workspace_id=w.id AND s.state='ACTIVE');
+    IF grants>0 THEN
+        RAISE EXCEPTION 'Cannot confirm the roster for % workspaces with % provider memberships', affected, grants;
+    END IF;
+    DELETE FROM public.workspace_join_link l USING public.workspace w
+    WHERE l.workspace_id=w.id AND w.account_type='ORG' AND w.membership_connection_id IS NULL
+      AND EXISTS (SELECT 1 FROM public.source_candidates s WHERE s.workspace_id=w.id AND s.state='ACTIVE');
+    GET DIAGNOSTICS closed = ROW_COUNT;
+    RAISE NOTICE 'Join links closed for unconfirmed rosters %', closed;
+END $$;
 
 -- A proof names a connection even when its readers have expired. A live or removed item is
 -- independent evidence. Keep both keys of a contradictory item so neither can win by precedence.
@@ -343,6 +369,13 @@ ALTER TABLE public.stopped_repository DROP CONSTRAINT "stopped_repositoryPK",
     ADD COLUMN included boolean NOT NULL DEFAULT false,
     ADD CONSTRAINT ck_stop_inclusion CHECK (NOT included OR (connection_id IS NOT NULL AND receipt IS NULL)),
     ADD CONSTRAINT sfk_stop_connection FOREIGN KEY (connection_id,workspace_id) REFERENCES public.connection(id,workspace_id);
+DO $$
+DECLARE lost bigint;
+BEGIN
+    SELECT count(*) INTO lost FROM public.stopped_repository t JOIN public.stop_owners s USING(workspace_id,provider_id,native_id)
+    WHERE s.connection_id IS NULL AND t.receipt IS NOT NULL;
+    RAISE NOTICE 'Unused stop receipts cleared for exclusions with no proven connection %', lost;
+END $$;
 UPDATE public.stopped_repository t SET connection_id=s.connection_id,
     receipt=CASE WHEN s.connection_id IS NOT NULL THEN t.receipt END
 FROM public.stop_owners s WHERE (s.workspace_id,s.provider_id,s.native_id)=(t.workspace_id,t.provider_id,t.native_id);
@@ -885,6 +918,10 @@ DROP FUNCTION public.monitors_of_repository(bigint,bigint);
 DROP VIEW public.active_connection_access;
 -- Retain the delivery receipt after its connection is erased. Never assign an old delivery by workspace alone.
 ALTER TABLE public.provider_event ADD COLUMN connection_id bigint;
+UPDATE public.provider_event e SET connection_id=c.id
+FROM public.connection c
+WHERE c.workspace_id=e.workspace_id AND c.kind='GITLAB' AND e.provider='gitlab'
+  AND e.sender @> jsonb_build_object('type','WEBHOOK','workspaceId',c.workspace_id,'connectionId',c.id);
 DROP INDEX public.uq_provider_event_delivery;
 CREATE UNIQUE INDEX uq_provider_event_delivery ON public.provider_event(workspace_id, connection_id, provider, delivery_key)
     NULLS NOT DISTINCT;
@@ -931,27 +968,31 @@ DROP INDEX public.idx_slack_message_thread;
 CREATE INDEX idx_slack_message_thread ON public.slack_message
     (workspace_id,slack_team_id,slack_channel_id,slack_thread_ts);
 
--- A decision with no proven team can only withhold ingestion. An absent row would allow it.
-ALTER TABLE public.slack_participant_consent ADD COLUMN slack_team_id varchar(32);
-WITH single_team AS (
-    SELECT workspace_id, min(provider_team_id) AS team
-    FROM public.connection WHERE kind='SLACK'
-    GROUP BY workspace_id HAVING count(DISTINCT provider_team_id)=1
-        AND bool_and(provider_team_id IS NOT NULL AND length(btrim(provider_team_id)) BETWEEN 1 AND 32)
-)
-UPDATE public.slack_participant_consent p SET slack_team_id=t.team
-FROM single_team t WHERE t.workspace_id=p.workspace_id;
+-- Preserve the time boundary for older deliveries and copies, including after an opt-in.
+ALTER TABLE public.slack_participant_consent ADD COLUMN slack_team_id varchar(128),
+    DROP CONSTRAINT pk_slack_participant_consent;
 DO $$
-DECLARE unbound bigint;
+DECLARE choices bigint; workspaces bigint; copied bigint;
 BEGIN
-    UPDATE public.slack_participant_consent SET slack_team_id='', ingestion_opted_out=true,
-        decided_at=greatest(decided_at, transaction_timestamp()) WHERE slack_team_id IS NULL;
-    GET DIAGNOSTICS unbound = ROW_COUNT;
-    RAISE NOTICE 'Slack decisions without a proven team held as refusals %', unbound;
+    SELECT count(*), count(DISTINCT workspace_id) INTO choices, workspaces FROM public.slack_participant_consent;
+    WITH previous AS (
+        DELETE FROM public.slack_participant_consent RETURNING workspace_id,slack_user_id,ingestion_opted_out,decided_at
+    ), teams AS (
+        SELECT DISTINCT workspace_id,provider_team_id FROM public.connection
+        WHERE kind='SLACK' AND provider_team_id IS NOT NULL
+    )
+    INSERT INTO public.slack_participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
+    SELECT p.workspace_id,t.provider_team_id,p.slack_user_id,p.ingestion_opted_out,p.decided_at
+    FROM previous p JOIN teams t USING(workspace_id)
+    WHERE NOT EXISTS (
+        SELECT 1 FROM public.identity_restriction r JOIN public.identity_provider i ON i.id=r.provider_id
+        WHERE i.type='SLACK' AND i.server_url='https://slack.com' AND r.kind='ERASED'
+          AND r.provider_team_id=t.provider_team_id AND r.provider_user_key=p.slack_user_id);
+    GET DIAGNOSTICS copied = ROW_COUNT;
+    RAISE NOTICE 'Slack choices % across % workspaces, effective team choices %', choices, workspaces, copied;
 END $$;
 ALTER TABLE public.slack_participant_consent ALTER COLUMN slack_team_id SET NOT NULL,
-    DROP CONSTRAINT pk_slack_participant_consent,
-    ADD CONSTRAINT ck_slack_unbound_refusal CHECK (slack_team_id<>'' OR ingestion_opted_out),
+    ADD CONSTRAINT ck_slack_consent_team CHECK (btrim(slack_team_id)<>''),
     ADD CONSTRAINT pk_slack_participant_consent PRIMARY KEY(slack_team_id,slack_user_id,workspace_id);
 
 ALTER TABLE public.item DISABLE TRIGGER item_identity_update;
@@ -974,6 +1015,9 @@ ALTER TABLE public.item ENABLE TRIGGER item_identity_update;
                     'ENTRY', 'OUTLINE_DOCUMENT', 'DOCUMENT_ITEM', 'REPOSITORY', 'GOAL', 'PERSON',
                     'SCM_ITEM', 'WORK_ITEM', 'CHAT_THREAD', 'RESULT', 'FEEDBACK'));
         </sql>
+        <rollback>
+            <stop>Restore the verified database backup from before the repository connection migration.</stop>
+        </rollback>
     </changeSet>
     <changeSet id="1798560698824-3" author="hephaestus">
         <sql>CREATE INDEX idx_item_workspace_active ON public.item (workspace_id, id) WHERE removed_at IS NULL</sql>

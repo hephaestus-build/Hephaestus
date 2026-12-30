@@ -126,7 +126,7 @@ public class Workspace {
     /** How long a closed workspace stays after an owner confirms its erasure. */
     public static final Duration ERASURE_GRACE = Duration.ofDays(30);
 
-    public static final int ACCOUNT_LOGIN_MAX_LENGTH = 120;
+    public static final int ACCOUNT_LOGIN_MAX_LENGTH = 255;
 
     /**
      * From this time on, the closed workspace is erased unless the app is installed again first. Only an owner's

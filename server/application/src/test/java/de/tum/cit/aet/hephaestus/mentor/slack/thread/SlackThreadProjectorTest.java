@@ -118,7 +118,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
-        assertThat(payload.path("reason").asString()).contains("opted out").contains("unknown, not none");
+        assertThat(payload.path("reason").asString()).contains("does not read").contains("unknown");
         assertThat(payload.has("conversations")).isFalse();
     }
 

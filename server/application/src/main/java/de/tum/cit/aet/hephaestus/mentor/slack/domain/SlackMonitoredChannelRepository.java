@@ -245,6 +245,17 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             nativeQuery = true)
     List<Long> lockByWorkspaceId(@Param("workspaceId") long workspaceId);
 
+    /** The caller holds the channel lock. No team can inherit rows of a previous setup. */
+    @Modifying
+    @Query(value = """
+        DELETE FROM slack_monitored_channel
+        WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId AND slack_team_id=:teamId
+          AND connection_id IS NULL AND consent_state='REVOKED'
+          AND NOT EXISTS (SELECT 1 FROM slack_message WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
+          AND NOT EXISTS (SELECT 1 FROM slack_thread WHERE workspace_id=:workspaceId AND slack_channel_id=:channelId)
+        """, nativeQuery = true)
+    int discardUnbound(long workspaceId, String channelId, String teamId);
+
     /** Workspace purge: delete every allow-list row for one workspace. */
     long deleteByWorkspaceId(Long workspaceId);
 

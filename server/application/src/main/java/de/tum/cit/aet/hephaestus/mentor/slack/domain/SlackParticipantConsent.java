@@ -35,10 +35,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "slack_participant_consent",
-        check =
-                @CheckConstraint(
-                        name = "ck_slack_unbound_refusal",
-                        constraint = "slack_team_id<>'' OR ingestion_opted_out"))
+        check = @CheckConstraint(name = "ck_slack_consent_team", constraint = "btrim(slack_team_id)<>''"))
 @IdClass(SlackParticipantConsent.Id.class)
 @Getter
 @Setter
@@ -50,7 +47,7 @@ public class SlackParticipantConsent {
     private Long workspaceId;
 
     @jakarta.persistence.Id
-    @Column(name = "slack_team_id", nullable = false, length = 32)
+    @Column(name = "slack_team_id", nullable = false, length = 128)
     private String slackTeamId;
 
     @jakarta.persistence.Id

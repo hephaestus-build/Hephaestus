@@ -405,8 +405,6 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
     @Test
     void register_new_landsInPending_created() {
-        when(monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(WS, CHANNEL))
-                .thenReturn(Optional.empty());
         when(monitoredChannelRepository.save(any())).thenAnswer(inv -> {
             SlackMonitoredChannel saved = inv.getArgument(0);
             saved.setId(1L);
@@ -476,8 +474,6 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     void register_noSlackConnection_throwsNotFound() {
         // A purely-admin registration of an unseen channel needs an ACTIVE Slack connection to know the team id; its
         // absence is a 404.
-        when(monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(WS, CHANNEL))
-                .thenReturn(Optional.empty());
         when(slackConnections.findActive(WS)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service().register(WS, CHANNEL, "general", EventSteps.untracked()))

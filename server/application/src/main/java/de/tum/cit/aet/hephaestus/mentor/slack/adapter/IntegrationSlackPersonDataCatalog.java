@@ -10,15 +10,16 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
@@ -36,7 +37,6 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final IdentityProviderLookup providers;
-    private final MessageHistory history;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -84,8 +84,8 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                 "slack_participant_consent",
                 "slack_participant_consent",
                 """
-                EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:slackUsers AS jsonb)) AS i("workspaceId" bigint,"teamId" text,subject text)
-                  WHERE t.workspace_id=i."workspaceId" AND t.slack_team_id=i."teamId" AND t.slack_user_id=i.subject)
+                EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:slackUsers AS jsonb)) AS i("teamId" text,subject text)
+                  WHERE t.slack_team_id=i."teamId" AND t.slack_user_id=i.subject)
                 """,
                 "workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at",
                 "workspace_id,slack_team_id,slack_user_id",
@@ -94,26 +94,45 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
             public PersonDataSelection select(PersonScope person) {
                 return selectUsing(Map.of("slackUsers", mapper.writeValueAsString(slackUsers(person))));
             }
+
+            @Override
+            public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+                // A migrated row gives the effective exclusion and its time. It cannot say who made the choice.
+                return super.export(participantKeys(selection, frozenScope), frozenScope);
+            }
+
+            @Override
+            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                return super.erase(participantKeys(selection, frozenScope), frozenScope);
+            }
         };
     }
 
-    private record SlackUser(long workspaceId, String teamId, String subject) {}
-
-    private List<SlackUser> slackUsers(PersonScope person) {
+    private List<PersonIdentity> slackUsers(PersonScope person) {
         Long slack = providers
                 .findId(IdentityProviderType.SLACK, SlackConversationIdentityResolver.SLACK_SERVER_URL)
                 .orElse(null);
         if (slack == null) return List.of();
-        Map<String, List<String>> subjectsByTeam = person.identities().stream()
-                .filter(identity -> identity.providerId() == slack
-                        && !identity.providerTeamId().isEmpty())
-                .collect(Collectors.groupingBy(
-                        PersonIdentity::providerTeamId,
-                        Collectors.mapping(PersonIdentity::subject, Collectors.toList())));
-        return history.findWorkspaceIdsByTeam(subjectsByTeam.keySet()).entrySet().stream()
-                .flatMap(team -> team.getValue().stream()
-                        .flatMap(workspaceId -> subjectsByTeam.getOrDefault(team.getKey(), List.of()).stream()
-                                .map(subject -> new SlackUser(workspaceId, team.getKey(), subject))))
+        return person.identities().stream()
+                .filter(identity -> identity.providerId() == slack && identity.teamId() != null)
                 .toList();
+    }
+
+    /** A Resume can hold both the old workspace/user key and the exact keys that replaced it. */
+    private PersonDataSelection participantKeys(PersonDataSelection selection, PersonScope frozenScope) {
+        if (selection.rows().isEmpty()) return selection;
+        var keys = new LinkedHashSet<PersonDataSelection.RowKey>();
+        for (var identity : slackUsers(frozenScope)) {
+            String team = identity.providerTeamId();
+            for (var row : selection.rows()) {
+                var columns = row.columns();
+                if (!identity.subject().equals(columns.get("slack_user_id"))
+                        || !team.equals(columns.getOrDefault("slack_team_id", team))) continue;
+                var exact = new LinkedHashMap<>(columns);
+                exact.put("slack_team_id", team);
+                keys.add(new PersonDataSelection.RowKey(exact));
+            }
+        }
+        return new PersonDataSelection(List.copyOf(keys));
     }
 }

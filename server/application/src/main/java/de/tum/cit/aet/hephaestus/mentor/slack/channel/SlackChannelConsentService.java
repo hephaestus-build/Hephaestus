@@ -121,21 +121,10 @@ public class SlackChannelConsentService {
      * <p>The remote Slack lookups for channel metadata run <em>before</em> the transaction so no
      * pooled connection is held across rate-limited network I/O; the DB writes then commit in one short transaction.
      *
-     * @return the registration outcome, carrying whether a new row was created (201) or an existing one returned (200)
+     * @return the registration outcome, carrying whether the channel was new (201) or already listed (200)
      */
     public RegistrationOutcome register(
             long workspaceId, String slackChannelId, @Nullable String channelName, EventSteps attempt) {
-        var existing = monitoredChannelRepository.findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId);
-        if (existing.isPresent()) {
-            String resolvedName = resolveChannelName(workspaceId, slackChannelId, channelName);
-            return connected(
-                    workspaceId,
-                    existing.get().getSlackTeamId(),
-                    existing.get().getConnectionId(),
-                    () -> applyExistingRegistrationInTx(
-                            workspaceId, slackChannelId, existing.get().getConnectionId(), resolvedName, attempt));
-        }
-
         var source = slackConnections
                 .findActive(workspaceId)
                 .filter(team -> !team.teamId().isBlank())
@@ -149,20 +138,22 @@ public class SlackChannelConsentService {
         String resolvedName = resolveName(channelName, info);
 
         return connected(workspaceId, teamId, source.connection().connectionId(), () -> {
-            // Re-check inside the tx: a concurrent registration (e.g. the bot's own member_joined_channel from the
-            // queued join) may have created the row since the pre-tx read.
-            if (monitoredChannelRepository
-                    .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
-                    .isPresent()) {
-                return applyExistingRegistrationInTx(
-                        workspaceId, slackChannelId, source.connection().connectionId(), resolvedName, attempt);
-            }
+            var existing = channelLocks.hold(workspaceId, slackChannelId).orElse(null);
+            var binding = existing == null ? null : existing.getConnectionId();
+            if (existing != null
+                    && (!teamId.equals(existing.getSlackTeamId())
+                            || (binding != null
+                                    && binding != source.connection().connectionId())))
+                throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
             if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
-                return new RegistrationOutcome(
-                        describe(monitoredChannelRepository
-                                .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
-                                .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId))),
-                        false);
+                if (existing == null) throw new EntityNotFoundException("Slack channel", slackChannelId);
+                return new RegistrationOutcome(describe(existing), false);
+            }
+            if (existing != null) {
+                if (binding != null) return applyExistingRegistrationInTx(existing, resolvedName);
+                // An unproven import cannot acquire a connection. Replace only the empty monitor after revocation.
+                if (monitoredChannelRepository.discardUnbound(workspaceId, slackChannelId, teamId) != 1)
+                    throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
             }
             SlackMonitoredChannel channel = new SlackMonitoredChannel();
             channel.setWorkspaceId(workspaceId);
@@ -172,27 +163,22 @@ public class SlackChannelConsentService {
             channel.setChannelName(resolvedName);
             channel.setConsentState(ConsentState.PENDING);
             SlackMonitoredChannel saved = monitoredChannelRepository.save(channel);
-            var registered = recordAudit(workspaceId, slackChannelId, null, ConsentState.PENDING, null);
+            var registered = recordAudit(
+                    workspaceId,
+                    slackChannelId,
+                    existing == null ? null : ConsentState.REVOKED,
+                    ConsentState.PENDING,
+                    null);
             if (needsJoin) joins.enqueue(saved, Objects.requireNonNull(registered.getId()));
-            return new RegistrationOutcome(describe(saved), true);
+            return new RegistrationOutcome(describe(saved), existing == null);
         });
     }
 
     /** DB-only tail of a registration that found an existing row; must run inside the caller's transaction. */
     private RegistrationOutcome applyExistingRegistrationInTx(
-            long workspaceId,
-            String slackChannelId,
-            @Nullable Long connectionId,
-            @Nullable String resolvedName,
-            EventSteps attempt) {
-        SlackMonitoredChannel channel = channelLocks
-                .hold(workspaceId, slackChannelId)
-                .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
-        if (connectionId == null || !connectionId.equals(channel.getConnectionId()))
-            throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
-        if (!attempt.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
-            return new RegistrationOutcome(describe(channel), false);
-        }
+            SlackMonitoredChannel channel, @Nullable String resolvedName) {
+        long workspaceId = channel.getWorkspaceId();
+        String slackChannelId = channel.getSlackChannelId();
         boolean changed = updateChannelName(channel, resolvedName);
         if (channel.getConsentState() == ConsentState.REVOKED) {
             ConsentState from = channel.getConsentState();
@@ -359,12 +345,6 @@ public class SlackChannelConsentService {
         }
     }
 
-    private @Nullable String resolveChannelName(
-            long workspaceId, String slackChannelId, @Nullable String fallbackName) {
-        var info = slackMessageService.lookupConversation(workspaceId, slackChannelId);
-        return resolveName(fallbackName, info == null ? null : info.orElse(null));
-    }
-
     private static @Nullable String resolveName(@Nullable String fallbackName, @Nullable SlackConversationInfo info) {
         if (info != null && info.channelName() != null && !info.channelName().isBlank()) {
             return info.channelName();
@@ -380,7 +360,7 @@ public class SlackChannelConsentService {
         return true;
     }
 
-    /** Whether {@link #register} created a new allow-list row (201) or returned an existing one (200). */
+    /** Whether {@link #register} added a new channel (201) or found an existing one (200). */
     public record RegistrationOutcome(SlackMonitoredChannelDTO channel, boolean created) {}
 
     // --- platform-event wrappers (Slack channel-lifecycle handlers) ---

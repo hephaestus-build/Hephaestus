@@ -118,8 +118,32 @@ class RepositoryConnectionMigrationTest {
             SELECT gen_random_uuid(),w,981002,'synthetic','ISSUE_CREATED',now() FROM unnest(ARRAY[981004,981014]) w;
             INSERT INTO activity_event(id,workspace_id,event_key,event_type,occurred_at)
             VALUES(gen_random_uuid(),981004,'missing','ISSUE_CREATED',now());
-            INSERT INTO slack_participant_consent(workspace_id,slack_user_id,ingestion_opted_out)
-            VALUES (981004,'U1',true),(981004,'U2',false);
+            UPDATE workspace SET account_login='old-login' WHERE id=981001;
+            UPDATE organization SET login=repeat('g',255) WHERE id=981001;
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
+            VALUES (981050,981002,'GITLAB','981050','DISCONNECTED','{"mode":"GITLAB"}','https://b.example.test','https://b.example.test',77);
+            INSERT INTO account(id,display_name) VALUES (981001,'Maintainer'),(981002,'Contributor');
+            INSERT INTO membership(workspace_id,account_id,role,role_source)
+            VALUES (981001,981001,'OWNER','PERSON'),(981001,981002,'MEMBER','PROVIDER'),
+                   (981004,981001,'OWNER','PERSON');
+            INSERT INTO workspace_join_link(workspace_id,created_at,expires_at,token)
+            VALUES (981004,now(),now()+interval '1 day',repeat('x',43));
+            INSERT INTO provider_event(workspace_id,provider,subject,scope_key,delivery_key,payload,state,attempt,failures,
+                  lease_epoch,received_at,available_at,sender)
+            SELECT 981001,'gitlab','gitlab.?connection.7.note','scope',k,'{}'::bytea,'QUEUED',0,0,0,now(),now(),s::jsonb
+            FROM (VALUES ('verified','{"type":"WEBHOOK","workspaceId":981001,"connectionId":981001}'),
+                         ('foreign','{"type":"WEBHOOK","workspaceId":981001,"connectionId":981002}'),
+                         ('unproven',NULL)) AS receipt(k,s);
+            INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,provider_team_id,origin)
+            SELECT n,w,'SLACK',n::text,state,'{"mode":"SLACK"}',team,'https://slack.com'
+            FROM (VALUES (981041,981004,'ACTIVE','TA'),(981042,981004,'DISCONNECTED','TB'),
+                         (981043,981005,'DISCONNECTED',repeat('C',128))) teams(n,w,state,team);
+            INSERT INTO identity_restriction(id,provider_id,provider_team_id,provider_user_key,kind)
+            SELECT gen_random_uuid(),id,'TA','U3','ERASED' FROM identity_provider
+            WHERE type='SLACK' AND server_url='https://slack.com';
+            INSERT INTO slack_participant_consent(workspace_id,slack_user_id,ingestion_opted_out,decided_at)
+            SELECT w,u,v,'2026-01-02T00:00:00Z' FROM (VALUES
+                (981004,'U1',true),(981004,'U2',false),(981004,'U3',true),(981005,'U1',true)) choices(w,u,v);
             UPDATE repository_to_monitor SET generated_paths='["build/**"]' WHERE id=981014;
             INSERT INTO review_scope_repository(workspace_id,repository_monitor_id,base_branches)
             VALUES (981014,981014,'[]'),(981013,981013,'["release"]'),(981006,981006,'[]');
@@ -138,8 +162,46 @@ class RepositoryConnectionMigrationTest {
                         new ClassLoaderResourceAccessor(),
                         DatabaseFactory.getInstance()
                                 .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.execute(owner, """
+                INSERT INTO slack_participant_consent(workspace_id,slack_user_id,ingestion_opted_out)
+                VALUES (981006,'U4',true);
+                INSERT INTO membership(workspace_id,account_id,role,role_source)
+                VALUES (981004,981002,'MEMBER','PROVIDER');
+                """);
+            assertThatThrownBy(() -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG))
+                    .hasStackTraceContaining("SQL Precondition failed.  Expected '0' got '1'");
+            PracticeMigrationFixture.execute(owner, """
+                INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,provider_team_id,origin)
+                VALUES (981045,981006,'SLACK','981045','ACTIVE','{"mode":"SLACK"}','TD','https://slack.com');
+                """);
+            assertThatThrownBy(() -> PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG))
+                    .hasStackTraceContaining("Cannot confirm the roster for 1 workspaces with 1 provider memberships");
+            PracticeMigrationFixture.execute(owner, """
+                UPDATE membership SET left_at=now(),last_left_at=now() WHERE workspace_id=981004 AND account_id=981002;
+                """);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT slack_team_id FROM slack_participant_consent WHERE workspace_id=981006 AND ingestion_opted_out
+                """)).containsExactly("TD");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id || ':' || account_login || ':' || membership_connection_id FROM workspace
+                WHERE id IN (981001,981002) ORDER BY id
+                """))
+                .containsExactly("981001:" + "g".repeat(255) + ":981001", "981002:lab:981002");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT workspace_id::text FROM workspace_join_link WHERE workspace_id=981004
+                """)).isEmpty();
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT workspace_id || ':' || role FROM membership WHERE workspace_id IN (981001,981004)
+                AND left_at IS NULL ORDER BY workspace_id,account_id
+                """))
+                .containsExactly("981001:OWNER", "981001:MEMBER", "981004:OWNER");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT delivery_key || ':' || coalesce(connection_id::text,'unbound')
+                FROM provider_event WHERE workspace_id=981001 ORDER BY delivery_key
+                """))
+                .containsExactly("foreign:unbound", "unproven:unbound", "verified:981001");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id::text FROM item WHERE id=981012 AND connection_id IS NULL AND removed_at='2024-01-01'
                 """)).containsExactly("981012");
@@ -170,9 +232,17 @@ class RepositoryConnectionMigrationTest {
                 """))
                 .containsExactly("981004:missing:unbound", "981004:synthetic:unbound", "981014:synthetic:981032");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT slack_user_id FROM slack_participant_consent
-                WHERE workspace_id=981004 AND slack_team_id='' AND ingestion_opted_out ORDER BY slack_user_id
-                """)).containsExactly("U1", "U2");
+                SELECT slack_team_id || ':' || slack_user_id || ':' || ingestion_opted_out
+                FROM slack_participant_consent WHERE workspace_id IN (981004,981005)
+                AND decided_at='2026-01-02T00:00:00Z' ORDER BY slack_team_id,slack_user_id
+                """))
+                .containsExactly(
+                        "C".repeat(128) + ":U1:true",
+                        "TA:U1:true",
+                        "TA:U2:false",
+                        "TB:U1:true",
+                        "TB:U2:false",
+                        "TB:U3:true");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT monitor_id::text FROM gitlab_item_retry WHERE monitor_id IN (981014,981015)
                 """)).containsExactly("981014");

@@ -165,12 +165,9 @@ public class SlackThreadProjector implements ThreadProjection {
         String team = grant.teamId();
         // A read never registers the Slack provider. Without its row, no account has a Slack identity yet.
         List<String> subjects = linkedSubjects(audienceAccountId, team);
-        // An opted-out author's messages are never stored, so their threads cannot be found either.
         if (subjects.stream().anyMatch(subject -> !participantConsent.ingestionAllowed(workspaceId, team, subject)))
             return unavailable(
-                    root,
-                    "This developer opted out of Slack message ingestion, so their Slack conversations are unknown, not"
-                            + " none.");
+                    root, "Hephaestus does not read this person's Slack messages. Their conversations are unknown.");
         if (subjects.isEmpty())
             return unavailable(
                     root,
