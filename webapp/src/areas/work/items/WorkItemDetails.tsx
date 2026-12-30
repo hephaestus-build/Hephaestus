@@ -216,7 +216,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 					)}
 					{Discussion && discussion && discussion.messages.length > 0 && (
 						<Suspense fallback={null}>
-							<Section title="Current discussion" level={level} data-agent-hidden>
+							<Section title="Thread" level={level} data-agent-hidden>
 								<Discussion discussion={discussion} actors={state.discussionActors} />
 							</Section>
 						</Suspense>

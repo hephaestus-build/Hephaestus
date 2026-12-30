@@ -345,13 +345,7 @@ export function ActivityTimelineRow({
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
 						{work && (
-							<WorkRowContent
-								itemId={item.itemId}
-								latestEvent={events[0]?.label}
-								inPlace={inPlace}
-								work={work}
-								captions={[]}
-							/>
+							<WorkRowContent itemId={item.itemId} inPlace={inPlace} work={work} captions={[]} />
 						)}
 						{item.activity && (
 							<div className="ps-5 empty:hidden">

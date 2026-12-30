@@ -181,6 +181,7 @@ it("removes a discussion when the reader can still open the item but no longer r
 		ts: threadTs,
 		sentAt: new Date("2026-10-19T12:00:00Z"),
 		author: "U123",
+		url: "https://trail.slack.com/archives/CRIDE/p1793373500123456",
 		reply: false,
 		edited: false,
 		text: "I can reproduce it offline.",
@@ -208,15 +209,16 @@ it("removes a discussion when the reader can still open the item but no longer r
 	const client = renderRouteAt(page);
 	await screen.findByText(message.text, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("860 bytes · png");
-	const discussion = screen.getByRole("heading", { name: "Current discussion" }).closest("section");
+	const discussion = screen.getByRole("heading", { name: "Thread" }).closest("section");
 	expect(discussion?.textContent).toContain("Ali");
+	expect(discussion?.querySelector("a")?.getAttribute("href")).toBe(message.url);
 	expect(discussion?.textContent).not.toContain("U123");
 	server.use(http.get(path, () => HttpResponse.json({ ...current, discussion: null })));
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });
 	});
 	await waitFor(() => expect(screen.queryByText(message.text)).toBeNull());
-	expect(screen.queryByText("Current discussion")).toBeNull();
+	expect(screen.queryByRole("heading", { name: "Thread" })).toBeNull();
 	expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(thread.title);
 });
 

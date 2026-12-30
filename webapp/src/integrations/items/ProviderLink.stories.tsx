@@ -23,7 +23,21 @@ export const MissingAddress = meta.story({
 		await expect(canvas.getByText("src/routes.ts:42")).toBeVisible();
 	},
 });
-export const Explicit = meta.story({ args: { explicit: true, children: "Open in GitLab" } });
+export const Explicit = meta.story({
+	args: { explicit: true, children: "Open in GitLab", className: "text-xs" },
+	play: async ({ canvas }) => {
+		const link = canvas.getByRole("link", { name: /Open in GitLab/u });
+		const arrow = link.querySelector("svg");
+		if (!arrow) {
+			throw new Error("Missing external link icon");
+		}
+		const center = (node: Element) => {
+			const box = node.getBoundingClientRect();
+			return box.y + box.height / 2;
+		};
+		await expect(Math.abs(center(link) - center(arrow))).toBeLessThanOrEqual(1);
+	},
+});
 export const UnsupportedAddress = meta.story({
 	args: { href: "file:///etc/hosts" },
 	play: async ({ canvas }) => {

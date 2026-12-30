@@ -759,7 +759,7 @@ export const AtlasWeek = meta.story({
 		const project = within(canvas.getByRole("list", { name: /atlas\/routing/u }));
 		await expect(project.getByText("Maya Chen")).toBeVisible();
 		await expect(project.queryByText("maya")).toBeNull();
-		await expect(project.queryAllByText(/Merge request · Merged/u)).toHaveLength(0);
+		await expect(project.getAllByText("Merge request · Merged")).toHaveLength(2);
 		await expect(groups[0]).toHaveAccessibleName(/atlas\/routing/u);
 		const label = canvas.getByText("atlas/routing");
 		await expect(getComputedStyle(label).fontSize).toBe(

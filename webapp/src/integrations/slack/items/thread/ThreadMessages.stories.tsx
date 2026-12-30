@@ -84,3 +84,29 @@ export const KnownProfile = meta.story({
 		await expect(canvas.queryByText("USAM")).toBeNull();
 	},
 });
+
+export const LinkedReply = meta.story({
+	args: {
+		discussion: {
+			...discussion,
+			messages: [
+				{
+					...message,
+					author: "USAM",
+					authorName: "Sam Rivera",
+					url: "https://trail.slack.com/archives/CRIDE/p1793373500123456",
+					details: { observedAt: sentAt, reactions: { eyes: 2 }, files: [] },
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Sam Rivera")).toBeVisible();
+		await expect(canvas.getByText("SR")).toBeVisible();
+		await expect(canvas.getByRole("link")).toHaveAttribute(
+			"href",
+			"https://trail.slack.com/archives/CRIDE/p1793373500123456",
+		);
+		await expect(canvas.getByRole("img", { name: "eyes" })).toHaveTextContent("👀");
+	},
+});

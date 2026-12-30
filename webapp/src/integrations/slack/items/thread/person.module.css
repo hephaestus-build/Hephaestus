@@ -5,12 +5,6 @@
 	flex: none;
 	max-width: 100%;
 }
-.photo > img:first-child {
-	aspect-ratio: 1;
-	object-fit: cover;
-	border-radius: 22%;
-	display: block;
-}
 .photo .corner {
 	position: absolute;
 	inset-inline-end: calc(-1 * var(--sl-space-2));
