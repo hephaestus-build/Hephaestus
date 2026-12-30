@@ -77,7 +77,7 @@ class ShippedWorkflowIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         transactions.executeWithoutResult(ignored -> {
             catalog.acquire();
-            workspaces.lock(workspace).orElseThrow();
+            assertThat(workspaces.lock(workspace)).isPresent();
             owners.ofWorkspaceJob(workspace);
             workflows.installShipped(workspace);
             workflows.installShipped(workspace);
