@@ -96,13 +96,6 @@ public class ReviewPractice {
     @Column(name = "sealed_feedback_mode", length = 16)
     private @Nullable FeedbackMode sealedFeedbackMode;
 
-    /** Capture decided the practice: Ready to run, or Withheld or Failed with its reason. */
-    public void decideCapture(ReviewPracticeStatus decision, @Nullable String decisionReason) {
-        if (status == decision) return;
-        move(decision);
-        reason = decisionReason;
-    }
-
     public void start() {
         move(ReviewPracticeStatus.RUNNING);
     }

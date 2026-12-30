@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -70,7 +69,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             MemberReviewScopeAdapter.class,
                             ReviewedMonitorsAdapter.class,
                             ReviewRepositorySelection.class,
-                            ResultAdmissionPolicy.class,
                             ResultViewQuery.class,
                             ResultPresentation.class,
                             ResultVisibilityPolicy.class,
@@ -153,7 +151,6 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ReviewedMonitors.class);
             assertThat(app).hasSingleBean(MemberReviewScope.class);
             assertThat(app).hasSingleBean(RepositoryMonitorReplacement.class);
-            assertThat(app).hasSingleBean(ResultAdmissionPolicy.class);
             assertThat(app).doesNotHaveBean(ReviewServiceImpl.class);
         });
     }

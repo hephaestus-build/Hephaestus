@@ -46,7 +46,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
@@ -174,9 +173,6 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     @MockitoBean
     ReviewBudget budget;
-
-    @MockitoBean
-    ReviewAttemptGuard ownership;
 
     ReviewIntegrationData.Scenario scenario;
 
