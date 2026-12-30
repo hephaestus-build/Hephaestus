@@ -1,15 +1,18 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/gitlab/components/Mark";
+import { filePartLabel } from "@/integrations/items/file-part";
 import { people } from "./people";
 import { mergeRequest, project, group } from "./vocabulary";
 
 export const adapter = {
+	people,
+	partLabel: (anchor, { gitlab }) =>
+		filePartLabel(anchor, gitlab?.work.type === "PULL_REQUEST" ? gitlab.changes : undefined),
 	activityMeasures: [
 		{ kind: "scm.pull_request", label: "Merge requests", state: "OPEN" },
 		{ kind: "scm.pull_request_review", label: "Approvals", state: "APPROVED" },
 		{ kind: "scm.issue", label: "Issues", state: "OPEN" },
 	],
-	people,
 	provider: "GITLAB",
 	publicHost: "gitlab.com",
 	scopeKind: "scm.project",

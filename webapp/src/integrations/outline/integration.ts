@@ -1,5 +1,6 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
+import { contents } from "./components/passages";
 import { people } from "./people";
 
 export const activityNouns = {
@@ -8,9 +9,15 @@ export const activityNouns = {
 };
 
 export const adapter = {
+	people,
+	partLabel(anchor, { outline }) {
+		return (
+			contents(outline?.text ?? "").find(({ words }) => anchor === `passage:${words}`)?.words ??
+			null
+		);
+	},
 	activityMeasures: [{ kind: "docs.document", label: "Documents" }],
 	activityNouns: new Map(Object.entries(activityNouns)),
-	people,
 	provider: "OUTLINE",
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",

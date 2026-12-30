@@ -21,7 +21,7 @@ import {
 } from "@/integrations/gitlab/components/states";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { ci, headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
-import { filePart } from "@/integrations/items/item-part";
+import { filePart } from "@/integrations/items/file-part";
 import type { NativeProps } from "@/integrations/native";
 import { isAvailableReference } from "@/lib/item-reference";
 import { adapter as integration } from "./integration";

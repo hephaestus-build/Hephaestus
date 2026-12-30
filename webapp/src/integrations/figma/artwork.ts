@@ -8,7 +8,7 @@ import {
 } from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
-import { boardPart } from "@/integrations/items/item-part";
+import { boardPart } from "./board-part";
 import { adapter as integration, activityNouns } from "./integration";
 
 const activities = new Map<string, NativeActivity>([
@@ -77,9 +77,9 @@ export const adapter = {
 			// `section:<sectionId>` is one section. `sticky:<elementId>` is one sticky note in its section.
 			renderPart(anchor: string) {
 				const part = boardPart(anchor, figma);
-				return (
-					part && createElement(BoardPart, { section: part.section, elementId: part.sticky?.id })
-				);
+				return part
+					? createElement(BoardPart, { section: part.section, elementId: part.sticky?.id })
+					: undefined;
 			},
 		};
 	},

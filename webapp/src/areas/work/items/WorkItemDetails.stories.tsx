@@ -42,7 +42,7 @@ const events = [
 		actor: exampleReference({ ...merge.origin, kind: "person", id: "42", title: "Nia Vale" }),
 		text: "I tried a reload with two waypoints. Both stayed on the map.",
 	},
-	{ kind: "PULL_REQUEST_OPENED", occurredAt: detail.work.createdAt ?? minutesBefore(47) },
+	{ kind: "PULL_REQUEST_OPENED", occurredAt: detail.work.createdAt },
 ];
 
 function nativeChange(change: GitHubDetail | GitLabDetail, level: 2 | 3) {

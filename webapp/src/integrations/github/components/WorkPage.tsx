@@ -22,7 +22,7 @@ import { GitHubFilesChanged } from "@/integrations/github/items/pull-request/Fil
 import { GitHubReviewers } from "@/integrations/github/items/pull-request/MergeBox";
 import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/repository/Repository";
 import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
-import { filePart } from "@/integrations/items/item-part";
+import { filePart } from "@/integrations/items/file-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { commentLine, ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
 import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";

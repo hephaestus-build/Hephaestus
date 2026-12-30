@@ -69,6 +69,7 @@ export interface ActivityMeasure {
 }
 
 export interface LibraryAdapter {
+	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
 	people?: PeopleAdapter;
 	order?: number;
