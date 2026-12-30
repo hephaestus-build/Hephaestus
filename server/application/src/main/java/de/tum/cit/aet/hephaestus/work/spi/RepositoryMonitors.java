@@ -21,6 +21,10 @@ public class RepositoryMonitors {
         return all(tool -> tool.ofWorkspace(workspaceId)).toList();
     }
 
+    public List<MonitoredRepository> repositories(long workspaceId) {
+        return all(tool -> tool.repositories(workspaceId)).toList();
+    }
+
     public List<RepositoryMonitor> ofSource(long workspaceId, long connectionId) {
         return all(tool -> tool.ofSource(workspaceId, connectionId)).toList();
     }

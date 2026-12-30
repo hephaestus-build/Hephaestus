@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -82,6 +83,9 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private RepositoryRepository repositories;
+
+    @Autowired
+    private RepositoryMonitors workspaceMonitors;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -186,8 +190,8 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any(), any());
-        var preparer =
-                new ReviewRepositoryPreparer(git, pullRequests, connections, credentials, repositories, providerLookup);
+        var preparer = new ReviewRepositoryPreparer(
+                git, pullRequests, connections, credentials, repositories, workspaceMonitors, providerLookup);
         checkouts = new ScmRepositoryCheckouts(
                 git, snapshots, preparer, credentials, pullRequests, ScmLabelFixtures.manifests());
         loader = new ScmContextLoader(

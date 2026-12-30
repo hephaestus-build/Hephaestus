@@ -293,7 +293,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     origins,
                     new CommitIdentityResolutionProperties(true, 50),
                     List.of(adapter),
-                    scopes,
+                    List.of(scopes),
                     sourceConnections,
                     connectionStatus,
                     meters);
@@ -793,7 +793,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(gitLabIdentities(gitlab, mock(Removals.class))),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1002,7 +1002,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1050,7 +1050,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1101,7 +1101,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1132,7 +1132,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1166,7 +1166,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 meters);
@@ -1879,7 +1879,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 origins,
                 new CommitIdentityResolutionProperties(true, batchSize),
                 List.of(new TableProvider()),
-                scopes,
+                List.of(scopes),
                 sourceConnections,
                 connectionStatus,
                 registry);

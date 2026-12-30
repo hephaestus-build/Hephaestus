@@ -13,6 +13,9 @@ import java.util.Optional;
 public interface ToolRepositories extends ToolRepositoryRemovals, ToolRepositorySettings {
     List<RepositoryMonitor> ofWorkspace(long workspaceId);
 
+    /** The stored repositories that the monitors of the workspace's current sources cover, one for each monitor. */
+    List<MonitoredRepository> repositories(long workspaceId);
+
     /** The monitors of this connection while it is the current source of its server, in the workspace. */
     List<RepositoryMonitor> ofSource(long workspaceId, long connectionId);
 

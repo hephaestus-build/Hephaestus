@@ -22,11 +22,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.SharedToolRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.SharedToolRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -89,8 +89,8 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock());
-        var monitors =
-                new RepositoryMonitors(List.of(new SharedToolRepositories(repositoryToMonitorRepository, mock())));
+        var monitors = new RepositoryMonitors(
+                List.of(new SharedToolRepositories(repositoryToMonitorRepository, mock(), mock())));
         eraser = new ScmWorkspaceContentEraser(
                 links,
                 roots,

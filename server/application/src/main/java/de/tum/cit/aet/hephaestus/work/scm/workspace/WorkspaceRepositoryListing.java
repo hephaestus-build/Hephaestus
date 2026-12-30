@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitoredRepositoryRow;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -19,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceRepositoryListing {
     private final WorkspaceAccessService access;
     private final RepositoryMonitors monitors;
-    private final RepositoryRepository repositories;
     private final RepositoryReadAccess repositoryReadAccess;
     private final WorkspaceMemberships memberships;
 
@@ -35,9 +33,9 @@ public class WorkspaceRepositoryListing {
         }
         Set<Long> readable = repositoryReadAccess.confirmedMonitors(
                 workspaceId, connectionId, () -> memberships.currentAccountIds(workspaceId));
-        return repositories.findMonitoredRepositories(workspaceId).stream()
-                .filter(row -> row.getConnectionId() == connectionId && readable.contains(row.getMonitorId()))
-                .map(MonitoredRepositoryRow::getNameWithOwner)
+        return monitors.repositories(workspaceId).stream()
+                .filter(row -> row.connectionId() == connectionId && readable.contains(row.monitorId()))
+                .map(MonitoredRepository::path)
                 .sorted()
                 .toList();
     }

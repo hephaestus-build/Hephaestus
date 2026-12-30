@@ -337,8 +337,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private Pipeline pipeline(GitRepositoryManager git, @Nullable GitTreeSnapshots snapshots) {
         var access = new ScmRepositoryAccess(sourceConnections, items, repositories, credentials, git, providerLookup);
-        var preparer =
-                new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
+        var preparer = new ReviewRepositoryPreparer(
+                git, pulls, sourceConnections, credentials, repositories, workspaceMonitors, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent, workspaceMonitors);
         var workLookup = new ScmWorkLookup(

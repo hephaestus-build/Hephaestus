@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.SharedToolRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.adapter.SharedToolRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import java.util.List;
@@ -45,7 +45,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
             scope,
             new ReviewRepositorySelection(targets),
-            new RepositoryMonitors(List.of(new SharedToolRepositories(monitors, mock()))),
+            new RepositoryMonitors(List.of(new SharedToolRepositories(monitors, mock(), mock()))),
             items,
             indexed,
             mock(MembershipReviewSelection.class),

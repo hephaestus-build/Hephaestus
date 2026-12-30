@@ -6,13 +6,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitoredRepositoryRow;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
@@ -56,7 +55,6 @@ public class ScmPlaces implements PlaceReader {
     private final WorkspaceMirror mirror;
     private final ScmReferences references;
     private final RepositoryReadAccess access;
-    private final RepositoryRepository repositories;
     private final RepositoryMonitors monitors;
     private final TeamRepository teams;
     private final WorkspaceTeamSettingsService settings;
@@ -220,31 +218,29 @@ public class ScmPlaces implements PlaceReader {
         if (readable.isEmpty()) return;
         var states = monitors.ofWorkspace(workspaceId).stream()
                 .collect(Collectors.toMap(RepositoryMonitor::id, Function.identity()));
-        repositories.findMonitoredRepositories(workspaceId).stream()
-                .filter(row ->
-                        readable.containsKey(new RepositoryReadAccess.Source(row.getConnectionId(), row.getId())))
-                .sorted(Comparator.comparing(MonitoredRepositoryRow::getNameWithOwner)
-                        .thenComparingLong(MonitoredRepositoryRow::getMonitorId))
+        monitors.repositories(workspaceId).stream()
+                .filter(row -> readable.containsKey(new RepositoryReadAccess.Source(row.connectionId(), row.id())))
+                .sorted(Comparator.comparing(MonitoredRepository::path)
+                        .thenComparingLong(MonitoredRepository::monitorId))
                 .forEach(row -> {
-                    var source =
-                            page.onConnection(row.getConnectionId()).sources().get(row.getProviderId());
+                    var source = page.onConnection(row.connectionId()).sources().get(row.providerId());
                     if (source == null) return;
-                    var full = row.getNameWithOwner();
+                    var full = row.path();
                     var node = nodes.computeIfAbsent(
-                            PlaceReader.key(source.kind(), REPOSITORY, row.getId()),
+                            PlaceReader.key(source.kind(), REPOSITORY, row.id()),
                             key -> new Node(
                                     source,
                                     key,
                                     source.manifest().placeCodes().repository(),
                                     ScmItemEvents.REPOSITORY.value(),
-                                    Long.toString(row.getId()),
+                                    Long.toString(row.id()),
                                     full.substring(full.lastIndexOf('/') + 1),
                                     full,
                                     source.pageUrl(full)));
                     node.connections.add(source.origin());
                     node.shown = true;
-                    node.coverage.add(coverage(states.get(row.getMonitorId())));
-                    var parent = byPath.getOrDefault(row.getProviderId(), Map.of())
+                    node.coverage.add(coverage(states.get(row.monitorId())));
+                    var parent = byPath.getOrDefault(row.providerId(), Map.of())
                             .get(path(full.substring(0, Math.max(0, full.lastIndexOf('/')))));
                     node.parent = parent == null ? null : parent.key;
                 });

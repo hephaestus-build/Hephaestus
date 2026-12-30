@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +34,7 @@ class ScmReferencesTest extends BaseUnitTest {
     private static final String SERVER = "https://code.example:8443";
     private final RepositorySources connections = mock(RepositorySources.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
-    private final RepositoryRepository repositories = mock(RepositoryRepository.class);
+    private final RepositoryMonitors repositories = mock(RepositoryMonitors.class);
     private final ScmReferences references = new ScmReferences(
             connections,
             repositories,
@@ -141,10 +143,10 @@ class ScmReferencesTest extends BaseUnitTest {
     void shouldRejectMissingAndAmbiguousConnections() {
         connect(IntegrationKind.GITHUB);
         when(connections.providerIds(4L)).thenReturn(Map.of(8L, 7L, 9L, 7L));
-        var monitor = mock(RepositoryRepository.MonitoredRepositoryRow.class);
-        when(monitor.getId()).thenReturn(12L);
-        when(monitor.getConnectionId()).thenReturn(9L);
-        when(repositories.findMonitoredRepositories(4L)).thenReturn(List.of(monitor));
+        var levels = new FeatureLevels(Set.of(), Set.of(), null);
+        when(repositories.repositories(4L))
+                .thenReturn(List.of(new MonitoredRepository(
+                        1L, 9L, 12L, 1L, 7L, "group/project", null, false, true, null, levels)));
         var page = references.page(4L);
         var place = (Visible) page.repository(7L, 12L, "group/project");
         assertThat(place.origin().sourceKey()).isEqualTo("9");

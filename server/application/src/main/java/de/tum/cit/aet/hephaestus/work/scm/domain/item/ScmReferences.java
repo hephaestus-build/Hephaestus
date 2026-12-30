@@ -11,9 +11,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ScmReferences {
     private final RepositorySources connections;
-    private final RepositoryRepository repositories;
+    private final RepositoryMonitors monitors;
     private final IntegrationManifestRegistry manifests;
     private final IdentityProviderLookup providers;
     private final WorkReferences words;
@@ -57,8 +57,8 @@ public class ScmReferences {
         });
         var owners = new HashMap<Long, Long>();
         if (matched.values().stream().anyMatch(sources -> sources.size() > 1)) {
-            for (var monitor : repositories.findMonitoredRepositories(workspaceId)) {
-                owners.merge(monitor.getId(), monitor.getConnectionId(), (a, b) -> a.equals(b) ? a : 0L);
+            for (var monitor : monitors.repositories(workspaceId)) {
+                owners.merge(monitor.id(), monitor.connectionId(), (a, b) -> a.equals(b) ? a : 0L);
             }
         }
         return new Page(matched, owners, words, null);

@@ -1,11 +1,18 @@
-package de.tum.cit.aet.hephaestus.work.workspace.adapter;
+package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitoredRepositoryRow;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepository.FeatureLevels;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ToolRepositories;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,12 +27,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SharedToolRepositories implements ToolRepositories {
     private final RepositoryToMonitorRepository monitors;
+    private final RepositoryRepository repositories;
     private final RepositorySourceLocks locks;
 
     @Override
     public List<RepositoryMonitor> ofWorkspace(long workspaceId) {
         return monitors.findByWorkspaceId(workspaceId).stream()
                 .map(SharedToolRepositories::monitor)
+                .toList();
+    }
+
+    @Override
+    public List<MonitoredRepository> repositories(long workspaceId) {
+        return repositories.findMonitoredRepositories(workspaceId).stream()
+                .map(SharedToolRepositories::repository)
                 .toList();
     }
 
@@ -150,6 +165,32 @@ public class SharedToolRepositories implements ToolRepositories {
             var patterns = paths.get(monitor.getId());
             if (patterns != null) monitor.setGeneratedPaths(patterns);
         }
+    }
+
+    private static MonitoredRepository repository(MonitoredRepositoryRow row) {
+        var everyone = EnumSet.noneOf(Feature.class);
+        var members = EnumSet.noneOf(Feature.class);
+        for (var feature : Feature.values()) {
+            var level = switch (feature) {
+                case ISSUES -> row.getIssuesAccess();
+                case CHANGES -> row.getMergeRequestsAccess();
+                case FILES -> row.getRepositoryAccess();
+            };
+            if (level == FeatureAccess.ENABLED) everyone.add(feature);
+            if (level == FeatureAccess.PRIVATE) members.add(feature);
+        }
+        return new MonitoredRepository(
+                row.getMonitorId(),
+                row.getConnectionId(),
+                row.getId(),
+                row.getNativeId(),
+                row.getProviderId(),
+                row.getNameWithOwner(),
+                row.getDefaultBranch(),
+                row.getPublicOnProvider(),
+                row.getPrivateOnProvider(),
+                row.getReadersListedAt(),
+                new FeatureLevels(everyone, members, row.getFeatureAccessReadAt()));
     }
 
     private static RepositoryMonitor monitor(RepositoryToMonitor row) {
