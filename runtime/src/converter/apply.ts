@@ -243,7 +243,7 @@ async function snapshot(client: Client, workspace: string) {
 	return { report, fingerprint, done: await complete(client, report) };
 }
 
-async function transaction<T>(client: Client, begin: string, body: () => Promise<T>) {
+export async function transaction<T>(client: Client, begin: string, body: () => Promise<T>) {
 	await client.query(begin);
 	try {
 		const result = await body();

@@ -24,6 +24,7 @@ await test("the offline bundle verifies the frozen release without a database or
 		["--apply", "4"],
 		["--inspect", "invented-private-value"],
 		["--inspect"],
+		["--transfer-conversations"],
 	]) {
 		const result = run(...invalid);
 		assert.equal(result.status, 1);

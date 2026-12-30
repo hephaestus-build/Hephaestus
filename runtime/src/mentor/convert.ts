@@ -1,4 +1,4 @@
-import { Client } from "pg";
+import type { Client } from "pg";
 import { z } from "zod";
 import { checksum, record } from "./transfer.ts";
 
@@ -12,22 +12,47 @@ const receipt = z.object({
 });
 // Run on a drained database. PostgreSQL renders timestamps so the transfer retains microseconds.
 const queries = [
-	`SELECT 'room' AS type, id, created_at AS at, parent_conversation_id AS parent, parent_entry_id AS fork,
+	{
+		order: "created_at,id",
+		sql: `SELECT 'room' AS type, id, created_at AS at, parent_conversation_id AS parent, parent_entry_id AS fork,
 	scope_epoch::text AS epoch, last_read_at AS read, cleared_through AS cleared, last_activity_at AS active,
-	slack_team_id AS team, slack_user_id AS "user", slack_channel_id AS channel FROM conversation`,
-	`SELECT 'entry' AS type, id, created_at AS at, conversation_id AS conversation, surface, request_id AS request,
+	slack_team_id AS team, slack_user_id AS "user", slack_channel_id AS channel FROM public.conversation`,
+	},
+	{
+		order: "conversation_id,seq",
+		sql: `SELECT 'entry' AS type, id, created_at AS at, conversation_id AS conversation, surface, request_id AS request,
 	basis_id AS basis, kind, seq::text, revision::text, edited_at AS edited, redacted_at AS redacted, vote,
 	turn_id AS turn, slack_ts AS native, slack_post_channel_id AS channel, slack_post_team_id AS team,
 	CASE WHEN redacted_at IS NULL THEN text ELSE '' END AS words,
-	CASE WHEN redacted_at IS NULL THEN payload END AS payload FROM conversation_entry`,
-	`SELECT 'turn' AS type, id, created_at AS at, conversation_id AS conversation, surface, request_id AS request,
+	CASE WHEN redacted_at IS NULL THEN payload END AS payload FROM public.conversation_entry`,
+	},
+	{
+		order: "created_at,id",
+		sql: `SELECT 'turn' AS type, id, created_at AS at, conversation_id AS conversation, surface, request_id AS request,
 	basis_id AS basis, status, run_id AS run, started_at AS started, finished_at AS finished, error,
  jsonb_build_object('attempt',attempt,'admission',admission,'page',page_context,'failedCall',failed_call,'status',failed_call_status,
- 'failure',failure_cause,'queued',queued_at,'loads',tools_loads,'outline',outline_context,'withFile',with_file,'recordedBasis',recorded_basis_id) AS details FROM conversation_turn`,
+ 'failure',failure_cause,'queued',queued_at,'loads',tools_loads,'outline',outline_context,'withFile',with_file,'recordedBasis',recorded_basis_id) AS details FROM public.conversation_turn`,
+	},
 ];
-export async function convert(client: Client, url: string, token: string) {
+export async function transferConversations(client: Client) {
+	const url = process.env.HEPHAESTUS_RUNTIME_URL;
+	const token = process.env.HEPHAESTUS_RUNTIME_TOKEN;
+	if (url === undefined || url.length === 0 || token === undefined || token.length < 32) {
+		throw new Error("Runtime connection required");
+	}
+	await client.query("SET LOCAL TIME ZONE 'UTC'");
+	const source = await client.query<{ ready: boolean }>(`
+		SELECT pg_try_advisory_xact_lock(hashtext('hephaestus'), hashtext('database-migration'))
+			AND pg_has_role(current_user, 'hephaestus_app', 'USAGE')
+			AND NOT row_security_active('public.conversation')
+			AND NOT row_security_active('public.conversation_entry')
+			AND NOT row_security_active('public.conversation_turn')
+			AND NOT EXISTS (SELECT 1 FROM public.conversation_turn WHERE status IN ('QUEUED','RUNNING')) AS ready`);
+	if (source.rows[0]?.ready !== true) {
+		throw new Error("Conversation source incomplete, active or locked");
+	}
 	const { rows } = await client.query(
-		"SELECT DISTINCT workspace_id::text AS workspace, account_id::text AS person FROM conversation ORDER BY 1,2",
+		"SELECT DISTINCT workspace_id::text AS workspace, account_id::text AS person FROM public.conversation ORDER BY 1,2",
 	);
 	let total = 0;
 	for (const item of rows) {
@@ -71,37 +96,24 @@ export async function convert(client: Client, url: string, token: string) {
 				throw new Error("History checksum mismatch");
 			}
 		};
-		for (const sql of queries) {
-			const cursor = await client.query(
-				`SELECT row_to_json(s) AS value FROM (${sql} WHERE workspace_id=$1 AND account_id=$2 ORDER BY ${sql.includes("FROM conversation_entry") ? "conversation_id,seq" : "created_at,id"}) s`,
+		for (const { sql, order } of queries) {
+			await client.query(
+				`DECLARE history NO SCROLL CURSOR FOR SELECT row_to_json(s) AS value FROM (${sql} WHERE workspace_id=$1 AND account_id=$2 ORDER BY ${order}) s`,
 				[workspace, person],
 			);
-			for (const { value } of cursor.rows) {
-				await copy({ ...value, workspace, person });
+			for (;;) {
+				const page = await client.query("FETCH FORWARD 128 FROM history");
+				for (const { value } of page.rows) {
+					await copy({ ...value, workspace, person });
+				}
+				if (page.rows.length < 128) {
+					break;
+				}
 			}
+			await client.query("CLOSE history");
 		}
 		await copy(null);
 		total += count;
 	}
 	return { owners: rows.length, records: total };
-}
-
-if (import.meta.main) {
-	const url = process.env.HEPHAESTUS_RUNTIME_URL;
-	const token = process.env.HEPHAESTUS_RUNTIME_TOKEN;
-	if (url === undefined || token === undefined || url.length === 0 || token.length === 0) {
-		throw new Error("Runtime connection required");
-	}
-	const client = new Client();
-	await client.connect();
-	try {
-		await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-		const result = await convert(client, url, token);
-		await client.query("COMMIT");
-		process.stdout.write(`${JSON.stringify(result)}\n`);
-	} catch {
-		throw new Error("Conversation transfer failed");
-	} finally {
-		await client.end();
-	}
 }

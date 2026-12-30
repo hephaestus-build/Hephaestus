@@ -1,5 +1,6 @@
 import { Client } from "pg";
-import { apply, inspect } from "./apply.ts";
+import { transferConversations } from "#src/mentor/convert.ts";
+import { apply, inspect, transaction } from "./apply.ts";
 import { release } from "./release.ts";
 
 export async function run(args: string[]) {
@@ -7,7 +8,9 @@ export async function run(args: string[]) {
 	if (args.length === 1 && action === "--check-release") {
 		return { packages: release.length };
 	}
+	const conversations = args.length === 1 && action === "--transfer-conversations";
 	if (
+		!conversations &&
 		!(args.length === 1 && action === "--inspect") &&
 		!(
 			args.length === 2 &&
@@ -24,6 +27,14 @@ export async function run(args: string[]) {
 	client.on("error", () => reject(new Error("Database connection lost.")));
 	try {
 		await Promise.race([client.connect(), disconnected]);
+		if (conversations) {
+			return await Promise.race([
+				transaction(client, "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", async () =>
+					transferConversations(client),
+				),
+				disconnected,
+			]);
+		}
 		return await Promise.race([
 			digest === undefined ? inspect(client) : apply(client, digest),
 			disconnected,
