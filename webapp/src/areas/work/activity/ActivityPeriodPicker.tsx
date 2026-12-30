@@ -1,4 +1,4 @@
-import { format, subMonths } from "date-fns";
+import { format, isSameDay, startOfDay, startOfWeek, subMonths } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -23,6 +23,8 @@ export interface ActivityPeriodPickerProps {
 	updating: boolean;
 }
 
+const ranges = [{ value: "week", label: "This week" }, ...ACTIVITY_PRESET_OPTIONS] as const;
+
 type CustomPeriod = Extract<ActivityPeriod, { kind: "custom" }>;
 
 /** A preset applies on press. The calendar waits for Apply so a draft cannot change the count. */
@@ -32,13 +34,24 @@ export function ActivityPeriodPicker({
 	updating,
 }: ActivityPeriodPickerProps) {
 	const [open, setOpen] = useState(false);
-	const custom = period.kind === "custom" ? period : undefined;
+	const today = startOfDay(useNow());
+	const monday = startOfWeek(today, { weekStartsOn: 1 });
+	const week =
+		period.kind === "custom" && isSameDay(period.from, monday) && isSameDay(period.to, today);
+	const custom = period.kind === "custom" && !week ? period : undefined;
+	const selected = period.kind === "preset" ? period.preset : undefined;
 
 	return (
 		<RangeControls
-			options={ACTIVITY_PRESET_OPTIONS}
-			range={period.kind === "preset" ? period.preset : undefined}
-			onRangeChange={(preset) => onPeriodChange({ kind: "preset", preset })}
+			options={ranges}
+			range={week ? "week" : selected}
+			onRangeChange={(preset) =>
+				onPeriodChange(
+					preset === "week"
+						? { kind: "custom", from: monday, to: today }
+						: { kind: "preset", preset },
+				)
+			}
 			updating={updating}
 		>
 			<Popover open={open} onOpenChange={setOpen}>

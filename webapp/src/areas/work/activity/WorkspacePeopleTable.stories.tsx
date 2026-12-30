@@ -1,6 +1,7 @@
+import { startOfWeek, startOfDay } from "date-fns";
 import { BuildingIcon, HashIcon, FolderGit2Icon, FolderIcon, BookOpenIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
-import { expect, screen, within, fn } from "storybook/test";
+import { expect, screen, within, fn, spyOn } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
@@ -8,6 +9,7 @@ import { WorkContent, type WorkContentProps } from "@/integrations/github/compon
 import { placeName, refKey } from "@/integrations/items/ladder";
 import type { WherePlace } from "@/integrations/places/Where";
 import { adapters } from "@/integrations/registry";
+import { dayAfterInstant } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
 import {
@@ -25,6 +27,7 @@ import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import type { ActivityPeriod } from "./activity-period";
 import { ACTIVITY_RANGE_DEFS } from "./activity-range";
 import { weekStarts } from "./activity-tally";
 import { WorkspacePeopleTable, type WorkspacePeople } from "./WorkspacePeopleTable";
@@ -109,6 +112,8 @@ const issues = [
 const offlineComment =
 	"The route still loads after I switch off Wi-Fi. Can we keep the elevation profile too?";
 const range = "30d";
+const initialPeriod: ActivityPeriod = { kind: "preset", preset: range };
+const verdicts = ["REVIEW_APPROVED", "REVIEW_CHANGES_REQUESTED", "REVIEW_COMMENTED"];
 const from = daysBefore(ACTIVITY_RANGE_DEFS[range].days);
 const to = minutesBefore(0);
 const tools = [pull, merge, thread, notes, board];
@@ -275,7 +280,9 @@ function scopedRows(rows: WorkspacePeople["people"], place?: SamplePlace) {
 			const cells = row.cells
 				.map((cell) => ({
 					...cell,
-					items: cell.items.filter((item) => isAvailableReference(item) && matches(item)),
+					items: cell.items.filter(
+						({ reference }) => isAvailableReference(reference) && matches(reference),
+					),
 				}))
 				.filter((cell) => cell.items.length > 0);
 			const current = row.current.filter((item) => matches(item.reference));
@@ -302,7 +309,16 @@ function sample(
 	sources: VisibleReference[],
 	size = names.length,
 	place?: SamplePlace,
+	period: ActivityPeriod = initialPeriod,
 ): WorkspacePeople {
+	const startDate =
+		period.kind === "custom"
+			? period.from
+			: daysBefore(period.preset === "all" ? 30 : ACTIVITY_RANGE_DEFS[period.preset].days);
+	const endDate =
+		period.kind === "custom"
+			? new Date(Math.min(dayAfterInstant(period.to).getTime(), to.getTime()))
+			: to;
 	const connectedTools = [...adapters, quill].filter(
 		(tool) =>
 			sources.some((source) => source.origin.provider === tool.provider) &&
@@ -400,7 +416,9 @@ function sample(
 				const days = 2 + ((index * 3 + position * 13 + offset * 7) % 28);
 				const action = cell.kind === ITEM_KIND.issue ? "ISSUE_OPENED" : "PULL_REQUEST_OPENED";
 				const review =
-					cell.provider === merge.origin.provider ? "REVIEW_APPROVED" : "REVIEW_COMMENTED";
+					cell.provider === merge.origin.provider
+						? "REVIEW_APPROVED"
+						: (verdicts[offset % verdicts.length] ?? "REVIEW_COMMENTED");
 				return {
 					provider: cell.provider,
 					kind:
@@ -424,13 +442,40 @@ function sample(
 						event.occurredAt < occurredAt,
 				)
 				.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime()),
-		];
+		].filter((event) => event.occurredAt >= startDate && event.occurredAt <= endDate);
+		const counted = cells.map((cell) => {
+			const items = cell.items.flatMap((item) => {
+				const event = events.find(
+					(action) =>
+						refKey(action.reference) === refKey(item) &&
+						action.kind.startsWith("REVIEW_") === (cell.kind === ITEM_KIND.pullRequestReview),
+				);
+				if (!event) {
+					return [];
+				}
+				const authorIndex = (Number(item.id) - 124) % names.length;
+				const authorName = names[authorIndex];
+				const author =
+					authorName === undefined
+						? undefined
+						: { name: authorName, avatarUrl: storyAvatar(authorIndex) };
+				return [
+					{
+						reference: item,
+						review: cell.kind === ITEM_KIND.pullRequestReview ? { event, author } : undefined,
+					},
+				];
+			});
+			return { ...cell, items };
+		});
 		const current = changesNow
 			.filter((item) => item.state?.code === "OPEN" || item.state?.code === "DRAFT")
 			.map((item, i) => ({
 				reference: item,
-				reviewer: index === 0 && i === 0 ? "Jo Kim" : undefined,
-				waitingSince: index % 5 === 0 && i === 0 && index < 20 ? daysBefore(2) : undefined,
+				request:
+					index % 5 === 0 && i === 0 && index < 20
+						? { reviewer: names[index + 1], since: index === 5 ? undefined : daysBefore(2) }
+						: undefined,
 			}));
 		return {
 			key: String(index + 1),
@@ -438,8 +483,8 @@ function sample(
 			own: index === 1,
 			linkAccount: index === 1 && sources.includes(thread) ? "Slack" : undefined,
 			accounts,
-			lastWork,
-			cells: cells.filter((cell) => cell.items.length > 0),
+			lastWork: events[0],
+			cells: counted.filter((cell) => cell.items.length > 0),
 			current,
 			events,
 		};
@@ -452,7 +497,7 @@ function sample(
 	);
 	if (sources.includes(pull) && sources.includes(merge) && sources.length === tools.length) {
 		const actor = members[5];
-		if (actor) {
+		if (actor && minutesBefore(215) >= startDate && minutesBefore(215) <= endDate) {
 			const merged = {
 				provider: pull.origin.provider,
 				kind: "PULL_REQUEST_MERGED",
@@ -462,7 +507,7 @@ function sample(
 			actor.events.splice(1, 0, merged);
 		}
 		const closer = members[10];
-		if (closer) {
+		if (closer && minutesBefore(870) >= startDate && minutesBefore(870) <= endDate) {
 			closer.events.splice(1, 0, {
 				provider: pull.origin.provider,
 				kind: "PULL_REQUEST_CLOSED",
@@ -606,12 +651,12 @@ function sample(
 				participants: participants(latest.reference),
 				excerpt: words.get(refKey(latest.reference)),
 				related,
-				waitingSince: current.find((item) => refKey(item.reference) === refKey(latest.reference))
-					?.waitingSince,
+				request: current.find((item) => refKey(item.reference) === refKey(latest.reference))
+					?.request,
 			},
 		];
 	});
-	const starts = weekStarts(from, to);
+	const starts = weekStarts(startDate, endDate);
 	const weeks = starts.flatMap((start, i) =>
 		connectedTools.flatMap((tool) =>
 			(tool.activityMeasures ?? []).map(({ kind }) => {
@@ -672,10 +717,10 @@ function sample(
 		}));
 	});
 	return {
-		range,
+		period,
 		timings,
-		from,
-		to,
+		from: startDate,
+		to: endDate,
 		tools: connectedTools,
 		showPlaces: true,
 		people,
@@ -763,6 +808,7 @@ function sampleItem(
 }
 function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 	const [where, setWhere] = useState(args.where.value);
+	const [period, setPeriod] = useState(args.data.period);
 	const places = samplePlaces(args.data.tools);
 	const selected = places
 		.flatMap((root) => [root, ...(root.children ?? [])])
@@ -770,7 +816,10 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 	const sources = [...tools, article].filter((source) =>
 		args.data.tools.some((tool) => tool.provider === source.origin.provider),
 	);
-	const result = selected ? sample(sources, args.data.people.length, selected) : args.data;
+	const result =
+		selected || period !== args.data.period
+			? sample(sources, args.data.people.length, selected, period)
+			: args.data;
 	const references = [
 		...result.items.flatMap((entry) => [
 			entry.latest.reference,
@@ -779,7 +828,9 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 		...[...result.people, ...result.automation].flatMap((row) => [
 			...row.events.map((event) => event.reference),
 			...row.current.map((entry) => entry.reference),
-			...row.cells.flatMap((cell) => cell.items.filter(isAvailableReference)),
+			...row.cells.flatMap((cell) =>
+				cell.items.map((item) => item.reference).filter(isAvailableReference),
+			),
 		]),
 		...result.timings.flatMap((series) => series.points.flatMap((point) => point.items)),
 	];
@@ -810,6 +861,7 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 					}}
 					view={view}
 					onViewChange={setView}
+					onPeriodChange={setPeriod}
 				/>
 			)}
 		</Stateful>
@@ -825,6 +877,7 @@ const meta = preview.meta({
 		workspaceSlug: "atlas",
 		itemPath,
 		itemAt: () => undefined,
+		onPeriodChange: fn(),
 	},
 	render: (args) => <WorkspaceExample {...args} />,
 });
@@ -952,13 +1005,46 @@ export const ConnectedWork = meta.story({
 		await userEvent.keyboard("{Escape}");
 	},
 });
+export const ThisWeek = meta.story({
+	args: {
+		data: sample(tools, names.length, undefined, {
+			kind: "custom",
+			from: startOfWeek(to, { weekStartsOn: 1 }),
+			to: startOfDay(to),
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		const week = canvas.queryByRole("radio", { name: "This week" });
+		if (week) {
+			await expect(week).toHaveAttribute("aria-checked", "true");
+			await expect(
+				canvas.queryByRole("button", { name: /Maya Chen · GitHub · Reviews/u }),
+			).toBeNull();
+			await userEvent.click(canvas.getByRole("radio", { name: "30 days" }));
+			await expect(
+				canvas.getByRole("button", { name: "Maya Chen · GitHub · Reviews, 3" }),
+			).toBeVisible();
+			await userEvent.click(week);
+		} else {
+			await expect(canvas.getByRole("combobox", { name: "Time range" })).toHaveTextContent(
+				"This week",
+			);
+		}
+		await expectNoPageOverflow();
+	},
+});
 export const WaitingForReview = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const filter = canvas.getByRole("button", { name: "Waiting for a review" });
 		await userEvent.click(filter);
-		await expect(canvas.getByRole("status")).toHaveTextContent("4 of 20 people");
+		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent(
+			"4 of 20 people",
+		);
+		await expect(canvas.getByText("Waiting for Jo Kim to review")).toBeVisible();
+		await expect(canvas.getByText("Waiting for Imani Cole to review")).toBeVisible();
 		await userEvent.click(filter);
-		await expect(canvas.getByRole("status")).toHaveTextContent("20 people");
+		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent(/^20 people$/u);
+		await userEvent.click(filter);
 	},
 });
 export const Quillroom = meta.story({ args: { data: sample([...tools, article]) } });
@@ -967,15 +1053,30 @@ export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async () => expectNoPageOverflow(),
 });
-export const GitLabOnly = meta.story({ args: { data: sample([merge]) } });
+export const GitLabOnly = meta.story({
+	args: { data: sample([merge]) },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Maya Chen · GitLab · Approvals, 3" }),
+		);
+		const popup = await screen.findByRole("dialog");
+		await expect(within(popup).getAllByText("Approved")).toHaveLength(3);
+		await expect(popup).toHaveTextContent("Finn Weber");
+		await userEvent.keyboard("{Escape}");
+	},
+});
 export const TwoAccounts = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByLabelText("Search people");
 		await userEvent.type(field, "mchen");
-		await expect(canvas.getByRole("status")).toHaveTextContent("1 of 20 people");
+		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent(
+			"1 of 20 people",
+		);
 		await userEvent.clear(field);
 		await userEvent.type(field, "Jo Kim");
-		await expect(canvas.getByRole("status")).toHaveTextContent("2 of 20 people");
+		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent(
+			"2 of 20 people",
+		);
 	},
 });
 export const NobodyActive = meta.story({ args: { data: sample(tools, 0) } });
@@ -990,8 +1091,20 @@ export const ReviewsOpen = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Maya Chen · GitHub · Reviews/u }));
 		const popup = await screen.findByRole("dialog");
-		await expect(within(popup).getByRole("button", { name: "Copy items" })).toBeVisible();
+		await expect(within(popup).getByRole("button", { name: "Copy links" })).toBeVisible();
 		await expect(within(popup).getAllByRole("listitem")).toHaveLength(3);
+		await expect(popup).toHaveTextContent(/Finn Weber.*Approved/u);
+		await expect(popup).toHaveTextContent(/Zoe Tran.*Changes requested/u);
+		await expect(popup).toHaveTextContent(/Emil Bauer.*Reviewed with comments/u);
+		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.click(within(popup).getByRole("button", { name: "Copy links" }));
+			await expect(write).toHaveBeenCalledWith(
+				[7, 8, 9].map((index) => codeItem(pull, index).url).join("\n"),
+			);
+		} finally {
+			write.mockRestore();
+		}
 	},
 });
 
@@ -1004,7 +1117,7 @@ export const ReviewItem = meta.story({
 		await expect(
 			await screen.findByRole("dialog", { name: /Import ferry timetables/u }),
 		).toBeVisible();
-		await expect(screen.queryByRole("button", { name: "Copy items" })).toBeNull();
+		await expect(screen.queryByRole("button", { name: "Copy links" })).toBeNull();
 	},
 });
 
@@ -1054,7 +1167,7 @@ export const Items = meta.story({
 		await expect(list.getAllByTitle("Draft")[0]).toBeVisible();
 		const waiting = canvas.getByRole("button", { name: "Waiting for a review" });
 		await userEvent.click(waiting);
-		await expect(canvas.getByRole("status")).toHaveTextContent("4 of");
+		await expect(canvas.getByRole("status", { name: "Results" })).toHaveTextContent("4 of");
 		await userEvent.click(waiting);
 	},
 });
@@ -1091,7 +1204,7 @@ export const Trends = meta.story({
 		const approvals = within(canvas.getByRole("group", { name: "GitLab · Approvals" }));
 		await expect(approvals.getAllByRole("button")[index]).toHaveTextContent(/\d/u);
 		await userEvent.click(week);
-		await expect(await screen.findByRole("button", { name: "Copy items" })).toBeVisible();
+		await expect(await screen.findByRole("button", { name: "Copy links" })).toBeVisible();
 		await userEvent.keyboard("{Escape}");
 		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();

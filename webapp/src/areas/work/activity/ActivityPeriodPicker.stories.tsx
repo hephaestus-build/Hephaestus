@@ -1,4 +1,4 @@
-import { format, setDate, startOfMonth, subMonths } from "date-fns";
+import { format, setDate, startOfDay, startOfWeek, startOfMonth, subMonths } from "date-fns";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -66,6 +66,14 @@ export const Default = meta.story({
 			"aria-checked",
 			"true",
 		);
+		const week = canvas.getByRole("radio", { name: "This week" });
+		await userEvent.click(week);
+		await expect(week).toHaveAttribute("aria-checked", "true");
+		await expect(args.onPeriodChange).toHaveBeenCalledWith({
+			kind: "custom",
+			from: startOfWeek(STORY_NOW, { weekStartsOn: 1 }),
+			to: startOfDay(STORY_NOW),
+		});
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(canvas.getByRole("radio", { name: "All time" })).toHaveAttribute(
 			"aria-checked",
