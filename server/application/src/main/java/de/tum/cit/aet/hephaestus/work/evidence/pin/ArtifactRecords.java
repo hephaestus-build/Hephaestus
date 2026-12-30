@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.evidence.pin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
+import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring.Reason;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -12,6 +14,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
@@ -28,21 +32,6 @@ import tools.jackson.databind.ObjectMapper;
 class ArtifactRecords implements ArtifactIndex {
     private record Details(String requestDigest, String authority, JsonNode pin, int bytes) {}
 
-    private static final String DROP_DEPENDENCIES = """
-            , removed AS (
-              DELETE FROM artifact_dependency d USING due
-              WHERE d.workspace_id=due.workspace_id AND d.artifact_id=due.id
-            )
-            """;
-
-    static String retireWhere(String predicate) {
-        return "WITH due AS (SELECT t.workspace_id,t.id FROM artifact t WHERE t.metadata IS NOT NULL AND ("
-                + predicate + ") ORDER BY t.workspace_id,t.id FOR UPDATE)" + DROP_DEPENDENCIES + """
-                UPDATE artifact a SET state='deleted',metadata=NULL,object_version=NULL,erased_at=NULL
-                FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
-                """;
-    }
-
     private Metadata metadata(ResultSet row, String json) throws SQLException {
         var details = mapper.readValue(json, Details.class);
         var sources = (String[]) Objects.requireNonNull(row.getArray("sources")).getArray();
@@ -53,12 +42,14 @@ class ArtifactRecords implements ArtifactIndex {
                 details.pin(),
                 details.bytes(),
                 List.of(people),
-                List.of(sources));
+                List.of(sources),
+                row.getObject("review_id", UUID.class));
     }
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
+    private final ApplicationEventPublisher events;
 
     // A board transaction already carries its workspace. Keep that narrower binding and never switch owners.
     private void bind(long workspaceId) {
@@ -86,7 +77,7 @@ class ArtifactRecords implements ArtifactIndex {
         return jdbc
                 .query(
                         """
-                SELECT a.id,a.expires_at,a.state,a.object_version,a.metadata,
+                SELECT a.id,a.expires_at,a.state,a.object_version,a.metadata,a.review_id,
                   ARRAY(SELECT d.source_key FROM artifact_dependency d
                         WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key IS NOT NULL
                         ORDER BY d.ordinal) AS sources,
@@ -142,8 +133,8 @@ class ArtifactRecords implements ArtifactIndex {
         return jdbc.update(
                         """
                 WITH inserted AS (
-                    INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata)
-                    VALUES (?,?,?,'pending',now(),?,CAST(? AS jsonb))
+                    INSERT INTO artifact(workspace_id,id,request_key,state,created_at,expires_at,metadata,review_id)
+                    VALUES (?,?,?,'pending',now(),?,CAST(? AS jsonb),?)
                     ON CONFLICT (workspace_id,request_key) DO NOTHING
                     RETURNING workspace_id,id
                 )
@@ -159,6 +150,7 @@ class ArtifactRecords implements ArtifactIndex {
                         request,
                         Timestamp.from(expires),
                         mapper.writeValueAsString(details),
+                        metadata.reviewId(),
                         new SqlArrayValue("text", metadata.dependencies().toArray()),
                         new SqlArrayValue("bigint", metadata.accounts().toArray()))
                 > 0;
@@ -173,19 +165,72 @@ class ArtifactRecords implements ArtifactIndex {
                 """, version, workspaceId, id) == 1;
     }
 
+    private record Candidate(UUID id, @Nullable UUID review) {
+        static Candidate of(ResultSet rs, int row) throws SQLException {
+            return new Candidate(
+                    Objects.requireNonNull(rs.getObject("id", UUID.class)), rs.getObject("review_id", UUID.class));
+        }
+    }
+
+    // Do not lock an artifact while waiting for a Review. Admission already holds the Review when it checks the pin.
+    private int retire(long workspaceId, List<Candidate> candidates, Reason reason) {
+        if (candidates.isEmpty()) return 0;
+        var links = candidates.stream()
+                .filter(c -> c.review() != null)
+                .map(c -> new ArtifactsRetiring.Link(Objects.requireNonNull(c.review()), c.id()))
+                .toList();
+        if (!links.isEmpty()) events.publishEvent(new ArtifactsRetiring(workspaceId, links, reason));
+        return jdbc.update(
+                """
+                WITH due AS (
+                  SELECT workspace_id,id FROM artifact
+                  WHERE workspace_id=? AND id=ANY(?) AND metadata IS NOT NULL ORDER BY id FOR UPDATE
+                ), removed AS (
+                  DELETE FROM artifact_dependency d USING due
+                  WHERE d.workspace_id=due.workspace_id AND d.artifact_id=due.id
+                )
+                UPDATE artifact a SET state=?,metadata=NULL,object_version=NULL,review_id=NULL
+                FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
+                """,
+                workspaceId,
+                new SqlArrayValue("uuid", candidates.stream().map(Candidate::id).toArray()),
+                reason == Reason.EXPIRED ? "expired" : "deleted");
+    }
+
     void retire(long workspaceId, String dependency) {
         bind(workspaceId);
-        jdbc.update(retireWhere("""
-                t.workspace_id=? AND EXISTS (
+        retire(workspaceId, jdbc.query("""
+                SELECT a.id,a.review_id FROM artifact a
+                WHERE a.workspace_id=? AND EXISTS (
                   SELECT 1 FROM artifact_dependency d
-                  WHERE d.workspace_id=t.workspace_id AND d.artifact_id=t.id AND d.source_key=?
+                  WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key=?
                 )
-                """), workspaceId, dependency);
+                """, Candidate::of, workspaceId, dependency), Reason.WITHDRAWN);
+    }
+
+    int retirePerson(long workspaceId, long account, List<UUID> frozen) {
+        bind(workspaceId);
+        return retire(
+                workspaceId,
+                jdbc.query("""
+                SELECT a.id,a.review_id FROM artifact a
+                WHERE a.workspace_id=? AND a.id=ANY(?) AND EXISTS (
+                  SELECT 1 FROM artifact_dependency d
+                  WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id=?
+                )
+                """, Candidate::of, workspaceId, new SqlArrayValue("uuid", frozen.toArray()), account),
+                Reason.WITHDRAWN);
     }
 
     void purge(long workspaceId) {
         bind(workspaceId);
-        jdbc.update(retireWhere("t.workspace_id=?"), workspaceId);
+        retire(
+                workspaceId,
+                jdbc.query(
+                        "SELECT id,review_id FROM artifact WHERE workspace_id=? AND metadata IS NOT NULL",
+                        Candidate::of,
+                        workspaceId),
+                Reason.PURGED);
     }
 
     record Address(long workspaceId, UUID id) {}
@@ -193,23 +238,14 @@ class ArtifactRecords implements ArtifactIndex {
     /** Invalidate before any network call, including after a crash between PUT and publication. */
     List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
-        return jdbc.query(
-                """
-                WITH due AS (
-                  SELECT workspace_id,id FROM artifact
+        var candidates = jdbc.query("""
+                  SELECT id,review_id FROM artifact
                   WHERE workspace_id=? AND erased_at IS NULL AND (state IN ('deleted','expired') OR expires_at<=now()
                     OR (state='pending' AND created_at<now()-interval '5 minutes'))
-                  ORDER BY expires_at,workspace_id,id LIMIT ? FOR UPDATE SKIP LOCKED
-                )
-                """ + DROP_DEPENDENCIES + """
-                UPDATE artifact a SET state=CASE WHEN a.state='deleted' THEN 'deleted' ELSE 'expired' END,
-                       metadata=NULL,object_version=NULL
-                FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
-                RETURNING a.workspace_id,a.id
-                """,
-                (rs, row) -> new Address(rs.getLong(1), Objects.requireNonNull(rs.getObject(2, UUID.class))),
-                workspaceId,
-                limit);
+                  ORDER BY expires_at,id LIMIT ?
+                """, Candidate::of, workspaceId, limit);
+        retire(workspaceId, candidates, Reason.EXPIRED);
+        return candidates.stream().map(c -> new Address(workspaceId, c.id())).toList();
     }
 
     void removed(Address address) {

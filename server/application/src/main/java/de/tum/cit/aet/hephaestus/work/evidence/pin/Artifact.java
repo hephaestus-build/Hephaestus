@@ -49,6 +49,10 @@ class Artifact {
     private String state;
 
     @Nullable
+    @Column(name = "review_id")
+    private UUID reviewId;
+
+    @Nullable
     @Column(name = "object_version", columnDefinition = "text")
     private String objectVersion;
 

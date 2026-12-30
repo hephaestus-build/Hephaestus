@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -86,11 +87,18 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
 
                     @Override
                     public long erase(PersonDataSelection selection, PersonScope scope) {
+                        if (!authorized(scope)) return 0;
+                        long account = Objects.requireNonNull(scope.accountId());
                         long erased = 0;
-                        if (authorized(scope)) {
-                            for (long workspace : workspaces(selection))
-                                erased += records.inWorkspace(
-                                        workspace, () -> eraseSelectedStillMatching(selection, scope));
+                        for (long workspace : workspaces(selection)) {
+                            var frozen = selection.rows().stream()
+                                    .filter(row -> Long.toString(workspace)
+                                            .equals(row.columns().get("workspace_id")))
+                                    .map(row -> UUID.fromString(
+                                            Objects.requireNonNull(row.columns().get("id"))))
+                                    .toList();
+                            erased += records.inWorkspace(
+                                    workspace, () -> records.retirePerson(workspace, account, frozen));
                         }
                         return erased;
                     }
@@ -98,11 +106,6 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
                     @Override
                     public boolean reapplyOnRetry() {
                         return true;
-                    }
-
-                    @Override
-                    protected String eraseStatement(String where) {
-                        return ArtifactRecords.retireWhere(where);
                     }
                 });
     }

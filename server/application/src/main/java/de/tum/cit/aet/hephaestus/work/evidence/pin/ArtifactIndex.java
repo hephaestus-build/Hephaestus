@@ -14,7 +14,8 @@ interface ArtifactIndex {
             JsonNode pin,
             int bytes,
             List<Long> accounts,
-            List<String> dependencies) {}
+            List<String> dependencies,
+            @Nullable UUID reviewId) {}
 
     record Stored(
             UUID id,

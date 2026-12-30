@@ -166,7 +166,8 @@ class EvidenceService implements PinnedEvidence {
                     pin,
                     bytes.length,
                     accounts.stream().sorted().toList(),
-                    snapshot.dependencies());
+                    snapshot.dependencies(),
+                    access.ownerKind().equals("review") ? UUID.fromString(access.ownerId()) : null);
             var store = storage();
             check(access, metadata);
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
