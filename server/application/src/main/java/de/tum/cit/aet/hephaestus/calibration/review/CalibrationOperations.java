@@ -196,7 +196,17 @@ public class CalibrationOperations {
                 .hex();
         var review = trials.start(
                 ws, account, body.caseId(), Long.parseLong(body.practiceVersion()), body.requestKey(), digest, spec);
-        return inspect(ws, account, history.run(ws, review), null);
+        var run = history.run(ws, review);
+        if (body.sessionId() != null) {
+            // A stop can race the commit that makes the new run visible to stopSession.
+            try {
+                sessions.scope(ws, account, body.sessionId(), body.workflow(), body.caseId());
+            } catch (IllegalArgumentException denied) {
+                history.cancel(ws, account, run, body.sessionId());
+                throw denied;
+            }
+        }
+        return inspect(ws, account, run, null);
     }
 
     private static JsonNode reference(TrialHistory.Report report, String path) {

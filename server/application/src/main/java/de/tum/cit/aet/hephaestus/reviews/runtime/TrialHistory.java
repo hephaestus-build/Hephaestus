@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -83,7 +84,8 @@ public class TrialHistory {
         if (id == null
                 || pin == null
                 || !r.isSavedTrial()
-                || r.isTrialOfAnother(account)
+                || !Objects.equals(r.getRequestedById(), account)
+                || !r.getChecks().at("/experiment/practiceVersion").isString()
                 || !evidence.permits(locked.access(), r.getId(), locked.run().getRunId(), pin)) throw unknown();
         return id;
     }

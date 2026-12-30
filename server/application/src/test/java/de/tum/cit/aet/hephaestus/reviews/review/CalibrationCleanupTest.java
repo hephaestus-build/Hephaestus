@@ -24,6 +24,24 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Tag("unit")
 class CalibrationCleanupTest {
     @Test
+    void shouldQueueOnlyTheDeletedCaptureUnderItsExistingAccountScope() {
+        var jdbc = mock(JdbcTemplate.class);
+        var events = mock(ApplicationEventPublisher.class);
+        var cases = mock(SavedCaseRepository.class);
+        var client = mock(RuntimeClient.class);
+        var cleanup = new CalibrationCleanup(
+                mock(OwnerScope.class), cases, jdbc, client, events, mock(PlatformTransactionManager.class));
+        var capture = UUID.randomUUID();
+        var session = UUID.randomUUID();
+        when(jdbc.queryForList(anyString(), eq(UUID.class), eq(7L), eq(3L), eq(capture)))
+                .thenReturn(List.of(session));
+        cleanup.capture(7, 3, capture);
+        verify(events).publishEvent(new CalibrationCleanup.Removed(7, 3, session));
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(cases, client);
+    }
+
+    @Test
     void shouldEraseACaseLessSessionOnlyAfterItsWorkspacePurgeCommits() {
         var owners = mock(OwnerScope.class);
         var cases = mock(SavedCaseRepository.class);

@@ -180,7 +180,7 @@ class CaseRows {
     /** SET NULL updates these same trials. As for source erasure, take their locks before the capture. */
     boolean delete(long workspace, long owner, UUID capture) {
         store.lockTrials(workspace, owner, capture);
-        cleanup.ifPresent(c -> c.workspace(workspace, false));
+        cleanup.ifPresent(c -> c.capture(workspace, owner, capture));
         return store.deleteCapture(workspace, owner, capture) == 1;
     }
 

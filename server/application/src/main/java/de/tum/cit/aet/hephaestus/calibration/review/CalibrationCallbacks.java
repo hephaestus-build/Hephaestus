@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
@@ -35,7 +35,7 @@ class CalibrationCallbacks implements SessionCallbacks {
     private final CalibrationSessions sessions;
     private final CalibrationOperations operations;
     private final WorkflowDrafts drafts;
-    private final Practices practices;
+    private final ReviewPracticeQueries practices;
     private final TrialHistory history;
     private final CalibrationTrials trials;
     private final PinnedEvidence evidence;

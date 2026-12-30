@@ -60,6 +60,15 @@ public class CalibrationCleanup {
         }));
     }
 
+    void capture(long ws, long account, UUID capture) {
+        var ids = jdbc.queryForList("""
+                SELECT id FROM calibration_session
+                WHERE workspace_id=? AND account_id=? AND case_id=?
+                ORDER BY id
+                """, UUID.class, ws, account, capture);
+        for (var id : ids) events.publishEvent(new Removed(ws, account, id));
+    }
+
     public void workspace(long ws, boolean includeUnbound) {
         for (var owner : cases.findOwners()) {
             if (owner.workspaceId() == ws) collect(ws, owner.accountId(), includeUnbound);
