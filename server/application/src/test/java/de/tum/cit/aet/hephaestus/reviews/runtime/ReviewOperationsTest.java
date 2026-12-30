@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
@@ -37,11 +38,13 @@ import tools.jackson.databind.node.ObjectNode;
 class ReviewOperationsTest {
     private final RunAuthority authority = mock(RunAuthority.class);
     private final PinnedEvidence evidence = mock(PinnedEvidence.class);
+    private final StepDetails details = mock(StepDetails.class);
     private final RunHistory history = mock(RunHistory.class);
     private final ReviewOperations operations = new ReviewOperations(
             authority,
             mock(RuntimePackages.class),
             evidence,
+            details,
             mock(RunOutcomes.class),
             mock(RuntimePayments.class),
             mock(ReviewMemberAiPolicy.class),
@@ -131,14 +134,14 @@ class ReviewOperationsTest {
         run = continuing(source);
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.empty());
         assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
-        verify(evidence, never()).detail(any(), any(), any(), any(), any(), any());
+        verify(details, never()).detail(any(), any(), any(), any(), any(), any());
 
         var before = UUID.randomUUID();
         var access = RuntimeBinding.of(review, source).access("run", source);
         var step = new RunHistory.KeptStep(before, source, access, pin, "d".repeat(64));
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
-        when(evidence.detail(access, before, source, pin, STEP, "d".repeat(64)))
-                .thenReturn(new PinnedEvidence.Detail("available", text));
+        when(details.detail(access, before, source, pin, STEP, "d".repeat(64)))
+                .thenReturn(new StepDetails.Detail("available", text));
         var first = invoke(true, "context", earlier(STEP)).required("value");
         var next = invoke(
                         true,
@@ -154,8 +157,8 @@ class ReviewOperationsTest {
         assertThat(invoke(true, "context", earlier(STEP))).isEqualTo(UNAVAILABLE);
 
         when(history.finishedStep(5, source, ReviewAudience.OPERATIONAL, STEP)).thenReturn(Optional.of(step));
-        when(evidence.detail(access, before, source, pin, STEP, "d".repeat(64)))
-                .thenReturn(new PinnedEvidence.Detail("expired", null));
+        when(details.detail(access, before, source, pin, STEP, "d".repeat(64)))
+                .thenReturn(new StepDetails.Detail("expired", null));
         assertThat(invoke(true, "context", earlier(STEP)))
                 .isEqualTo(RuntimeProtocol.object().put("state", "expired"));
     }
@@ -174,14 +177,14 @@ class ReviewOperationsTest {
         assertThatThrownBy(() -> invoke(true, "detail", part.deepCopy().put("continued", "e")))
                 .hasMessage("invalid");
         invoke(true, "detail", part);
-        verify(evidence)
+        verify(details)
                 .keepDetail(
                         any(),
                         eq(review.getId()),
                         eq(run.getRunId()),
                         eq(pin),
-                        eq(new PinnedEvidence.DetailPart(STEP, "c".repeat(64), 1, 1, "one")),
-                        eq(List.of(new PinnedEvidence.KeptDetail(source, "e".repeat(64)))));
+                        eq(new StepDetails.DetailPart(STEP, "c".repeat(64), 1, 1, "one")),
+                        eq(List.of(new StepDetails.KeptDetail(source, "e".repeat(64)))));
     }
 
     @Test
@@ -200,13 +203,13 @@ class ReviewOperationsTest {
                 body.deepCopy().put("extra", 1)))
             assertThatThrownBy(() -> invoke(true, "detail", bad)).hasMessage("invalid");
         assertThat(invoke(true, "detail", body).path("id").asString()).isEqualTo(STEP);
-        verify(evidence)
+        verify(details)
                 .keepDetail(
                         any(),
                         eq(review.getId()),
                         eq(run.getRunId()),
                         eq(pin),
-                        eq(new PinnedEvidence.DetailPart(STEP, "c".repeat(64), 1, 2, "one")),
+                        eq(new StepDetails.DetailPart(STEP, "c".repeat(64), 1, 2, "one")),
                         eq(List.of()));
         review.requestCancel();
         assertThatThrownBy(() -> invoke(true, "detail", body)).hasMessage("stale");

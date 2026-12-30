@@ -563,7 +563,8 @@ class EvaluationIntegrationTest {
             started.countDown();
             if (!release.await(5, TimeUnit.SECONDS))
                 throw new IllegalStateException("The test did not release the listener");
-            var _ = runs.enqueue(event.workspaceId(), AgentRunKind.REVIEW, AgentRunBand.BATCH, SUBJECT, null);
+            var _ = runs.enqueue(
+                    event.workspaceId(), AgentRunKind.REVIEW, AgentRunBand.BATCH, SUBJECT, Duration.ofMinutes(1));
         }
     }
 }

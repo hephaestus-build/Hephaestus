@@ -45,8 +45,7 @@ class RunAdmission {
 
     /** Returns the ID of the official result, or null for a test. The caller holds the locks of the run. */
     @Nullable
-    UUID admit(
-            RunAuthority.Locked locked, ReviewTarget target, RunJudgment evidence, JsonNode judgment) {
+    UUID admit(RunAuthority.Locked locked, ReviewTarget target, RunJudgment evidence, JsonNode judgment) {
         var review = locked.review();
         long ws = review.getWorkspaceId();
         var candidate = evidence.candidate(target, locked.assignment(target), judgment);

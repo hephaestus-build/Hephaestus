@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.context.CaseFiles;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Access;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceCopies;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
@@ -33,7 +33,7 @@ class CaseSaving {
     private final CaseRows rows;
     private final CaseAccess access;
     private final Optional<RuntimeClient> runtime;
-    private final PinnedEvidence evidence;
+    private final CaseEvidence evidence;
     private final AvailableCases cases;
 
     /** Pin and capture outside the write transaction, as for a review. */

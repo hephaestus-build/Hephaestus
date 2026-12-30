@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,6 +42,7 @@ class ReviewOperations {
     private final RunAuthority authority;
     private final RuntimePackages packages;
     private final PinnedEvidence evidence;
+    private final StepDetails details;
     private final RunOutcomes outcomes;
     private final RuntimePayments payments;
     private final ReviewMemberAiPolicy policy;
@@ -171,7 +173,7 @@ class ReviewOperations {
     private record Read(UUID review, PinnedSources.Access access) {}
 
     private record Pinned(
-            UUID review, PinnedSources.Access access, JsonNode pin, List<PinnedEvidence.KeptDetail> continued) {}
+            UUID review, PinnedSources.Access access, JsonNode pin, List<StepDetails.KeptDetail> continued) {}
 
     private record Source(long account, UUID run, String digest) {}
 
@@ -191,7 +193,7 @@ class ReviewOperations {
     private JsonNode keep(RuntimeBinding binding, JsonNode body) {
         fields(body, "owner id digest part parts text continued");
         var text = body.path("text");
-        var part = new PinnedEvidence.DetailPart(
+        var part = new StepDetails.DetailPart(
                 hash(body, "id"),
                 hash(body, "digest"),
                 RuntimeProtocol.positive(body, "part"),
@@ -214,10 +216,10 @@ class ReviewOperations {
                     earlier == null
                             ? List.of()
                             : ids.stream()
-                                    .map(id -> new PinnedEvidence.KeptDetail(earlier, id))
+                                    .map(id -> new StepDetails.KeptDetail(earlier, id))
                                     .toList());
         });
-        evidence.keepDetail(source.access(), source.review(), binding.run(), source.pin(), part, source.continued());
+        details.keepDetail(source.access(), source.review(), binding.run(), source.pin(), part, source.continued());
         return object().put("id", part.id()).put("digest", part.digest());
     }
 
@@ -256,9 +258,9 @@ class ReviewOperations {
         int from = from(body);
         var step = earlier(binding, id).orElse(null);
         if (step == null) return object().put("state", "unavailable");
-        PinnedEvidence.Detail detail;
+        StepDetails.Detail detail;
         try {
-            detail = evidence.detail(step.access(), step.review(), step.run(), step.pin(), id, step.digest());
+            detail = details.detail(step.access(), step.review(), step.run(), step.pin(), id, step.digest());
         } catch (IllegalStateException | SecurityException unreadable) {
             return object().put("state", "unavailable");
         }

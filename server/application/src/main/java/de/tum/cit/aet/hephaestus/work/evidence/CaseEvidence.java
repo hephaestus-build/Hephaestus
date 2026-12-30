@@ -1,0 +1,13 @@
+package de.tum.cit.aet.hephaestus.work.evidence;
+
+import java.util.UUID;
+import tools.jackson.databind.JsonNode;
+
+/** The kept work of a saved case. The caller checks who owns the case before calling these. */
+public interface CaseEvidence {
+    boolean permitsCase(PinnedSources.Access access, UUID id, JsonNode pin);
+
+    JsonNode readCase(PinnedSources.Access access, UUID id, JsonNode pin, JsonNode query);
+
+    JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision);
+}

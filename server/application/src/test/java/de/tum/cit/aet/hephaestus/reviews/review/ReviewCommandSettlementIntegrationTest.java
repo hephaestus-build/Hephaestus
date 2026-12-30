@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
@@ -74,7 +73,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionIntegrationTest {
     @Autowired
@@ -82,9 +80,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @Autowired
     private PersonDataService privacy;
-
-    @Autowired
-    private JsonMapper json;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -127,9 +122,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @Autowired
     private ReviewTermination termination;
-
-    @Autowired
-    private FeedbackRepository feedback;
 
     @BeforeEach
     void allowReplies() {

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -292,16 +291,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
             purge();
             assertThat(storedCases(tried)).isZero();
         }
-    }
-
-    private AgentRunRef run(Tried tried, UUID trial) {
-        return new AgentRunRef(
-                Objects.requireNonNull(jdbc.queryForObject(
-                        "SELECT run_id FROM review_job WHERE workspace_id=? AND review_id=?",
-                        UUID.class,
-                        tried.workspace(),
-                        trial)),
-                tried.workspace());
     }
 
     /** An edit keeps the message, as for a comment on a pull request. */

@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Instant;
@@ -54,6 +55,7 @@ class RunHistoryTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final McpWorkspaceDirectory access = mock(McpWorkspaceDirectory.class);
     private final PinnedEvidence evidence = mock(PinnedEvidence.class);
+    private final StepDetails details = mock(StepDetails.class);
     private final RunHistoryRepository repository = mock(RunHistoryRepository.class);
     private final SavedTrialInputs trials = mock(SavedTrialInputs.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
@@ -71,7 +73,7 @@ class RunHistoryTest {
             access,
             trials,
             work,
-            evidence,
+            details,
             results,
             authorization,
             new RunReaders(runs, targets, reviews, workspace, access, live, trials, work, evidence));
@@ -110,12 +112,12 @@ class RunHistoryTest {
     }
 
     private void respond(String state, @Nullable String text) {
-        when(evidence.detail(any(), eq(review), eq(run), any(), eq(STEP), anyString()))
-                .thenReturn(new PinnedEvidence.Detail(state, text));
+        when(details.detail(any(), eq(review), eq(run), any(), eq(STEP), anyString()))
+                .thenReturn(new StepDetails.Detail(state, text));
     }
 
     private void verifyNothingRead() {
-        verify(evidence, never()).detail(any(), any(), any(), any(), anyString(), anyString());
+        verify(details, never()).detail(any(), any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -143,7 +145,7 @@ class RunHistoryTest {
             respond(state, null);
             assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO(state, null));
         }
-        when(evidence.detail(any(), any(), any(), any(), anyString(), anyString()))
+        when(details.detail(any(), any(), any(), any(), anyString(), anyString()))
                 .thenThrow(new IllegalStateException("bucket"));
         assertThat(history.step(reader, run, STEP)).isEqualTo(new RunDetailDTO("unavailable", null));
     }

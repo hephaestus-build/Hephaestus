@@ -207,7 +207,7 @@ public class ChangeDiscussion {
         if (catalog.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
             int leftOut = 0;
             for (var comment : comments.findRecentWithContextByPullRequestId(
-                            pull.getId(), kind == IntegrationKind.GITLAB, Pageable.unpaged())
+                            pull.getId(), IntegrationKind.GITLAB.equals(kind), Pageable.unpaged())
                     .reversed()) {
                 if (posted.inline().contains(comment.getNativeId()) || ReviewCommand.matches(comment.getBody()))
                     continue;

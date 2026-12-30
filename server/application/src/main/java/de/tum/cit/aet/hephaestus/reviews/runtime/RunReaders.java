@@ -98,6 +98,13 @@ class RunReaders {
         return owned;
     }
 
+    /** Whether this run may still use the kept work of its own review. */
+    boolean permits(Review review, UUID run) {
+        var pin = review.getRuntimePin();
+        return pin != null
+                && evidence.permits(RuntimeBinding.of(review, run).access("run", run), review.getId(), run, pin);
+    }
+
     static EntityNotFoundException missing() {
         return new EntityNotFoundException("Run", "unavailable");
     }
