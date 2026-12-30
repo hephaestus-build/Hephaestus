@@ -2,8 +2,7 @@ import type { Decorator } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { WorkOption } from "@/api/types.gen";
-import { WorkOptionsContext } from "@/lib/work-options";
+import { type WorkOption, WorkOptionsContext } from "@/lib/work-options";
 
 import { Greeting } from "./Greeting";
 
@@ -30,6 +29,8 @@ export const Default = meta.story({
 });
 
 const change = {
+	key: "gitlab.merge_request",
+	statuses: [],
 	provider: "GITLAB",
 	kind: "scm.pull_request",
 	group: "Code changes",
@@ -39,10 +40,11 @@ const change = {
 	events: [],
 	peopleRoles: [],
 	onWork: [],
-	sources: [],
 } satisfies WorkOption;
 
 const documentOption = {
+	key: "outline.document",
+	statuses: [],
 	provider: "OUTLINE",
 	kind: "docs.document",
 	group: "Documents",
@@ -52,7 +54,6 @@ const documentOption = {
 	events: [],
 	peopleRoles: [],
 	onWork: [],
-	sources: [],
 } satisfies WorkOption;
 
 function withKinds(...options: WorkOption[]): Decorator {

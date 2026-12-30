@@ -26,7 +26,7 @@ import type {
 	PracticeStandingResult,
 	ProductFeedbackSharing,
 	ReviewedPractice,
-	WorkOptions,
+	Tool,
 	Workspace,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
@@ -468,26 +468,40 @@ const workspaceDetail: Wire<Workspace> = {
 	workspaceSlug: WORKSPACE,
 };
 
-export const thesisWorkOptions: WorkOptions = {
-	kinds: [
-		{
-			kind: "docs.document",
-			provider: "OUTLINE",
-			name: { one: "document", many: "documents" },
-			part: { one: "section", many: "sections" },
-			roles: ["AUTHOR"],
-			onWork: [],
-			peopleRoles: [],
-			sources: [],
-			group: "Work",
-			events: [
-				{ key: "docs.document.published", label: "Published", versionScheme: "CONTENT_DIGEST" },
-				{ key: "docs.document.updated", label: "Content changed", versionScheme: "CONTENT_DIGEST" },
-				{ key: "docs.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
-			],
-		},
-	],
-};
+const activityOnly = { statuses: [], onWork: [], peopleRoles: [], roles: ["AUTHOR" as const] };
+
+const thesisTools: Tool[] = [
+	{
+		key: "OUTLINE",
+		name: "Outline",
+		connected: true,
+		placeKinds: [],
+		activities: [],
+		types: [
+			{
+				...activityOnly,
+				key: "outline.document",
+				kind: "docs.document",
+				name: { one: "document", many: "documents" },
+				part: { one: "section", many: "sections" },
+				group: "Work",
+				events: [
+					{
+						key: "docs.document.published",
+						label: "Published",
+						versionScheme: "CONTENT_DIGEST",
+					},
+					{
+						key: "docs.document.updated",
+						label: "Content changed",
+						versionScheme: "CONTENT_DIGEST",
+					},
+					{ key: "docs.document.archived", label: "Archived", versionScheme: "TERMINAL_STATE" },
+				],
+			},
+		],
+	},
+];
 
 const practiceOptions = {
 	...mockPracticeDefinitionOptions,
@@ -509,61 +523,71 @@ const practiceOptions = {
 	],
 };
 
-export const orbitWorkOptions: WorkOptions = {
-	kinds: [
-		{
-			kind: "scm.pull_request_review",
-			provider: "GITHUB",
-			name: { one: "pull request review", many: "pull request reviews" },
-			part: { one: "file", many: "files" },
-			roles: ["AUTHOR"],
-			group: "Code",
-			sources: [],
-			peopleRoles: ["AUTHOR"],
-			onWork: [],
-			events: [],
-		},
-		{
-			kind: "scm.pull_request",
-			provider: "GITHUB",
-			name: { one: "pull request", many: "pull requests" },
-			part: { one: "file", many: "files" },
-			roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
-			group: "Code",
-			sources: [],
-			peopleRoles: [],
-			onWork: ["SUMMARY", "LINE_NOTE"],
-			events: mockPracticeDefinitionOptions.itemTypes
-				.filter((item) => item.kind === "scm.pull_request")
-				.flatMap((item) =>
-					item.events.map((event) => ({
-						key: event.name,
-						label: event.label,
-						versionScheme: "HEAD_COMMIT" as const,
-					})),
-				),
-		},
-		{
-			kind: "chat.thread",
-			provider: "SLACK",
-			name: { one: "thread", many: "threads" },
-			part: { one: "message", many: "messages" },
-			roles: ["AUTHOR"],
-			onWork: [],
-			peopleRoles: [],
-			sources: [],
-			group: "Work",
-			events: [
-				{
-					key: "chat.thread.settled",
-					label: "Discussion settled",
-					versionScheme: "CONTENT_DIGEST",
-				},
-			],
-		},
-		...thesisWorkOptions.kinds,
-	],
-};
+const orbitTools: Tool[] = [
+	{
+		key: "GITHUB",
+		name: "GitHub",
+		connected: true,
+		placeKinds: [],
+		activities: [],
+		types: [
+			{
+				...activityOnly,
+				key: "github.pull_request_review",
+				kind: "scm.pull_request_review",
+				name: { one: "pull request review", many: "pull request reviews" },
+				part: { one: "file", many: "files" },
+				peopleRoles: ["AUTHOR"],
+				group: "Code",
+				events: [],
+			},
+			{
+				...activityOnly,
+				key: "github.pull_request",
+				kind: "scm.pull_request",
+				name: { one: "pull request", many: "pull requests" },
+				part: { one: "file", many: "files" },
+				roles: ["AUTHOR", "ASSIGNEE", "MERGER"],
+				group: "Code",
+				onWork: ["SUMMARY", "LINE_NOTE"],
+				events: mockPracticeDefinitionOptions.itemTypes
+					.filter((item) => item.kind === "scm.pull_request")
+					.flatMap((item) =>
+						item.events.map((event) => ({
+							key: event.name,
+							label: event.label,
+							versionScheme: "HEAD_COMMIT" as const,
+						})),
+					),
+			},
+		],
+	},
+	{
+		key: "SLACK",
+		name: "Slack",
+		connected: true,
+		placeKinds: [],
+		activities: [],
+		types: [
+			{
+				...activityOnly,
+				key: "slack.thread",
+				kind: "chat.thread",
+				name: { one: "thread", many: "threads" },
+				part: { one: "message", many: "messages" },
+				group: "Work",
+				events: [
+					{
+						key: "chat.thread.settled",
+						label: "Discussion settled",
+						versionScheme: "CONTENT_DIGEST",
+					},
+				],
+			},
+		],
+	},
+	...thesisTools,
+];
 
 const integrations: IntegrationCatalogEntry[] = [
 	{
@@ -805,7 +829,7 @@ export const handlers = (role: WorkspaceMembership["role"], instanceAdmin = fals
 	),
 	http.get(`${ws}/members/me`, () => HttpResponse.json(membership(role))),
 	http.get(`${ws}/onboarding/me`, () => HttpResponse.json(onboarding)),
-	http.get(`${ws}/work-options`, () => HttpResponse.json(orbitWorkOptions)),
+	http.get(`${ws}/tools`, () => HttpResponse.json(orbitTools)),
 	http.get(`${ws}/setup`, () => HttpResponse.json(role === "ADMIN" ? { open: false } : {})),
 	http.get(`${ws}/practices/reviewed`, () => HttpResponse.json(reviewedPractices)),
 	http.get(`${ws}/practices/standings`, () => HttpResponse.json(practiceStandings)),
@@ -843,23 +867,25 @@ export function sourceHandlers(mode: "gitlab" | "mixed") {
 		origin,
 	}));
 	const merge = { one: "merge request", many: "merge requests" };
-	const options: WorkOptions = {
-		kinds: orbitWorkOptions.kinds.flatMap((option) => {
-			if (option.provider !== "GITHUB") {
-				return [option];
-			}
-			const name =
-				option.kind === "scm.pull_request"
-					? merge
-					: { one: "merge request review", many: "merge request reviews" };
-			return sites.map((site) => ({
-				...option,
-				provider: site.origin.provider,
-				sources: [site],
-				name: site.origin === github ? option.name : name,
-			}));
-		}),
-	};
+	const tools = orbitTools.flatMap((tool): Tool[] => {
+		if (tool.key !== "GITHUB") {
+			return [tool];
+		}
+		const lab: Tool = {
+			...tool,
+			key: gitlab.provider,
+			name: gitlab.name,
+			types: tool.types.map((type) => ({
+				...type,
+				key: type.key.replace("github.", "gitlab.").replace("pull_request", "merge_request"),
+				name:
+					type.kind === "scm.pull_request"
+						? merge
+						: { one: "merge request review", many: "merge request reviews" },
+			})),
+		};
+		return mode === "mixed" ? [tool, lab] : [lab];
+	});
 	const sources = [
 		http.get("*/workspaces", () => HttpResponse.json([{ ...workspace, sites }])),
 		http.get(ws, () =>
@@ -868,7 +894,7 @@ export function sourceHandlers(mode: "gitlab" | "mixed") {
 				providerType: mode === "gitlab" ? "GITLAB" : undefined,
 			}),
 		),
-		http.get(`${ws}/work-options`, () => HttpResponse.json(options)),
+		http.get(`${ws}/tools`, () => HttpResponse.json(tools)),
 	];
 	if (mode === "gitlab") {
 		return sources;

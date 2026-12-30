@@ -1,9 +1,10 @@
-import type { IntegrationCatalogEntry, WorkOption, WorkOptions } from "@/api/types.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { adapters, workGlyph } from "@/integrations/registry";
 import { address } from "@/lib/external-address";
 import { collective } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
+import type { WorkOption } from "@/lib/work-options";
 
 interface Origin {
 	provider?: string;
@@ -13,7 +14,10 @@ interface Origin {
 	name?: string;
 }
 /** Resolve vocabulary once per authorized read. A missing provider never borrows a neighbor's option. */
-export function providerGrammar(options: WorkOptions, extra: readonly LibraryAdapter[] = []) {
+export function providerGrammar(
+	options: { kinds: readonly WorkOption[] },
+	extra: readonly LibraryAdapter[] = [],
+) {
 	const artwork = new Map([...adapters, ...extra].map((adapter) => [adapter.provider, adapter]));
 	const vocabulary = new Map<string, Map<string, WorkOption>>();
 	for (const option of options.kinds) {

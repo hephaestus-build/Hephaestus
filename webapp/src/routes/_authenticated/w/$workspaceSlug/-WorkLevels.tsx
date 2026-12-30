@@ -1,8 +1,6 @@
-import { useQueries } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactElement, type ReactNode, Suspense, useState } from "react";
 
-import { getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { UserInfo } from "@/api/types.gen";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
 import { categoryChartStateOf } from "@/areas/work/activity/activity-category-chart";
@@ -31,6 +29,7 @@ import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { type WorkLevelAt, WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { isVisibleReference } from "@/lib/item-reference";
 
+import { useOpenedItems } from "./-opened-item";
 import { listItemIds, listTitle, useListLevel, WorkListLevel } from "./-WorkListLevel";
 import { WorkItem } from "./-workspace-details";
 
@@ -86,15 +85,7 @@ export function WorkLevels({
 	const { trail, backTo } = useWorkTrail(kinds);
 	const list = useListLevel(workspaceSlug, stack, period);
 	const itemIds = stack.flatMap(({ kind, id }) => (kind === "item" ? [id] : []));
-	// Reads nothing itself: it names an item from the answer that the item's own level fetched.
-	const items = useQueries({
-		queries: itemIds.map((itemId) => ({
-			...getWorkItemOptions({ path: { workspaceSlug, itemId } }),
-			enabled: false,
-			gcTime: 0,
-		})),
-	});
-	const itemOf = (itemId: string) => items[itemIds.indexOf(itemId)]?.data;
+	const itemOf = useOpenedItems(workspaceSlug, itemIds);
 	// The trail names an item after its level closed, when its answer has left the cache.
 	const [itemNames, setItemNames] = useState<Record<string, string>>({});
 	const named = itemIds.flatMap((itemId) => {

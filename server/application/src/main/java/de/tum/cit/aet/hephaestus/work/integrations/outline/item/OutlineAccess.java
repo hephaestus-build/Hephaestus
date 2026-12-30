@@ -1,0 +1,135 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.item;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.documentation.OutlineReaders.Reader;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Occurrence;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineWorkRepository.Window;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Query;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/** What one reader can read of each connected Outline, and the activity in it. Its caller holds the transaction. */
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
+@RequiredArgsConstructor
+class OutlineAccess {
+    static final int EVERYTHING = Integer.MAX_VALUE;
+
+    private final Outline sources;
+    private final OutlineReaders viewers;
+    private final OutlineWorkRepository documents;
+
+    record Access(Server server, Reader reader, Origin origin) {
+        ItemRef item(Occurrence row) {
+            return new ItemRef(
+                    server.workspaceId(),
+                    row.itemId(),
+                    DocumentEvents.DOCUMENT,
+                    row.documentId(),
+                    null,
+                    null,
+                    server.connectionId(),
+                    IntegrationKind.OUTLINE.name());
+        }
+
+        @Nullable
+        Visible author(Occurrence row) {
+            var id = row.creator();
+            return id == null || id.isBlank() ? null : origin.person(id, null, row.creatorName(), null);
+        }
+
+        List<SourceOccurrenceDTO> history(List<Occurrence> rows) {
+            return rows.stream()
+                    .map(row -> {
+                        var actor = row.actor();
+                        return new SourceOccurrenceDTO(
+                                row.kind(),
+                                row.occurred(),
+                                actor == null ? null : origin.person(actor, null, row.actorName(), null),
+                                null);
+                    })
+                    .toList();
+        }
+    }
+
+    List<Access> of(long workspace, long account, @Nullable String source) {
+        return servers(workspace)
+                .filter(server ->
+                        source == null || Long.toString(server.connectionId()).equals(source))
+                .flatMap(server -> granted(workspace, account, server).stream())
+                .toList();
+    }
+
+    Stream<Server> servers(long workspace) {
+        return sources.active(workspace).stream().filter(server -> server.origin() != null);
+    }
+
+    Optional<Access> granted(long workspace, long account, Server server) {
+        return viewers.viewer(workspace, account, server).map(reader -> new Access(server, reader, origin(server)));
+    }
+
+    static Origin origin(Server server) {
+        return Origin.connection(server.connectionId(), IntegrationKind.OUTLINE, server.serverUrl());
+    }
+
+    List<Occurrence> rows(Access access, long item, int items) {
+        var server = access.server();
+        var allowed = viewers.permittedSubjects(
+                server, documents.subjects(server.workspaceId(), server, access.reader(), item));
+        return documents.occurrences(
+                server.workspaceId(),
+                server,
+                access.reader(),
+                item,
+                allowed.toArray(String[]::new),
+                new Window(null, null, false, null, 0, items, List.of()));
+    }
+
+    List<Occurrence> rows(Access access, long item, @Nullable Query query) {
+        if (query == null) return rows(access, item, 1);
+        var server = access.server();
+        var reader = access.reader();
+        var subjects = documents.subjects(server.workspaceId(), server, reader, item);
+        var allowed = viewers.permittedSubjects(server, subjects);
+        var team = query.team();
+        var selected = team == null
+                ? List.<String>of()
+                : List.copyOf(viewers.teamSubjects(server, allowed, team.accountIds()));
+        if (team != null && selected.isEmpty()) return List.of();
+        var before = query.before();
+        var window = new Window(
+                query.range().from(),
+                query.range().to(),
+                query.own(),
+                before == null ? null : before.at(),
+                before == null ? 0 : before.itemId(),
+                query.limit(),
+                selected);
+        return documents.occurrences(
+                server.workspaceId(), server, reader, item, allowed.toArray(String[]::new), window);
+    }
+
+    Map<Long, List<Occurrence>> occurrences(Access access) {
+        return rows(access, 0, EVERYTHING).stream()
+                .collect(Collectors.groupingBy(Occurrence::itemId, LinkedHashMap::new, Collectors.toList()));
+    }
+}

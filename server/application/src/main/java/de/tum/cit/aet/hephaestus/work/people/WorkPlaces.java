@@ -11,8 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Place;
 import de.tum.cit.aet.hephaestus.work.workspace.MemberWorkSources;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkOptions;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkOptionsDTO.WorkOptionDTO;
+import de.tum.cit.aet.hephaestus.work.workspace.ToolWorkTypes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,7 +37,7 @@ public class WorkPlaces {
     private final List<PlaceReader> readers;
     private final MemberWorkSources sources;
     private final IntegrationManifestRegistry manifests;
-    private final WorkOptions options;
+    private final ToolWorkTypes types;
 
     /** The places in one read. Both page builders ask for the people of them next, so the readers stay with them. */
     public record Seen(
@@ -99,29 +98,40 @@ public class WorkPlaces {
     }
 
     /**
-     * Each installed tool that the reader sees work or a place of, in the tool's own words. A tool that only takes
-     * submitted work has kinds of work and no place, so it is not connected.
+     * Each installed tool that the access of the reader covers or of which they see a place, in the tool's own words. Every
+     * page of a workspace asks this, so it reads places only of a connected tool that their access does not cover.
      */
     public List<ToolDTO> tools(long workspaceId, long accountId) {
-        var seen = seen(workspaceId, accountId);
-        var connected = seen.all().stream().map(WorkPlaceDTO::tool).collect(Collectors.toSet());
-        var workKinds = options.options(seen.sources()).kinds().stream()
-                .collect(Collectors.groupingBy(WorkOptionDTO::provider));
-        return Stream.concat(
-                        seen.sources().keySet().stream(), seen.all().stream().map(WorkPlaceDTO::tool))
+        var visible = sources.visible(workspaceId, accountId);
+        var connected = sources.connected(workspaceId);
+        var placed = readers.stream()
+                .filter(reader -> reader.kinds().stream()
+                        .anyMatch(kind -> connected.contains(kind) && !visible.containsKey(kind)))
+                .flatMap(reader -> reader.places(workspaceId, accountId).stream())
+                .map(WorkPlaceDTO::tool)
+                .collect(Collectors.toSet());
+        return Stream.concat(visible.keySet().stream(), placed.stream())
                 .distinct()
                 .sorted()
                 .flatMap(kind -> manifests.manifestFor(kind).stream())
                 .map(manifest -> new ToolDTO(
                         manifest.kind(),
                         manifest.kind().displayName(),
-                        connected.contains(manifest.kind()),
+                        placed.contains(manifest.kind())
+                                || isConnected(manifest.kind(), visible.getOrDefault(manifest.kind(), List.of())),
                         manifest.placeKinds().stream().map(PlaceKindDTO::from).toList(),
-                        workKinds.getOrDefault(manifest.kind(), List.of()),
+                        types.of(manifest),
                         manifest.activityWords().stream()
                                 .map(ActivityWordDTO::from)
                                 .toList()))
                 .toList();
+    }
+
+    private static boolean isConnected(IntegrationKind tool, List<ProviderReference> origins) {
+        var submission = ProviderReference.Origin.submission(tool);
+        return origins.stream()
+                .anyMatch(origin -> origin instanceof ProviderReference.Visible visible
+                        && !visible.origin().equals(submission));
     }
 
     /**
