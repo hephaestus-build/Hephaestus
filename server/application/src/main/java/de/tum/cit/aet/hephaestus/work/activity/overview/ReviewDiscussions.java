@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO.WorkAnchorDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO.WorkDiscussionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO.WorkReplyDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO.WorkReviewThreadDTO;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -44,7 +44,7 @@ final class ReviewDiscussions {
                                     plain(row.body()),
                                     links.comment(work, row.url())))
                             .toList();
-                    return new WorkDiscussionDTO(
+                    return new WorkReviewThreadDTO(
                             Long.toString(first.threadId()),
                             first.resolved(),
                             first.outdated(),

@@ -8,8 +8,8 @@ import org.jspecify.annotations.Nullable;
 
 /** A position belongs to the revision that the provider reported. It need not be the current head. */
 public record WorkDiscussionsDTO(
-        @NonNull Boolean partial, @NonNull List<WorkDiscussionDTO> threads) {
-    public record WorkDiscussionDTO(
+        @NonNull Boolean partial, @NonNull List<WorkReviewThreadDTO> threads) {
+    public record WorkReviewThreadDTO(
             @NonNull String id,
             @Nullable Boolean resolved,
             @Nullable Boolean outdated,

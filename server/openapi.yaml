@@ -29998,6 +29998,8 @@ components:
         deletions:
           type: integer
           format: int32
+        discussions:
+          $ref: "#/components/schemas/WorkDiscussions"
         headSha:
           type: string
         labels:
@@ -30011,6 +30013,7 @@ components:
         work:
           $ref: "#/components/schemas/WorkItem"
       required:
+      - discussions
       - labels
       - work
     GitHubInstallation:
@@ -30116,6 +30119,8 @@ components:
         deletions:
           type: integer
           format: int32
+        discussions:
+          $ref: "#/components/schemas/WorkDiscussions"
         headSha:
           type: string
         labels:
@@ -30130,9 +30135,12 @@ components:
           type: string
         targetBranch:
           type: string
+        testReport:
+          $ref: "#/components/schemas/WorkTestReport"
         work:
           $ref: "#/components/schemas/WorkItem"
       required:
+      - discussions
       - labels
       - work
     GitLabGroup:
@@ -45109,6 +45117,34 @@ components:
       required:
       - unavailable
       - workspaces
+    WorkAnchor:
+      type: object
+      properties:
+        line:
+          type: integer
+          format: int32
+        original:
+          type: boolean
+        path:
+          type: string
+        sha:
+          type: string
+        side:
+          $ref: "#/components/schemas/WorkAnchorSide"
+        startLine:
+          type: integer
+          format: int32
+      required:
+      - line
+      - original
+      - path
+      - sha
+      - side
+    WorkAnchorSide:
+      type: string
+      enum:
+      - LEFT
+      - RIGHT
     WorkAttachment:
       type: object
       properties:
@@ -45199,6 +45235,20 @@ components:
       - messages
       - partial
       - threadTs
+    WorkDiscussions:
+      type: object
+      description: A position belongs to the revision that the provider reported.
+        It need not be the current head.
+      properties:
+        partial:
+          type: boolean
+        threads:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkReviewThread"
+      required:
+      - partial
+      - threads
     WorkEvent:
       type: object
       properties:
@@ -45466,6 +45516,24 @@ components:
       - CHILD
       - CLOSES
       - CLOSED_BY
+    WorkReply:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/ProviderReference"
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+        url:
+          type: string
+      required:
+      - body
+      - createdAt
+      - id
     WorkResult:
       type: object
       properties:
@@ -45483,6 +45551,24 @@ components:
       - outcome
       - practiceName
       - resultId
+    WorkReviewThread:
+      type: object
+      properties:
+        anchor:
+          $ref: "#/components/schemas/WorkAnchor"
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkReply"
+        id:
+          type: string
+        outdated:
+          type: boolean
+        resolved:
+          type: boolean
+      required:
+      - comments
+      - id
     WorkSource:
       type: object
       properties:
@@ -45507,6 +45593,68 @@ components:
       - reference
       - selected
       - usable
+    WorkTestReport:
+      type: object
+      properties:
+        errors:
+          type: integer
+          format: int32
+        failed:
+          type: integer
+          format: int32
+        partial:
+          type: boolean
+        passed:
+          type: integer
+          format: int32
+        sha:
+          type: string
+        skipped:
+          type: integer
+          format: int32
+        suites:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkTestSuite"
+        total:
+          type: integer
+          format: int32
+      required:
+      - errors
+      - failed
+      - partial
+      - passed
+      - sha
+      - skipped
+      - suites
+      - total
+    WorkTestSuite:
+      type: object
+      properties:
+        errors:
+          type: integer
+          format: int32
+        failed:
+          type: integer
+          format: int32
+        name:
+          type: string
+        passed:
+          type: integer
+          format: int32
+        skipped:
+          type: integer
+          format: int32
+        total:
+          type: integer
+          format: int32
+      required:
+      - errors
+      - failed
+      - name
+      - passed
+      - skipped
+      - total
     Workflow:
       type: object
       properties:
