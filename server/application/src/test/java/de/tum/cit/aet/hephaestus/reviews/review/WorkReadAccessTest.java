@@ -102,8 +102,8 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     @Test
     void shouldUseTheSameImportAndKindForCasesAndResults() {
-        var root = new ItemRef(
-                WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
+        var root =
+                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
         var issue = new ItemRef(WORKSPACE, 52, new ItemKind("scm.issue"), 11L, REPOSITORY_ITEM, 7L, "gitlab");
         var pull = new ItemRef(
                 WORKSPACE, PULL_REQUEST, new ItemKind("scm.pull_request"), 12L, REPOSITORY_ITEM, 7L, "gitlab");
@@ -130,7 +130,6 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     private void item(long id, String kind, long source, @Nullable Long parent) {
         when(items.findAlsoRemoved(WORKSPACE, id))
-                .thenReturn(Optional.of(
-                        new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, 7L, "gitlab")));
+                .thenReturn(Optional.of(new ItemRef(WORKSPACE, id, new ItemKind(kind), source, parent, 7L, "gitlab")));
     }
 }

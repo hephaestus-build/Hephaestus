@@ -97,6 +97,7 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
             """;
 
     /** The newest comments with their author, thread and parent. The caller applies delivery provenance. */
+    @WorkspaceAgnostic("Reads the shared mirror rows of one pull request that the caller resolved in its workspace")
     @Query("SELECT prrc FROM PullRequestReviewComment prrc LEFT JOIN FETCH prrc.author "
             + "LEFT JOIN FETCH prrc.thread LEFT JOIN FETCH prrc.inReplyTo "
             + "WHERE prrc.pullRequest.id = :pullRequestId "
