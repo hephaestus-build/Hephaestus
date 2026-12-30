@@ -665,6 +665,14 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
     /** The pull request of {@link #whole}, unchanged on GitHub since the row was stored. */
     private static GHPullRequest readFromGitHub() {
+        var pull = openPullRequest();
+        pull.setState(GHPullRequestState.MERGED);
+        pull.setClosedAt(OffsetDateTime.parse(MERGED_AT));
+        pull.setMergedAt(OffsetDateTime.parse(MERGED_AT));
+        return pull;
+    }
+
+    private static GHPullRequest openPullRequest() {
         GHPullRequestCommitConnection commits = new GHPullRequestCommitConnection();
         commits.setTotalCount(3);
         GHPullRequest pullRequest = new GHPullRequest();
@@ -672,11 +680,9 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         pullRequest.setFullDatabaseId(BigInteger.valueOf(2956850041L));
         pullRequest.setNumber(1);
         pullRequest.setTitle("Greet the reader");
-        pullRequest.setState(GHPullRequestState.MERGED);
+        pullRequest.setState(GHPullRequestState.OPEN);
         pullRequest.setCreatedAt(OffsetDateTime.parse("2025-10-28T21:00:00Z"));
         pullRequest.setUpdatedAt(OffsetDateTime.parse(VERSION));
-        pullRequest.setClosedAt(OffsetDateTime.parse(MERGED_AT));
-        pullRequest.setMergedAt(OffsetDateTime.parse(MERGED_AT));
         pullRequest.setAdditions(20);
         pullRequest.setDeletions(9);
         pullRequest.setChangedFiles(4);
@@ -823,10 +829,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitHubContent rollup(String head, GHStatusState state) {
-        var pull = readFromGitHub();
-        pull.setState(GHPullRequestState.OPEN);
-        pull.setClosedAt(null);
-        pull.setMergedAt(null);
+        var pull = openPullRequest();
         pull.setHeadRefOid(head);
         var commit = new GHCommit();
         commit.setOid(head);
