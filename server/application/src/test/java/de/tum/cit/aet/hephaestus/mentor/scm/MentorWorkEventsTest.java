@@ -20,6 +20,18 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Tag("unit")
 class MentorWorkEventsTest {
     @Test
+    void ignoresASubmittedReviewWithoutAnActualReply() {
+        var events = mock(ItemEventService.class);
+        var client = mock(RuntimeClient.class);
+        var id = UUID.randomUUID();
+        when(events.find(17, id))
+                .thenReturn(Optional.of(new ItemEventView(
+                        42, ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED, "abc", null, Instant.EPOCH)));
+        new MentorWorkEvents(events, client).recorded(new ItemEventRecorded(17, id, 42));
+        verifyNoInteractions(client);
+    }
+
+    @Test
     void routesOnlyTheRecordedWorkspaceItemAndVersion() {
         var events = mock(ItemEventService.class);
         var client = mock(RuntimeClient.class);

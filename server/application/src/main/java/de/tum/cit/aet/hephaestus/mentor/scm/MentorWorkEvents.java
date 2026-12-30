@@ -31,7 +31,6 @@ public class MentorWorkEvents {
         if (event.name().equals(ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED)) signal = "checks";
         else if (event.name().equals(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED)
                 || event.name().equals(ScmItemEvents.ISSUE_UPDATED)) signal = "revision";
-        else if (event.name().equals(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)) signal = "reply";
         else return;
         String work = Long.toString(event.itemId());
         String key = recorded.eventId().toString();
