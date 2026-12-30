@@ -83,6 +83,7 @@ class RunOutcomesTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
+    private final ReviewItem reviewItem = ReviewItem.builder().build();
     private final ReviewClosure closure = mock(ReviewClosure.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
@@ -138,8 +139,7 @@ class RunOutcomesTest {
                         .practiceId(5)
                         .sealedFeedbackMode(FeedbackMode.AUTOMATIC)
                         .build()));
-        when(items.lockAssignment(7, review.getId(), 5, 9))
-                .thenReturn(Optional.of(ReviewItem.builder().build()));
+        when(items.lockAssignment(7, review.getId(), 5, 9)).thenReturn(Optional.of(reviewItem));
         return new RunAuthority.Locked(review, run, List.of(target), Map.of(5L, snapshot), Set.of());
     }
 
@@ -187,7 +187,7 @@ class RunOutcomesTest {
         outcomes.close(locked, body, evidence);
         outcomes.close(locked, body, evidence);
         assertThat(target.getReason()).isEqualTo(reason);
-        assertThat(item().getAttemptedAt())
+        assertThat(reviewItem.getAttemptedAt())
                 .as("the practice ended without a result")
                 .isNotNull();
         verifyNoInteractions(admission);
@@ -236,19 +236,15 @@ class RunOutcomesTest {
                 review, run, List.of(target, other, otherPractice), selected.assignments(), Set.of());
 
         outcomes.close(locked, answer(), evidence);
-        assertThat(item().getState()).isEqualTo(ReviewItemState.JUDGED);
-        assertThat(item().getAttemptedAt()).isNull();
+        assertThat(reviewItem.getState()).isEqualTo(ReviewItemState.JUDGED);
+        assertThat(reviewItem.getAttemptedAt()).isNull();
 
         var unchecked = json.createObjectNode()
                 .put("kind", "unchecked")
                 .put("target", other.getId().toString())
                 .put("reason", "UNAVAILABLE");
         outcomes.close(locked, unchecked, evidence);
-        assertThat(item().getAttemptedAt()).isNotNull();
-    }
-
-    private ReviewItem item() {
-        return items.lockAssignment(7, review.getId(), 5, 9).orElseThrow();
+        assertThat(reviewItem.getAttemptedAt()).isNotNull();
     }
 
     @Test
