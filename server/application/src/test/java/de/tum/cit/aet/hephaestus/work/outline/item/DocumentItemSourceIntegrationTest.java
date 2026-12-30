@@ -185,7 +185,8 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                         new Long[] {doc.getVersion()}))
                 .containsExactly(doc.getId());
         Objects.requireNonNull(entities).clear();
-        var preview = references.preview(workspace, account, List.of(item)).get(item.itemId());
+        var preview = Objects.requireNonNull(
+                references.preview(workspace, account, List.of(item)).get(item.itemId()));
         assertThat(preview.revision()).isEqualTo("3");
         assertThat(preview.lastActivityAt()).isEqualTo(doc.getOutlineUpdatedAt());
         assertThat(preview.reference())

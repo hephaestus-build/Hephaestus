@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,7 +91,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
      */
     private static final Instant INGEST_AFTER = Instant.ofEpochSecond(1);
 
-    private final java.util.List<Object> events = new java.util.ArrayList<>();
+    private final List<Object> events = new ArrayList<>();
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
 

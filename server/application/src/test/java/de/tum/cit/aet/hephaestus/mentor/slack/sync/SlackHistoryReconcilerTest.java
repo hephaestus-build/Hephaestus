@@ -45,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import tools.jackson.databind.ObjectMapper;
 
 /** What proves that Slack no longer holds a stored message, and what must not. */
 class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract {
@@ -128,14 +129,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                 slack,
                 ingest,
                 connections,
-                new SlackHistoryReconciler(
-                        messages,
-                        channels,
-                        slack,
-                        ingest,
-                        properties,
-                        CLOCK,
-                        new tools.jackson.databind.ObjectMapper()),
+                new SlackHistoryReconciler(messages, channels, slack, ingest, properties, CLOCK, new ObjectMapper()),
                 properties,
                 CLOCK);
     }

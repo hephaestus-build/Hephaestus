@@ -43,6 +43,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -174,7 +175,7 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         var ref = new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, ended);
         for (int attempt = 0; attempt < 2; attempt++) {
             transactions.executeWithoutResult(status -> {
-                workspaceLocks.lock(workspaceId).orElseThrow();
+                assertThat(workspaceLocks.lock(workspaceId)).isPresent();
                 eraser.hold(ref);
                 context.exclude(List.of(workspaceId));
                 eraser.erase(ref);
@@ -226,11 +227,11 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, providerId, randomId(), organizationId, "dev-" + UUID.randomUUID()));
     }
 
-    private List<Long> teams(long oldTeam, long keptTeam) {
+    private List<@Nullable Long> teams(long oldTeam, long keptTeam) {
         return jdbc.queryForList("SELECT id FROM team WHERE id IN (?,?)", Long.class, oldTeam, keptTeam);
     }
 
-    private List<String> activity(long workspaceId) {
+    private List<@Nullable String> activity(long workspaceId) {
         return jdbc.queryForList(
                 "SELECT event_key FROM activity_event WHERE workspace_id=?", String.class, workspaceId);
     }

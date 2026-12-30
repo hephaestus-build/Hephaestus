@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The consent-safety invariants of the nightly history reconciliation: fail-closed floors, per-request consent
@@ -112,7 +113,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
                         ingestService,
                         properties,
                         CLOCK,
-                        new tools.jackson.databind.ObjectMapper()),
+                        new ObjectMapper()),
                 properties,
                 CLOCK);
     }

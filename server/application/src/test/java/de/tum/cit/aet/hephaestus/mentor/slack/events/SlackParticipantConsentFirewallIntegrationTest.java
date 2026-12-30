@@ -70,6 +70,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -226,7 +227,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     void sameNativeUserOnAnotherTeamKeepsTheirDecisionAndMessages() {
         var time = Instant.parse("2026-01-02T00:00:00Z");
         participantConsentRepository.decide(workspaceId, "TOTHER", OPTED_OUT_USER, false, time);

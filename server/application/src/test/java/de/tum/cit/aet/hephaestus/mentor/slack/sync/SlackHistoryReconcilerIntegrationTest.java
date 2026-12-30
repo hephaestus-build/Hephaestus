@@ -53,6 +53,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,6 +63,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /** The deletion check against real rows: what a lost deletion leaves behind, and what it must keep. */
 class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
@@ -137,14 +139,18 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .save(WorkspaceTestFixtures.activeWorkspace("slack-reconcile-other"))
                 .getId();
         channel = active(workspaceId, TEAM);
-        connection = new MessageGrant(workspaceId, channel.getConnectionId(), TEAM, 1L, ConnectionPurpose.WORK, null);
+        connection = new MessageGrant(
+                workspaceId, Objects.requireNonNull(channel.getConnectionId()), TEAM, 1L, ConnectionPurpose.WORK, null);
         active(otherWorkspaceId, OTHER_TEAM);
         MessageTeams teams = mock(MessageTeams.class);
         MessageHistory storedMessages = mock(MessageHistory.class);
         when(teams.findWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         when(teams.findActive(workspaceId))
                 .thenReturn(ConnectionFixtures.messageUse(new WorkspaceConnectionRef(
-                                IntegrationKind.SLACK, workspaceId, TEAM, channel.getConnectionId()))
+                                IntegrationKind.SLACK,
+                                workspaceId,
+                                TEAM,
+                                Objects.requireNonNull(channel.getConnectionId())))
                         .allowed());
         when(storedMessages.findStoredWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
@@ -185,7 +191,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 (SlackIngestService) proxy.getProxy(),
                 properties,
                 Clock.fixed(NOW, ZoneOffset.UTC),
-                new tools.jackson.databind.ObjectMapper());
+                new ObjectMapper());
         when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenAnswer(read -> new HistoryPage(
                         history.stream()

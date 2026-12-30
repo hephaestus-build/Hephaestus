@@ -47,6 +47,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -78,7 +79,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Test
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     void sameChannelAndTimestampOnAnotherTeamCannotChangeTheOriginalThread() {
         long ws = newWorkspace();
         String team = "T" + ws;

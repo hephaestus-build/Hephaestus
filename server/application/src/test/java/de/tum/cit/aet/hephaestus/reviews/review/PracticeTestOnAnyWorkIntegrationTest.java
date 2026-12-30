@@ -601,8 +601,8 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();
-        var team = jdbc.queryForObject(
-                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws);
+        var team = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "U2", team);
         sandbox.crashAfterNextStage(ignored -> {
             if (deferred) {

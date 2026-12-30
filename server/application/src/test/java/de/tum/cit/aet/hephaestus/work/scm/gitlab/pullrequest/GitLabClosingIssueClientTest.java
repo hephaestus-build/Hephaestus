@@ -6,13 +6,15 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabClosingIssueClient.IssueRef;
 import java.util.Collections;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class GitLabClosingIssueClientTest extends BaseUnitTest {
 
     @Test
     void shouldKeepOnlyTheNativeIdentitiesOfThisProjectsIssues() {
-        var issues = List.of(new IssueRef(1, 246765, 41), new IssueRef(2, 999, 41), new IssueRef(3, 246765, 42));
+        List<@Nullable IssueRef> issues =
+                List.of(new IssueRef(1, 246765, 41), new IssueRef(2, 999, 41), new IssueRef(3, 246765, 42));
 
         assertThat(GitLabClosingIssueClient.ownIssues(issues, 246765L))
                 .containsExactly(issues.getFirst(), issues.getLast());

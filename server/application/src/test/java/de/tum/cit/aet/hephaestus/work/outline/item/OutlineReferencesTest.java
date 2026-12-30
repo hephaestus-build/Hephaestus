@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -97,7 +98,8 @@ class OutlineReferencesTest {
                         new Activity(19, 11, "COMMENTED", now, "writer", null, null, 10, 11),
                         new Activity(19, 12, "COMMENTED", now.plusSeconds(5), "writer", null, null, 10, 11)));
         when(viewers.permittedSubjects(source, List.of("writer", "hidden"))).thenReturn(Set.of("writer"));
-        var result = references.preview(7, 5, List.of(item)).get(41L);
+        var result =
+                Objects.requireNonNull(references.preview(7, 5, List.of(item)).get(41L));
         assertThat(result.lastActivityKind()).isEqualTo("REVISED");
         assertThat(result.lastActivityAt()).isEqualTo(now.minusSeconds(5));
         assertThat(result.revision()).isEqualTo("12");

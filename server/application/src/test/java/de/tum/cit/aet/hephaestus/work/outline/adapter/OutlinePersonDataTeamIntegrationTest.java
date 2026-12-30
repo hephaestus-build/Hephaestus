@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Comment;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,7 +75,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
                 new Comment("c", null, person, now, now, "private comment", "source", now, "peer"),
                 new Comment("d", null, "peer", now, now, "other words", null, now, person));
         var revisions = List.of(new Revision("r", now, person));
-        for (var entry : java.util.Map.of(team, doc, otherTeam, other).entrySet()) {
+        for (var entry : Map.of(team, doc, otherTeam, other).entrySet()) {
             var row = entry.getValue();
             row.setPublishedAt(now);
             row.setOutlineRevision(3L);
@@ -133,10 +135,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
     private static Outline.Access grant(OutlineDocument doc, String team) {
         var source = new de.tum.cit.aet.hephaestus.connections.contract.Connection(
                 doc.getWorkspaceId(), doc.getConnectionId(), "outline", team);
-        return new Outline.Access(
-                new de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant(source, 1, 1),
-                team,
-                "https://wiki.example.com");
+        return new Outline.Access(new Grant(source, 1, 1), team, "https://wiki.example.com");
     }
 
     @ParameterizedTest

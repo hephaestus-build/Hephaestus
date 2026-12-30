@@ -25,10 +25,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.ObjectMapper;
 
@@ -70,7 +74,7 @@ class SlackDiscussionTest extends BaseUnitTest {
                 Clock.fixed(Instant.ofEpochSecond(1790000010), ZoneOffset.UTC));
         when(words.name("SLACK", ThreadEvents.THREAD.value())).thenReturn(new ItemOrigins.Name("thread", "threads"));
         when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
-        when(threads.references(7, 21, 55, "T1", java.util.Set.of(19L))).thenReturn(List.of(19L));
+        when(threads.references(7, 21, 55, "T1", Set.of(19L))).thenReturn(List.of(19L));
         var page = List.of(item);
         assertThat(references.references(7, 55, page)).containsOnlyKeys(41L);
         verifyNoInteractions(live, messages);
@@ -86,15 +90,17 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(thread.getSlackThreadTs()).thenReturn(ROOT);
         when(thread.getConnectionId()).thenReturn(21L);
         var activity = mock(SlackMessageRepository.Activity.class);
-        when(messages.activity(7, 21, "T1", java.util.Set.of(19L))).thenReturn(List.of(activity));
+        when(messages.activity(7, 21, "T1", Set.of(19L))).thenReturn(List.of(activity));
         when(activity.getThreadId()).thenReturn(19L);
         when(activity.getLatestTs()).thenReturn(REPLY);
-        var preview = references.preview(7, 55, page).get(41L);
+        var preview = Objects.requireNonNull(references.preview(7, 55, page).get(41L));
         assertThat(preview.lastActivityAt()).isEqualTo(Instant.ofEpochSecond(1790000000, 2000));
         assertThat(preview.lastActivityKind()).isEqualTo("REPLY");
         assertThat(preview.revision()).isNull();
         when(activity.getLatestEdit()).thenReturn(Instant.ofEpochSecond(1790000001));
-        assertThat(references.preview(7, 55, page).get(41L).lastActivityKind()).isEqualTo("EDIT");
+        assertThat(Objects.requireNonNull(references.preview(7, 55, page).get(41L))
+                        .lastActivityKind())
+                .isEqualTo("EDIT");
         when(thread.getConnectionId()).thenReturn(23L);
         assertThat(references.preview(7, 55, page)).isEmpty();
     }
@@ -106,7 +112,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         var turns = payload.putArray("messages");
         for (int i = 1; i <= 51; i++)
             turns.addObject()
-                    .put("ts", String.format(java.util.Locale.ROOT, "1790000000.%06d", i))
+                    .put("ts", String.format(Locale.ROOT, "1790000000.%06d", i))
                     .put("author", "U1")
                     .put("text", "turn");
         when(projector.threadPayload(7, "T1", "C1", ROOT)).thenReturn(payload);
@@ -115,10 +121,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(row.getStamp()).thenReturn(ROOT);
         when(row.getDetails()).thenReturn(json.writeValueAsString(details));
         when(messages.details(7, 21, "T1", "C1", ROOT)).thenReturn(List.of(row));
-        when(live.confirm(
-                        org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.eq("C1"),
-                        org.mockito.ArgumentMatchers.any()))
+        when(live.confirm(ArgumentMatchers.any(), ArgumentMatchers.eq("C1"), ArgumentMatchers.any()))
                 .thenReturn(Map.of(ROOT, details));
         var page = discussion.current(7, 55, item).orElseThrow();
         assertThat(page.messages()).hasSize(50);
