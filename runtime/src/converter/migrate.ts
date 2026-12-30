@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 import { publish } from "#src/graph/publish.ts";
-import { convert, select, shipped } from "./conversion.ts";
+import { catalog, convert, select, shipped } from "./conversion.ts";
 
 const identifier = z
 	.string()
@@ -35,6 +35,13 @@ const inventory = z.strictObject({
 	),
 });
 
+export function verifyExecutable(workflow: string, executable: string) {
+	const digest = createHash("sha256").update(executable).digest("hex");
+	if (digest !== catalog.get(workflow)?.executable) {
+		throw new Error(`The reviewed executable for ${workflow} changed.`);
+	}
+	return digest;
+}
 export function packages() {
 	return [...shipped.values()].map((item) => {
 		const runtimePackage = {
@@ -44,7 +51,7 @@ export function packages() {
 		return {
 			...item,
 			runtimePackage,
-			executableDigest: createHash("sha256").update(runtimePackage.source).digest("hex"),
+			executableDigest: verifyExecutable(item.workflow, runtimePackage.source),
 		};
 	});
 }

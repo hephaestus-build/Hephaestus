@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
-import { packageDigest } from "./conversion.ts";
-import { migrate } from "./migrate.ts";
+import { catalog, packageDigest, verifySource } from "./conversion.ts";
+import { migrate, verifyExecutable } from "./migrate.ts";
 
 const workspace = "9223372036854775806";
 const workflow = "engaging-with-inline-review-comments";
@@ -120,4 +120,21 @@ await test("stopped practices retain their selection and historical packages do 
 	assert.deepEqual(result.heads, [{ key: live.key, active: live.id }]);
 	assert.equal(result.versions.length, 2);
 	assert.equal(result.pins[0]?.state, "STOPPED");
+});
+
+await test("verify the reviewed source and executable separately for every replacement", () => {
+	const items = migrate(inventory).packages;
+	assert.equal(items.length, 15);
+	for (const item of items) {
+		const { workflow: key, files: source, runtimePackage: published } = item;
+		const digests = catalog.get(key);
+		assert.ok(digests);
+		assert.equal(packageDigest(source), digests.source);
+		assert.equal(createHash("sha256").update(published.source).digest("hex"), digests.executable);
+		assert.throws(
+			() => verifySource(key, { "workflow.ts": `${source["workflow.ts"]}\n` }),
+			/source/u,
+		);
+		assert.throws(() => verifyExecutable(key, `${published.source}\n`), /executable/u);
+	}
 });

@@ -17,37 +17,13 @@ function original(key: string) {
 
 await test("recognize each complete package by digest even if its key changes", () => {
 	assert.equal(keys.length, 15);
-	assert.deepEqual(
-		[...shipped.keys()].toSorted(),
-		[
-			"changes-dependencies-deliberately",
-			"defers-review-asks-into-tracked-work",
-			"commits-are-atomic-and-cohesive",
-			"links-the-change-to-its-issue",
-			"plans-the-work-in-an-issue-first",
-			"asks-answerable-questions",
-			"closed-issue-outcome-recorded",
-			"published-decisions-name-the-alternatives",
-			"merges-only-after-approval",
-			"merged-past-unresolved-review-threads",
-			"ships-a-preview-with-each-new-view",
-			"validates-and-escapes-untrusted-input",
-			"default",
-			"engaging-with-inline-review-comments",
-			"commit-subjects-explain-each-change",
-		].toSorted(),
-	);
+	assert.deepEqual([...shipped.keys()].toSorted(), keys.toSorted());
 	assert.deepEqual([...catalog.keys()].toSorted(), keys.toSorted());
 	for (const key of keys) {
 		const source = { ...original(key), key: "my-copy" };
-		assert.equal(catalog.get(key), source.digest);
+		assert.equal(catalog.get(key)?.original, source.digest);
 		const snapshot = structuredClone(source);
 		const next = convert(source);
-		if (!shipped.has(key)) {
-			assert.equal(next.state, "readOnly");
-			assert.equal(next.reason, "NO_EQUIVALENT");
-			continue;
-		}
 		assert.equal(next.state, "converted");
 		assert.equal(next.original, source);
 		assert.deepEqual(source, snapshot);
