@@ -150,15 +150,21 @@ public class CalibrationController {
         return testCases.runTests(workspace.id(), caller(), body);
     }
 
-    @PostMapping("/tests/report")
+    @GetMapping("/tests")
     @RateLimited(RateLimit.START_WORK)
     @AuditExempt(reason = "A read of tests changes nothing")
     @Operation(
             operationId = "getWorkflowTestReport",
             summary = "Read what the newest tests found beside each expected answer")
     public CalibrationDTO.TestReportDTO testReport(
-            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.TestReportRequestDTO body) {
-        return testCases.testReport(workspace.id(), caller(), body);
+            WorkspaceContext workspace,
+            @RequestParam String workflow,
+            @RequestParam String version,
+            @RequestParam(required = false) @Nullable List<UUID> cases) {
+        return testCases.testReport(
+                workspace.id(),
+                caller(),
+                new CalibrationDTO.TestReportRequestDTO(workflow, version, cases == null ? List.of() : cases));
     }
 
     @PostMapping("/tryVersion")
