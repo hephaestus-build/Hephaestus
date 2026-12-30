@@ -428,46 +428,45 @@ See [ADR 0094](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/dec
 
 ### Erasure is orphan-guarded
 
-SCM tables carry no `workspace_id`: `repository` and its cascade are instance-global and shared
-between workspaces monitoring the same source repository. Thus, `ScmWorkspaceContentEraser` removes *this* workspace's `repository_to_monitor` rows, then flushes.
-It delegates each repository to `UnusedRepositories#deleteIfUnused`.
-**Only** if no monitor anywhere points to the repository, this method deletes the local clone.
-It then publishes `RepositoryAboutToBeDeletedEvent` and drops the row.
+Two connections can import the same repository, even in one workspace.
+The connections share the `repository` row and its issues.
+Each connection has its own monitors, items, activity and review results.
 
-Reads scope SCM work to a workspace the same way: through its `repository_to_monitor` rows.
-A monitor stores the repository name, but a name is unique only per provider.
-So a monitor covers a repository only when `MonitoredRepositoryScope` also agrees.
-The monitor's native id, once known, must be the repository's.
+For a read, `MonitoredRepositoryScope` checks the monitor against the active connection that owns it.
+The provider and its native repository ID must match.
+The provider identifies the tool and its server.
+A connection that ended grants no access.
 
-The repository's provider must be the instance registered for the workspace's GitHub or GitLab connection.
-Its kind and server URL must match.
-When no URL is configured, the registered default URL for that kind applies.
-Only active SCM connections authorize this scope.
-A connection that ended authorizes none.
+For erasure, `WorkspaceMirrorSources` uses the stored workspace and connection IDs.
+It finds repositories through the monitors and the live repository items, including stopped projects.
+It uses the provider and native ID because the repository path can change.
+A workspace purge includes all its connections and any rows without a connection.
 
-Without an eligible GitHub or GitLab connection, the monitor covers no repository.
-So an erasure does not use this scope.
-`WorkspaceMirrorSources` finds the repositories by the provider of the connection and the native IDs of the monitors.
-The purge of a workspace uses all its SCM connections, also the ones that ended.
+Reviews first erases the results and feedback for the items that the connection imported.
+Then `ScmWorkspaceContentEraser` publishes `ScmMirrorErasedEvent` in its transaction.
+Work clears the evidence and activity for that import and retires its repository items.
+The Mentor signals a change to the conversation context.
+After Work removes the monitors, `UnusedRepositories` checks for remaining monitors and live repository items across all workspaces.
+If neither remains, it publishes `RepositoryAboutToBeDeletedEvent` and deletes the repository.
 
-Repository removal captures the repository IDs before it removes the monitor.
-It then checks whether another workspace still monitors each repository.
-Both steps compare the provider's repository ID and the provider, not the path.
-A project can move before its row records the new path.
+The eraser releases the organization link of the connection.
+The organization row stays.
+If no other workspace holds the organization, the eraser removes its teams and memberships.
 
-The org tier (`team`, `team_membership`, `organization_membership`) has its own guard.
-No repository cascade reaches it.
-Erasure occurs only when no other non-purged workspace binds to the same `Organization`. The `Organization` row itself is global: unlinked, never deleted.
+A team without an organization can still have a parent team, a repository permission or a review request.
+The eraser checks these links before it deletes repositories.
+If another import in the workspace still has a link to the team, the team and its settings stay.
+A team can also stay while another workspace with settings for it waits for a team sync.
+`UnclaimedTeamRetentionJob` checks these teams again.
 
-The same step deletes the teams without an organization that hold something of this one.
-That is a repository permission, a review request, or a parent team. The eraser reads them before the repositories go.
-It keeps such a team while another workspace with settings for it has not finished a team sync since the upgrade. `UnclaimedTeamRetentionJob` then decides.
-The erasure of the mirror always deletes the settings that this workspace has for a team without an organization.
+If the upgrade cannot identify the connection of an SCM item, it retires the item.
+It clears the evidence and expiry of the occasion and stops any pending capture.
+The `item_event` row stays for review history.
+Personal export still includes the occasion, and personal erasure clears the matching actor or requester.
+[Retention](../admin/data-retention.mdx) removes old occasions after reviews release them.
 
-Derived rows go first, while the items they reference still exist.
-When a connection ends, Reviews erases the results and their feedback before the eraser runs.
-The eraser then publishes a synchronous `ScmMirrorErasedEvent` in its transaction.
-Work and the Mentor listen. Work erases `activity_event` and the item evidence. The Mentor revokes the running turns.
+Activity without a connection also stays available for personal export and erasure.
+A workspace purge removes both kinds of rows.
 
 Disconnect and purge call the same eraser for mirrored content.
 The connection purge contributor uses order `-300`.
