@@ -12,7 +12,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { getPublicUsage, getPublicUsagePolicy } from "@/api/sdk.gen";
 import environment from "@/environment";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 
 // The document supplies the first answer. Navigation never spends a public read to refresh it.
 const empty = { published: false, started: 0, confirmed: 0 };
@@ -61,6 +61,10 @@ export function publicUsageOptions() {
 				if (problemStatusOf(error) === 404) {
 					confirm(false);
 				}
+				// Another refresh can replace the refusal before React sees it.
+				if (!signal.aborted && !problemIsRetryable(error)) {
+					withdrawFigures(client, "keep");
+				}
 				throw error;
 			}
 		},
@@ -68,9 +72,9 @@ export function publicUsageOptions() {
 }
 
 // Reset the cached query directly. resetQueries also fetches active figures and spends a public read.
-function withdrawFigures(client: QueryClient, newerRead = false) {
+function withdrawFigures(client: QueryClient, pendingRead: "keep" | "cancel") {
 	const figures = client.getQueryCache().find({ queryKey: getPublicUsageQueryKey() });
-	if (newerRead && figures?.state.fetchStatus === "fetching") {
+	if (pendingRead === "keep" && figures?.state.fetchStatus === "fetching") {
 		// A manual update also replaces the snapshot that cancellation would restore.
 		figures.setData(undefined, { manual: true, updatedAt: 0 });
 	} else {
@@ -86,7 +90,7 @@ export function publicUsagePolicyOptions() {
 			const { data } = await getPublicUsagePolicy({ signal, throwOnError: true });
 			const accepted = confirm(data.allowed);
 			if (accepted && !data.allowed) {
-				withdrawFigures(client, accepted.newerRead);
+				withdrawFigures(client, accepted.newerRead ? "keep" : "cancel");
 			}
 			return data;
 		},
@@ -105,6 +109,6 @@ export function publicUsageSaved(client: QueryClient, published: boolean) {
 		void client.cancelQueries(figures);
 		void client.invalidateQueries(figures);
 	} else {
-		withdrawFigures(client);
+		withdrawFigures(client, "cancel");
 	}
 }

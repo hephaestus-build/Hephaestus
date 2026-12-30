@@ -1,3 +1,4 @@
+import { defaultScheduler, notifyManager } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -67,20 +68,33 @@ describe("Statistics", () => {
 		);
 	});
 
-	it("drops the figures of an earlier visit when the page is off now", async () => {
+	it("keeps withdrawn totals hidden when a 503 follows a 404 before React renders", async () => {
 		server.use(unauthenticatedUser);
 		const figures = serve("get", "*/public/usage", ok(usage));
 		const client = renderRouteAt("/usage");
 		await screen.findByText("18,412", undefined, ROUTE_RENDER_WAIT);
-		const refresh = async () =>
-			act(async () => client.invalidateQueries({ queryKey: publicUsageOptions().queryKey }));
-		figures.answer = failed(404);
-		await refresh();
-		await screen.findByText("This server does not publish its figures.");
-		expect(screen.queryByText("18,412")).toBeNull();
-
-		figures.answer = failed(503);
-		await refresh();
+		const { queryKey } = publicUsageOptions();
+		const pending: (() => void)[] = [];
+		notifyManager.setScheduler((notify) => {
+			pending.push(notify);
+		});
+		try {
+			figures.answer = failed(404);
+			await client.invalidateQueries({ queryKey });
+			expect(client.getQueryState(queryKey)?.error).toMatchObject({ status: 404 });
+			// Session recovery can refresh every active query before the first notification.
+			figures.answer = failed(503);
+			await client.invalidateQueries();
+			expect(client.getQueryState(queryKey)?.error).toMatchObject({ status: 503 });
+			expect(client.getQueryData(queryKey)).toBeUndefined();
+		} finally {
+			notifyManager.setScheduler(defaultScheduler);
+			act(() => {
+				for (const notify of pending) {
+					notify();
+				}
+			});
+		}
 		await screen.findByText("We could not load the figures");
 		expect(screen.queryByText("18,412")).toBeNull();
 		expect(screen.queryByRole("link", { name: "Statistics" })).toBeNull();

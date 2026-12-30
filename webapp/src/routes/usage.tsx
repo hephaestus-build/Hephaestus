@@ -10,7 +10,6 @@ import {
 import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
-import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/usage")({
 	head: pageHead("Statistics"),
@@ -19,9 +18,7 @@ export const Route = createFileRoute("/usage")({
 
 function PublicUsageRoute() {
 	// A 404 means that the page is off, so the reader decides about another try.
-	const options = publicUsageOptions();
-	const usage = useQuery(options);
-	useQueryReadRefusal(options.queryKey, usage.isError, usage.error);
+	const usage = useQuery(publicUsageOptions());
 	let state: PublicUsagePageState = { status: "loading" };
 	if (problemStatusOf(usage.error) === 404 || (usage.isPending && usage.fetchStatus === "idle")) {
 		state = { status: "unavailable" };

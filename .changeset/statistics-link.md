@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-The Statistics link keeps the last confirmed setting when you return to a page or a refresh fails.
+After you turn off the Statistics page, a failed refresh no longer brings back the link or the previous totals.
