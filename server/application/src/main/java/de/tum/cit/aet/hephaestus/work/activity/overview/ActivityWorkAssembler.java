@@ -1,16 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.Occurrence;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository.WorkGroup;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinkedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -27,6 +33,7 @@ import org.springframework.stereotype.Component;
  * each. A group whose source work is gone remains without source details.
  */
 @Component
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 class ActivityWorkAssembler {
 
@@ -35,6 +42,8 @@ class ActivityWorkAssembler {
     private final WorkItemQueryRepository workItems;
     private final ActivityScmFacts scm;
     private final ScmReferences references;
+    private final ScmLinkedWork linkedWork;
+    private final ActivityOutcomes outcomes;
 
     List<ActivityWorkDTO> assemble(ActivityScope scope, List<WorkGroup> groups, Map<String, List<Occurrence>> recent) {
         var page = references.page(scope.workspaceId());
@@ -55,30 +64,57 @@ class ActivityWorkAssembler {
                         .stream()
                         .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        return groups.stream()
-                .map(group -> new ActivityWorkDTO(
-                        group.getId(),
-                        group.getId().startsWith(WORK)
-                                ? available(scope, page, workById.get(workId(group.getId())))
-                                : null,
-                        Arrays.stream(ActivityKind.values())
-                                .filter(kind -> group.count(kind) > 0)
-                                .map(kind -> new ActivityActionDTO(kind, (int) group.count(kind)))
-                                .toList(),
-                        group.getLastOccurredAt(),
-                        actorIds(group)
-                                .map(userById::get)
-                                .filter(Objects::nonNull)
-                                .sorted(ActivityScopeResolver.BY_NAME)
-                                .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user, page)))
-                                .toList(),
-                        recent.getOrDefault(group.getId(), List.of()).stream()
-                                .filter(event -> userById.containsKey(event.getActorId()))
-                                .map(event -> new ActivityWorkDTO.ActivityOccurrenceDTO(
-                                        ActivityKind.of(event.getEventType()).orElseThrow(),
-                                        event.getOccurredAt(),
-                                        event.getActorId()))
+        var items = new HashMap<String, WorkItemDTO>();
+        var origins = new HashMap<Long, ProviderReference>();
+        workById.forEach((id, work) -> {
+            var item = available(scope, page, work);
+            if (item != null) {
+                items.put(WORK + id, item);
+                origins.put(id, item.reference());
+            }
+        });
+        var reader = SecurityUtils.getCurrentAccountId();
+        var resolved = reader.filter(ignored -> !origins.isEmpty())
+                .map(id -> linkedWork.resolve(scope.workspaceId(), id, origins))
+                .orElseGet(Map::of);
+        var reviews = reader.filter(ignored -> !resolved.isEmpty())
+                .map(id -> outcomes.forReader(
+                        scope.workspaceId(),
+                        id,
+                        resolved.values().stream()
+                                .map(ScmLinkedWork.Resolved::itemId)
                                 .toList()))
+                .orElseGet(Map::of);
+        return groups.stream()
+                .map(group -> {
+                    var item = items.get(group.getId());
+                    var link = item == null ? null : resolved.get(item.id());
+                    return new ActivityWorkDTO(
+                            group.getId(),
+                            item,
+                            Arrays.stream(ActivityKind.values())
+                                    .filter(kind -> group.count(kind) > 0)
+                                    .map(kind -> new ActivityActionDTO(kind, (int) group.count(kind)))
+                                    .toList(),
+                            group.getLastOccurredAt(),
+                            actorIds(group)
+                                    .map(userById::get)
+                                    .filter(Objects::nonNull)
+                                    .sorted(ActivityScopeResolver.BY_NAME)
+                                    .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user, page)))
+                                    .toList(),
+                            recent.getOrDefault(group.getId(), List.of()).stream()
+                                    .filter(event -> userById.containsKey(event.getActorId()))
+                                    .map(event -> new ActivityWorkDTO.ActivityOccurrenceDTO(
+                                            ActivityKind.of(event.getEventType())
+                                                    .orElseThrow(),
+                                            event.getOccurredAt(),
+                                            event.getActorId()))
+                                    .toList(),
+                            link == null ? null : Long.toString(link.itemId()),
+                            link != null && link.hasLinkedWork(),
+                            link == null ? null : reviews.get(link.itemId()));
+                })
                 .toList();
     }
 

@@ -269,8 +269,10 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.connectionId=:connectionId
                 AND d.id IN (:ids) AND d.deletedAt IS NULL
             """)
-    List<OutlineDocumentAccess> writers(@Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId, @Param("ids") Collection<Long> ids);
+    List<OutlineDocumentAccess> writers(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("ids") Collection<Long> ids);
 
     /**
      * The character bound the searchable tsvector is built over. Postgres refuses a tsvector over 1 MB and

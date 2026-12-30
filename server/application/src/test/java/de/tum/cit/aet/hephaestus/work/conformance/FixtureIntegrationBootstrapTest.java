@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -110,7 +111,10 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private IntegrationFrameworkBootstrap bootstrap() {
         return new IntegrationFrameworkBootstrap(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())),
-                () -> Map.of(FixtureIntegration.KIND, true),
+                () -> Map.of(
+                        FixtureIntegration.KIND.path(),
+                        new Connections.Tool(
+                                true, FixtureIntegration.KIND.family().name(), FixtureIntegration.KIND.displayName())),
                 List.of(FixtureIntegration.summaryWriter()),
                 validator());
     }

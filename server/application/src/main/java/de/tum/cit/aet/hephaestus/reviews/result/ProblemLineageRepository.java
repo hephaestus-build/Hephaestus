@@ -28,8 +28,7 @@ public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, 
     }
 
     /** Both problem ids have composite foreign keys to their own result and workspace. NEW has no earlier problem. */
-    @Query(
-            value = """
+    @Query(value = """
                 SELECT l.prior_problem_id AS priorProblemId, l.result_id AS resultId, l.problem_id AS problemId,
                        l.comparison, v.base_version AS baseVersion
                 FROM problem_lineage l
@@ -39,8 +38,7 @@ public interface ProblemLineageRepository extends JpaRepository<ProblemLineage, 
                 WHERE l.workspace_id=:workspaceId AND l.prior_result_id=:prior AND l.prior_problem_id IS NOT NULL
                   AND r.item_id=:item AND r.item_kind=:kind AND r.practice_id=:practice AND r.person_account_id=:reader
                   AND v.kind='ITEM' AND
-                """ + BoardAudience.RESULT + " ORDER BY r.recorded_at, r.id, l.prior_problem_id",
-            nativeQuery = true)
+                """ + BoardAudience.RESULT + " ORDER BY r.recorded_at, r.id, l.prior_problem_id", nativeQuery = true)
     List<FollowUp> followUps(long workspaceId, UUID prior, long item, String kind, long practice, long reader);
 
     /** Where one problem stands now, as {@link ProblemStandings#findStanding} reads it. */

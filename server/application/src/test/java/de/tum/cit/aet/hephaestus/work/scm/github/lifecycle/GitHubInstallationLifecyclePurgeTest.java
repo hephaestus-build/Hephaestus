@@ -38,7 +38,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private RecordedConnections installations;
+    private RecordedConnections recorded;
 
     @Mock
     private ActiveConnections connections;
@@ -59,7 +59,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock());
         listener = new GitHubInstallationLifecycle(
                 roots,
-                installations,
+                recorded,
                 roots,
                 mock(),
                 mock(),
@@ -124,7 +124,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     /** The connection of the workspace names the installation. A purge ends it. */
     private void connected(Workspace workspace, ConnectionState state) {
         locked(workspace);
-        when(installations.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
+        when(recorded.findInstallationWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
         when(connections.findActive(workspace.getId()))
                 .thenReturn(
                         state == ConnectionState.ACTIVE

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -33,7 +34,16 @@ public record ActivityWorkDTO(
 
         @NonNull
         @Schema(description = "The latest 20 occurrences, newest first. The action counts include older occurrences.")
-        List<ActivityOccurrenceDTO> occurrences) {
+        List<ActivityOccurrenceDTO> occurrences,
+
+        @Nullable @Schema(description = "The work item the reader may open")
+        String itemId,
+
+        @NonNull @Schema(description = "Whether the reader can open a related item")
+        Boolean hasLinkedWork,
+
+        @Nullable @Schema(description = "The reader's latest visible review of this item")
+        ActivityOutcomeDTO outcome) {
     public record ActivityOccurrenceDTO(
             @NonNull ActivityKind kind,
             @NonNull Instant occurredAt,

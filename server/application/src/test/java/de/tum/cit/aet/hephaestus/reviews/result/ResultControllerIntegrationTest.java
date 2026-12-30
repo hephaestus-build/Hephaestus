@@ -129,10 +129,13 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
         data.end(prior, now.minusSeconds(25));
         var next = data.result(scenario, ResultOutcome.MET, now.minusSeconds(20));
         var items = List.of(prior.getItemId());
-        assertThat(results.latestOwnActivityResults(ws, scenarioAccountId, items)).containsExactly(next.getId());
+        assertThat(results.latestOwnActivityResults(ws, scenarioAccountId, items))
+                .containsExactly(next.getId());
         var other = data.scenario();
-        assertThat(results.latestOwnActivityResults(other.workspace().getId(), scenarioAccountId, items)).isEmpty();
-        assertThat(results.latestOwnActivityResults(ws, Objects.requireNonNull(other.account().getId()), items))
+        assertThat(results.latestOwnActivityResults(other.workspace().getId(), scenarioAccountId, items))
+                .isEmpty();
+        assertThat(results.latestOwnActivityResults(
+                        ws, Objects.requireNonNull(other.account().getId()), items))
                 .isEmpty();
         var path = "/practices/results/" + prior.getId();
         get(path).expectStatus().isOk().expectBody().jsonPath("$.followUps").isEmpty();
