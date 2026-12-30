@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -278,6 +279,9 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         var merged = Instant.parse("2026-03-04T12:00:00Z");
         work.setMergedBy(merger);
         work.setMergedAt(merged);
+        work.setMergeCommitSha("c".repeat(40));
+        work.setMergeable(true);
+        work.getAssignees().add(merger);
         String revision = "a".repeat(40);
         work.setHeadRefOid(revision);
         work.observeHeadChecks("b".repeat(40), CheckState.SUCCESS, true, merged);
@@ -320,8 +324,23 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(one.value().work().checks()).isNull();
         assertThat(one.value().testReport()).isNull();
         assertThat(one.value().work().createdAt()).isNull();
+        assertThat(one.value().assignees()).extracting(UserInfoDTO::id).containsExactly(merger.getId());
+        assertThat(one.value().closedBy()).isNull();
+        assertThat(one.value().milestone()).isNull();
+        var merge = Objects.requireNonNull(one.value().merge());
+        assertThat(merge.mergedAt()).isEqualTo(merged);
+        assertThat(Objects.requireNonNull(merge.mergedBy()).id()).isEqualTo(merger.getId());
+        assertThat(merge.mergeCommitSha()).isEqualTo("c".repeat(40));
+        assertThat(merge.mergeable()).isTrue();
+        assertThat(merge.mergeStateStatus()).isNull();
+        // No mirror and no count from the tool: the commits are not known, which is not "no commits".
+        var commits = Objects.requireNonNull(one.value().commits());
+        assertThat(commits.total()).isNull();
+        assertThat(commits.commits()).isEmpty();
+        assertThat(commits.partial()).isTrue();
         assertThat(one.value().history()).singleElement().satisfies(event -> {
             assertThat(event.kind()).isEqualTo("PULL_REQUEST_MERGED");
+            assertThat(event.id()).isEqualTo("pull_request:" + stored.getId());
             assertThat(Objects.requireNonNull(event.actor()).id())
                     .isEqualTo(merger.getId().toString());
         });

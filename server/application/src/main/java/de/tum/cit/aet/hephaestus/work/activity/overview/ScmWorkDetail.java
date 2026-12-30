@@ -13,12 +13,14 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.provider.scm.ReviewedDiff;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
@@ -26,9 +28,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestSuiteDTO;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -149,7 +154,22 @@ public class ScmWorkDetail {
             @Nullable String pipelineUrl,
             @Nullable WorkTestReportDTO testReport,
             WorkDiscussionsDTO discussions,
-            @Nullable WorkChangesDTO changes) {}
+            @Nullable WorkChangesDTO changes,
+            @Nullable WorkCommitsDTO commits,
+            List<UserInfoDTO> assignees,
+            @Nullable Instant closedAt,
+            @Nullable UserInfoDTO closedBy,
+            @Nullable Merge merge,
+            @Nullable WorkMilestoneDTO milestone) {}
+
+    /** The stored merge facts of a pull request. Each tool's reader names them in the words of its tool. */
+    public record Merge(
+            @Nullable Instant mergedAt,
+            @Nullable UserInfoDTO mergedBy,
+            @Nullable String mergeCommitSha,
+            @Nullable String mergeCommitUrl,
+            @Nullable Boolean mergeable,
+            @Nullable MergeStateStatus mergeStateStatus) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Read> read(ItemRef item, long accountId, Visible reference, @Nullable String revision) {
@@ -241,11 +261,30 @@ public class ScmWorkDetail {
                             files ? event.line() : null,
                             event.threadId(),
                             event.decision(),
-                            links.comment(reference, event.url()));
+                            links.comment(reference, event.url()),
+                            event.id());
                 })
                 .toList();
         int omitted = events.isEmpty() ? 0 : Math.toIntExact(events.getFirst().total() - events.size());
         String pipelineUrl = files ? pipeline(row, reference) : null;
+        var actors = rows.actors(item.workspaceId(), item.itemId(), connection, source).stream()
+                .collect(Collectors.groupingBy(
+                        ScmWorkDetailRepository.Actor::role,
+                        Collectors.mapping(
+                                actor -> new UserInfoDTO(
+                                        actor.id(),
+                                        actor.login(),
+                                        page.person(
+                                                row.providerId(),
+                                                actor.id(),
+                                                actor.login(),
+                                                actor.name(),
+                                                actor.avatar(),
+                                                actor.profile())),
+                                Collectors.toList())));
+        var mirror = files && pull && revision != null && revision.equals(row.sha())
+                ? diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision)
+                : null;
         return Optional.of(new Read(
                 work,
                 row.body(),
@@ -271,9 +310,88 @@ public class ScmWorkDetail {
                                 reference,
                                 LIMIT)
                         : new WorkDiscussionsDTO(false, List.of()),
-                pull && revision != null && revision.equals(row.sha())
-                        ? diffs.current(item, accountId, reference, row.repositoryId(), row.baseSha(), revision)
-                        : null));
+                mirror == null ? null : mirror.changes(),
+                pull && files ? commits(item, connection, source, row, page, reference, mirror) : null,
+                actors.getOrDefault(ScmWorkDetailRepository.Actor.ASSIGNEE, List.of()),
+                row.state() == Issue.State.OPEN ? null : row.closedAt(),
+                first(actors.get(ScmWorkDetailRepository.Actor.CLOSED_BY)),
+                pull
+                        ? new Merge(
+                                row.mergedAt(),
+                                first(actors.get(ScmWorkDetailRepository.Actor.MERGED_BY)),
+                                files && row.mergedAt() != null ? row.mergeCommitSha() : null,
+                                files && row.mergedAt() != null ? links.commit(reference, row.mergeCommitSha()) : null,
+                                row.mergeable(),
+                                row.mergeStateStatus())
+                        : null,
+                row.milestone() == null || row.milestoneState() == null
+                        ? null
+                        : new WorkMilestoneDTO(
+                                plain(row.milestone()),
+                                row.milestoneState().name(),
+                                row.milestoneDueOn(),
+                                links.milestone(reference, row.milestoneUrl()))));
+    }
+
+    private static @Nullable UserInfoDTO first(@Nullable List<UserInfoDTO> people) {
+        return people == null ? null : people.getFirst();
+    }
+
+    /** The mirror lists the commits of the current head. Without it only the count of the tool is known. */
+    private WorkCommitsDTO commits(
+            ItemRef item,
+            long connection,
+            long source,
+            ScmWorkDetailRepository.Work row,
+            ScmReferences.Page page,
+            Visible reference,
+            ReviewedDiff.@Nullable Current mirror) {
+        if (mirror == null || mirror.commits().isEmpty())
+            return new WorkCommitsDTO(
+                    mirror != null && mirror.totalCommits() != null ? mirror.totalCommits() : row.commits(),
+                    List.of(),
+                    mirror == null
+                            ? !Integer.valueOf(0).equals(row.commits())
+                            : !Integer.valueOf(0).equals(mirror.totalCommits()));
+        var authors = rows
+                .commitAuthors(
+                        item.workspaceId(),
+                        item.itemId(),
+                        connection,
+                        source,
+                        mirror.commits().stream()
+                                .map(ReviewedDiff.CommitLine::sha)
+                                .toList())
+                .stream()
+                .collect(Collectors.toMap(ScmWorkDetailRepository.CommitAuthor::sha, author -> author));
+        if (authors.values().stream().anyMatch(ScmWorkDetailRepository.CommitAuthor::erased))
+            return new WorkCommitsDTO(mirror.totalCommits(), List.of(), true);
+        var commits = mirror.commits().stream()
+                .map(commit -> {
+                    var author = authors.get(commit.sha());
+                    return new WorkCommitsDTO.WorkCommitDTO(
+                            commit.sha(),
+                            commit.title(),
+                            commit.authoredAt(),
+                            author == null || author.id() == null || author.login() == null
+                                    ? null
+                                    : new UserInfoDTO(
+                                            author.id(),
+                                            author.login(),
+                                            page.person(
+                                                    row.providerId(),
+                                                    author.id(),
+                                                    author.login(),
+                                                    author.name(),
+                                                    author.avatar(),
+                                                    author.profile())),
+                            links.commit(reference, commit.sha()));
+                })
+                .toList();
+        return new WorkCommitsDTO(
+                mirror.totalCommits(),
+                commits,
+                mirror.totalCommits() == null || mirror.totalCommits() > commits.size());
     }
 
     private static @Nullable WorkTestReportDTO report(ScmWorkDetailRepository.Work row) {

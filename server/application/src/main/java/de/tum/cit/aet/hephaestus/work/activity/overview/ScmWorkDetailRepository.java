@@ -2,13 +2,16 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -41,6 +44,16 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
             @Nullable Integer changedFiles,
             @Nullable Integer additions,
             @Nullable Integer deletions,
+            @Nullable Integer commits,
+            @Nullable Instant closedAt,
+            @Nullable Instant mergedAt,
+            @Nullable String mergeCommitSha,
+            @Nullable Boolean mergeable,
+            @Nullable MergeStateStatus mergeStateStatus,
+            @Nullable String milestone,
+            @Nullable String milestoneUrl,
+            Milestone.@Nullable State milestoneState,
+            @Nullable Instant milestoneDueOn,
             @Nullable Long authorId,
             @Nullable String login,
             @Nullable String name,
@@ -60,10 +73,14 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
           p.headCheckRuns,p.headPipelineDetails,p.headCheckObservedAt,
           CASE WHEN p.readWholeAt IS NOT NULL OR p.commits>0 THEN p.changedFiles END,
           CASE WHEN p.readWholeAt IS NOT NULL OR p.commits>0 THEN p.additions END,
-          CASE WHEN p.readWholeAt IS NOT NULL OR p.commits>0 THEN p.deletions END,a.id,a.login,a.name,a.avatarUrl,a.htmlUrl)
+          CASE WHEN p.readWholeAt IS NOT NULL OR p.commits>0 THEN p.deletions END,
+          CASE WHEN p.readWholeAt IS NOT NULL OR p.commits>0 THEN p.commits END,
+          w.closedAt,p.mergedAt,p.mergeCommitSha,p.mergeable,p.mergeStateStatus,
+          ms.title,ms.htmlUrl,ms.state,ms.dueOn,a.id,a.login,a.name,a.avatarUrl,a.htmlUrl)
         FROM Item i JOIN Issue w ON w.id=i.sourceId JOIN w.repository r
         LEFT JOIN PullRequest p ON p.id=w.id
         LEFT JOIN w.author a ON a.providerId=r.providerId
+        LEFT JOIN w.milestone ms ON ms.providerId=r.providerId AND NOT ms.authoredTextErased
         WHERE i.workspaceId=:workspaceId AND i.id=:itemId AND i.connectionId=:connectionId
           AND i.sourceId=:sourceId AND i.removedAt IS NULL AND w.state IS NOT NULL AND w.deletedAt IS NULL
           AND NOT w.authoredTextErased AND NOT w.hiddenAsConfidential AND w.providerId=r.providerId
@@ -127,6 +144,58 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         """)
     List<TeamRequest> requestedTeams(long workspaceId, long itemId, long connectionId, long providerId);
 
+    record Actor(
+            String role,
+            long id,
+            String login,
+            @Nullable String name,
+            @Nullable String avatar,
+            @Nullable String profile) {
+        static final String ASSIGNEE = "ASSIGNEE";
+        static final String MERGED_BY = "MERGED_BY";
+        static final String CLOSED_BY = "CLOSED_BY";
+    }
+
+    // The tool names who closed work only for work that is closed now. A merge names who merged.
+    @NativeQuery("""
+        SELECT x.role,a.id,a.login,a.name,a.avatar_url,a.html_url
+        FROM item i JOIN issue w ON w.id=i.source_id
+        JOIN LATERAL (
+          SELECT 'ASSIGNEE' AS role, ia.user_id FROM issue_assignee ia WHERE ia.issue_id=w.id
+          UNION ALL SELECT 'MERGED_BY', w.merged_by_id WHERE w.merged_at IS NOT NULL
+          UNION ALL SELECT 'CLOSED_BY', w.closed_by_id WHERE w.state='CLOSED' AND w.closed_at IS NOT NULL
+        ) x ON x.user_id IS NOT NULL
+        JOIN "user" a ON a.id=x.user_id AND a.provider_id=w.provider_id AND a.login IS NOT NULL
+          AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+          AND i.source_id=:sourceId AND i.removed_at IS NULL
+        ORDER BY x.role,a.login,a.id
+        """)
+    List<Actor> actors(long workspaceId, long itemId, long connectionId, long sourceId);
+
+    record CommitAuthor(
+            String sha,
+            boolean erased,
+            @Nullable Long id,
+            @Nullable String login,
+            @Nullable String name,
+            @Nullable String avatar,
+            @Nullable String profile) {}
+
+    // The mirror lists the commits. The stored commit names the account of the author and carries the erasure marks.
+    @NativeQuery("""
+        SELECT c.sha, c.authored_text_erased OR c.author_erased, a.id,a.login,a.name,a.avatar_url,a.html_url
+        FROM item i JOIN issue w ON w.id=i.source_id
+        JOIN git_commit c ON c.repository_id=w.repository_id AND c.sha IN (:shas)
+        LEFT JOIN "user" a ON a.id=c.author_id AND a.provider_id=w.provider_id AND a.login IS NOT NULL
+          AND NOT c.author_erased
+          AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+          AND i.source_id=:sourceId AND i.removed_at IS NULL
+        """)
+    List<CommitAuthor> commitAuthors(
+            long workspaceId, long itemId, long connectionId, long sourceId, Collection<String> shas);
+
     record Tag(long itemId, long id, String name, String color) {}
 
     @Query("""
@@ -139,6 +208,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
     List<Tag> labels(long workspaceId, List<Long> itemIds, List<Long> connectionIds);
 
     record Event(
+            String id,
             String kind,
             Instant at,
             @Nullable Long actorId,
@@ -172,7 +242,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
           WHERE r.pull_request_id=:sourceId AND r.provider_id=:providerId AND NOT r.authored_text_erased
             AND r.state <> 'PENDING'
         )
-        SELECT e.event_type,e.occurred_at,actor.id,actor.login,actor.name,actor.avatar_url,actor.html_url,
+        SELECT t.target||':'||t.id,e.event_type,e.occurred_at,actor.id,actor.login,actor.name,actor.avatar_url,actor.html_url,
                t.body,t.path,t.line,t.thread,t.decision,t.url,count(*) OVER ()
         FROM targets t JOIN activity_event e ON e.target_type=t.target AND e.target_id=t.id AND e.actor_id=t.author_id
         JOIN issue w ON w.id=:sourceId AND w.repository_id=e.repository_id AND w.provider_id=:providerId

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.provider.scm;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -46,6 +47,7 @@ class ReviewedDiffTest {
         try (var git = Git.init().setDirectory(directory.toFile()).call()) {
             Files.writeString(directory.resolve("a"), BEFORE);
             Files.writeString(directory.resolve("b"), "removed\n");
+            Files.writeString(directory.resolve("e"), BEFORE);
             git.add().addFilepattern(".").call();
             var before = git.commit()
                     .setMessage("before")
@@ -54,6 +56,8 @@ class ReviewedDiffTest {
                     .call();
             Files.writeString(directory.resolve("a"), AFTER);
             git.rm().addFilepattern("b").call();
+            git.rm().addFilepattern("e").call();
+            Files.writeString(directory.resolve("f"), BEFORE);
             Files.writeString(directory.resolve("c"), "new\n");
             Files.write(directory.resolve("d"), new byte[] {0, 1});
             git.add().addFilepattern(".").call();
@@ -70,7 +74,11 @@ class ReviewedDiffTest {
             assertThat(changes.headSha()).isEqualTo(after.name());
             assertThat(changes.files())
                     .extracting(WorkChangesDTO.WorkFileDTO::status)
-                    .containsExactly("MODIFIED", "DELETED", "ADDED", "ADDED");
+                    .containsExactly("MODIFIED", "DELETED", "ADDED", "ADDED", "RENAMED");
+            assertThat(changes.totalFiles()).isEqualTo(5);
+            assertThat(changes.files().getLast().path()).isEqualTo("f");
+            assertThat(changes.files().getLast().previousPath()).isEqualTo("e");
+            assertThat(changes.files().getLast().lines()).isEmpty();
             var edit = changes.files().getFirst();
             assertThat(edit.additions()).isEqualTo(2);
             assertThat(edit.deletions()).isEqualTo(2);
@@ -78,10 +86,23 @@ class ReviewedDiffTest {
                     .extracting(line -> line.text())
                     .contains("new", "last", "tail")
                     .doesNotContain("uncaptured");
+            assertThat(edit.binary()).isFalse();
+            assertThat(edit.previousPath()).isNull();
+            assertThat(edit.hunks())
+                    .extracting(WorkChangesDTO.WorkHunkDTO::header, WorkChangesDTO.WorkHunkDTO::lines)
+                    .containsExactly(tuple("@@ -1,7 +1,7 @@", 8), tuple("@@ -10,6 +10,6 @@", 7));
+            assertThat(edit.lines()).hasSize(15);
             assertThat(changes.files().get(1).deletions()).isOne();
             assertThat(changes.files().get(2).additions()).isOne();
-            assertThat(changes.files().getLast().additions()).isNull();
-            assertThat(changes.files().getLast().partial()).isTrue();
+            assertThat(changes.files().get(3).additions()).isNull();
+            assertThat(changes.files().get(3).partial()).isTrue();
+            assertThat(changes.files().get(3).binary()).isTrue();
+            var commits = ReviewedDiff.commits(git.getRepository(), before, after, changes);
+            assertThat(commits.totalCommits()).isOne();
+            assertThat(commits.commits())
+                    .singleElement()
+                    .extracting(ReviewedDiff.CommitLine::sha, ReviewedDiff.CommitLine::title)
+                    .containsExactly(after.name(), "after");
         }
     }
 
