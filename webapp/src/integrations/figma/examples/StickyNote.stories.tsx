@@ -34,3 +34,7 @@ export const Narrow = meta.story({ globals: { viewport: { value: "reflow" }, the
 export const TextOnly = meta.story({
 	args: { note: { text: "Check the route before leaving." } },
 });
+
+export const SubmittedFill = meta.story({
+	args: { note: { text: "Check the trail after heavy rain." }, fill: "#233642" },
+});

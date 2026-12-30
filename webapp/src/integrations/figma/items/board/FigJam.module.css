@@ -61,6 +61,17 @@
 	color: var(--ink);
 	box-shadow: var(--edge);
 }
+@supports not (color: contrast-color(white)) {
+	.sticky:not([data-paper]) {
+		border-block-start: var(--gap-s) solid var(--sticky-fill, transparent);
+	}
+}
+@supports (color: contrast-color(white)) {
+	.sticky:not([data-paper]) {
+		background-color: var(--sticky-fill, var(--paper));
+		color: contrast-color(var(--sticky-fill, var(--paper)));
+	}
+}
 .sticky[data-register="native"] {
 	container-type: inline-size;
 }
