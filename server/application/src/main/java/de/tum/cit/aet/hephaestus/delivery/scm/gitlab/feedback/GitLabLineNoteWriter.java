@@ -795,30 +795,8 @@ public class GitLabLineNoteWriter implements InlineCommentWriter {
     }
 
     @Override
-    public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
-        var footer = formatter.footer(target.item());
-        var byCopy = notes.stream().collect(Collectors.toMap(note -> note.copy().copyId(), note -> note));
-        return own.rewrite(
-                target.item().workspaceId(),
-                targets.subject(target, kind()),
-                notes.stream().map(OwnedEdit::copy).toList(),
-                (copy, access, type, original) -> {
-                    var edit = Objects.requireNonNull(byCopy.get(copy.copyId()));
-                    if (!edit.previousWriteKey().equals(ScmCommentFormatter.lastDeliveryKey(original))) return null;
-                    if ("DiffNote".equals(type)) return lineBody(footer, edit.note());
-                    var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
-                    String revision = edit.note().anchor().side() == CommentAnchor.Side.OLD
-                            ? target.reachable().base()
-                            : target.reachable().reviewedHead();
-                    return revision == null
-                            ? null
-                            : locationBody(
-                                    footer,
-                                    GitLabNotesApi.projectUrl(access, mr),
-                                    revision,
-                                    edit.note().anchor(),
-                                    edit.note());
-                });
+    public @Nullable CopyReceipt confirmEarlierComment(CommentTarget target, CopyReceipt address, String marker) {
+        return own.confirm(target.item().workspaceId(), targets.subject(target, kind()), address, marker);
     }
 
     @Override

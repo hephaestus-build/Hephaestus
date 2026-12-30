@@ -1,5 +1,5 @@
--- The comments on the work of the previous release: a post, a readback, an edit and a removal, each in each state that a
--- stopped server can leave. A readback has the kind of a post, and only the end of its key names it. No row is due or
+-- The comments on the work of the previous release: a post, a readback, an edit and a removal, with open posts and removals, and completed
+-- edits and readbacks. A readback has the kind of a post, and only the end of its key names it. No row is due or
 -- loses its lease, so no server sends one before the check. jsonb_populate_record leaves out the columns that the table
 -- does not have. A release that has the column operation stores the new kind itself.
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
@@ -27,4 +27,5 @@ CROSS JOIN LATERAL jsonb_populate_record(NULL::agent_action, jsonb_build_object(
     'leased_until', CASE WHEN stored.state = 'EXECUTING' THEN now() + interval '1 year' END,
     'write_started_at', CASE WHEN stored.started THEN now() END,
     'next_attempt_at', now() + interval '1 year', 'created_at', now(), 'updated_at', now(),
-    'wanted', 'PRESENT', 'wanted_revision', 1, 'seen', stored.seen)) AS action;
+    'wanted', 'PRESENT', 'wanted_revision', 1, 'seen', stored.seen)) AS action
+WHERE message.operation NOT IN ('EDIT', 'READBACK') OR stored.reason IS NOT NULL;

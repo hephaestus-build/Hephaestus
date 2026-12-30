@@ -63,8 +63,7 @@ export const RESTORE_OUTCOME_DEFS = {
 		label: "Unreadable",
 		icon: FileQuestionIcon,
 		badgeVariant: "outline",
-		description:
-			"The version of Hephaestus that held it could not read it. It waits for one that can.",
+		description: "Hephaestus did not recognize this action when it held sends.",
 	},
 } satisfies StatusDefs<string>;
 

@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackDeliveryIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.EarlierCommentReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
@@ -157,10 +157,10 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 List.of(writer),
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
-                mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),
-                Clock.systemUTC()));
+                Clock.systemUTC(),
+                mock(EarlierCommentReadback.class)));
         sender.send(workspace.getId(), feedbackId);
         if (scenario == MergeRequestCase.OPEN_WITHOUT_BRANCH) {
             assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);

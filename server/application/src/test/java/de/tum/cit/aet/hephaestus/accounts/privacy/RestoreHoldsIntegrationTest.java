@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -343,9 +341,8 @@ class RestoreHoldsIntegrationTest extends BaseIntegrationTest {
         var firstBefore = action(first);
         var secondBefore = action(second);
         RestoreBarrier failing = mock();
-        when(failing.raiseForRestore(eq(RESTORE_POINT), anyList())).thenAnswer(invocation -> {
-            assertThat(barrier.raiseForRestore(RESTORE_POINT, invocation.getArgument(1)))
-                    .isPresent();
+        when(failing.raiseForRestore(RESTORE_POINT)).thenAnswer(invocation -> {
+            assertThat(barrier.raiseForRestore(RESTORE_POINT)).isPresent();
             var held = heldSince();
             assertThat(held).isAfter(original);
             assertPending(first, held);
