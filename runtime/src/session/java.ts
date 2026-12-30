@@ -22,7 +22,7 @@ export const profile = z.strictObject({
 			words: z.string(),
 		}),
 	),
-	notes: z.array(z.strictObject({ text: z.string(), revision: z.int().positive() })),
+	note: z.strictObject({ text: z.string(), revision: z.int().positive() }).optional(),
 });
 export const parts = (address: Address) => {
 	const at = address.indexOf(":");

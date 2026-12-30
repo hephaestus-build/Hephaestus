@@ -67,7 +67,7 @@ const personal = ["said", "edited", "stop", "conversation", "mark", "note"];
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
 // The person's own rows, as their Mentor reads them.
-const profileText = ({ goals, preferences, notes }: Profile) =>
+const profileText = ({ goals, preferences, note }: Profile) =>
 	[
 		"The person's profile",
 		...lines(
@@ -84,8 +84,8 @@ const profileText = ({ goals, preferences, notes }: Profile) =>
 			),
 		),
 		...lines(
-			"Their own notes",
-			notes.map((note) => quote(note.text)),
+			"What they wrote about themselves",
+			note ? [quote(note.text)] : [],
 		),
 	].join("\n\n");
 

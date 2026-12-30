@@ -149,7 +149,7 @@ export class World extends AsyncDisposableStack {
 						},
 					],
 					preferences: [{ on: "always", words: "Ask one question before you explain" }],
-					notes: [],
+					note: { text: "I lead the payments work.", revision: 1 },
 				};
 			}
 			case "retention": {

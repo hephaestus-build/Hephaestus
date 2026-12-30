@@ -147,7 +147,8 @@ export interface OwnNote {
 export interface Profile {
 	goals: readonly LearningGoal[];
 	preferences: readonly FeedbackPreference[];
-	notes: readonly OwnNote[];
+	// One text that the person writes about themselves.
+	note?: OwnNote;
 }
 export type ProfileChange =
 	| { op: "goal"; goal: LearningGoal }
