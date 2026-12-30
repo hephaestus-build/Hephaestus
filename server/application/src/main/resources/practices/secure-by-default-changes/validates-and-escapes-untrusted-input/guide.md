@@ -1,6 +1,6 @@
 ## How to do it
 
-- Treat each value from outside your code as untrusted. This means request data, uploaded file names, command-line arguments, and replies from other services.
+- Trace values from people, clients, files and services, including your team’s remote services. Saving a value and reading it back keeps its origin.
 - Put a value into a database query only as a bound parameter. For example, instead of `"… WHERE name = '" + name + "'"`, write `WHERE name = ?` and bind `name`.
 - In a page, keep the template’s auto-escaping on. If you build markup yourself, encode the value for its exact place: text, an attribute, or a script.
 - In a command, a file path, or a URL, keep the value in its own slot. Examples are one list item per argument, one part of a built URL, and a path under a base folder.
@@ -9,6 +9,8 @@
 ## When it does not apply
 
 - In the lines you added, no outside value reaches a query, a command, a file path, a URL, or markup.
+- The lines you added show a parameter but no outside value that reaches it.
+- You only use literals, constants, enums, IDs your program creates or values an operator sets.
 - The value is only shown in a text control that does not read markup.
 
 It still applies when you use a safe API, such as a prepared statement, a URL builder, or an auto-escaped template. The safe API is how you meet the practice.

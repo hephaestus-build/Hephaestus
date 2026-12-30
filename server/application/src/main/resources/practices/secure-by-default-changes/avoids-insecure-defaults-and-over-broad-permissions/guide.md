@@ -3,15 +3,14 @@
 - Start each new setting closed, with no access, and add access for one named need at a time.
 - Name the exact websites that may read your endpoint’s responses in a browser. For example, instead of copying the request’s `Origin` header into the response, check it against a fixed list first.
 - Turn on each debug setting only in local development. Examples are detailed error pages and a skipped certificate check.
-- Before you log, print or save a value, check what it can hold at runtime. Leave out or mask any token, password, key, cookie or `Authorization` header.
+- Check what a value can hold before you log it, save it or put it in a string or URL. Leave out or mask any token, password, key, cookie or `Authorization` header.
 - If you must widen access or loosen an access check, say why in a code comment next to the setting. Keep the real limit in the code too, such as an access check or a development-only setting.
 
 ## When it does not apply
 
-- Your change only changes the user interface, layout, docs, data models or tests. It adds no transport, origin, permission, file mode, access check, credential, logging or debug setting.
+- Your change only changes the user interface, layout, docs, data models or tests. It adds no transport, origin, permission, file mode, access check, credential or debug setting.
 - Your change is mostly generated or vendored files. None of the lines you wrote by hand touches such a setting.
-
-It still applies when you add a log, print or save call that includes any runtime value, because that value can hold a credential.
+- You only log an order ID and a status or other values that can’t hold credentials.
 
 ## Common mistakes
 

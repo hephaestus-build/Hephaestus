@@ -1,20 +1,21 @@
 ## How to do it
 
-- Before you ask for a review, list what your change alters that other software depends on. Look for exported functions, published packages and documented endpoints. Include the format of stored or sent data, the errors and responses that callers handle, and default settings.
+- Find who builds, ships or runs separately and gets no update in this change. Include operators who set configuration keys and clients of your documented API.
+- Include a database schema only if another program reads it.
 - For each item, write a note in the same pull request or merge request. Update the doc comment, add a changelog line, update the reference docs, or say it in the description.
 - Name the exact parameter, field, route or default that moved. For example, instead of “Updated the users endpoint”, write “The users endpoint returns `fullName` in place of `name`”.
 - If you remove or rename something, or change a default, tell consumers how to adapt. Say what to use instead, so their code keeps working after they update.
 
 ## When it does not apply
 
-- The changed code is internal and has no separate consumer. Examples are internal types, private signatures, local refactors and fields that only your app uses.
-- The diff and the description show no change to a public surface at all.
+- The changed code is internal and has no separate consumer. For example, your own web client or another module in the same repository builds or ships with the changed code.
+- The diff shows no change to a public surface at all.
 
 It still applies when your project is an app and not a library, and other software uses its endpoints, config or data formats.
 
 ## Common mistakes
 
-- Deciding by the kind of project or by a keyword such as `public` or `export`. Instead, ask whether a separate consumer depends on the code you changed. That can be another team’s service or a project that installs your package.
+- Deciding by the kind of project, by a keyword such as `public` or `export`, or by an API specification alone. Instead, ask whether a separate consumer depends on the code you changed. That can be another team’s service or a project that installs your package.
 - Writing a note that never names what changed, such as “API improvements”. Instead, name the parameter, field, route or default that a consumer must adapt to.
 - Leaving the note for a later change. Instead, ship it with the change, so consumers hear about it when the change lands.
 
