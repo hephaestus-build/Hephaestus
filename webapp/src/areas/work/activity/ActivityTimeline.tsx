@@ -46,15 +46,20 @@ function Axis({ columns }: Pick<TimelineProps, "columns">) {
 		>
 			<span className="hidden @min-[54rem]/log:block">Item</span>
 			<div className={track}>
-				<span className="hidden ps-5 @min-[54rem]/log:block">Latest event</span>
+				<span className="hidden ps-5 @min-[54rem]/log:block">Activity</span>
 				<div className={cells}>
-					{columns.map(({ first, label, top, bottom }) => (
+					{columns.map(({ first, label, top, bottom }, index) => (
 						<span
 							key={first.getTime()}
 							title={label}
 							className="@container/tick flex justify-center text-center tabular-nums"
 						>
-							<span className="flex flex-col items-center @max-[2rem]/tick:text-2xs @max-[1.65rem]/tick:flex-row @max-[1.65rem]/tick:gap-1 @max-[1.65rem]/tick:[writing-mode:vertical-rl]">
+							<span
+								className={cn(
+									"flex flex-col items-center",
+									(columns.length - index) % 2 === 0 && "@max-[2rem]/tick:hidden",
+								)}
+							>
 								<span>{top}</span>
 								<span className="text-foreground">{bottom}</span>
 							</span>
@@ -208,23 +213,35 @@ function Stamp({ at, today }: { at: Date; today: Date }) {
 	);
 }
 
+function PeriodTotals({ item }: { item: TimelineRow["item"] }) {
+	const provider = isVisibleReference(item.work?.reference)
+		? item.work.reference.origin.provider
+		: undefined;
+	return (
+		<div className="flex min-w-0 flex-col gap-1 text-xs">
+			<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+				<span className="font-medium">Period totals</span>
+				<ActionChips actions={item.actions} display="work" provider={provider} />
+			</div>
+			{item.people.length > 0 && (
+				<div className="wrap-anywhere text-muted-foreground">
+					Credited to{" "}
+					<RefGroup items={item.people.map((person) => person.reference)} level="named" limit={2} />
+				</div>
+			)}
+		</div>
+	);
+}
+
 function History({
 	row: { item, events, omitted },
 	today,
 	workspaceSlug,
 	subjectId,
 }: Pick<TimelineProps, "today" | "workspaceSlug" | "subjectId"> & { row: TimelineRow }) {
-	const provider = isVisibleReference(item.work?.reference)
-		? item.work.reference.origin.provider
-		: undefined;
 	return (
 		<div className="space-y-3 border-t bg-muted/50 px-4 py-3 text-sm">
-			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-				<ActionChips actions={item.actions} display="work" provider={provider} />
-				{item.people.length > 1 && (
-					<RefGroup items={item.people.map((person) => person.reference)} variant="stack" />
-				)}
-			</div>
+			<PeriodTotals item={item} />
 			{omitted > 0 && <p>Stripes mark dates with incomplete history.</p>}
 			<ol className="space-y-2">
 				{[...events].reverse().map((event, index) => (
@@ -304,19 +321,18 @@ export function ActivityTimelineRow({
 							<EventStrip row={row} columns={columns} today={today} />
 						</CollapsibleTrigger>
 					) : (
-						<div className={track}>
-							<div className="flex flex-col gap-1">
-								<ActionChips
-									actions={item.actions}
-									display="work"
-									provider={
-										isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined
-									}
-								/>
-								{subjectId === undefined && item.people.length > 0 && (
-									<RefGroup items={item.people.map((person) => person.reference)} variant="stack" />
-								)}
-								<Stamp at={item.lastOccurredAt} today={today} />
+						<div
+							data-aggregate
+							className={cn(
+								track,
+								"@max-[54rem]/log:mt-1 @max-[54rem]/log:border-t @max-[54rem]/log:pt-2",
+							)}
+						>
+							<div className="flex min-w-0 flex-col gap-1">
+								<PeriodTotals item={item} />
+								<span className="text-xs text-muted-foreground">
+									Last activity · <Stamp at={item.lastOccurredAt} today={today} />
+								</span>
 							</div>
 							<div aria-hidden className={cells}>
 								{columns.map(({ first, after, label }) => (
@@ -351,7 +367,10 @@ export function ActivityTimeline({
 	children: ReactNode;
 }) {
 	return (
-		<div className="@container/log min-w-0 space-y-4">
+		<div className="group/log @container/log min-w-0 space-y-4">
+			<p className="hidden text-xs text-muted-foreground group-has-[[data-aggregate]]/log:block">
+				Each dot marks the last activity on an item. Blank dates may have earlier activity.
+			</p>
 			<Axis columns={columns} />
 			{children}
 		</div>

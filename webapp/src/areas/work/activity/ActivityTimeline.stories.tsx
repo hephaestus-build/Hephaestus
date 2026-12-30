@@ -1,9 +1,18 @@
 import type { ComponentProps } from "react";
-import { expect, within } from "storybook/test";
+import { expect, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ActivityWork } from "@/api/types.gen";
 import { ItemGroup } from "@/components/ui/item";
-import { ada, bob, chen, gitLabUser, gitLabMergeRequest } from "@/stories/activity-story-data";
+import {
+	ada,
+	bob,
+	chen,
+	dana,
+	eli,
+	fay,
+	gitLabUser,
+	gitLabMergeRequest,
+} from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { useActivityGrammar } from "./activity-grammar";
@@ -129,6 +138,71 @@ export const YearOnPhone = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Events for/u }));
 		await canvas.findByText("Stripes mark dates with incomplete history.");
+		await expectNoPageOverflow();
+	},
+});
+
+const quarter = timelineAxis({ kind: "preset", preset: "90d" }, today, []);
+
+function TotalsStory({ personal }: { personal: boolean }) {
+	const item: ActivityWork = {
+		...request,
+		people: personal
+			? [commenter]
+			: [commenter, reviewer, author, gitLabUser(dana), gitLabUser(eli), gitLabUser(fay)],
+		actions: personal ? [{ kind: "CODE_COMMENTED", count: 9 }] : request.actions,
+	};
+	return (
+		<ActivityTimeline columns={quarter}>
+			<ItemGroup variant="outline" render={<ol />}>
+				<ActivityTimelineRow
+					workspaceSlug="atlas"
+					columns={quarter}
+					today={today}
+					subjectId={personal ? commenter.id : undefined}
+					row={timelineRow(item, [])}
+				/>
+			</ItemGroup>
+		</ActivityTimeline>
+	);
+}
+
+/** All six people receive credit. The grouped totals cannot identify who approved the merge request. */
+export const WorkspaceTotals = meta.story({
+	render: () => <TotalsStory personal={false} />,
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Period totals")).toBeVisible();
+		await expect(canvas.getByText(/Last activity ·/u)).toHaveTextContent(/24 September/u);
+		await expect(canvas.getByText(/Each dot marks/u)).toBeVisible();
+		await expect(canvas.getByText(/Credited to/u)).toHaveTextContent(/Ada Lovelace.*Chen Wei/u);
+		const more = canvas.getByRole("button", { name: "4 more" });
+		await userEvent.click(more);
+		await expect(await screen.findByText("Fay Iyer")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await expect(more).toHaveFocus();
+	},
+});
+
+/** Bob wrote the merge request. These are Ada's comments in the selected period. */
+export const PersonalTotals = meta.story({
+	render: () => (
+		<div className="max-w-80">
+			<TotalsStory personal />
+		</div>
+	),
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	parameters: { chromatic: { viewports: [320] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
+		await expect(canvas.getByText(/Credited to/u)).toHaveTextContent(/Ada Lovelace/u);
+		await expect(canvas.getByRole("img", { name: "9 comments on code" })).toBeVisible();
+		await expect(canvas.getByText(/Last activity ·/u)).toHaveTextContent(/24 September/u);
+		await expect(canvas.getByText(/Each dot marks/u)).toBeVisible();
+		const september = canvas.getAllByText("Sep");
+		await expect(september.at(-2)).not.toBeVisible();
+		const last = september.at(-1);
+		await expect(last).toBeVisible();
+		await expect(last).toHaveStyle({ writingMode: "horizontal-tb" });
 		await expectNoPageOverflow();
 	},
 });
