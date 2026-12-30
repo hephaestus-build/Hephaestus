@@ -24,11 +24,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.SlackActivityReader;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.item.ThreadReferences;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
@@ -110,6 +112,9 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackParticipantConsentRepository consent;
+
+    @Autowired
+    private SlackParticipantConsentService optOuts;
 
     @Autowired
     private QueryPlans plans;
@@ -315,7 +320,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountOlderReadableRepliesButWithholdTheThreadAfterAnOptOut() {
+    void shouldCountOlderReadableRepliesAndKeepOnlyTheOtherPeoplesMessagesAfterAnOptOut() {
         var fixture = fixture(1);
         long ws = fixture.workspace();
         var team = fixture.grant().teamId();
@@ -326,18 +331,32 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                 messages.insertIfAbsent(ws, team, "C1", stamp, root, "U2", null, "Reply");
                 threads.upsertOnMessage(ws, team, "C1", root, stamp, null);
             }
+            String own = "1700000022.000001";
+            messages.insertIfAbsent(ws, team, "C1", own, root, "U1", fixture.account(), "A reply of another person");
+            threads.upsertOnMessage(ws, team, "C1", root, own, fixture.account());
         });
         var query = new SourceActivityReader.Query(
                 ws, fixture.account(), new TimeRange(Instant.EPOCH, Instant.now()), false, null, null, 1);
         var entry = activity.activity(query).getFirst();
         assertThat(entry.occurrences()).hasSize(20);
-        assertThat(entry.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 21));
+        assertThat(entry.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 22));
         var daily = new SourceActivityReader.Query(ws, fixture.account(), query.range(), false, null, null, 1, true);
-        assertThat(activity.activity(daily).getFirst().dailyCounts().values()).containsExactlyInAnyOrder(1, 21);
+        assertThat(activity.activity(daily).getFirst().dailyCounts().values()).containsExactlyInAnyOrder(1, 22);
         consent.decide(ws, team, "U2", true, Instant.now());
         assertThat(activity.activity(daily)).isEmpty();
         assertThat(activity.activity(query)).isEmpty();
         assertThat(references.preview(ws, fixture.account(), fixture.page())).isEmpty();
+        // A recorded decision withholds the thread until the opt-out has deleted the messages of the person.
+        optOuts.recordChannelMessageOptOut(
+                ws, team, List.of("U2"), null, Instant.now().plusSeconds(1));
+        assertThat(activity.activity(query))
+                .singleElement()
+                .satisfies(row -> assertThat(row.counts()).isEqualTo(Map.of("CREATED", 1, "REPLIED", 1)));
+        assertThat(messages.findAll())
+                .filteredOn(row -> row.getWorkspaceId() == ws)
+                .extracting(SlackMessage::getAuthorSlackUserId)
+                .containsExactly("U1", "U1");
+        assertThat(references.preview(ws, fixture.account(), fixture.page())).hasSize(1);
     }
 
     private record Fixture(long workspace, long account, MessageGrant grant, List<ItemRef> page) {}

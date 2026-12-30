@@ -99,7 +99,8 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         SlackConsentBlocks.readersFallbackText()))
                 .allSatisfy(notice -> assertThat(notice)
                         .containsOnlyOnce("can now read this channel’s threads even if they never posted in them")
-                        .containsOnlyOnce("To opt out of all monitored channels in this workspace"));
+                        .containsOnlyOnce("To opt out, ")
+                        .containsOnlyOnce("including any quotes from your messages"));
     }
 
     @Test
