@@ -299,6 +299,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             Map.entry("git_commit.authored_by_committer", "Whether the author also committed the commit: a flag"),
             Map.entry("git_commit.signature_was_signed_by_github", "Whether GitHub signed the commit: a flag"),
             Map.entry("item_event.found_by", "How the event was found: a fixed code"),
+            Map.entry(
+                    "case_expectation.proven_by",
+                    "What proves the expected answer: the work, a person or an invented case, as a fixed word"),
             Map.entry("organization.login", "The login of a provider organization"),
             Map.entry(
                     "git_commit.on_behalf_of_login",

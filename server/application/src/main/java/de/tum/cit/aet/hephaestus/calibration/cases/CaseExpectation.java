@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -19,7 +20,13 @@ import org.jspecify.annotations.Nullable;
  * {@code revision}, and a write names the revision that it read.
  */
 @Entity
-@Table(name = "case_expectation")
+@Table(
+        name = "case_expectation",
+        // The database also treats two absent contributions as equal (NULLS NOT DISTINCT).
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_case_expectation_about",
+                        columnNames = {"workspace_id", "case_id", "practice_id", "about_account_id", "about_role"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 class CaseExpectation {

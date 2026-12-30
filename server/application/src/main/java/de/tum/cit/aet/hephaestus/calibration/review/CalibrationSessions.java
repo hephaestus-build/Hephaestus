@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.CalibrationSessionViewDTO;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
@@ -20,13 +21,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @ConditionalOnServerRole
-@ConditionalOnProperty("hephaestus.runtime.url")
+@ConditionalOnAgentRuntime
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 class CalibrationSessions {
