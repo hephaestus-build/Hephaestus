@@ -44,7 +44,6 @@ export interface DirectoryEntry {
 		tool: LibraryAdapter;
 		login: string;
 		host?: string;
-		automated?: boolean;
 		href?: string;
 		places: string[];
 	}[];
@@ -361,7 +360,7 @@ function AccountLine({
 		return null;
 	}
 	const others = accounts.filter((account) => account !== primary);
-	const { tool, login, automated, host } = primary;
+	const { tool, login, host } = primary;
 	return (
 		<span className="@container/accounts flex items-center gap-1 text-xs font-normal text-muted-foreground">
 			<tool.mark aria-hidden size={14} className="shrink-0" />
@@ -370,7 +369,6 @@ function AccountLine({
 				{login !== name && login}
 				{host !== undefined &&
 					(others.length > 0 ? <span className="sr-only"> on {host}</span> : <> on {host}</>)}
-				{automated === true && " (automated)"}
 			</span>
 			{others.slice(0, 3).map((account) => (
 				<span key={account.key} className="shrink-0 @max-[10rem]/accounts:sr-only">
@@ -378,7 +376,6 @@ function AccountLine({
 					<span className="sr-only">
 						{account.tool.name} {account.login}
 						{account.host !== undefined && <> on {account.host}</>}
-						{account.automated === true && " (automated)"}
 					</span>
 				</span>
 			))}

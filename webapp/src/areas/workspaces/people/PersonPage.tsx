@@ -163,9 +163,9 @@ export function personIdentity(person: DirectoryEntry) {
 		avatarUrl: person.avatarUrl,
 		isYou: person.isYou,
 		unlinked: person.accountId === undefined && person.accounts.length > 0,
-		accounts: person.accounts.map(({ tool, login, host, href, automated }) => ({
+		accounts: person.accounts.map(({ tool, login, host, href }) => ({
 			provider: tool.provider,
-			name: automated === true ? `${login} (automated)` : login,
+			name: login,
 			host,
 			href,
 		})),

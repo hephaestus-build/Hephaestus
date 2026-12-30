@@ -91,6 +91,7 @@ it("opens a person by key and reads the selected organization’s roster separat
 	const level = within(await screen.findByRole("dialog", { name: "Atlas" }));
 	await level.findByRole("link", { name: /^Ada/u });
 	expect(reads[0]?.searchParams.get("place")).toBe(place.key);
+	expect(reads[0]?.searchParams.get("automated")).toBe("false");
 });
 it("resolves a shared person address outside the loaded rows without adding it to the list", async () => {
 	server.use(http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })));

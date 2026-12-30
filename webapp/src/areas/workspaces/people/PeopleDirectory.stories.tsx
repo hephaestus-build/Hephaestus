@@ -453,16 +453,16 @@ export const SubgroupOnly = meta.story({
 			[
 				{
 					key: "account:123",
-					name: "Experiment runner",
+					name: "Mina Nguyen",
 					accounts: [
 						{
-							key: "service",
-							automated: true,
+							key: "mina",
+							automated: false,
 							reference: exampleReference({
 								provider: "GITLAB",
 								kind: "USER",
-								title: "Experiment runner",
-								nativeLabel: "runner",
+								title: "Mina Nguyen",
+								nativeLabel: "mina",
 								host: "lab.example.org",
 								id: "123",
 							}),
@@ -477,6 +477,6 @@ export const SubgroupOnly = meta.story({
 		const table = within(canvas.getByRole("table", { name: "People" }));
 		await expect(table.getByRole("link", { name: /^GitLab Experiments/u })).toBeVisible();
 		await expect(table.queryByText("Research Cloud")).not.toBeInTheDocument();
-		await expect(table.getByText(/runner on lab\.example\.org/u)).toBeVisible();
+		await expect(table.getByText(/mina on lab\.example\.org/u)).toBeVisible();
 	},
 });
