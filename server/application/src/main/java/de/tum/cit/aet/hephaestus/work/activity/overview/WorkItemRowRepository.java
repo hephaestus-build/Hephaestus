@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.TimeIdCursor;
@@ -157,10 +156,6 @@ class WorkItemRowRepository {
 
     record Latest(long itemId, Instant at) {}
 
-    record Stored(long connectionId, long workId) {}
-
-    record Located(ItemRef ref, ProviderReference.Origin origin) {}
-
     /** @param total null if the reader may read no repository with the asked kind of work: that is not zero */
     record Counted(@Nullable Integer total, @Nullable Integer before, List<Group> groups, boolean more) {}
 
@@ -196,37 +191,6 @@ class WorkItemRowRepository {
                 .getResultList();
         return items(reader, found).stream()
                 .collect(Collectors.toMap(row -> Long.valueOf(row.id()), Function.identity()));
-    }
-
-    /**
-     * Where stored work is, for the work that the list would show this reader. An event belongs to the connection that
-     * recorded it, and it is there only if that connection gives the reader the work. The item is the one of the list.
-     */
-    public Map<Stored, Located> located(long workspaceId, long accountId, Collection<Long> workIds) {
-        var reader = admit(workspaceId, accountId);
-        var statement = new Statement(reader, Filter.ALL, false);
-        statement.numbers.put("works", workIds.toArray(Long[]::new));
-        var admitted = new ArrayList<Stored>();
-        var first = new HashMap<Long, Located>();
-        for (var row : statement
-                .query(
-                        session(),
-                        "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool,"
-                                + "provider.server_url " + statement.text("")
-                                + " AND w.id=ANY(CAST(:works AS bigint[])) ORDER BY i.id")
-                .getResultList()) {
-            var ref = ref(workspaceId, row);
-            admitted.add(new Stored(number(row[4]), number(row[2])));
-            first.putIfAbsent(
-                    number(row[2]),
-                    new Located(
-                            ref,
-                            ProviderReference.Origin.connection(
-                                    number(row[4]), IntegrationKind.fromName((String) row[5]), (String) row[6])));
-        }
-        var result = new HashMap<Stored, Located>();
-        for (var stored : admitted) result.put(stored, Objects.requireNonNull(first.get(stored.workId())));
-        return result;
     }
 
     private static ItemRef ref(long workspaceId, Object[] row) {
@@ -629,12 +593,7 @@ class WorkItemRowRepository {
         private final boolean changes;
 
         Statement(Admitted reader, Filter filter) {
-            this(reader, filter, true);
-        }
-
-        /** @param once whether work of two connections is one item, as everywhere where a person sees it */
-        Statement(Admitted reader, Filter filter, boolean once) {
-            if (once) text.append(ReadableItems.ONCE);
+            text.append(ReadableItems.ONCE);
             query = filter.query();
             period = filter.from() != null;
             values.put("workspaceId", reader.workspaceId());

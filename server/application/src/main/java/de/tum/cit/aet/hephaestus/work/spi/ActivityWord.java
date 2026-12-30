@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import java.util.Set;
 
 /**
- * A tool's words for one kind of activity. The two forms can name different people: a merge is counted for the author
- * of the work, and the event names the person who merged it.
+ * A tool's words for one kind of activity. A {@link WorkActivityReader} names the person who did it: for a merge the
+ * person who merged.
  *
  * @param code the kind that the tool's activity reads send
  * @param on the kinds of work that it happens on

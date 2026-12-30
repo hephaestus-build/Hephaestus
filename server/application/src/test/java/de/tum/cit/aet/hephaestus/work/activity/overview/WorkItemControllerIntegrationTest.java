@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReaders.ReaderListing;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -39,6 +41,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,6 +69,12 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private PullRequestRepository pulls;
+
+    @Autowired
+    private IssueRepository issues;
+
+    @Autowired
+    private List<WorkActivityReader> activity;
 
     @Autowired
     private ConnectionRepository connections;
@@ -433,6 +442,8 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .get("groups")))
                 .hasSize(1);
         opensWhatItCounts(workspace, "/counts?type=github.pull_request&by=person");
+        String opened = "/counts?of=activity&type=github.pull_request&from=2026-03-01&to=2026-03-08";
+        assertThat(count(body(workspace, opened).get("total"))).isEqualTo(1);
 
         // The first item is not for this reader any more. The second one still is.
         listed(workspace, one, shared);
@@ -440,8 +451,14 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(count(body(workspace, "/counts?type=github.pull_request").get("total")))
                 .isEqualTo(1);
 
+        // Work that two connections import is one item, and its events stay with the connection that still admits the
+        // reader.
+        assertThat(count(body(workspace, opened).get("total"))).isEqualTo(1);
+        opensWhatItCounts(workspace, opened + "&by=person");
+
         listed(workspace, two, shared);
         assertThat(ids(workspace)).isEmpty();
+        assertThat(asList(body(workspace, opened + "&by=person").get("groups"))).isEmpty();
     }
 
     private List<String> ids(Workspace workspace) {
@@ -461,17 +478,33 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, project.getNameWithOwner(), project.getNativeId()));
         listed(workspace, project, reader);
-        pull(workspace, project, reader, 9, "Failed checks", "2026-12-22T09:00:00Z", work -> {
+        String change = pull(workspace, project, reader, 9, "Failed checks", "2026-12-22T09:00:00Z", work -> {
             work.setHeadRefOid("a".repeat(40));
             work.observeHeadChecks("a".repeat(40), CheckState.FAILURE, true, Instant.parse("2026-12-22T09:30:00Z"));
         });
         long account = accountId(reader);
+        // An account from an import opens nothing until its person signs in.
+        var signedIn = accountRepository.findById(account).orElseThrow();
+        signedIn.claim();
+        accountRepository.saveAndFlush(signedIn);
 
         access(project, "PRIVATE", "PRIVATE", "PRIVATE");
         assertThat(only(workspace, account)).containsEntry("status", "failed");
         // The reader may read issues and there are none: a true zero.
         assertThat(count(as(workspace, account, "/counts?type=gitlab.issue").get("total")))
                 .isZero();
+
+        User peer =
+                userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-peer", provider));
+        review(change, peer, "APPROVED", null, "2026-12-23T09:00:00Z");
+        String reviewed = "/items?of=activity&type=gitlab.merge_request&from=2026-12-21&to=2026-12-28";
+        assertThat(asList(as(workspace, account, reviewed).get("content")))
+                .singleElement()
+                .satisfies(row -> assertThat(asMap(row)).containsEntry("lastEventKind", "REVIEW_APPROVED"));
+        codeComment(change, null, null, peer, "2026-12-24T09:00:00Z");
+        assertThat(asList(as(workspace, account, reviewed).get("content")))
+                .singleElement()
+                .satisfies(row -> assertThat(asMap(row)).containsEntry("lastEventKind", "CODE_COMMENTED"));
 
         // The failed checks were those of an earlier commit.
         jdbc.update("UPDATE issue SET head_ref_oid=repeat('b',40) WHERE repository_id=?", project.getId());
@@ -481,6 +514,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         access(project, "DISABLED", "PRIVATE", "DISABLED");
         assertThat(only(workspace, account)).containsEntry("status", "open");
         assertThat(as(workspace, account, "/counts?type=gitlab.issue")).doesNotContainKey("total");
+        // Who reviewed the files or commented on them is not told either. That the request was opened still is.
+        assertThat(asList(as(workspace, account, reviewed).get("content")))
+                .singleElement()
+                .satisfies(row -> assertThat(asMap(row)).containsEntry("lastEventKind", "PULL_REQUEST_OPENED"));
 
         access(project, "PRIVATE", "DISABLED", "DISABLED");
         assertThat(as(workspace, account, "/counts?type=gitlab.merge_request")).doesNotContainKey("total");
@@ -593,10 +630,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         listed(workspace, closed);
         String first = pull(workspace, open, reader, 1, "First", "2026-12-14T09:00:00Z", work -> {});
         String second = pull(workspace, open, peer, 2, "Second", "2026-12-22T09:00:00Z", work -> {});
-        String secret = pull(workspace, closed, peer, 3, "Unreadable", "2026-12-22T09:00:00Z", work -> {});
-        opened(workspace, first, "2026-12-14T09:00:00Z");
-        opened(workspace, second, "2026-12-22T09:00:00Z");
-        opened(workspace, secret, "2026-12-22T09:00:00Z");
+        pull(workspace, closed, peer, 3, "Unreadable", "2026-12-22T09:00:00Z", work -> {});
 
         var counted =
                 body(workspace, "/counts?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28&by=type");
@@ -684,6 +718,107 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .satisfies(row -> assertThat(asMap(row)).containsEntry("id", second));
     }
 
+    @Test
+    void shouldCreditAMergeAndACloseToWhoeverDidThemAndToNobodyIfTheToolDoesNotSay() {
+        provider = ensureGitHubProvider();
+        User author = persistUser("testuser");
+        User maintainer = persistUser("maintainer");
+        Workspace workspace = createWorkspace("work-credit", "Credit", "work-credit", AccountType.ORG, author);
+        connectActivitySource(workspace, provider);
+        Repository repository = repository();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        listed(workspace, repository, author);
+        Instant end = Instant.parse("2026-12-22T09:00:00Z");
+        pull(workspace, repository, author, 1, "Merged", "2026-11-02T09:00:00Z", work -> {
+            work.setState(Issue.State.MERGED);
+            work.setMerged(true);
+            work.setMergedAt(end);
+            work.setClosedAt(end);
+            work.setMergedBy(maintainer);
+        });
+        pull(workspace, repository, author, 2, "Closed", "2026-11-02T09:00:00Z", work -> {
+            work.setState(Issue.State.CLOSED);
+            work.setClosedAt(end);
+        });
+
+        String december = "?of=activity&type=github.pull_request&from=2026-12-21&to=2026-12-28";
+        assertThat(count(body(workspace, "/counts" + december).get("total"))).isEqualTo(2);
+        assertThat(groups(body(workspace, "/counts" + december + "&by=person")))
+                .containsExactlyEntriesOf(Map.of("github.account." + maintainer.getId(), 1));
+        assertThat(titles(workspace, "/items" + december + "&person=github.account." + maintainer.getId()))
+                .containsExactly("Merged");
+        assertThat(titles(workspace, "/items" + december + "&person=me")).isEmpty();
+    }
+
+    @Test
+    void shouldTellEachActOnGitHubWorkOnceAndNoneThatWasNotSentOrIsNoReview() {
+        provider = ensureGitHubProvider();
+        User author = persistUser("testuser");
+        User peer = persistUser("peer");
+        User waiting = persistUser("waiting");
+        User answering = persistUser("answering");
+        User dismissed = persistUser("dismissed");
+        Workspace workspace = createWorkspace("work-acts", "Acts", "work-acts", AccountType.ORG, author);
+        connectActivitySource(workspace, provider);
+        Repository repository = repository();
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        listed(workspace, repository, author);
+        String at = "2026-12-22T09:00:00Z";
+        String change = pull(workspace, repository, author, 1, "Reviewed", at, work -> {});
+        long comment = codeComment(change, review(change, peer, "COMMENTED", "Two notes", at), null, peer, at);
+        codeComment(change, review(change, waiting, "PENDING", null, at), null, waiting, at);
+        codeComment(change, review(change, answering, "COMMENTED", null, at), comment, answering, at);
+        review(change, dismissed, "DISMISSED", "Not yet", at);
+        review(change, author, "COMMENTED", "My own work", at);
+        var issue = new Issue();
+        issue.setNativeId(nativeIds.incrementAndGet());
+        issue.setProviderId(repository.getProviderId());
+        issue.setRepository(repository);
+        issue.setAuthor(author);
+        issue.setNumber(2);
+        issue.setTitle("Closed");
+        issue.setState(Issue.State.CLOSED);
+        issue.setCreatedAt(Instant.parse(at));
+        issue.setUpdatedAt(Instant.parse(at));
+        issue.setClosedAt(Instant.parse(at));
+        long stored = Objects.requireNonNull(issues.saveAndFlush(issue).getId());
+        jdbc.update("UPDATE issue SET closed_by_id=? WHERE id=?", peer.getId(), stored);
+        long space = Objects.requireNonNull(workspace.getId());
+        long parent = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT parent_id FROM item WHERE workspace_id=? AND id=?", Long.class, space, Long.parseLong(change)));
+        index.upsert(new ItemRegistration(space, ScmItemEvents.ISSUE, stored, parent, null));
+        jdbc.update("""
+                INSERT INTO issue_comment(provider_id,native_id,issue_id,author_id,body,created_at,updated_at)
+                VALUES (?,?,?,?,'Which release?',CAST(? AS timestamptz),CAST(? AS timestamptz))
+                """, repository.getProviderId(), nativeIds.incrementAndGet(), stored, answering.getId(), at, at);
+
+        var names = Stream.of(author, peer, waiting, answering, dismissed)
+                .collect(Collectors.toMap(user -> "github.account." + user.getId(), User::getLogin));
+        var acts = activity.stream()
+                .filter(reader -> reader.covers(IntegrationKind.GITHUB))
+                .flatMap(reader -> reader
+                        .activity(
+                                space,
+                                accountId(author),
+                                Instant.parse("2026-12-22T00:00:00Z"),
+                                Instant.parse("2026-12-23T00:00:00Z"))
+                        .events()
+                        .stream())
+                .map(event -> names.get(Objects.requireNonNull(event.actor()).key()) + " " + event.kind());
+        assertThat(acts)
+                .containsExactlyInAnyOrder(
+                        "testuser PULL_REQUEST_OPENED",
+                        "peer REVIEW_COMMENTED",
+                        "peer CODE_COMMENTED",
+                        "answering CODE_COMMENTED",
+                        "dismissed REVIEW_COMMENTED",
+                        "testuser ISSUE_OPENED",
+                        "peer ISSUE_CLOSED",
+                        "answering COMMENTED");
+    }
+
     /** The promise of every number: its query lists that many items. */
     private void opensWhatItCounts(Workspace workspace, String question) {
         var groups = asList(body(workspace, question).get("groups"));
@@ -696,15 +831,42 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
     }
 
-    private void opened(Workspace workspace, String item, String at) {
-        long space = Objects.requireNonNull(workspace.getId());
-        jdbc.update("""
-                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at,
-                    actor_id,repository_id,target_type,target_id)
-                SELECT gen_random_uuid(),?,?,'opened-'||i.id,'PULL_REQUEST_OPENED',CAST(? AS timestamptz),
-                    w.author_id,w.repository_id,'pull_request',w.id
-                FROM item i JOIN issue w ON w.id=i.source_id WHERE i.workspace_id=? AND i.id=?
-                """, space, WorkspaceTestFixtures.sourceId(space), at, space, Long.parseLong(item));
+    /** Stores a review of the work. */
+    private long review(String item, User reviewer, String state, @Nullable String body, String at) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO pull_request_review(provider_id,native_id,pull_request_id,author_id,state,body,html_url,
+                    is_dismissed,submitted_at,created_at,updated_at)
+                SELECT w.provider_id,?,w.id,?,?,?,'https://example.com/review',false,
+                    CAST(? AS timestamptz),CAST(? AS timestamptz),CAST(? AS timestamptz)
+                FROM item i JOIN issue w ON w.id=i.source_id WHERE i.id=? RETURNING id
+                """,
+                Long.class,
+                nativeIds.incrementAndGet(),
+                reviewer.getId(),
+                state,
+                body,
+                at,
+                at,
+                at,
+                Long.parseLong(item)));
+    }
+
+    /** Stores a comment on the code in a thread of its own. GitLab has no review around it. */
+    private long codeComment(String item, @Nullable Long review, @Nullable Long answers, User author, String at) {
+        long thread = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO pull_request_review_thread(provider_id,native_id,pull_request_id,state)
+                SELECT w.provider_id,?,w.id,'UNRESOLVED' FROM item i JOIN issue w ON w.id=i.source_id WHERE i.id=? RETURNING id
+                """, Long.class, nativeIds.incrementAndGet(), Long.parseLong(item)));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO pull_request_review_comment(provider_id,native_id,pull_request_id,review_id,in_reply_to_id,
+                    thread_id,author_id,body,line,original_line,created_at,updated_at)
+                SELECT t.provider_id,?,t.pull_request_id,?,?,t.id,?,'Name this value.',1,1,
+                    CAST(? AS timestamptz),CAST(? AS timestamptz)
+                FROM pull_request_review_thread t WHERE t.id=? RETURNING id
+                """, Long.class, nativeIds.incrementAndGet(), review, answers, author.getId(), at, at, thread));
     }
 
     private void access(Repository project, String issues, String changes, String files) {
