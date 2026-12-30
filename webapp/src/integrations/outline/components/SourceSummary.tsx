@@ -1,8 +1,7 @@
 import { cn } from "cn";
-import type { SourceActivity } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
-import type { NativeWorkProps } from "@/integrations/define-integration";
+import type { NativeSourceProps } from "@/integrations/define-integration";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
 import { Document } from "@/integrations/outline/foundations/glyphs";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
@@ -13,8 +12,7 @@ import { Timestamp } from "./Timestamp";
 import { Face } from "./WorkContent";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
-// The shared file will export this shape as `NativeSourceProps`.
-export type SourceSummaryProps = Omit<NativeWorkProps, "item"> & { activity?: SourceActivity };
+export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 
 /** A document in a list, on a card or in a sentence: its title, its collection, and who edited it last. */
 export function SourceSummary({

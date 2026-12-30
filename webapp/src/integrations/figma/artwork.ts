@@ -64,6 +64,10 @@ const WorkPage = lazy(async () => {
 
 // The reviewed selection has no lifecycle. Dev Mode applies to design nodes in a file.
 export const adapter = {
+	sourceSummary: lazy(async () => {
+		const { SourceSummary } = await import("./components/SourceSummary");
+		return { default: SourceSummary };
+	}),
 	workDetail({ figma }) {
 		if (!figma) {
 			return;

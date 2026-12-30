@@ -26,7 +26,6 @@ const meta = preview.meta({
 	args: {
 		reference,
 		activity,
-		viewer: "member",
 		size: "row",
 		link: <a href="#work-7301" />,
 	},
