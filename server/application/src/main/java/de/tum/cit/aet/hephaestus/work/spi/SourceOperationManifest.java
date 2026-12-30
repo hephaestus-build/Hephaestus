@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Files;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Tree;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -19,10 +21,26 @@ public interface SourceOperationManifest extends IntegrationManifest {
         Optional<Proof> authorize(Access access, ItemRef item, String revision);
 
         /**
+         * Fetches from the provider what the mirror lacks for this pin. Called once before the read, outside transactions
+         * and only after access was proven. A failed fetch leaves the gap for {@link #read} to name.
+         *
+         * @return whether the mirror may have changed, so access and content need a new proof
+         */
+        default boolean prepare(Access access, ItemSnapshot pinned) {
+            return false;
+        }
+
+        /**
          * Called outside transactions so a reader can check live access before opening the pinned occurrence.
-         * Read only the permitted fields. Include omissions on partial sections.
+         * Read only the permitted fields. Each omission of a partial section names
+         * what is missing in words that a reader understands.
          */
         List<Section> read(Access access, ItemSnapshot pinned);
+
+        /** The files of a {@link Tree} that {@link #read} returned for this revision. Called outside transactions. */
+        default Optional<Files> files(Access access, ItemRef item, String revision, Tree tree) {
+            return Optional.empty();
+        }
     }
 
     /**
