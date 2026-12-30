@@ -31,9 +31,10 @@ class ListRunEventsTool implements McpTool {
                 json,
                 "list_run_events",
                 "Read run events",
-                "Read run events. A Test also requires practices:write." + McpTools.OUTSIDE_TEXT,
+                "Read run events. Pass the event page's nextCursor as after. A Test also requires practices:write."
+                        + McpTools.OUTSIDE_TEXT + McpTools.DETAIL_PAGING,
                 """
-                {"type":"object","additionalProperties":false,"required":["run"],"properties":{"run":{"type":"string","format":"uuid"},"cursor":{"type":"string"},"size":{"type":"integer","minimum":1,"maximum":100}}}
+                {"type":"object","additionalProperties":false,"required":["run"],"properties":{"run":{"type":"string","format":"uuid"},"after":{"type":"string","pattern":"^[0-9]{1,18}$"},"cursor":{"type":"string"},"size":{"type":"integer","minimum":1,"maximum":100}}}
                 """,
                 "{\"type\":\"object\"}");
     }
@@ -46,8 +47,8 @@ class ListRunEventsTool implements McpTool {
         var result = history.events(
                 reader,
                 run,
-                McpTools.optionalString(arguments, "cursor").orElse(null),
+                McpTools.optionalString(arguments, "after").orElse(null),
                 McpTools.optionalInt(arguments, "size", 50));
-        return McpTools.pageResult(json, result);
+        return McpTools.detail(json, McpTools.fields(json, result), arguments);
     }
 }

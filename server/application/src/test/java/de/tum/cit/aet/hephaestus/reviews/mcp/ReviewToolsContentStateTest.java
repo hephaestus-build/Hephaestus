@@ -2,9 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -13,6 +16,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewUsageDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunEventDTO;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -22,6 +27,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,6 +53,42 @@ class ReviewToolsContentStateTest {
     void clearTheWorkspace() {
         WorkspaceContextHolder.clearContext();
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void shouldContinueALargeRunEventPageAtTheSamePosition() {
+        var access = mock(RunToolAccess.class);
+        var history = mock(RunHistory.class);
+        var reader = new RunHistory.Reader(WORKSPACE, ACCOUNT, null, () -> false);
+        when(access.reader()).thenReturn(reader);
+        var run = UUID.randomUUID();
+        var event = new RunEventDTO(
+                2,
+                "expected",
+                null,
+                List.of("check"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                Collections.nCopies(600, UUID.randomUUID().toString()),
+                null,
+                List.of(),
+                null,
+                null,
+                List.of(),
+                null);
+        when(history.events(reader, run, "1", 50)).thenReturn(new CursorPageDTO<>(List.of(event), "2"));
+        var tool = new ListRunEventsTool(history, access, JSON);
+        var first = JSON.valueToTree(
+                tool.call(Map.of("run", run.toString(), "after", "1")).structuredContent());
+        var next = first.required("nextCursor").asString();
+        var second = JSON.valueToTree(tool.call(Map.of("run", run.toString(), "after", "1", "cursor", next))
+                .structuredContent());
+        assertThat(second.required("json").asString()).isNotBlank();
+        verify(history, times(2)).events(reader, run, "1", 50);
     }
 
     @Test

@@ -31,7 +31,7 @@ class GetReviewTool implements McpTool {
 
     private static final String INPUT_SCHEMA = """
         {"type": "object", "required": ["reviewId"], "additionalProperties": false,
-         "properties": {"reviewId": {"type": "string", "format": "uuid"}}}
+         "properties": {"reviewId": {"type": "string", "format": "uuid"},"cursor":{"type":"string"}}}
         """;
 
     private static final String OUTPUT_SCHEMA = """
@@ -54,7 +54,8 @@ class GetReviewTool implements McpTool {
                 "Get a review",
                 "Returns one practice review with everything that its page shows: the work, who requested it, its"
                         + " status and stop reason, each practice with its reason and outcome counts, its feedback"
-                        + " counts, model and cost."
+                        + " counts, model and cost. Test outcomes also require practices:write."
+                        + McpTools.DETAIL_PAGING
                         + McpTools.OUTSIDE_TEXT,
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
@@ -76,6 +77,6 @@ class GetReviewTool implements McpTool {
         ReviewDetailDTO review = reviews.detailForRequester(workspace.id(), reviewId, account);
         if (review.kind() == ReviewKind.TRIAL && !review.outcomes().isEmpty())
             access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
-        return McpTools.pageResult(jsonMapper, review);
+        return McpTools.detail(jsonMapper, McpTools.fields(jsonMapper, review), arguments);
     }
 }
