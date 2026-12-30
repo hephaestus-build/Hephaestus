@@ -1127,4 +1127,46 @@ END $$;
 ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1798604671463-7" author="hephaestus">
+        <comment>A test case has one expected answer with its reason for each practice and each person the result is about.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.calibration_capture ADD CONSTRAINT uk_calibration_capture_workspace UNIQUE (id, workspace_id);
+CREATE TABLE public.case_expectation (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL CONSTRAINT sfk_case_expectation_workspace REFERENCES public.workspace(id) ON DELETE CASCADE,
+    case_id uuid NOT NULL,
+    practice_id bigint NOT NULL,
+    about_account_id bigint CONSTRAINT sfk_case_expectation_about REFERENCES public.account(id) ON DELETE CASCADE,
+    about_role varchar(64),
+    decided_at_version_id bigint NOT NULL,
+    expected varchar(32) CONSTRAINT ck_case_expectation_expected CHECK
+        (expected IN ('MET','NOT_MET','DOES_NOT_APPLY','COULD_NOT_DETERMINE')),
+    why varchar(4000) NOT NULL,
+    proven_by varchar(16) NOT NULL CONSTRAINT ck_case_expectation_proven_by CHECK (proven_by IN ('work','person','invented')),
+    wrong varchar(16) CONSTRAINT ck_case_expectation_wrong CHECK (wrong IN ('criteria','check','workflow','guidance','nothing')),
+    revision bigint NOT NULL CONSTRAINT ck_case_expectation_revision CHECK (revision > 0),
+    changed_by bigint CONSTRAINT sfk_case_expectation_changed_by REFERENCES public.account(id) ON DELETE SET NULL,
+    changed_at timestamptz NOT NULL,
+    CONSTRAINT uk_case_expectation_about UNIQUE NULLS NOT DISTINCT
+        (workspace_id, case_id, practice_id, about_account_id, about_role),
+    CONSTRAINT sfk_case_expectation_version FOREIGN KEY (decided_at_version_id, practice_id, workspace_id)
+        REFERENCES public.practice_version(id, practice_id, workspace_id) ON DELETE CASCADE
+);
+ALTER TABLE public.case_expectation
+    ADD CONSTRAINT sfk_case_expectation_case FOREIGN KEY (case_id, workspace_id)
+        REFERENCES public.calibration_capture(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
+CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.case_expectation TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP TABLE public.case_expectation;
+ALTER TABLE public.calibration_capture DROP CONSTRAINT uk_calibration_capture_workspace;
+            ]]></sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

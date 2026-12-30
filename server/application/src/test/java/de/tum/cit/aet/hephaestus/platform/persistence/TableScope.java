@@ -111,6 +111,7 @@ enum TableScope {
                         "activity_automation",
                         "activity_event",
                         "card_command",
+                        "case_expectation",
                         "connection",
                         "connection_activity",
                         "connection_audit",
