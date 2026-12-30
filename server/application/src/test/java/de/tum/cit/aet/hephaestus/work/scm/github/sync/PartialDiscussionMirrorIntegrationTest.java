@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
@@ -104,6 +105,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
@@ -1225,6 +1227,49 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(storedPull().getDiscussionReadWhole()).isFalse();
     }
 
+    @Test
+    void shouldKeepTheCheckpointWhenGitHubThrottlesReviewCommentsWithPointsLeft() {
+        checkNestedThrottle("GetReviewComments");
+    }
+
+    @Test
+    void shouldKeepTheCheckpointWhenGitHubThrottlesThreadCommentsWithPointsLeft() {
+        checkNestedThrottle("GetThreadComments");
+    }
+
+    private void checkNestedThrottle(String document) {
+        seedCompletedHistory();
+        var nested = thread(6, false);
+        nested.getComments().setTotalCount(2);
+        nested.getComments().setPageInfo(page(true, "after-first-comment"));
+        boolean review = document.equals("GetReviewComments");
+        var response = reviewPage(false, review ? nested.getComments() : null);
+        if (!review) {
+            var threadsPage = new GHPullRequestReviewThreadConnection();
+            threadsPage.setNodes(List.of(nested));
+            threadsPage.setTotalCount(1);
+            threadsPage.setPageInfo(page(false, null));
+            var first = valid(
+                    "repository.pullRequest.reviewThreads", GHPullRequestReviewThreadConnection.class, threadsPage);
+            when(threadRequest().execute()).thenReturn(Mono.just(first));
+        }
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        var request = mock(RequestSpec.class);
+        when(client.documentName(document)).thenReturn(request);
+        when(request.variable(anyString(), any())).thenReturn(request);
+        when(request.execute())
+                .thenReturn(Mono.error(
+                        new ProviderReply.ThrottleException(Instant.now().plusSeconds(3600))));
+
+        runScheduledBatch(0);
+
+        verify(request).execute();
+        assertThat(clients.getRateLimitRemaining(workspaceId)).isEqualTo(5000);
+        assertThat(storedTarget().pullRequestBackfillCheckpoint()).isEqualTo(NUMBER);
+        assertThat(storedTarget().isBackfillComplete()).isFalse();
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+    }
+
     private void seedCompletedHistory() {
         pullRequests.recordDiscussionRead(openedPullRequest().getId(), false);
         var monitor = monitors.findById(monitorId).orElseThrow();
@@ -1284,6 +1329,11 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ClientGraphQlResponse reviewPage(boolean missingId) {
+        return reviewPage(missingId, null);
+    }
+
+    private ClientGraphQlResponse reviewPage(
+            boolean missingId, @Nullable GHPullRequestReviewCommentConnection comments) {
         var review = new GHPullRequestReview();
         review.setId("R_" + base);
         review.setFullDatabaseId(BigInteger.valueOf(base + 500));
@@ -1292,6 +1342,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         review.setCreatedAt(AT);
         review.setUpdatedAt(AT);
         review.setBody("Approved");
+        if (comments != null) review.setComments(comments);
         var page = new GHPullRequestReviewConnection();
         var missing = new GHPullRequestReview();
         missing.setId("R_missing");
@@ -1377,18 +1428,49 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertTheRestWasAskedForOutsideTransactionsAndStored();
     }
 
-    /** A thread page that fails after another was read leaves the threads already read stored, and says it stopped. */
-    @Test
-    void shouldStoreTheThreadsAlreadyReadWhenALaterThreadPageFails() {
-        stubPullRequestPage();
+    @ParameterizedTest
+    @ValueSource(strings = {"NOT_FOUND", "FORBIDDEN"})
+    void shouldStoreTheFirstThreadPageWhenGitHubRefusesTheNextDuringRepair(String type) {
+        seedCompletedHistory();
+        var reviews = reviewPage();
+        when(reviewRequest().execute()).thenReturn(Mono.just(reviews));
+        var first = threadPageWithMore();
+        var refused = GitHubGraphQlTestResponses.decode("""
+                {"data":{"repository":{"pullRequest":null}},"errors":[{"type":"%s","path":["repository","pullRequest"],"message":"Unavailable"}]}
+                """.formatted(type));
+        var request = threadRequest();
+        when(request.execute()).thenReturn(Mono.just(first)).thenReturn(Mono.just(refused));
+
+        runScheduledBatch();
+
+        verify(request, times(2)).execute();
+        var pull = storedPull();
+        assertThat(threads.findRecentIdsByPullRequestId(pull.getId(), Pageable.unpaged()))
+                .hasSize(1);
+        assertThat(pull.getDiscussionReadWhole()).isFalse();
+    }
+
+    private static ClientGraphQlResponse threadPageWithMore() {
         var sixth = new GHPullRequestReviewThreadConnection();
         sixth.setNodes(List.of(thread(6, false)));
         sixth.setTotalCount(7);
         sixth.setPageInfo(page(true, "after-six"));
+        return valid("repository.pullRequest.reviewThreads", GHPullRequestReviewThreadConnection.class, sixth);
+    }
+
+    private RequestSpec threadRequest() {
         var spec = mock(RequestSpec.class);
         when(client.documentName("GetPullRequestReviewComments")).thenReturn(spec);
         when(spec.variable(anyString(), any())).thenReturn(spec);
-        var pager = valid("repository.pullRequest.reviewThreads", GHPullRequestReviewThreadConnection.class, sixth);
+        return spec;
+    }
+
+    /** A thread page that fails after another was read leaves the threads already read stored, and says it stopped. */
+    @Test
+    void shouldStoreTheThreadsAlreadyReadWhenALaterThreadPageFails() {
+        stubPullRequestPage();
+        var spec = threadRequest();
+        var pager = threadPageWithMore();
         when(spec.execute())
                 .thenReturn(Mono.just(pager))
                 .thenReturn(Mono.error(new IllegalStateException("GitHub answered nothing usable")));

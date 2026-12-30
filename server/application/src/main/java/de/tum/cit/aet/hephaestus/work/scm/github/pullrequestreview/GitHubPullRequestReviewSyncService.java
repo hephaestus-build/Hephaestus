@@ -183,7 +183,11 @@ public class GitHubPullRequestReviewSyncService {
                                 adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
                         .variable("after", cursor));
 
-                if (startCursor == null && isPullRequestRefused(response)) return SyncResult.abortedError(totalSynced);
+                if (isPullRequestRefused(response)) {
+                    return cursor == null
+                            ? SyncResult.abortedError(totalSynced)
+                            : SyncResult.completedWithWarnings(totalSynced);
+                }
                 if (response == null || !response.isValid()) {
                     // Check if this is a NOT_FOUND error (PR deleted from GitHub)
                     if (isNotFoundError(response, "repository.pullRequest")) {
@@ -249,8 +253,13 @@ public class GitHubPullRequestReviewSyncService {
                     if (commentsConnection != null) {
                         var commentsPageInfo = commentsConnection.getPageInfo();
                         if (commentsPageInfo != null && Boolean.TRUE.equals(commentsPageInfo.getHasNextPage())) {
-                            commentsCut |= !fetchAllRemainingComments(
+                            var read = fetchAllRemainingComments(
                                     client, graphQlReview, commentsPageInfo.getEndCursor(), scopeId);
+                            if (read == SyncResult.Status.ABORTED_RATE_LIMIT) {
+                                rateLimited = true;
+                                break;
+                            }
+                            commentsCut |= read != SyncResult.Status.COMPLETED;
                         }
                     }
                 }
@@ -268,6 +277,7 @@ public class GitHubPullRequestReviewSyncService {
                     break;
                 }
                 totalSynced += pageSynced;
+                if (rateLimited) break;
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -395,12 +405,12 @@ public class GitHubPullRequestReviewSyncService {
      * @param graphQlReview the review to fetch remaining comments for
      * @param startCursor  the cursor to start fetching from
      */
-    private boolean fetchAllRemainingComments(
+    private SyncResult.Status fetchAllRemainingComments(
             HttpGraphQlClient client, GHPullRequestReview graphQlReview, String startCursor, Long scopeId) {
         String reviewId = graphQlReview.getId();
         GHPullRequestReviewCommentConnection existingComments = graphQlReview.getComments();
         if (existingComments == null || existingComments.getNodes() == null) {
-            return true;
+            return SyncResult.Status.COMPLETED;
         }
 
         // Create a mutable list to collect all comments
@@ -408,6 +418,7 @@ public class GitHubPullRequestReviewSyncService {
 
         String cursor = startCursor;
         boolean hasMore = true;
+        boolean rateLimited = false;
         int fetchedPages = 0;
         int reportedTotalCount = -1;
         int retryAttempt = 0;
@@ -456,6 +467,7 @@ public class GitHubPullRequestReviewSyncService {
                             retryAttempt++;
                             continue;
                         }
+                        rateLimited = classification.category() == Category.RATE_LIMITED;
                         break;
                     }
                     log.warn(
@@ -469,6 +481,7 @@ public class GitHubPullRequestReviewSyncService {
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
                             scopeId, "review comments fetch", "reviewId", reviewId, log)) {
+                        rateLimited = true;
                         break;
                     }
                 }
@@ -501,6 +514,7 @@ public class GitHubPullRequestReviewSyncService {
                         "reviewId",
                         reviewId,
                         log))) {
+                    rateLimited = classification.category() == Category.RATE_LIMITED;
                     break;
                 }
                 retryAttempt++;
@@ -522,6 +536,6 @@ public class GitHubPullRequestReviewSyncService {
                     fetchedPages,
                     allComments.size());
         }
-        return !hasMore;
+        return SyncResult.ofListRead(hasMore, rateLimited, 0).status();
     }
 }

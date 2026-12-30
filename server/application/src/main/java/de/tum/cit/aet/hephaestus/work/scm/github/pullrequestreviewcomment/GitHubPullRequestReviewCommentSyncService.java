@@ -304,6 +304,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                             retryAttempt++;
                             continue;
                         }
+                        rateLimited = classification.category() == Category.RATE_LIMITED;
                         break;
                     }
                     log.warn(
@@ -350,6 +351,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                         "threadId",
                         threadNodeId,
                         log))) {
+                    rateLimited = classification.category() == Category.RATE_LIMITED;
                     break;
                 }
                 retryAttempt++;
@@ -673,7 +675,10 @@ public class GitHubPullRequestReviewCommentSyncService {
                                 adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
                         .variable("after", cursor));
 
-                if (startCursor == null && isPullRequestRefused(graphQlResponse)) return SyncResult.abortedError(0);
+                if (isPullRequestRefused(graphQlResponse)) {
+                    if (cursor == null) return SyncResult.abortedError(0);
+                    break;
+                }
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     log.warn(
                             "Received invalid GraphQL response: repoName={}, prNumber={}, errors={}",
@@ -708,10 +713,16 @@ public class GitHubPullRequestReviewCommentSyncService {
                 for (var graphQlThread : response.getNodes()) {
                     if (graphQlThread != null) {
                         var dto = Objects.requireNonNull(GitHubReviewThreadDTO.fromReviewThread(graphQlThread));
-                        fetched.add(new FetchedThread(dto, completeThreadComments(dto, scopeId)));
+                        var status = completeThreadComments(dto, scopeId);
+                        fetched.add(new FetchedThread(dto, status));
+                        if (status == SyncResult.Status.ABORTED_RATE_LIMIT) {
+                            rateLimited = true;
+                            break;
+                        }
                     }
                 }
 
+                if (rateLimited) break;
                 var pageInfo = response.getPageInfo();
                 hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
