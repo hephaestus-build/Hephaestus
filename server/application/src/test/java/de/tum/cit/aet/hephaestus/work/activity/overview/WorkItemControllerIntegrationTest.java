@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -647,6 +648,74 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .containsEntry("status", "open")
                             .containsEntry("lastEventKind", "PULL_REQUEST_OPENED"));
         });
+
+        var overview = body(workspace, "/overview?from=2026-12-21&to=2026-12-28&size=1");
+        assertThat(asList(asMap(overview.get("items")).get("content")))
+                .singleElement()
+                .satisfies(row -> assertThat(asMap(row)).containsEntry("id", second));
+        assertThat(asList(body(workspace, "/items?" + overview.get("query")).get("content")))
+                .hasSize(1);
+        assertThat(asList(overview.get("tools"))).singleElement().satisfies(tool -> {
+            assertThat(asMap(tool)).containsEntry("tool", "GITHUB").containsEntry("complete", true);
+            var counts = asList(asMap(tool).get("counts")).stream()
+                    .collect(Collectors.toMap(count -> asMap(count).get("key"), count -> asMap(count)));
+            // The unreadable request was opened on the same day, and is in no number and behind no query.
+            var opened = Objects.requireNonNull(counts.get("github.pull_request.pull_request_opened"));
+            assertThat(opened)
+                    .containsEntry("type", "github.pull_request")
+                    .containsEntry("activity", "PULL_REQUEST_OPENED")
+                    .containsEntry("total", 1)
+                    .containsEntry("before", 1)
+                    .containsEntry("bucket", "DAY")
+                    .doesNotContainKey("missing");
+            assertThat(asList(opened.get("buckets")))
+                    .hasSize(7)
+                    .element(1)
+                    .isEqualTo(Map.of("start", "2026-12-22", "count", 1));
+            assertThat(asList(body(workspace, "/items?" + opened.get("query")).get("content")))
+                    .singleElement()
+                    .satisfies(row -> assertThat(asMap(row)).containsEntry("id", second));
+            // Nothing was merged, and the reader may read such work: that is zero, with a list that is empty.
+            var merged = Objects.requireNonNull(counts.get("github.pull_request.pull_request_merged"));
+            assertThat(merged).containsEntry("total", 0).containsEntry("before", 0);
+            assertThat(asList(merged.get("buckets"))).hasSize(7);
+            assertThat(asList(body(workspace, "/items?" + merged.get("query")).get("content")))
+                    .isEmpty();
+            assertThat(counts).containsKeys("github.pull_request.reviewed", "github.issue.issue_closed");
+            // Open work is what is open now, so also what had no activity in the period. The unreadable one is not
+            // told.
+            assertThat(asList(asMap(tool).get("open")))
+                    .extracting(
+                            lane -> asMap(lane).get("type"), lane -> asMap(lane).get("total"))
+                    .containsExactly(tuple("github.issue", 0), tuple("github.pull_request", 2));
+            var status = asMap(asList(
+                            asMap(asList(asMap(tool).get("open")).getLast()).get("statuses"))
+                    .getFirst());
+            assertThat(status).containsEntry("status", "open").containsEntry("count", 2);
+            assertThat(asList(body(workspace, "/items?" + status.get("query")).get("content")))
+                    .hasSize(2);
+        });
+        var year = body(workspace, "/overview?from=2026-06-01&to=2026-12-28&person=me");
+        var mine = asMap(asList(asMap(asList(year.get("tools")).getFirst()).get("counts")).stream()
+                .filter(count -> "PULL_REQUEST_OPENED".equals(asMap(count).get("activity")))
+                .findFirst()
+                .orElseThrow());
+        assertThat(mine).containsEntry("total", 1).containsEntry("bucket", "WEEK");
+        assertThat(asList(mine.get("buckets"))).first().isEqualTo(Map.of("start", "2026-06-01", "count", 0));
+        assertThat(asList(body(workspace, "/overview?from=2026-12-21&to=2026-12-28&tool=gitlab")
+                        .get("tools")))
+                .isEmpty();
+        get(workspace, "/overview?from=2026-12-21&to=2026-12-28&person=github.account.999999999")
+                .expectStatus()
+                .isNotFound();
+        for (String refused : List.of(
+                "/overview",
+                "/overview?from=2026-12-21&to=2026-12-28&tool=unknown",
+                "/overview?from=2026-12-21&to=2026-12-28&type=github.issue",
+                "/overview?from=2026-12-21&to=2026-12-28&size=51",
+                "/items?type=github.pull_request&event=REVIEWED",
+                "/items?of=activity&tool=github&event=UNKNOWN&from=2026-12-21&to=2026-12-28"))
+            get(workspace, refused).expectStatus().isBadRequest().expectBody(Void.class);
 
         String all = "/items?of=activity&type=github.pull_request&from=2026-12-14&to=2026-12-28&size=1";
         var page = body(workspace, all);

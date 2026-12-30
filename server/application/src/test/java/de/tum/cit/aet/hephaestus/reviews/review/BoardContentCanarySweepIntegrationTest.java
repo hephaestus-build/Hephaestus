@@ -148,14 +148,23 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
     private static final String W = "/workspaces/{workspaceSlug}";
 
-    private static final Set<String> WORK_ROUTES =
-            Set.of(W + "/work/activity", W + "/work/items", W + "/work/items/{itemId}", W + "/work/counts");
+    private static final Set<String> WORK_ROUTES = Set.of(
+            W + "/work/activity",
+            W + "/work/items",
+            W + "/work/items/{itemId}",
+            W + "/work/counts",
+            W + "/work/overview");
     /** These reads refuse a request without a question. Lists and counts ask for boards; a duration has no board type. */
     private static final Map<String, String> QUESTIONS = Map.of(
             W + "/work/items",
             "type=figma.board",
             W + "/work/counts",
             "type=figma.board&by=type&of=activity&from="
+                    + LocalDate.now(ZoneOffset.UTC).minusDays(300)
+                    + "&to="
+                    + LocalDate.now(ZoneOffset.UTC).plusDays(2),
+            W + "/work/overview",
+            "from="
                     + LocalDate.now(ZoneOffset.UTC).minusDays(300)
                     + "&to="
                     + LocalDate.now(ZoneOffset.UTC).plusDays(2),

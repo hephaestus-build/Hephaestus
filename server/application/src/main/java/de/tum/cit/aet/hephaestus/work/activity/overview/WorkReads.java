@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -60,7 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkReads {
     private static final int MAX_SIZE = 50;
     private static final Set<String> COUNTED_BY = Set.of("type", "status", "person", "stage", "day", "week");
-    private static final Set<String> ACTIVITY_BY = Set.of("type", "person", "day", "week");
+    private static final Set<String> ACTIVITY_BY = Set.of("type", "person", "event", "day", "week");
     private static final Set<String> MEASURED_BY = Set.of("type");
     /** One of these must narrow a list: work of all tools and people is no list that anybody reads. */
     private static final Set<String> NARROWING = Set.of("tool", "type", "person", "status", "stage", "measure");
@@ -278,6 +279,7 @@ public class WorkReads {
                                                             .text()),
                                     group.at(),
                                     numbered && !dated ? group.weeks() : null,
+                                    numbered && !dated ? group.days() : null,
                                     null,
                                     latest(shown, group.latest(), Latest::itemId, Latest::at, Latest::event),
                                     group.automated() ? true : null,
@@ -352,6 +354,7 @@ public class WorkReads {
                                     group.latest().isEmpty()
                                             ? null
                                             : group.latest().getFirst().at(),
+                                    null,
                                     null,
                                     // How long the work of one person waits is no number to show (ADR 0202 rule 3).
                                     query.has("person") ? null : group.oldest(),
@@ -505,7 +508,9 @@ public class WorkReads {
     }
 
     private WorkActivity.Filter happened(long accountId, WorkItemQuery query) {
-        return new WorkActivity.Filter(types(query), persons(accountId, query));
+        var event = query.get("event");
+        return new WorkActivity.Filter(
+                types(query), persons(accountId, query), event == null ? null : types.requireMeasure(event));
     }
 
     private static @Nullable Set<String> persons(long accountId, WorkItemQuery query) {
@@ -544,6 +549,19 @@ public class WorkReads {
                 query.has("from") ? end(query) : null,
                 query.has("person") || by.contains("person"),
                 query.changesOnly() || by.contains("stage"));
+    }
+
+    /** Whether zero can be said of this type: the reader may read such work somewhere. */
+    boolean offers(long workspaceId, long accountId, WorkTypes.Type type) {
+        return !type.stored() || rows.offered(workspaceId, accountId, type.code());
+    }
+
+    /** A person of the question whom this reader cannot see answers like one who is not there. */
+    void requireSeen(long workspaceId, long accountId, WorkItemQuery query) {
+        var asked = persons(accountId, query);
+        if (asked == null || asked.contains(PersonKeys.ofMember(accountId))) return;
+        if (!seen(workspaceId, accountId, asked))
+            throw new EntityNotFoundException("Person", String.join(",", query.all("person")));
     }
 
     /** Whether the reader may see one of these people. For the others an answer without work is not zero. */

@@ -47,12 +47,22 @@ class WorkActivity {
      * A question with its keys resolved for one reader. A null part narrows nothing.
      *
      * @param people keys of people
+     * @param measure the count that the activity belongs to
      */
     record Filter(
-            @Nullable Set<WorkTypes.Type> types, @Nullable Set<String> people) {}
+            @Nullable Set<WorkTypes.Type> types,
+            @Nullable Set<String> people,
+            @Nullable String measure) {}
 
-    /** @param person null if the tool does not say who did it */
-    record Row(Event event, String type, @Nullable String person) {
+    /**
+     * @param measure the count that the activity belongs to
+     * @param person null if the tool does not say who did it
+     */
+    record Row(
+            Event event,
+            String type,
+            String measure,
+            @Nullable String person) {
         long itemId() {
             return event.item().itemId();
         }
@@ -62,6 +72,7 @@ class WorkActivity {
             return switch (key) {
                 case "type" -> type;
                 case "person" -> person;
+                case "event" -> measure;
                 case "day" -> event.day().toString();
                 case "week" -> monday(event.day()).toString();
                 default -> throw new IllegalArgumentException("Activity has no " + key);
@@ -79,6 +90,7 @@ class WorkActivity {
      * @param before null if the period before was not asked
      * @param at the latest event, of the period before if the asked one has none
      * @param weeks the items of each week of the asked period. An item that was active in two weeks is in both
+     * @param days the same for each day
      */
     record Group(
             Map<String, String> by,
@@ -86,6 +98,7 @@ class WorkActivity {
             @Nullable Integer before,
             Instant at,
             List<Integer> weeks,
+            List<Integer> days,
             List<Latest> latest,
             boolean automated) {}
 
@@ -131,7 +144,9 @@ class WorkActivity {
             var code = event.origin().provider() + ":" + event.item().kind().value();
             if ((codes != null && !codes.contains(code))
                     || (filter.people() != null && !filter.people().contains(person))) continue;
-            rows.add(new Row(event, types.key(code), person));
+            var measure = types.measure(event.origin().provider(), event.kind());
+            if (filter.measure() != null && !filter.measure().equals(measure)) continue;
+            rows.add(new Row(event, types.key(code), measure, person));
         }
         return new Found(rows, incomplete);
     }
@@ -147,6 +162,14 @@ class WorkActivity {
         return monday(start)
                 .datesUntil(end, Period.ofWeeks(1))
                 .map(week -> items(byWeek.getOrDefault(week, List.of())))
+                .toList();
+    }
+
+    private static List<Integer> days(List<Row> rows, LocalDate start, LocalDate end) {
+        var byDay =
+                rows.stream().collect(Collectors.groupingBy(row -> row.event().day()));
+        return start.datesUntil(end)
+                .map(day -> items(byDay.getOrDefault(day, List.of())))
                 .toList();
     }
 
@@ -200,6 +223,7 @@ class WorkActivity {
                                     .max(Comparator.naturalOrder())
                                     .orElseThrow(),
                             weeks(current, start, end),
+                            days(current, start, end),
                             latest.stream().limit(WorkItemRowRepository.LATEST).toList(),
                             by.contains("person")
                                     && entry.getValue().stream()

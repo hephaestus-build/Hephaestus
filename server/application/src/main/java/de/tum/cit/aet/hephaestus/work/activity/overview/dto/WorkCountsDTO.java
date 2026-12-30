@@ -79,6 +79,12 @@ public record WorkCountsDTO(
             List<Integer> weeks,
 
             @Nullable
+            @Schema(
+                    description =
+                            "For activity: the items of each UTC day of the period, the first day first. Absent where `weeks` is absent")
+            List<Integer> days,
+
+            @Nullable
             @Schema(description = "When the oldest item of the group was opened; absent for activity and for a person")
             Instant oldest,
 
