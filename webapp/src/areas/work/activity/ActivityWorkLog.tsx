@@ -261,7 +261,7 @@ function PlaceGroup({
 	return (
 		<div className="flex min-w-0 flex-col gap-2">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<SectionLabel id={labelId} className="min-w-0 text-foreground">
+				<SectionLabel id={labelId} className="min-w-0 basis-80 text-foreground">
 					{place ? <ItemReference to={place} level="placed" /> : "Other activity"}
 				</SectionLabel>
 				{place && (

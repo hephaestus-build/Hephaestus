@@ -392,6 +392,10 @@ export const ByPlace = meta.story({
 		await expect(canvas.getAllByText("Mon")).toHaveLength(1);
 		const repository = canvas.getByRole("list", { name: /hephaestus-build\/Hephaestus/u });
 		const project = canvas.getByRole("list", { name: /aet\/pipelines/u });
+		const name = canvas.getByText("hephaestus-build/Hephaestus");
+		await expect(name.getBoundingClientRect().height).toBeLessThan(
+			3 * Number.parseFloat(getComputedStyle(name).lineHeight),
+		);
 		await expect(canvas.getByText("6 issues")).toBeVisible();
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 		await expect(within(repository).getAllByRole("listitem")).toHaveLength(5);
