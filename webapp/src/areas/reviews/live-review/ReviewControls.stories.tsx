@@ -42,7 +42,8 @@ export const Failed = meta.story({
 		const dialog = within(await screen.findByRole("dialog", { name: "Run again" }));
 		await expect(dialog.getByRole("textbox")).toHaveAttribute("maxlength", "4000");
 		await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
-		await expect(args.repeat.run).toHaveBeenCalledExactlyOnceWith(undefined);
+		await expect(args.repeat.run).toHaveBeenCalledOnce();
+		await expect(args.repeat.run).toHaveBeenCalledWith(undefined);
 	},
 });
 

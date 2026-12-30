@@ -223,16 +223,17 @@ it("adds the known prices and counts the workflows without one", () => {
 	expect(reviewCost([{}, {}])).toStrictEqual({});
 });
 
+const check = (practice: string, patch: Partial<Check>): Check => ({
+	id: `default/${practice}`,
+	run: "default",
+	practice,
+	practiceName: practice,
+	state: "finished",
+	problems: [],
+	...patch,
+});
+
 it("shows a review that ran to its end as partial when a practice has no result", () => {
-	const check = (practice: string, patch: Partial<Check>): Check => ({
-		id: `default/${practice}`,
-		run: "default",
-		practice,
-		practiceName: practice,
-		state: "finished",
-		problems: [],
-		...patch,
-	});
 	const met = check("tests", { outcome: "MET" });
 	const lost = check("privacy", { state: "failed" });
 	expect(shownState({ state: "finished", checks: [met] })).toBe("finished");
