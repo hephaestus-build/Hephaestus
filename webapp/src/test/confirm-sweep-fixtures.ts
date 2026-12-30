@@ -1042,6 +1042,9 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/results/:resultId/evidence/HEADER", () =>
 			HttpResponse.json({ kind: "UNAVAILABLE" }),
 		),
+		http.get("*/workspaces/:workspaceSlug/activity/people/1/work/list", () =>
+			HttpResponse.json(wholeRange(WORK_LOG)),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/people/1/work", () =>
 			HttpResponse.json({ content: WORK_LOG }),
 		),

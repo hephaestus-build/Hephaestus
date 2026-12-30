@@ -84,13 +84,16 @@ export const Loading = meta.story({
 	args: {
 		resolve: (address) => {
 			const view = resolve(address);
-			return view && { ...view, content: <PendingContent /> };
+			return view && address.pathname === second ? { ...view, content: <PendingContent /> } : view;
 		},
 	},
 	play: async () => {
 		const item = await openItem();
-		await expect(item.findByText("Loading details…")).resolves.toBeInTheDocument();
-		await expect(item.getByRole("button", { name: "Back" })).toBeEnabled();
+		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
+		const loading = within(await screen.findByRole("dialog", { name: "Update the tests" }));
+		await expect(loading.findByText("Loading details…")).resolves.toBeInTheDocument();
+		await userEvent.click(loading.getByRole("button", { name: "Back" }));
+		await screen.findByRole("dialog", { name: "Fix the login form" });
 	},
 });
 export const History = meta.story({
@@ -113,7 +116,10 @@ export const History = meta.story({
 	play: async ({ canvas }) => {
 		const item = await openItem();
 		const region = item.getByRole("region");
+		const scrolled = deferred();
+		region.addEventListener("scroll", () => scrolled.resolve(), { once: true });
 		region.scrollTop = region.scrollHeight;
+		await scrolled.promise;
 		const position = region.scrollTop;
 		await expect(position).toBeGreaterThan(0);
 		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));

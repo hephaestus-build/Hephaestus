@@ -2,433 +2,439 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 16283,
+			"growthBytes": 16530,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx",
-			"growthBytes": 31325,
+			"growthBytes": 31285,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/citations/EvidenceExcerpt.tsx",
-			"growthBytes": 4775,
+			"growthBytes": 4868,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/figma/artwork.ts",
-			"growthBytes": 8282,
+			"growthBytes": 8295,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/figma/components/WorkContent.tsx",
-			"growthBytes": 27461,
+			"growthBytes": 27247,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/figma/items/board/Preview.tsx",
-			"growthBytes": 24949,
+			"growthBytes": 24689,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/github/artwork.ts",
-			"growthBytes": 28376,
+			"growthBytes": 28542,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/github/components/Preview.tsx",
-			"growthBytes": 25198,
+			"growthBytes": 27122,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/github/components/WorkContent.tsx",
-			"growthBytes": 28192,
+			"growthBytes": 46044,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/gitlab/artwork.ts",
-			"growthBytes": 19577,
+			"growthBytes": 19609,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/gitlab/components/Preview.tsx",
-			"growthBytes": 11109,
+			"growthBytes": 11144,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/gitlab/components/WorkContent.tsx",
-			"growthBytes": 20224,
+			"growthBytes": 21803,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/outline/artwork.ts",
-			"growthBytes": 26330,
+			"growthBytes": 26466,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/outline/components/WorkContent.tsx",
-			"growthBytes": 27053,
+			"growthBytes": 27011,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/outline/items/document/Preview.tsx",
-			"growthBytes": 19403,
+			"growthBytes": 19152,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/slack/artwork.ts",
-			"growthBytes": 3931,
+			"growthBytes": 7555,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/slack/items/thread/Preview.tsx",
-			"growthBytes": 11276,
+			"growthBytes": 11513,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/slack/items/thread/ThreadMessages.tsx",
-			"growthBytes": 9644,
+			"growthBytes": 10042,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
+			"growthBytes": 1062,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.failed-events.tsx?tsr-split=component",
-			"growthBytes": 4906,
+			"growthBytes": 4884,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
-			"growthBytes": 6091,
+			"growthBytes": 6116,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.github-installations.tsx?tsr-split=component",
-			"growthBytes": 5569,
+			"growthBytes": 5556,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.provider-resource-cleanup.tsx?tsr-split=component",
-			"growthBytes": 5999,
+			"growthBytes": 5988,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.workspaces.tsx?tsr-split=component",
-			"growthBytes": 15742,
+			"growthBytes": 15475,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
-			"growthBytes": 1083,
+			"growthBytes": 1071,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
-			"growthBytes": 5244,
+			"growthBytes": 5262,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
-			"growthBytes": 15909,
+			"growthBytes": 15656,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-PersonActivity.tsx",
-			"growthBytes": 206543,
+			"growthBytes": 207401,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-PracticeDetail.tsx",
-			"growthBytes": 26511,
+			"growthBytes": 26508,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-review-detail.tsx",
-			"growthBytes": 285609,
+			"growthBytes": 286258,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 44098,
+			"growthBytes": 44876,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
-			"growthBytes": 14729,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 47116,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 34680,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events.tsx?tsr-split=component",
-			"growthBytes": 4741,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 19785,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
-			"growthBytes": 37815,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
-			"growthBytes": 38150,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
-			"growthBytes": 25253,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
-			"growthBytes": 16178,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
-			"growthBytes": 16289,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
-			"growthBytes": 18110,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
-			"growthBytes": 27232,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
-			"growthBytes": 1875,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
-			"growthBytes": 19056,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
-			"growthBytes": 34114,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 31253,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
-			"growthBytes": 18891,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 31313,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
-			"growthBytes": 18837,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
-			"growthBytes": 27788,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
-			"growthBytes": 14333,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
-			"growthBytes": 18670,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/teams.tsx?tsr-split=component",
-			"growthBytes": 18582,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 31099,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 33200,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
-			"growthBytes": 16855,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
-			"growthBytes": 18122,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",
-			"growthBytes": 214746,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
 			"growthBytes": 14772,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
+			"growthBytes": 47968,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
+			"growthBytes": 35069,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events.tsx?tsr-split=component",
+			"growthBytes": 4718,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
+			"growthBytes": 19510,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 37543,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"growthBytes": 37871,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 24980,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
+			"growthBytes": 15916,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
+			"growthBytes": 16022,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
+			"growthBytes": 17852,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
+			"growthBytes": 27215,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
+			"growthBytes": 1897,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
+			"growthBytes": 18781,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
+			"growthBytes": 34367,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
+			"growthBytes": 31490,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 18935,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
+			"growthBytes": 31859,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"growthBytes": 18875,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 28059,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 14379,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"growthBytes": 18405,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/teams.tsx?tsr-split=component",
+			"growthBytes": 18315,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
+			"growthBytes": 31020,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"growthBytes": 33539,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
+			"growthBytes": 16608,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
+			"growthBytes": 17843,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",
+			"growthBytes": 215583,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
+			"growthBytes": 14502,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.$practiceSlug.tsx?tsr-split=component",
-			"growthBytes": 33198,
+			"growthBytes": 33193,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
-			"growthBytes": 298059,
+			"growthBytes": 298687,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
-			"growthBytes": 13065,
+			"growthBytes": 13127,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
-			"growthBytes": 300999,
+			"growthBytes": 301935,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/github.tsx?tsr-split=component",
-			"growthBytes": 5205,
+			"growthBytes": 5197,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
-			"growthBytes": 2152,
+			"growthBytes": 2141,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/index.tsx?tsr-split=component",
-			"growthBytes": 4007,
+			"growthBytes": 3998,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/-CommandPaletteContainer.tsx",
-			"growthBytes": 16459,
+			"growthBytes": 16197,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/-GetStartedContainer.tsx",
-			"growthBytes": 18731,
+			"growthBytes": 18463,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 31142,
+			"growthBytes": 31062,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 32986,
+			"growthBytes": 33325,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/index.tsx?tsr-split=component",
-			"growthBytes": 1837,
+			"growthBytes": 1829,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 32506,
+			"growthBytes": 32092,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
 			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		}

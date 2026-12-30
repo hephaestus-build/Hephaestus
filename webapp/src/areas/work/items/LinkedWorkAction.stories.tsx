@@ -8,7 +8,13 @@ const item = { itemId: "9401", work: { reference: pull }, hasLinkedWork: true };
 const meta = preview.meta({
 	component: LinkedWorkAction,
 	args: { item },
-	decorators: [(Story) => <WorkWorkspace value="acme"><Story /></WorkWorkspace>],
+	decorators: [
+		(Story) => (
+			<WorkWorkspace value="acme">
+				<Story />
+			</WorkWorkspace>
+		),
+	],
 	parameters: { layout: "centered" },
 });
 
