@@ -107,7 +107,7 @@ function Person({
 			detail={
 				<>
 					{row.first && (
-						<span role="img" aria-label="First contribution in this range">
+						<span role="img" aria-label="First contribution in this period">
 							New{detail && " · "}
 						</span>
 					)}

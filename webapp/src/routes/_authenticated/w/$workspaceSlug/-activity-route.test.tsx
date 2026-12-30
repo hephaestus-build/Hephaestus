@@ -823,7 +823,7 @@ describe("Your activity", () => {
 
 		renderRouteAtWithRouter("/w/acme/work?view=yours&list=timeline");
 		await screen.findByText(/A sync is still running/u, undefined, ROUTE_RENDER_WAIT);
-		screen.getByText("No activity in this range");
+		screen.getByText("No activity in this period");
 		expect(progress).toHaveLength(1);
 	});
 
@@ -871,7 +871,7 @@ describe("Your activity", () => {
 		]);
 	});
 
-	it("reads a custom range from local midnight of its first day to the night after its last", async () => {
+	it("reads a custom period from local midnight of its first day to the night after its last", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=yours&list=timeline&from=2026-03-01&to=2026-03-31");
 
 		await waitFor(
@@ -891,7 +891,7 @@ describe("Your activity", () => {
 			"/w/acme/work?view=yours&from=2026-03-01&to=2026-03-31",
 		);
 		await user.click(
-			await screen.findByRole("button", { name: /custom range/u }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: /custom period/u }, ROUTE_RENDER_WAIT),
 		);
 		const picker = within(await screen.findByRole("dialog", { name: "Choose the days to count" }));
 		const march = within(picker.getByRole("grid", { name: "March 2026" }));
@@ -925,7 +925,7 @@ describe("Your activity", () => {
 			"/w/acme/work?view=yours&from=2026-03-01&to=2026-03-31",
 		);
 		await user.click(
-			await screen.findByRole("button", { name: /custom range/u }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("button", { name: /custom period/u }, ROUTE_RENDER_WAIT),
 		);
 		const picker = within(await screen.findByRole("dialog", { name: "Choose the days to count" }));
 		await user.click(picker.getByRole("gridcell", { name: "Thursday, 12 March 2026" }));
@@ -1079,7 +1079,7 @@ describe("Your activity", () => {
 			await screen.findByRole("button", { name: "Copy as text" }, ROUTE_RENDER_WAIT),
 		);
 		const dialog = within(await screen.findByRole("dialog"));
-		await dialog.findByText(/Choose a shorter range/u);
+		await dialog.findByText(/Choose a shorter period/u);
 		expect(dialog.queryByRole("button", { name: /^Copy/u })).toBeNull();
 	});
 
@@ -3187,7 +3187,7 @@ describe("Workspace activity", () => {
 		await screen.findByRole("table", { name: "People" });
 	});
 
-	it("writes a preset over a custom range and drops the custom days", async () => {
+	it("writes a preset over a custom period and drops the custom days", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter(
 			"/w/acme/work?view=workspace&list=people&from=2026-03-01&to=2026-03-31",
@@ -3205,7 +3205,7 @@ describe("Workspace activity", () => {
 	it.each([
 		["a last day after today", "from=2026-01-01&to=2999-12-31"],
 		["a first day before any history", "from=1970-01-01&to=2026-01-31"],
-	])("drops a custom range with %s", async (_case, days) => {
+	])("drops a custom period with %s", async (_case, days) => {
 		renderRouteAtWithRouter(`/w/acme/work?view=workspace&list=people&${days}`);
 
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
@@ -3423,7 +3423,7 @@ describe("Workspace activity", () => {
 			serveAmbiguousPerson(reason);
 			renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
 			const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-			await within(level).findByText("This person’s activity is unavailable");
+			await within(level).findByText("Person unavailable");
 			expect(reads.filter((url) => /\/people\/\d+/u.test(apiPathOf(url)))).toStrictEqual([]);
 			expect(
 				within(level).queryByRole("button", { name: /^Hide|Treat as automation/u }),
@@ -3435,7 +3435,7 @@ describe("Workspace activity", () => {
 		renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:carol");
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		await within(level).findByText("No activity in this range");
+		await within(level).findByText("No activity in this period");
 		expect(reads.filter((url) => /\/people\/\d+/u.test(apiPathOf(url)))).toStrictEqual([]);
 	});
 
@@ -3447,7 +3447,7 @@ describe("Workspace activity", () => {
 		const heading = await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		const level = heading.closest<HTMLElement>('[role="dialog"]');
 		assert(level);
-		await within(level).findByText("No activity in this range");
+		await within(level).findByText("No activity in this period");
 	});
 
 	it("lets an admin treat a person as automation, and nobody else", async () => {
@@ -3826,11 +3826,11 @@ describe("Workspace activity", () => {
 
 	it("keeps focus on another person's link when the hidden person was the first contributor", async () => {
 		const { table, finish } = await closeDuringHide(peopleAroundNewBob);
-		table.getByRole("img", { name: "First contribution in this range" });
+		table.getByRole("img", { name: "First contribution in this period" });
 		const cem = table.getByRole("link", { name: /\bCem\b/u });
 		act(() => cem.focus());
 		await finish();
-		expect(table.queryByRole("img", { name: "First contribution in this range" })).toBeNull();
+		expect(table.queryByRole("img", { name: "First contribution in this period" })).toBeNull();
 		expect(table.getByRole("link", { name: /\bCem\b/u })).toBe(cem);
 		expect(document.activeElement).toBe(cem);
 	});

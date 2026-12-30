@@ -75,7 +75,7 @@ export const AsTable = meta.story({
 			"Merged3",
 			"Closed0",
 		]);
-		await expect(canvas.queryAllByText("None in this range")).toHaveLength(0);
+		await expect(canvas.queryAllByText("None in this period")).toHaveLength(0);
 		const [openedRow, mergedRow, closedRow] = kindRows;
 		if (!openedRow || !mergedRow || !closedRow) {
 			throw new Error("All pull request kinds remain in the chart");
@@ -210,7 +210,7 @@ export const Empty = meta.story({
 		const chart = canvas.getByRole("figure");
 		await expect(chart).toHaveAccessibleName("0 pieces of work reviewed");
 		await expect(figure(canvasElement, "Busiest week")).toBeUndefined();
-		await expect(within(chart).getAllByText("None in this range")).toHaveLength(1);
+		await expect(within(chart).getAllByText("None in this period")).toHaveLength(1);
 		await expect(
 			within(chart)
 				.getAllByRole("listitem")

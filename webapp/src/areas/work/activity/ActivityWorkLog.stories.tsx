@@ -263,7 +263,7 @@ export const Empty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity in this period")).toBeVisible();
 	},
 });
 
@@ -282,7 +282,7 @@ export const EmptyWhileSyncing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity in this period")).toBeVisible();
 		await expect(canvas.getByText(/A sync is still running/u)).toBeVisible();
 	},
 });
@@ -478,7 +478,7 @@ export const EmptyPageWithCursor = meta.story({
 		subject: { people: "several" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("No activity in this range")).toBeNull();
+		await expect(canvas.queryByText("No activity in this period")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Show earlier activity" })).toBeEnabled();
 	},
 });
@@ -760,7 +760,7 @@ export const NoCodeAccount = meta.story({
 		await expect(
 			await canvas.findByRole("button", { name: /Crossing the river.*Published/u }),
 		).toBeVisible();
-		await expect(canvas.queryByText("No activity in this range")).toBeNull();
+		await expect(canvas.queryByText("No activity in this period")).toBeNull();
 		await expectNoPageOverflow();
 	},
 });
