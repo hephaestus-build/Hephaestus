@@ -1,5 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import { refText } from "@/integrations/items/sentence";
+import { articleRef, unavailable } from "@/integrations/items/token-examples";
 import { isAvailableReference } from "@/lib/item-reference";
 import { exampleReference } from "@/stories/integrations/test-data";
 
@@ -40,6 +41,16 @@ describe("filterObservations", () => {
 		expect(
 			ids(filterObservations(detailReviews, { query: refText(older.item.reference, "short") })),
 		).toStrictEqual([older.id]);
+	});
+
+	it("finds the document by tool or host only while its reference is visible", () => {
+		const item = { id: "4375", kind: articleRef.kind, reference: articleRef };
+		const result = { ...detailResult, item };
+		const hidden = { ...result, item: { ...item, reference: unavailable } };
+		for (const query of ["quillroom", "seminar.example.org"]) {
+			expect(matchesObservation(result, { query })).toBe(true);
+			expect(matchesObservation(hidden, { query })).toBe(false);
+		}
 	});
 
 	it("matches the observation's words without case", () => {
