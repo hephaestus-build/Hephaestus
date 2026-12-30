@@ -153,7 +153,7 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
                 try {
                     body = legacy.archive(copy);
                 } catch (IllegalArgumentException invalid) {
-                    throw new IllegalStateException("Historical evidence failed verification");
+                    throw new IllegalStateException("Historical evidence failed verification", invalid);
                 }
                 if (body == null) missing++;
                 else ready++;
