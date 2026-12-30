@@ -155,10 +155,13 @@ function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-/** Supporting text wraps in full. Limit the lines only for a preview that links to the full text. */
-function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
+/**
+ * Supporting text wraps in full. Limit the lines only for a preview that links to the full text.
+ * A provider preview can render its heading beside its trigger, so the container permits block content.
+ */
+function ItemDescription({ className, ...props }: React.ComponentProps<"div">) {
 	return (
-		<p
+		<div
 			data-slot="item-description"
 			className={cn(
 				"text-start text-sm font-normal wrap-anywhere text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-highlight",
