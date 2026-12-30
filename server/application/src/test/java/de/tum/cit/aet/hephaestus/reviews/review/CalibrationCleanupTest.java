@@ -68,26 +68,9 @@ class CalibrationCleanupTest {
         verifyNoInteractions(client);
         var reply = JsonNodeFactory.instance.objectNode().put("ok", true);
         reply.putObject("value").put("state", "canceled");
-        when(client.post(
-                        eq("control"),
-                        eq(7L),
-                        eq("calibration:" + id),
-                        eq("system"),
-                        eq(1L),
-                        eq("OPERATIONAL"),
-                        eq(id + "/erase"),
-                        any()))
+        when(client.post(eq("control"), eq(7L), eq("calibration:" + id), eq("system"), eq(id + "/erase"), any()))
                 .thenReturn(reply);
         cleanup.deliver(event);
-        verify(client)
-                .post(
-                        eq("control"),
-                        eq(7L),
-                        eq("calibration:" + id),
-                        eq("system"),
-                        eq(1L),
-                        eq("OPERATIONAL"),
-                        eq(id + "/erase"),
-                        any());
+        verify(client).post(eq("control"), eq(7L), eq("calibration:" + id), eq("system"), eq(id + "/erase"), any());
     }
 }

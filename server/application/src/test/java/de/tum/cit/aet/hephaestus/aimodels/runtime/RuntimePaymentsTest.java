@@ -43,18 +43,18 @@ class RuntimePaymentsTest {
         when(used.getTurn()).thenReturn(true);
         when(used.getReviews()).thenReturn(5);
         when(used.getBusy()).thenReturn(7);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isTrue();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isTrue();
         when(used.getReviews()).thenReturn(6);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isFalse();
-        assertThat(RuntimePayments.hasRoom(limits, used, false)).isTrue();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isFalse();
+        assertThat(CallCapacity.hasRoom(limits, used, false)).isTrue();
         when(limits.getLearnedLimit()).thenReturn(4);
-        assertThat(RuntimePayments.hasRoom(limits, used, false)).isFalse();
+        assertThat(CallCapacity.hasRoom(limits, used, false)).isFalse();
         when(used.getBusy()).thenReturn(0);
         when(used.getReviews()).thenReturn(0);
         when(limits.getMaxConcurrentCalls()).thenReturn(1);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isTrue();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isTrue();
         when(used.getTurn()).thenReturn(false);
-        assertThat(RuntimePayments.hasRoom(limits, used, true)).isFalse();
+        assertThat(CallCapacity.hasRoom(limits, used, true)).isFalse();
     }
 
     @Test
@@ -174,7 +174,8 @@ class RuntimePaymentsTest {
         row.setCallState(UsageCallState.ENDED);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() ->
+                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("unbound");
     }
 
@@ -184,13 +185,13 @@ class RuntimePaymentsTest {
         when(pool.getTokensPerCall()).thenReturn(null);
         when(pool.getOutputTokensPerMinute()).thenReturn(null);
         when(pool.getTokensPerMinute()).thenReturn(null);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(32000);
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isEqualTo(32000);
         when(pool.getTokensPerCall()).thenReturn(20000L);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(19000);
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isEqualTo(19000);
         when(pool.getOutputTokensPerMinute()).thenReturn(8000L);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(8000);
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isEqualTo(8000);
         when(pool.getTokensPerMinute()).thenReturn(900L);
-        assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isZero();
+        assertThat(CallCapacity.withinPool(32000, 1000, pool)).isZero();
     }
 
     @Test
@@ -227,9 +228,11 @@ class RuntimePaymentsTest {
     @Test
     void shouldNotOpenAnotherPaidCallOnReplayOrConflict() {
         var row = grant();
-        var duplicate = payments.reserve(attempt, route, "1", "judge", 50, true, true, null);
+        var duplicate =
+                payments.reserve(attempt, route, new RuntimePayments.Question("1", "judge", 50, true, true, null));
         assertThat(duplicate.path("lease").asString()).isEqualTo(row.getId().toString());
-        assertThatThrownBy(() -> payments.reserve(attempt, route, "1", "judge", 51, true, true, null))
+        assertThatThrownBy(() -> payments.reserve(
+                        attempt, route, new RuntimePayments.Question("1", "judge", 51, true, true, null)))
                 .hasMessage("conflict");
         verifyNoInteractions(usage, models);
     }
@@ -276,10 +279,12 @@ class RuntimePaymentsTest {
         assertThat(row.getCallState()).isEqualTo(UsageCallState.OPEN);
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
         // The order check passed. This test binds no model.
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() ->
+                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("unbound");
         var other = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "other");
-        assertThatThrownBy(() -> payments.reserve(other, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() -> payments.reserve(
+                        other, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("conflict");
     }
 
@@ -287,7 +292,8 @@ class RuntimePaymentsTest {
     void shouldRefuseTheNextAttemptWhileTheFirstIsNotSettled() {
         grant();
         var next = new RuntimePayments.Attempt(4L, attempt.review(), attempt.run(), "call", 2, "digest");
-        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true, null))
+        assertThatThrownBy(() ->
+                        payments.reserve(next, route, new RuntimePayments.Question("1", "judge", 50, true, true, null)))
                 .hasMessage("outOfOrder");
         verifyNoInteractions(models);
     }

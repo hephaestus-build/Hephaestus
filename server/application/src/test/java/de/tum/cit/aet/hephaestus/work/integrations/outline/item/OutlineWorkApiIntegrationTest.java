@@ -78,7 +78,7 @@ class OutlineWorkApiIntegrationTest extends ToolWorkContract {
                 Objects.requireNonNull(connection.getProviderAccountId()),
                 "outline-stranger");
         var item = index.importRoot(
-                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null, null),
+                new ItemRegistration(workspace.getId(), DocumentEvents.DOCUMENT, document.getId(), null),
                 connection.getId());
         return new Work(
                 "outline-contract",

@@ -75,9 +75,9 @@ class MentorHistoryTest {
         var done = json.readTree("{\"ok\":true,\"value\":{\"state\":\"canceled\"}}");
         var mentor = MentorOperations.body("mentor:12/8").put("op", "erase").put("generation", 1);
         var work = MentorOperations.body("work:5").put("op", "erase").put("generation", 1);
-        when(runtime.post("control", 12, "session:mentor:12/8", "system", 1, "PERSONAL", "erase", mentor))
+        when(runtime.post("control", 12, "session:mentor:12/8", "system", "erase", mentor))
                 .thenReturn(done);
-        when(runtime.post("control", 12, "session:work:5", "system", 1, "OPERATIONAL", "erase", work))
+        when(runtime.post("control", 12, "session:work:5", "system", "erase", work))
                 .thenReturn(done, json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"));
         history.erase(new EraseSession(12, "mentor:12/8"));
         history.erase(new EraseSession(12, "work:5"));
@@ -91,10 +91,10 @@ class MentorHistoryTest {
         beans.registerSingleton("runtime", runtime);
         var rows = List.of(mentor(11, 7), mentor(12, 7));
         when(sessions.findByAccountIdOrderByAddress(7)).thenReturn(rows);
-        when(runtime.post(any(), eq(11L), any(), any(), eq(1L), any(), any(), any()))
+        when(runtime.post(any(), eq(11L), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":true,\"value\":{\"state\":\"finished\",\"rows\":[]}}"));
         var body = MentorOperations.body(12, 7).put("op", "export").put("generation", 1);
-        when(runtime.post("control", 12, "session:mentor:12/7", "account:7", 1, "PERSONAL", "export", body))
+        when(runtime.post("control", 12, "session:mentor:12/7", "account:7", "export", body))
                 .thenReturn(json.readTree("""
                         {"ok":true,"value":{"state":"finished","rows":[["note:1",{"text":"Use a small example"}]]}}
                         """));

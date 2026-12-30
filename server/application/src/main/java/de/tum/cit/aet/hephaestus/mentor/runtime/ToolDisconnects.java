@@ -81,8 +81,6 @@ public class ToolDisconnects {
                             event.workspaceId(),
                             "session:" + address,
                             "system",
-                            1,
-                            "PERSONAL",
                             id,
                             MentorOperations.envelope(address, "event", id, id, event.at(), input)));
         } catch (ResponseStatusException failure) {

@@ -25,14 +25,7 @@ class CalibrationSessionCalls {
 
     private JsonNode post(String op, CalibrationSession row, String key, JsonNode body) {
         var reply = client.post(
-                op,
-                row.getWorkspaceId(),
-                "calibration:" + row.getId(),
-                "account:" + row.getAccountId(),
-                1,
-                "OPERATIONAL",
-                key,
-                body);
+                op, row.getWorkspaceId(), "calibration:" + row.getId(), "account:" + row.getAccountId(), key, body);
         if (!reply.path("ok").asBoolean(false)) throw new IllegalArgumentException("conflict");
         return reply.required("value");
     }

@@ -18,11 +18,10 @@ final class RuntimeRequests {
 
     RuntimeRequests(String answer) {
         var reply = new JsonMapper().readTree(answer);
-        when(client.post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any()))
-                .thenAnswer(call -> {
-                    taken.add(call.getArgument(2) + " " + call.getArgument(6));
-                    return reply;
-                });
+        when(client.post(any(), anyLong(), any(), any(), any(), any())).thenAnswer(call -> {
+            taken.add(call.getArgument(2) + " " + call.getArgument(4));
+            return reply;
+        });
     }
 
     MentorRuntime runtime() {

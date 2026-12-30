@@ -55,10 +55,10 @@ class ToolDisconnectsTest {
         when(sessions.findMentors(11)).thenReturn(List.of("mentor:11/8")).thenReturn(List.of("mentor:11/7"));
         var asked = new ArrayList<String>();
         var bodies = new ArrayList<JsonNode>();
-        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), eq(1L), eq("PERSONAL"), any(), any()))
+        when(runtime.post(eq("event"), eq(11L), any(), eq("system"), any(), any()))
                 .thenAnswer(call -> {
                     asked.add(call.getArgument(2));
-                    bodies.add(call.getArgument(7));
+                    bodies.add(call.getArgument(5));
                     return json.readTree(
                             asked.size() == 1
                                     ? "{\"ok\":false,\"reason\":\"gone\"}"
@@ -79,7 +79,7 @@ class ToolDisconnectsTest {
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
         var runtime = mock(RuntimeClient.class);
         beans.registerSingleton("runtime", runtime);
-        when(runtime.post(any(), anyLong(), any(), any(), anyLong(), any(), any(), any()))
+        when(runtime.post(any(), anyLong(), any(), any(), any(), any()))
                 .thenReturn(json.readTree("{\"ok\":false,\"reason\":\"conflict\"}"));
         assertThatThrownBy(() -> disconnects.forget(event)).isInstanceOf(ResponseStatusException.class);
     }

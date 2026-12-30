@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters.MAX
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -23,6 +25,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
@@ -30,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,7 +72,16 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     SqlStatementCounter statements;
 
     @Autowired
+    SightingRepository sightings;
+
+    @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    ReviewLookupData lookup;
+
+    @Autowired
+    ItemRepository items;
 
     QueryPlans plans;
     ReviewIntegrationData.Scenario scenario;
@@ -79,12 +93,30 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void seedReview(@Autowired Environment environment) {
         plans = new QueryPlans(environment);
-        scenario = reviews.scenario();
+        var seeded = reviews.scenario();
+        // Only work that can be read again has a current result.
+        var work = lookup.work(seeded.workspace(), IdentityProviderType.GITHUB, true);
+        scenario = new ReviewIntegrationData.Scenario(
+                seeded.workspace(),
+                seeded.account(),
+                seeded.practice(),
+                items.findById(work.itemId()).orElseThrow());
         ws = scenario.workspace().getId();
         account = Objects.requireNonNull(scenario.account().getId());
         slug = scenario.practice().getSlug();
-        result = reviews.operationalResult(
-                scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        result = capturedResult(scenario, Instant.now().minusSeconds(60));
+    }
+
+    /** A result whose review captured the pull request as it is stored now. */
+    private Result capturedResult(ReviewIntegrationData.Scenario target, Instant at) {
+        var recorded = reviews.operationalResult(target, ResultOutcome.NOT_MET, at);
+        jdbc.update(
+                "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",
+                reviews.capturedSources(target, Set.of(new SourceKind("scm.pull-request.core")))
+                        .toString(),
+                ws,
+                recorded.getReviewId());
+        return recorded;
     }
 
     private void anotherResult() {
@@ -98,7 +130,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 account));
         var target =
                 new ReviewIntegrationData.Scenario(scenario.workspace(), reviews.member(ws), practice, scenario.item());
-        reviews.operationalResult(target, ResultOutcome.NOT_MET, Instant.now());
+        capturedResult(target, Instant.now());
     }
 
     /** The filter of the staff pages, which alone take a currentness filter. */
@@ -113,15 +145,10 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepCountsAndProblemOrderWhenFilteringOnePractice() {
-        jdbc.update("""
-                WITH added AS (
-                  INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)
-                  SELECT gen_random_uuid(),workspace_id,item_id,practice_id,about_account_id,about_role,'key:problem-2'
-                  FROM result WHERE workspace_id=? AND id=? RETURNING id)
-                INSERT INTO sighting(workspace_id,result_id,problem_id,seen,position,severity,statement,explanation,basis,next_step)
-                SELECT s.workspace_id,s.result_id,added.id,true,1,s.severity,s.statement,s.explanation,s.basis,s.next_step
-                FROM sighting s CROSS JOIN added WHERE s.workspace_id=? AND s.result_id=?
-                """, ws, result.getId(), ws, result.getId());
+        ReviewIntegrationData.seeAnotherProblem(
+                jdbc,
+                result.getId(),
+                sightings.findSeen(ws, List.of(result.getId())).getFirst().getProblemId());
         anotherResult();
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null);
         assertThat(reviewRows.search(ws, filter, PAGE).getContent())
