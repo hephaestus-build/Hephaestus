@@ -1,17 +1,21 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { periodLabel, previousPeriodName } from "@/areas/work/activity/activity-period";
+import { chartDays } from "@/areas/work/chart-level";
 import { filterText, type WorkQuery } from "@/areas/work/work-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LevelBody } from "@/integrations/levels/LevelBody";
 import { workType } from "@/integrations/registry";
+import { capitalise } from "@/lib/text";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { minutesBefore } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
 
-import { type ChartDetailTarget, chartDetailOf } from "./chart-detail";
-import { ChartDetail } from "./ChartDetail";
+import { type ChartDetailTarget, type ChartPeriod, chartDetailOf } from "./chart-detail";
+import { ChartDetail, type ChartDetailProps } from "./ChartDetail";
+import type { WorkOverviewData } from "./work-overview";
 
 const opened = fn();
 const link = (target: string) => (
@@ -23,8 +27,33 @@ const link = (target: string) => (
 	/>
 );
 
-const OVERVIEW = worldOverview(overviewWorld());
+const WORLD = overviewWorld();
+const DAYS = { week: 7, month: 30, quarter: 90, year: 365 } as const satisfies Record<
+	ChartPeriod,
+	number
+>;
 const NO_CODE = new Set(["SLACK", "OUTLINE"]);
+const ISSUES = { type: ["github.issue"] } satisfies WorkQuery;
+
+/** The counts of the world over a period of the switch, under the names that the page gives that period. */
+function overviewOf(period: ChartPeriod): WorkOverviewData {
+	const days = chartDays(
+		{ period, query: {} },
+		{ kind: "preset", preset: "30d" },
+		WORLD.now,
+	).period;
+	const overview = worldOverview(WORLD, { days: DAYS[period] });
+	return {
+		...overview,
+		period: {
+			...overview.period,
+			label: periodLabel(days),
+			previous: capitalise(previousPeriodName(days) ?? ""),
+		},
+	};
+}
+
+const OVERVIEW = overviewOf("month");
 
 const typeKey = (provider: string, kind: string) => workType(provider, kind)?.key;
 
@@ -38,6 +67,39 @@ function ready(chart: ChartDetailTarget["chart"], query: WorkQuery = {}, overvie
 		source.provider === "SLACK" ? { ...source, updatedAt: minutesBefore(12) } : source,
 	);
 	return { status: "ready" as const, detail: { ...detail, sources } };
+}
+
+interface WorldDetailProps extends ChartDetailProps {
+	chart: ChartDetailTarget["chart"];
+	query?: WorkQuery;
+	/** The tools whose counts the story keeps. */
+	only?: ReadonlySet<string>;
+}
+
+/** The detail of a chart of the world. The numbers follow the switch, as the read of the host does. */
+function WorldDetail({ chart, query, only, ...args }: WorldDetailProps) {
+	return (
+		<Stateful initial={args.period ?? "month"}>
+			{(period, setPeriod) => {
+				const overview = overviewOf(period);
+				const measures =
+					only === undefined
+						? overview.measures
+						: overview.measures?.filter(({ provider }) => only.has(provider));
+				return (
+					<ChartDetail
+						{...args}
+						state={ready(chart, query, { ...overview, measures })}
+						period={period}
+						onPeriodChange={(next) => {
+							setPeriod(next);
+							args.onPeriodChange?.(next);
+						}}
+					/>
+				);
+			}}
+		</Stateful>
+	);
 }
 
 const slot = (text: string) => (
@@ -90,10 +152,15 @@ const meta = preview.meta({
  * differs, the count of the period before. A type opens the same body for that type alone.
  */
 export const Activity = meta.story({
+	render: (args) => <WorldDetail {...args} chart="measures" />,
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByRole("radio", { name: "Month" })).toBeChecked();
+		await expect(canvas.getAllByText("Last 30 days").length).toBeGreaterThan(0);
 		await userEvent.click(canvas.getByRole("radio", { name: "Year" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith("year");
+		// The numbers are those of the period that the switch names.
+		await expect(canvas.getAllByText("Last 12 months").length).toBeGreaterThan(0);
+		await expect(canvas.queryByText("Last 30 days")).toBeNull();
 		const [type] = canvas.getAllByRole("button", { name: "Issues closed" });
 		if (type === undefined) {
 			throw new Error("No type to open");
@@ -108,7 +175,7 @@ export const Activity = meta.story({
 
 /** The same body narrowed to one mark: one type, its chart large, and each bar as a row of a table. */
 export const OneType = meta.story({
-	args: { state: ready("measures", { type: ["github.issue"] }) },
+	render: (args) => <WorldDetail {...args} chart="measures" query={ISSUES} />,
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("button", { name: "Issues closed" })).toBeNull();
 		await expect(canvas.getByText("Last 30 days")).toBeVisible();
@@ -121,7 +188,7 @@ export const OneType = meta.story({
 
 /** The card "Open work": the lanes with the oldest item of each. A lane opens the body for that lane. */
 export const OpenWork = meta.story({
-	args: { state: ready("openRequests") },
+	render: (args) => <WorldDetail {...args} chart="openRequests" />,
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Pull requests", level: 4 })).toBeVisible();
 		const [lane] = canvas.getAllByRole("button", { name: "Review requested" });
@@ -135,17 +202,8 @@ export const OpenWork = meta.story({
 
 /** Slack and Outline without code: their own counts and places, and no part of a code tool. */
 export const SlackAndOutline = meta.story({
-	args: {
-		state: ready(
-			"measures",
-			{},
-			{
-				...OVERVIEW,
-				measures: OVERVIEW.measures?.filter(({ provider }) => NO_CODE.has(provider)),
-			},
-		),
-		items: undefined,
-	},
+	render: (args) => <WorldDetail {...args} chart="measures" only={NO_CODE} />,
+	args: { items: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Messages" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Documents updated" })).toBeVisible();
@@ -181,23 +239,26 @@ export const ByPlaceOrPerson = meta.story({
 
 /** The card "Time to merge": the steps of each tool. */
 export const TimeToMerge = meta.story({
-	args: { state: ready("flows") },
+	render: (args) => <WorldDetail {...args} chart="flows" />,
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("table").length).toBeGreaterThan(0);
 	},
 });
 
-/** The card of the year: one calendar per tool. A week opens the body for that week. */
+/**
+ * The card of the year: one calendar per tool. A week opens the body for that week. The calendar
+ * counts a year, so it has no period switch.
+ */
 export const Year = meta.story({
-	args: { state: ready("years"), period: "year" },
+	args: { state: ready("years", {}, overviewOf("year")), period: undefined },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("radio", { name: "Year" })).toBeChecked();
+		await expect(canvas.queryByRole("radio")).toBeNull();
 		await expect(canvas.getByRole("heading", { name: "Data from" })).toBeVisible();
 	},
 });
 
 export const Phone = meta.story({
-	args: { state: ready("measures", { type: ["github.issue"] }) },
+	render: (args) => <WorldDetail {...args} chart="measures" query={ISSUES} />,
 	globals: { viewport: { value: "phone390" } },
 	play: async () => {
 		await expectNoPageOverflow();

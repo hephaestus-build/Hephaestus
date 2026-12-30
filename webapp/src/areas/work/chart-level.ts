@@ -76,11 +76,12 @@ function pagePeriod(page: ActivityPeriod): ChartPeriod {
 
 /**
  * The days that the detail of a chart counts. A level narrowed to a bar or a week counts the days
- * of that mark, `to` being the first day after it, and has no period of the switch. Every other
- * level counts its period, which starts as the period of the page and ends today.
+ * of that mark, `to` being the first day after it, and has no period of the switch. The calendar
+ * of the year counts the last year and has no period of the switch either. Every other level
+ * counts its period, which starts as the period of the page and ends today.
  */
 export function chartDays(
-	{ period, query }: Pick<ChartLevel, "period" | "query">,
+	{ chart, period, query }: Pick<ChartLevel, "chart" | "period" | "query">,
 	page: ActivityPeriod,
 	today: Date,
 ): { named?: ChartPeriod; period: ActivityPeriod } {
@@ -88,6 +89,9 @@ export function chartDays(
 	const after = fromDayParam(query.to);
 	if (from !== undefined && after !== undefined && from < after) {
 		return { period: { kind: "custom", from, to: subDays(after, 1) } };
+	}
+	if (chart === "years") {
+		return { period: { kind: "preset", preset: "1y" } };
 	}
 	const named = period ?? pagePeriod(page);
 	return {
