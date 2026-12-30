@@ -145,13 +145,14 @@ function ReasonSections({
 	followUp?: ProblemListProps["followUp"];
 	originalSuggestion: boolean;
 }) {
+	const explanation = hasText(reasons.explanation) && (
+		<DetailSection label="Why it was noted">
+			<ReviewerText>{reasons.explanation}</ReviewerText>
+		</DetailSection>
+	);
 	return (
 		<>
-			{hasText(reasons.explanation) && (
-				<DetailSection label="Why it was noted">
-					<ReviewerText>{reasons.explanation}</ReviewerText>
-				</DetailSection>
-			)}
+			{reasons.explanationAt === undefined && explanation}
 			{reasons.problems.length > 0 && (
 				<DetailSection label="Problems" className="gap-1.5">
 					<ProblemList
@@ -164,7 +165,15 @@ function ReasonSections({
 								resultId={resultId === problem.resultId ? resultId : undefined}
 								problemId={problem.id}
 							>
-								{note}
+								{reasons.explanationAt === "problem" &&
+								reasons.explanation !== problem.explanation ? (
+									<div className="space-y-3">
+										{explanation}
+										{note}
+									</div>
+								) : (
+									note
+								)}
 							</CitationEvidence>
 						)}
 						numbered
@@ -202,7 +211,9 @@ function ReasonSections({
 						originalIndices={reasons.originalIndices}
 						reference={reasons.reference}
 						resultId={resultId}
-					/>
+					>
+						{reasons.explanationAt === "result" && explanation}
+					</CitationEvidence>
 				</DetailSection>
 			)}
 		</>
@@ -562,13 +573,14 @@ function ExampleFromTheWork({
 }) {
 	return (
 		<div className="flex min-w-0 flex-col gap-1.5">
-			<ReviewerText>{example.note}</ReviewerText>
 			<CitationEvidence
 				citations={[example.citation]}
 				reference={reference}
 				resultId={resultId}
 				locator={{ piece: "EXAMPLE" }}
-			/>
+			>
+				<ReviewerText>{example.note}</ReviewerText>
+			</CitationEvidence>
 		</div>
 	);
 }

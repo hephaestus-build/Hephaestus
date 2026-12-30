@@ -1,6 +1,7 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
+import { first as recordedDiff } from "@/integrations/citations/reviewed-examples";
 import { openProfileReview, tracedMergeRequest } from "@/stories/profile-reviews-story-mock-data";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
@@ -150,6 +151,79 @@ export const OpenedCitation = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Show work details" }));
 		await expect(await canvas.findByText(unavailable)).toBeVisible();
 		await expect(canvas.getByText("agent.timeout: 90s")).toBeVisible();
+	},
+});
+
+const sharedCitation = {
+	sourceKind: "scm.pull-request.diff",
+	sourcePath: "harbor/timetable#93",
+	path: recordedDiff.path,
+	side: recordedDiff.side,
+	commit: recordedDiff.version,
+	startLine: recordedDiff.startLine,
+	endLine: recordedDiff.endLine,
+	quote: "return size > 6 ? 10 : 0;",
+	verification: { status: "VERIFIED" as const, itemSha256: "b".repeat(64) },
+	piece: null,
+};
+const sharedProblem = detailResult.problems[0];
+if (!sharedProblem) {
+	throw new Error("Missing problem");
+}
+const sharedResult = {
+	...detailResult,
+	item: {
+		id: recordedDiff.source.id,
+		kind: recordedDiff.source.kind,
+		reference: recordedDiff.source,
+	},
+	itemVersion: recordedDiff.version,
+	feedback: [],
+	summary: "Groups of six miss the discount.",
+	explanation: "The offer starts at six passengers.",
+	problems: [
+		{
+			...sharedProblem,
+			resultId: detailResult.id,
+			summary: "The boundary excludes six.",
+			explanation: "A strict comparison excludes the first eligible group.",
+			nextStep: "Include six in the test.",
+			citations: [sharedCitation],
+		},
+	],
+	evidence: { citations: [sharedCitation], search: null, inapplicability: null, openQuestions: [] },
+} satisfies ResultDetail;
+
+function ProblemReader({ request: { locator }, children }: OwnReaderProps) {
+	if (
+		locator.piece !== "PROBLEM" ||
+		locator.problemId !== sharedProblem?.id ||
+		locator.index !== 0
+	) {
+		throw new Error("Only the cited problem should be requested");
+	}
+	return children({ status: "ready", piece: recordedDiff });
+}
+
+/** The problem and its observation point to one verified occurrence. */
+export const SharedLine = meta.story({
+	args: { ownEvidence: true, result: sharedResult },
+	decorators: [
+		(Story) => (
+			<EvidenceReaderContext
+				value={{ workspaceSlug: "sample", reader: "author", Reader: ProblemReader }}
+			>
+				<Story />
+			</EvidenceReaderContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		const line = await canvas.findByText("Selected new line");
+		const passage = line.closest("figure");
+		await expect(passage).toHaveTextContent(sharedResult.explanation);
+		await expect(passage).toHaveTextContent("Include six in the test.");
+		await expect(canvas.getAllByText(sharedResult.explanation)).toHaveLength(1);
+		await expectNoPageOverflow();
 	},
 });
 

@@ -6,6 +6,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type {
+	EvidenceCitation,
 	OpenQuestion,
 	ResultMark,
 	ReviewBoundFeedback,
@@ -186,6 +187,17 @@ export function ResultLevel({
 	const accepted = activeMark(record, "ACCEPTED");
 	const mark = incorrect ?? accepted;
 	const explanation = record.evidenceHidden ? null : record.explanation;
+	const { citations, explanationAt } = additionalEvidence(
+		record.evidenceHidden ? [] : (record.evidence?.citations ?? []),
+		problems,
+	);
+	const reason = hasText(explanation) && (
+		<Section level={4} size="sm" title="Why this observation">
+			<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "text-sm")}>
+				<UntrustedMarkdown headingLevel={5}>{explanation}</UntrustedMarkdown>
+			</div>
+		</Section>
+	);
 
 	return (
 		<EvidenceOrigin value={record.item.reference}>
@@ -203,16 +215,7 @@ export function ResultLevel({
 								</p>
 							)}
 							{!record.evidenceHidden && <NotReadNote notRead={record.notRead} />}
-							{hasText(explanation) && (
-								// Every outcome carries an explanation, so its heading names none: a met or
-								// inapplicable observation raised nothing.
-								<Section level={4} size="sm" title="Why this observation">
-									{/* The review writes its explanation in Markdown, as the developer's own row shows it. */}
-									<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "text-sm")}>
-										<UntrustedMarkdown headingLevel={5}>{explanation}</UntrustedMarkdown>
-									</div>
-								</Section>
-							)}
+							{explanationAt === undefined && reason}
 							{problems.length > 0 && (
 								<Section level={4} size="sm" title="Problems">
 									<ProblemList
@@ -226,7 +229,14 @@ export function ResultLevel({
 												hidden={record.evidenceHidden}
 												headingLevel={5}
 											>
-												{note}
+												{explanationAt === "problem" && explanation !== problem.explanation ? (
+													<div className="space-y-3">
+														{reason}
+														{note}
+													</div>
+												) : (
+													note
+												)}
 											</ResultEvidence>
 										)}
 									/>
@@ -254,7 +264,9 @@ export function ResultLevel({
 						    which is not a claim that nothing was quoted. A Does not apply proven by its
 						    Applies when check quotes nothing: its explanation is its reason, so no section
 						    says that nothing was quoted. */}
-							<EvidenceSection result={record} />
+							<EvidenceSection result={record} citations={citations}>
+								{explanationAt === "result" && reason}
+							</EvidenceSection>
 							{/* Only what the record holds: none listed is no claim that none was written. */}
 							{record.feedback.length > 0 && (
 								<Section level={4} size="sm" title="Feedback">
@@ -339,7 +351,15 @@ export function ResultLevel({
 	);
 }
 
-function EvidenceSection({ result }: { result: ReviewResultDetail }): ReactNode {
+function EvidenceSection({
+	result,
+	citations,
+	children,
+}: {
+	result: ReviewResultDetail;
+	citations: EvidenceCitation[];
+	children: ReactNode;
+}): ReactNode {
 	if (result.evidenceHidden) {
 		return (
 			<Section level={4} size="sm" title="Evidence">
@@ -360,13 +380,14 @@ function EvidenceSection({ result }: { result: ReviewResultDetail }): ReactNode 
 		);
 	}
 	const { inapplicability } = result.evidence;
-	const { citations } = additionalEvidence(result.evidence.citations, result.problems);
 	if (citations.length === 0 && (result.problems.length > 0 || inapplicability)) {
 		return null;
 	}
 	return (
 		<Section level={4} size="sm" title="Evidence">
-			<ResultEvidence citations={citations} headingLevel={5} />
+			<ResultEvidence citations={citations} headingLevel={5}>
+				{children}
+			</ResultEvidence>
 		</Section>
 	);
 }

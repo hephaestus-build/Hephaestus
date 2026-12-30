@@ -70,7 +70,16 @@ export function additionalEvidence(
 			originalIndices.push(index);
 		}
 	}
-	return { citations, originalIndices };
+	// A result that cites several passages cannot be attributed to any one line.
+	let explanationAt: "result" | "problem" | undefined;
+	if (result.length === 1) {
+		if (citations.length === 1) {
+			explanationAt = "result";
+		} else if (problems.length === 1 && problems[0]?.citations.length === 1) {
+			explanationAt = "problem";
+		}
+	}
+	return { citations, originalIndices, explanationAt };
 }
 
 function groupKey([index, citation]: [number, EvidenceCitation]) {
