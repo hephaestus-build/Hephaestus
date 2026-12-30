@@ -149,6 +149,18 @@ public class LlmBudgetService implements RunModelBudgets {
         return headroom(budgets.read(workspaceId));
     }
 
+    private static LlmBudgetHeadroom headroom(WorkspaceBudgets.Pair pair) {
+        var instance = pair.instance();
+        var own = pair.own();
+        return new LlmBudgetHeadroom(
+                instance.monthlyUsd() == null ? null : instance.spent(),
+                instance.monthlyUsd(),
+                instance.monthlyUsd() != null && instance.unknown(),
+                own.monthlyUsd() == null ? null : own.spent(),
+                own.monthlyUsd(),
+                own.monthlyUsd() != null && own.unknown());
+    }
+
     /**
      * The cap comparison, written once so the live gate and the reported verdict can never disagree.
      * Inclusive: a cap of exactly 0 is therefore an immediate pause switch.

@@ -79,7 +79,14 @@ public class ReviewFeedbackRecords implements ReviewEnded, BoardFeedbackPort {
             // The writer of board feedback ends its own record, also when the review did not complete.
             if (producers.boardPinned(workspace, review))
                 write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-            else toBoard(workspace, review, silence(end));
+            else
+                write(
+                        workspace,
+                        review,
+                        ReviewFeedbackAudience.BOARD,
+                        null,
+                        ReviewFeedbackState.SILENT,
+                        silence(end).name());
             return;
         }
         for (long person : end.people()) {

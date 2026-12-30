@@ -67,7 +67,11 @@ public record FrozenModel(
 
     /** Whether admission still resolves to the catalog row and upstream model frozen here. */
     public boolean isAdmittedAs(AdmittedLlmModel admitted) {
-        return isResolvedAs(admitted.connection(), admitted.resolved());
+        var resolved = admitted.resolved();
+        return admitted.connection().equals(connectionRef())
+                && resolved.upstreamModelId().equals(upstreamModelId)
+                && resolved.apiProtocol().equals(apiProtocol.wire())
+                && Objects.equals(resolved.reasoningEffort(), reasoningEffort);
     }
 
     public FrozenModel withPriceSnapshot(@Nullable LlmPriceSnapshot price) {

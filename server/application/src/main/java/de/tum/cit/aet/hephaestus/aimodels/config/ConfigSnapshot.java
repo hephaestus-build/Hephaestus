@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
+import de.tum.cit.aet.hephaestus.agentruns.config.ModelAssignmentLimits;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;

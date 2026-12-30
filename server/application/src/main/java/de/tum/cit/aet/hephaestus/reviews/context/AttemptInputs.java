@@ -18,6 +18,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 public class AttemptInputs {
+    /** Where a saved case keeps its source record beside its files. No folder holds this path. */
+    static final String CAPTURED_INPUTS = "copy/inputs.json";
+
     private final ReviewAttemptInputRepository rows;
     private final CapturedCheckouts checkouts;
     private final TransactionTemplate transactions;
