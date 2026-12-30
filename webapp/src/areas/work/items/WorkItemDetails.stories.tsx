@@ -744,8 +744,7 @@ function busyItem(id: string): WorkItemState {
 		review: outcome
 			? {
 					...outcome,
-					results: outcome.reviewedPerson ? undefined : response.results,
-					link: <a href={`#review-${outcome.reviewId}`} />,
+					results: response.results,
 				}
 			: undefined,
 		reference,
@@ -767,6 +766,15 @@ function busyItem(id: string): WorkItemState {
 		})),
 	};
 }
+export const ReviewOnTheItem = meta.story({
+	args: { state: busyItem(world.picks.mondayPullRequest) },
+	play: async ({ canvas }) => {
+		const results = within(await canvas.findByRole("list", { name: "Practice results" }));
+		await expect(results.getByText(/No test sends the same reading twice/u)).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
+	},
+});
+
 export const LargePullRequest = meta.story({
 	args: { state: busyItem(world.picks.hugePullRequest) },
 });

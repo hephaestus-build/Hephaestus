@@ -46,7 +46,7 @@ export type WorkItemState = PanelState<{
 		NonNullable<GetWorkItemResponse["outcome"]>,
 		"recordedAt" | "counts" | "reviewedPerson"
 	> & {
-		link: ReactElement;
+		link?: ReactElement;
 		results?: readonly (WorkResult & { evidence?: ReactElement })[];
 	};
 	discussionActors?: readonly VisibleReference[];
@@ -395,9 +395,11 @@ function ItemReview({
 				</>
 			}
 			actions={
-				<InlineLink render={review.link} tone="action" size="sm">
-					Open review
-				</InlineLink>
+				review.link && (
+					<InlineLink render={review.link} tone="action" size="sm">
+						Open review
+					</InlineLink>
+				)
 			}
 			data-agent-hidden
 		>
