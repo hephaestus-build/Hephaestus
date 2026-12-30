@@ -45,7 +45,11 @@ class ActivityWorkAssembler {
     private final ScmLinkedWork linkedWork;
     private final ActivityOutcomes outcomes;
 
-    List<ActivityWorkDTO> assemble(ActivityScope scope, List<WorkGroup> groups, Map<String, List<Occurrence>> recent) {
+    List<ActivityWorkDTO> assemble(
+            ActivityScope scope,
+            List<WorkGroup> groups,
+            Map<String, List<Occurrence>> recent,
+            boolean includeOwnOutcomes) {
         var page = references.page(scope.workspaceId());
         Set<Long> workIds = groups.stream()
                 .map(WorkGroup::getId)
@@ -77,7 +81,7 @@ class ActivityWorkAssembler {
         var resolved = reader.filter(ignored -> !origins.isEmpty())
                 .map(id -> linkedWork.resolve(scope.workspaceId(), id, origins))
                 .orElseGet(Map::of);
-        var reviews = reader.filter(ignored -> !resolved.isEmpty())
+        var reviews = reader.filter(ignored -> includeOwnOutcomes && !resolved.isEmpty())
                 .map(id -> outcomes.forReader(
                         scope.workspaceId(),
                         id,

@@ -2452,6 +2452,44 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     now.minus(Duration.ofDays(6)),
                     "/-/merge_requests/");
 
+            Function<UriBuilder, UriBuilder> allSources =
+                    uri -> uri.queryParam("range", "30d").queryParam("repo", "source:*");
+            var both = new ArrayList<>(expected);
+            both.add(merge.getId());
+            for (String endpoint : List.of("/me/work", "/work")) {
+                var complete = recent(endpoint + "/list", allSources, ActivityWorkListDTO.class);
+                assertThat(complete.content())
+                        .extracting(ActivityWorkDTO::id)
+                        .containsExactlyInAnyOrderElementsOf(
+                                both.stream().map(value -> "work:" + value).toList());
+                var page = status(endpoint, allSources)
+                        .isOk()
+                        .expectBody(WORK_PAGE)
+                        .returnResult()
+                        .getResponseBody();
+                assertThat(Objects.requireNonNull(page).content()).isEqualTo(complete.content());
+                var occurrences = complete.content().stream()
+                        .flatMap(row -> row.occurrences().stream())
+                        .map(event -> event.actorId())
+                        .toList();
+                if (endpoint.equals("/me/work")) {
+                    assertThat(occurrences)
+                            .containsOnly(caller.getId(), author.getId())
+                            .hasSize(10);
+                } else {
+                    assertThat(occurrences).contains(caller.getId(), author.getId(), ada.getId(), reviewer.getId());
+                }
+                status(endpoint, uri -> allSources.apply(uri).queryParam("team", "team"))
+                        .isNotFound();
+                status(endpoint, uri -> allSources.apply(uri).queryParam("repo", monitored.getNameWithOwner()))
+                        .isNotFound();
+            }
+            status("/work", uri -> allSources.apply(uri).queryParam("login", caller.getLogin()))
+                    .isNotFound();
+            for (String endpoint : List.of("/me", "/people", "/people/" + caller.getId() + "/work")) {
+                status(endpoint, allSources).isNotFound();
+            }
+
             var facets = recent("/facets", uri -> uri, ActivityFacetsDTO.class);
             assertThat(facets.repositories())
                     .extracting(repo -> repo.id())

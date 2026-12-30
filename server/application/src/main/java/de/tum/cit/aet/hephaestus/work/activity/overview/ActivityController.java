@@ -249,13 +249,8 @@ public class ActivityController {
             @RequestParam(required = false) @Nullable String team,
             @RequestParam(required = false) @Nullable Set<String> repo,
             @Valid @ParameterObject ActivityWorkFilterParams work) {
-        return ResponseEntity.ok(activityService.personWork(
-                workspaceContext.id(),
-                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
-                range,
-                team,
-                repo == null ? Set.of() : repo,
-                work));
+        return ResponseEntity.ok(
+                activityService.ownWork(workspaceContext.id(), range, team, repo == null ? Set.of() : repo, work));
     }
 
     @GetMapping("/me/work/list")
@@ -270,13 +265,8 @@ public class ActivityController {
                     @RequestParam(required = false)
                     @Nullable
                     Set<ActivityKind> kinds) {
-        return ResponseEntity.ok(activityService.personWorkList(
-                workspaceContext.id(),
-                repo == null ? currentActor() : peopleService.ownActor(workspaceContext.id(), repo),
-                range,
-                team,
-                repo == null ? Set.of() : repo,
-                kinds));
+        return ResponseEntity.ok(
+                activityService.ownWorkList(workspaceContext.id(), range, team, repo == null ? Set.of() : repo, kinds));
     }
 
     private static long currentActor() {

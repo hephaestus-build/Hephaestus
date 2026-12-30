@@ -3,3 +3,6 @@
 ---
 
 Activity and Workspace activity show one code source at a time. Choose a connection to see its counts and work together. GitHub pull requests and GitLab merge requests use their own names and icons in activity, practice reviews and settings.
+
+For an item list across code sources, request `repo=source:*` on the personal or workspace work API.
+Each item keeps its own actions. Counts by person or team still use one source.

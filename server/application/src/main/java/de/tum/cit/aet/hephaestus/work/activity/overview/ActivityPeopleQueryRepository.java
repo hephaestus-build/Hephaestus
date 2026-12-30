@@ -544,7 +544,11 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             )
             SELECT count(*) AS total, count(*) FILTER (WHERE complete) AS complete, (
         """ + FIRST_EVENT + """
-                AND EXISTS (SELECT 1 FROM monitors m WHERE m.complete AND m.name_with_owner = r.name_with_owner)
+                AND EXISTS (SELECT 1 FROM monitors m WHERE m.complete AND m.name_with_owner = r.name_with_owner
+                AND
+        """
+                    + MONITOR_AUTHORITY + """
+                )
             ) AS since FROM monitors
         """,
             nativeQuery = true)
