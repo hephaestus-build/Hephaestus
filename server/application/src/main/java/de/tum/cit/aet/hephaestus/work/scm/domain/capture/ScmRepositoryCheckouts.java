@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
 import java.io.IOException;
@@ -33,8 +32,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Checkouts of a monitored repository for a reader that must not hold the Git credential. The workspace sees the
- * repository only when {@link ReviewRepositoryPreparer#permittedRepositories} names it and no team hides it from
- * contributions. The credential goes only to {@link GitRepositoryManager}; the checkout has no remote and no credential.
+ * repository only when {@link ReviewRepositoryPreparer#permittedRepositories} names it. The credential goes only to {@link GitRepositoryManager}; the checkout has no remote and no credential.
  *
  * <p>Not {@code @Transactional}: each read is one repository call with its own read-only transaction, so no database
  * connection is held while Git fetches.
@@ -52,7 +50,6 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     private final ReviewRepositoryPreparer preparer;
     private final GitCredentials credentials;
     private final PullRequestRepository pullRequests;
-    private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
     private final IntegrationManifestRegistry manifests;
 
     /** What the Git calls need. */
@@ -109,10 +106,7 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
     }
 
     private Remote remote(long workspaceId, ReviewRepositoryPreparer.CheckoutRepository repository) {
-        if (!preparer.permittedRepositories(workspaceId).contains(repository)
-                || teamRepositorySettings
-                        .findHiddenRepositoryIdsByWorkspace(workspaceId)
-                        .contains(repository.id())) throw notVisible();
+        if (!preparer.permittedRepositories(workspaceId).contains(repository)) throw notVisible();
         if (!git.isEnabled()) throw unavailable("Git mirrors are disabled");
         String cloneUrl = GitCloneUrl.of(repository.serverUrl(), repository.path())
                 .orElseThrow(() -> unavailable("SCM server is unavailable"));

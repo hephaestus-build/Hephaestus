@@ -176,9 +176,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "team_repository_permission",
                         "organization_membership",
                         "workspace_organization",
-                        "workspace_team_settings",
-                        "workspace_team_label_filter",
-                        "workspace_team_repository_settings"));
+                        "workspace_team_settings"));
         tables.put(Erased.ACTIVITY, Set.of("activity_event"));
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "chat.thread"));

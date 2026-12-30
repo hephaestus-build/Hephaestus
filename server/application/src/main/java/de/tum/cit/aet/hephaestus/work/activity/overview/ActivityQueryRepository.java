@@ -49,41 +49,13 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             """;
 
     /**
-     * A team's activity, as its workspace team settings define it: in repositories the team can access and has
-     * not hidden, and reviews only on pull requests carrying one of the team's labels where it filters by label.
+     * A team's activity: in the repositories that the team can access.
      */
     String IN_TEAMS = """
             AND (e.repositoryId IS NULL OR EXISTS (
                 SELECT 1 FROM TeamRepositoryPermission trp
                 WHERE trp.repository.id = e.repositoryId
                 AND trp.team.id IN :#{#scope.teamIds()}
-            ))
-            AND (e.repositoryId IS NULL OR NOT EXISTS (
-                SELECT 1 FROM WorkspaceTeamRepositorySettings wtrs
-                WHERE wtrs.repository.id = e.repositoryId
-                AND wtrs.id.workspaceId = :#{#scope.workspaceId()}
-                AND wtrs.team.id IN :#{#scope.teamIds()}
-                AND wtrs.hiddenFromContributions = true
-            ))
-            AND (e.targetType <> 'review' OR EXISTS (
-                SELECT 1 FROM PullRequestReview prr
-                WHERE prr.id = e.targetId
-                AND (
-                    NOT EXISTS (
-                        SELECT 1 FROM WorkspaceTeamLabelFilter wtlf
-                        WHERE wtlf.id.workspaceId = :#{#scope.workspaceId()}
-                        AND wtlf.team.id IN :#{#scope.teamIds()}
-                        AND wtlf.label.repository = prr.pullRequest.repository
-                    )
-                    OR EXISTS (
-                        SELECT 1 FROM WorkspaceTeamLabelFilter wtlf
-                        JOIN wtlf.label lbl
-                        WHERE wtlf.id.workspaceId = :#{#scope.workspaceId()}
-                        AND wtlf.team.id IN :#{#scope.teamIds()}
-                        AND wtlf.label.repository = prr.pullRequest.repository
-                        AND lbl MEMBER OF prr.pullRequest.labels
-                    )
-                )
             ))
             """;
 

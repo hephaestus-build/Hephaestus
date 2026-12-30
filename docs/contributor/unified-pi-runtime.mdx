@@ -554,7 +554,7 @@ A loader applies the same visibility rules as the context documents of its integ
 An integration without heavy items contributes documents only.
 
 The SCM integration implements the loader on `RepositoryCheckouts` (`ScmContextLoader`).
-It lists up to 40 repositories that the workspace monitors on its active connection, that no team hides, and that `RepositoryReadAccess` confirms for the developer.
+It lists up to 40 repositories that the workspace monitors on its active connection and that `RepositoryReadAccess` confirms for the developer.
 A load of any other repository gets the same refusal.
 
 The loader lists each with its default branch and up to 10 open pull requests or merge requests.
@@ -876,7 +876,6 @@ Each document obeys these rules:
 - Slack messages come only from threads that the developer took part in, in monitored channels whose consent is active (`ThreadProjection`).
   Other members' messages in those threads are included and marked as untrusted content.
 - It reads only repositories that the workspace monitors on its connected instance.
-- It reads no repository that a team hides from contributions.
 - It reads the work of other people only from a confirmed repository, with one exception below.
   `RepositoryReadAccess` confirms a repository if the provider recently reported it as public.
   It also confirms one if a recent, complete listing gives the developer a role that reads code.

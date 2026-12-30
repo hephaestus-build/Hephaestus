@@ -287,7 +287,6 @@ function repositoryInfo(world: World, place: WorldPlace): RepositoryInfo {
 	return {
 		id: world.places.indexOf(place) + 1,
 		description: place.description,
-		hiddenFromContributions: false,
 		reference: placeReference(place),
 	};
 }
@@ -1348,7 +1347,6 @@ function teamInfo(world: World, place: WorldPlace): TeamInfo {
 		slug: place.name,
 		description: place.description,
 		hidden: false,
-		labels: [],
 		members: place.memberIds.map((personId) => userInfo(world, personId, place.tool)),
 		membershipCount: place.memberIds.length,
 		organization: organization?.name,
