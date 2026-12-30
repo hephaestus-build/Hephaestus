@@ -213,7 +213,9 @@ function Contributors({
 		<div className="space-y-8">
 			<Section
 				size="lg"
-				title={<>Activity by person{tool && <span className="sr-only"> on {tool}</span>}</>}
+				title={
+					<>Activity by person{tool !== undefined && <span className="sr-only"> on {tool}</span>}</>
+				}
 				description={contributionsNote(requestNoun(grammar))}
 			>
 				<ActivityPeopleTable
@@ -231,7 +233,7 @@ function Contributors({
 			{ready && ready.automation.length > 0 && (
 				<Section
 					size="lg"
-					title={<>Automation{tool && <span className="sr-only"> on {tool}</span>}</>}
+					title={<>Automation{tool !== undefined && <span className="sr-only"> on {tool}</span>}</>}
 					description="Bots and accounts treated as automation, counted apart from people."
 				>
 					<div aria-busy={stale || undefined} data-stale={stale}>

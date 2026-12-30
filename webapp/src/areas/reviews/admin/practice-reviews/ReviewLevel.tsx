@@ -42,7 +42,7 @@ import {
 } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { PracticeTestResult } from "@/components/practice-vocabulary/PracticeTestResult";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,

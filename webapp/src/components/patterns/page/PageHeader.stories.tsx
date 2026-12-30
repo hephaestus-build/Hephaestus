@@ -2,9 +2,7 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
-import { ItemReference } from "@/integrations/items/ItemReference";
 import { withStandardPage } from "@/stories/decorators";
-import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
@@ -46,18 +44,7 @@ export const Default = meta.story({
 
 export const Repository = meta.story({
 	args: {
-		title: (
-			<ItemReference
-				to={exampleReference({
-					provider: "GITLAB",
-					kind: "scm.repository",
-					id: "42",
-					path: "platform/billing-service",
-				})}
-				level="placed"
-				interactive={false}
-			/>
-		),
+		title: <bdi dir="ltr">platform/billing-service</bdi>,
 		description: "Review report",
 	},
 	play: async ({ canvas }) => {

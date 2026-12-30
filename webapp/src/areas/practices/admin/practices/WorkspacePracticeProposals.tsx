@@ -17,7 +17,7 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { PracticeTestResult } from "@/components/practice-vocabulary/PracticeTestResult";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,

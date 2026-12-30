@@ -43,7 +43,10 @@ it("offers only unambiguous people filters across tools", () => {
 		teams: [],
 		repositories: [],
 	});
-	const teams = records.map((row, index) => ({ ...row, key: index === 0 ? "team:1" : "group:1" }));
+	const teams = [
+		{ id: 0, reference: pull, key: "team:1" },
+		{ id: 1, reference: merge, key: "group:1" },
+	];
 	expect(all.narrow({ teams, repositories: records })).toStrictEqual({ teams, repositories: [] });
 	const search = workSearchSchema.parse({ team: "group:1", view: "workspace" });
 	expect(pageActivitySelection(sources, search).all).toBe(true);
