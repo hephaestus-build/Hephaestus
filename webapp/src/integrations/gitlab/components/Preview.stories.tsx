@@ -33,11 +33,12 @@ export const MergeRequest = meta.story({
 		);
 		await expect(canvas.getByText("Running")).toBeVisible();
 		await expect(canvas.getByText("#1843")).toBeVisible();
-		await expect(adapter.kind("branch")).toBe(Branch);
-		await expect(adapter.kind("scm.pipeline")).toBe(Pipeline);
-		await expect(adapter.kind("check")).toBe(Job);
-		await expect(adapter.state("scm.pipeline", "RUNNING")).toBe(ci.running);
-		await expect(adapter.state("check", "running")).toBe(ci.running);
+		// Storybook wraps function arguments to matchers. Compare the glyphs first.
+		await expect(Object.is(adapter.kind("branch"), Branch)).toBe(true);
+		await expect(Object.is(adapter.kind("scm.pipeline"), Pipeline)).toBe(true);
+		await expect(Object.is(adapter.kind("check"), Job)).toBe(true);
+		await expect(Object.is(adapter.state("scm.pipeline", "RUNNING"), ci.running)).toBe(true);
+		await expect(Object.is(adapter.state("check", "running"), ci.running)).toBe(true);
 		await expect(adapter.state("scm.check", "not_yet_known")).toBeUndefined();
 	},
 });
@@ -63,7 +64,9 @@ export const ConfidentialTask = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("harbor/catalog#89")).toBeVisible();
 		await expect(canvas.getByText("Confidential")).toBeVisible();
-		await expect(adapter.state("scm.task", "OPEN")?.icon).toBe(adapter.kind("scm.task"));
+		await expect(Object.is(adapter.state("scm.task", "OPEN")?.icon, adapter.kind("scm.task"))).toBe(
+			true,
+		);
 		await expect(adapter.state("scm.task", "MERGED")).toBeUndefined();
 		await expect(adapter.state("scm.discussion", "RESOLVED")?.label).toBe("Resolved");
 	},

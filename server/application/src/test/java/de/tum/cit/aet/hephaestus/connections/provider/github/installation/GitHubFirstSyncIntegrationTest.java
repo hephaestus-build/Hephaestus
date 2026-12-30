@@ -393,8 +393,8 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldSyncOnceWhenTheServerStartConnectsAWorkspaceWithAGitHubToken() throws Exception {
         Workspace workspace = workspace();
 
-        startServer(new TokenBootstrap(() ->
-                connect.withToken(workspace.getId(), new GitHubPatConfig(null), login, "token", "bootstrap-" + login)));
+        startServer(new TokenBootstrap(() -> connect.withToken(
+                workspace.getId(), new GitHubPatConfig(null, accountId), login, "token", "bootstrap-" + login)));
 
         assertJobs(workspace.getId(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());

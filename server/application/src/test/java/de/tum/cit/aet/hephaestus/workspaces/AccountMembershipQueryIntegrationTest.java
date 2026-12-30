@@ -641,7 +641,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     }
 
     private void link(Account account, IdentityProviderType type, String origin, String key) {
-        var provider = providers.saveAndFlush(new IdentityProvider(type, origin));
+        var provider = providers
+                .findByTypeAndServerUrl(type, origin)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
         var identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));

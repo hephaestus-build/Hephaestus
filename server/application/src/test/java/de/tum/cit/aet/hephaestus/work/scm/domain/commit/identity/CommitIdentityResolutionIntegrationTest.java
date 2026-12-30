@@ -850,8 +850,18 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForMap(
                         "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
-                .containsEntry("state", rotateOnRequest == 1 ? "NO_ACCOUNT" : "PENDING")
-                .containsEntry("attempts", rotateOnRequest == 1 ? 5 : 4);
+                .containsEntry("state", "PENDING")
+                .containsEntry("attempts", 4);
+        assertThat(calls).hasValue(rotateOnRequest);
+        assertThat(revoked).hasValue(rotateOnRequest == 1 ? 0 : 1);
+
+        // Only a new batch can use the new credential.
+        run(50);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", second))
+                .containsEntry("state", "NO_ACCOUNT")
+                .containsEntry("attempts", 5);
         assertThat(revoked).hasValue(rotateOnRequest == 1 ? 0 : 1);
     }
 

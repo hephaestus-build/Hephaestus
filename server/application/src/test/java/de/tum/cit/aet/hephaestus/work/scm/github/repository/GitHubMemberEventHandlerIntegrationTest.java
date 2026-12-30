@@ -205,6 +205,7 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         deliveryWorkspace = workspace.getId();
         RepositoryToMonitor monitor = new RepositoryToMonitor();
@@ -321,7 +322,6 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(deliveryWorkspace, handler, loadPayload("member.added"));
         Workspace workspace =
                 workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         githubReportsCollaborator("read");
         var delivery = new InterruptedDelivery(context, required(workspace.getId()));
         var suspended = inStep ? handler(delivery.suspendingInTheStep()) : handler(delivery.suspendingBeforeTheRead());
@@ -348,7 +348,6 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
         handleIn(deliveryWorkspace, handler, loadPayload("member.added"));
         Workspace workspace =
                 workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
         githubReportsCollaborator("read");
         var delivery = new InterruptedDelivery(context, required(workspace.getId()));
 

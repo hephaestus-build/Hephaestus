@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
@@ -66,6 +67,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -83,6 +85,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ExportRunner exportRunner;
+
+    @Autowired
+    private ApplicationContext beans;
 
     private static final String COPIED_WORDS = "Outline collaborator canary";
     private static final String ARCHIVE = "outline_docs.json";
@@ -322,9 +327,10 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         document.setBodyMarkdown(COPIED_WORDS);
         document.setCollaboratorSubjects(List.of());
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id) VALUES (?,'docs.document',?) RETURNING id
-                """, Long.class, workspaceId, document.getId()));
+        long itemId = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                """, Long.class, workspaceId, document.getId(), connection.getId()));
         return new OwnedAnswer(
                 member,
                 copyInConversation(document, connection, member, itemId, Copies.EDGE)
@@ -845,15 +851,17 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
         document.setCollaboratorSubjects(List.of(subject));
         documents.saveAndFlush(document);
-        long itemId = Objects.requireNonNull(jdbc.queryForObject("""
-                INSERT INTO item (workspace_id,kind,source_id) VALUES (?,'docs.document',?) RETURNING id
-                """, Long.class, workspace.getId(), document.getId()));
+        long itemId = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO item (workspace_id,kind,source_id,connection_id,source_tool) VALUES (?,'docs.document',?,?,'OUTLINE') RETURNING id
+                """, Long.class, workspace.getId(), document.getId(), connection.getId()));
         return copyInConversation(document, connection, accountId, itemId, copies);
     }
 
     private Example copyInConversation(
             OutlineDocument document, Connection connection, long accountId, long itemId, Copies copies) {
         long workspaceId = document.getWorkspaceId();
+        if (copies == Copies.EDGE) OutlineTestFixtures.listed(beans, connection, accountId, document);
         var conversation = conversations.findOrCreateMain(workspaceId, accountId);
         turns.submit(
                 workspaceId,
@@ -883,11 +891,12 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             // The handoff binds the archive's document, and the attempt opens the archive file.
             paths.forTurn(workspaceId, turn.getId(), ZoneOffset.UTC);
             new TransactionTemplate(transactionManager)
-                    .executeWithoutResult(status -> context.bindSources(
-                            workspaceId,
-                            turn.getId(),
-                            List.of(new ConversationBasis.Source(
-                                    SourceKind.OUTLINE_DOCUMENT, document.getId(), ARCHIVE))));
+                    .executeWithoutResult(status -> assertThat(context.bindSources(
+                                    workspaceId,
+                                    turn.getId(),
+                                    List.of(new ConversationBasis.Source(
+                                            SourceKind.OUTLINE_DOCUMENT, document.getId(), ARCHIVE))))
+                            .isTrue());
             var call = ConversationLedgerFixtures.toolCall(
                     ConversationLedgerFixtures.piId(),
                     "copy",

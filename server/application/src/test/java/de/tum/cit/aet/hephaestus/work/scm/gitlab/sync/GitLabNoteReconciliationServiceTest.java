@@ -15,6 +15,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -245,7 +247,11 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
 
     /** GitLab lists the stored note of each parent that it answers for. */
     private GitLabNoteReconciliationService service(Predicate<Long> answers) {
-        var gitlab = GitLabCallsFixture.answeredBy(WORKSPACE, "https://gitlab.example", "token", request -> {
+        var connections = new ConnectedWorkspaces();
+        var source = read.connection();
+        connections.connect(
+                WORKSPACE, ActiveConnectionFixtures.gitLab(source.connectionId(), 41L, source.serverUrl()), "token");
+        var gitlab = GitLabCallsFixture.answeredBy(connections, request -> {
             requests.incrementAndGet();
             String path = request.url().getPath();
             long parent = Long.parseLong(path.replaceFirst(".*/issues/(\\d+)/notes", "$1"));

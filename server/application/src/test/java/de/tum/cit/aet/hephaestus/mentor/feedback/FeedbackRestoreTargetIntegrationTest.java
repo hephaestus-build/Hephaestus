@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import java.sql.Timestamp;
+import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -98,10 +100,12 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
         repository.setDefaultBranch("main");
         repository.setPushedAt(AT);
-        repository.setVisibility(Repository.Visibility.PUBLIC);
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPrivate(true);
         var stored = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, stored.getNameWithOwner(), 5151L));
 
+        WorkspaceTestFixtures.listReaders(jdbc, List.of(stored.getId()), Duration.ZERO);
         Issue work = pullRequest ? new PullRequest() : new Issue();
         work.setNativeId(8720L);
         work.setProviderId(Objects.requireNonNull(provider.getId()));

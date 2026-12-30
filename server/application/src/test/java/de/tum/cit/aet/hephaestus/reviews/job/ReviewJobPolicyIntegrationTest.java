@@ -2888,7 +2888,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(assignments.load(any())).thenReturn(assigned);
         when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
         var sources = mock(SourceSuppressions.class);
-        when(sources.cause(anyLong(), any(), anyLong())).thenReturn(cause);
+        when(sources.document(assigned.getFirst().item())).thenReturn(cause);
         var realPolicy = new ReviewMemberAiPolicy(
                 mock(RunModelRoutes.class),
                 runModels,
@@ -3086,6 +3086,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
         var preferences = context.getBean(MemberAiPreferences.class);
         var removals = context.getBean(Removals.class);
+        var sources = mock(SourceSuppressions.class);
+        when(sources.document(assignment.item())).thenReturn(SourceSuppression.NONE);
         var routing = new MemberAiRoutingAdapter(
                 bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), removals);
         var realPolicy = new ReviewMemberAiPolicy(
@@ -3093,7 +3095,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 runModels,
                 preferences,
                 removals,
-                context.getBean(SourceSuppressions.class),
+                sources,
                 assignments,
                 (workspaceId, reviewId) -> true,
                 requesters);

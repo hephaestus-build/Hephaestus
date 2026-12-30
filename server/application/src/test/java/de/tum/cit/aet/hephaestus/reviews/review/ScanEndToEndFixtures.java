@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -75,6 +76,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import org.awaitility.core.ConditionTimeoutException;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.util.FileUtils;
@@ -85,6 +87,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -134,7 +137,18 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     protected record Upstream(Workspace workspace, User admin, ItemRef repository, Path source, String commit) {}
 
     /** A scan that {@link ReviewService} started. */
-    protected record Scan(long workspaceId, UUID id) {}
+    protected record Scan(long workspaceId, UUID id, long reader) {
+        <T> T read(Supplier<T> request) {
+            var previous = SecurityContextHolder.getContext();
+            try {
+                SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                        Long.toString(reader), new String[0], "mock-jwt-member-" + reader));
+                return request.get();
+            } finally {
+                SecurityContextHolder.setContext(previous);
+            }
+        }
+    }
 
     @Autowired
     protected ReviewSandboxStub sandbox;
@@ -394,7 +408,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
                 .requestDigest("a".repeat(64))
                 .practiceIds(Arrays.stream(selected).map(Practice::getId).toList())
                 .build());
-        return new Scan(workspace, id);
+        return new Scan(workspace, id, accountId(upstream.admin()));
     }
 
     /**
@@ -471,13 +485,13 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** The report's items, in report order. */
     protected List<ScanReportItemDTO> items(Scan scan) {
-        return reports.items(
+        return scan.read(() -> reports.items(
                         scan.workspaceId(),
                         scan.id(),
                         null,
                         200,
                         new ScanMembershipQueries.ItemFilter(null, null, null, null))
-                .content();
+                .content());
     }
 
     /** The report's open problems, in report order. */
@@ -487,13 +501,13 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** The report's problems, in report order: the open ones, or with {@code openOnly} false also the absent ones. */
     protected List<ScanReportProblemDTO> problems(Scan scan, boolean openOnly) {
-        return reports.problems(
+        return scan.read(() -> reports.problems(
                         scan.workspaceId(),
                         scan.id(),
                         null,
                         200,
                         new ScanMembershipQueries.ProblemFilter(null, null, null, null, openOnly))
-                .content();
+                .content());
     }
 
     /**
@@ -546,7 +560,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
     /** The scan's SARIF as the export writes it. */
     protected byte[] rawSarif(Scan scan) {
-        return exports.sarif(scan.workspaceId(), scan.id(), 0);
+        return scan.read(() -> exports.sarif(scan.workspaceId(), scan.id(), scan.reader()));
     }
 
     /**

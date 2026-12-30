@@ -323,11 +323,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .isOne();
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .hasSize(1);
-        assertThatThrownBy(() -> connect.withInstallation(
-                        workspace.getId(),
-                        new GitHubAppConfig(System.nanoTime(), 1L, null),
-                        workspace.getAccountLogin(),
-                        UUID.randomUUID().toString()))
+        // With the provider removal settled, the pending erasure still blocks this installation.
+        releaseRemoval(ended);
+        assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, ended))
                 .isInstanceOf(ConnectionDataKeptException.class);
 
         dropBlockers();
@@ -505,7 +503,9 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var attempt = new ConnectAttempts(connectionRepository)
                 .start(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), 1L);
 
-        assertThat(attempt.connectionId()).isEqualTo(connection.getId());
+        assertThat(attempt.connectionId()).isNull();
+        assertThat(attempt.kind()).isEqualTo(IntegrationKind.GITHUB);
+        assertThat(attempt.workspaceId()).isEqualTo(workspace.getId());
     }
 
     @Test
@@ -652,14 +652,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldNotRecreateAReleasedFenceOnAnOldWakeOrCredentialExpiry() {
         disconnect();
         var current = connectionRepository.findById(connection.getId()).orElseThrow();
-        var ref = operationReferences
-                .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
-                .getFirst();
-        var operation = operationRows.findById(ref.getOperation().getId()).orElseThrow();
-        var actor = persistAccount("operation release " + UUID.randomUUID());
-        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
-        removalAdmin.release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
+        releaseRemoval(current);
         ConnectionProviderResourceCleanup expiry = Objects.requireNonNull(removals.getIfAvailable());
         expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
         assertThat(ownedOperationCount()).isZero();
@@ -856,6 +849,17 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         github.setCredentials(new AppInstallationCredential(installationId, "app"), credentialConverter);
         ConnectionFixtures.reachState(github, ConnectionState.ACTIVE);
         return connectionRepository.save(github);
+    }
+
+    private void releaseRemoval(Connection current) {
+        var ref = operationReferences
+                .findByWorkspaceIdAndConnectionId(workspace.getId(), current.getId())
+                .getFirst();
+        var operation = operationRows.findById(ref.getOperation().getId()).orElseThrow();
+        var actor = persistAccount("operation release " + UUID.randomUUID());
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
+        removalAdmin.release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
     }
 
     private void expireCredentials() {

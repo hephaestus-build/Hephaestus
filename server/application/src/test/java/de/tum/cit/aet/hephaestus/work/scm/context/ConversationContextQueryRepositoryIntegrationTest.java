@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.Reposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -380,17 +379,14 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             Workspace scope = provider.getType() == IdentityProviderType.GITLAB
                     ? workspace
                     : workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("conversation-github-context"));
-            RepositoryToMonitor monitor = new RepositoryToMonitor();
-            monitor.setWorkspaceId(scope.getId());
-            WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(scope.getId()));
-            monitor.setNameWithOwner(repository.getNameWithOwner());
-            monitor.setNativeId(repository.getNativeId());
-            repositoryToMonitorRepository.save(monitor);
             return new Side(scope, repository, reader, person(provider, serverUrl, "author"));
         }
 
         /** After the connection: a new connection ends every listing that came before it. */
         private void listReader(Side side) {
+            var repository = side.repository();
+            repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    side.scope(), repository.getNameWithOwner(), repository.getNativeId()));
             WorkspaceTestFixtures.completeListing(
                     jdbc,
                     side.repository().getId(),

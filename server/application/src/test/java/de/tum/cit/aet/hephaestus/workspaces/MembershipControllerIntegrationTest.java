@@ -315,6 +315,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 organization(Objects.requireNonNull(workspace.getAccountLogin()), owner.getProviderId(), 910_002),
                 900_002);
         for (var actor : List.of(alpha, beta)) {
+            var account = accounts.findById(accountId(actor)).orElseThrow();
+            if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+            accounts.saveAndFlush(account);
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
         }

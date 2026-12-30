@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
+import jakarta.persistence.Basic;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -10,6 +12,7 @@ import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -100,6 +103,21 @@ public class OutlineDocument {
     /** Present only when the same response supplied the Markdown. */
     @Column(name = "outline_revision")
     private @Nullable Long outlineRevision;
+
+    // OutlineActivityQueries reads and updates these pages separately from the document body.
+    @Basic(fetch = FetchType.LAZY)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "outline_comments", columnDefinition = "jsonb", insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable String outlineComments;
+
+    @Basic(fetch = FetchType.LAZY)
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "outline_revisions", columnDefinition = "jsonb", insertable = false, updatable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable String outlineRevisions;
 
     @Column(name = "published_at")
     private @Nullable Instant publishedAt;

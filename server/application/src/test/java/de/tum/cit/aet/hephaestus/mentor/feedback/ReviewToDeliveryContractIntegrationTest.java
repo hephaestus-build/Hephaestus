@@ -1107,6 +1107,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
                 workspace, connection.getId(), repository.getNameWithOwner(), repository.getNativeId());
         monitors.saveAndFlush(monitor);
+        jdbc.update("""
+                UPDATE repository_to_monitor
+                SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN', proof_reason = 'PUBLIC_ON_PROVIDER',
+                    repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s
+                WHERE workspace_id = ? AND id = ?
+                """.formatted(WorkspaceTestFixtures.WITH_CURRENT_ACCESS), workspace.getId(), monitor.getId());
         var parent = itemIndex.importRoot(
                 new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, repository.getId(), null, null),
                 connection.getId());

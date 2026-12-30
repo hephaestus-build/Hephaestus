@@ -183,6 +183,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         var member = persistUser("team-repository-list-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPrivate(true);
+        repositoryRepository.saveAndFlush(repository);
         var restricted = createRepository(workspace.getAccountLogin() + "/restricted");
         var restrictedLabel = createLabel("restricted", restricted);
         var labelOnly = createRepository(workspace.getAccountLogin() + "/label-only");
@@ -215,7 +218,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         });
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/repositories", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{slug}/repositories?connectionId={source}",
+                        workspace.getWorkspaceSlug(),
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(asMember)
                 .exchange()
                 .expectStatus()

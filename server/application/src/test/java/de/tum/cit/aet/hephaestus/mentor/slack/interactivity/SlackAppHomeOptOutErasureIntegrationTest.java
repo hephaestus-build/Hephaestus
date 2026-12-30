@@ -624,7 +624,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
              "text":"%s"}}\
             """;
         String ownEdit = """
-            {"event":{"type":"message","subtype":"message_changed","message":{"user":"UME","text":"words"},
+            {"team_id":"T1","event":{"type":"message","subtype":"message_changed","message":{"user":"UME","text":"words"},
              "previous_message":{"user":"UME","text":"old words"}}}\
             """;
         long waiting = event("QUEUED", own.formatted("channel", "words"));
@@ -633,14 +633,17 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         long failed = event("DEAD", own.formatted("group", "words"));
         long handled = event("DONE", "");
         List<Long> others = List.of(
+                event("QUEUED", ownEdit.replace("T1", "T2")),
                 event("QUEUED", own.formatted("im", "words for Hephaestus")),
                 event("QUEUED", """
-                    {"event":{"type":"message","channel_type":"channel","user":"UOTHER","text":"<@UME> hello"}}\
+                    {"team_id":"T1","event":{"type":"message","channel_type":"channel","user":"UOTHER","text":"<@UME> hello"}}\
                     """),
                 event("QUEUED", """
-                    {"event":{"type":"message","subtype":"message_deleted","channel":"C1","deleted_ts":"1.1"}}\
+                    {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel":"C1","deleted_ts":"1.1"}}\
                     """),
-                event("QUEUED", "{\"event\":{\"type\":\"member_joined_channel\",\"user\":\"UME\"}}"));
+                event(
+                        "QUEUED",
+                        "{\"team_id\":\"T1\",\"event\":{\"type\":\"member_joined_channel\",\"user\":\"UME\"}}"));
 
         handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
 

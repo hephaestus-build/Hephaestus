@@ -1430,8 +1430,12 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .getId();
         String stoppedPath = GROUP + "/stopped-before-widening";
         long stoppedId = 2_216_050L;
-        Workspace holder = workspaceRepository.save(
-                WorkspaceTestFixtures.gitLabPatWorkspace("selection-holder").build());
+        Workspace holder = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaceRepository,
+                connectionRepository,
+                WorkspaceTestFixtures.gitLabPatWorkspace("selection-holder"),
+                SERVER_URL,
+                GROUP_ID + 1);
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setNameWithOwner(stoppedPath);
         held.setNativeId(stoppedId);

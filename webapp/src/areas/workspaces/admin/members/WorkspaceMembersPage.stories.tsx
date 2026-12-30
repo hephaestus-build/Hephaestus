@@ -83,8 +83,8 @@ export const TeamsUnavailable = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load teams")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
-		await expect(canvas.getByText("Alice Johnson")).toBeVisible();
-		await expect(canvas.getByText("Diana Prince")).toBeVisible();
+		await expect(canvas.getByText("Alice Johnson", { selector: "div" })).toBeVisible();
+		await expect(canvas.getByText("Diana Prince", { selector: "div" })).toBeVisible();
 	},
 });
 
@@ -97,7 +97,7 @@ export const TeamsRefused = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You do not have access to teams")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
-		await expect(canvas.getByText("Alice Johnson")).toBeVisible();
+		await expect(canvas.getByText("Alice Johnson", { selector: "div" })).toBeVisible();
 	},
 });
 

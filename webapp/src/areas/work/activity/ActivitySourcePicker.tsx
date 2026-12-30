@@ -48,7 +48,7 @@ export function ActivitySourcePicker({ choices, selected, onChange }: ActivitySo
 				label: [choice.name, choice.host].join(" "),
 			}))}
 			value={selected.sourceKey}
-			onValueChange={requireSelection(onChange)}
+			onValueChange={requireSelection((source) => onChange(source))}
 		>
 			<SelectTrigger aria-label="Activity source" size="sm">
 				{label(selected)}

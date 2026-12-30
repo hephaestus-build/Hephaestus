@@ -454,9 +454,15 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .orElseThrow(() -> new AssertionError("GITHUB missing from catalog"));
         assertThat(github.nextAction()).isEqualTo(IntegrationNextAction.SYNC);
         assertThat(github.connectionId()).isEqualTo(connection.getId());
-        assertThat(catalog).noneMatch(entry -> IntegrationKind.GITLAB.equals(entry.kind()));
         assertThat(github.managedAtProvider()).isTrue();
         assertThat(github.credentialsStored()).isFalse();
+        assertThat(catalog)
+                .filteredOn(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
+                .singleElement()
+                .satisfies(gitlab -> {
+                    assertThat(gitlab.nextAction()).isEqualTo(IntegrationNextAction.CONNECT);
+                    assertThat(gitlab.connectionId()).isNull();
+                });
         // Outline is off unless the operator enables it, so this deployment cannot connect it.
         IntegrationCatalogEntryDTO outline = catalog.stream()
                 .filter(e -> IntegrationKind.OUTLINE.equals(e.kind()))

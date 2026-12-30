@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Par
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Text;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -104,6 +105,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -794,7 +796,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 verified.subject(),
                 key,
                 verified.onlyRemoves(),
-                OutlineDeliveryFixture.subscription("key/route", verified.about()),
+                new ProviderEvent.Details(
+                        null, new ProviderEvent.Subscription("key/route"), verified.about(), Map.of(), connectionId),
                 content)));
         return Objects.requireNonNull(
                 eventJdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, key));
@@ -1242,7 +1245,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldFinishTheEventAfterTheMirrorCommittedWithTheTimeTheEventWasReceived() {
+    void shouldFinishTheEventAfterTheMirrorCommittedWithTheTimeOutlineUpdatedTheDocument() {
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, "outline.sub.documents~update");
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, attempt -> {
                     mirrorWriter.upsertDocument(
@@ -1275,12 +1278,15 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 attempt -> syncService.refreshDocument(grant(), "documents.update", DOC_ONE, docOneNotice(), attempt));
         var item = items.findOnConnection(workspaceId, DocumentEvents.DOCUMENT.value(), committed.getId(), connectionId)
                 .orElseThrow();
-        var version = DocumentEvents.version("Accepted title", "accepted-hash", false, null);
+        assertThat(committed.getTitle()).isEqualTo("Accepted title");
+        assertThat(committed.getArchivedAt()).isNull();
+        assertThat(committed.getCreatedBySubject()).isNull();
+        var version = OutlineDocumentSnapshot.of(committed).itemVersion("accepted-hash");
         var event = itemEvents
                 .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         workspaceId, item.getId(), DocumentEvents.UPDATED.value(), version.value())
                 .orElseThrow();
-        assertThat(event.getOccurredAt()).isEqualTo(RECEIVED_AT);
+        assertThat(event.getOccurredAt()).isEqualTo(T2);
         assertThat(documentById(DOC_ONE).getVersion()).isEqualTo(mirrorVersion);
         assertThat(itemEvents.findByIdAndWorkspaceId(event.getId(), workspaceId))
                 .isPresent();
@@ -1304,7 +1310,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
 
         var event = docOneV2Event(reconciled);
-        assertThat(event.getOccurredAt()).isEqualTo(RECEIVED_AT);
+        assertThat(event.getOccurredAt()).isEqualTo(T2);
         assertOnlyUpdate(event);
         assertDocumentUntouched(reconciled);
     }
@@ -1435,8 +1441,10 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private ItemEvent docOneV2Event(OutlineDocument document) {
         var item = items.findOnConnection(workspaceId, DocumentEvents.DOCUMENT.value(), document.getId(), connectionId)
                 .orElseThrow();
-        var version = DocumentEvents.version(
-                DOC_ONE.toUpperCase(Locale.ROOT), OutlineSyncMapping.sha256Hex(V2_BODY), false, "user-1");
+        assertThat(document.getTitle()).isEqualTo(DOC_ONE.toUpperCase(Locale.ROOT));
+        assertThat(document.getCreatedBySubject()).isEqualTo("user-1");
+        assertThat(document.getArchivedAt()).isNull();
+        var version = OutlineDocumentSnapshot.of(document).itemVersion(OutlineSyncMapping.sha256Hex(V2_BODY));
         return itemEvents
                 .findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         workspaceId, item.getId(), DocumentEvents.UPDATED.value(), version.value())
@@ -1506,7 +1514,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(archived.getArchivedAt()).isEqualTo(T2);
         var item = items.findOnConnection(workspaceId, DocumentEvents.DOCUMENT.value(), archived.getId(), connectionId)
                 .orElseThrow();
-        var version = DocumentEvents.version("Archive me", "archive-hash", true, null);
+        assertThat(archived.getTitle()).isEqualTo("Archive me");
+        assertThat(archived.getCreatedBySubject()).isNull();
+        var version = OutlineDocumentSnapshot.of(archived).itemVersion("archive-hash");
         assertThat(itemEvents.findByWorkspaceIdAndItemIdAndNameAndItemVersion(
                         workspaceId, item.getId(), DocumentEvents.ARCHIVED.value(), version.value()))
                 .isPresent();

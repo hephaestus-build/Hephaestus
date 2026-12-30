@@ -436,6 +436,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         var added = new SlackMonitoredChannel();
         added.setWorkspaceId(workspaceId);
         added.setSlackTeamId(team);
+        if (team.equals(connection.teamId())) added.setConnectionId(connection.connectionId());
         added.setSlackChannelId(id);
         added.setConsentState(ConsentState.ACTIVE);
         added.setConsentAnnouncedAt(ANNOUNCED);

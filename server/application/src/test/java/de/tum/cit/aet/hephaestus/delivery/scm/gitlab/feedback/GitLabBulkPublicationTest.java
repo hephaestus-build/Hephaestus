@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -184,7 +185,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldReportAnUnavailableTargetWithoutAnActiveGitLabConnection() {
-        var writer = writerFor(ScmFeedbackFixtures.resolver(), mock(StoredCredentials.class));
+        var writer = writerFor(ScmFeedbackFixtures.resolver(), new ConnectedWorkspaces());
         var publication = publication();
 
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))

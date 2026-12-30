@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -52,8 +50,10 @@ import org.springframework.web.server.ResponseStatusException;
 class SourceWriterReadTest extends BaseUnitTest {
     private static final String URL = "https://wiki.example.com";
     private static final long CONNECTION_ID = 41L;
-    private static final ItemRef ROOT = new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null);
-    private static final ItemRef PULL = new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, null);
+    private static final ItemRef ROOT =
+            new ItemRef(1, 2, ScmItemEvents.REPOSITORY, 3L, null, null, CONNECTION_ID, IntegrationKind.GITHUB.name());
+    private static final ItemRef PULL =
+            new ItemRef(1, 4, ScmItemEvents.PULL_REQUEST, 5L, 2L, null, CONNECTION_ID, IntegrationKind.GITHUB.name());
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     private static final PersonIdentity AUTHOR = new PersonIdentity(7, "author", "team");
     private final Removals removals = mock();
@@ -77,8 +77,7 @@ class SourceWriterReadTest extends BaseUnitTest {
             documents, history, providers, identities, accounts, removals, new OutlineOriginPolicy(Set.of(URL)));
 
     private void store(ItemRef item) {
-        when(index.find(item.workspaceId(), item.itemId()))
-                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, CONNECTION_ID)));
+        when(items.require(item)).thenReturn(item);
     }
 
     private void pullRequest() {
@@ -89,11 +88,11 @@ class SourceWriterReadTest extends BaseUnitTest {
         repository.setId(3L);
         repository.setProviderId(7L);
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));
-        when(repositories.isMonitored(1L, 3L)).thenReturn(true);
+        when(repositories.monitors(1L, CONNECTION_ID, 3L)).thenReturn(true);
         var origin = "https://github.com";
         when(origins.findById(7L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITHUB, origin)));
-        when(connections.findActive(1L, IntegrationKind.GITHUB))
+        when(connections.findActive(1L, CONNECTION_ID))
                 .thenReturn(Optional.of(ActiveConnectionFixtures.gitHubToken(CONNECTION_ID, origin)));
         ScmItemQueryRepository.WorkFacts work = mock();
         when(items.work(PULL.kind(), 5L)).thenReturn(Optional.of(work));
@@ -161,15 +160,13 @@ class SourceWriterReadTest extends BaseUnitTest {
     @Test
     void shouldCheckTheCanonicalParentBeforeReadingItsRepository() {
         store(PULL);
-        store(ROOT);
         when(items.parent(PULL, ROOT.kind())).thenReturn(ROOT);
-        when(items.require(eq(ROOT), any()))
-                .thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Foreign"));
+        when(items.require(ROOT)).thenThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Foreign"));
         assertThat(scm.permits(PULL, PURPOSE)).isFalse();
         var order = inOrder(items);
-        order.verify(items).require(eq(PULL), any());
+        order.verify(items).require(PULL);
         order.verify(items).parent(PULL, ROOT.kind());
-        order.verify(items).require(eq(ROOT), any());
+        order.verify(items).require(ROOT);
         verifyNoInteractions(repositories, people);
     }
 
@@ -185,7 +182,8 @@ class SourceWriterReadTest extends BaseUnitTest {
     @Test
     void shouldRequireTheStoredReviewAndItsPullRequest() {
         pullRequest();
-        var review = new ItemRef(1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, null);
+        var review = new ItemRef(
+                1, 6, ScmItemEvents.PULL_REQUEST_REVIEW, 7L, 4L, null, CONNECTION_ID, IntegrationKind.GITHUB.name());
         store(review);
         when(items.parent(review, PULL.kind())).thenReturn(PULL);
         var other = new PullRequest();

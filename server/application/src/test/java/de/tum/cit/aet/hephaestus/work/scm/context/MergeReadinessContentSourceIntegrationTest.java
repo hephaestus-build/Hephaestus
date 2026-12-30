@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -50,7 +51,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -394,8 +395,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldOmitACommandAnswerWithoutMarkingTheThreadAsFeedback() {
         var mr = mergeRequest(course, 10, true, MergeStateStatus.CLEAN, CheckState.SUCCESS, HEAD);
-        retainedItems.upsert(
-                new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null, null));
+        importMergeRequest(mr);
         var discussion = thread(mr, PullRequestReviewThread.State.UNRESOLVED, tutor, "Why this timeout?");
         var command = reply(discussion, student, "/hephaestus review");
         String key = DeliveryKeys.reviewCommandKey(
@@ -1247,11 +1247,23 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         return pullRequestRepository.save(mr);
     }
 
+    private ItemRef importMergeRequest(PullRequest mr) {
+        var parent = retainedItems.importRoot(
+                new ItemRegistration(
+                        workspace.getId(),
+                        ScmItemEvents.REPOSITORY,
+                        mr.requireRepository().getId(),
+                        null,
+                        null),
+                WorkspaceTestFixtures.sourceId(workspace.getId()));
+        return retainedItems.upsert(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.PULL_REQUEST, mr.getId(), parent.itemId(), null));
+    }
+
     /** What the delivery ledger records when Hephaestus posts {@code refs} as feedback on {@code mr}. */
     private void posted(PullRequest mr, String... refs) {
         long accountId = accountId(student);
-        var item = retainedItems.upsert(
-                new ItemRegistration(workspace.getId(), new ItemKind("scm.pull_request"), mr.getId(), null, null));
+        var item = importMergeRequest(mr);
         var feedback = RetainedFeedbackTestData.onWork(
                 jdbcTemplate, feedbackRepository, item, accountId, FeedbackState.DELIVERED);
         int position = 0;

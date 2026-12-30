@@ -830,10 +830,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     void shouldRefuseADisconnectUntilTheSuspendedWorkspaceIsResumed(IntegrationKind disconnected) {
         ensureAdminMembership(workspace);
         mirrorOldDocument();
-        monitorRepository(workspace);
         IntegrationKind sourceKind =
                 IntegrationKind.GITLAB.equals(disconnected) ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
         Connection source = seedSourceConnection(workspace, sourceKind);
+        monitorRepository(workspace, source);
         Workspace neighbour = createWorkspace(
                 "outline-neighbour-" + System.nanoTime(),
                 "Neighbour",
@@ -841,8 +841,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 AccountType.ORG,
                 persistUser("outline-neighbour-owner-" + System.nanoTime()));
         mirrorDocument(seedActiveOutlineConnection(neighbour, NEW_SERVER_URL, "team-2"));
-        seedSourceConnection(neighbour, sourceKind);
-        monitorRepository(neighbour);
+        monitorRepository(neighbour, seedSourceConnection(neighbour, sourceKind));
         Connection target = IntegrationKind.OUTLINE.equals(disconnected) ? connection : source;
         String etag = etag(target);
         changeStatus("SUSPENDED");
@@ -952,9 +951,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         return connectionRepository.saveAndFlush(source);
     }
 
-    private void monitorRepository(Workspace owner) {
-        monitors.saveAndFlush(
-                WorkspaceTestFixtures.repositoryMonitor(owner, owner.getAccountLogin() + "/app", System.nanoTime()));
+    private void monitorRepository(Workspace owner, Connection source) {
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                owner, source.getId(), owner.getAccountLogin() + "/app", System.nanoTime()));
     }
 
     private long documentsOf(Workspace owner) {

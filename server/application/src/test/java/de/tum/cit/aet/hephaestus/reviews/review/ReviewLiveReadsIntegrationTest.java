@@ -103,7 +103,10 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         var rows = read(list, first).path("content");
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).propertyNames())
-                .containsExactlyInAnyOrder("reviewId", "itemId", "status", "label", "createdAt");
+                .containsExactlyInAnyOrder("reviewId", "itemId", "status", "reference", "createdAt");
+        assertThat(rows.get(0).path("reference").propertyNames()).containsExactly("availability");
+        assertThat(rows.get(0).path("reference").path("availability").asString())
+                .isEqualTo("UNAVAILABLE");
         assertThat(rows.get(0).path("reviewId").asString())
                 .isEqualTo(review.getId().toString());
         assertThat(read(list, admin).path("content")).isEmpty();

@@ -130,7 +130,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(problem.repair()).isNotBlank();
         // The overview and the list serve the same decision.
         assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
-                .filteredOn(entry -> entry.kind().equals(connection.getKind()))
+                .filteredOn(entry -> connection.getId().equals(entry.connectionId()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(problem);
         assertThat(get("/connections", ConnectionSummaryDTO[].class))
@@ -145,15 +145,13 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldNameTheProjectsWithoutAWebhookUntilTheProviderRefusesNone() {
         ensureAdminMembership(workspace);
         long first = ThreadLocalRandom.current().nextLong(1L << 40, 1L << 50);
-        monitor(workspace, "acme/web", first);
-        monitor(workspace, "acme/api", first + 1);
-        monitor(workspace, "acme/docs", first + 2);
+        var connection = gitLab(workspace);
+        ConnectionFencingToken token = connection.fencingToken();
+        monitor(connection, "acme/web", first);
+        monitor(connection, "acme/api", first + 1);
+        monitor(connection, "acme/docs", first + 2);
         // Another workspace can monitor the same project under a name that is only its own.
-        monitor(createWorkspaceFor("other-" + UUID.randomUUID()), "other/web", first);
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.invalid", 42L, null));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        ConnectionFencingToken token = connections.saveAndFlush(connection).fencingToken();
+        monitor(gitLab(createWorkspaceFor("other-" + UUID.randomUUID())), "other/web", first);
 
         // The last project is no longer monitored, so nobody names it.
         connectionProblemService.reportUnconfirmedWebhooks(
@@ -163,7 +161,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(found.repair()).contains("Maintainer role").doesNotContain("acme/", "other/");
         assertThat(found.projects()).containsExactly("acme/api", "acme/web");
         assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
-                .filteredOn(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
+                .filteredOn(entry -> connection.getId().equals(entry.connectionId()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(found);
         assertThat(get("/connections", ConnectionSummaryDTO[].class))
@@ -184,10 +182,17 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(detail(connection).problem()).isNull();
     }
 
-    private void monitor(Workspace owner, String name, long nativeId) {
+    private Connection gitLab(Workspace owner) {
+        var connection = new Connection(
+                owner.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.invalid", 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        return connections.saveAndFlush(connection);
+    }
+
+    private void monitor(Connection owner, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(owner.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(owner.getId()));
+        monitor.setWorkspaceId(owner.getWorkspaceId());
+        WorkspaceTestFixtures.bindMonitor(monitor, owner.getId());
         monitor.setNameWithOwner(name);
         monitor.setNativeId(nativeId);
         monitors.saveAndFlush(monitor);

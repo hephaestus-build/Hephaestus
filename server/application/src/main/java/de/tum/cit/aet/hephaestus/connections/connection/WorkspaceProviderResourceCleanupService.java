@@ -27,6 +27,7 @@ class WorkspaceProviderResourceCleanupService implements WorkspaceProviderResour
     private final ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceCleanupDispatcher removals;
     private final ConnectionStrategies strategies;
+    private final IntegrationCatalog tools;
     private final Clock clock;
 
     WorkspaceProviderResourceCleanupService(
@@ -34,16 +35,20 @@ class WorkspaceProviderResourceCleanupService implements WorkspaceProviderResour
             ConnectionLifecycle connectionLifecycle,
             ProviderResourceCleanupDispatcher removals,
             ConnectionStrategies strategies,
+            IntegrationCatalog tools,
             Clock clock) {
         this.connections = connections;
         this.connectionLifecycle = connectionLifecycle;
         this.removals = removals;
         this.strategies = strategies;
+        this.tools = tools;
         this.clock = clock;
     }
 
     @Override
     public void removeBeforePurge(long workspaceId, BooleanSupplier stillRemoving) {
+        // The purge will refuse this workspace. Leave its other connections intact until it can proceed.
+        if (!tools.readableKinds().containsAll(connections.findKindsWithData(workspaceId))) return;
         Instant deadline = clock.instant().plus(REMOVAL_BUDGET);
         // Without its strategy nothing here can erase the integration's data: the purge disconnects it, and its removal
         // waits for authorization.

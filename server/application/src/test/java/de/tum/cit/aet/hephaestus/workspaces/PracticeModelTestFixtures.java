@@ -100,6 +100,13 @@ public class PracticeModelTestFixtures {
         item.setKind(itemKind);
         item.setSourceId(sourceId);
         item.setConnectionId(connectionId);
+        if (connectionId != null) {
+            item.setSourceTool(jdbc.queryForObject(
+                    "SELECT kind FROM connection WHERE workspace_id = ? AND id = ?",
+                    String.class,
+                    workspace.getId(),
+                    connectionId));
+        }
         item.setCreatedAt(Instant.now());
         manager.persist(item);
         manager.flush();

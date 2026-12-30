@@ -186,9 +186,9 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
                 .thenReturn(linked)
                 .thenReturn(losesAssignedIssues ? unlinked : linked)
                 .thenReturn(losesAssignedIssues ? linked : unlinked);
-        when(repositorySources.providerId(1L)).thenReturn(Optional.of(3L));
+        when(repositorySources.providerIds(1L)).thenReturn(Map.of(7L, 3L));
         var confirmed = Set.of(5L);
-        when(access.confirmedFor(1L, 2L)).thenReturn(confirmed);
+        when(access.confirmedByConnection(1L, 2L)).thenReturn(Map.of(7L, confirmed));
 
         if (losesAssignedIssues) {
             when(queries.findPendingReviewRequestPrs(1L, 3L, false, List.of(4L), confirmed))

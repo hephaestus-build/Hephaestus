@@ -97,7 +97,8 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         var sync = requests.request(request(workspaceId, kind), null).orElseThrow();
         var bodyFinished = new AtomicBoolean();
 
-        var claimed = Objects.requireNonNull(transactions.execute(status -> jobs.claim(sync.getId(), 1L)));
+        var claimed = Objects.requireNonNull(transactions.execute(
+                status -> jobs.claim(sync.getId(), connection(workspaceId).getLifecycleGeneration())));
         jobs.runClaimed(claimed, handle -> {
             var grant = sourceWrites.begin(workspaceId, kind);
             sourceWrites.write(grant, () -> repositories.save(repository));

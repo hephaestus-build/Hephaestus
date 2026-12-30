@@ -110,7 +110,8 @@ export const LongWorkLabel = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const cut = canvas.getByText(/^after Queue retry policy/u);
+		const cut = canvas.getByText("after");
+		await expect(cut).toHaveTextContent(/^after Queue retry policy/u);
 		await expect(cut.scrollWidth).toBeGreaterThan(cut.clientWidth);
 		await expectNoPageOverflow();
 	},

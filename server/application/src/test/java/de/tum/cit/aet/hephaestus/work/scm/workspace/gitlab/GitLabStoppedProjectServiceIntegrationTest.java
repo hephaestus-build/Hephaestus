@@ -189,8 +189,11 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
         long root = monitorAndIndex(own, repository);
         stop(own, repository);
         var receipt = receipt(own, root);
-        var other = new Connection(
-                workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://peer.example.org", 42L, null));
+        var server = "https://peer.example.org";
+        providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, server)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, server)));
+        var other = new Connection(workspaceId, IntegrationKind.GITLAB, new GitLabConfig(server, 42L, null));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         long peer = connections.saveAndFlush(other).getId();
 

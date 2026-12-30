@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { Sample } from "@/integrations/github/foundations/Samples";
+import { summaryControls } from "@/stories/change-source-input";
 
 const meta = preview.meta({ parameters: { layout: "padded" } });
 
@@ -27,9 +28,10 @@ export const Resolved = meta.story({
 		const comment = canvas.getByText(/The first boat leaves/u);
 		await expect(comment).not.toBeVisible();
 		await expect(canvas.getByText("Applied")).toBeVisible();
-		await userEvent.click(canvas.getByText("Resolved"));
+		const summary = summaryControls(userEvent, canvas.getByText("Resolved"));
+		await summary.click();
 		await expect(comment).toBeVisible();
-		await userEvent.keyboard("{Enter}");
+		await summary.pressEnter();
 		await expect(comment).not.toBeVisible();
 	},
 });

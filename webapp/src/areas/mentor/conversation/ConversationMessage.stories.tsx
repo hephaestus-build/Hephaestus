@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -169,8 +169,9 @@ export const FeedbackLinks = meta.story({
 			"/w/aet/feedback/433",
 		]);
 		await expect(canvas.queryByRole("figure")).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Show reviewed work" }));
-		await expect(await canvas.findByRole("figure")).toHaveTextContent(header.source.title);
+		await userEvent.click(canvas.getByRole("button", { name: "Show work details" }));
+		const work = within(await canvas.findByRole("figure"));
+		await expect(await work.findByText(header.source.title)).toBeVisible();
 	},
 });
 
@@ -243,7 +244,7 @@ export const UnavailableObservation = meta.story({
 export const FeedbackLinksUnlinked = meta.story({
 	args: { message: ANSWER_WITH_FEEDBACK },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button", { name: "Show reviewed work" })).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Show work details" })).toBeNull();
 		await expect(
 			canvas.getByText(/but not why it beat invalidating on write/u, { selector: "p" }),
 		).toBeVisible();

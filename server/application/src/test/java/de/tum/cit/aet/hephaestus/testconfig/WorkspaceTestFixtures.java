@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.ConnectionHolder;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -93,6 +94,11 @@ public final class WorkspaceTestFixtures {
         GitHubAppConfig cfg = new GitHubAppConfig(installationId, /* serverUrl */ null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
         connection.setDisplayName(workspace.getAccountLogin());
+        var login = workspace.getAccountLogin();
+        if (login != null && !login.isBlank()) {
+            ConnectionFixtures.confirmRoot(
+                    connection, new Connection.Root(installationId, workspace.getAccountType(), login, null));
+        }
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         long connectionId = connectionRepository.save(connection).getId();
         if (workspace.getAccountType() == AccountType.ORG) {
@@ -325,17 +331,27 @@ public final class WorkspaceTestFixtures {
                 """, Long.class, workspace.getId());
     }
 
-    /** The source of a committed test workspace. Fixtures with several sources pass the ID explicitly. */
+    /** Reuse the transaction that saved a fixture. A separate owner connection cannot see an uncommitted grant. */
+    private static JdbcTemplate monitorJdbc() {
+        for (var resource : TransactionSynchronizationManager.getResourceMap().values()) {
+            if (resource instanceof ConnectionHolder holder && holder.isSynchronizedWithTransaction()) {
+                return new JdbcTemplate(new SingleConnectionDataSource(holder.getConnection(), true));
+            }
+        }
+        return PostgreSQLTestContainer.ownerJdbc();
+    }
+
+    /** The source of a test workspace. Fixtures with several sources pass the ID explicitly. */
     public static long sourceId(long workspaceId) {
-        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().queryForObject("""
+        return Objects.requireNonNull(monitorJdbc().queryForObject("""
                 SELECT id FROM connection WHERE workspace_id=? AND kind IN ('GITHUB','GITLAB')
                 ORDER BY state='ACTIVE' DESC, id DESC LIMIT 1
                 """, Long.class, workspaceId));
     }
 
-    /** Binds both parts of a committed source, including for monitors that outlive a disconnect. */
+    /** Binds both parts of a source, including for monitors that outlive a disconnect. */
     public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
-        var jdbc = PostgreSQLTestContainer.ownerJdbc();
+        var jdbc = monitorJdbc();
         // Fixtures that save a connection directly skip the namespace registration at activation.
         jdbc.update("""
                 INSERT INTO identity_provider(type,server_url)

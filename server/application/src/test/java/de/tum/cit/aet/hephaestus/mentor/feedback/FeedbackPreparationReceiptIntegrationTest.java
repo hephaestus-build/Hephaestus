@@ -33,6 +33,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Test
     void shouldKeepTheOriginalToolWhenPreparationIsReplayedAfterTheSourceDisappears() {
+        createReviewOn(Objects.requireNonNull(jdbc.queryForObject("""
+                WITH source AS (
+                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
+                    VALUES (?,'GITLAB',gen_random_uuid()::text,'ACTIVE','{"mode":"GITLAB"}',
+                        'https://feedback-origin.example.test','https://feedback-origin.example.test',42)
+                    RETURNING id,workspace_id,kind
+                )
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id,created_at)
+                SELECT workspace_id,id,kind,'scm.pull_request',43,now() FROM source RETURNING id
+                """, Long.class, workspace.getId())));
+        prepareDelivery();
         jdbc.update("""
                 WITH tool AS (
                     INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB','https://feedback-origin.example.test')

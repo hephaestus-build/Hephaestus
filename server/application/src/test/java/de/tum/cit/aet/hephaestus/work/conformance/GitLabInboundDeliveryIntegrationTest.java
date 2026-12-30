@@ -4,7 +4,6 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -95,9 +94,11 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         var workspace = workspace(connection);
         long nativeId = Objects.requireNonNull(workspace.getId());
         String path = workspace.getAccountLogin() + "/app";
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, path, nativeId));
-        var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, gitLab.defaultServerUrl()));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, Objects.requireNonNull(connection.getId()), path, nativeId));
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, gitLab.defaultServerUrl())
+                .orElseThrow();
         return MilestoneChange.inRepository(
                 jdbc,
                 repositories,

@@ -1137,6 +1137,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         private SlackThread insertThread(Long workspaceId, String slackChannelId, String slackThreadTs, String lastTs) {
             SlackThread thread = new SlackThread();
             thread.setWorkspaceId(workspaceId);
+            thread.setSlackTeamId("T1");
             thread.setSlackChannelId(slackChannelId);
             thread.setSlackThreadTs(slackThreadTs);
             thread.setFirstTs(lastTs);

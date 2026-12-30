@@ -221,7 +221,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                                   "pageInfo":{"hasNextPage":false}}}}}
                                 """ : page)
                         .build()));
-        when(clients.forScope(eq(workspace.getId()), any())).thenReturn(client);
+        when(clients.forConnection(eq(workspace.getId()), any(), any())).thenReturn(client);
 
         assertThat(service(application.getBean(GitHubPullRequestProcessor.class))
                         .backfillRepository(target, 1, BackfillPageObserver.NOOP))

@@ -541,12 +541,13 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Workspace gitLabWorkspace(String slug, User owner, IdentityProvider source) {
         Workspace workspace = createWorkspace(slug, slug, "shared-org", AccountType.ORG, owner);
-        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
         Connection unsaved = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(source.getServerUrl(), 42L, null));
+        ConnectionFixtures.confirmRoot(unsaved, new Connection.Root(42L, AccountType.ORG, "shared-org", null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
         ConnectionFixtures.connect(connectionLifecycle, connection);
+        WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.ALL);
         return workspace;
     }
 

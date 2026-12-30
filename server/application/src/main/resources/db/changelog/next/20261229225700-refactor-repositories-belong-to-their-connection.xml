@@ -965,6 +965,7 @@ ALTER TABLE public.slack_thread DROP CONSTRAINT uk_slack_thread,
     ADD CONSTRAINT sfk_slack_thread_monitor FOREIGN KEY (workspace_id,connection_id,slack_team_id,slack_channel_id)
         REFERENCES public.slack_monitored_channel(workspace_id,connection_id,slack_team_id,slack_channel_id);
 ALTER TABLE public.slack_message ADD COLUMN current_details jsonb,
+    ADD CONSTRAINT ck_slack_message_details CHECK (jsonb_typeof(current_details)='object'),
     DROP CONSTRAINT uk_slack_message,
     ADD CONSTRAINT uk_slack_message UNIQUE NULLS NOT DISTINCT (workspace_id,connection_id,slack_team_id,slack_channel_id,slack_ts),
     ADD CONSTRAINT sfk_slack_message_monitor FOREIGN KEY (workspace_id,connection_id,slack_team_id,slack_channel_id)
@@ -1039,6 +1040,11 @@ ALTER TABLE public.item ENABLE TRIGGER item_identity_update;
             <column name="outline_comments" type="JSONB"/>
             <column name="outline_revisions" type="JSONB"/>
         </addColumn>
+        <sql>
+            ALTER TABLE public.outline_document
+                ADD CONSTRAINT ck_outline_document_comments CHECK (jsonb_typeof(outline_comments)='object'),
+                ADD CONSTRAINT ck_outline_document_revisions CHECK (jsonb_typeof(outline_revisions)='object')
+        </sql>
         <addColumn tableName="outline_collection">
             <column name="reader_lifecycle" type="BIGINT"/>
             <column name="reader_credential" type="BIGINT"/>

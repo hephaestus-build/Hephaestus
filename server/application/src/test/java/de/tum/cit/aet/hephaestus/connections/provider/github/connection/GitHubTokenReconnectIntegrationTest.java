@@ -16,21 +16,25 @@ import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** A workspace that reads GitHub with a token. This instance has no GitHub App that could be installed instead. */
@@ -217,7 +221,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
     /** The add starts no sync in a test, so this runs the one that it starts on a server. */
     private void syncAdded(String repository, long nativeId, String title) {
         var monitor = monitors.findByWorkspaceIdAndConnectionIdAndNameWithOwnerIgnoreCase(
-                        workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), repository)
+                        workspace.getId(), connectionId, repository)
                 .orElseThrow();
         assertThat(monitor.getNativeId()).isEqualTo(nativeId);
 
@@ -227,10 +231,26 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         assertThat(repositories.findByNameWithOwner(repository))
                 .hasValueSatisfying(mirror -> assertThat(mirror.getNativeId()).isEqualTo(nativeId));
-        assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
-                .extracting(
-                        item -> item.reference() instanceof ProviderReference.Visible visible ? visible.title() : null)
-                .contains(title);
+        var admin = userRepository
+                .findByLoginAndProviderId("admin", monitor.getProviderId())
+                .orElseThrow();
+        syncTargets.recordRepositoryReaders(
+                syncTargets.beginReadersProof(workspace.getId(), monitor.getId(), nativeId, monitor.getProviderId()),
+                new ReaderListing.Listed(Set.of(admin.getNativeId())));
+        var previous = SecurityContextHolder.getContext();
+        try {
+            WorkspaceRequest.run(
+                    accountId(admin),
+                    workspace,
+                    WorkspaceRole.ADMIN,
+                    () -> assertThat(directory.list(workspace.getId(), null, PageRequest.of(0, 100)))
+                            .extracting(item -> item.reference() instanceof ProviderReference.Visible visible
+                                    ? visible.title()
+                                    : null)
+                            .contains(title));
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
     }
 
     private Connection connection() {

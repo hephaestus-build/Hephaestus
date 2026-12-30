@@ -439,7 +439,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
         assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
         assertThat(jdbc.queryForObject(
-                        "SELECT closing_at IS NULL AND organization_id IS NULL FROM workspace WHERE id = ?",
+                        "SELECT w.closing_at IS NULL AND NOT EXISTS"
+                                + " (SELECT 1 FROM workspace_organization o WHERE o.workspace_id = w.id)"
+                                + " FROM workspace w WHERE w.id = ?",
                         Boolean.class,
                         workspace.getId()))
                 .as("the purge ends the closing and unlinks the mirror")
@@ -497,6 +499,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
             ConnectionFixtures.reachState(github, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(github);
         });
+        long organizationId = Objects.requireNonNull(WorkspaceTestFixtures.organizationOf(workspace));
         Connection gitlab = gitLabConnection(workspace);
 
         handle(installations, installationEvent("installation.deleted", installationId));
@@ -504,12 +507,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         assertThat(stateOf(gitlab)).isEqualTo("ACTIVE");
         assertThat(githubState(workspace)).isEqualTo("DISCONNECTED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT organization_id IS NOT NULL FROM workspace WHERE id = ?",
-                        Boolean.class,
-                        workspace.getId()))
+        assertThat(WorkspaceTestFixtures.organizationOf(workspace))
                 .as("the erasure of the mirror would unlink the organization")
-                .isTrue();
+                .isEqualTo(organizationId);
 
         ConnectionFixtures.end(connectionLifecycle, gitlab);
         handle(installations, installationEvent("installation.deleted", installationId));

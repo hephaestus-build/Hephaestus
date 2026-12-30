@@ -33,7 +33,11 @@ export function ReviewPerson({ person, prefix, className }: ReviewPersonProps) {
 				{hasText(prefix) && <span className="text-muted-foreground">{prefix} </span>}
 				{person && identities.length > 0 ? (
 					<>
-						{hasText(person.displayName) && <>{person.displayName} </>}
+						{hasText(person.displayName) && (
+							<>
+								<bdi>{person.displayName}</bdi>{" "}
+							</>
+						)}
 						<RefGroup items={identities} level="short" interactive={false} />
 					</>
 				) : (

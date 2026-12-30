@@ -140,7 +140,7 @@ export function NativePreview({ to, facts, register = "native" }: SlackReference
 			</div>
 		);
 	}
-	const excerpt = hasText(facts?.evidence?.text) ? facts.evidence : undefined;
+	const excerpt = hasText(facts?.evidence?.text.trim()) ? facts.evidence : undefined;
 	const time = to.kind === "chat.message" || to.kind === "message" ? asDate(facts?.at) : undefined;
 	const author = messageAuthor(to.kind, facts?.people);
 	const isMessage = excerpt?.kind === "message" || excerpt?.kind === "comment";
@@ -205,7 +205,7 @@ export function NativePreview({ to, facts, register = "native" }: SlackReference
 }
 
 export function NativeEvidence({ to, facts, register }: SlackReferenceProps) {
-	if (!hasText(facts?.evidence?.text) || isRemovedReference(to)) {
+	if (!hasText(facts?.evidence?.text.trim()) || isRemovedReference(to)) {
 		return <span>Excerpt unavailable</span>;
 	}
 	return <NativePreview to={to} facts={facts} register={register} />;

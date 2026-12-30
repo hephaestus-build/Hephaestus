@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.tenancy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
@@ -10,9 +11,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Array;
@@ -165,6 +168,10 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == Specification.class) return (Specification<Object>) (root, query, builder) -> builder.conjunction();
         if (type == byte[].class) return new byte[0];
         if (type == JsonNode.class) return JsonNodeFactory.instance.objectNode();
+        if (type == IntegrationKind.class) return IntegrationKind.GITHUB;
+        if (type == ScmReferences.Page.class) return org.mockito.Mockito.mock(ScmReferences.Page.class);
+        if (type == ItemRegistration.class)
+            return new ItemRegistration(1L, new ItemKind("source.kind"), 1L, null, null);
         if (type == ItemKind.class) return new ItemKind("source.kind");
         if (type == ItemEventName.class) return new ItemEventName("source.kind.changed");
         // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.

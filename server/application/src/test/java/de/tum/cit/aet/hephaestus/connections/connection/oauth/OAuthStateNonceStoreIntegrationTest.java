@@ -104,7 +104,9 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseTheOldAttemptWhenStartingAgainAfterUninstall(IntegrationKind kind) {
         long connected = activeConnection(kind);
         var original = attempt(kind);
-        assertThat(original.connectionId()).isEqualTo(connected);
+        if (IntegrationKind.GITHUB.equals(kind))
+            assertThat(original.connectionId()).isNull();
+        else assertThat(original.connectionId()).isEqualTo(connected);
         reach(connected, ConnectionState.DISCONNECTED);
 
         var replacement = attempt(kind);

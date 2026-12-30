@@ -193,9 +193,6 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         "name_with_owner",
                         "team/source"));
         seed.insert(
-                "repository_to_monitor",
-                Map.of("id", 812203L, "native_id", 812202L, "workspace_id", workspaceId, "generated_paths", "[]"));
-        seed.insert(
                 "connection",
                 Map.of(
                         "id",
@@ -214,6 +211,23 @@ class PersonRemovalsIntegrationTest extends BaseIntegrationTest {
                         ScmOrigin.of(alias.getServerUrl()).orElseThrow(),
                         "config",
                         "{\"mode\":\"GITLAB\"}"));
+        seed.insert(
+                "repository_to_monitor",
+                Map.of(
+                        "id",
+                        812203L,
+                        "native_id",
+                        812202L,
+                        "workspace_id",
+                        workspaceId,
+                        "generated_paths",
+                        "[]",
+                        "connection_id",
+                        812204L,
+                        "provider_id",
+                        aliasId,
+                        "name_with_owner",
+                        "team/source"));
         seed.insert(
                 "issue",
                 Map.of(

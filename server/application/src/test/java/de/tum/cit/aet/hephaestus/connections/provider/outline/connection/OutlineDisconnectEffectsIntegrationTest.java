@@ -89,7 +89,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         document.setBodyMarkdown(WORDS);
         long documentId =
                 Objects.requireNonNull(documents.saveAndFlush(document).getId());
-        check.seedReview(workspace, person, DocumentEvents.DOCUMENT.value(), documentId);
+        check.seedReview(workspace, person, DocumentEvents.DOCUMENT.value(), documentId, connectionId);
         check.seedSync(workspaceId, connectionId, IntegrationKind.OUTLINE);
 
         var tables = DisconnectErasureCheck.derivedTables();

@@ -185,8 +185,10 @@ export const MultipleIdentities = meta.story({
 				throw new Error("Missing connected account");
 			}
 			const padding = Number.parseFloat(getComputedStyle(row).paddingInlineEnd);
-			await expect(action.getBoundingClientRect().right).toBeCloseTo(
-				row.getBoundingClientRect().right - padding,
+			const edge = row.getBoundingClientRect().right - padding;
+			// A fractional grid track can round to the next Chromium layout unit.
+			await expect(Math.abs(action.getBoundingClientRect().right - edge)).toBeLessThanOrEqual(
+				1 / 64,
 			);
 		}
 		await expect(canvas.queryByText(/only way to sign in/u)).toBeNull();

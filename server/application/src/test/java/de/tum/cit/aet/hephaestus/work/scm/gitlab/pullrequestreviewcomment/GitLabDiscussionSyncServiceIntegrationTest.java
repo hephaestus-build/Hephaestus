@@ -605,7 +605,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var empty = Map.of(
                 "issue",
                 Map.of("id", "gid://gitlab/Issue/1", "notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
-        when(clients.forConnection(eq(workspaceId), any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             var data = switch (request.document()) {
                 case "GetProjectIssues" -> listing;
                 case "GetIssueNotes" -> empty;

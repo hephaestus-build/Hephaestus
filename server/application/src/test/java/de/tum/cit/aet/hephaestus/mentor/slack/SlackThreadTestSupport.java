@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -213,6 +214,18 @@ public final class SlackThreadTestSupport {
             long sourceId,
             long developerId) {
         var item = items.upsert(new ItemRegistration(workspaceId, kind, sourceId, null, null));
+        return seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
+    }
+
+    private static UUID seedResult(
+            ReviewRepository reviews,
+            ReviewPracticeRepository assignments,
+            ReviewItemRepository reviewItems,
+            ItemRef item,
+            ResultRepository results,
+            long workspaceId,
+            Practice practice,
+            long developerId) {
         Instant at = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -282,17 +295,24 @@ public final class SlackThreadTestSupport {
             Practice practice,
             long threadId,
             long developerId) {
-        UUID resultId = seedResult(
-                reviews,
-                assignments,
-                reviewItems,
-                items,
-                results,
-                workspaceId,
-                practice,
-                ThreadEvents.THREAD,
-                threadId,
-                developerId);
+        var item = items.upsert(new ItemRegistration(workspaceId, ThreadEvents.THREAD, threadId, null, null));
+        return seedBoundConversation(
+                reviews, assignments, reviewItems, item, results, feedbacks, bases, workspaceId, practice, developerId);
+    }
+
+    public static BoundConversation seedBoundConversation(
+            ReviewRepository reviews,
+            ReviewPracticeRepository assignments,
+            ReviewItemRepository reviewItems,
+            ItemRef item,
+            ResultRepository results,
+            FeedbackRepository feedbacks,
+            FeedbackBasisRepository bases,
+            long workspaceId,
+            Practice practice,
+            long developerId) {
+        UUID resultId =
+                seedResult(reviews, assignments, reviewItems, item, results, workspaceId, practice, developerId);
         var result = results.findById(resultId).orElseThrow();
         var feedback = feedbacks.save(Feedback.builder()
                 .id(UUID.randomUUID())

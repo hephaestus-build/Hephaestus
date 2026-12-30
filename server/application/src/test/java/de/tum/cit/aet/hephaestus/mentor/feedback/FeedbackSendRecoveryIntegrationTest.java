@@ -459,7 +459,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         var ended = connections.saveAndFlush(connection).toRef();
         createReviewOn(Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,connection_id,kind,source_id,created_at) VALUES (?,?,'scm.pull_request',42,now()) RETURNING id",
+                "INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id,created_at) VALUES (?,?,'GITHUB','scm.pull_request',42,now()) RETURNING id",
                 Long.class,
                 workspaceId,
                 ended.connectionId())));

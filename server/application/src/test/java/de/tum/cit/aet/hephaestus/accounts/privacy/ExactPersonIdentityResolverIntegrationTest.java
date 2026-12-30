@@ -304,9 +304,6 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "name_with_owner",
                         "other/source-repository"));
         seed.insert(
-                "repository_to_monitor",
-                Map.of("id", 995201L, "native_id", repositoryId, "workspace_id", workspaceId, "generated_paths", "[]"));
-        seed.insert(
                 "connection",
                 Map.of(
                         "id",
@@ -325,6 +322,21 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         ScmOrigin.of(provider.getServerUrl()).orElseThrow(),
                         "config",
                         "{\"mode\":\"GITLAB\"}"));
+        seed.insert(
+                "repository_to_monitor",
+                Map.of(
+                        "id",
+                        995201L,
+                        "native_id",
+                        repositoryId,
+                        "workspace_id",
+                        workspaceId,
+                        "generated_paths",
+                        "[]",
+                        "provider_id",
+                        provider.getId(),
+                        "connection_id",
+                        995207L));
         for (long sourceId : List.of(995202L, 995203L, 995204L, 995205L, 995208L)) {
             var source = new HashMap<String, Object>(Map.of(
                     "id",

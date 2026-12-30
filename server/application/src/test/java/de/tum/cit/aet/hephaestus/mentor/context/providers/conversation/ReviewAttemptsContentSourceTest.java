@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -387,7 +388,6 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         var document =
                 new ItemRef(1, ASSIGNMENT.itemId(), new ItemKind("docs.document"), 69L, null, null, 3L, "OUTLINE");
         var reader = mock(DocumentItemSource.class);
-        when(reader.supports(document)).thenReturn(true);
         when(documents.owns(document)).thenReturn(true);
         var run = RuntimeReviewTestData.job();
         attributed(run, List.of(new ReviewAssignmentQuery.Retained(ASSIGNMENT, document, List.of(5L))));
@@ -397,9 +397,12 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
         when(labels.modelLabels(1L, List.of(document))).thenReturn(Map.of(ASSIGNMENT.itemId(), label));
         when(items.findAll(1L, List.of(ASSIGNMENT.itemId()))).thenReturn(Map.of(ASSIGNMENT.itemId(), document));
         when(documents.live(1L, 5L, List.of(69L))).thenReturn(live ? Set.of(69L) : Set.of());
-        when(reader.kinds()).thenReturn(Set.of(document.kind()));
-        when(reader.permits(document, SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .thenReturn(true);
+        if (live) {
+            when(reader.kinds()).thenReturn(Set.of(document.kind()));
+            when(reader.supports(document)).thenReturn(true);
+            when(reader.permits(document, SourceUsePurpose.CONVERSATIONAL_MENTORING))
+                    .thenReturn(true);
+        }
         var named = new ArrayList<String>();
         var sources = new ConversationContextRequest.Sources() {
             @Override
@@ -419,6 +422,7 @@ class ReviewAttemptsContentSourceTest extends BaseUnitTest {
                 .path("attempts");
         assertThat(rows).hasSize(live ? 1 : 0);
         if (live) assertThat(rows.get(0).at("/work/title").asString()).isEqualTo("Guide");
+        else verifyNoInteractions(reader);
         assertThat(named).isEqualTo(live ? List.of("69 " + ReviewAttemptsContentSource.OUTPUT_KEY) : List.<String>of());
     }
 

@@ -32,10 +32,9 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -65,6 +64,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -80,7 +80,11 @@ import tools.jackson.databind.node.ObjectNode;
  * what derives from those ({@code ConversationSourceErasure}). Each case erases the document on a real path: the
  * tombstone, the collection removal or the disconnect. Three cases ask the modules directly.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@TestPropertySource(
+        properties = {
+            "hephaestus.integration.outline.enabled=true",
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
+        })
 class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
@@ -119,7 +123,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private OutlineCollectionRepository collections;
+    private ApplicationContext beans;
 
     @Autowired
     private OutlineMirrorWriter mirror;
@@ -181,7 +185,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         ws = workspace.getId();
         main = conversations.findOrCreateMain(ws, accountId(developer));
         var outlineConnection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.com", TEAM));
         ConnectionFixtures.reachState(outlineConnection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outlineConnection);
     }
@@ -307,11 +311,6 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** A later sync finds the document again and writes it as any other. */
     private OutlineDocument comesBack(OutlineDocument document) {
-        var registration = new OutlineCollection();
-        registration.setWorkspaceId(ws);
-        registration.setConnectionId(connection.getId());
-        registration.setCollectionId(document.getCollectionId());
-        collections.saveAndFlush(registration);
         var written = Objects.requireNonNull(mirror.upsertDocument(
                 outlineAccess.access(ws).orElseThrow(),
                 document.getDocumentId(),
@@ -322,7 +321,11 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                     row.setDeletedAt(null);
                 },
                 EventSteps.untracked()));
-        return documents.findById(written.id()).orElseThrow();
+        return OutlineTestFixtures.listed(
+                beans,
+                connection,
+                main.getAccountId(),
+                documents.findById(written.id()).orElseThrow());
     }
 
     /** O2: removing a collection erases exactly its locked documents' readers. */
@@ -540,7 +543,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .filteredOn(owner ->
                         owner.covers(IntegrationKind.OUTLINE) && owner.rows() == ConnectionDataErasure.Rows.DERIVED)
                 .extracting(owner -> AopUtils.getTargetClass(owner).getSimpleName())
-                .containsExactly("ConnectionResultErasure", "OutlineAnswerErasure");
+                .containsExactly("ConnectionResultErasure", "OutlineAnswerErasure", "SourceDependencyErasure");
     }
 
     private void disconnect() {
@@ -752,7 +755,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         document.setCollectionId(UUID.randomUUID().toString());
         document.setTitle(title);
         document.setBodyMarkdown("The " + title + " document.");
-        return documents.saveAndFlush(document);
+        return OutlineTestFixtures.listed(beans, connection, main.getAccountId(), document);
     }
 
     private Result resultOn(OutlineDocument document) {

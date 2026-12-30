@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.LinkedHashMap;
@@ -50,13 +49,10 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         long installation = Objects.requireNonNull(workspace.getId());
-        var monitor = new RepositoryToMonitor();
-        monitor.setWorkspaceId(workspace.getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
-        monitor.setNativeId(installation);
-        monitor.setNameWithOwner(workspace.getAccountLogin() + "/app");
-        monitors.saveAndFlush(monitor);
-        return installation(workspace, installation);
+        var source = connections.saveAndFlush(installation(workspace, installation));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, Objects.requireNonNull(source.getId()), workspace.getAccountLogin() + "/app", installation));
+        return source;
     }
 
     private Connection installation(Workspace workspace, long id) {

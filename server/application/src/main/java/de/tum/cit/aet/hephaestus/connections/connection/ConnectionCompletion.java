@@ -147,7 +147,9 @@ public class ConnectionCompletion {
                 .toList();
         if (matches.size() > 1) throw new IllegalStateException("The provider account matches several connections");
         Optional<Connection> known = ConnectionRepository.unique(matches);
-        if (known.isEmpty() || known.get().getState() != ConnectionState.ACTIVE)
+        if (ConnectAttempts.selectsInstallation(attempt.kind())
+                || known.isEmpty()
+                || known.get().getState() != ConnectionState.ACTIVE)
             ConnectAttempts.requireUnchanged(attempt, sameKind);
         return known.orElseGet(() -> {
             connectedElsewhere

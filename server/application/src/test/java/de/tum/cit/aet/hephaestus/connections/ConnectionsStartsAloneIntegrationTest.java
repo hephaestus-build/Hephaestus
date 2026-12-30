@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
@@ -120,7 +121,8 @@ class ConnectionsStartsAloneIntegrationTest {
             MembershipSearch.class,
             MemberReviewScope.class,
             OrganizationFilter.class,
-            WorkspaceAiAvailability.class);
+            WorkspaceAiAvailability.class,
+            WorkspaceRoots.Organizations.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS =
             List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class);

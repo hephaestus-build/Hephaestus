@@ -345,12 +345,14 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         restart(installation);
 
+        assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(jdbc.queryForObject(
-                        "SELECT organization_id IS NULL FROM workspace WHERE id = ?",
-                        Boolean.class,
-                        connection.getWorkspaceId()))
+                        "SELECT count(*) FROM workspace_organization WHERE workspace_id = ? AND connection_id = ?",
+                        Long.class,
+                        connection.getWorkspaceId(),
+                        connection.getId()))
                 .as("the disconnect unlinked the organization with the data it erased")
-                .isTrue();
+                .isZero();
     }
 
     @Test

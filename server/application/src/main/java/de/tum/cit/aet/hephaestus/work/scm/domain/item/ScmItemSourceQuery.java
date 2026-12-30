@@ -21,6 +21,8 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         JOIN identity_provider_view p ON p.id=w.provider_id
         WHERE i.kind=:kind AND i.source_id=:issueId AND i.source_tool=p.type
         """)
+    @WorkspaceAgnostic(
+            "A mirror event names a global issue. Find each registered import with its matching parent and provider.")
     List<IssueItem> issueItems(String kind, long issueId);
 
     record IssueItem(long id, String tool) {}

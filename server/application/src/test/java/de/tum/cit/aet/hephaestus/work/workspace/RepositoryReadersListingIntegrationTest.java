@@ -873,8 +873,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                         Long.class,
                         workspace))
                 .containsExactly(1L, 1L);
-        assertThat(Objects.requireNonNull(read(monitor).credential()).connectionId())
+        assertThat(read(monitor).credential()).isNull();
+        var replacement = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspaces.findById(workspace).orElseThrow(), Objects.requireNonNull(second),
+                monitor.getNameWithOwner(), monitor.getNativeId()));
+        assertThat(Objects.requireNonNull(read(replacement).credential()).connectionId())
                 .isEqualTo(second);
+        assertThat(monitorsListing(replacement, 11L)).isEmpty();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         assertThat(monitorsListing(monitor, 11L)).isEmpty();
     }
