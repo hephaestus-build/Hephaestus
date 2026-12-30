@@ -159,8 +159,12 @@ export class Author extends WorkerEntrypoint {
 			waitFor: async (name, event) =>
 				named(name, async () => signal.parse(await call("wait", { event }))),
 		};
-		const result = await workflow(kit, context.input);
-		await Promise.all(logs);
-		return JSON.stringify(result);
+		try {
+			const result = await workflow(kit, context.input);
+			await Promise.all(logs);
+			return { output: JSON.stringify(result) };
+		} catch (error) {
+			return { failure: failure(error) };
+		}
 	}
 }

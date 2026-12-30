@@ -58,7 +58,7 @@ const loader = {
 					globalOutbound: null,
 				});
 				const output = await stub.getEntrypoint<Author>("Author").execute(payload, bridge);
-				socket.send(JSON.stringify({ output }));
+				socket.send(JSON.stringify(output));
 			} catch {
 				socket.close(1011, "workflow failed");
 			}

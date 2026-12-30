@@ -4,27 +4,60 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createRequire } from "node:module";
 import { env, execPath, platform, argv } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const token = randomBytes(32).toString("hex");
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const run = randomUUID();
+const judgment = {
+	outcome: "MET",
+	summary: "One.",
+	evidence: [
+		{
+			kind: "observed",
+			statement: "One.",
+			quotes: [{ source: "s", revision: "r", from: 1, to: 1, quote: "One." }],
+		},
+	],
+};
 const version = { id: "v", workflow: "w", digest: "" };
 const fault = argv[2];
 const waiting = fault === "wait" || fault === "timeout";
-const source = waiting
-	? `export default async ({targets,each,waitFor,log})=>each("targets",targets,async target=>{
+const nested = fault?.startsWith("child") ?? false;
+const childSource = `export default async ({agent,answer,read})=>{
+ const page=await read("read",{op:"source",scope:"record"})
+ return agent("judge","Check.",{schema:answer,role:"independent",label:"Judge",evidence:[page]})
+}`;
+const dependency = { id: "child", workflow: "sub", digest: digest(childSource) };
+function workflow() {
+	if (fault === "sibling") {
+		return `export default async ({targets,each})=>each("targets",targets,async target=>{
+ if(target.id==="b")await new Promise(resolve=>setTimeout(resolve,60000))
+ return {kind:"unchecked",reason:"WITHHELD"}
+ })`;
+	}
+	if (nested) {
+		return `export default async ({targets,each,child,answer})=>each("targets",targets,async target=>{
+ if(target.id==="b")throw new Error("branch")
+ return child("child",${JSON.stringify(dependency)},target,answer)
+ })`;
+	}
+	return waiting
+		? `export default async ({targets,each,waitFor,log})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  log("log","sample detail")
  const result=await waitFor("reply",{thread:"thread",author:"author",withinMs:${fault === "timeout" ? 200 : 86_400_000}})
  return {kind:"unchecked",reason:result.kind==="reply"?"INELIGIBLE":"WAIT_EXPIRED"}
 })`
-	: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
+		: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  const page=await read("read",{op:"source",scope:"record"})
  return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page]})
 })`;
+}
+const source = workflow();
 version.digest = digest(source);
 const pin = {
 	work: "work",
@@ -44,7 +77,7 @@ const assignment = {
 	targets,
 	pin,
 	roles: { id: "roles", digest: "d" },
-	dependencies: [],
+	dependencies: nested && fault !== "child-missing" ? [dependency] : [],
 	budget: "b",
 	mode: "official",
 };
@@ -78,6 +111,25 @@ const received: string[] = [];
 const calls: string[] = [];
 const records: string[] = [];
 
+function packageFor(body: object) {
+	assert.ok("id" in body);
+	if (body.id === "child") {
+		return {
+			id: "child",
+			digest: dependency.digest,
+			source: childSource,
+			nodes: ["read", "judge"],
+			roles: fault === "child-unbound" ? ["different"] : ["independent"],
+		};
+	}
+	return {
+		id: "v",
+		source,
+		digest: version.digest,
+		nodes: ["targets", "read", "judge", "reply", "log", "child"],
+		roles: ["judge"],
+	};
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -98,7 +150,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 							fault === "known" && calls.filter((c) => c === "model").length === 1
 								? "error"
 								: "stop",
-						message: { content: JSON.stringify({ kind: "unchecked", reason: "INELIGIBLE" }) },
+						message: { content: JSON.stringify({ kind: "result", judgment }) },
 					},
 				],
 				usage: { prompt_tokens: 12, completion_tokens: 10 },
@@ -128,16 +180,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	const ok = (value: unknown) => res.end(JSON.stringify({ ok: true, value }));
 	switch (op) {
 		case "context": {
-			return ok({
-				state: "available",
-				value: {
-					id: "v",
-					digest: version.digest,
-					source,
-					nodes: ["targets", "read", "judge", "reply", "log"],
-					roles: ["judge"],
-				},
-			});
+			return ok({ state: "available", value: packageFor(body) });
 		}
 		case "read": {
 			assert.ok("query" in body);
@@ -183,7 +226,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 }
 function checkCoverage(body: object & { target: string; reason: string }) {
 	assert.ok("coverage" in body && Array.isArray(body.coverage));
-	if (!waiting && body.target === "a" && body.reason === "INELIGIBLE") {
+	if (body.target === "a" && body.reason === "MET") {
 		const agent: unknown = body.coverage.at(-1);
 		assert.ok(
 			typeof agent === "object" && agent !== null && "read" in agent && "presented" in agent,
@@ -196,6 +239,28 @@ function checkCoverage(body: object & { target: string; reason: string }) {
 		assert.equal(JSON.stringify(body.coverage).includes('receipt"'), false);
 	}
 }
+function verifyRole(body: object) {
+	if (nested) {
+		assert.ok("version" in body && body.version === "child");
+		assert.ok("role" in body && body.role === "independent");
+	} else {
+		assert.ok(!("version" in body));
+	}
+}
+function accepted(body: object, prior: string | undefined) {
+	assert.ok("target" in body && typeof body.target === "string");
+	const result = "judgment" in body;
+	if (result) {
+		assert.deepEqual(body.judgment, judgment);
+	}
+	const reason = "reason" in body ? body.reason : "MET";
+	assert.ok(typeof reason === "string");
+	checkCoverage({ ...body, target: body.target, reason });
+	if (prior === undefined) {
+		calls.push(`${body.target}=${reason}`);
+	}
+	return result ? { ...body, id: "immutable-result" } : body;
+}
 async function payment(
 	op: string,
 	slot: string,
@@ -205,6 +270,7 @@ async function payment(
 ) {
 	switch (op) {
 		case "reserve": {
+			verifyRole(body);
 			if (prior === undefined) {
 				calls.push(op);
 			}
@@ -238,18 +304,11 @@ async function payment(
 			return ok({ recorded: true });
 		}
 		case "close": {
-			assert.ok("target" in body);
-			assert.ok("reason" in body);
-			assert.ok(typeof body.target === "string");
-			assert.ok(typeof body.reason === "string");
-			checkCoverage({ ...body, target: body.target, reason: body.reason });
-			if (prior === undefined) {
-				calls.push(`${body.target}=${body.reason}`);
-			}
+			const closure = accepted(body, prior);
 			if (slot === "a" && (await interrupt("after-close"))) {
 				return;
 			}
-			return ok({ kind: "official", closure: body });
+			return ok({ kind: "official", closure });
 		}
 		default: {
 			assert.fail("unknown request");
@@ -269,7 +328,14 @@ const server = createServer((req, res) => {
 	void handle(req, res);
 });
 server.listen(18_621, "127.0.0.1");
-const binary = env.WORKERD ?? "node_modules/.bin/workerd";
+function installed() {
+	const pkg: unknown = createRequire(import.meta.url)("workerd");
+	assert.ok(
+		pkg !== null && typeof pkg === "object" && "default" in pkg && typeof pkg.default === "string",
+	);
+	return pkg.default;
+}
+const binary = env.WORKERD ?? installed();
 const disk = `state-${run}`;
 mkdirSync(disk);
 writeFileSync(
@@ -304,7 +370,7 @@ const engine = () =>
 		},
 	);
 const executor =
-	platform === "darwin"
+	platform === "darwin" || fault === "sibling"
 		? spawn(
 				binary,
 				[
@@ -374,6 +440,13 @@ try {
 		ok: false,
 		reason: "conflict",
 	});
+	if (fault === "sibling") {
+		for (let i = 0; i < 60 && !calls.includes("a=WITHHELD"); i += 1) {
+			await delay(50);
+		}
+		assert.deepEqual(calls, ["a=WITHHELD"]);
+		executor.kill("SIGKILL");
+	}
 	if (fault === "wait") {
 		await wake();
 	}
@@ -388,7 +461,14 @@ try {
 	}
 	console.log(received, calls);
 	assert.ok(received.includes("end"));
-	if (waiting) {
+	if (fault === "sibling") {
+		assert.deepEqual(calls, ["a=WITHHELD", "b=RESOURCE_LIMIT"]);
+	} else if (fault === "child-unbound" || fault === "child-missing") {
+		assert.deepEqual(calls, [
+			"b=WORKFLOW_FAILED",
+			fault === "child-unbound" ? "a=MODEL_UNBOUND" : "a=UNAVAILABLE",
+		]);
+	} else if (waiting) {
 		assert.ok(records.some((r) => r.includes(digest("sample detail"))));
 		assert.ok(!records.some((r) => r.includes("sample detail")));
 		assert.deepEqual(calls, [
@@ -396,7 +476,7 @@ try {
 			fault === "timeout" ? "a=WAIT_EXPIRED" : "a=INELIGIBLE",
 		]);
 	} else {
-		if (fault !== undefined && fault !== "known") {
+		if (fault !== undefined && fault !== "known" && !nested) {
 			assert.ok(interrupted);
 		}
 		const uncertain = fault === "provider" || fault === "after-dispatch";
@@ -407,7 +487,7 @@ try {
 			"dispatch",
 			...(fault === "after-dispatch" ? [] : ["model"]),
 			uncertain ? "uncertain" : "usable",
-			uncertain ? "a=UNCERTAIN" : "a=INELIGIBLE",
+			uncertain ? "a=UNCERTAIN" : "a=MET",
 		]);
 	}
 } finally {

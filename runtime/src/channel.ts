@@ -6,6 +6,7 @@ const fallback = (value: unknown) => reason.safeParse(value).data ?? "WORKFLOW_F
 const frame = z.union([
 	z.strictObject({ seq: z.int().positive(), body: z.string().max(1_048_576) }),
 	z.strictObject({ output: z.string().max(1_048_576) }),
+	z.strictObject({ failure: reason }),
 ]);
 export class WorkflowError extends Error {
 	reason: Reason;
@@ -43,6 +44,10 @@ export async function execute(
 					return;
 				}
 				const msg = frame.parse(JSON.parse(event.data));
+				if ("failure" in msg) {
+					reject(new WorkflowError(msg.failure));
+					return;
+				}
 				if ("output" in msg) {
 					const output: unknown = JSON.parse(msg.output);
 					resolve(output);

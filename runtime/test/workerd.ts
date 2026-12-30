@@ -1,0 +1,32 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { execPath } from "node:process";
+import { test } from "node:test";
+
+const cwd = path.resolve(import.meta.dirname, "..");
+execFileSync(execPath, ["build.ts"], { cwd });
+// Each case owns the same loopback ports. Wait for its engine and loader to exit.
+for (const scenario of [
+	"success",
+	"sibling",
+	"child",
+	"child-unbound",
+	"child-missing",
+	"wait",
+	"timeout",
+	"known",
+	"before-reserve",
+	"after-reserve",
+	"before-dispatch",
+	"after-dispatch",
+	"provider",
+	"before-settle",
+	"after-settle",
+	"before-close",
+	"after-close",
+]) {
+	await test(scenario, () => {
+		const args = scenario === "success" ? [] : [scenario];
+		execFileSync(execPath, ["test/smoke.ts", ...args], { cwd });
+	});
+}
