@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,20 +18,6 @@ class StoredConnectionLocks implements ConnectionLocks {
     private final ConnectionRepository connections;
     private final WorkspaceLocks workspaces;
     private final ProviderMembers members;
-
-    @Override
-    public boolean renameInstallation(
-            long workspaceId, ConnectionFencingToken grant, long accountId, @Nullable String before, String path) {
-        if (hold(workspaceId, grant).isEmpty()) return false;
-        Connection source = connections
-                .findByIdAndWorkspaceId(grant.connectionId(), workspaceId)
-                .orElseThrow();
-        Connection.Root root = source.getRoot();
-        if (root == null) return true;
-        if (root.nativeId() != accountId || (before != null && !before.equalsIgnoreCase(root.path()))) return false;
-        source.confirmRoot(new Connection.Root(root.nativeId(), root.type(), path, null));
-        return true;
-    }
 
     @Override
     public Optional<Long> recordGroupPath(long workspaceId, ConnectionFencingToken grant, String path) {

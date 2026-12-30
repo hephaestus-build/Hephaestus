@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
@@ -15,7 +16,7 @@ import org.springframework.modulith.NamedInterface;
 public record ConnectionAccessRestoredEvent(
         long connectionId,
         long workspaceId,
-        IntegrationKind kind,
+        @ContentFree IntegrationKind kind,
         long generation,
         boolean initial,
         @Nullable Instant readAfter) {}

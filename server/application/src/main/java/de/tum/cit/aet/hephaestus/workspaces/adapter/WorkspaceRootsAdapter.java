@@ -92,9 +92,10 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public Workspace beginConnection(long workspaceId) {
+    public WorkspaceRoots.LockedRoot beginConnection(long workspaceId) {
         return workspaces
                 .findConnectableByIdForUpdate(workspaceId)
+                .map(workspace -> new WorkspaceRoots.LockedRoot(workspace.getAccountType()))
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
     }
 

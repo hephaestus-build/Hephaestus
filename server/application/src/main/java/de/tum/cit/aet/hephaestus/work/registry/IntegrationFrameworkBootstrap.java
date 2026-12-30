@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,9 +54,9 @@ public class IntegrationFrameworkBootstrap {
         violations.addAll(reviewContract.undeclaredHandlers(manifests.registeredKinds()));
         var tools = connections.tools();
         for (var tool : tools.keySet()) {
-            var manifest = manifests.manifestFor(tool);
-            if (manifest.isEmpty()) violations.add(tool + " has no IntegrationManifest");
-            else tool.requireSameDeclaration(manifest.get().kind());
+            if (manifests.registeredKinds().stream()
+                    .noneMatch(kind -> kind.path().equals(tool)))
+                violations.add(tool.toUpperCase(Locale.ROOT) + " has no IntegrationManifest");
         }
         for (var implementation : implementations) {
             if (manifests.manifestFor(implementation.kind()).isEmpty())
@@ -65,10 +66,16 @@ public class IntegrationFrameworkBootstrap {
             IntegrationManifest manifest = manifests.manifestFor(kind).orElseThrow();
             var declared = manifest.capabilities().declared();
             checkUndeclared(kind, declared, violations);
-            if (!tools.containsKey(kind) && kind.family() != IntegrationFamily.SUBMISSION) {
+            var tool = tools.get(kind.path());
+            if (tool == null && kind.family() != IntegrationFamily.SUBMISSION) {
                 violations.add(kind + " has no ConnectableTool");
             }
-            if (!tools.getOrDefault(kind, false)) {
+            if (tool != null
+                    && (!tool.family().equals(kind.family().name())
+                            || !tool.displayName().equals(kind.displayName()))) {
+                violations.add("Conflicting integration declarations for " + kind);
+            }
+            if (tool == null || !tool.turnedOn()) {
                 // A tool that is off can leave out its beans, so these checks would only report the switch.
                 log.info("Integration {} is not turned on; skipping its capability and provenance checks", kind);
                 continue;

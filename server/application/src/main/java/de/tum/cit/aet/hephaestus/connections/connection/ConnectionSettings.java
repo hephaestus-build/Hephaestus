@@ -35,6 +35,11 @@ public class ConnectionSettings {
     @Transactional
     public Optional<Connection> update(
             long workspaceId, IntegrationKind kind, UnaryOperator<ConnectionConfig> mutator) {
+        return updateLocked(workspaceId, kind, mutator);
+    }
+
+    private Optional<Connection> updateLocked(
+            long workspaceId, IntegrationKind kind, UnaryOperator<ConnectionConfig> mutator) {
         return connectionRepository.findActive(workspaceId, kind).flatMap(connection -> {
             ConnectionConfig planned = connection.getConfig().updatedBy(mutator);
             // The copy fence comes before the identity coordination and the connection row (ProviderSyncLocks).
@@ -71,8 +76,8 @@ public class ConnectionSettings {
     /** Records the root only if the held token connection accepted this account ID. */
     @Transactional
     public void recordTokenOrganization(
-            long workspaceId, long nativeId, String path, UnaryOperator<ConnectionConfig> bind) {
-        update(workspaceId, IntegrationKind.GITHUB, bind)
+            long workspaceId, IntegrationKind kind, long nativeId, String path, UnaryOperator<ConnectionConfig> bind) {
+        updateLocked(workspaceId, kind, bind)
                 .filter(c -> Long.toString(nativeId).equals(c.getConfig().tokenAccountId()))
                 .ifPresent(c -> c.confirmRoot(new Connection.Root(nativeId, AccountType.ORG, path, null)));
     }

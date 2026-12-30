@@ -43,9 +43,14 @@ public class IntegrationCatalog implements Connections {
     }
 
     @Override
-    public Map<IntegrationKind, Boolean> tools() {
+    public Map<String, Connections.Tool> tools() {
         return connectable.values().stream()
-                .collect(Collectors.toUnmodifiableMap(ConnectableTool::kind, ConnectableTool::turnedOn));
+                .collect(Collectors.toUnmodifiableMap(
+                        tool -> tool.kind().path(),
+                        tool -> new Connections.Tool(
+                                tool.turnedOn(),
+                                tool.kind().family().name(),
+                                tool.kind().displayName())));
     }
 
     List<IntegrationKind> sourceKinds() {

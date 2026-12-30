@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.rules.ConnectionLife;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Question;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
@@ -25,7 +24,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
-import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Arrays;
@@ -55,25 +53,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Each tool declares the type of its settings. {@link ConnectionConfigType} stores it. Credentials are an opaque AES-GCM-encrypted blob.
  */
 @Entity
-@Table(
-        name = "connection",
-        check = {
-            @CheckConstraint(name = "ck_connection_kind", constraint = "kind COLLATE \"C\" ~ '^[A-Z][A-Z0-9_]{0,15}$'"),
-            @CheckConstraint(name = "ck_connection_server_url", constraint = """
-                    CASE
-                      WHEN kind IN ('GITHUB', 'GITLAB') THEN server_url IS NOT NULL AND btrim(server_url) <> ''
-                      WHEN kind IN ('SLACK', 'FIGMA') THEN server_url IS NULL
-                      ELSE server_url IS NULL OR btrim(server_url) <> '' END
-                    """)
-        },
-        uniqueConstraints = {
-            @UniqueConstraint(
-                    name = "uq_connection_workspace_provider_team",
-                    columnNames = {"workspace_id", "kind", "provider_team_id"}),
-            @UniqueConstraint(
-                    name = "ux_connection_id_workspace",
-                    columnNames = {"id", "workspace_id"}),
-        })
+// META-INF/orm.xml maps the table constraints, including the keys of historical connections.
+@Table(name = "connection")
 public class Connection {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

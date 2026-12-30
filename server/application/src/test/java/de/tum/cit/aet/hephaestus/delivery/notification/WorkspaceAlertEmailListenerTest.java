@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -33,10 +34,10 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeLin
 import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
-import de.tum.cit.aet.hephaestus.delivery.provider.github.GitHubAlerts;
-import de.tum.cit.aet.hephaestus.delivery.provider.gitlab.GitLabAlerts;
-import de.tum.cit.aet.hephaestus.delivery.provider.outline.OutlineAlerts;
-import de.tum.cit.aet.hephaestus.delivery.provider.slack.SlackAlerts;
+import de.tum.cit.aet.hephaestus.delivery.provider.github.GitHubAlertsConfig;
+import de.tum.cit.aet.hephaestus.delivery.provider.gitlab.GitLabAlertsConfig;
+import de.tum.cit.aet.hephaestus.delivery.provider.outline.OutlineAlertsConfig;
+import de.tum.cit.aet.hephaestus.delivery.provider.slack.SlackAlertsConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -81,11 +82,14 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
             links,
             Clock.fixed(NOW, ZoneOffset.UTC),
             List.of(
-                    GitHubAlerts.githubAlertText(),
-                    GitLabAlerts.gitlabAlertText(),
-                    SlackAlerts.slackAlertText(),
-                    OutlineAlerts.outlineAlertText()),
-            () -> Map.of(QuillroomConnection.KIND, true));
+                    GitHubAlertsConfig.githubAlertText(),
+                    GitLabAlertsConfig.gitlabAlertText(),
+                    SlackAlertsConfig.slackAlertText(),
+                    OutlineAlertsConfig.outlineAlertText()),
+            () -> Map.of(
+                    QuillroomConnection.KIND.path(),
+                    new Connections.Tool(
+                            true, QuillroomConnection.KIND.family().name(), QuillroomConnection.KIND.displayName())));
     private final ConnectionProblemChangedEvent change = new ConnectionProblemChangedEvent(
             3L, 7L, IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false, 1L, NOW);
 

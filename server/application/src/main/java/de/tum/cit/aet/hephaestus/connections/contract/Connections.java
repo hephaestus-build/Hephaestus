@@ -1,9 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.contract;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Map;
 
 public interface Connections {
-    /** Each connection adapter and whether this instance turns it on. */
-    Map<IntegrationKind, Boolean> tools();
+    /** Connection adapters by their lower-case tool path. */
+    Map<String, Tool> tools();
+
+    record Tool(boolean turnedOn, String family, String displayName) {}
 }

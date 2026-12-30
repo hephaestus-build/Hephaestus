@@ -60,6 +60,9 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         long workspaceId = connection.getWorkspaceId();
         assertThatThrownBy(() -> installations.fenceActiveInstallation(workspaceId, 123L))
                 .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() ->
+                        installations.renameInstallation(workspaceId, connection.fencingToken(), 123L, null, "new"))
+                .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> service.holdLifecycleLock(workspaceId, connection.getId()))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
@@ -108,6 +111,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(locks.hold(workspaceId, mine.fencingToken())).isEmpty();
         assertThat(locks.share(workspaceId, mine.fencingToken())).isFalse();
+        assertThat(installations.renameInstallation(workspaceId, mine.fencingToken(), 123L, null, "new"))
+                .isFalse();
         var current = locks.holdActive(workspaceId, IntegrationKind.SLACK).orElseThrow();
         assertThat(current.fencingToken()).isNotEqualTo(mine.fencingToken());
         assertThat(locks.hold(workspaceId, current.fencingToken())).contains(current);

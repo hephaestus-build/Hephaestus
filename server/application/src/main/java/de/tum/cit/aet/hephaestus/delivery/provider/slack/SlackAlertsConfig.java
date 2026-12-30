@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
-public class SlackAlerts {
+public class SlackAlertsConfig {
     @Bean
     public static Tool slackAlertText() {
         var kind = IntegrationKind.SLACK;

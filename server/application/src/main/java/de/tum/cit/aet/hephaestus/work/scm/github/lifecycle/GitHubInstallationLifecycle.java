@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -46,7 +46,7 @@ public class GitHubInstallationLifecycle {
     private final IdentityProviderLookup identityProviders;
 
     private final ActiveConnections connections;
-    private final ConnectionLocks locks;
+    private final InstallationConnections installations;
 
     public GitHubInstallationLifecycle(
             WorkspaceRoots workspaces,
@@ -58,7 +58,7 @@ public class GitHubInstallationLifecycle {
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
             ActiveConnections connections,
-            ConnectionLocks locks) {
+            InstallationConnections installations) {
         this.workspaces = workspaces;
         this.recorded = recorded;
         this.workspaceLocks = workspaceLocks;
@@ -68,7 +68,7 @@ public class GitHubInstallationLifecycle {
         this.observations = observations;
         this.identityProviders = identityProviders;
         this.connections = connections;
-        this.locks = locks;
+        this.installations = installations;
     }
 
     /** A suspended workspace can still receive a rename. A closed or purged one has no active installation. */
@@ -88,7 +88,7 @@ public class GitHubInstallationLifecycle {
                         .isPresent())
                 .orElse(null);
         if (source == null
-                || !locks.renameInstallation(
+                || !installations.renameInstallation(
                         workspace.id(), source.fencingToken(), accountId, previousLogin, newLogin)) {
             return false;
         }

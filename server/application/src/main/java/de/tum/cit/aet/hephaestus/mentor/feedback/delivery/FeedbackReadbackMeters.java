@@ -29,14 +29,14 @@ public class FeedbackReadbackMeters {
      */
     public FeedbackReadbackMeters(MeterRegistry registry, Connections tools) {
         this.registry = registry;
-        for (IntegrationKind provider : tools.tools().keySet()) {
-            if (provider.family() != IntegrationFamily.SCM) continue;
-            for (LookupPresence outcome : LookupPresence.values()) counter(provider, outcome);
+        for (var tool : tools.tools().entrySet()) {
+            if (!IntegrationFamily.SCM.name().equals(tool.getValue().family())) continue;
+            for (LookupPresence outcome : LookupPresence.values()) counter(tool.getKey(), outcome);
         }
     }
 
     void record(IntegrationKind provider, LookupPresence outcome) {
-        counter(provider, outcome).increment();
+        counter(provider.path(), outcome).increment();
     }
 
     /**
@@ -52,11 +52,11 @@ public class FeedbackReadbackMeters {
         return receipt.acknowledged() ? LookupPresence.FOUND : LookupPresence.UNKNOWN;
     }
 
-    private Counter counter(IntegrationKind provider, LookupPresence outcome) {
+    private Counter counter(String provider, LookupPresence outcome) {
         return registry.counter(
                 FeedbackMetrics.FEEDBACK_READBACK,
                 "provider",
-                provider.name().toLowerCase(Locale.ROOT),
+                provider,
                 "outcome",
                 outcome.name().toLowerCase(Locale.ROOT));
     }

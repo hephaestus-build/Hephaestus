@@ -24,6 +24,7 @@ class StoredGitHubTokenAccounts implements GitHubTokenAccounts {
                 .isEmpty()) return;
         settings.recordTokenOrganization(
                 workspaceId,
+                IntegrationKind.GITHUB,
                 accountId,
                 login,
                 current -> current instanceof GitHubPatConfig token && lacksAccount(token)

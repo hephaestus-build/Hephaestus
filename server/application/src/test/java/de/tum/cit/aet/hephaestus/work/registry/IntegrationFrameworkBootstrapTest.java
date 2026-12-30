@@ -23,8 +23,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         // EnumSet.copyOf refuses an empty collection, so an empty declaration needs its own case.
         IntegrationManifestRegistry registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of())));
-        IntegrationFrameworkBootstrap bootstrap =
-                bootstrap(registry, () -> Map.of(IntegrationKind.SLACK, true), List.of());
+        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, tool(IntegrationKind.SLACK, true), List.of());
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
     }
@@ -33,8 +32,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     void declaredCapabilityWithoutItsBeanFailsLoud() {
         IntegrationManifestRegistry registry = new IntegrationManifestRegistry(
                 List.of(manifest(IntegrationKind.GITHUB, Set.of(Capability.WEBHOOK_INGEST))));
-        IntegrationFrameworkBootstrap bootstrap =
-                bootstrap(registry, () -> Map.of(IntegrationKind.GITHUB, true), List.of());
+        IntegrationFrameworkBootstrap bootstrap = bootstrap(registry, tool(IntegrationKind.GITHUB, true), List.of());
 
         assertThatThrownBy(bootstrap::validate)
                 .isInstanceOf(IllegalStateException.class)
@@ -46,7 +44,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         var registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.MESSAGING))));
 
-        assertThatThrownBy(bootstrap(registry, () -> Map.of(IntegrationKind.SLACK, true), List.of())::validate)
+        assertThatThrownBy(bootstrap(registry, tool(IntegrationKind.SLACK, true), List.of())::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SLACK declares MESSAGING, but 0 beans implement it, not one");
     }
@@ -57,7 +55,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(manifest(IntegrationKind.GITLAB, Set.of(Capability.TOKEN_REFRESH))));
         var bootstrap = bootstrap(
                 registry,
-                () -> Map.of(IntegrationKind.GITLAB, true),
+                tool(IntegrationKind.GITLAB, true),
                 List.of(
                         implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH),
                         implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)));
@@ -72,7 +70,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         var registry = new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.GITLAB, Set.of())));
         var bootstrap = bootstrap(
                 registry,
-                () -> Map.of(IntegrationKind.GITLAB, false),
+                tool(IntegrationKind.GITLAB, false),
                 List.of(implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)));
 
         assertThatThrownBy(bootstrap::validate)
@@ -85,8 +83,22 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         var registry =
                 new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.MESSAGING))));
 
-        assertThatCode(bootstrap(registry, () -> Map.of(IntegrationKind.SLACK, false), List.of())::validate)
+        assertThatCode(bootstrap(registry, tool(IntegrationKind.SLACK, false), List.of())::validate)
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRejectConflictingDeclarationsEvenWhenTheToolIsOff() {
+        var registry = new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.GITLAB, Set.of())));
+        Connections tools = () -> Map.of("gitlab", new Connections.Tool(false, "SCM", "Other"));
+        assertThatThrownBy(bootstrap(registry, tools, List.of())::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Conflicting integration declarations for GITLAB");
+    }
+
+    private static Connections tool(IntegrationKind kind, boolean turnedOn) {
+        return () ->
+                Map.of(kind.path(), new Connections.Tool(turnedOn, kind.family().name(), kind.displayName()));
     }
 
     private static IntegrationFrameworkBootstrap bootstrap(

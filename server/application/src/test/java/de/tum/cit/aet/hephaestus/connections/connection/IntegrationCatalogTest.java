@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -26,6 +27,11 @@ class IntegrationCatalogTest extends BaseUnitTest {
 
         assertThat(catalog.tools())
                 .isEqualTo(Map.of(
-                        IntegrationKind.GITHUB, true, IntegrationKind.GITLAB, false, IntegrationKind.OUTLINE, true));
+                        "github",
+                        new Connections.Tool(true, "SCM", "GitHub"),
+                        "gitlab",
+                        new Connections.Tool(false, "SCM", "GitLab"),
+                        "outline",
+                        new Connections.Tool(true, "DOCUMENTATION", "Outline")));
     }
 }

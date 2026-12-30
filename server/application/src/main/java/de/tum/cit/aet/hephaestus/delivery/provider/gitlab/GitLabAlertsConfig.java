@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
-public class GitLabAlerts {
+public class GitLabAlertsConfig {
     @Bean
     public static Tool gitlabAlertText() {
         var kind = IntegrationKind.GITLAB;

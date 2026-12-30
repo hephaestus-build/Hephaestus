@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
-public class GitHubAlerts {
+public class GitHubAlertsConfig {
     @Bean
     public static Tool githubAlertText() {
         var kind = IntegrationKind.GITHUB;

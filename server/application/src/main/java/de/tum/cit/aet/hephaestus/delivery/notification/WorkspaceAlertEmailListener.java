@@ -104,14 +104,10 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         var tool = tools.stream()
                 .filter(candidate -> candidate.kind().equals(change.kind()))
                 .findFirst()
-                .orElseGet(() -> {
-                    // The outbox stores only the key. An installed tool can use the standard alert wording.
-                    var declared = connections.tools().keySet().stream()
-                            .filter(change.kind()::equals)
-                            .findFirst()
-                            .orElse(change.kind());
-                    return Tool.syncing(declared, "", "token", "", "");
-                });
+                .orElseGet(() -> Tool.syncing(change.kind(), "", "token", "", ""));
+        // The outbox retains the key. Resolve the name against the installed catalog when sending.
+        var declared = connections.tools().get(change.kind().path());
+        String displayName = declared == null ? tool.kind().displayName() : declared.displayName();
         var ended = findEnd(change, tool);
         var rendered = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
@@ -119,9 +115,9 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                         "alert",
                         subject(change, tool, ended.isPresent()) + (change.recovered() ? ".RECOVERED" : ""),
                         "integration",
-                        tool.name(),
+                        displayName,
                         "description",
-                        description(change, action, tool, ended),
+                        description(change, action, tool, ended, displayName),
                         "path",
                         path(tool),
                         "providerUrl",
@@ -155,12 +151,13 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             ConnectionProblemChangedEvent change,
             ConnectionProblemAction action,
             Tool tool,
-            Optional<EndedConnection> ended) {
+            Optional<EndedConnection> ended,
+            String displayName) {
         String text;
         if (change.recovered()) text = closed(change.problem(), tool);
         else if (ended.isEmpty()) text = problem(change.problem(), tool) + " " + repair(action, tool);
         else text = keepsData(ended.get()) ? tool.ended() + tool.afterReconnect() : tool.erased();
-        return text.formatted(tool.name());
+        return text.formatted(displayName);
     }
 
     /**
@@ -271,10 +268,6 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             String ended,
             String erased,
             String afterReconnect) {
-        String name() {
-            return kind.displayName();
-        }
-
         public static Tool syncing(
                 IntegrationKind kind, String page, String credential, String webhookAccess, String providerUrl) {
             return new Tool(

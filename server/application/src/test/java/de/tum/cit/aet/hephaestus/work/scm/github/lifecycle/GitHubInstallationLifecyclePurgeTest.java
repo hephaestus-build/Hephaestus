@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -50,7 +50,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private IdentityProviderLookup identityProviders;
 
     @Mock
-    private ConnectionLocks locks;
+    private InstallationConnections installations;
 
     private GitHubInstallationLifecycle listener;
 
@@ -67,7 +67,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 mock(RepositoryObservationStore.class),
                 identityProviders,
                 connections,
-                locks);
+                installations);
     }
 
     @Test
@@ -99,7 +99,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.resume();
         workspace.setAccountLogin("acme");
         connected(workspace, ConnectionState.ACTIVE);
-        when(locks.renameInstallation(
+        when(installations.renameInstallation(
                         11L,
                         ActiveConnectionFixtures.gitHubApp(1L, INSTALLATION_ID).fencingToken(),
                         31L,

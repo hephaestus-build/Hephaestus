@@ -59,13 +59,13 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         fresh.setDisplayName(displayName);
         var workspace = roots.beginConnection(workspaceId);
         String accountId = config.tokenAccountId();
-        if (accountId != null && workspace.getAccountType() != null) {
+        if (accountId != null && workspace.accountType() != null) {
             fresh.confirmRoot(
-                    new Connection.Root(Long.parseLong(accountId), workspace.getAccountType(), displayName, null));
+                    new Connection.Root(Long.parseLong(accountId), workspace.accountType(), displayName, null));
         }
         Connection connection = connectionLifecycle.connectNew(connectionRepository.save(fresh), cause);
         credentials.store(connection, credential, cause);
-        if (workspace.getAccountType() == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
+        if (workspace.accountType() == AccountType.ORG) roots.designateRoster(workspaceId, connection.getId());
         return connection.getId();
     }
 
