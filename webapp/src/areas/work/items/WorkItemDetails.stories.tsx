@@ -657,7 +657,7 @@ function busyItem(id: string): WorkItemState {
 	if (!response) {
 		throw new Error("The example needs an admitted item.");
 	}
-	const { item, history, relations, omitted } = response;
+	const { item, history, relations, omitted, outcome } = response;
 	const { reference } = item;
 	const { provider } = reference.origin;
 	const tools = new Map<string, Artwork>([
@@ -672,6 +672,13 @@ function busyItem(id: string): WorkItemState {
 		...native,
 		status: "ready",
 		asOf: response.asOf,
+		review: outcome
+			? {
+					...outcome,
+					results: outcome.reviewedPerson ? undefined : response.results,
+					link: <a href={`#review-${outcome.reviewId}`} />,
+				}
+			: undefined,
 		reference,
 		discussion: response.discussion,
 		discussionActors: history.flatMap(({ actor }) => (actor ? [actor] : [])),
@@ -694,6 +701,16 @@ function busyItem(id: string): WorkItemState {
 export const LargePullRequest = meta.story({
 	args: { state: busyItem(world.picks.hugePullRequest) },
 });
+function activeMergeRequest() {
+	const [change] = world.items
+		.filter((item) => item.readable && item.tool === "GITLAB" && item.kind === "scm.pull_request")
+		.sort((a, b) => b.commentCount - a.commentCount);
+	if (!change) {
+		throw new Error("The example needs a readable merge request.");
+	}
+	return busyItem(change.id);
+}
+export const LargeMergeRequest = meta.story({ args: { state: activeMergeRequest() } });
 export const IncidentThread = meta.story({ args: { state: busyItem(world.picks.incidentThread) } });
 export const LongDocument = meta.story({ args: { state: busyItem(world.picks.releaseChecklist) } });
 export const Retrospective = meta.story({ args: { state: busyItem(world.picks.retroBoard) } });
