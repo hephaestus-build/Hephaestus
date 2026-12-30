@@ -83,7 +83,7 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldRefuseTheMentorOfAPersonWhoseRemovalStarted() {
         jdbc.update(
                 "UPDATE account SET status='DELETING', deleted_at=now() WHERE id=?",
-                Long.valueOf(mentor.split("/")[1]));
+                Long.valueOf(mentor.split("/", -1)[1]));
 
         assertThatThrownBy(() -> call(
                         mentor, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}", mentor, item))

@@ -67,13 +67,13 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
 
     @Modifying
     @Query(value = """
-        UPDATE review_occasion SET claim_id=:claim, claim_until=:until, last_attempted_at=:now,
+        UPDATE review_occasion SET claim_id=:claim, claim_until=CAST(:now AS timestamptz) + interval '10 minutes', last_attempted_at=:now,
             waiting_since=coalesce(waiting_since,retry_at)
         WHERE workspace_id=:workspaceId AND item_id=:itemId AND id=:id AND retry_at<=:now
             AND (claim_until IS NULL OR claim_until<=:now)
             AND (waiting_since IS NOT NULL OR (:enabled AND item_version IS NOT NULL))
             AND\s""" + MaintenanceBarrier.LIFTED, nativeQuery = true)
-    int claim(long workspaceId, long itemId, UUID id, UUID claim, Instant now, Instant until, boolean enabled);
+    int claim(long workspaceId, long itemId, UUID id, UUID claim, Instant now, boolean enabled);
 
     @Query(value = """
         SELECT id FROM review_occasion

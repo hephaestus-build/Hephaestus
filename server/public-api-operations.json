@@ -836,7 +836,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connected-tools",
+		"operation": "GET /workspaces/{workspaceSlug}/mentor/tools",
 		"access": "internal"
 	},
 	{
@@ -1051,14 +1051,6 @@
 		"callers": [
 			"webapp"
 		]
-	},
-	{
-		"operation": "POST /user/mentor-profile/goals",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /user/mentor-profile/notes",
-		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/admin/mentoring-plans",
@@ -2148,7 +2140,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /user/mentor-profile/preferences",
+		"operation": "PUT /user/mentor-profile/preferences/{id}",
 		"access": "internal"
 	},
 	{
