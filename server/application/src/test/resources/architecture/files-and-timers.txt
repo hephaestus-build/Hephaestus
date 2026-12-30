@@ -4,11 +4,7 @@ async de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The caller sele
 async de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.S3PrivacyJournalStore | Privacy journal and recovery files.
-disk de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest | Captured source and runtime files.
-disk de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders$1 | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles$1 | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder | Review evidence or attempt files.
@@ -36,6 +32,7 @@ thread de.tum.cit.aet.hephaestus.reviews.runtime.RunUpdates | This process owns 
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
+timer de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | Each handler renews its claimed event.
 timer de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads | The deadline and the retry waits of one read.
 timer de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients | A deadline for one call.

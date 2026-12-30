@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeleti
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -321,7 +322,9 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var counter = drafts("deadline");
         double before = counter.count();
 
+        ScheduledLocks.free(jdbc, ReportDraftRuns.class, "expire");
         runs.expire();
+        ScheduledLocks.free(jdbc, ReportDraftRuns.class, "expire");
         runs.expire();
 
         assertThat(counter.count()).isEqualTo(before + 1);

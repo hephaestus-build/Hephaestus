@@ -110,7 +110,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(AgentRunRef run) {
-        return cancel(run.workspaceId(), List.of(run.id())) == 1;
+        return cancelled(run.workspaceId(), List.of(run.id())) == 1;
     }
 
     /**
@@ -121,6 +121,10 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancel(long workspaceId, List<UUID> runIds) {
+        return cancelled(workspaceId, runIds);
+    }
+
+    private int cancelled(long workspaceId, List<UUID> runIds) {
         List<UUID> cancelled =
                 runIds.stream().filter(id -> runs.cancel(id, workspaceId) == 1).toList();
         if (cancelled.isEmpty()) return 0;

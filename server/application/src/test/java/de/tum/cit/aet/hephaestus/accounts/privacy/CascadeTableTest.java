@@ -359,7 +359,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.ERASURE,
                     CascadeDependent.POSTED_SLACK_MESSAGE,
                     Action.DELETE,
-                    List.of("accounts.privacy.UnconfirmedConversationCopyErasureIntegrationTest"
+                    List.of("accounts.privacy.SlackAnswerErasureIntegrationTest"
                             + "#shouldDeleteAListedReplyBeforeTheErasureCompletes"),
                     "A person's erasure deletes the replies that it lists: those that showed feedback about the person"
                             + " (#5447). A reply that Hephaestus cannot delete is listed for the administrator, and the"
@@ -502,7 +502,7 @@ class CascadeTableTest extends BaseUnitTest {
             Map.entry("Container logs and support bundles", EnumSet.noneOf(CascadeDependent.class)),
             Map.entry("PostgreSQL and filesystem backups", EnumSet.of(CascadeDependent.BACKUP)),
             Map.entry("S3 privacy journal objects", EnumSet.noneOf(CascadeDependent.class)),
-            Map.entry("Conversation sandboxes", EnumSet.of(CascadeDependent.SANDBOX)));
+            Map.entry("Conversation sandboxes of an earlier release", EnumSet.of(CascadeDependent.SANDBOX)));
 
     /**
      * The rows of the person-data map's main table whose copies are the stores that they name, keyed by the row's name.
