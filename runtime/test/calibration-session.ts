@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { Workers } from "./workers.ts";
+import { answered, Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
 const id = randomUUID();
@@ -145,19 +145,21 @@ async function send(
 	principal = "account:7",
 	workspace = "17",
 ) {
-	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/${op}`, {
-		method: "POST",
-		headers: {
-			authorization: `Bearer ${token}`,
-			"x-runtime-principal": principal,
-			"x-runtime-workspace": workspace,
-			"x-runtime-owner": `calibration:${id}`,
-			"x-runtime-generation": "1",
-			"x-runtime-audience": "OPERATIONAL",
-			"content-type": "application/json",
-		},
-		body: JSON.stringify({ op, key, workspace, body }),
-	});
+	const response = await answered(async () =>
+		fetch(`http://127.0.0.1:${host.port}/internal/runtime/${op}`, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${token}`,
+				"x-runtime-principal": principal,
+				"x-runtime-workspace": workspace,
+				"x-runtime-owner": `calibration:${id}`,
+				"x-runtime-generation": "1",
+				"x-runtime-audience": "OPERATIONAL",
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({ op, key, workspace, body }),
+		}),
+	);
 	assert.equal(response.status, 200);
 	return z.object({ ok: z.boolean(), value: z.unknown().optional() }).parse(await response.json());
 }
@@ -277,12 +279,15 @@ assert.deepEqual(exported.value, {
 		{ position: 6, text: steer.text },
 	],
 });
+const said = [say.text, start.text, "account:7"];
+workers.holds(said);
 const refusedErase = await send("control", { owner, generation: 1, op: "erase" }, id, "account:8");
 assert.equal(refusedErase.ok, false);
 const erased = await send("control", { owner, generation: 1, op: "erase" }, id, "system");
 assert.ok(erased.ok);
 const again = await send("control", { owner, generation: 1, op: "erase" }, id, "system");
 assert.deepEqual(again, erased);
+await workers.forgets(said);
 const hidden = await inspect();
 assert.equal(hidden.ok, false);
 const reopen = await event("one", opening);

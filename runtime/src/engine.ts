@@ -1,6 +1,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { z } from "zod";
 import { receiveCalibration } from "./calibration/index.ts";
+import { forget } from "./erasable.ts";
 import { receiveMentor } from "./mentor.ts";
 import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
@@ -126,9 +127,9 @@ const api = {
 async function operate(
 	env: Env,
 	headers: Headers,
-	{ key, body, workspace, op }: z.infer<typeof message>,
+	{ key, body, workspace, op: kind }: z.infer<typeof message>,
 ) {
-	const parsed = parse(op, body);
+	const parsed = parse(kind, body);
 	if (!parsed.success) {
 		return Response.json(refused("invalid"));
 	}
@@ -138,7 +139,7 @@ async function operate(
 		return Response.json(refused("denied"));
 	}
 	const { run } = auth;
-	if (op === "start" && key !== run) {
+	if (kind === "start" && key !== run) {
 		return Response.json(refused("invalid"));
 	}
 	const instance = await ownerKey(auth);
@@ -158,14 +159,17 @@ async function operate(
 				await env.RUN.getByName(instance).signal(instance, auth, { ...data, ...binding }),
 			);
 		}
-		return Response.json(
-			await env.RUN.getByName(instance).accept(
-				instance,
-				auth,
-				"op" in data ? data.op : "start",
-				JSON.stringify(data),
-			),
+		const op = "op" in data ? data.op : "start";
+		const answer = await env.RUN.getByName(instance).accept(
+			instance,
+			auth,
+			op,
+			JSON.stringify(data),
 		);
+		if (op === "erase" && answer.ok) {
+			await forget(() => env.RUN.getByName(instance));
+		}
+		return Response.json(answer);
 	} catch (error) {
 		if (error instanceof z.ZodError) {
 			return Response.json(refused("invalid"));

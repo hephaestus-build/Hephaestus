@@ -53,6 +53,11 @@ class StoppedEvidenceImportTest {
             jdbc.execute("SELECT pg_advisory_lock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
             seed(jdbc);
             var copy = new UUID(0, 1);
+            // The previous server could keep a saved case for longer than this store keeps any copy.
+            jdbc.update(
+                    "UPDATE person_evidence_copy SET payload=jsonb_set(payload,'{copy,expiresAt}',to_jsonb(?::text)) WHERE workspace_id=7 AND id=?",
+                    Instant.now().plus(Duration.ofDays(365)).toString(),
+                    copy);
             var report = importer.inspect(7);
             assertThat(report.copies()).isEqualTo(5);
             assertThat(report.ready()).isEqualTo(1);
@@ -96,6 +101,11 @@ class StoppedEvidenceImportTest {
             assertThat(jdbc.queryForObject(
                             "SELECT object_version FROM artifact WHERE workspace_id=7 AND id=?", String.class, copy))
                     .isEqualTo("stored");
+            assertThat(jdbc.queryForObject(
+                            "SELECT expires_at-created_at=interval '720 hours' FROM artifact WHERE workspace_id=7 AND id=?",
+                            Boolean.class,
+                            copy))
+                    .isTrue();
             assertThat(jdbc.queryForList(
                             "SELECT source_key FROM artifact_dependency WHERE workspace_id=7 AND artifact_id=? AND source_key IS NOT NULL",
                             String.class,

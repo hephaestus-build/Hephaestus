@@ -9,12 +9,14 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.StrictJson;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -208,9 +210,10 @@ class EvidenceService implements PinnedEvidence {
                     access.ownerKind().equals("review") ? UUID.fromString(access.ownerId()) : null);
             var store = storage();
             check(access, metadata);
+            var last = snapshot.asOf().plus(LONGEST);
+            var expires = snapshot.expiresAt().isBefore(last) ? snapshot.expiresAt() : last;
             // Reserve the random address before PUT, so a lost response leaves a discoverable copy.
-            if (!index.begin(workspace, key, id, snapshot.expiresAt(), metadata))
-                throw new IllegalStateException("Capture pending");
+            if (!index.begin(workspace, key, id, expires, metadata)) throw new IllegalStateException("Capture pending");
             String version = store.put(workspace, id, bytes);
             check(access, metadata);
             if (!index.publish(workspace, id, version)) throw new SecurityException();
@@ -355,15 +358,20 @@ class EvidenceService implements PinnedEvidence {
     }
 
     @Override
-    public void keepDetail(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, DetailPart part) {
+    public void keepDetail(
+            PinnedSources.Access access,
+            UUID reviewId,
+            UUID runId,
+            JsonNode pin,
+            DetailPart part,
+            List<KeptDetail> continued) {
         long workspace = access.workspaceId();
         byte[] bytes = part.text().getBytes(StandardCharsets.UTF_8);
         if (bytes.length == 0 || bytes.length > EvidenceObjects.MAX_BYTES) throw EvidenceQuery.invalid();
-        String input = new CanonicalDigest()
-                .add(part.digest())
-                .addInt(part.parts())
-                .add(part.text())
-                .hex();
+        var request =
+                new CanonicalDigest().add(part.digest()).addInt(part.parts()).add(part.text());
+        for (var text : continued) request.add(text.runId().toString()).add(text.id());
+        String input = request.hex();
         try (var _ = fence.capture()) {
             var source = pinned(access, reviewId, runId, pin);
             var origin = Objects.requireNonNull(source.metadata());
@@ -378,6 +386,14 @@ class EvidenceService implements PinnedEvidence {
                 if (existing.orElseThrow().state().equals("ready")) return;
             } else {
                 var accounts = new HashSet<>(origin.accounts());
+                var dependencies = new TreeSet<>(origin.dependencies());
+                var expires = source.expiresAt();
+                for (var text : continued(workspace, continued)) {
+                    var earlier = Objects.requireNonNull(text.metadata());
+                    accounts.addAll(earlier.accounts());
+                    dependencies.addAll(earlier.dependencies());
+                    if (text.expiresAt().isBefore(expires)) expires = text.expiresAt();
+                }
                 if (access.accountId() > 0) accounts.add(access.accountId());
                 var reference = JSON.createObjectNode()
                         .put("id", part.id())
@@ -389,16 +405,28 @@ class EvidenceService implements PinnedEvidence {
                         reference,
                         bytes.length,
                         accounts.stream().sorted().toList(),
-                        origin.dependencies(),
+                        List.copyOf(dependencies),
                         reviewId);
-                if (!index.begin(workspace, key, id, source.expiresAt(), metadata))
+                if (!index.begin(workspace, key, id, expires, metadata))
                     throw new IllegalStateException("Detail pending");
             }
             // The reply of an earlier PUT can be lost after the bucket stored the object.
             String version = store.recover(workspace, id).orElseGet(() -> store.put(workspace, id, bytes));
             check(access, origin);
+            // A source can be removed during the PUT. Its removal reaches this row only after `begin`.
+            continued(workspace, continued);
             if (!index.publish(workspace, id, version)) throw new SecurityException();
         }
+    }
+
+    /** The first part of each text. All parts of a text carry the same people, sources and expiry. */
+    private List<ArtifactIndex.Stored> continued(long workspace, List<KeptDetail> texts) {
+        return texts.stream()
+                .map(text -> index.find(workspace, detailKey(text.runId(), text.id(), 1))
+                        .filter(row -> row.metadata() != null && row.state().equals("ready"))
+                        .filter(row -> clock.instant().isBefore(row.expiresAt()))
+                        .orElseThrow(() -> new IllegalArgumentException("gone")))
+                .toList();
     }
 
     @Override
@@ -437,6 +465,21 @@ class EvidenceService implements PinnedEvidence {
     @Override
     public void retireDetails(long workspaceId, List<UUID> reviewIds) {
         if (!reviewIds.isEmpty()) index.retireDetails(workspaceId, reviewIds);
+    }
+
+    @Override
+    public void retireDetails(long workspaceId, UUID runId, List<String> ids) {
+        var requests = new ArrayList<String>();
+        for (String id : ids) {
+            // All parts of a step end together, so a first part that is gone leaves no other.
+            index.find(workspaceId, detailKey(runId, id, 1))
+                    .map(ArtifactIndex.Stored::metadata)
+                    .ifPresent(first -> {
+                        int parts = first.pin().path("parts").asInt();
+                        for (int part = 1; part <= parts; part++) requests.add(detailKey(runId, id, part));
+                    });
+        }
+        if (!requests.isEmpty()) index.retireRequests(workspaceId, requests);
     }
 
     private <T> T use(

@@ -47,8 +47,9 @@ Sign-in, API calls and Git fetches all use the same trust.
        key: ca.crt
    ```
 
-The server adds this CA at start, and the public CAs stay trusted.
-After you replace the CA, restart the server.
+The server and the runtime add this CA at start, and the public CAs stay trusted.
+The runtime uses it for model endpoints and for its state bucket.
+After you replace the CA, restart the server and the runtime.
 This option does not change what GitLab trusts. If Hephaestus uses a private certificate, add its CA to the trusted certificates of your GitLab, so that GitLab can deliver webhooks.
 
 ## Admit a Git provider on a private network

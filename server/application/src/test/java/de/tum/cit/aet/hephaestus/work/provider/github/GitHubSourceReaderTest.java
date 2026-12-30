@@ -6,9 +6,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.people.People;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
@@ -35,9 +40,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 class GitHubSourceReaderTest extends BaseUnitTest {
     private final GitHubActivity activity = mock();
+    private final PersonIdentityResolver identities = mock();
+    private final People people = mock();
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final ScmItemService items = mock();
-    private final GitHubSourceReader reader = new GitHubSourceReader(activity, mock(), mock(), mapper, items, mock());
+    private final GitHubSourceReader reader =
+            new GitHubSourceReader(activity, identities, people, mapper, items, mock());
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
@@ -50,6 +58,36 @@ class GitHubSourceReaderTest extends BaseUnitTest {
             assertThat(reader.authorize(access, item, "version")).isEmpty();
         }
         verifyNoInteractions(activity);
+    }
+
+    @Test
+    void namesAWriterWhoHasNoAccount() {
+        var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
+        var item = new ItemRef(1, 2, ScmItemEvents.ISSUE, 3L, 4L, 5L, "GITHUB");
+        var version = new ItemVersion("version", null);
+        var writer = new PersonIdentity(9, "42", null);
+        var ticket =
+                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+        var current = new GitHubActivity.Snapshot(
+                new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
+                version,
+                ticket,
+                new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
+                "epoch",
+                Set.of(writer),
+                Set.of(),
+                false,
+                null);
+        when(activity.read(item, version, 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .thenReturn(Optional.of(current));
+        when(identities.accountFor(writer)).thenReturn(Optional.empty());
+        when(people.findAll(Set.of(7L)))
+                .thenReturn(Map.of(7L, new People.AccountView(7, Account.Status.ACTIVE, "Reader", null, null, true)));
+
+        var proof = reader.authorize(access, item, "version").orElseThrow();
+
+        assertThat(proof.accounts()).containsExactly(7L);
+        assertThat(proof.dependencies()).contains(SourceDependencies.writer(writer));
     }
 
     @Test

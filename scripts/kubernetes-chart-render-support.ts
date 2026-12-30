@@ -525,8 +525,11 @@ export function podRequests(spec: unknown) {
 		);
 	const most = (entries: unknown[], key: string) =>
 		Math.max(0, ...entries.map((entry) => amount(get(entry, "resources", "requests", key))));
-	const running = list(get(spec, "containers"));
-	const init = list(get(spec, "initContainers"));
+	const before = list(get(spec, "initContainers"));
+	// A sidecar runs beside the containers, so its requests add to theirs.
+	const sidecar = (entry: unknown) => get(entry, "restartPolicy") === "Always";
+	const running = [...list(get(spec, "containers")), ...before.filter(sidecar)];
+	const init = before.filter((entry) => !sidecar(entry));
 	return {
 		cpu: Math.max(sum(running, "cpu"), most(init, "cpu")),
 		memory: Math.max(sum(running, "memory"), most(init, "memory")),

@@ -25,6 +25,8 @@ export interface Env {
 	MENTOR: DurableObjectNamespace<Mentor>;
 	CALIBRATION: DurableObjectNamespace<Calibration>;
 	FLOW: Workflow<Assignment>;
+	/** The objects behind FLOW, whose class is part of workerd. */
+	INSTANCES: { getByName: (name: string) => { abort: () => Promise<void> } };
 	TOKEN: string;
 	MODELS: string;
 	JAVA: Fetcher;
