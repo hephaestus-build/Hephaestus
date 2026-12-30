@@ -24,7 +24,7 @@ import type { WorkspaceSyncResourcesTableProps } from "@/areas/connections/admin
 import type { WorkspaceSyncStatusHeaderProps } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { syncStatusOf, type SyncConnection } from "@/areas/connections/lib/live-connection";
 import { connectionScope } from "@/areas/connections/lib/settings";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { problemDetailOf, problemIsRetryable } from "@/lib/problem-detail";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { useConnectionSyncStatus } from "./use-connection-sync-status";
@@ -173,15 +173,19 @@ export function useConnectionSync({
 
 	// `onBackfill` is always offered; the header shows it only where the server reports
 	// `backfillSupported`, which is the one home for which providers can backfill.
-	const headerRetry = combineReadFailures([
-		...connectionReads,
-		hasConnection ? statusQuery : undefined,
-	]);
+	const headerRetry = combineReadFailures(
+		[...connectionReads, hasConnection ? statusQuery : undefined],
+		(problem) => !problemIsRetryable(problem),
+	);
 	let headerState: WorkspaceSyncStatusHeaderProps["state"] = { status: "ready" };
 	if (headerRetry) {
 		headerState = {
 			...headerRetry,
-			failedQuery: connectionReads.some((read) => read?.isError === true) ? "connection" : "status",
+			failedQuery: connectionReads.some(
+				(read) => read?.isError === true && read.error === headerRetry.error,
+			)
+				? "connection"
+				: "status",
 		};
 	} else if (
 		connectionReads.some((read) => read?.isPending === true) ||
@@ -220,7 +224,6 @@ export function useConnectionSync({
 			void invalidateSyncActivity();
 		},
 		syncStatusHeaderProps,
-		headerRetry,
 		syncResourcesProps: {
 			resources: resources.data ?? [],
 			state: resources.state,

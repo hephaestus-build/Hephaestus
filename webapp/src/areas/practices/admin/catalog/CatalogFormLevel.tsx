@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -17,11 +19,16 @@ export interface CatalogFormLevelProps {
 	kind: CatalogLevelKind;
 	nested?: boolean;
 	path: LevelPath;
+	failure?: RefreshFailure;
 	children: ReactNode;
 }
 
 /** An instance-catalog editor as a drawer level. Guarded — `webapp/DESIGN.md` § Guarded levels. */
-export function CatalogFormLevel({ kind, nested, path, children }: CatalogFormLevelProps) {
+export function CatalogFormLevel({ kind, nested, path, failure, children }: CatalogFormLevelProps) {
+	const loadTitle =
+		kind === "practice-edit"
+			? "We could not load the practice"
+			: "We could not load the practice editor";
 	return (
 		<>
 			<LevelHeader
@@ -30,6 +37,14 @@ export function CatalogFormLevel({ kind, nested, path, children }: CatalogFormLe
 				current={CATALOG_LEVEL_LABELS[kind]}
 				description={DESCRIPTIONS[kind]}
 			/>
+			{failure && (
+				<div className="shrink-0 px-6 pb-4">
+					<QueryErrorAlert
+						{...failure}
+						title={children === undefined ? loadTitle : "We could not refresh the practice editor"}
+					/>
+				</div>
+			)}
 			{children}
 		</>
 	);

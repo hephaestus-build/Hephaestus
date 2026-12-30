@@ -1,6 +1,7 @@
 import { InfoIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Section } from "@/components/patterns/page/Section";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
@@ -25,6 +26,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 /** A switch on the page's settings, named by the change it saves. */
 export type PublicActivityChange = "enabled" | "search-engines" | "contributors-without-account";
@@ -70,19 +72,26 @@ export function WorkspacePublicActivitySettings({
 	onSearchEnginesChange,
 	onContributorsWithoutAccountChange,
 }: WorkspacePublicActivitySettingsProps) {
+	const heading = useRef<HTMLHeadingElement>(null);
+	const retryRef = useFocusOnLeave(heading);
+	const failure = retainedReadFailure(state);
 	return (
 		<Section
+			headingRef={heading}
 			size="lg"
 			title="Public activity page"
 			description="Show who contributes to this workspace’s public repositories. Anyone can view the page without signing in."
 		>
 			{state.status === "loading" && <Skeleton className="h-24 rounded-xl" />}
-			{state.status === "error" && (
+			{failure && (
 				<QueryErrorAlert
-					error={state.error}
-					title="We could not load the public activity page settings"
-					pending={state.pending}
-					onRetry={state.onRetry}
+					{...failure}
+					title={
+						state.status === "ready"
+							? "These settings may be out of date"
+							: "We could not load the public activity page settings"
+					}
+					retryRef={retryRef}
 				/>
 			)}
 			{state.status === "ready" && (
@@ -115,9 +124,6 @@ function ReadySettingsBody({
 	return (
 		<>
 			<div className="space-y-3">
-				{state.refreshFailure !== undefined && (
-					<QueryErrorAlert title="These settings may be out of date" {...state.refreshFailure} />
-				)}
 				<ItemGroup variant="outline" render={<ul />}>
 					<SettingRow
 						title="Publish the page"

@@ -13,8 +13,8 @@ import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
-import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
+import { holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 import {
@@ -84,8 +84,6 @@ function figure(counts: HTMLElement, label: string): string | null | undefined {
 	const term = within(counts).getByText(label, { selector: "dt" });
 	return term.nextElementSibling?.textContent;
 }
-
-const outage = () => HttpResponse.json({ status: 503 }, { status: 503 });
 
 describe("review report route", () => {
 	afterEach(() => {
@@ -268,57 +266,99 @@ describe("review report route", () => {
 		expect(screen.queryByText("Now met")).toBeNull();
 	});
 
-	it("keeps the report Retry in place until both reads settle", async () => {
-		const review = reviewIn("COMPLETE");
-		serveReport({ review: () => review });
-		const { queryClient } = renderRouteAtWithRouter(REPORT_URL);
-		await screen.findByRole(
-			"heading",
-			{ name: /ls1intum\/hephaestus · GitHub/u },
-			ROUTE_RENDER_WAIT,
-		);
+	it.each([
+		["review", "report"],
+		["report", "review"],
+	] as const)(
+		"withdraws the report when Retry is refused for the %s while the other read waits",
+		async (refused, waiting) => {
+			const review = reviewIn("COMPLETE");
+			serveReport({ review: () => review });
+			const { queryClient, router } = renderRouteAtWithRouter(REPORT_URL);
+			const heading = { name: /ls1intum\/hephaestus · GitHub/u };
+			await screen.findByRole("table", { name: "Problems in this review" }, ROUTE_RENDER_WAIT);
 
-		const path = { workspaceSlug: "acme", reviewId: REVIEW_ID };
-		const reviewKey = getReviewQueryKey({ path });
-		const reportKey = getReviewReportQueryKey({ path });
-		const reviewUrl = "*/workspaces/:workspaceSlug/practices/reviews/:reviewId";
-		const reportUrl = `${reviewUrl}/report`;
-		server.use(http.get(reviewUrl, outage), http.get(reportUrl, outage));
-		await act(async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: reviewKey }),
-				queryClient.invalidateQueries({ queryKey: reportKey }),
-			]);
-		});
-
-		const retry = await screen.findByRole("button", { name: "Retry" });
-		const held = deferred<Response>();
-		server.use(
-			http.get(reviewUrl, () => HttpResponse.json({ status: 403 }, { status: 403 })),
-			http.get(reportUrl, async () => held.promise),
-		);
-		const user = userEvent.setup();
-		retry.focus();
-		try {
-			await user.keyboard("{Enter}");
-			await waitFor(() => {
-				expect(queryClient.getQueryState(reviewKey)?.fetchStatus).toBe("idle");
-				expect(queryClient.getQueryData(reviewKey)).toBeUndefined();
-				expect(queryClient.getQueryState(reportKey)?.fetchStatus).toBe("fetching");
+			const path = { workspaceSlug: "acme", reviewId: REVIEW_ID };
+			const reviewUrl = `*/workspaces/acme/practices/reviews/${REVIEW_ID}`;
+			const reads = {
+				review: {
+					key: getReviewQueryKey({ path }),
+					url: reviewUrl,
+					answer: () => HttpResponse.json(review),
+				},
+				report: {
+					key: getReviewReportQueryKey({ path }),
+					url: `${reviewUrl}/report`,
+					answer: () => HttpResponse.json(wireReport(review)),
+				},
+			};
+			const first = reads[refused];
+			const second = reads[waiting];
+			const denied = holdReadRetry(first.url, () =>
+				HttpResponse.json({ status: 403 }, { status: 403 }),
+			);
+			const held = holdReadRetry(second.url, second.answer);
+			await act(async () => {
+				await Promise.all([
+					queryClient.invalidateQueries({ queryKey: first.key }),
+					queryClient.invalidateQueries({ queryKey: second.key }),
+				]);
 			});
-			expect(retry.isConnected).toBe(true);
-			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
-			expect(document.activeElement).toBe(retry);
-			expect(retry.getAttribute("aria-disabled")).toBe("true");
-			screen.getByRole("heading", { name: /ls1intum\/hephaestus · GitHub/u });
-		} finally {
-			held.resolve(HttpResponse.json(wireReport(review)));
-		}
+			const retry = await screen.findByRole("button", { name: "Retry" });
+			screen.getByRole("heading", heading);
+			const user = userEvent.setup();
+			retry.focus();
+			try {
+				await user.keyboard("{Enter}");
+				await waitFor(() => expect([denied.readCount(), held.readCount()]).toStrictEqual([2, 2]));
+				screen.getByRole("heading", heading);
+				denied.finish();
+				await waitFor(() => expect(queryClient.getQueryData(first.key)).toBeUndefined());
+				expect(queryClient.getQueryState(first.key)).toMatchObject({
+					status: "error",
+					error: { status: 403 },
+					fetchStatus: "idle",
+				});
+				expect(queryClient.getQueryState(second.key)?.fetchStatus).toBe("fetching");
+				expect(queryClient.getQueryData(second.key)).toBeDefined();
+				expect(screen.queryByRole("heading", heading)).toBeNull();
+				expect(screen.queryByRole("table", { name: "Problems in this review" })).toBeNull();
+				expect(screen.queryByRole("button", { name: "Export SARIF" })).toBeNull();
+				screen.getByText("You do not have access to this report");
+				expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
+				expect(document.activeElement).toBe(retry);
+				expect(retry.getAttribute("aria-disabled")).toBe("true");
+				await user.keyboard("{Enter}");
+				expect([denied.readCount(), held.readCount()]).toStrictEqual([2, 2]);
+			} finally {
+				denied.finish();
+				held.finish();
+			}
+			await waitFor(() => expect(retry.isConnected).toBe(false));
+			expect(screen.queryByRole("button", { name: /Retry/u })).toBeNull();
+			expect(screen.queryByRole("heading", heading)).toBeNull();
+			expect([denied.readCount(), held.readCount()]).toStrictEqual([2, 2]);
+			const title = screen.getByRole("heading", { name: "Review report" });
+			await waitFor(() => expect(document.activeElement).toBe(title));
 
-		await screen.findByText("You do not have access to this report");
-		expect(retry.isConnected).toBe(false);
-		expect(screen.queryByRole("button", { name: /Retry/u })).toBeNull();
-	});
+			const other = reviewIn("COMPLETE", { id: "a0000000-0000-4000-8000-000000000001" });
+			server.use(
+				http.get(`*/workspaces/acme/practices/reviews/${other.id}`, () =>
+					HttpResponse.json(withheldReview(other, "HIDDEN")),
+				),
+			);
+			await act(async () => router.history.push(REPORT_URL.replace(REVIEW_ID, other.id)));
+			await screen.findByRole("heading", { name: "Work unavailable" });
+			const outage = vi.fn(() => HttpResponse.json({ status: 503 }, { status: 503 }));
+			server.use(http.get(first.url, outage));
+			await act(async () => router.history.back());
+			await screen.findByText("We could not load this report", undefined, ROUTE_RENDER_WAIT);
+			expect(queryClient.getQueryData(first.key)).toBeUndefined();
+			expect(screen.queryByRole("heading", heading)).toBeNull();
+			expect(screen.queryByRole("button", { name: "Export SARIF" })).toBeNull();
+			expect(outage).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("says it could not load the report and loads it on retry", async () => {
 		serveReport({ review: () => reviewIn("COMPLETE") });

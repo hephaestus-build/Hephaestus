@@ -33,7 +33,6 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OutboundMark } from "@/components/ui/inline-link";
-import { useRetryView } from "@/hooks/use-retry-view";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
@@ -145,20 +144,6 @@ function ScmIntegrationPage() {
 	const cleanupId = cleanupConnection ?? scm.cleanupConnectionId;
 	const { kind, label, hasConnection, isConnectionActive, isManagedAtProvider } = scm;
 
-	// A Retry holds what the reads showed, never the actions: a sync or cancel answers while it runs.
-	const { pendingCommand, onSync, onBackfill, onCancel, ...headerReads } = header;
-	const { view: shownHeader, failure: headerRetry } = useRetryView(
-		slug,
-		{
-			connectionId,
-			label,
-			header: headerReads,
-			installationUrl: scm.installationUrl,
-			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
-		},
-		scm.syncHeaderRetry,
-	);
-
 	if (scm.selectionMissing) {
 		return <MissingConnection workspaceSlug={slug} cleanupConnection={search.cleanupConnection} />;
 	}
@@ -176,12 +161,11 @@ function ScmIntegrationPage() {
 			)}
 
 			<WorkspaceSyncStatusHeader
-				key={shownHeader.connectionId}
-				label={shownHeader.label}
+				label={label}
 				actions={
-					shownHeader.installationUrl === undefined ? undefined : (
+					scm.installationUrl === undefined ? undefined : (
 						<a
-							href={shownHeader.installationUrl}
+							href={scm.installationUrl}
 							target="_blank"
 							rel="noreferrer"
 							className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -191,21 +175,8 @@ function ScmIntegrationPage() {
 						</a>
 					)
 				}
-				{...shownHeader.header}
-				pendingCommand={pendingCommand}
-				onSync={onSync}
-				onBackfill={onBackfill}
-				onCancel={onCancel}
-				state={
-					shownHeader.header.state.status === "error" && headerRetry
-						? {
-								...shownHeader.header.state,
-								pending: headerRetry.pending,
-								onRetry: headerRetry.onRetry,
-							}
-						: shownHeader.header.state
-				}
-				syncRun={shownHeader.syncRun}
+				{...header}
+				syncRun={{ job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` }}
 			/>
 
 			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}

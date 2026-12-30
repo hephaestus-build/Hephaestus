@@ -148,13 +148,13 @@ describe("instance catalog routes", () => {
 			expect(drawer.getByRole("button", { name: "Retrying…" })).toBe(retry);
 			expect(document.activeElement).toBe(retry);
 			expect(retry.getAttribute("aria-disabled")).toBe("true");
-			drawer.getByText("We could not refresh the practice editor");
+			expect(drawer.queryByRole("textbox", { name: /Name/u })).toBeNull();
+			drawer.getByText(/You do not have access to/u);
 		} finally {
 			held.resolve(HttpResponse.json(catalog));
 		}
 
-		await drawer.findByText(/You do not have access to/u);
-		expect(retry.isConnected).toBe(false);
+		await waitFor(() => expect(retry.isConnected).toBe(false));
 		expect(drawer.queryByRole("button", { name: /Retry/u })).toBeNull();
 	});
 

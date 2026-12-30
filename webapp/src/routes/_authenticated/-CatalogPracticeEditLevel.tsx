@@ -30,7 +30,6 @@ import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
-import { useRetryView } from "@/hooks/use-retry-view";
 import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -60,45 +59,26 @@ export function CatalogPracticeEditLevel({
 		definitionOptionsQuery.isError,
 		definitionOptionsQuery.error,
 	);
-	const readFailure = combineReadFailures(
+	const failure = combineReadFailures(
 		[practiceQuery, catalogQuery, definitionOptionsQuery],
 		(problem) => !problemIsRetryable(problem),
 	);
-	const refused = readFailure !== undefined && !problemIsRetryable(readFailure.error);
-	const { view: editor, failure } = useRetryView(
-		practiceSlug,
-		!refused &&
-			practiceQuery.data !== undefined &&
-			catalogQuery.data !== undefined &&
-			definitionOptionsQuery.data !== undefined
-			? {
-					practice: practiceQuery.data,
-					groups: catalogQuery.data.groups,
-					definitionOptions: definitionOptionsQuery.data,
-				}
-			: undefined,
-		readFailure,
-	);
+	const refused = failure !== undefined && !problemIsRetryable(failure.error);
 
 	let body: ReactNode;
-	if (editor !== undefined) {
+	if (
+		!refused &&
+		practiceQuery.data !== undefined &&
+		catalogQuery.data !== undefined &&
+		definitionOptionsQuery.data !== undefined
+	) {
 		body = (
 			<LoadedCatalogPracticeEditor
 				key={practiceSlug}
 				practiceSlug={practiceSlug}
-				initialPractice={editor.practice}
-				groups={editor.groups}
-				definitionOptions={editor.definitionOptions}
-				refreshAlert={
-					failure === undefined ? undefined : (
-						<QueryErrorAlert
-							error={failure.error}
-							title="We could not refresh the practice editor"
-							pending={failure.pending}
-							onRetry={failure.onRetry}
-						/>
-					)
-				}
+				initialPractice={practiceQuery.data}
+				groups={catalogQuery.data.groups}
+				definitionOptions={definitionOptionsQuery.data}
 				onDone={onDone}
 			/>
 		);
@@ -108,21 +88,10 @@ export function CatalogPracticeEditLevel({
 				<PracticeDefinitionSkeleton />
 			</DrawerBody>
 		);
-	} else {
-		body = (
-			<DrawerBody>
-				<QueryErrorAlert
-					error={failure.error}
-					title="We could not load the practice"
-					pending={failure.pending}
-					onRetry={failure.onRetry}
-				/>
-			</DrawerBody>
-		);
 	}
 
 	return (
-		<CatalogFormLevel kind="practice-edit" nested={nested} path={path}>
+		<CatalogFormLevel kind="practice-edit" nested={nested} path={path} failure={failure}>
 			{body}
 		</CatalogFormLevel>
 	);
@@ -133,7 +102,6 @@ interface LoadedCatalogPracticeEditorProps {
 	initialPractice: CatalogPractice;
 	groups: CatalogGroup[];
 	definitionOptions: PracticeDefinitionOptions;
-	refreshAlert: ReactNode;
 	onDone: () => void;
 }
 
@@ -142,7 +110,6 @@ function LoadedCatalogPracticeEditor({
 	initialPractice,
 	groups,
 	definitionOptions,
-	refreshAlert,
 	onDone,
 }: LoadedCatalogPracticeEditorProps) {
 	const queryClient = useQueryClient();
@@ -331,7 +298,6 @@ function LoadedCatalogPracticeEditor({
 			})}
 			disabled={releaseDecision.isPending || refreshingBase}
 			releaseReview={releaseReview}
-			refreshAlert={refreshAlert}
 			conflict={conflict && !refreshingBase}
 			onContinueWithDraft={(dirty) => {
 				void refreshBase(dirty);

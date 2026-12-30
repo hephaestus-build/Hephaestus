@@ -27,8 +27,6 @@ interface CatalogPracticeFormBaseProps {
 	onUseHephaestusVersion?: () => void;
 	onKeepCurrentDefinition?: () => void;
 	releaseReview?: React.ReactNode;
-	/** The host's alert for a read that failed to refresh while the draft stays open. */
-	refreshAlert?: React.ReactNode;
 	definitionOptions: PracticeDefinitionOptions;
 	/** What "leave without saving" does. The host owns it, because only the host knows where back is. */
 	cancel: React.ReactNode;
@@ -64,7 +62,6 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 		definitionOptions,
 		onKeepCurrentDefinition,
 		releaseReview,
-		refreshAlert,
 		cancel,
 	} = props;
 	const [resetOpen, setResetOpen] = useState(false);
@@ -74,7 +71,6 @@ export function CatalogPracticeForm(props: CatalogPracticeFormProps) {
 	/** The host's own banners, handed to the form so they land inside its padded, scrolling body. */
 	const banners = (
 		<>
-			{refreshAlert}
 			{mode === "edit" && practice.definition.script !== null && (
 				<div className="space-y-2">
 					<Alert variant="warning">

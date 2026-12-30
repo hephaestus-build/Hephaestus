@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/sentence";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -46,6 +47,7 @@ import { formatDate } from "@/lib/dates";
 import { formatCapUsd } from "@/lib/money";
 import { problemDetailOf } from "@/lib/problem-detail";
 import type { PagedListState, RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	countedNothing,
@@ -112,11 +114,15 @@ export function ReviewReportPage({
 	exportSarif,
 	...tables
 }: ReviewReportPageProps) {
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
+	const failure = state.status === "withheld" ? undefined : retainedReadFailure(state);
 	const review = state.status === "ready" || state.status === "withheld" ? state.review : undefined;
 	const report = state.status === "ready" ? state.report : undefined;
 	return (
 		<PageLayout>
 			<PageHeader
+				headingId={headingId}
 				back={
 					<PageBackLink
 						render={
@@ -151,12 +157,15 @@ export function ReviewReportPage({
 				}
 			/>
 			{state.status === "loading" && <ReviewReportSkeleton />}
-			{state.status === "error" && (
+			{failure && (
 				<QueryErrorAlert
-					error={state.error}
-					title="We could not load this report"
-					pending={state.pending}
-					onRetry={state.onRetry}
+					{...failure}
+					title={
+						state.status === "ready"
+							? "The report may be out of date"
+							: "We could not load this report"
+					}
+					retryRef={retryRef}
 				/>
 			)}
 			{state.status === "withheld" && (
@@ -238,7 +247,7 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 }
 
 function LoadedReport({
-	state: { review, report, refreshFailure },
+	state: { review, report },
 	workspaceSlug,
 	tab,
 	onTabChange,
@@ -267,9 +276,6 @@ function LoadedReport({
 							{problemDetailOf(exportSarif.error, "Try again in a moment.")}
 						</AlertDescription>
 					</Alert>
-				)}
-				{refreshFailure !== undefined && (
-					<QueryErrorAlert title="The report may be out of date" {...refreshFailure} />
 				)}
 				<ReportNotes
 					report={report}

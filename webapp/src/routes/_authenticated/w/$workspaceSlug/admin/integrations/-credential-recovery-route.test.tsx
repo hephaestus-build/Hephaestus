@@ -13,6 +13,7 @@ import {
 	getConnectionSyncStatusQueryKey,
 	getGitLabRepositorySelectionQueryKey,
 	getIntegrationCatalogQueryKey,
+	getWorkspaceQueryKey,
 	getStoppedGitLabProjectsQueryKey,
 	listConnectionSyncJobsQueryKey,
 	listSlackChannelsQueryKey,
@@ -35,6 +36,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { apiPathOf } from "@/test/api-path";
 import { deferred } from "@/test/async";
+import { holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const overviewUrl = "/w/acme/admin/integrations";
@@ -747,6 +749,37 @@ describe("GitLab", () => {
 });
 
 describe("GitHub", () => {
+	it("withdraws the installation when the catalog refuses access during a workspace retry", async () => {
+		const { workspace } = mockConnection("GITHUB", 42);
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const manage = { name: /^Manage installation on GitHub/u };
+		await screen.findByRole("link", manage, ROUTE_RENDER_WAIT);
+		const catalog = holdReadRetry("*/workspaces/acme/connections/catalog", () => refused(403));
+		const details = holdReadRetry("*/workspaces/acme", () => HttpResponse.json(workspace));
+		const workspaceKey = getWorkspaceQueryKey(acme);
+		await reread(queryClient, workspaceKey, catalogKey);
+		const retry = await screen.findByRole("button", { name: "Retry" });
+		screen.getByRole("link", manage);
+		retry.focus();
+		try {
+			await userEvent.keyboard("{Enter}");
+			await waitFor(() => expect([details.readCount(), catalog.readCount()]).toStrictEqual([2, 2]));
+			catalog.finish();
+			await waitFor(() => expect(queryClient.getQueryData(catalogKey)).toBeUndefined());
+			expect(queryClient.getQueryState(workspaceKey)?.fetchStatus).toBe("fetching");
+			expect(screen.queryByRole("link", manage)).toBeNull();
+			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
+			expect(document.activeElement).toBe(retry);
+			expect(retry.getAttribute("aria-disabled")).toBe("true");
+			screen.getByText("You do not have access to the Source control connection");
+		} finally {
+			catalog.finish();
+			details.finish();
+		}
+		await waitFor(() => expect(retry.isConnected).toBe(false));
+		expect([details.readCount(), catalog.readCount()]).toStrictEqual([2, 2]);
+	});
+
 	it("says that the app is connected on return, disconnects it, and opens its installation again", async () => {
 		const { entry, workspace } = mockConnection("GITHUB", 42);
 		const workspaceRead = deferred();
