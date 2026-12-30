@@ -449,13 +449,7 @@ export function WorkPage({
 	);
 	return (
 		<article className={cn(s.base, s.frame, s.stack)}>
-			<Header
-				detail={detail}
-				reference={reference}
-				now={now}
-				level={level}
-				open={open}
-			/>
+			<Header detail={detail} reference={reference} now={now} level={level} open={open} />
 			{work.type === "PULL_REQUEST" ? (
 				<Tabs
 					value={view}
