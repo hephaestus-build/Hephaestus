@@ -62,7 +62,29 @@ public class ItemPlans {
             boolean personal,
             boolean serious,
             @Nullable List<Where> where,
-            @Nullable List<String> names) {}
+            @Nullable List<String> names) {
+        /**
+         * A problem that a review saw for one person.
+         *
+         * @param statement the words of the review; null when they are gone
+         * @param quotes the places of its quotes from a file
+         */
+        public static Result found(
+                UUID problem,
+                String person,
+                boolean personal,
+                boolean serious,
+                @Nullable String statement,
+                List<Where> quotes) {
+            AboutText.Found found = AboutText.placeOf(statement == null ? "" : statement, quotes);
+            return new Result(problem, List.of(person), true, personal, serious, found.where(), found.names());
+        }
+
+        /** A problem that a review no longer saw. */
+        public static Result gone(UUID problem) {
+            return new Result(problem, List.of(), false, false, false, null, null);
+        }
+    }
 
     /** What another look at the same revision did to a result. */
     public enum Look {

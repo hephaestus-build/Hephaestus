@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Whom a problem is told to: a person, or a tool account that no person has linked. A person is named by the account.
+ * Whom a problem is told to: a person, or somebody who cannot sign in, such as the holder of a tool account that no
+ * person has claimed. Both are named by their account.
  * Only a person has a Mentor, so only a person has a private entry.
  */
 public final class People {
