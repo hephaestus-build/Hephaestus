@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -60,15 +61,14 @@ public class GitHubInstallationTargetEventHandler extends WorkEventHandling<GitH
     }
 
     private void handleEvent(GitHubInstallationTargetEventDTO event, Instant arrivedAt) {
-        if (!"renamed".equalsIgnoreCase(event.action())) {
-            return;
-        }
+        var action = GitHubInstallationAction.InstallationTarget.fromString(event.action());
+        if (action != GitHubInstallationAction.InstallationTarget.RENAMED) return;
 
         var installation = event.installation();
         var account = event.account();
 
         if (installation == null || account == null) {
-            log.warn("Received installation_target event with missing data: action={}", event.action());
+            log.warn("Received installation_target event with missing data: action={}", action);
             return;
         }
 
