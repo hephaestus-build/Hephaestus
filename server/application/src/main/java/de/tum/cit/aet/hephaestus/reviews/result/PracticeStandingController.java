@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -29,6 +31,7 @@ public class PracticeStandingController {
 
     private final PracticeStandingService practiceStandingService;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping
     @Operation(
             operationId = "getOwnPracticeStandings",

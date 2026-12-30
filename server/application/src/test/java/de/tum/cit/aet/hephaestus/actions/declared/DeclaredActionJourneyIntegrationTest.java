@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -99,6 +100,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @BeforeEach
     void setUp() {
+        SilentModeRows.turnOff(jdbc);
         tool.reset();
         receipts.ended.clear();
         receipts.losesNext = false;
@@ -117,9 +119,10 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         assertThat(stamp("first")).isEqualTo(new Proposed.Accepted("first", ActionOutcome.PENDING));
         assertThat(jdbc.queryForObject(
-                        "SELECT kind FROM agent_action WHERE workspace_id = ? AND idempotency_key = 'act:first'",
+                        "SELECT kind FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
                         String.class,
-                        workspaceId))
+                        workspaceId,
+                        DeclaredActionAdapter.idempotencyKey(workspaceId, "first")))
                 .isEqualTo("STAMP_WIDGET");
         assertThat(tool.writes).hasValue(0);
 
@@ -341,6 +344,23 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isEqualTo(new Proposed.Refused("The workspace has no such active connection."));
         assertThat(actions.find(other.getId(), "borrowed")).isEmpty();
         assertThat(tool.stamps).hasSize(1);
+    }
+
+    @Test
+    void shouldSendTheActionsOfTwoWorkspacesThatUseTheSameKey() {
+        Workspace other =
+                createWorkspace("declared-other", "Other", "declared-other", AccountType.ORG, persistUser("other"));
+        Target otherWidget = new Target(other.getId(), connect(other.getId()), StampIntegration.WIDGET, "widget-1");
+        stamp("same");
+        run();
+
+        assertThat(propose(StampIntegration.STAMP, Map.of("text", "Seen"), "same", otherWidget))
+                .isEqualTo(new Proposed.Accepted("same", ActionOutcome.PENDING));
+        assertThat(run(lane(otherWidget.connectionId()))).containsInstanceOf(ActionResult.Done.class);
+
+        assertThat(tool.writes).hasValue(2);
+        assertThat(actions.find(workspaceId, "same").orElseThrow().outcome()).isEqualTo(ActionOutcome.CONFIRMED);
+        assertThat(actions.find(other.getId(), "same").orElseThrow().outcome()).isEqualTo(ActionOutcome.CONFIRMED);
     }
 
     @Test
@@ -572,12 +592,20 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     /** Runs the head of the widget's lane as the executor does, also one that waits to read back. */
     private Optional<ActionResult> run() {
-        ActionTestSupport.due(jdbc, lane());
-        return ActionTestSupport.runLane(context, executor, jdbc, lane());
+        return run(lane());
+    }
+
+    private Optional<ActionResult> run(String lane) {
+        ActionTestSupport.due(jdbc, lane);
+        return ActionTestSupport.runLane(context, executor, jdbc, lane);
     }
 
     private String lane() {
-        return "act:" + connectionId + ":fixture.widget:widget-1";
+        return lane(connectionId);
+    }
+
+    private static String lane(long connection) {
+        return "act:" + connection + ":fixture.widget:widget-1";
     }
 
     private long connect(long workspace) {

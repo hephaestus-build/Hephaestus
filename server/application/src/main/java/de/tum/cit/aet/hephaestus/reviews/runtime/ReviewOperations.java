@@ -49,6 +49,7 @@ class ReviewOperations {
     private final ReviewMethodVerifier methods;
     private final RunHistory history;
     private final AccountIdentityQuery accounts;
+    private final RunSections sections;
 
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
@@ -82,11 +83,12 @@ class ReviewOperations {
                                                 && c.path("read").isEmpty()
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
-                        ? new RunJudgment(Map.of(), accounts)
+                        ? new RunJudgment(Map.of(), accounts, sections)
                         : new RunJudgment(
                                 evidence.verified(id.access(), id.review(), binding.run(), body)
                                         .orElseThrow(() -> new IllegalArgumentException("invalid")),
-                                accounts);
+                                accounts,
+                                sections);
                 yield held(binding, locked -> {
                     check(locked, body, true);
                     return outcomes.close(locked, body, proof);

@@ -90,6 +90,7 @@ class RunOutcomesTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final RuntimeControls controls = mock(RuntimeControls.class);
     private final RuntimePayments payments = mock(RuntimePayments.class);
+    private final RunSections sections = new RunSections(List.of());
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
             runs,
@@ -109,7 +110,8 @@ class RunOutcomesTest {
                     admission,
                     json,
                     events,
-                    Clock.systemUTC()));
+                    Clock.systemUTC()),
+            sections);
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(
             Map.of(
@@ -126,7 +128,8 @@ class RunOutcomesTest {
                             new SourceKind("scm.issue.core"),
                             null,
                             List.of())),
-            accounts);
+            accounts,
+            sections);
 
     private RunAuthority.Locked selected() {
         var practice = mock(PinnedPractice.class);
@@ -299,7 +302,8 @@ class RunOutcomesTest {
                                 new SourceKind("scm.issue.core"),
                                 null,
                                 List.of())),
-                accounts);
+                accounts,
+                sections);
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var result = proof.candidate(target, selected().assignment(target), judgment);
@@ -328,7 +332,8 @@ class RunOutcomesTest {
                                 new SourceKind("scm.issue.core"),
                                 null,
                                 List.of(linked, unlinked))),
-                accounts);
+                accounts,
+                sections);
         var result = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
         assertThat(result.evidence().citations())
                 .singleElement()

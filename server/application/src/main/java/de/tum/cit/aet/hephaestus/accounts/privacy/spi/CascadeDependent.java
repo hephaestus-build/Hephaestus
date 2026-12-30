@@ -24,7 +24,7 @@ public enum CascadeDependent {
     DERIVED_ANSWER(Home.STORE),
 
     /** A Slack reply or digest of an entry that Hephaestus has not posted yet. */
-    SLACK_POST(Home.STORE),
+    WAITING_SLACK_MESSAGE(Home.STORE),
 
     /** A Slack reply or digest that Hephaestus has posted: a copy outside Hephaestus. */
     POSTED_SLACK_MESSAGE(Home.OUTSIDE),

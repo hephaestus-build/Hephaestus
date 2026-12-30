@@ -198,16 +198,4 @@ public class AgentActions {
     public Withdrawal withdrawWithKeyPrefix(long workspaceId, String prefix) {
         return store.withdrawWithKeyPrefix(workspaceId, prefix);
     }
-
-    /** The most attempts of a live action of these kinds; 0 when none is live. */
-    @Transactional(readOnly = true)
-    public int maxLiveAttempts(Collection<ActionKind> kinds) {
-        return store.maxLiveAttempts(kinds);
-    }
-
-    /** The newest attempt of a kind on this instance; empty while no attempt is on record. */
-    @Transactional(readOnly = true)
-    public Optional<LastAttempt> lastAttempt(ActionKind kind) {
-        return store.lastAttempt(kind);
-    }
 }

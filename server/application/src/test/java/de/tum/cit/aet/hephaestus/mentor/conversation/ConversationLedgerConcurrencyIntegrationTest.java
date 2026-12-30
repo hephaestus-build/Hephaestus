@@ -53,9 +53,6 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
     private ConversationTurnService turns;
 
     @Autowired
-    private ConversationTurnRepository turnRepository;
-
-    @Autowired
     private ConversationRedaction redaction;
 
     @Autowired

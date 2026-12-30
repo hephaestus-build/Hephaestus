@@ -79,25 +79,9 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
         for (String field :
                 copy.calibration() ? List.of("repositories", "sourceRepositories") : List.of("repositories")) {
             for (var repository : array(proof, field)) {
-                var keys = jdbc
-                        .query(
-                                """
-                    SELECT m.connection_id,p.type,p.server_url FROM repository r JOIN identity_provider_view p ON p.id=r.provider_id
-                    JOIN repository_to_monitor m ON m.workspace_id=? AND m.native_id=r.native_id
-                    WHERE r.id=?
-                    """,
-                                (rs, n) -> new RepositorySource(
-                                        rs.getLong(1),
-                                        Objects.requireNonNull(rs.getString(2)),
-                                        Objects.requireNonNull(rs.getString(3))),
-                                workspace,
-                                repository.asLong())
-                        .stream()
-                        .filter(r -> connections.stream()
-                                .anyMatch(c -> c.id() == r.connection()
-                                        && c.tool().equals(r.tool())
-                                        && ScmOrigin.same(c.origin(), r.url())))
-                        .map(r -> SourceDependencies.connection(workspace, r.connection(), r.tool()))
+                var keys = connections.stream()
+                        .filter(connection -> monitors(connection, repository.asLong()))
+                        .map(connection -> SourceDependencies.connection(workspace, connection.id(), connection.tool()))
                         .toList();
                 require(keys.size() == 1);
                 sources.add(keys.getFirst());
@@ -113,7 +97,25 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
         return value;
     }
 
-    private record RepositorySource(long connection, String tool, String url) {}
+    /** Whether the connection had the repository of its own provider and origin in the workspace. */
+    private boolean monitors(Source connection, long repository) {
+        return jdbc.query(
+                        """
+            SELECT r.native_id,p.type,p.server_url FROM repository r
+            JOIN identity_provider_view p ON p.id=r.provider_id WHERE r.id=?
+            """,
+                        (rs, n) -> connection.tool().equals(rs.getString(2))
+                                && ScmOrigin.same(connection.origin(), rs.getString(3))
+                                && monitored(connection, rs.getLong(1)),
+                        repository)
+                .contains(true);
+    }
+
+    private boolean monitored(Source connection, long nativeId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM repository_to_monitor WHERE workspace_id=? AND connection_id=? AND native_id=?)
+            """, Boolean.class, workspace, connection.id(), nativeId));
+    }
 
     private record Submission(long work, long sender) {}
 
@@ -160,17 +162,22 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
 
     private long resolve(PersonCopyIdentity writer) {
         // A disabled identity can still own historical words. Never use a login or the current membership here.
-        var accounts = jdbc
-                .query(
-                        """
-            SELECT i.account_id,p.server_url FROM identity i JOIN identity_provider_view p ON p.id=i.provider_id
-            WHERE p.type=? AND i.provider_user_key=? AND i.provider_team_id=?
+        var providers = jdbc.query(
+                "SELECT id,server_url FROM identity_provider_view WHERE type=?",
+                (rs, n) -> ScmOrigin.same(rs.getString(2), writer.providerOrigin()) ? rs.getLong(1) : 0L,
+                writer.providerType());
+        var accounts = providers.stream()
+                .filter(id -> id > 0)
+                .flatMap(provider -> jdbc
+                        .query(
+                                """
+            SELECT account_id FROM identity WHERE provider_id=? AND provider_user_key=? AND provider_team_id=?
             """,
-                        (rs, n) -> ScmOrigin.same(rs.getString(2), writer.providerOrigin()) ? rs.getLong(1) : 0L,
-                        writer.providerType(),
-                        writer.subject(),
-                        Objects.requireNonNullElse(writer.teamId(), ""))
-                .stream()
+                                (rs, n) -> rs.getLong(1),
+                                provider,
+                                writer.subject(),
+                                Objects.requireNonNullElse(writer.teamId(), ""))
+                        .stream())
                 .filter(id -> id > 0)
                 .distinct()
                 .toList();

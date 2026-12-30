@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.adapter.ArtifactErasure;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;

@@ -2,16 +2,22 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRetentionProperties;
 import de.tum.cit.aet.hephaestus.work.evidence.ArchivedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -20,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * several practice versions. The frozen practice version owns the workflow link, even for blocked versions.
  * Work keeps the words under the original copy and step IDs. The usage ledger keeps the charges.
  */
+@NamedInterface(name = "stopped-upgrade", propagate = false)
 public final class StoppedReviewHistory {
     private final Connection session;
     private final JdbcTemplate jdbc;
@@ -39,7 +46,16 @@ public final class StoppedReviewHistory {
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
+    /** The previous server could keep the steps of a review longer than the evidence store keeps any copied text. */
+    public static Duration retention(Environment environment) {
+        var configured = Binder.get(environment)
+                .bindOrCreate("hephaestus.agent", ReviewRetentionProperties.class)
+                .payloadRetention();
+        return configured.compareTo(PinnedEvidence.LONGEST) < 0 ? configured : PinnedEvidence.LONGEST;
+    }
+
     /** The digest covers entire receipts, including rates, owners, attempts and nullable measurements. */
+    @NamedInterface(name = "stopped-upgrade", propagate = false)
     public record Ledger(
             long receipts,
             long calls,
@@ -50,6 +66,7 @@ public final class StoppedReviewHistory {
             BigDecimal reservedUsd,
             String digest) {}
 
+    @NamedInterface(name = "stopped-upgrade", propagate = false)
     public record Details(
             long retainedSteps,
             long retainedOutputs,
@@ -59,6 +76,7 @@ public final class StoppedReviewHistory {
             long mismatchedCopies,
             String digest) {}
 
+    @NamedInterface(name = "stopped-upgrade", propagate = false)
     public record Report(
             long workspace,
             long jobs,
@@ -78,6 +96,10 @@ public final class StoppedReviewHistory {
                     && details.mismatchedCopies() == 0
                     && ledger.open() == 0;
         }
+    }
+
+    public List<Long> workspaces() throws SQLException {
+        return stopped(() -> jdbc.query("SELECT id FROM workspace ORDER BY id", (rs, row) -> rs.getLong(1)));
     }
 
     /** Call once on each side of the switch. Never infer a workspace from a soft source or a payer. */

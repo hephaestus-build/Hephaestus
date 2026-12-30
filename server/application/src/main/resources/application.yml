@@ -488,6 +488,11 @@ hephaestus:
             open-request:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_CAPACITY:1200}
                 period: ${HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_PERIOD:1m}
+            # The pages of work, reviews and feedback — keyed by account. A page of a running review asks three times
+            # every 3 seconds, so the default carries ten such pages.
+            work-read:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_WORK_READ_CAPACITY:600}
+                period: ${HEPHAESTUS_RATE_LIMIT_WORK_READ_PERIOD:1m}
             # Operations that ask a connected provider, such as a token check or a channel list — keyed by account. An open
             # settings page reads some of them every minute.
             provider-call:

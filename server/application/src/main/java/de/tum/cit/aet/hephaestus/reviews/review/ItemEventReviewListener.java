@@ -22,17 +22,37 @@ public class ItemEventReviewListener {
     private final ReviewRequestTransactions transactions;
     private final ReviewDue due;
     private final ReviewStarts starts;
+    private final ReviewOccasionAttempts attempts;
     private final Clock clock;
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventRecorded recorded) {
-        recover(recorded);
+        if (!store(recorded)) return;
+        try {
+            claim(recorded);
+        } catch (RuntimeException failure) {
+            // The stored occasion stays due, and ReviewOccasionPass claims it again. The publication has done its work.
+            attempts.failed(recorded.workspaceId(), recorded.eventId(), failure);
+        }
     }
 
     void recover(ItemEventRecorded recorded) {
-        long workspace = recorded.workspaceId();
-        long item = recorded.itemId();
-        if (transactions.write(() -> items.lockIfPresent(workspace, item).isPresent() && decisions.record(recorded)))
-            due.run(workspace, item, recorded.eventId(), clock.instant(), starts.enabled(), Instant.EPOCH);
+        if (store(recorded)) claim(recorded);
+    }
+
+    private boolean store(ItemEventRecorded recorded) {
+        return transactions.write(() ->
+                items.lockIfPresent(recorded.workspaceId(), recorded.itemId()).isPresent()
+                        && decisions.record(recorded));
+    }
+
+    private void claim(ItemEventRecorded recorded) {
+        due.run(
+                recorded.workspaceId(),
+                recorded.itemId(),
+                recorded.eventId(),
+                clock.instant(),
+                starts.enabled(),
+                Instant.EPOCH);
     }
 }
