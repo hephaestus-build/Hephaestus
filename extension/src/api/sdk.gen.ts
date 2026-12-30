@@ -12722,7 +12722,7 @@ export const getWorkDurations = <ThrowOnError extends boolean = false>(
 /**
  * List the work that a query selects and that you can open in its tool
  *
- * It needs a tool, a type, a status, a person or a place. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
+ * It needs a tool, a type, a status or a person. Work that two connections import is one item. Without `of=activity`, a list without a type holds pull requests, merge requests and issues, and threads, documents and boards take only their type.
  */
 export const listWorkItems = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkItemsData, ThrowOnError>,

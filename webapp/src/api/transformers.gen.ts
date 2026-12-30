@@ -6645,22 +6645,16 @@ const workPersonSchemaResponseTransformer = (data: any) => {
 };
 
 const workItemRowSchemaResponseTransformer = (data: any) => {
-	if (data.closedAt) {
-		data.closedAt = new Date(data.closedAt);
-	}
 	if (data.lastEventAt) {
 		data.lastEventAt = new Date(data.lastEventAt);
-	}
-	if (data.mergedAt) {
-		data.mergedAt = new Date(data.mergedAt);
 	}
 	if (data.openedAt) {
 		data.openedAt = new Date(data.openedAt);
 	}
 	data.people = data.people.map((item: any) => workPersonSchemaResponseTransformer(item));
 	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
-	if (data.reviewRequestedAt) {
-		data.reviewRequestedAt = new Date(data.reviewRequestedAt);
+	if (data.waitingSince) {
+		data.waitingSince = new Date(data.waitingSince);
 	}
 	return data;
 };

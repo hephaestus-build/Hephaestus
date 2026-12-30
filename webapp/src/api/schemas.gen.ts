@@ -26160,7 +26160,7 @@ export const WorkCountsSchema = {
 		total: {
 			$ref: "#/components/schemas/WorkCount",
 			description:
-				"Absent if the query names not exactly one type, if you can read no place with this work, or if its tool did not answer in full. That is not zero",
+				"Absent if the query names not exactly one type, if this work can be nowhere that you can read, or if its tool did not answer in full. That is not zero",
 		},
 	},
 	required: ["asOf", "groups", "incomplete", "moreGroups"],
@@ -26463,23 +26463,8 @@ export const WorkItemRowSchema = {
 	type: "object",
 	description: "One item of work with the facts its tool shows in a list",
 	properties: {
-		closedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		commentCount: {
-			type: "integer",
-			format: "int32",
-			description: "Absent if the tool did not report a count",
-		},
 		id: {
 			type: "string",
-		},
-		labels: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkLabel",
-			},
 		},
 		lastEventAt: {
 			type: "string",
@@ -26490,14 +26475,6 @@ export const WorkItemRowSchema = {
 		lastEventKind: {
 			type: "string",
 			description: "What that change was, where the tool told it",
-		},
-		mergedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		milestone: {
-			type: "string",
-			description: "Title of the milestone",
 		},
 		openedAt: {
 			type: "string",
@@ -26511,54 +26488,31 @@ export const WorkItemRowSchema = {
 				$ref: "#/components/schemas/WorkPerson",
 			},
 		},
-		placeKey: {
-			type: "string",
-			description: "Key of the place that holds the item, as the list of places gives it",
-		},
 		reference: {
 			$ref: "#/components/schemas/VisibleReference",
-		},
-		reviewRequestedAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"When the reader's own review was requested; absent if it is not, or if no time is stored. The time of a request to somebody else is only in the item",
-		},
-		sourceBranch: {
-			type: "string",
 		},
 		status: {
 			type: "string",
 			description: "The one status of the item, as its tool lists it; absent if its type has none",
-		},
-		targetBranch: {
-			type: "string",
 		},
 		type: {
 			type: "string",
 			description:
 				"The type of the work: its tool and the tool's name, such as `github.pull_request`",
 		},
+		waitingSince: {
+			type: "string",
+			format: "date-time",
+			description:
+				"Since when the item waits for the reader; absent if it does not, or if that is not known. In GitHub and GitLab: when the reader's own review was requested, while it is open. That it waits for somebody else is only in the item",
+		},
 	},
-	required: ["id", "labels", "people", "reference", "type"],
+	required: ["id", "people", "reference", "type"],
 } as const;
 
 export const WorkItemTypeSchema = {
 	type: "string",
 	enum: ["PULL_REQUEST", "ISSUE"],
-} as const;
-
-export const WorkLabelSchema = {
-	type: "object",
-	properties: {
-		color: {
-			type: "string",
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["name"],
 } as const;
 
 export const WorkLatestSchema = {

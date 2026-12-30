@@ -23545,16 +23545,6 @@ paths:
             - open
             - merged
             - closed
-      - description: Keys of places; each includes the places inside it
-        in: query
-        name: place
-        required: false
-        schema:
-          type: array
-          description: Keys of places; each includes the places inside it
-          items:
-            type: string
-            description: Keys of places; each includes the places inside it
       - description: "Keys of people, or `me`"
         in: query
         name: person
@@ -23612,8 +23602,8 @@ paths:
           enum:
           - first-review
           - merge
-      - description: "One or two of type, status, place, person, stage, day, week.\
-          \ Activity has no status and no stage"
+      - description: "One or two of type, status, person, stage, day, week. Activity\
+          \ has no status and no stage"
         in: query
         name: by
         required: false
@@ -23657,20 +23647,6 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - description: "`items`, the default, is stored work as it is now. `activity`\
-          \ is the work on which something happened from `from` to `to`, in every\
-          \ tool"
-        in: query
-        name: of
-        required: false
-        schema:
-          type: string
-          description: "`items`, the default, is stored work as it is now. `activity`\
-            \ is the work on which something happened from `from` to `to`, in every\
-            \ tool"
-          enum:
-          - items
-          - activity
       - description: "Tools, such as `github`: the work of all their connections"
         in: query
         name: tool
@@ -23696,8 +23672,6 @@ paths:
         required: false
         schema:
           type: array
-          description: Each item has exactly one. `open` is open work that waits for
-            nothing known
           items:
             type: string
             enum:
@@ -23709,40 +23683,6 @@ paths:
             - open
             - merged
             - closed
-      - description: Keys of places; each includes the places inside it
-        in: query
-        name: place
-        required: false
-        schema:
-          type: array
-          description: Keys of places; each includes the places inside it
-          items:
-            type: string
-            description: Keys of places; each includes the places inside it
-      - description: "Keys of people, or `me`"
-        in: query
-        name: person
-        required: false
-        schema:
-          type: array
-          description: "Keys of people, or `me`"
-          items:
-            type: string
-            description: "Keys of people, or `me`"
-      - description: "What the person is to the work. With `status=review`, `reviewer`\
-          \ is somebody whose review is still requested"
-        in: query
-        name: role
-        required: false
-        schema:
-          type: string
-          description: "What the person is to the work. With `status=review`, `reviewer`\
-            \ is somebody whose review is still requested"
-          enum:
-          - author
-          - reviewer
-          - reviewed
-          - assignee
       - description: First UTC day of the period
         in: query
         name: from
@@ -23766,17 +23706,17 @@ paths:
           - opened
           - review
           - merged
-      - description: Only items that have this step
+      - description: The step to measure. The request must name one
         in: query
         name: measure
         required: false
         schema:
           type: string
-          description: Only items that have this step
+          description: The step to measure. The request must name one
           enum:
           - first-review
           - merge
-      - description: "One or two of type, place"
+      - description: Only type
         in: query
         name: by
         required: false
@@ -23809,10 +23749,10 @@ paths:
       - work-item
   /workspaces/{workspaceSlug}/work/items:
     get:
-      description: "It needs a tool, a type, a status, a person or a place. Work that\
-        \ two connections import is one item. Without `of=activity`, a list without\
-        \ a type holds pull requests, merge requests and issues, and threads, documents\
-        \ and boards take only their type."
+      description: "It needs a tool, a type, a status or a person. Work that two connections\
+        \ import is one item. Without `of=activity`, a list without a type holds pull\
+        \ requests, merge requests and issues, and threads, documents and boards take\
+        \ only their type."
       operationId: listWorkItems
       parameters:
       - description: Workspace slug
@@ -23876,16 +23816,6 @@ paths:
             - open
             - merged
             - closed
-      - description: Keys of places; each includes the places inside it
-        in: query
-        name: place
-        required: false
-        schema:
-          type: array
-          description: Keys of places; each includes the places inside it
-          items:
-            type: string
-            description: Keys of places; each includes the places inside it
       - description: "Keys of people, or `me`"
         in: query
         name: person
@@ -45759,8 +45689,8 @@ components:
           description: The UTC day after the last day of the period
         total:
           $ref: "#/components/schemas/WorkCount"
-          description: "Absent if the query names not exactly one type, if you can\
-            \ read no place with this work, or if its tool did not answer in full.\
+          description: "Absent if the query names not exactly one type, if this work\
+            \ can be nowhere that you can read, or if its tool did not answer in full.\
             \ That is not zero"
       required:
       - asOf
@@ -46020,19 +45950,8 @@ components:
       type: object
       description: One item of work with the facts its tool shows in a list
       properties:
-        closedAt:
-          type: string
-          format: date-time
-        commentCount:
-          type: integer
-          format: int32
-          description: Absent if the tool did not report a count
         id:
           type: string
-        labels:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkLabel"
         lastEventAt:
           type: string
           format: date-time
@@ -46041,12 +45960,6 @@ components:
         lastEventKind:
           type: string
           description: "What that change was, where the tool told it"
-        mergedAt:
-          type: string
-          format: date-time
-        milestone:
-          type: string
-          description: Title of the milestone
         openedAt:
           type: string
           format: date-time
@@ -46056,33 +45969,25 @@ components:
             \ cannot see is left out"
           items:
             $ref: "#/components/schemas/WorkPerson"
-        placeKey:
-          type: string
-          description: "Key of the place that holds the item, as the list of places\
-            \ gives it"
         reference:
           $ref: "#/components/schemas/VisibleReference"
-        reviewRequestedAt:
-          type: string
-          format: date-time
-          description: "When the reader's own review was requested; absent if it is\
-            \ not, or if no time is stored. The time of a request to somebody else\
-            \ is only in the item"
-        sourceBranch:
-          type: string
         status:
           type: string
           description: "The one status of the item, as its tool lists it; absent if\
             \ its type has none"
-        targetBranch:
-          type: string
         type:
           type: string
           description: "The type of the work: its tool and the tool's name, such as\
             \ `github.pull_request`"
+        waitingSince:
+          type: string
+          format: date-time
+          description: "Since when the item waits for the reader; absent if it does\
+            \ not, or if that is not known. In GitHub and GitLab: when the reader's\
+            \ own review was requested, while it is open. That it waits for somebody\
+            \ else is only in the item"
       required:
       - id
-      - labels
       - people
       - reference
       - type
@@ -46091,15 +45996,6 @@ components:
       enum:
       - PULL_REQUEST
       - ISSUE
-    WorkLabel:
-      type: object
-      properties:
-        color:
-          type: string
-        name:
-          type: string
-      required:
-      - name
     WorkLatest:
       type: object
       properties:

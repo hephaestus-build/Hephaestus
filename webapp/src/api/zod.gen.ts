@@ -9040,11 +9040,6 @@ export const zActivitySourcePeople = z.object({
 	source: zProviderReference,
 });
 
-export const zWorkLabel = z.object({
-	color: z.string().optional(),
-	name: z.string(),
-});
-
 export const zWorkLatest = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	event: z.string().optional(),
@@ -9181,27 +9176,15 @@ export const zWorkPerson = z.object({
  * One item of work with the facts its tool shows in a list
  */
 export const zWorkItemRow = z.object({
-	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	commentCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
 	id: z.string(),
-	labels: z.array(zWorkLabel),
 	lastEventAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastEventKind: z.string().optional(),
-	mergedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	milestone: z.string().optional(),
 	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	people: z.array(zWorkPerson),
-	placeKey: z.string().optional(),
 	reference: zVisibleReference,
-	reviewRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	sourceBranch: z.string().optional(),
 	status: z.string().optional(),
-	targetBranch: z.string().optional(),
 	type: z.string(),
+	waitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
 /**

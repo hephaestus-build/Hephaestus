@@ -11920,7 +11920,7 @@ export type WorkCounts = {
 	 */
 	to?: string;
 	/**
-	 * Absent if the query names not exactly one type, if you can read no place with this work, or if its tool did not answer in full. That is not zero
+	 * Absent if the query names not exactly one type, if this work can be nowhere that you can read, or if its tool did not answer in full. That is not zero
 	 */
 	total?: WorkCount;
 };
@@ -12108,13 +12108,7 @@ export type WorkItemList = {
  * One item of work with the facts its tool shows in a list
  */
 export type WorkItemRow = {
-	closedAt?: string;
-	/**
-	 * Absent if the tool did not report a count
-	 */
-	commentCount?: number;
 	id: string;
-	labels: Array<WorkLabel>;
 	/**
 	 * When the tool last recorded a change. For activity, when the latest event of the query was
 	 */
@@ -12123,43 +12117,27 @@ export type WorkItemRow = {
 	 * What that change was, where the tool told it
 	 */
 	lastEventKind?: string;
-	mergedAt?: string;
-	/**
-	 * Title of the milestone
-	 */
-	milestone?: string;
 	openedAt?: string;
 	/**
 	 * The author, assignees and requested reviewers. A person you cannot see is left out
 	 */
 	people: Array<WorkPerson>;
-	/**
-	 * Key of the place that holds the item, as the list of places gives it
-	 */
-	placeKey?: string;
 	reference: VisibleReference;
-	/**
-	 * When the reader's own review was requested; absent if it is not, or if no time is stored. The time of a request to somebody else is only in the item
-	 */
-	reviewRequestedAt?: string;
-	sourceBranch?: string;
 	/**
 	 * The one status of the item, as its tool lists it; absent if its type has none
 	 */
 	status?: string;
-	targetBranch?: string;
 	/**
 	 * The type of the work: its tool and the tool's name, such as `github.pull_request`
 	 */
 	type: string;
+	/**
+	 * Since when the item waits for the reader; absent if it does not, or if that is not known. In GitHub and GitLab: when the reader's own review was requested, while it is open. That it waits for somebody else is only in the item
+	 */
+	waitingSince?: string;
 };
 
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
-
-export type WorkLabel = {
-	color?: string;
-	name: string;
-};
 
 export type WorkLatest = {
 	at: string;
@@ -32386,10 +32364,6 @@ export type GetWorkCountsData = {
 			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
 		>;
 		/**
-		 * Keys of places; each includes the places inside it
-		 */
-		place?: Array<string>;
-		/**
 		 * Keys of people, or `me`
 		 */
 		person?: Array<string>;
@@ -32411,7 +32385,7 @@ export type GetWorkCountsData = {
 		 */
 		measure?: "first-review" | "merge";
 		/**
-		 * One or two of type, status, place, person, stage, day, week. Activity has no status and no stage
+		 * One or two of type, status, person, stage, day, week. Activity has no status and no stage
 		 */
 		by?: Array<string>;
 	};
@@ -32450,10 +32424,6 @@ export type GetWorkDurationsData = {
 	};
 	query?: {
 		/**
-		 * `items`, the default, is stored work as it is now. `activity` is the work on which something happened from `from` to `to`, in every tool
-		 */
-		of?: "items" | "activity";
-		/**
 		 * Tools, such as `github`: the work of all their connections
 		 */
 		tool?: Array<string>;
@@ -32461,24 +32431,9 @@ export type GetWorkDurationsData = {
 		 * Types of work: the tool and its name, such as `github.pull_request`
 		 */
 		type?: Array<string>;
-		/**
-		 * Each item has exactly one. `open` is open work that waits for nothing known
-		 */
 		status?: Array<
 			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
 		>;
-		/**
-		 * Keys of places; each includes the places inside it
-		 */
-		place?: Array<string>;
-		/**
-		 * Keys of people, or `me`
-		 */
-		person?: Array<string>;
-		/**
-		 * What the person is to the work. With `status=review`, `reviewer` is somebody whose review is still requested
-		 */
-		role?: "author" | "reviewer" | "reviewed" | "assignee";
 		/**
 		 * First UTC day of the period
 		 */
@@ -32489,11 +32444,11 @@ export type GetWorkDurationsData = {
 		to?: string;
 		stage?: "opened" | "review" | "merged";
 		/**
-		 * Only items that have this step
+		 * The step to measure. The request must name one
 		 */
 		measure?: "first-review" | "merge";
 		/**
-		 * One or two of type, place
+		 * Only type
 		 */
 		by?: Array<string>;
 	};
@@ -32549,10 +32504,6 @@ export type ListWorkItemsData = {
 		status?: Array<
 			"draft" | "changes" | "failed" | "review" | "merge" | "open" | "merged" | "closed"
 		>;
-		/**
-		 * Keys of places; each includes the places inside it
-		 */
-		place?: Array<string>;
 		/**
 		 * Keys of people, or `me`
 		 */

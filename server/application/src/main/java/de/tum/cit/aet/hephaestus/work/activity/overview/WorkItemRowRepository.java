@@ -47,7 +47,6 @@ import org.hibernate.query.NativeQuery;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -229,8 +228,7 @@ class WorkItemRowRepository {
             ,w.created_at,""" + LAST + """
             ,w.author_id\s""";
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Admitted admit(long workspaceId, long accountId) {
+    private Admitted admit(long workspaceId, long accountId) {
         return new Admitted(workspaceId, accountId, access.features(workspaceId, accountId));
     }
 
@@ -291,7 +289,7 @@ class WorkItemRowRepository {
     }
 
     /** @param oldestFirst by opening, oldest first; otherwise by the latest recorded change, newest first */
-    Listed page(
+    public Listed page(
             long workspaceId,
             long accountId,
             Filter filter,
@@ -301,8 +299,7 @@ class WorkItemRowRepository {
         return page(admit(workspaceId, accountId), filter, oldestFirst, after, size);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Listed page(Admitted reader, Filter filter, boolean oldestFirst, @Nullable TimeIdCursor after, int size) {
+    private Listed page(Admitted reader, Filter filter, boolean oldestFirst, @Nullable TimeIdCursor after, int size) {
         var statement = new Statement(reader, resolved(reader, filter));
         var sql = new StringBuilder(ROW).append(statement.text(""));
         if (after != null) {
@@ -332,12 +329,11 @@ class WorkItemRowRepository {
      * @param previous the same question for the period before; null if the question has no such period
      * @param by keys of {@link #GROUP}, {@code day}, {@code stage} or {@code person}; the service checked them
      */
-    Counted counts(long workspaceId, long accountId, Filter filter, @Nullable Filter previous, List<String> by) {
+    public Counted counts(long workspaceId, long accountId, Filter filter, @Nullable Filter previous, List<String> by) {
         return counts(admit(workspaceId, accountId), filter, previous, by);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public Counted counts(Admitted reader, Filter asked, @Nullable Filter before, List<String> by) {
+    private Counted counts(Admitted reader, Filter asked, @Nullable Filter before, List<String> by) {
         var filter = resolved(reader, asked);
         // Both periods ask for the same people.
         var previous = before == null || filter.users() == null ? before : before.with(filter.users());
@@ -500,7 +496,7 @@ class WorkItemRowRepository {
     }
 
     /** Whether the reader may read a repository that can hold work of this type. */
-    boolean offered(long workspaceId, long accountId, String type) {
+    public boolean offered(long workspaceId, long accountId, String type) {
         var all = Filter.ALL;
         return new Statement(
                         admit(workspaceId, accountId),

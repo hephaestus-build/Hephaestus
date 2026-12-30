@@ -88,6 +88,38 @@ public class WorkItemController {
                     description = "Only items that have this step")
             String measure) {}
 
+    /** The question of a duration. It has no person and no role: ADR 0202 rule 3 allows no time of one person's work. */
+    public record WorkDurationQueryParams(
+            @Nullable @Schema(description = "Tools, such as `github`: the work of all their connections")
+            List<String> tool,
+
+            @Nullable @Schema(description = "Types of work: the tool and its name, such as `github.pull_request`")
+            List<String> type,
+
+            @Nullable
+            @ArraySchema(
+                    schema =
+                            @Schema(
+                                    allowableValues = {
+                                        "draft", "changes", "failed", "review", "merge", "open", "merged", "closed"
+                                    }))
+            List<String> status,
+
+            @Nullable @Schema(description = "First UTC day of the period")
+            String from,
+
+            @Nullable @Schema(description = "The UTC day after the last day of the period")
+            String to,
+
+            @Nullable @Schema(allowableValues = {"opened", "review", "merged"})
+            String stage,
+
+            @Nullable
+            @Schema(
+                    allowableValues = {"first-review", "merge"},
+                    description = "The step to measure. The request must name one")
+            String measure) {}
+
     @GetMapping("/items")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
@@ -148,7 +180,7 @@ public class WorkItemController {
             summary = "Give the median and quartiles of a step for the work that a query selects, never for one person")
     public WorkDurationsDTO getWorkDurations(
             WorkspaceContext workspace,
-            @ParameterObject WorkItemQueryParams keys,
+            @ParameterObject WorkDurationQueryParams keys,
             @RequestParam(required = false) @Nullable @Parameter(description = "Only type") List<String> by,
             @Parameter(hidden = true) @RequestParam MultiValueMap<String, String> parameters) {
         return reads.durations(

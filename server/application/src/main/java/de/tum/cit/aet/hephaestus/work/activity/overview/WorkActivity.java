@@ -99,11 +99,11 @@ class WorkActivity {
     }
 
     /** Whether the activity of this tool can be read. If not, an answer about it is incomplete and never zero. */
-    boolean covers(IntegrationKind tool) {
+    public boolean covers(IntegrationKind tool) {
         return readers.stream().anyMatch(reader -> reader.covers(tool));
     }
 
-    Found read(long workspaceId, long accountId, Filter filter, Instant from, Instant to) {
+    public Found read(long workspaceId, long accountId, Filter filter, Instant from, Instant to) {
         var events = new ArrayList<Event>();
         var incomplete = new HashSet<Origin>();
         for (var reader : readers) {
