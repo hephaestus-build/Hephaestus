@@ -129,6 +129,7 @@ export const Default = meta.story({
 			STANDARD_PAGE_WIDTH,
 		);
 		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByText("Your latest activity")).toHaveTextContent("Week of");
 		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
 		await expect(args.onViewChange).toHaveBeenCalledWith("open");
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();

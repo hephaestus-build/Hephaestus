@@ -47,6 +47,14 @@ export const PersonWithoutPhoto = meta.story({
 	},
 });
 
+export const QuietPerson = meta.story({
+	args: { ...PersonWithoutPhoto.input.args, quiet: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("S")).toHaveStyle({ width: "16px", height: "16px" });
+		await expect(canvas.getByRole("link")).toHaveAccessibleName(/^Sam sam-west .*GitLab/u);
+	},
+});
+
 export const QuietPlaces = meta.story({
 	render: () => (
 		<ItemScope items={[merge.place, mirror.place]}>

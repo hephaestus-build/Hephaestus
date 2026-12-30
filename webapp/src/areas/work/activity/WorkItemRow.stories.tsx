@@ -34,7 +34,7 @@ const meta = preview.meta({
 		),
 		withStandardPage,
 	],
-	args: { work: reviewRequest, viewerId: ada.id },
+	args: { work: reviewRequest },
 });
 
 export const Default = meta.story({
@@ -77,8 +77,7 @@ export const ManyReviewers = meta.story({
 export const ChangesRequested = meta.story({
 	args: { work: changesRequestedPullRequest },
 	play: async ({ canvas }) => {
-		// Ada's own pull request names no author.
-		await expect(canvas.queryByText("Ada Lovelace")).not.toBeInTheDocument();
+		await expect(canvas.getByText("Ada Lovelace")).toBeVisible();
 		await expect(
 			canvas.getByRole("img", { name: /Bob Brenner.*requested changes/u }),
 		).toBeVisible();
@@ -120,16 +119,15 @@ export const TeamRequest = meta.story({
 	},
 });
 
-/** GitLab's merge request, in its own icons and colours; it is Bob's own, so it names nobody. */
 export const GitLab = meta.story({
-	args: { work: gitLabMergeRequest, viewerId: bob.id },
+	args: { work: gitLabMergeRequest },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: /!42.*Merge request.*aet\/pipelines.*GitLab.*Open/u }),
 		).toBeVisible();
 		await expect(await canvas.findByText("Pipeline failed")).toBeVisible();
 		await expect(canvas.queryByText("Approved")).not.toBeInTheDocument();
-		await expect(canvas.queryByText("Bob Brenner")).not.toBeInTheDocument();
+		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 	},
 });
 

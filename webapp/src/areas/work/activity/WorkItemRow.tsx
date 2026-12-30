@@ -13,8 +13,6 @@ import { WorkRowContent } from "./WorkRowContent";
 
 export interface WorkItemRowProps {
 	work: WorkItem;
-	/** Whose list the row is in; the author is named only when it is someone else. */
-	viewerId: number;
 	/**
 	 * "Request review" at the row's end, on work the reader may ask a review of; `asking` while the
 	 * ask is on its way. Absent where no review can be asked for from here.
@@ -23,8 +21,8 @@ export interface WorkItemRowProps {
 }
 
 /** Reviewer verdicts, team requests and checks are independent of the work’s lifecycle. */
-export function WorkItemRow({ work, viewerId, reviewNow }: WorkItemRowProps) {
-	const { reference, author } = work;
+export function WorkItemRow({ work, reviewNow }: WorkItemRowProps) {
+	const { reference } = work;
 	const scope = useRefScope();
 	const target = isAvailableReference(reference)
 		? describeRef(reference, "placed", scope)
@@ -39,8 +37,7 @@ export function WorkItemRow({ work, viewerId, reviewNow }: WorkItemRowProps) {
 		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
 				<WorkRowContent
-					reference={reference}
-					author={target && author?.id !== viewerId ? author : undefined}
+					work={work}
 					captions={
 						target
 							? [

@@ -27,7 +27,7 @@ export function ActivityViews<View extends WorkSearch["list"]>({
 	children,
 	...range
 }: ActivityViewsProps<View>) {
-	const personal = subject.people === "one";
+	const personal = subject.people !== "several";
 	const items = (
 		<ActivityPeriodSection period={range.period}>
 			<ActivityWorkLog state={timeline} subject={subject} />

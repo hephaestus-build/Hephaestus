@@ -145,7 +145,7 @@ export function timelineAxis(period: ActivityPeriod, today: Date, dates: readonl
 		if (unit === "year") {
 			bottom = last.getFullYear() === first.getFullYear() ? "" : String(last.getFullYear());
 		}
-		return { first, after, top, bottom, label: formatDayRange(first, last) };
+		return { first, after, unit, top, bottom, label: formatDayRange(first, last) };
 	});
 }
 

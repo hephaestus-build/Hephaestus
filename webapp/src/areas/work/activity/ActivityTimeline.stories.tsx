@@ -1,12 +1,17 @@
 import type { ComponentProps } from "react";
 import { expect, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import type { ActivityWork } from "@/api/types.gen";
+import type { ActivityKind, ActivityWork, WorkItem } from "@/api/types.gen";
 import { ItemGroup } from "@/components/ui/item";
-import { ItemReference } from "@/integrations/items/ItemReference";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { useWorkGlyph } from "@/integrations/registry";
+import { isAvailableReference } from "@/lib/item-reference";
 import {
 	ada,
+	assignedIssue,
+	draftPullRequest,
+	mergedPullRequest,
+	reviewRequest,
 	bob,
 	chen,
 	dana,
@@ -271,5 +276,72 @@ export const WithoutPlace = meta.story({
 		await expect(canvas.queryByText("by")).toBeNull();
 		await userEvent.click(expand);
 		await expect(expand).toHaveAttribute("aria-expanded", "false");
+	},
+});
+
+function singleEvent(work: WorkItem, kind: ActivityKind): ActivityWork {
+	const { reference, author: writer } = work;
+	if (!isAvailableReference(reference) || !writer) {
+		throw new Error("Missing work or author");
+	}
+	const occurredAt = stamp(24, 16);
+	return {
+		id: String(work.id),
+		work: { ...work, reference: { ...reference, state: undefined, traits: undefined } },
+		hasLinkedWork: false,
+		people: [writer],
+		actions: [{ kind, count: 1 }],
+		occurrences: [{ kind, occurredAt, actorId: writer.id }],
+		lastOccurredAt: occurredAt,
+	};
+}
+
+const current = [
+	singleEvent(mergedPullRequest, "PULL_REQUEST_MERGED"),
+	singleEvent({ ...assignedIssue, state: "CLOSED" }, "ISSUE_CLOSED"),
+	singleEvent({ ...reviewRequest, author: dana }, "PULL_REQUEST_OPENED"),
+	singleEvent(draftPullRequest, "PULL_REQUEST_OPENED"),
+	singleEvent({ ...gitLabMergeRequest, state: "MERGED" }, "COMMENTED"),
+];
+
+/** The references have no state. The latest event in the period can differ from the current state. */
+export const CurrentState = meta.story({
+	args: { columns: timelineAxis({ kind: "preset", preset: "30d" }, today, []) },
+	render: ({ columns: axis }) => (
+		<ItemScope items={current.flatMap((item) => item.people.map((person) => person.reference))}>
+			<ActivityTimeline columns={axis}>
+				<ol className="divide-y">
+					{current.map((item) => (
+						<ActivityTimelineRow
+							key={item.id}
+							item={item}
+							columns={axis}
+							today={today}
+							workspaceSlug="atlas"
+						/>
+					))}
+				</ol>
+			</ActivityTimeline>
+		</ItemScope>
+	),
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("link", { name: /#2294.*Pull request.*Merged/u }),
+		).toBeVisible();
+		await expect(await canvas.findByRole("link", { name: /#1374.*Issue.*Closed/u })).toBeVisible();
+		await expect(
+			await canvas.findByRole("link", { name: /#2315.*Pull request.*Draft/u }),
+		).toBeVisible();
+		await expect(
+			await canvas.findByRole("link", { name: /!42.*Merge request.*Merged/u }),
+		).toBeVisible();
+		await expect(
+			canvas.getByRole("button", { name: /!42.*Commented.*Bob Brenner/u }),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /#2294.*Merged/u })).not.toHaveTextContent(
+			"Ada Lovelace",
+		);
+		await expect(canvas.getAllByText("by")).toHaveLength(current.length);
+		await expectNoPageOverflow();
 	},
 });

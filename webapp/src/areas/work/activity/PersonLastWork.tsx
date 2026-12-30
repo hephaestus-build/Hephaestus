@@ -14,7 +14,7 @@ export function PersonLastWork({ lastWork: { work, occurredAt } }: PersonLastWor
 	return (
 		<div className="@container/last-work grid w-[calc(100vw-14.5rem)] min-w-0 gap-1 whitespace-normal sm:w-72">
 			{work ? (
-				<WorkRowContent reference={work.reference} captions={[when]} />
+				<WorkRowContent work={work} captions={[when]} />
 			) : (
 				<>
 					<span className="text-muted-foreground">{goneWork([])}</span>

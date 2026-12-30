@@ -100,7 +100,7 @@ export function ActivityPage({
 				view={view}
 				onViewChange={onViewChange}
 				itemsOnly={itemsOnly}
-				subject={{ people: "one", userId }}
+				subject={{ people: "you", userId }}
 				timeline={timeline}
 				filters={sourcePicker}
 				period={period}

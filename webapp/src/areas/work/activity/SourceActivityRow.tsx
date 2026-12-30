@@ -73,7 +73,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 					<ItemContent>
 						<WorkRowContent
 							latestEvent={events[0]?.label}
-							reference={reference}
+							work={item}
 							inPlace={inPlace || placeName(reference) === undefined}
 							captions={[]}
 						/>

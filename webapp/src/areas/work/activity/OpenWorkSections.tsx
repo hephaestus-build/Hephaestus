@@ -83,12 +83,7 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 			<Section size="lg" title="Needs you">
 				{ready ? (
 					<div className="space-y-4">
-						<GroupLists
-							groups={COUNTED}
-							items={ready.groups}
-							viewerId={ready.openWork.viewerId}
-							reviewNow={reviewNow}
-						/>
+						<GroupLists groups={COUNTED} items={ready.groups} reviewNow={reviewNow} />
 						{COUNTED.every((group) => ready.groups[group].length === 0) && (
 							<div className="space-y-1 text-sm text-muted-foreground">
 								<p className="flex items-center gap-2">
@@ -99,11 +94,7 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 								<p>Hephaestus checks which work you can access before showing it here.</p>
 							</div>
 						)}
-						<WaitingOnOthers
-							items={ready.groups}
-							viewerId={ready.openWork.viewerId}
-							reviewNow={reviewNow}
-						/>
+						<WaitingOnOthers items={ready.groups} reviewNow={reviewNow} />
 						<Truncation
 							lists={[
 								{ list: ready.openWork.reviewRequests, of: "your review requests" },
@@ -124,7 +115,6 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 					<div className="space-y-4">
 						<WorkList
 							items={ready.openWork.issues.content}
-							viewerId={ready.openWork.viewerId}
 							reviewNow={reviewNow}
 							empty="No assigned issues to show"
 						/>
@@ -141,12 +131,11 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 interface GroupListsProps {
 	groups: readonly OpenWorkGroup[];
 	items: Record<OpenWorkGroup, WorkItem[]>;
-	viewerId: number;
 	reviewNow?: OpenWorkReviewNow;
 }
 
 /** Each group that holds anything, as a subsection heading over its bordered list. */
-function GroupLists({ groups, items, viewerId, reviewNow }: GroupListsProps) {
+function GroupLists({ groups, items, reviewNow }: GroupListsProps) {
 	return groups
 		.filter((group) => items[group].length > 0)
 		.map((group) => (
@@ -154,7 +143,6 @@ function GroupLists({ groups, items, viewerId, reviewNow }: GroupListsProps) {
 				key={group}
 				group={group}
 				items={items[group]}
-				viewerId={viewerId}
 				reviewNow={AUTHORED_GROUPS.has(group) ? reviewNow : undefined}
 			/>
 		));
@@ -199,13 +187,11 @@ function WaitingOnOthers({ items, ...rest }: Omit<GroupListsProps, "groups">) {
 function WorkList({
 	group,
 	items,
-	viewerId,
 	reviewNow,
 	empty,
 }: {
 	group?: OpenWorkGroup;
 	items: WorkItem[];
-	viewerId: number;
 	reviewNow?: OpenWorkReviewNow;
 	/** What an empty list says in one line; a group with nothing in it is not drawn at all. */
 	empty?: string;
@@ -222,7 +208,6 @@ function WorkList({
 					<WorkItemRow
 						key={work.id}
 						work={work}
-						viewerId={viewerId}
 						reviewNow={
 							reviewNow && {
 								onReviewNow: () => reviewNow.onReviewNow(work),

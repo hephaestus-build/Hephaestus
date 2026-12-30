@@ -1,33 +1,33 @@
 import type { ReactNode } from "react";
-import type { UserInfo, WorkItem } from "@/api/types.gen";
 import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { ItemDescription, ItemTitle } from "@/components/ui/item";
 import { ItemReference, useRefScope } from "@/integrations/items/ItemReference";
 import { describeRef, richDetails } from "@/integrations/items/ladder";
-import { isVisibleReference } from "@/lib/item-reference";
+import { useWorkReference, type ReferencedWork } from "@/integrations/items/work-reference";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { capitalise, hasText } from "@/lib/text";
 
 /** One reference with its source and the facts the reader can see in this list. */
 export function WorkRowContent({
-	reference,
-	author,
+	work,
 	inPlace = false,
 	latestEvent,
 	captions,
 }: {
-	reference: WorkItem["reference"];
-	author?: UserInfo;
+	work: ReferencedWork;
 	/** The enclosing group already names the source and place. */
 	inPlace?: boolean;
 	latestEvent?: string;
 	captions: readonly ReactNode[];
 }) {
 	const scope = useRefScope();
+	const reference = useWorkReference(work);
+	const author = work.author?.reference;
 	const ref = isVisibleReference(reference) ? describeRef(reference, "named", scope) : undefined;
 	const Mark = ref?.visual.mark;
 	return (
 		<>
-			<ItemTitle>
+			<ItemTitle className="text-balance *:first:ps-5 *:first:-indent-5 @max-[12rem]/last-work:*:first:ps-0 @max-[12rem]/last-work:*:first:indent-0">
 				<ItemReference to={reference} level="named" quiet />
 			</ItemTitle>
 			<ItemDescription className="ps-5 text-xs @max-[12rem]/last-work:ps-0">
@@ -55,10 +55,10 @@ export function WorkRowContent({
 								].join("\u00A0·\u00A0")}
 							</span>
 						),
-						author && ref && (
+						isAvailableReference(reference) && isAvailableReference(author) && (
 							<span key="author" className="inline-flex min-w-0 items-center gap-1">
 								<span className="shrink-0">by</span>{" "}
-								<ItemReference to={author.reference} level="named" quiet />
+								<ItemReference to={author} level="named" quiet />
 							</span>
 						),
 						...captions,

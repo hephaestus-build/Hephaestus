@@ -63,9 +63,8 @@ export const Default = meta.story({
 		await expect(canvas.getByText("A piece of work that is no longer available")).toBeVisible();
 
 		await expect(canvas.getByRole("img", { name: "Commented" })).toBeVisible();
-		// Ada's own work names nobody; Chen's names Chen.
 		await expect(canvas.getByText("Chen Wei")).toBeVisible();
-		await expect(canvas.queryByText("Ada Lovelace")).not.toBeInTheDocument();
+		await expect(canvas.getAllByRole("link", { name: /^Ada Lovelace/u })).toHaveLength(3);
 	},
 });
 
@@ -398,6 +397,8 @@ export const ByPlace = meta.story({
 	args: { state: memberState, subject: { people: "several" } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getAllByText("Mon")).toHaveLength(1);
+		await expect(canvas.getByText("Latest event")).toBeVisible();
+		await expect(canvas.queryByText("Week of")).toBeNull();
 		const repository = canvas.getByRole("list", { name: /hephaestus-build\/Hephaestus/u });
 		const project = canvas.getByRole("list", { name: /aet\/pipelines/u });
 		const name = canvas.getByText("hephaestus-build/Hephaestus");
@@ -636,7 +637,8 @@ export const ConnectedWork = meta.story({
 		await expect(groups[2]).toHaveAccessibleName(/Figma/u);
 		await expect(groups[3]).toHaveAccessibleName(/aet\/pipelines/u);
 		await expect(groups[4]).toHaveAccessibleName(/Field notes/u);
-		await expect(canvas.getAllByText("Ada Lovelace")).toHaveLength(5);
+		await expect(canvas.getAllByRole("link", { name: /^Ada Lovelace/u })).toHaveLength(5);
+		await expect(canvas.getAllByRole("button", { name: /Opened.*Ada Lovelace/u })).toHaveLength(5);
 		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 		await expect(canvas.getByText("Chen Wei")).toBeVisible();
 		await expect(canvas.getByText("Latest 3 of 6 events")).toBeVisible();

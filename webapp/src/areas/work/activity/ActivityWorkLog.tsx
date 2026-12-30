@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { groupCount } from "@/integrations/items/phrasing";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
+import type { ReferencedWork } from "@/integrations/items/work-reference";
 import { byProvider } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
@@ -13,7 +14,7 @@ import { memberActivity, type PlaceActivity, type TimelineColumn } from "./activ
 import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
 import { SourceActivityRow, type SourceActivity } from "./SourceActivityRow";
 
-import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
+import type { ActivityWork, UserInfo } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -41,7 +42,7 @@ import { WorkRowContent } from "./WorkRowContent";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
 export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
-	work?: Pick<WorkItem, "reference" | "author">;
+	work?: ReferencedWork;
 	people?: UserInfo[];
 };
 
@@ -72,16 +73,18 @@ export type MemberWorkLogState = Exclude<
 	{ status: "ready"; period?: undefined }
 >;
 
-/**
- * Whose work the log lists: one person's, whose rows name the author only when it is someone else,
- * or several people's, whose rows show who received credit.
- */
-export type WorkLogSubject = { people: "one"; userId?: number } | { people: "several" };
+export type WorkLogSubject = { people: "one" | "you"; userId?: number } | { people: "several" };
 
 export interface ActivityWorkLogProps {
 	state: ActivityWorkLogState;
 	subject: WorkLogSubject;
 }
+
+const eventHeadings = {
+	you: "Your latest activity",
+	one: "Latest activity",
+	several: "Latest event",
+};
 
 const SKELETON_ROWS = 4;
 
@@ -155,7 +158,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 					</p>
 				)}
 				{timeline ? (
-					<ActivityTimeline columns={timeline.columns}>
+					<ActivityTimeline columns={timeline.columns} eventHeading={eventHeadings[subject.people]}>
 						{timeline.places.map((group) => (
 							<PlaceGroup
 								key={group.key}
@@ -328,7 +331,7 @@ function PlaceGroup({
 							return (
 								<ActivityTimelineRow
 									key={item.id}
-									subjectId={subject.people === "one" ? subject.userId : undefined}
+									subjectId={subject.people === "several" ? undefined : subject.userId}
 									item={item}
 									{...frame}
 								/>
@@ -380,18 +383,12 @@ export function WorkLogRow({
 	const { work } = item;
 	const provider = isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined;
 	const grammar = useActivityGrammar(provider);
-	const author =
-		isVisibleReference(work?.reference) &&
-		work.author &&
-		(subject.people === "several" || work.author.id !== subject.userId)
-			? work.author
-			: undefined;
 	const actions = <ActionChips actions={item.actions} display="work" provider={provider} />;
 	return (
 		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
 				{work ? (
-					<WorkRowContent reference={work.reference} author={author} captions={[actions]} />
+					<WorkRowContent work={work} captions={[actions]} />
 				) : (
 					<>
 						<ItemTitle className="text-muted-foreground">

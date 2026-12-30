@@ -73,7 +73,17 @@ export function ItemScope({
 	return <ScopeContext value={scope}>{children}</ScopeContext>;
 }
 
-function Face({ to }: { to: VisibleRef }) {
+function Face({ to, compact }: { to: VisibleRef; compact: boolean }) {
+	if (compact) {
+		return (
+			<Avatar className="size-4" aria-hidden>
+				<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
+				<AvatarFallback className="text-2xs">
+					{getInitials(to.title, to.nativeLabel).at(0)}
+				</AvatarFallback>
+			</Avatar>
+		);
+	}
 	return (
 		<PersonAvatar
 			size="sm"
@@ -423,7 +433,7 @@ export function ItemReference({
 	quiet = false,
 	textOnly = false,
 }: RefProps & {
-	/** Underline links in dense rows only on hover or keyboard focus. */
+	/** Use 16 px avatars in dense rows. Underline links on hover or keyboard focus. */
 	quiet?: boolean;
 	/** Show the place name or path alone when the heading already identifies the tool and host. */
 	textOnly?: boolean;
@@ -470,7 +480,12 @@ export function ItemReference({
 	// Keep decorative initials out of the visible link label for voice control.
 	const linked = interactive && description.active;
 	const beside =
-		!omitSymbol && !description.mark && !description.expanded && linked && isPerson(visible);
+		!omitSymbol &&
+		!description.mark &&
+		!description.expanded &&
+		(linked || quiet) &&
+		isPerson(visible) &&
+		isAvailableReference(visible);
 	const nameAlone =
 		quiet &&
 		detail === "named" &&
@@ -504,16 +519,7 @@ export function ItemReference({
 			.filter(({ kind }) => kind !== "state" && kind !== "trait")
 			.map(({ text: label }) => label),
 	].join(" · ");
-	if (!linked) {
-		return (
-			<span
-				className={description.expanded ? "inline-block w-full min-w-0 align-top" : "wrap-anywhere"}
-			>
-				{spelling}
-			</span>
-		);
-	}
-	const trigger = (
+	const trigger = linked ? (
 		<PreviewTrigger
 			key={refKey(to)}
 			quiet={quiet}
@@ -523,11 +529,17 @@ export function ItemReference({
 		>
 			{spelling}
 		</PreviewTrigger>
+	) : (
+		<span
+			className={description.expanded ? "inline-block w-full min-w-0 align-top" : "wrap-anywhere"}
+		>
+			{spelling}
+		</span>
 	);
 	return beside ? (
 		<span className="min-w-0 wrap-anywhere">
 			<span className="me-1 inline-flex align-middle">
-				<Face to={visible} />
+				<Face to={visible} compact={quiet} />
 			</span>
 			{trigger}
 		</span>

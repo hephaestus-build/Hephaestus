@@ -49,7 +49,7 @@ const grid =
 	"grid grid-cols-1 items-center ps-8 pe-2 @min-[38rem]/log:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] @min-[54rem]/log:grid-cols-[minmax(0,35fr)_minmax(0,24fr)_minmax(0,41fr)]";
 const cells = "col-span-full grid grid-flow-col auto-cols-fr @min-[54rem]/log:col-span-1";
 
-function Axis({ columns }: Pick<TimelineProps, "columns">) {
+function Axis({ columns, eventHeading }: { columns: TimelineColumn[]; eventHeading: string }) {
 	return (
 		<div
 			aria-hidden
@@ -60,7 +60,10 @@ function Axis({ columns }: Pick<TimelineProps, "columns">) {
 		>
 			<span className="hidden @min-[54rem]/log:block">Item</span>
 
-			<span className="hidden @min-[54rem]/log:block">Latest event</span>
+			<span className="hidden justify-between pe-2 @min-[54rem]/log:flex">
+				{eventHeading}
+				{columns[0]?.unit === "week" && <span>Week of</span>}
+			</span>
 			<div className={cells}>
 				{columns.map(({ first, label, top, bottom }, index) => (
 					<span
@@ -308,10 +311,6 @@ export function ActivityTimelineRow({
 		isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined,
 	);
 	const { events, omitted, cutoff } = timelineRow(item, grammar);
-	const latestKind = item.occurrences[0]?.kind;
-	const showsAuthor =
-		(latestKind === "ISSUE_OPENED" || latestKind === "PULL_REQUEST_OPENED") &&
-		events[0]?.actor?.id === work?.author?.id;
 	return (
 		<ActivityTimelineFrame
 			{...props}
@@ -331,8 +330,7 @@ export function ActivityTimelineRow({
 							<WorkRowContent
 								latestEvent={events[0]?.label}
 								inPlace={inPlace}
-								reference={work.reference}
-								author={showsAuthor ? undefined : work.author}
+								work={work}
 								captions={[]}
 							/>
 						)}
@@ -448,9 +446,11 @@ export function ActivityTimelineFrame({
 /** Keep the same axis above every place, including the ones below the fold. */
 export function ActivityTimeline({
 	columns,
+	eventHeading = "Latest event",
 	children,
 }: {
 	columns: TimelineColumn[];
+	eventHeading?: string;
 	children: ReactNode;
 }) {
 	return (
@@ -458,7 +458,7 @@ export function ActivityTimeline({
 			<p className="hidden text-xs text-muted-foreground group-has-[[data-aggregate]]/log:block">
 				Each dot marks the last activity on an item. Blank dates may have earlier activity.
 			</p>
-			<Axis columns={columns} />
+			<Axis columns={columns} eventHeading={eventHeading} />
 			{children}
 		</div>
 	);
