@@ -16,9 +16,11 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads the original jobs and captures before the stopped conversion retires them. */
+@NamedInterface(name = "stopped-upgrade", propagate = false)
 public final class StoppedReviewEvidence implements LegacyReviewEvidence {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final Connection session;

@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.modulith.NamedInterface;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,6 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  * the migration session after import ownership is resolved, before retiring any legacy rows. Each reservation commits before PUT.
  * The archived bytes have no runtime authority. Only the original ids and disposition survive missing history.
  */
+@NamedInterface(name = "stopped-upgrade", propagate = false)
 public final class StoppedEvidenceImport implements ArchivedEvidence, AutoCloseable {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
@@ -73,6 +75,7 @@ public final class StoppedEvidenceImport implements ArchivedEvidence, AutoClosea
     }
 
     /** Counts of records, never excerpts or identity values. Backup-only counts do not include intentional erasures. */
+    @NamedInterface(name = "stopped-upgrade", propagate = false)
     public record Report(
             long workspace,
             int copies,

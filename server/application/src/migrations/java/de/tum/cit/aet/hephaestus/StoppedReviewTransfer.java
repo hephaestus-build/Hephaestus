@@ -4,19 +4,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoppedConnections;
 import de.tum.cit.aet.hephaestus.platform.persistence.DatabaseMigration;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.adapter.StoppedReviewEvidence;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRetentionProperties;
 import de.tum.cit.aet.hephaestus.reviews.runtime.StoppedReviewHistory;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.StoppedEvidenceImport;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -55,7 +51,7 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
             log.info("The review history has already left the database. Nothing to transfer.");
             return;
         }
-        var retention = retention(environment);
+        var retention = StoppedReviewHistory.retention(environment);
         try (var evidence = StoppedEvidenceImport.open(
                 session, environment, new StoppedReviewEvidence(session, retention), new StoppedConnections(session))) {
             var history = new StoppedReviewHistory(session, evidence, retention);
@@ -70,14 +66,6 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
             record(session);
             log.info("Review history transfer verified for {} workspaces.", workspaces.size());
         }
-    }
-
-    /** The previous server could keep the steps of a review longer than the evidence store keeps any copied text. */
-    static Duration retention(Environment environment) {
-        var configured = Binder.get(environment)
-                .bindOrCreate("hephaestus.agent", ReviewRetentionProperties.class)
-                .payloadRetention();
-        return configured.compareTo(PinnedEvidence.LONGEST) < 0 ? configured : PinnedEvidence.LONGEST;
     }
 
     static boolean dropped(Connection session) throws SQLException {

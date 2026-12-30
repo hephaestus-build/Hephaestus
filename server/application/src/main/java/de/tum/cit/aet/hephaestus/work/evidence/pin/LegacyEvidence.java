@@ -101,16 +101,20 @@ record LegacyEvidence(JdbcTemplate jdbc, long workspace, LegacyReviewEvidence re
     private boolean monitors(Source connection, long repository) {
         return jdbc.query(
                         """
-            SELECT p.type,p.server_url FROM repository r JOIN identity_provider_view p ON p.id=r.provider_id
-            JOIN repository_to_monitor m ON m.workspace_id=? AND m.connection_id=? AND m.native_id=r.native_id
-            WHERE r.id=?
+            SELECT r.native_id,p.type,p.server_url FROM repository r
+            JOIN identity_provider_view p ON p.id=r.provider_id WHERE r.id=?
             """,
-                        (rs, n) -> connection.tool().equals(rs.getString(1))
-                                && ScmOrigin.same(connection.origin(), rs.getString(2)),
-                        workspace,
-                        connection.id(),
+                        (rs, n) -> connection.tool().equals(rs.getString(2))
+                                && ScmOrigin.same(connection.origin(), rs.getString(3))
+                                && monitored(connection, rs.getLong(1)),
                         repository)
                 .contains(true);
+    }
+
+    private boolean monitored(Source connection, long nativeId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM repository_to_monitor WHERE workspace_id=? AND connection_id=? AND native_id=?)
+            """, Boolean.class, workspace, connection.id(), nativeId));
     }
 
     private record Submission(long work, long sender) {}

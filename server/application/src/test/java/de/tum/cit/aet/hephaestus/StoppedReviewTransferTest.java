@@ -67,9 +67,9 @@ class StoppedReviewTransferTest {
     @Test
     void shouldEndTheTransferredTextAfter30DaysAtMost() {
         var environment = new MockEnvironment().withProperty("hephaestus.agent.payload-retention", "P60D");
-        assertThat(StoppedReviewTransfer.retention(environment)).isEqualTo(Duration.ofDays(30));
+        assertThat(StoppedReviewHistory.retention(environment)).isEqualTo(Duration.ofDays(30));
         environment.setProperty("hephaestus.agent.payload-retention", "P3D");
-        assertThat(StoppedReviewTransfer.retention(environment)).isEqualTo(Duration.ofDays(3));
+        assertThat(StoppedReviewHistory.retention(environment)).isEqualTo(Duration.ofDays(3));
     }
 
     @Test
