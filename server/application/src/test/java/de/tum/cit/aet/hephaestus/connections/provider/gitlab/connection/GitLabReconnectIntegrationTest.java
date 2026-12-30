@@ -20,11 +20,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRow
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -89,6 +91,9 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(workspaces.findById(workspace.getId()).orElseThrow().getAccountLogin())
                 .isEqualTo(workspace.getAccountLogin());
         assertThat(stored.getDisplayName()).isEqualTo("renamed-group");
+        var root = Objects.requireNonNull(stored.getRoot());
+        assertThat(root.nativeId()).isEqualTo(41L);
+        assertThat(root.path()).isEqualTo("renamed-group");
         assertThat(connections
                         .findByIdAndWorkspaceId(second, workspace.getId())
                         .orElseThrow()
@@ -183,7 +188,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         return new CheckedConnect.ReconnectSource(
                 new BearerToken("fresh", null),
                 reached.connectionId(),
-                "renamed-group",
+                new TokenCheck.Account("renamed-group", AccountType.ORG),
                 new GitLabConfig(SERVER, groupOfTheToken, null));
     }
 }

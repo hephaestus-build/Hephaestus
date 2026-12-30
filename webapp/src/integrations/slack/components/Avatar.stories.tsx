@@ -1,3 +1,4 @@
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import * as x from "@/integrations/slack/foundations/Lifecycle/examples";
 
@@ -19,3 +20,10 @@ export const External = meta.story({
 });
 export const Reply = meta.story({ args: { person: x.teo, size: 24 } });
 export const App = meta.story({ args: { person: x.app } });
+
+export const Initials = meta.story({
+	args: { person: { name: "Sam Rivera" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("SR")).toBeVisible();
+	},
+});

@@ -144,7 +144,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .param("connection", connectionId)
                 .update();
         assertThat(updated).isOne();
-        assertThat(access.confirmedByConnection(workspaceId, scenarioAccountId)).containsOnlyKeys(connectionId);
+        assertThat(access.features(workspaceId, scenarioAccountId).keySet())
+                .extracting(RepositoryReadAccess.Source::connectionId)
+                .containsOnly(connectionId);
     }
 
     @Test

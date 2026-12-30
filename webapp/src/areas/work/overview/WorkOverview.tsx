@@ -1,0 +1,399 @@
+import type { ReactNode } from "react";
+
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { ActivityCalendar } from "@/components/patterns/metrics/ActivityCalendar";
+import { WaitingLanes } from "@/components/patterns/metrics/WaitingLanes";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { InlineLink } from "@/components/ui/inline-link";
+import { LoadingRegion } from "@/components/ui/loading-region";
+import { Skeleton } from "@/components/ui/skeleton";
+import { byProvider, useWorkGlyph } from "@/integrations/registry";
+import { formatDate } from "@/lib/dates";
+import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
+
+import { FIRST_ROW, OVERVIEW_ORDER, type OverviewBlock, overviewRows } from "./overview-order";
+import { OverviewFlows } from "./OverviewFlows";
+import { OverviewMeasures } from "./OverviewMeasures";
+import { OverviewNewcomers } from "./OverviewNewcomers";
+import { OverviewPlaces } from "./OverviewPlaceTables";
+import { OverviewReviewing } from "./OverviewReviewing";
+import type {
+	OverviewCoverage,
+	OverviewLane,
+	OverviewLinks,
+	OverviewOpenWork,
+	WorkOverviewData,
+} from "./work-overview";
+
+export interface WorkOverviewProps extends OverviewLinks {
+	state: PanelState<{ overview: WorkOverviewData }>;
+	/** The trends of the page, among the charts behind "Show all charts". They bring their own headings. */
+	trends?: ReactNode;
+	/** Who owns whether all charts are open, where the page keeps it in the address. Left out, the overview keeps it. */
+	charts?: { open: boolean; onOpenChange: (open: boolean) => void };
+}
+
+const WEEK_MS = 7 * 24 * 3_600_000;
+const utcDay = (date: Date) => date.toISOString().slice(0, 10);
+
+const TWO_IN_A_ROW = "grid grid-cols-1 gap-x-10 gap-y-8 @5xl:grid-cols-2 @5xl:items-start";
+
+/**
+ * The Overview of the Work page, over its table: charts, in the fixed order of
+ * `overview-order.ts`. The first two that have data stand open side by side, and "Show all charts"
+ * opens every other one in place. A chart needs what a connected tool supplies (activity, states,
+ * places, steps), so the data decides which there are, and a chart with no data takes no room.
+ * Every number and mark opens the work behind it through the links that the page passes in; a
+ * link that the page does not pass is plain text. The period and the filters belong to the page.
+ */
+export function WorkOverview({ state, trends, charts, ...links }: WorkOverviewProps) {
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				title="We could not load the overview"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	if (state.status === "loading") {
+		return <WorkOverviewSkeleton />;
+	}
+	const { overview } = state;
+	const blocks = OVERVIEW_ORDER.filter((block) => has(block, overview, trends));
+	if (blocks.length === 0) {
+		return null;
+	}
+	const block = (key: OverviewBlock) => (
+		<Block key={key} block={key} overview={overview} trends={trends} links={links} />
+	);
+	const first = blocks.slice(0, FIRST_ROW);
+	const folded = overviewRows(blocks.slice(FIRST_ROW));
+	return (
+		<Section size="lg" title="Overview" className="@container">
+			<div className="space-y-8">
+				<Coverage coverage={overview.coverage} listLink={links.listLink} />
+				{first.length === 1 ? (
+					first.map((key) => block(key))
+				) : (
+					<div className={TWO_IN_A_ROW}>{first.map((key) => block(key))}</div>
+				)}
+				{folded.length > 0 && (
+					<Collapsible open={charts?.open} onOpenChange={charts?.onOpenChange}>
+						<CollapsibleSummary>Show all charts</CollapsibleSummary>
+						<CollapsibleContent>
+							<div className="space-y-8 pt-6">
+								{folded.map((row) =>
+									row.length === 1 ? (
+										row.map((key) => block(key))
+									) : (
+										<div key={row[0]} className={TWO_IN_A_ROW}>
+											{row.map((key) => block(key))}
+										</div>
+									),
+								)}
+							</div>
+						</CollapsibleContent>
+					</Collapsible>
+				)}
+			</div>
+		</Section>
+	);
+}
+
+/** Whether a block has anything to show: its data, or the slot that the page filled. */
+function has(block: OverviewBlock, overview: WorkOverviewData, trends: ReactNode): boolean {
+	switch (block) {
+		case "openRequests": {
+			return (overview.openWork ?? []).length > 0;
+		}
+		case "flows": {
+			return (overview.flows ?? []).length > 0;
+		}
+		case "measures": {
+			return (overview.measures ?? []).some(({ total }) => total > 0);
+		}
+		case "reviewing": {
+			return (overview.reviewing ?? []).length > 0;
+		}
+		case "newcomers": {
+			return (overview.newcomers?.rows ?? []).length > 0;
+		}
+		case "places": {
+			return (overview.places ?? []).length > 0;
+		}
+		case "years": {
+			return (overview.years?.tools ?? []).length > 0;
+		}
+		case "trends": {
+			return trends !== undefined;
+		}
+	}
+}
+
+interface BlockProps {
+	block: OverviewBlock;
+	overview: WorkOverviewData;
+	trends: ReactNode;
+	links: OverviewLinks;
+}
+
+/** One block under its heading, one level below "Overview". It knows its data and its links, and nothing of its place. */
+function Block({ block, overview, trends, links }: BlockProps): ReactNode {
+	const { listLink } = links;
+	switch (block) {
+		case "openRequests": {
+			return <OpenRequests open={overview.openWork ?? []} links={links} />;
+		}
+		case "flows": {
+			return (
+				<Section size="md" level={3} title="Time to merge">
+					<OverviewFlows
+						flows={overview.flows ?? []}
+						previous={overview.period.previous}
+						listLink={listLink}
+					/>
+				</Section>
+			);
+		}
+		case "measures": {
+			return (
+				<Section size="md" level={3} title="Activity">
+					<OverviewMeasures
+						measures={overview.measures ?? []}
+						period={overview.period.label}
+						previous={overview.period.previous}
+						listLink={listLink}
+					/>
+				</Section>
+			);
+		}
+		case "reviewing": {
+			const reviewing = overview.reviewing ?? [];
+			return (
+				<Section size="md" level={3} title="Code reviews">
+					<ul className="space-y-6">
+						{reviewing.map((entry) => (
+							<li key={entry.key} className="space-y-2">
+								{reviewing.length > 1 && <Tool provider={entry.provider} />}
+								<OverviewReviewing reviewing={entry} listLink={listLink} />
+							</li>
+						))}
+					</ul>
+				</Section>
+			);
+		}
+		case "newcomers": {
+			const { rows = [], total } = overview.newcomers ?? {};
+			return (
+				<Section
+					size="md"
+					level={3}
+					title={<Counted title="New contributors" count={rows.length} />}
+				>
+					<OverviewNewcomers rows={rows} total={total} {...links} />
+				</Section>
+			);
+		}
+		case "places": {
+			return <OverviewPlaces tables={overview.places ?? []} {...links} />;
+		}
+		case "years": {
+			return <Years overview={overview} listLink={listLink} />;
+		}
+		case "trends": {
+			return trends;
+		}
+	}
+}
+
+/** "Open work": the open work of each type by what it waits for, one type under the other. */
+function OpenRequests({
+	open,
+	links,
+}: {
+	open: readonly OverviewOpenWork[];
+	links: OverviewLinks;
+}) {
+	return (
+		<Section size="md" level={3} title="Open work">
+			<div className="space-y-6">
+				{open.map((entry) => (
+					<Lanes
+						key={entry.key}
+						title={entry.title}
+						lanes={entry.lanes}
+						axis={entry.axis}
+						query={entry.query}
+						{...links}
+					/>
+				))}
+			</div>
+		</Section>
+	);
+}
+
+/** One calendar for each tool, with the tool's name over it when there are two. */
+function Years({
+	overview,
+	listLink,
+}: { overview: WorkOverviewData } & Pick<OverviewLinks, "listLink">) {
+	const tools = overview.years?.tools ?? [];
+	return (
+		<ul className="grid grid-cols-1 gap-x-10 gap-y-6 @5xl:grid-cols-2">
+			{tools.map((year) => (
+				<li key={year.key} className="min-w-0 space-y-2">
+					{tools.length > 1 && <Tool provider={year.provider} />}
+					<ActivityCalendar
+						days={year.days}
+						span={year.span}
+						noun={year.noun}
+						marks={year.marks}
+						weekLink={(week) =>
+							listLink?.(
+								`tool=${year.provider.toLowerCase()}&from=${utcDay(week)}&to=${utcDay(new Date(week.getTime() + WEEK_MS))}`,
+							)
+						}
+					/>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+/** What the numbers rest on, in one line, when that is not the complete history. */
+function Coverage({
+	coverage,
+	listLink,
+}: { coverage: OverviewCoverage | undefined } & Pick<OverviewLinks, "listLink">) {
+	const { since, staleSince, incomplete } = coverage ?? {};
+	const missing = incomplete !== undefined && incomplete.count > 0 ? incomplete : undefined;
+	if (since === undefined && missing === undefined && staleSince === undefined) {
+		return null;
+	}
+	return (
+		<p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-muted-foreground">
+			{since !== undefined && <span>Data since {formatDate(since)}</span>}
+			{missing !== undefined && (
+				<InlineLink
+					tone="muted"
+					render={missing.query === undefined ? undefined : listLink?.(missing.query)}
+				>
+					{formatNumber(missing.count)} of {formatNumber(missing.of)}{" "}
+					{missing.of === 1 ? missing.noun.one : missing.noun.many} not fully synced
+				</InlineLink>
+			)}
+			{staleSince !== undefined && (
+				<span>
+					Last synced <RelativeTime value={staleSince} />
+				</span>
+			)}
+		</p>
+	);
+}
+
+interface LanesProps extends OverviewLinks {
+	/** The type as its tool names it: "Pull requests". */
+	title: string;
+	lanes: readonly OverviewLane[];
+	axis: string;
+	/** The filter of the list of all of them, behind "Show all". */
+	query?: string;
+}
+
+/**
+ * The open requests of one type in lanes, by their state in the tool and by how long they are
+ * open. A lane's name opens its list, and "Show all" the list of all lanes.
+ */
+function Lanes({ title, lanes, axis, query, listLink, itemLink }: LanesProps) {
+	let count = 0;
+	for (const lane of lanes) {
+		count += lane.count ?? lane.items.length;
+	}
+	const all = query === undefined || count === 0 ? undefined : listLink?.(query);
+	const inSentence = `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+	return (
+		<Section
+			size="sm"
+			level={4}
+			title={<Counted title={title} count={count} unit="open" />}
+			actions={
+				all && (
+					<InlineLink tone="muted" render={all}>
+						Show all<span className="sr-only">{inSentence}</span>
+					</InlineLink>
+				)
+			}
+		>
+			{count === 0 ? (
+				<p className="text-sm text-muted-foreground">No open {inSentence}</p>
+			) : (
+				<WaitingLanes
+					label={`Open ${inSentence}`}
+					lanes={lanes}
+					axisLabel={axis}
+					laneLink={(lane) => listLink?.(lanes.find(({ key }) => key === lane.key)?.query ?? "")}
+					itemLink={(item) => itemLink?.(item.key)}
+					compact
+				/>
+			)}
+		</Section>
+	);
+}
+
+/** A tool by its name and mark, over what is counted within it. */
+function Tool({ provider }: { provider: string }) {
+	const Icon = useWorkGlyph("tool", provider);
+	return (
+		<p className="flex items-center gap-1.5 text-sm font-medium">
+			<Icon aria-hidden className="size-4 shrink-0" />
+			{byProvider.get(provider)?.name ?? provider}
+		</p>
+	);
+}
+
+function Counted({
+	title,
+	count,
+	unit,
+}: {
+	title: string;
+	count: number;
+	unit?: string;
+}): ReactNode {
+	return (
+		<>
+			{title}
+			<span className="ms-2 font-normal text-muted-foreground tabular-nums">
+				{formatNumber(count)}
+				{unit !== undefined && ` ${unit}`}
+			</span>
+		</>
+	);
+}
+
+/** The overview's shape while it loads: its heading, the two charts of the first row, and the line that opens the others. */
+export function WorkOverviewSkeleton() {
+	return (
+		<LoadingRegion label="Loading the overview…">
+			<div className="@container space-y-8">
+				<Skeleton className="h-7 w-28" />
+				<div className={TWO_IN_A_ROW}>
+					{["w-32", "w-24"].map((width) => (
+						<div key={width} className="space-y-3">
+							<Skeleton className={`h-6 ${width}`} />
+							{Array.from({ length: 4 }, (_, index) => (
+								<Skeleton key={index} className="h-9 w-full" />
+							))}
+						</div>
+					))}
+				</div>
+				<Skeleton className="h-5 w-36" />
+			</div>
+		</LoadingRegion>
+	);
+}

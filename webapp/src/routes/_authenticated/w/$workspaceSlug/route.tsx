@@ -1,5 +1,5 @@
 import { hashKey, useQuery } from "@tanstack/react-query";
-import { createFileRoute, Outlet, redirect, useMatch, useMatches } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-router";
 import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 import { DetailBoundary } from "@/components/patterns/details/DetailBoundary";
 import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
@@ -10,24 +10,16 @@ import { WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
-import { personActivityDetail } from "./-PersonActivity";
-import { practiceDetail } from "./-PracticeDetail";
-import { reviewDetail } from "./-review-detail";
-import { WorkItem } from "./-WorkItem";
+import { practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
-import { cn } from "cn";
 import {
-	getPublicActivityOnboardingOptions,
 	getWorkOptionsOptions,
 	getWorkspaceOptions,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceListItem } from "@/api/types.gen";
-import { usePublicActivityOnboarding } from "@/areas/workspaces/hooks/use-public-activity-onboarding";
-import { PublicActivityNotice } from "@/areas/workspaces/onboarding/PublicActivityNotice";
 import { noticeCannotOpenWorkspace } from "@/areas/workspaces/workspace/cannot-open-workspace";
 import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
-import { PAGE_GUTTERS } from "@/components/patterns/page/StandardPageSurface";
 import { defaultWorkspace, useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import {
 	isAppAdmin,
@@ -81,22 +73,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 			if (workspace.status === "SUSPENDED") {
 				return { workspace, administrationWorkspace: undefined };
 			}
-			const settingUp =
-				location.pathname === `/w/${encodeURIComponent(params.workspaceSlug)}/onboarding`;
-			// The public activity notice renders with the page, so nothing moves down after it loads.
-			// An outage only leaves the notice to arrive later, as the member onboarding below does.
-			const publicActivity =
-				workspace.publishesPublicActivity && !settingUp
-					? context.queryClient
-							.query({
-								...getPublicActivityOnboardingOptions({ path: { slug: params.workspaceSlug } }),
-								retry: false,
-							})
-							.catch(() => undefined)
-					: undefined;
 			// An outage must never revoke membership, so an unread setup state lets the member in.
 			if (!onboardingGateApplies(params.workspaceSlug, location.pathname)) {
-				await publicActivity;
 				return { workspace, administrationWorkspace: undefined };
 			}
 			const onboarding = await context.queryClient
@@ -110,7 +88,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 					replace: true,
 				});
 			}
-			await publicActivity;
 			return { workspace, administrationWorkspace: undefined };
 		}
 
@@ -158,12 +135,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 	component: WorkspaceLayout,
 });
 
-/**
- * Where a workspace publishes its activity, a member's pages open with a notice that asks whether
- * they show on it, until they answer. The AI setup comes first: it is a route of its own, which the
- * notice waits out. An instance admin who administers the workspace without a membership has no
- * workspace here, so they do not see it.
- */
 const NO_HOSTS: readonly string[] = [];
 
 function WorkspaceLayout() {
@@ -185,25 +156,9 @@ function WorkspaceLayout() {
 			from: "/_authenticated/w/$workspaceSlug/onboarding",
 			shouldThrow: false,
 		}) !== undefined;
-	// A full-screen page has no page padding, so the notice brings its own.
-	const fullscreen = useMatches({
-		select: (matches) => matches.some((match) => match.staticData.surface === "fullscreen"),
-	});
-	const { notice, ...onboarding } = usePublicActivityOnboarding({
-		workspaceSlug,
-		enabled: workspace?.publishesPublicActivity === true && !settingUp,
-	});
 	return (
 		// Model-written links on every page of the workspace may point only to its own hosts.
 		<ModelLinkHostsContext value={workspace?.linkHosts ?? NO_HOSTS}>
-			{workspace !== undefined && notice !== undefined && (
-				<PublicActivityNotice
-					{...notice}
-					{...onboarding}
-					workspaceName={workspace.displayName}
-					className={fullscreen ? cn(PAGE_GUTTERS, "pt-4") : "pb-6 @3xl/surface:pb-8"}
-				/>
-			)}
 			<WorkOptionsContext value={member && options.isSuccess ? options.data.kinds : []}>
 				<EvidenceReaderContext
 					value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
@@ -228,7 +183,6 @@ function WorkspaceLayout() {
 										};
 									}
 									return (
-										personActivityDetail(workspace, address) ??
 										practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
 										reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
 									);

@@ -7,8 +7,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -66,6 +68,7 @@ public class IntegrationFrameworkBootstrap {
             IntegrationManifest manifest = manifests.manifestFor(kind).orElseThrow();
             var declared = manifest.capabilities().declared();
             checkUndeclared(kind, declared, violations);
+            checkWords(manifest, violations);
             var tool = tools.get(kind.path());
             if (tool == null && kind.family() != IntegrationFamily.SUBMISSION) {
                 violations.add(kind + " has no ConnectableTool");
@@ -90,6 +93,33 @@ public class IntegrationFrameworkBootstrap {
         log.info(
                 "Integration framework bootstrap OK ({} kinds registered)",
                 manifests.registeredKinds().size());
+    }
+
+    /** A kind can stand within itself or an earlier kind, so no tool can declare a cycle. */
+    private static void checkWords(IntegrationManifest manifest, List<String> violations) {
+        var places = new HashSet<String>();
+        for (var place : manifest.placeKinds()) {
+            if (!places.add(place.code()))
+                violations.add(manifest.kind() + " declares the place " + place.code() + " twice");
+            for (var parent : place.within()) {
+                if (!places.contains(parent))
+                    violations.add(manifest.kind() + " puts the place " + place.code() + " within " + parent
+                            + ", which it does not declare before it");
+            }
+            if (place.roles().stream().map(PlaceKind.Role::code).distinct().count()
+                    != place.roles().size())
+                violations.add(manifest.kind() + " declares a role of " + place.code() + " twice");
+        }
+        var items = new HashSet<>(manifest.reviewContribution().observes());
+        items.addAll(manifest.submittedKinds());
+        var activities = new HashSet<String>();
+        for (var activity : manifest.activityWords()) {
+            if (!activities.add(activity.code()))
+                violations.add(manifest.kind() + " declares the activity " + activity.code() + " twice");
+            if (activity.on().isEmpty() || !items.containsAll(activity.on()))
+                violations.add(manifest.kind() + " declares the activity " + activity.code()
+                        + " on work that it does not have");
+        }
     }
 
     private void checkUndeclared(IntegrationKind kind, Set<Capability> declared, List<String> violations) {

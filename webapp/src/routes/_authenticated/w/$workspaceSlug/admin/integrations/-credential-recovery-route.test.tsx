@@ -82,7 +82,6 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		hasRoster: true,
 		hasScmIdentity: true,
 		ownActivitySources: [],
-		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,
@@ -666,12 +665,12 @@ describe("GitLab", () => {
 			await user.type(await screen.findByLabelText("Add a project"), "acme/web");
 			await user.type(screen.getByLabelText("New access token"), "draft");
 			await press(user, "Stop monitoring acme/api");
-			await screen.findByRole("alertdialog", { name: /Stop monitoring GitLab acme\/api\s*\?/u });
+			await screen.findByRole("alertdialog", { name: /^Stop monitoring .*acme\/api.*\?$/u });
 
 			catalog.fail(503);
 			await reread(queryClient, catalogKey);
 			await screen.findByText("We could not load the GitLab connection");
-			screen.getByRole("alertdialog", { name: /Stop monitoring GitLab acme\/api\s*\?/u });
+			screen.getByRole("alertdialog", { name: /^Stop monitoring .*acme\/api.*\?$/u });
 			expect(screen.getByLabelText("Add a project")).toHaveProperty("value", "acme/web");
 			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "draft");
 
@@ -1491,8 +1490,12 @@ describe("Slack", () => {
 		const openRemove = async (name: string) => {
 			await press(user, `Actions for #${name}`);
 			await user.click(await screen.findByRole("menuitem", { name: "Remove and erase…" }));
-			const title = { name: `Remove #${name} and erase its data?` };
-			return within(await screen.findByRole("alertdialog", title)).getByLabelText(/to confirm/u);
+			const title = {
+				name: /^Remove .*and erase its data\?$/u,
+			};
+			const dialog = await screen.findByRole("alertdialog", title);
+			expect(dialog.textContent).toContain(name);
+			return within(dialog).getByLabelText(/to confirm/u);
 		};
 		try {
 			await user.type(await openRemove("team-standup"), "C02ACTIVE002");

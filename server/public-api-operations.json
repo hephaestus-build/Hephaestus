@@ -397,13 +397,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/settings/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "GET /admin/settings/public-address",
 		"access": "internal"
 	},
@@ -486,18 +479,6 @@
 		]
 	},
 	{
-		"operation": "GET /public/workspaces/{slug}/activity",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /public/workspaces/{slug}/activity/people/{login}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /public/workspaces/{slug}/activity/people/{login}/work",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /user",
 		"access": "public",
 		"callers": [
@@ -560,20 +541,6 @@
 	{
 		"operation": "GET /user/personal-goal",
 		"access": "internal"
-	},
-	{
-		"operation": "GET /user/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "GET /user/public-activity/workspaces/{slug}/onboarding",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
 	},
 	{
 		"operation": "GET /user/restore-notice",
@@ -829,6 +796,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/members/{accountId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/mentor/activity",
 		"access": "internal"
 	},
@@ -898,6 +869,22 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/passkey-policy",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/people",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/people/{personKey}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/places",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/places/{placeKey}",
 		"access": "internal"
 	},
 	{
@@ -1244,13 +1231,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/repositories",
 		"access": "internal"
 	},
@@ -1296,6 +1276,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/teams",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/tools",
 		"access": "internal"
 	},
 	{
@@ -1456,13 +1440,6 @@
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug}/state",
 		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/repositories/selection",
@@ -1657,6 +1634,14 @@
 	},
 	{
 		"operation": "POST /auth/logout",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /auth/passkey",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /auth/passkey/options",
 		"access": "internal"
 	},
 	{
@@ -2068,13 +2053,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /admin/settings/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
 		"operation": "PUT /admin/settings/public-address",
 		"access": "internal"
 	},
@@ -2135,17 +2113,6 @@
 	},
 	{
 		"operation": "PUT /user/personal-goal",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /user/public-activity",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
-	},
-	{
-		"operation": "PUT /user/public-activity/workspaces/{slug}/onboarding",
 		"access": "internal"
 	},
 	{

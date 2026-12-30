@@ -77,12 +77,12 @@ export const Default = meta.story({
 			await expect(columns(tile)).toBe(MONTH_WEEKS);
 		}
 		await expect(canvas.getByRole("link", { name: /^Issues\s*1\s*opened/u })).toBeVisible();
-		await userEvent.click(canvas.getByRole("tab", { name: "Reviews" }));
-		await expect(canvas.getByRole("figure")).toHaveAccessibleName("18 reviews issued");
+		await expect(canvas.getAllByRole("figure")).toHaveLength(4);
+		await expect(canvas.getByRole("figure", { name: "18 reviews issued" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: "Week" }));
-		await expect(canvas.getByRole("figure")).toHaveAccessibleName(
-			/^18 reviews issued\. Busiest week/u,
-		);
+		await expect(
+			canvas.getByRole("figure", { name: /^18 reviews issued\. Busiest week/u }),
+		).toBeVisible();
 	},
 });
 
@@ -232,7 +232,8 @@ export const IssuedReviews = meta.story({
 			</ActivityProvider>
 		),
 	],
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("figure")).toHaveLength(4);
 		const links = canvas.getAllByRole("link").map((link) => link.getAttribute("href"));
 		for (const category of ["pull-requests", "reviews", "comments", "issues"]) {
 			await expect(links).toContainEqual(expect.stringContaining(`detail=activity:${category}`));
@@ -241,12 +242,11 @@ export const IssuedReviews = meta.story({
 		await expect(reviews).toHaveAccessibleDescription(
 			/^1 merge request reviewed.+1 fewer than the previous 2 days$/u,
 		);
-		await userEvent.click(canvas.getByRole("tab", { name: "Reviews" }));
-		await expect(canvas.getByRole("figure")).toHaveAccessibleName("3 reviews issued");
-		await expect(canvas.getByText("vs the previous 2 days").nextElementSibling).toHaveTextContent(
+		const issued = within(canvas.getByRole("figure", { name: "3 reviews issued" }));
+		await expect(issued.getByText("vs the previous 2 days").nextElementSibling).toHaveTextContent(
 			"+1",
 		);
-		await expect(canvas.getByRole("link", { name: "Items in this chart" })).toHaveAttribute(
+		await expect(issued.getByRole("link", { name: "Items in Reviews" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("detail=activity:reviews"),
 		);

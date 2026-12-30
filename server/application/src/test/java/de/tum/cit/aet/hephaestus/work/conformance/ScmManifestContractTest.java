@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
@@ -43,12 +44,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -207,6 +210,14 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(contribution.delivers())
                 .containsEntry(
                         ScmItemEvents.PULL_REQUEST_REVIEW, Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
+    }
+
+    @Test
+    void shouldNameEveryActivityThatTheReadsSend() {
+        assertThat(manifest().activityWords())
+                .extracting(ActivityWord::code)
+                .containsExactlyInAnyOrderElementsOf(
+                        Arrays.stream(ActivityKind.values()).map(Enum::name).toList());
     }
 
     @Test

@@ -34,10 +34,6 @@ public final class WorkspaceAuditSnapshots {
 
     public record PasskeyPolicySnapshot(boolean required) implements ConfigAuditSnapshot {}
 
-    public record VisibilitySnapshot(
-            @Nullable Boolean publicActivityEnabled, boolean allowSearchEngines, boolean contributorsWithoutAccount)
-            implements ConfigAuditSnapshot {}
-
     /** Whether the workspace has its own support resources, and the SHA-256 of the text: never the text itself. */
     public record SupportResourcesSnapshot(
             boolean set, @Nullable String digest) implements ConfigAuditSnapshot {

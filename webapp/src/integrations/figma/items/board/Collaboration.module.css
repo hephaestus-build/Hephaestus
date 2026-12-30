@@ -171,6 +171,14 @@
 	display: grid;
 	place-items: center;
 }
+.activity > div {
+	min-width: 0;
+}
+.activity .when {
+	display: inline-block;
+	max-width: 100%;
+	text-wrap: balance;
+}
 .activity[data-register="native"] {
 	padding: var(--gap) var(--space-3);
 	gap: var(--gap-m);

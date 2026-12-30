@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -61,6 +62,9 @@ import reactor.core.publisher.Mono;
 
 class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
     private static final Instant VERSION = Instant.parse("2026-01-01T00:00:00Z");
+
+    @Autowired
+    private GitHubTimelineRecorder timelineRecorder;
 
     @Autowired
     private ApplicationContext application;
@@ -114,7 +118,8 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
                 Runnable::run,
                 mock(ActivityLedgerRepair.class),
-                repair);
+                repair,
+                timelineRecorder);
     }
 
     @ParameterizedTest

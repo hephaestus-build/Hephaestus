@@ -37,7 +37,6 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 		hasRoster: true,
 		hasScmIdentity: true,
 		ownActivitySources: [],
-		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,

@@ -36,7 +36,10 @@ public final class FeedbackSendStateMachine {
         if (feedback.getState() == FeedbackState.REPLACED || feedback.getState() == FeedbackState.REJECTED) {
             return new Projection(feedback.getState(), feedback.getStopReason(), deliveredAt);
         }
-        if (copies.stream().anyMatch(FeedbackCopy::postNotFound)) {
+        if (copies.stream()
+                .anyMatch(copy -> copy.postNotFound()
+                        || (copy.getState() == FeedbackCopyState.FAILED
+                                && copy.getStopReason() == FeedbackStopReason.DELIVERY_UNCONFIRMED))) {
             return new Projection(FeedbackState.UNCONFIRMED, FeedbackStopReason.DELIVERY_UNCONFIRMED, deliveredAt);
         }
         if (copies.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.FAILED)) {

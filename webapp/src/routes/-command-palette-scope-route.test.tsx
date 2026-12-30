@@ -22,6 +22,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { focusedChanges } from "@/stories/practice-detail-story-mock-data";
+import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -104,6 +105,7 @@ function mockWorkspace({
 		http.get("*/workspaces/:workspaceSlug/practice-profile/overview", () =>
 			HttpResponse.json(null, { status: 503 }),
 		),
+		...directoryHandlers,
 		...conversation.handlers(),
 	);
 	return conversation;
@@ -177,7 +179,6 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string, mixed =
 		hasRoster: true,
 		hasScmIdentity: true,
 		ownActivitySources: [],
-		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
 		boardReviewsEnabled: false,
@@ -480,9 +481,6 @@ describe("recent pages", () => {
 		await openPalette();
 		expect(screen.queryByRole("group", { name: "Recent" })).toBeNull();
 		await user.type(screen.getByRole("combobox", { name: "Search pages and actions" }), "teams");
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
-		);
 		await user.keyboard("{Enter}");
 		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 
@@ -496,9 +494,6 @@ describe("recent pages", () => {
 describe("Ask Hephaestus from the search", () => {
 	it("opens the panel with the words as a draft, and sends nothing", async () => {
 		const conversation = mockWorkspace();
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
-		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
@@ -526,9 +521,6 @@ describe("Ask Hephaestus from the search", () => {
 
 	it("appends to the open panel, focuses the draft and keeps the page excluded", async () => {
 		const conversation = mockWorkspace();
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
-		);
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
 		await openConversationPanel(user);
@@ -605,11 +597,6 @@ describe("Ask Hephaestus from the search", () => {
 	});
 });
 
-/** The page under the palette is not under test; its own read fails. */
-const TEAMS_UNAVAILABLE = http.get("*/workspaces/:workspaceSlug/teams", () =>
-	HttpResponse.json(null, { status: 503 }),
-);
-
 /** The row that Enter runs now. */
 function highlightedName() {
 	const option = screen
@@ -621,7 +608,7 @@ function highlightedName() {
 describe("the highlight when no page matches", () => {
 	it("is on Ask Hephaestus for a member, the one row", async () => {
 		mockWorkspace();
-		server.use(TEAMS_UNAVAILABLE);
+
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
@@ -634,10 +621,7 @@ describe("the highlight when no page matches", () => {
 
 	it("is on Ask Hephaestus for an admin, last, with the members search above it", async () => {
 		mockWorkspace({ role: "ADMIN" });
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-			TEAMS_UNAVAILABLE,
-		);
+		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
@@ -660,10 +644,7 @@ describe("the highlight when no page matches", () => {
 		["an admin", "ADMIN"],
 	] as const)("stays on the page that matches for %s", async (_, role) => {
 		mockWorkspace({ role });
-		server.use(
-			http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-			TEAMS_UNAVAILABLE,
-		);
+		server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/people");
 		await screen.findByRole("link", { name: /Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
@@ -698,10 +679,7 @@ function recordWrites(): string[] {
 /** The workspace for a role, with the page under the palette and an admin's names served. */
 function mockRole(role: "MEMBER" | "ADMIN", onboarding: WorkspaceOnboarding = ANSWERS) {
 	const conversation = mockWorkspace({ role, onboarding });
-	server.use(
-		http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])),
-		TEAMS_UNAVAILABLE,
-	);
+	server.use(http.get("*/workspaces/:workspaceSlug/practices", () => HttpResponse.json([])));
 	return conversation;
 }
 

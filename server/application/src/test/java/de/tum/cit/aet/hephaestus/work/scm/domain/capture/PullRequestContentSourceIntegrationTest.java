@@ -117,7 +117,7 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         persistComment(pr, thread, reviewer, null, "Add a test.\n<!-- hephaestus-diff-note -->", at("12:00"));
 
         List<PullRequestReviewComment> rows =
-                reviewCommentRepository.findRecentWithContextByPullRequestId(pr.getId(), PageRequest.of(0, 50));
+                reviewCommentRepository.findRecentWithContextByPullRequestId(pr.getId(), false, PageRequest.of(0, 50));
 
         assertThat(rows)
                 .extracting(PullRequestReviewComment::getBody)
@@ -311,6 +311,14 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
         comment.setOriginalCommitId("head");
         comment.setCreatedAt(createdAt);
         comment.setPullRequest(pullRequest);
+        var submitted = new PullRequestReview();
+        submitted.setProviderId(Objects.requireNonNull(provider.getId()));
+        submitted.setNativeId(nextNativeId());
+        submitted.setPullRequest(pullRequest);
+        submitted.setAuthor(author);
+        submitted.setState(PullRequestReview.State.COMMENTED);
+        submitted.setSubmittedAt(createdAt);
+        comment.setReview(reviews.save(submitted));
         comment.setThread(thread);
         comment.setAuthor(author);
         comment.setInReplyTo(inReplyTo);

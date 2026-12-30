@@ -128,7 +128,6 @@ class GitHubPullRequestReviewThreadEventHandlerIntegrationTest extends BaseInteg
         workspace.setWorkspaceSlug("hephaestus-test");
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);

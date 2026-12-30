@@ -132,9 +132,9 @@ export async function teamWorkspace(
 ): Promise<TeamWorkspace> {
 	const slug = `p-${randomUUID().slice(0, 12)}`;
 	const id = await insert(
-		`INSERT INTO workspace (account_login, account_type, created_at, display_name, public_activity_enabled, slug,
+		`INSERT INTO workspace (account_login, account_type, created_at, display_name, slug,
 			status, practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
-		VALUES ($1::text, 'ORG', now(), $1::text, false, $1::text, 'ACTIVE', true, true, true)`,
+		VALUES ($1::text, 'ORG', now(), $1::text, $1::text, 'ACTIVE', true, true, true)`,
 		[slug],
 	);
 	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);
@@ -158,19 +158,23 @@ export async function teamWorkspace(
 	);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
-			gitlab_group_id, config, created_at, updated_at, version)
-		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
-		[id, gitlab, native],
+			gitlab_group_id, root_native_id, root_path, root_type, config, created_at, updated_at, version)
+		VALUES ($1, 'GITLAB', $2::text || ':', 'ACTIVE', $2::text, $2::text, $3, $3, $4, 'ORG', '{"mode":"GITLAB"}'::jsonb, now(), now(), 0)`,
+		[id, gitlab, native, slug],
 	);
 	await query(
 		"INSERT INTO workspace_organization (workspace_id, connection_id, organization_id) VALUES ($1, $2, $3)",
 		[id, connectionId, group],
 	);
+	await query("UPDATE workspace SET membership_connection_id = $2 WHERE id = $1", [
+		id,
+		connectionId,
+	]);
 	const project = `${slug}/project`;
 	const mirrored = await insert(
 		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-			name_with_owner, visibility, native_id, provider_id)
-		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4)`,
+			name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access, feature_access_read_at)
+		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4, 'ENABLED', 'ENABLED', 'ENABLED', now())`,
 		[`${gitlab}/${project}`, project, native, providerId],
 	);
 	await query(
@@ -204,8 +208,8 @@ export async function teamWorkspace(
 }
 
 /**
- * The last sync listed who can read the private project, and it named all of `people`. A new token of the connection ends
- * this list.
+ * The stand-in does not run a full sync. Restore its fixed set of readers after a token change,
+ * whether the connection kept the first list or discarded it.
  */
 export async function listedReaders({
 	id,
@@ -224,8 +228,34 @@ export async function listedReaders({
 		SELECT m.workspace_id, m.id, source.provider_id, reader
 		FROM repository_to_monitor m JOIN workspace_source_provider source USING (workspace_id, connection_id, provider_id)
 			CROSS JOIN unnest($2::bigint[]) AS reader
-		WHERE m.workspace_id = $1`,
+		WHERE m.workspace_id = $1
+		ON CONFLICT ON CONSTRAINT uk_resource_reader_monitor_reader DO NOTHING`,
 		[id, people.map((reader) => reader.id)],
+	);
+}
+
+/** A second project on the same connection. The workspace stopped its monitor and kept the indexed work. */
+export async function stoppedProject(workspace: TeamWorkspace): Promise<void> {
+	await query(
+		`WITH project AS (
+			INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
+				name_with_owner, visibility, native_id, provider_id)
+			SELECT now(), now(), r.html_url || '-stopped', false, false, true, 'project-stopped',
+				r.name_with_owner || '-stopped', 'PRIVATE', $1::bigint, r.provider_id
+			FROM item i JOIN repository r ON r.id = i.source_id WHERE i.workspace_id = $2 AND i.id = $3
+			RETURNING id, native_id, provider_id
+		), kept AS (
+			INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
+			SELECT $2, 'scm.repository', id, $4, 'GITLAB' FROM project
+		)
+		INSERT INTO stopped_repository (workspace_id, connection_id, provider_id, native_id, receipt)
+		SELECT $2, $4, provider_id, native_id, gen_random_uuid() FROM project`,
+		[
+			500_000_000 + Number(workspace.id),
+			workspace.id,
+			workspace.repositoryId,
+			workspace.connectionId,
+		],
 	);
 }
 
@@ -330,6 +360,17 @@ export async function missesItsWebhook(workspace: TeamWorkspace): Promise<void> 
 	);
 }
 
+/** An old token connection. A reconnect must find this exact row before it can check a token. */
+export async function disconnectedGitHub(workspace: TeamWorkspace): Promise<string> {
+	return insert(
+		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
+			config, created_at, updated_at, version)
+		VALUES ($1, 'GITHUB', gen_random_uuid()::text, 'DISCONNECTED', 'https://github.com', 'https://github.com',
+			'{"mode":"GITHUB_PAT"}'::jsonb, now(), now(), 0)`,
+		[workspace.id],
+	);
+}
+
 /** The workspace now gets its work through this installation of the GitHub App, not from GitLab. */
 export async function useGitHubApp(workspace: TeamWorkspace, installation: number): Promise<void> {
 	await query("UPDATE connection SET state = 'DISCONNECTED' WHERE id = $1", [
@@ -397,6 +438,19 @@ export async function openMergeRequest(
 	};
 }
 
+export async function teamReviewRequest(teamId: string, request: MergeRequest): Promise<void> {
+	await query(
+		`INSERT INTO team_inherited_member (team_id, user_id, native_role)
+		VALUES ($1, $2, 'DEVELOPER')`,
+		[teamId, request.userId],
+	);
+	await query(
+		`INSERT INTO pull_request_requested_team (pull_request_id, team_id, requested_by_id, requested_at)
+		SELECT source_id, $2, $3, now() FROM item WHERE id = $1 AND kind = 'scm.pull_request'`,
+		[request.itemId, teamId, request.userId],
+	);
+}
+
 export interface FinishedReview {
 	resultId: string;
 	problemId: string;
@@ -409,11 +463,21 @@ export interface FinishedReview {
 /** The result of a review that is not met, with its one problem, both with the text `summary`. */
 async function endReview(
 	reviewId: string,
-	{ person, source, summary }: { person: string | null; source: string; summary: string },
+	{
+		person,
+		source,
+		summary,
+		board,
+	}: {
+		person: string | null;
+		source: string;
+		summary: string;
+		board?: { version: string; text: string };
+	},
 ): Promise<{ resultId: string; problemId: string }> {
 	const resultId = randomUUID();
 	const problemId = randomUUID();
-	const quote = "A comment on the change";
+	const quote = board?.text ?? "A comment on the change";
 	await query(
 		`UPDATE agent_run SET state = 'ENDED', stop_reason = 'COMPLETED', started_at = now(), ended_at = now()
 		WHERE id IN (SELECT run_id FROM review_job WHERE review_id = $1)`,
@@ -448,11 +512,26 @@ async function endReview(
 			FROM found
 		)
 		INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path,
-			from_pos, to_pos, quote, digest, source_digest)
-		SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id, revision, $7::text,
-			'work/change/general_comments.json', 1, 1, $5::text, $8::text, $8::text
+			path, part_type, part_native_id, part_scope, part_label, from_pos, to_pos, quote, digest, source_digest)
+		SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id,
+			coalesce($9::text, revision), $7::text,
+			CASE WHEN $9::text IS NULL THEN 'work/change/general_comments.json' ELSE 'context/snapshot/main.txt' END,
+			CASE WHEN $9::text IS NOT NULL THEN 'context/snapshot/main.txt' END,
+			CASE WHEN $9::text IS NOT NULL THEN 'sticky' END, CASE WHEN $9::text IS NOT NULL THEN '1:2' END,
+			CASE WHEN $9::text IS NOT NULL THEN 'main' END, CASE WHEN $9::text IS NOT NULL THEN $5::text END,
+			1, 1, $5::text, $8::text, $8::text
 		FROM found, generate_series(0, 1) q`,
-		[resultId, reviewId, person, summary, quote, problemId, source, sha256(quote)],
+		[
+			resultId,
+			reviewId,
+			person,
+			summary,
+			quote,
+			problemId,
+			source,
+			sha256(quote),
+			board?.version ?? null,
+		],
 	);
 	await query(
 		`UPDATE review_item SET state = 'JUDGED', attempted_at = now(),
@@ -469,8 +548,9 @@ export async function finishBoardReview(
 	reviewId: string,
 	source: string,
 	summary: string,
-): Promise<void> {
-	await endReview(reviewId, { person: null, source, summary });
+	board: { version: string; text: string },
+) {
+	return endReview(reviewId, { person: null, source, summary, board });
 }
 
 /** A finished review of the same work that is about no person, as a review of a whole repository is. The staff reads it. */

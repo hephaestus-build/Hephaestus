@@ -43,7 +43,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
-import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
 import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
@@ -56,7 +55,6 @@ import de.tum.cit.aet.hephaestus.workspaces.host.HostPairingController;
 import de.tum.cit.aet.hephaestus.workspaces.host.HostWorkspaceController;
 import de.tum.cit.aet.hephaestus.workspaces.host.UserHostPairingController;
 import de.tum.cit.aet.hephaestus.workspaces.onboarding.AccountAiChoiceController;
-import de.tum.cit.aet.hephaestus.workspaces.onboarding.PublicActivityOnboardingController;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -315,7 +313,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // (PersonDataDeliveryIntegrationTest).
             PersonDataDeliveryController.class,
             InstanceFeedbackController.class,
-            PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
             // A nonmember proves the slug and token together under lock (WorkspaceInvitationIntegrationTest).
@@ -352,11 +349,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
             // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
             LlmProxyController.class,
-            // Anonymous public pages of a workspace. Each read needs the instance switch on, and one query must
-            // find the slug opted in and ACTIVE; every read then binds that workspace's id.
-            // ActivityControllerIntegrationTest proves the not-found answers and that two public workspaces never
-            // see each other's rows.
-            PublicActivityController.class,
             // The Statistics page: three totals of the instance.
             PublicUsageController.class);
 

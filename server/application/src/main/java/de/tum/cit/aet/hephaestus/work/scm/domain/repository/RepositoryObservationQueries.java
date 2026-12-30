@@ -49,6 +49,21 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
         """, nativeQuery = true)
     Optional<Long> lockForDeletion(long providerId, long nativeId, Instant receivedAt);
 
+    @WorkspaceAgnostic("Project sync stores who may open the work of one shared mirror row")
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE public.repository SET issues_access = CAST(:issues AS text),
+                merge_requests_access = CAST(:mergeRequests AS text),
+                repository_access = CAST(:files AS text), feature_access_read_at = :readAt
+            WHERE id = :repositoryId AND (feature_access_read_at IS NULL OR feature_access_read_at <= :readAt)
+            """, nativeQuery = true)
+    int storeFeatureAccess(
+            @Param("repositoryId") long repositoryId,
+            @Param("issues") @Nullable String issues,
+            @Param("mergeRequests") @Nullable String mergeRequests,
+            @Param("files") @Nullable String files,
+            @Param("readAt") Instant readAt);
+
     @Query("SELECT r.nativeId FROM Repository r WHERE r.id = :repositoryId")
     Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);
 

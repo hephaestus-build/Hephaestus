@@ -118,6 +118,10 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     }
 
     private GitLabProjectSyncService newService(ExchangeFunction answers) {
+        return newService(GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), answers));
+    }
+
+    private GitLabProjectSyncService newService(GitLabCalls gitlab) {
         return new GitLabProjectSyncService(
                 graphQlClientProvider,
                 responseHandler,
@@ -126,7 +130,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,
-                GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), answers),
+                gitlab,
                 observations);
     }
 
@@ -204,6 +208,56 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
         if (rotated) verify(observations, never()).restrictPublicAccess(anyLong(), anyLong(), any());
         else verify(observations).restrictPublicAccess(TEST_PROVIDER_ID, 11L, Instant.EPOCH);
+    }
+
+    /** Only GitLab's own word opens a feature. A failed request leaves the previous observation to expire. */
+    @ParameterizedTest
+    @CsvSource({
+        "OK, 42, enabled, private, disabled, ENABLED, PRIVATE, DISABLED",
+        "OK, 42, disabled, enabled, private, DISABLED, ENABLED, PRIVATE",
+        "OK, 42, public, , , , ,",
+        "OK, 43, enabled, enabled, enabled, , ,",
+        "NOT_FOUND, 42, enabled, enabled, enabled, , ,",
+        "SERVICE_UNAVAILABLE, 42, enabled, enabled, enabled, , ,"
+    })
+    void shouldStoreOnlyTheFeatureAccessThatGitLabNames(
+            HttpStatus status,
+            long id,
+            @Nullable String issues,
+            @Nullable String mergeRequests,
+            @Nullable String files,
+            Repository.@Nullable FeatureAccess storedIssues,
+            Repository.@Nullable FeatureAccess storedMergeRequests,
+            Repository.@Nullable FeatureAccess storedFiles) {
+        var read = new GitLabProjectAdmission.ProjectRead(originalConnection, 11L, 42L, 7L);
+        when(observations.databaseTime()).thenReturn(Instant.EPOCH);
+        doAnswer(invocation -> {
+                    invocation.<Runnable>getArgument(1).run();
+                    return true;
+                })
+                .when(projectAdmission)
+                .runWrite(eq(read), any());
+        var gitlab = GitLabCallsFixture.answeredBy(1L, "https://gitlab.example.test", "workspace-token", request -> {
+            assertThat(request.url()).hasToString("https://gitlab.example.test/api/v4/projects/42");
+            return Mono.just(ClientResponse.create(status)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body(
+                            "{\"id\":%d,\"issues_access_level\":%s,\"merge_requests_access_level\":%s,\"repository_access_level\":%s}"
+                                    .formatted(id, json(issues), json(mergeRequests), json(files)))
+                    .build());
+        });
+
+        newService(gitlab).syncFeatureAccess(1L, read);
+
+        if (status != HttpStatus.OK || id != 42) {
+            verify(projectAdmission, never()).runWrite(eq(read), any());
+        } else {
+            verify(observations).featureAccess(11L, storedIssues, storedMergeRequests, storedFiles, Instant.EPOCH);
+        }
+    }
+
+    private static String json(@Nullable String value) {
+        return value == null ? "null" : '"' + value + '"';
     }
 
     /** GitLab answers 403 to every GraphQL request while the owner of the token is deactivated. */

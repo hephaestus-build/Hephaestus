@@ -27,7 +27,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.EarlierCommentReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
@@ -648,6 +648,26 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         prepare(closed);
         assertThat(deliveryOf(closed)).isEqualTo("WITHHELD:ITEM_CLOSED");
         assertThat(sendsOf(closed)).isEmpty();
+    }
+
+    @Test
+    void shouldWithholdTheWorkCopyWhenTheReviewCanReadTheItemButHasNoDeliveryTarget() {
+        supportOnWorkFeedback();
+        var onWork = Objects.requireNonNull(supportedFeedback);
+        summary(onWork, FeedbackCopyState.PLANNED);
+        workIs(itemId, null);
+
+        prepare(onWork);
+
+        assertThat(deliveryOf(onWork)).isEqualTo("WITHHELD:ITEM_NOT_VISIBLE");
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), onWork.getId()))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+        assertThat(sendsOf(onWork)).isEmpty();
     }
 
     @Test
@@ -1356,10 +1376,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         List.of(writer),
                         mock(PostedCopyCorrector.class),
                         new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
-                        mock(FeedbackOwnCopyEditor.class),
                         gate,
                         mock(SilentModeQuery.class),
-                        Clock.systemUTC())
+                        Clock.systemUTC(),
+                        mock(EarlierCommentReadback.class))
                 .send(attempt);
         ActionTestSupport.record(context, attempt, result);
         return result;

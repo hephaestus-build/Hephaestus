@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJournalTestConfiguration;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.practices.practice.ReviewPracticeFilterConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -63,6 +64,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     ClientSessionPruner.class,
     AccountPurger.class,
     ClientSessionMigratedSchemaTest.ClockConfiguration.class,
+    OwnerScope.class,
     PrivacyJournalTestConfiguration.class
 })
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

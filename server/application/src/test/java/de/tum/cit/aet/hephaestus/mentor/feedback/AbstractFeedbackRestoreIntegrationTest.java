@@ -44,7 +44,6 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     private FeedbackSendService sendService;
 
     protected final Map<String, Integer> observedFloors = new ConcurrentHashMap<>();
-    protected final List<String> nextDeliveryKeys = new ArrayList<>();
     protected final Map<String, Integer> floors = new ConcurrentHashMap<>();
     protected final List<List<WorkCopyGenerations.FoundPart>> adoptions = new ArrayList<>();
     /** The targets that were read, in order. */
@@ -92,11 +91,6 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 UPDATE agent_action SET state='CANCELLED',stop_reason='SUPERSEDED',payload=NULL,ended_at=now(),updated_at=now()
                 WHERE workspace_id=? AND id=?
                 """, workspaceId, actionId);
-            int next = floors.merge(lane, 1, Integer::sum);
-            String key = deliveryKey(reads.getLast(), FeedbackSendAction.EDIT, next);
-            nextDeliveryKeys.add(key);
-            UUID edit = actions.enqueue(request(next, FeedbackSendAction.EDIT, key, RestoreScope.NotNeeded.INSTANCE));
-            jdbc.update("UPDATE agent_action SET next_attempt_at=now()+interval '1 hour' WHERE id=?", edit);
             return Adoption.REPLACED;
         }
     };

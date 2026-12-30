@@ -64,18 +64,18 @@ class ScmReferencesTest extends BaseUnitTest {
         assertThat(item.nativeLabel()).isEqualTo(label);
         assertThat(item.url()).isEqualTo(url + suffix);
         var base = url + (kind.equals(IntegrationKind.GITHUB) ? "/" : "/-/");
+        var links = new ScmLinks(ScmLabelFixtures.manifests());
         var sha = "c".repeat(40);
-        assertThat(ScmLinks.file(item, sha, "folder/a b#1.txt"))
-                .isEqualTo(base + "blob/" + sha + "/folder/a%20b%231.txt");
-        assertThat(ScmLinks.file(item, sha, "../private")).isNull();
-        assertThat(ScmLinks.commit(item, "main")).isNull();
+        assertThat(links.file(item, sha, "folder/a b#1.txt")).isEqualTo(base + "blob/" + sha + "/folder/a%20b%231.txt");
+        assertThat(links.file(item, sha, "../private")).isNull();
+        assertThat(links.commit(item, "main")).isNull();
         var anchor = kind.equals(IntegrationKind.GITHUB) ? "#discussion_r123" : "#note_123";
-        assertThat(ScmLinks.comment(item, url + suffix + anchor)).isEqualTo(url + suffix + anchor);
-        assertThat(ScmLinks.comment(item, url + suffix + "0" + anchor)).isNull();
-        assertThat(ScmLinks.check(item, base + "jobs/1?secret")).isNull();
+        assertThat(links.comment(item, url + suffix + anchor)).isEqualTo(url + suffix + anchor);
+        assertThat(links.comment(item, url + suffix + "0" + anchor)).isNull();
+        assertThat(links.check(item, base + "jobs/1?secret")).isNull();
         if (kind.equals(IntegrationKind.GITLAB)) {
-            assertThat(ScmLinks.pipeline(item, "/" + path + "/-/jobs/123")).isEqualTo(base + "jobs/123");
-            assertThat(ScmLinks.pipeline(item, "/other/repo/-/jobs/123")).isNull();
+            assertThat(links.pipeline(item, "/" + path + "/-/jobs/123")).isEqualTo(base + "jobs/123");
+            assertThat(links.pipeline(item, "/other/repo/-/jobs/123")).isNull();
         }
         assertThat(item.title()).isEqualTo("Cursor");
         assertThat(item.noun().one()).isEqualTo(noun);
@@ -202,9 +202,9 @@ class ScmReferencesTest extends BaseUnitTest {
         when(row.getPath()).thenReturn("group/project");
         when(row.getKind()).thenReturn(ScmItemEvents.REPOSITORY.value());
         when(queries.references(4L, List.of(41L), ScmItemAccess.KINDS)).thenReturn(List.of(row));
-        when(access.confirmedByConnection(4L, 1L))
-                .thenReturn(Map.of(8L, Set.of(51L)))
-                .thenReturn(Map.of(9L, Set.of(51L)));
+        when(access.features(4L, 1L))
+                .thenReturn(Map.of(new RepositoryReadAccess.Source(8, 51), RepositoryReadAccess.Feature.ALL))
+                .thenReturn(Map.of(new RepositoryReadAccess.Source(9, 51), RepositoryReadAccess.Feature.ALL));
         var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, 9L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
         var reference = (Visible)
@@ -233,10 +233,10 @@ class ScmReferencesTest extends BaseUnitTest {
                 })
                 .toList();
         when(queries.references(4L, ids, ScmItemAccess.KINDS)).thenReturn(rows);
-        when(access.confirmedByConnection(4L, 51L)).thenReturn(Map.of());
+        when(access.features(4L, 51L)).thenReturn(Map.of());
         assertThat(source.references(4L, 51L, items)).isEmpty();
         verify(queries).references(4L, ids, ScmItemAccess.KINDS);
-        verify(access).confirmedByConnection(4L, 51L);
+        verify(access).features(4L, 51L);
         verify(connections).providerIds(4L);
         verify(providers).requireByIds(Set.of(7L));
     }

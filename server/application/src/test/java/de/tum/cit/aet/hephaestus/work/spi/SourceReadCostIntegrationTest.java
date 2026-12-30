@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -27,7 +29,10 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
     private List<ItemSourceAccess> sources;
 
     @Autowired
-    private OutlineDocumentPermission documents;
+    private OutlineDocumentPermission permission;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
 
     @Autowired
     private SlackThreadRepository threads;
@@ -44,7 +49,7 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
     private List<ItemSourceAccess> readers() {
         // The shared test context has the stores even when the two optional sources are off.
         var readers = new ArrayList<>(sources);
-        readers.add(new DocumentItemSource(mock(), mock(), mock(), mock(), mock(), documents));
+        readers.add(new DocumentItemSource(documents, mock(), mock(), mock(), mock(), permission));
         readers.add(new ThreadItemSource(threads, mock(), mock(), mock(), mock(), mock(), mock()));
         return readers;
     }
@@ -64,13 +69,21 @@ class SourceReadCostIntegrationTest extends BaseIntegrationTest {
                         new ItemKind(ItemKind.CAPTURED_BOARD));
     }
 
+    private static ItemRef missingItem(long workspaceId, ItemKind kind) {
+        if (kind.equals(ThreadEvents.THREAD))
+            return new ItemRef(workspaceId, 1, kind, 3L, null, 4L, IntegrationKind.SLACK.name());
+        if (kind.equals(DocumentEvents.DOCUMENT))
+            return new ItemRef(workspaceId, 1, kind, 3L, null, 4L, IntegrationKind.OUTLINE.name());
+        return new ItemRef(workspaceId, 1, kind, 3L, null);
+    }
+
     @Test
     void shouldStopAtTheFirstLookupWhenTheWorkspaceHasNoSuchSource() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("empty-" + UUID.randomUUID()));
         long id = Objects.requireNonNull(workspace.getId());
         for (var reader : readers()) {
             for (var kind : reader.kinds()) {
-                var item = new ItemRef(id, 1, kind, 3L, null);
+                var item = missingItem(id, kind);
                 var read = reads.measure(() -> reader.permits(item, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW));
                 assertThat(read.value()).as(kind.value()).isFalse();
                 assertThat(read.cost().statements())

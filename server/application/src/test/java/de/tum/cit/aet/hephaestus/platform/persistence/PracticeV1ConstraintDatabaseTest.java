@@ -48,9 +48,11 @@ class PracticeV1ConstraintDatabaseTest {
                         database, insert.replace(REVIEW, "00000000-0000-0000-0000-000000978012")))
                 .hasMessageContaining("a trial review has no results");
 
-        // Match the assignment but disagree with the review. No membership can exempt a result from this check.
+        // Match the assignment but disagree with the review. The assignment is immutable, so its guard is off here.
         PracticeMigrationFixture.execute(
-                database, "UPDATE review_item SET item_version='other' WHERE review_id='" + REVIEW + "'");
+                database,
+                "ALTER TABLE review_item DISABLE TRIGGER USER; UPDATE review_item SET item_version='other' WHERE review_id='"
+                        + REVIEW + "'; ALTER TABLE review_item ENABLE TRIGGER USER");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         database, insert.replace("item_version,978003", "'other',978003")))
                 .hasMessageContaining("item result differs from review scope/version");

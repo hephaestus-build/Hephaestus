@@ -296,10 +296,20 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long userId = restoredUser(nativeId);
         long organization = organization();
         membership(organization, userId);
+        long team = team();
+        String insert = "INSERT INTO team_inherited_member(team_id,user_id,native_role) VALUES (?,?,'DEVELOPER')";
+        assertThat(jdbc.update(insert, team, userId)).isOne();
         restrict(nativeId, null);
 
         sweep.repairAll();
 
+        assertThat(jdbc.queryForList(
+                        "SELECT user_id FROM team_inherited_member WHERE team_id=? AND user_id=?",
+                        Long.class,
+                        team,
+                        userId))
+                .isEmpty();
+        assertThat(jdbc.update(insert, team, userId)).isZero();
         assertThat(tombstoned(userId)).isTrue();
         assertThat(memberships(organization, userId)).isZero();
     }

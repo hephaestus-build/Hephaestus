@@ -1398,9 +1398,8 @@ A rate limit before the first write of new feedback spends no attempt.
 If the database of Hephaestus does not answer for a short time before the first write, the send tries again and spends an attempt.
 The copy deadline still ends the wait of a send that the review started when it ended.
 
-An edit of posted feedback waits in the same way.
 If a rate limit stops it after its first write, the other copies stay planned and the send continues when the limit ends.
-If the limit refuses the change of a copy, that copy is planned again, because nothing was changed.
+If the limit refuses a new post, that copy is planned again.
 Each of these waits spends an attempt and lasts one minute or more.
 No copy is written twice.
 

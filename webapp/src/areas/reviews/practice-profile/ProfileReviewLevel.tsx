@@ -141,7 +141,11 @@ function ReviewHead({ detail, positionOnWork, totalOnWork, inline }: ReviewHeadP
 	const today = new Date(useNow());
 	const review = detail?.review;
 	const item = review?.item;
-	const title = item ? <ItemReference to={item.reference} level="rich" /> : "Review";
+	const title = item ? (
+		<ItemReference to={item.reference} itemId={item.removedAt ? undefined : item.id} level="rich" />
+	) : (
+		"Review"
+	);
 	const work = feedbackSentence(review?.feedbackAfterReview, "work");
 	const personal = feedbackSentence(review?.feedbackAfterReview, "personal");
 	const at = review?.completedAt ?? review?.createdAt;

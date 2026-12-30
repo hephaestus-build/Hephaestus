@@ -14,11 +14,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery.Identity
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.Visibility;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryVisibilityConfirmations.AvailableMonitor;
 import java.time.Clock;
@@ -26,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,8 +94,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         .toList());
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(Arrays.stream(rows)
-                        .map(row ->
-                                new AvailableMonitor(row.id() * 10, row.id() * 100, row.isPublic(), 7L, 1L, NOW, NOW))
+                        .map(row -> new AvailableMonitor(
+                                row.id() * 10, row.id() * 100, row.isPublic(), 7L, 1L, NOW, NOW, false))
                         .toList());
     }
 
@@ -105,7 +109,11 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
             @Nullable String getDefaultBranch,
             boolean getPublicOnProvider,
             boolean getPrivateOnProvider,
-            @Nullable Instant getReadersListedAt)
+            @Nullable Instant getReadersListedAt,
+            @Nullable FeatureAccess getIssuesAccess,
+            @Nullable FeatureAccess getMergeRequestsAccess,
+            @Nullable FeatureAccess getRepositoryAccess,
+            @Nullable Instant getFeatureAccessReadAt)
             implements RepositoryRepository.MonitoredRepositoryRow {}
 
     private static RepositoryRepository.MonitoredRepositoryRow stored(Row row) {
@@ -119,7 +127,11 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 null,
                 row.isPublic(),
                 row.visibility() == Visibility.PRIVATE,
-                row.readersListedAt());
+                row.readersListedAt(),
+                null,
+                null,
+                null,
+                null);
     }
 
     @Test
@@ -153,12 +165,12 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     void shouldNotLendPublicProofToTheSameNumberOnAnotherServer() {
         when(repositories.findMonitoredRepositories(WORKSPACE))
                 .thenReturn(List.of(
-                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null),
-                        new Stored(6, 60, 7, 42, 8, "lab/api", null, true, false, null)));
+                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null, null, null, null, null),
+                        new Stored(6, 60, 7, 42, 8, "lab/api", null, true, false, null, null, null, null, null)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
-                        new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW),
-                        new AvailableMonitor(60, 42, false, 7L, 1L, NOW, NOW)));
+                        new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW, false),
+                        new AvailableMonitor(60, 42, false, 7L, 1L, NOW, NOW, false)));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).containsExactly(5L);
     }
@@ -167,14 +179,14 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     void shouldKeepProofOnTheMonitorThatConfirmedTheRepository() {
         when(repositories.findMonitoredRepositories(WORKSPACE))
                 .thenReturn(List.of(
-                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null),
-                        new Stored(5, 60, 8, 42, 7, "lab/api", null, true, false, null)));
+                        new Stored(5, 50, 7, 42, 7, "lab/api", null, true, false, null, null, null, null, null),
+                        new Stored(5, 60, 8, 42, 7, "lab/api", null, true, false, null, null, null, null, null)));
         when(confirmations.availableMonitors(WORKSPACE))
                 .thenReturn(List.of(
-                        new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW),
-                        new AvailableMonitor(60, 42, false, 8L, 1L, NOW, NOW)));
+                        new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW, false),
+                        new AvailableMonitor(60, 42, false, 8L, 1L, NOW, NOW, false)));
 
-        assertThat(access.confirmedByConnection(WORKSPACE, 1L)).isEqualTo(Map.of(7L, Set.of(5L)));
+        assertThat(access.features(WORKSPACE, 1L)).isEqualTo(Map.of(new Source(7, 5), Feature.ALL));
         assertThat(access.confirmedMonitors(WORKSPACE, 8L, () -> List.of(1L))).isEmpty();
     }
 
@@ -194,7 +206,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 new Row(5L, 7L, Visibility.INTERNAL, NOW.minus(Duration.ofDays(2))),
                 new Row(6L, 7L, Visibility.INTERNAL, NOW));
         when(confirmations.availableMonitors(WORKSPACE))
-                .thenReturn(List.of(new AvailableMonitor(50, 500, false, 7L, 1L, NOW, NOW)));
+                .thenReturn(List.of(new AvailableMonitor(50, 500, false, 7L, 1L, NOW, NOW, false)));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).isEmpty();
         verify(collaborators, never()).findReadByAll(any(), anyLong(), any(), any(), anyLong());
@@ -246,6 +258,66 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 .thenReturn(List.of(8L));
 
         assertThat(access.confirmedFor(WORKSPACE, 1L)).containsExactlyInAnyOrder(5L, 8L);
+    }
+
+    @Test
+    void shouldApplyEachGitLabLevelOnlyToItsOwnFeature() {
+        var key = new Source(7, 5);
+        when(confirmations.availableMonitors(WORKSPACE))
+                .thenReturn(List.of(new AvailableMonitor(50, 42, true, 7, 1, NOW, null, true)));
+        when(identities.activeLinksForAccounts(Set.of(1L))).thenReturn(Map.of(1L, List.of(link(7, "101"))));
+        when(providers.findById(7L))
+                .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
+                        7L, IdentityProviderType.GITLAB, "https://gitlab.example.test")));
+        when(collaborators.findReadByAll(
+                        List.of(5L), 7L, Set.of(101L), Permission.readingWork(IdentityProviderType.GITLAB), 1L))
+                .thenReturn(List.of(5L));
+
+        for (var selected : Feature.values()) {
+            var others = EnumSet.complementOf(EnumSet.of(selected));
+            var required = Set.of(selected);
+            gitLabProject(selected, FeatureAccess.PRIVATE, NOW);
+            assertThat(access.features(WORKSPACE, 1).get(key)).isEqualTo(Feature.ALL);
+            assertThat(access.features(WORKSPACE, 2).get(key)).isEqualTo(others);
+            assertThat(access.proof(WORKSPACE, 7, 5, 1, required)).isPresent();
+            assertThat(access.proof(WORKSPACE, 7, 5, 2, required)).isEmpty();
+            assertThat(access.proof(WORKSPACE, 7, 5, 2, others)).isPresent();
+
+            for (var unavailable : Arrays.asList(FeatureAccess.DISABLED, null)) {
+                gitLabProject(selected, unavailable, NOW);
+                assertThat(access.features(WORKSPACE, 1).get(key)).isEqualTo(others);
+                assertThat(access.features(WORKSPACE, 2).get(key)).isEqualTo(others);
+                assertThat(access.proof(WORKSPACE, 7, 5, 1, required)).isEmpty();
+                assertThat(access.proof(WORKSPACE, 7, 5, 2, others)).isPresent();
+                assertThat(access.confirmedMonitors(WORKSPACE, 7, () -> List.of(2L)))
+                        .containsExactly(50L);
+                assertThat(access.confirmedForAll(WORKSPACE, List.of(5L), () -> List.of(2L)))
+                        .containsExactly(5L);
+            }
+        }
+        gitLabProject(Feature.ISSUES, FeatureAccess.ENABLED, NOW.minus(Duration.ofDays(2)));
+        assertThat(access.features(WORKSPACE, 1)).isEmpty();
+        gitLabProject(Feature.ISSUES, FeatureAccess.ENABLED, NOW.plusSeconds(1));
+        assertThat(access.features(WORKSPACE, 2)).isEmpty();
+    }
+
+    private void gitLabProject(Feature selected, @Nullable FeatureAccess level, Instant at) {
+        when(repositories.findMonitoredRepositories(WORKSPACE))
+                .thenReturn(List.of(new Stored(
+                        5,
+                        50,
+                        7,
+                        42,
+                        7,
+                        "owner/repo",
+                        null,
+                        true,
+                        false,
+                        NOW,
+                        selected == Feature.ISSUES ? level : FeatureAccess.ENABLED,
+                        selected == Feature.CHANGES ? level : FeatureAccess.ENABLED,
+                        selected == Feature.FILES ? level : FeatureAccess.ENABLED,
+                        at)));
     }
 
     private static IdentityView link(long providerId, String providerUserKey) {

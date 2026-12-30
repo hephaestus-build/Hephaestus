@@ -36,13 +36,13 @@ INSERT INTO identity_provider (type, server_url, created_at)
 VALUES ('GITLAB', 'https://gitlab.example.test', now())
 ON CONFLICT (type, server_url) DO NOTHING;
 
-INSERT INTO workspace (id, account_login, account_type, created_at, display_name, public_activity_enabled, slug, status,
+INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
 SELECT w.* FROM (VALUES
-  (20, 'ext', 'ORG', now(), 'Extension E2E', false, 'ext-e2e', 'ACTIVE', true, true, true),
+  (20, 'ext', 'ORG', now(), 'Extension E2E', 'ext-e2e', 'ACTIVE', true, true, true),
   -- A separate repository is monitored by two workspaces, for frame-local workspace choice.
   -- The ordinary ext/demo work remains unambiguous for the other browser tests.
-  (21, 'ext-choice', 'ORG', now(), 'Extension E2E alternate', false, 'ext-e2e-alternate', 'ACTIVE', true, false, false)
+  (21, 'ext-choice', 'ORG', now(), 'Extension E2E alternate', 'ext-e2e-alternate', 'ACTIVE', true, false, false)
 ) AS w
 -- The slug reservation trigger runs before ON CONFLICT could skip an existing workspace.
 WHERE NOT EXISTS (SELECT 1 FROM workspace existing WHERE existing.id = w.column1);
@@ -58,8 +58,8 @@ INSERT INTO feedback_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, config, created_at, updated_at, version)
-SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000,
+INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, root_native_id, root_type, root_path, config, created_at, updated_at, version)
+SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000, 920000, 'ORG', 'ext',
   '{"mode":"GITLAB"}'::jsonb,
   now(), now(), 0
 FROM (VALUES (20), (21)) AS workspaces(workspace_id)
@@ -75,9 +75,13 @@ FROM (VALUES
 JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, native_id, generated_paths)
-VALUES (920001, 'ext/demo', 20, 920001, '[]'::jsonb), (922001, 'ext/choice', 20, 922001, '[]'::jsonb),
-  (922002, 'ext/choice', 21, 922001, '[]'::jsonb)
+INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths,
+  repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
+SELECT m.id, r.name_with_owner, m.workspace_id, c.id, r.provider_id, r.native_id, '[]'::jsonb,
+  statement_timestamp(), statement_timestamp(), c.id, c.repository_access_generation
+FROM (VALUES (920001, 20, 920001), (922001, 20, 922001), (922002, 21, 922001)) AS m(id, workspace_id, repository_id)
+JOIN repository r ON r.id = m.repository_id
+JOIN connection c ON c.workspace_id = m.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
 ON CONFLICT (id) DO NOTHING;
 
 -- Provider users. ext-developer and the GitHub e2e-dev are the `e2e-dev` account's two identities.
@@ -142,8 +146,9 @@ JOIN account a ON (m.owner = 'ext-author' AND a.id = 920002) OR a.primary_email 
 ON CONFLICT DO NOTHING;
 
 -- Items: each workspace has its own rows for the same provider work.
-INSERT INTO item (id, workspace_id, kind, parent_id, source_id)
-VALUES
+INSERT INTO item (id, workspace_id, kind, parent_id, source_id, connection_id, source_tool)
+SELECT i.*, c.id, c.kind
+FROM (VALUES
   (920100, 20, 'scm.repository', NULL, 920001),
   (920110, 20, 'scm.pull_request', 920100, 920010),
   (920111, 20, 'scm.issue', 920100, 920011),
@@ -153,6 +158,8 @@ VALUES
   (922110, 20, 'scm.issue', 922100, 922010),
   (922101, 21, 'scm.repository', NULL, 922001),
   (922111, 21, 'scm.issue', 922101, 922010)
+) AS i(id, workspace_id, kind, parent_id, source_id)
+JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
 ON CONFLICT DO NOTHING;
 
 -- Synthetic practices. They name no event, so no provider event starts a review of them.
@@ -169,7 +176,7 @@ SELECT d.id, 20, d.id, 1, jsonb_build_object(
     'reads', '{"sources":[{"source":"scm.pull-request.diff","need":"REQUIRED"}]}'::jsonb,
     'reviewedBy', '{"by":"HEPHAESTUS","humanReason":null,"limits":[]}'::jsonb,
     'criteria', 'Synthetic extension fixture only. No model reviews this practice.',
-    'script', NULL, 'scan', NULL, 'lineNotes', true,
+    'script', NULL, 'lineNotes', true,
     'guidance', '{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}'::jsonb),
   timestamptz '2026-09-27 08:00:00+00'
 FROM (VALUES (923101, 'Explain validation'), (923102, 'Keep changes focused'),
@@ -208,9 +215,9 @@ JOIN account a ON a.primary_email = 'e2e@dev.invalid'
 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, stop_reason = EXCLUDED.stop_reason,
   admitted_at = EXCLUDED.admitted_at, completed_at = EXCLUDED.completed_at;
 
-INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, reason, level)
-VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NULL, 'ITEM'),
-  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED', 'ITEM')
+INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, reason)
+VALUES ('7d5e0c3a-1b2c-4d3e-8f40-000000000001', 923101, 20, 923101, 'QUEUED', NULL),
+  ('7d5e0c3a-1b2c-4d3e-8f40-000000000002', 923101, 20, 923101, 'FAILED', 'PROCESSING_FAILED')
 ON CONFLICT (review_id, practice_id) DO UPDATE SET status = EXCLUDED.status, reason = EXCLUDED.reason;
 
 CREATE TEMP TABLE e2e_review_job (id uuid, review_id uuid, status text, attempt int, processing text,
@@ -315,8 +322,8 @@ BEGIN
     FOR f IN SELECT * FROM (VALUES (1, 'NOT_MET'), (2, 'MET'), (3, 'MET')) AS results(ordinal, outcome) LOOP
       this_result := format('8f1e2026-%s-4d00-8000-%s', lpad(target.number::text, 4, '0'),
         lpad(f.ordinal::text, 12, '0'))::uuid;
-      INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status, level)
-      VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE', 'ITEM')
+      INSERT INTO review_practice (review_id, practice_id, workspace_id, practice_version_id, status)
+      VALUES (this_review, 923100 + f.ordinal, 20, 923100 + f.ordinal, 'DONE')
       ON CONFLICT DO NOTHING;
       -- The assignment exists before its result, then records it; custody is retained on it.
       INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_kind, item_version, state, job_id,

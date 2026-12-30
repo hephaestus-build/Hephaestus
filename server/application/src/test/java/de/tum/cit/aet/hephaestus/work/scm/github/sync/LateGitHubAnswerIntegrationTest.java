@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
@@ -117,6 +118,9 @@ import reactor.core.publisher.Mono;
  */
 class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     private static final int NUMBER = 42;
+
+    @Autowired
+    private GitHubTimelineRecorder timelineRecorder;
 
     @Autowired
     private ApplicationContext context;
@@ -196,6 +200,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 pullRequests,
                 clients,
                 context.getBean(GitHubPullRequestProcessor.class),
+                timelineRecorder,
                 new GitHubClosingIssueClient(reads),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),

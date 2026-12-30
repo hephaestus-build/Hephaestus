@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -24,23 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackVisibilityService {
 
     private final FeedbackDecisionRepository decisions;
-    private final FeedbackRepository feedback;
-    private final FeedbackRetentionProperties retention;
-    private final Clock clock;
 
     public boolean withdrawn(long workspaceId, UUID feedbackId) {
         return decisions.findCurrentVisibilityForFeedbackIds(workspaceId, List.of(feedbackId)).stream()
                 .anyMatch(decision -> decision.getAction() == FeedbackDecisionAction.WITHDRAW);
-    }
-
-    /**
-     * Whether the quiet-edit lineage of {@code feedbackId} is closed to quiet edits: its oldest revision passed the
-     * retention cutoff that deletes feedback (ADR 0184 rule 5), or a deleted predecessor cut it. A review then posts new
-     * feedback instead.
-     */
-    public boolean closedToEdits(long workspaceId, UUID feedbackId) {
-        return Boolean.TRUE.equals(feedback.lineageStartedBy(
-                workspaceId, feedbackId, clock.instant().minus(retention.feedbackRetention())));
     }
 
     /** The newest of these decisions that this account made, also one that a later decision has undone since. */

@@ -258,14 +258,14 @@ class FeedbackCardFactsTest {
         assertHidden(row);
     }
 
-    /** A copy whose write is unknown is not on the work for sure, so the withdrawal stands. */
+    /** A copy whose write is unknown can still be on the work, so the card does not say that it is gone. */
     @Test
-    void shouldReadWithdrawnWhileAWriteIsUnknown() {
+    void shouldReadRemovalAskedWhileAWithdrawnWriteIsUnknown() {
         var row = row(FeedbackState.DELIVERED, null);
         copy(FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.WRITE_STARTED);
         withdraw(AT.plusSeconds(60), PERSON);
 
-        assertThat(status(row)).isEqualTo(withdrawnAt(AT.plusSeconds(60)));
+        assertThat(status(row).state()).isEqualTo(FeedbackCardCopyState.REMOVAL_ASKED);
     }
 
     /** An earlier withdrawal reversal has no write left to send. */

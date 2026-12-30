@@ -22,8 +22,8 @@ import {
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
 import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
+import { useHiddenContributors } from "@/areas/workspaces/hooks/use-hidden-contributors";
 import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-danger-zone";
-import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
@@ -150,14 +150,7 @@ function ActiveSettings() {
 		administrationWorkspaceSlug === undefined ? chromeWorkspace : administrationWorkspace;
 	const setup = useWorkspaceSetup(workspaceSlug ?? "", { enabled: hasText(workspaceSlug) });
 	const dangerZone = useWorkspaceDangerZone(workspaceSlug ?? "");
-	const { hiddenPeople, ...publicActivity } = useWorkspacePublicActivity({
-		workspaceSlug,
-		live:
-			administrationWorkspaceSlug === undefined
-				? chromeWorkspace?.publishesPublicActivity
-				: undefined,
-		workspaceStatus: administrationWorkspace?.status,
-	});
+	const hiddenPeople = useHiddenContributors(workspaceSlug);
 
 	if (!hasText(workspaceSlug) && !isWorkspaceLoading && error === undefined) {
 		return <NoWorkspaceContainer />;
@@ -208,11 +201,6 @@ function ActiveSettings() {
 							body: { boardReviewsEnabled: enabled },
 						}),
 				}))}
-				publicActivity={{
-					workspaceName: workspace.displayName,
-					address: workspace.workspaceAddress,
-					...publicActivity,
-				}}
 				hiddenPeople={hiddenPeople}
 				dangerZone={dangerZone}
 			/>

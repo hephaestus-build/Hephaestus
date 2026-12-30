@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 
 import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
 import { pageBridge } from "@/lib/page-tools/bridge";
@@ -19,7 +19,7 @@ const repository: RepositoryInfo = {
 	hiddenFromContributions: false,
 };
 
-const team: TeamInfo = {
+const team: TeamInfo = exampleTeam({
 	id: 7,
 	reference: exampleReference({ provider: "GITHUB", kind: "team", id: "7", title: "Platform" }),
 	slug: "platform",
@@ -29,7 +29,7 @@ const team: TeamInfo = {
 	repositories: [repository],
 	members: [],
 	labels: [],
-};
+});
 
 describe("RepositoryLabelsToggle", () => {
 	// Its popover is not a page-tools component yet, so no route sweep reaches the chips.

@@ -18,23 +18,36 @@ import java.util.function.Supplier;
  * lost: an internal repository and a newer grant have readers that no listing names.
  */
 public interface RepositoryReadAccess {
+    enum Feature {
+        ISSUES,
+        CHANGES,
+        FILES;
+
+        public static final Set<Feature> ALL = Set.of(values());
+    }
+
+    record Source(long connectionId, long repositoryId) {}
+
+    /** The kinds that the account may read on each import. An absent import permits nothing. */
+    Map<Source, Set<Feature>> features(long workspaceId, long accountId);
+
+    Optional<Grant> proof(
+            long workspaceId, long connectionId, long repositoryId, long accountId, Set<Feature> required);
+
     record Grant(Instant expiresAt, String dependency) {}
 
     /** A single reader's current proof for this import. Recheck it before opening retained evidence. */
     Optional<Grant> proof(long workspaceId, long connectionId, long repositoryId, long accountId);
 
     /**
-     * The repositories among {@code repositoryIds} that the workspace monitors and that every account may read. An
+     * The repositories among {@code repositoryIds} that the workspace monitors and where every account may read at least one common feature. An
      * account without a link to a repository's provider leaves out every repository of it that is not public.
      *
      * @param accountIds read only when a repository is not public
      */
     Set<Long> confirmedForAll(long workspaceId, Collection<Long> repositoryIds, Supplier<List<Long>> accountIds);
 
-    /** Repository IDs by the connection whose monitor proved access. */
-    Map<Long, Set<Long>> confirmedByConnection(long workspaceId, long accountId);
-
-    /** Monitor IDs on the named connection that all of these accounts may read. */
+    /** Monitor IDs on the named connection where all of these accounts may read a common feature. */
     Set<Long> confirmedMonitors(long workspaceId, long connectionId, Supplier<List<Long>> accountIds);
 
     /** The workspace's monitored repositories that the account may read. */

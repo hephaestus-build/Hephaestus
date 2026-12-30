@@ -3581,7 +3581,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                             jdbc,
                                             beans.getBean(RestoredMessageDeletions.class),
                                             beans.getBean(RestoredConversationDeletions.class),
-                                            beans.getBean(RestoredRecordDeletions.class)),
+                                            beans.getBeanProvider(RestoredRecordDeletions.class).stream()
+                                                    .toList()),
                                     beans.getBean(RestoredSlackChannelErasures.class),
                                     beans.getBean(RestoredSlackMessageChanges.class),
                                     beans.getBean(RestoredAccounts.class),

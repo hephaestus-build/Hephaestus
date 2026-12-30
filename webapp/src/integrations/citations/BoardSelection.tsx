@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { EvidenceSection } from "@/api/types.gen";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
@@ -6,7 +7,9 @@ import type { CitationViews } from "./views";
 export function BoardSelection({
 	piece,
 	Selection,
+	annotation,
 }: {
+	annotation?: ReactNode;
 	piece: EvidenceSection;
 	Selection: NonNullable<CitationViews["Selection"]>;
 }) {
@@ -24,7 +27,14 @@ export function BoardSelection({
 		(node) => node.element.kind === "section" && !hasText(node.parentId),
 	);
 	if (!section || !byId.has(selectedId) || byId.size !== entries.length) {
-		return <p>This board selection isn’t available.</p>;
+		return (
+			<>
+				<p>This board selection isn’t available.</p>
+				{annotation}
+			</>
+		);
 	}
-	return <Selection byId={byId} section={section} selectedId={selectedId} />;
+	return (
+		<Selection byId={byId} section={section} selectedId={selectedId} annotation={annotation} />
+	);
 }

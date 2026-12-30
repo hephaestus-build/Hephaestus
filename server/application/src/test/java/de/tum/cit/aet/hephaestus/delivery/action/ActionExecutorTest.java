@@ -252,7 +252,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     return new ActionResult.Done(null);
                 },
                 ActionExecutor.LEASE);
-        when(store.claim(anyInt(), any(), any()))
+        when(store.claim(anyInt(), any()))
                 .thenReturn(List.of(claim(ActionKind.SLACK_NOTICE)))
                 .thenReturn(List.of(claim(ActionKind.FILE_ISSUE)));
 
@@ -266,7 +266,7 @@ class ActionExecutorTest extends BaseUnitTest {
         assertThat(notice)
                 .singleElement()
                 .satisfies(attempt -> assertThat(attempt).isNotDone());
-        verify(store).claim(eq(ActionExecutor.SLOTS - 1), any(), any());
+        verify(store).claim(eq(ActionExecutor.SLOTS - 1), any());
         noticeWaits.countDown();
         assertThat(executor.awaitIdle(Duration.ofSeconds(5))).isTrue();
     }
@@ -284,7 +284,7 @@ class ActionExecutorTest extends BaseUnitTest {
                     return new ActionResult.Done(null);
                 },
                 ActionExecutor.LEASE);
-        when(store.claim(anyInt(), any(), any())).thenAnswer(call -> claims(call.getArgument(0)));
+        when(store.claim(anyInt(), any())).thenAnswer(call -> claims(call.getArgument(0)));
 
         assertThat(executor.startDue()).hasSize(ActionExecutor.SLOTS);
         assertThat(executor.startDue()).isEmpty();
@@ -294,7 +294,7 @@ class ActionExecutorTest extends BaseUnitTest {
         release.countDown();
         assertThat(executor.awaitIdle(Duration.ofSeconds(5))).isTrue();
         assertThat(most.get()).isEqualTo(ActionExecutor.SLOTS);
-        verify(store, times(1)).claim(anyInt(), any(), any());
+        verify(store, times(1)).claim(anyInt(), any());
     }
 
     /**
@@ -314,7 +314,7 @@ class ActionExecutorTest extends BaseUnitTest {
                 },
                 Duration.ofMillis(200));
         var limits = new CopyOnWriteArrayList<Integer>();
-        when(store.claim(anyInt(), any(), any())).thenAnswer(call -> {
+        when(store.claim(anyInt(), any())).thenAnswer(call -> {
             limits.add(call.getArgument(0));
             return claims(call.getArgument(0));
         });
@@ -336,11 +336,11 @@ class ActionExecutorTest extends BaseUnitTest {
     @Test
     void shouldClaimAgainWhenStartedAfterAStop() throws Exception {
         var executor = executor(attempt -> new ActionResult.Done(null));
-        when(store.claim(anyInt(), any(), any())).thenReturn(List.of(claim(ActionKind.FILE_ISSUE)));
+        when(store.claim(anyInt(), any())).thenReturn(List.of(claim(ActionKind.FILE_ISSUE)));
 
         executor.stop();
         assertThat(executor.startDue()).isEmpty();
-        verify(store, never()).claim(anyInt(), any(), any());
+        verify(store, never()).claim(anyInt(), any());
         executor.start();
         var resumed = executor.startDue();
 
@@ -355,15 +355,15 @@ class ActionExecutorTest extends BaseUnitTest {
         UUID failing = UUID.randomUUID();
         UUID ending = UUID.randomUUID();
         var executor = executor(attempt -> new ActionResult.Done(null));
-        when(store.findStale(anyInt(), any())).thenReturn(List.of(failing, ending));
-        when(store.endStale(eq(failing), any(), any())).thenThrow(new IllegalStateException("domain row refused"));
-        when(store.endStale(eq(ending), any(), any())).thenReturn(Optional.empty());
-        when(store.claim(anyInt(), any(), any())).thenReturn(List.of());
+        when(store.findStale(anyInt())).thenReturn(List.of(failing, ending));
+        when(store.endStale(eq(failing), any())).thenThrow(new IllegalStateException("domain row refused"));
+        when(store.endStale(eq(ending), any())).thenReturn(Optional.empty());
+        when(store.claim(anyInt(), any())).thenReturn(List.of());
 
         executor.runDue();
 
-        verify(store).endStale(eq(ending), any(), any());
-        verify(store).claim(anyInt(), any(), any());
+        verify(store).endStale(eq(ending), any());
+        verify(store).claim(anyInt(), any());
     }
 
     /** An adapter's own records name the action; the caller's log context is back after the attempt. */

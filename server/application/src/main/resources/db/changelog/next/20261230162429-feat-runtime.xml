@@ -1,0 +1,1445 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798604671463-1" author="hephaestus">
+        <comment>Pin workflow versions and evidence for each Review. Keep the outcome for each selected target and the receipt for each model call.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.workflow_version ADD COLUMN runtime_package jsonb CONSTRAINT ck_workflow_version_runtime_package CHECK (jsonb_typeof(runtime_package) = 'object'),
+    ADD CONSTRAINT uk_workflow_version_head UNIQUE (workspace_id, workflow_key, id);
+
+CREATE TABLE public.workflow_head (
+    workspace_id bigint NOT NULL,
+    workflow_key varchar(64) NOT NULL,
+    active_version_id bigint,
+    draft_version_id bigint,
+    active_blocked_reason varchar(32),
+    draft_blocked_reason varchar(32),
+    conversion_refusals jsonb NOT NULL DEFAULT '{}'::jsonb CONSTRAINT ck_workflow_head_conversion_refusals CHECK (jsonb_typeof(conversion_refusals) = 'object'),
+    setting_revision bigint NOT NULL,
+    CONSTRAINT workflow_head_pk PRIMARY KEY (workspace_id, workflow_key),
+    CONSTRAINT sfk_workflow_head_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id) ON DELETE RESTRICT,
+    CONSTRAINT sfk_workflow_head_active FOREIGN KEY (workspace_id, workflow_key, active_version_id)
+        REFERENCES public.workflow_version(workspace_id, workflow_key, id) ON DELETE RESTRICT,
+    CONSTRAINT sfk_workflow_head_draft FOREIGN KEY (workspace_id, workflow_key, draft_version_id)
+        REFERENCES public.workflow_version(workspace_id, workflow_key, id) ON DELETE RESTRICT,
+    CONSTRAINT ck_workflow_head_active CHECK (active_version_id IS NULL OR active_blocked_reason IS NULL),
+    CONSTRAINT ck_workflow_head_draft CHECK (draft_version_id IS NULL OR draft_blocked_reason IS NULL)
+);
+
+-- A personal workspace purge runs with the owner's account binding. Keep the existing purge operation.
+CREATE OR REPLACE FUNCTION public.delete_practice_workflows(p_workspace bigint) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF p_workspace <> public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'delete_practice_workflows: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
+       WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+           concat_ws(':', 'person_row_sweep', 'WORKSPACE_PURGE', p_workspace, '-',
+                     pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+           'UTF8'))), 'hex'), 'UTF8'))
+           = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+     RAISE EXCEPTION 'delete_practice_workflows: lifecycle admission required'
+      USING ERRCODE='object_not_in_prerequisite_state'; END IF;
+    DELETE FROM public.workflow_head h WHERE h.workspace_id = p_workspace;
+    DELETE FROM public.workflow_version w WHERE w.workspace_id = p_workspace;
+END $$;
+
+ALTER TABLE public.review ADD COLUMN runtime_pin jsonb CONSTRAINT ck_review_runtime_pin CHECK (jsonb_typeof(runtime_pin) = 'object'), ADD COLUMN runtime_manifest_id uuid;
+CREATE INDEX idx_review_runtime_manifest ON public.review(workspace_id, runtime_manifest_id);
+CREATE TABLE public.review_assignment (
+    run_id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    job_id uuid,
+    workflow_version jsonb NOT NULL CONSTRAINT ck_review_assignment_workflow_version CHECK (jsonb_typeof(workflow_version) = 'object'),
+    dependencies jsonb NOT NULL CONSTRAINT ck_review_assignment_dependencies CHECK (jsonb_typeof(dependencies) = 'array'),
+    queued_at timestamp(6) with time zone NOT NULL,
+    last_start_attempt_at timestamp(6) with time zone,
+    start_ack_at timestamp(6) with time zone,
+    ended_at timestamp(6) with time zone,
+    last_position bigint NOT NULL,
+    CONSTRAINT ck_review_assignment_history CHECK (job_id IS NULL OR ended_at IS NOT NULL),
+    CONSTRAINT uk_review_assignment_review UNIQUE (workspace_id, review_id, run_id),
+    CONSTRAINT uk_review_assignment_run UNIQUE (workspace_id, run_id),
+    CONSTRAINT sfk_review_assignment_review FOREIGN KEY (review_id, workspace_id)
+        REFERENCES public.review(id, workspace_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_review_assignment_pending ON public.review_assignment(workspace_id, start_ack_at, queued_at);
+CREATE INDEX idx_review_assignment_job ON public.review_assignment(workspace_id, job_id);
+CREATE TABLE public.review_target (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    run_id uuid NOT NULL,
+    practice_version_id bigint NOT NULL,
+    practice_id bigint NOT NULL,
+    item_id bigint NOT NULL,
+    person_account_id bigint,
+    role varchar(32),
+    thread text,
+    result_id uuid,
+    closure_digest varchar(255),
+    closed_at timestamp(6) with time zone,
+    reason varchar(255),
+    closure jsonb CONSTRAINT ck_review_target_closure CHECK (jsonb_typeof(closure) = 'object'),
+    CONSTRAINT ck_review_target_person CHECK ((person_account_id IS NULL) = (role IS NULL)),
+    CONSTRAINT sfk_review_target_assignment FOREIGN KEY (workspace_id, review_id, run_id)
+        REFERENCES public.review_assignment(workspace_id, review_id, run_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_review_target_result FOREIGN KEY (result_id, workspace_id)
+        REFERENCES public.result(id, workspace_id) ON DELETE SET NULL (result_id),
+    CONSTRAINT sfk_review_target_practice FOREIGN KEY (practice_version_id, workspace_id)
+        REFERENCES public.practice_version(id, workspace_id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX uk_review_target_subject ON public.review_target
+    (workspace_id, review_id, practice_version_id, item_id, person_account_id, role, thread)
+    NULLS NOT DISTINCT WHERE closed_at IS NULL;
+CREATE UNIQUE INDEX uk_review_target_result ON public.review_target(workspace_id, result_id) WHERE result_id IS NOT NULL;
+CREATE INDEX idx_review_target_person ON public.review_target(person_account_id, workspace_id, review_id);
+CREATE INDEX idx_review_target_run ON public.review_target(workspace_id, review_id, run_id);
+CREATE INDEX idx_review_target_version ON public.review_target(practice_version_id, workspace_id);
+CREATE TABLE public.run_event (
+    workspace_id bigint NOT NULL,
+    run_id uuid NOT NULL,
+    position bigint NOT NULL,
+    step_id uuid,
+    evidence_copy_id uuid,
+    digest varchar(255) NOT NULL,
+    event jsonb NOT NULL CONSTRAINT ck_run_event_event CHECK (jsonb_typeof(event) = 'object'),
+    CONSTRAINT run_event_pk PRIMARY KEY (workspace_id, run_id, position),
+    CONSTRAINT sfk_run_event_assignment FOREIGN KEY (workspace_id, run_id)
+        REFERENCES public.review_assignment(workspace_id, run_id) ON DELETE CASCADE,
+    CONSTRAINT ck_run_event_position CHECK (position > 0)
+);
+
+CREATE INDEX idx_run_event_step ON public.run_event(workspace_id, step_id);
+CREATE INDEX idx_run_event_copy ON public.run_event(workspace_id, evidence_copy_id);
+
+-- Retain an address after workspace purge until the store confirms removal of all its versions.
+CREATE TABLE public.artifact (
+    workspace_id bigint NOT NULL,
+    id uuid NOT NULL,
+    review_id uuid,
+    request_key varchar(64) NOT NULL,
+    state varchar(16) NOT NULL,
+    created_at timestamp(6) with time zone NOT NULL,
+    expires_at timestamp(6) with time zone NOT NULL,
+    object_version text,
+    metadata jsonb CONSTRAINT ck_artifact_metadata CHECK (jsonb_typeof(metadata) = 'object'),
+    erased_at timestamp(6) with time zone,
+    CONSTRAINT artifact_pk PRIMARY KEY (workspace_id, id),
+    CONSTRAINT uk_artifact_request UNIQUE (workspace_id, request_key),
+    CONSTRAINT ck_artifact_state CHECK (state IN ('pending', 'ready', 'deleted', 'expired'))
+);
+CREATE INDEX idx_artifact_expiry ON public.artifact(state, expires_at);
+ALTER TABLE public.review ADD CONSTRAINT sfk_review_runtime_manifest
+    FOREIGN KEY (workspace_id, runtime_manifest_id) REFERENCES public.artifact(workspace_id, id);
+CREATE TABLE public.artifact_dependency (
+    workspace_id bigint NOT NULL,
+    artifact_id uuid NOT NULL,
+    ordinal integer NOT NULL,
+    account_id bigint,
+    source_key text,
+    CONSTRAINT artifact_dependency_pk PRIMARY KEY (workspace_id, artifact_id, ordinal),
+    CONSTRAINT sfk_artifact_dependency_artifact FOREIGN KEY (workspace_id, artifact_id)
+        REFERENCES public.artifact(workspace_id, id) ON DELETE CASCADE,
+    CONSTRAINT ck_artifact_dependency_owner CHECK ((account_id IS NULL) <> (source_key IS NULL))
+);
+CREATE INDEX idx_artifact_dependency_person ON public.artifact_dependency(account_id, workspace_id, artifact_id);
+CREATE INDEX idx_artifact_dependency_source ON public.artifact_dependency(workspace_id, source_key, artifact_id);
+
+CREATE OR REPLACE FUNCTION public.reassign_review_people(claimed bigint, unclaimed bigint)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE moved integer;
+BEGIN
+ IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
+    WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+        concat_ws(':', 'person_row_sweep', 'ACCOUNT_ABSORB', unclaimed, claimed,
+                  pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+        'UTF8'))), 'hex'), 'UTF8'))
+        = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+  RAISE EXCEPTION 'reassign_review_people: lifecycle admission required'
+   USING ERRCODE='object_not_in_prerequisite_state'; END IF;
+ -- Accounts holds both person locks. Take all parent locks in one order before touching their children.
+ PERFORM r.id FROM public.review r
+ WHERE (r.requested_by_id=unclaimed AND r.saved_case_id IS NOT NULL)
+    OR r.id IN (SELECT review_id FROM public.result WHERE person_account_id IN (claimed,unclaimed))
+    OR r.id IN (SELECT review_id FROM public.review_target WHERE person_account_id IN (claimed,unclaimed))
+ ORDER BY r.id FOR UPDATE;
+ -- A decision already made belongs to its original target. Only a pending duplicate loses its place.
+ UPDATE public.review_target t SET closed_at=transaction_timestamp(),reason='ACCOUNT_ABSORBED'
+ WHERE t.person_account_id=unclaimed AND t.closed_at IS NULL AND EXISTS (
+    SELECT FROM public.review_target k
+    WHERE k.person_account_id=claimed AND k.workspace_id=t.workspace_id AND k.review_id=t.review_id
+      AND k.practice_version_id=t.practice_version_id AND k.item_id=t.item_id
+      AND k.role=t.role AND k.thread IS NOT DISTINCT FROM t.thread);
+ UPDATE public.review_target SET person_account_id=claimed WHERE person_account_id=unclaimed;
+ WITH gone AS (
+  DELETE FROM public.review_person p WHERE p.account_id=unclaimed RETURNING p.workspace_id,p.review_id,p.role
+ ), kept AS (
+  INSERT INTO public.review_person(workspace_id,review_id,account_id,role)
+  SELECT workspace_id,review_id,claimed,role FROM gone ON CONFLICT DO NOTHING
+ ) SELECT count(*)::integer INTO moved FROM gone;
+ RETURN moved;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
+    RETURNS integer
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    changed integer := 0;
+    counted integer;
+    clash record;
+    absorbed record;
+    admitted boolean;
+    bound timestamp with time zone;
+    emptied bigint[];
+BEGIN
+    IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
+        -- Hash the supplied and expected MACs before comparing their bytes.
+        SELECT EXISTS (
+            SELECT FROM lifecycle_private.sweep_key k
+            WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+                concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                          pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+                'UTF8'))), 'hex'), 'UTF8'))
+                = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+        ) INTO admitted;
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
+        IF subject_id IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: WORKSPACE_PURGE needs the workspace' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- A personal space is purged only by its owner's erasure, which suspends it first.
+        PERFORM FROM public.workspace w
+        WHERE w.id = subject_id
+          AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        DELETE FROM public.conversation_entry WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation_turn WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- After the feedback, so no delete of feedback keeps another place.
+        DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Its versions and its people go with each plan.
+        DELETE FROM public.mentoring_plan WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.captured_version WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.captured_work WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPIRED_EXPORTS' THEN
+        -- cutoff is now: a ready export past its expiry loses its payload. A cutoff in the future counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_EXPORTS needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
+        -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
+        -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
+        -- variable, so the ready-expiry index can range on it.
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
+            WHERE x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+            ORDER BY x.expires_at, x.id
+            LIMIT 100
+            FOR UPDATE OF x SKIP LOCKED
+            FOR SHARE OF a SKIP LOCKED
+        )
+        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+        FROM due
+        WHERE x.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+    ELSIF rule = 'EXPIRED_CAPTURES' THEN
+        -- cutoff is now: a captured version past its expiry goes, and its work with the last one. A cutoff in the future
+        -- counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_CAPTURES needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call deletes at most 20 versions, each with its content, and skips what another transaction holds: the job
+        -- commits each call and calls again, and its next run retries what it skipped (CapturedWorkExpirySweeper).
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT v.id FROM public.captured_version v
+            WHERE v.expires_at <= bound
+            ORDER BY v.expires_at, v.id
+            LIMIT 20
+            FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM public.captured_version v USING due WHERE v.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        -- A capture locks its work before it adds a version. So once a work is locked here, no version can join it, and
+        -- the delete, a statement of its own, sees each version that committed before the lock.
+        SELECT array_agg(e.id) INTO emptied FROM (
+            SELECT w.id FROM public.captured_work w
+            WHERE NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id)
+            ORDER BY w.id
+            LIMIT 100
+            FOR UPDATE SKIP LOCKED
+        ) e;
+        DELETE FROM public.captured_work w
+        WHERE w.id = ANY(emptied) AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id);
+    ELSIF rule = 'ACCOUNT_ABSORB' THEN
+        -- subject_id is the absorbed account and other_id the account that claimed it. Where both have a main
+        -- conversation in a workspace, the absorbed main's entries follow the claiming main's entries, its turns and
+        -- threads move, and it is deleted. Every other conversation of the absorbed account changes owner.
+        IF subject_id IS NULL OR other_id IS NULL OR subject_id = other_id THEN
+            RAISE EXCEPTION 'person_row_sweep: ACCOUNT_ABSORB needs two different accounts'
+                USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
+        -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
+        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id) ORDER BY a.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.status = 'UNCLAIMED')
+           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+            RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        UPDATE public.artifact_dependency SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        FOR clash IN
+            SELECT a.workspace_id, a.id AS absorbed_id, k.id AS kept_id FROM public.conversation a
+            JOIN public.conversation k ON k.workspace_id = a.workspace_id
+                AND k.account_id = other_id AND k.parent_conversation_id IS NULL
+            WHERE a.account_id = subject_id AND a.parent_conversation_id IS NULL
+            ORDER BY a.id
+            FOR UPDATE OF a, k
+        LOOP
+            -- The caller prepares each clash first: it returns a running turn of the absorbed main to the queue, moves
+            -- the absorbed main's queued runs to the claiming main, and erases the absorbed main's summaries, which
+            -- summarize a conversation that no longer exists alone.
+            IF EXISTS (SELECT FROM public.conversation_turn t
+                       WHERE t.conversation_id = clash.absorbed_id AND t.status = 'RUNNING')
+               OR EXISTS (SELECT FROM public.agent_run r
+                          WHERE r.workspace_id = clash.workspace_id AND r.state = 'QUEUED'
+                            AND r.concurrency_key = 'conversation:' || clash.absorbed_id)
+               OR EXISTS (SELECT FROM public.conversation_entry e
+                          WHERE e.conversation_id = clash.absorbed_id AND e.kind = 'SUMMARY' AND e.redacted_at IS NULL) THEN
+                RAISE EXCEPTION 'person_row_sweep: the absorbed conversation % is not prepared', clash.absorbed_id
+                    USING ERRCODE = 'object_not_in_prerequisite_state';
+            END IF;
+            UPDATE public.conversation_entry e SET conversation_id = clash.kept_id, account_id = other_id,
+                seq = top.seq + moved.position
+            FROM (SELECT x.id, row_number() OVER (ORDER BY x.seq) AS position
+                  FROM public.conversation_entry x WHERE x.conversation_id = clash.absorbed_id) moved,
+                 (SELECT COALESCE(max(y.seq), 0) AS seq FROM public.conversation_entry y
+                  WHERE y.conversation_id = clash.kept_id) top
+            WHERE e.id = moved.id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation_turn SET conversation_id = clash.kept_id, account_id = other_id
+            WHERE conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation SET parent_conversation_id = clash.kept_id
+            WHERE parent_conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            SELECT c.slack_team_id, c.slack_user_id, c.slack_channel_id, c.last_activity_at, c.last_read_at
+            INTO absorbed FROM public.conversation c WHERE c.id = clash.absorbed_id;
+            DELETE FROM public.conversation WHERE id = clash.absorbed_id;
+            -- The Slack identity moves with the merge when the claiming main has none, so the DM keeps its conversation.
+            UPDATE public.conversation SET
+                slack_user_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_user_id ELSE slack_user_id END,
+                slack_channel_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_channel_id ELSE slack_channel_id END,
+                slack_team_id = COALESCE(slack_team_id, absorbed.slack_team_id),
+                last_activity_at = GREATEST(last_activity_at, absorbed.last_activity_at),
+                last_read_at = GREATEST(last_read_at, absorbed.last_read_at)
+            WHERE id = clash.kept_id;
+        END LOOP;
+        UPDATE public.conversation SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_copy_location SET person_account_id = other_id WHERE person_account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
+        UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
+        FROM public.review_feedback other
+        WHERE kept.account_id = other_id AND other.account_id = subject_id
+          AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
+          AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
+        DELETE FROM public.review_feedback other USING public.review_feedback kept
+        WHERE other.account_id = subject_id AND kept.account_id = other_id
+          AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- A plan that names both accounts keeps the row of the claiming account.
+        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.mentoring_plan_person k
+                        WHERE k.plan_id = p.plan_id AND k.role = p.role AND k.account_id = other_id);
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
+        IF pg_catalog.pg_trigger_depth() = 0 THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        IF subject_id IS NOT NULL THEN
+            -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
+            PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+                pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
+            INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
+            VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
+        ELSE
+            -- The first deferred trigger drains this transaction's owners.
+            -- See "Account export locks" in docs/contributor/transactions.mdx.
+            WITH owners AS (
+                DELETE FROM lifecycle_private.export_expiry_queue
+                WHERE transaction_id = pg_current_xact_id()
+                RETURNING account_id
+            ), due AS MATERIALIZED (
+                SELECT x.id FROM public.account_export x
+                WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
+                ORDER BY x.id
+                FOR UPDATE OF x
+            )
+            UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+            FROM due WHERE x.id = due.id;
+            GET DIAGNOSTICS changed = ROW_COUNT;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'person_row_sweep: unknown rule %', rule USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN changed;
+END
+$$;
+
+ALTER TABLE public.llm_usage_event
+    ADD COLUMN runtime_call varchar(512),
+    ADD COLUMN runtime_pool_id bigint,
+    ADD COLUMN runtime_attempt jsonb CONSTRAINT ck_llm_usage_event_runtime_attempt CHECK (jsonb_typeof(runtime_attempt) = 'object'),
+    ADD COLUMN dispatched_at timestamp(6) with time zone,
+    ADD COLUMN runtime_expires_at timestamp(6) with time zone,
+    ADD CONSTRAINT uk_llm_usage_runtime_attempt UNIQUE (workspace_id, source_id, runtime_call, source_attempt),
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL));
+CREATE INDEX idx_llm_usage_runtime_pool ON public.llm_usage_event(runtime_pool_id, call_state, occurred_at);
+
+ALTER TABLE public.workflow_head ENABLE ROW LEVEL SECURITY;
+CREATE POLICY workflow_head_owner ON public.workflow_head TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+ALTER TABLE public.review_assignment ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_assignment_owner ON public.review_assignment TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+ALTER TABLE public.review_target ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_target_owner ON public.review_target TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+ALTER TABLE public.run_event ENABLE ROW LEVEL SECURITY;
+CREATE POLICY run_event_owner ON public.run_event TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+ALTER TABLE public.artifact ENABLE ROW LEVEL SECURITY;
+CREATE POLICY artifact_owner ON public.artifact TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+ALTER TABLE public.artifact_dependency ENABLE ROW LEVEL SECURITY;
+CREATE POLICY artifact_dependency_owner ON public.artifact_dependency TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION public.delete_practice_workflows(p_workspace bigint) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF p_workspace <> public.current_owner_workspace() THEN
+        RAISE EXCEPTION 'delete_practice_workflows: another workspace is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    DELETE FROM public.workflow_version w WHERE w.workspace_id = p_workspace;
+END $$;
+ALTER TABLE public.llm_usage_event DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)),
+    DROP COLUMN runtime_call, DROP COLUMN runtime_pool_id, DROP COLUMN runtime_attempt,
+    DROP COLUMN dispatched_at, DROP COLUMN runtime_expires_at;
+CREATE OR REPLACE FUNCTION public.reassign_review_people(claimed bigint, unclaimed bigint)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE moved integer;
+BEGIN
+ IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
+    WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+        concat_ws(':', 'person_row_sweep', 'ACCOUNT_ABSORB', unclaimed, claimed,
+                  pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+        'UTF8'))), 'hex'), 'UTF8'))
+        = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+  RAISE EXCEPTION 'reassign_review_people: lifecycle admission required'
+   USING ERRCODE='object_not_in_prerequisite_state'; END IF;
+ WITH gone AS (
+  DELETE FROM public.review_person p WHERE p.account_id=unclaimed RETURNING p.workspace_id,p.review_id,p.role
+ ), kept AS (
+  INSERT INTO public.review_person(workspace_id,review_id,account_id,role)
+  SELECT workspace_id,review_id,claimed,role FROM gone ON CONFLICT DO NOTHING
+ ) SELECT count(*)::integer INTO moved FROM gone;
+ RETURN moved;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
+    RETURNS integer
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    changed integer := 0;
+    counted integer;
+    clash record;
+    absorbed record;
+    admitted boolean;
+    bound timestamp with time zone;
+    emptied bigint[];
+BEGIN
+    IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
+        -- Hash the supplied and expected MACs before comparing their bytes.
+        SELECT EXISTS (
+            SELECT FROM lifecycle_private.sweep_key k
+            WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+                concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                          pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+                'UTF8'))), 'hex'), 'UTF8'))
+                = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+        ) INTO admitted;
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
+        IF subject_id IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: WORKSPACE_PURGE needs the workspace' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- A personal space is purged only by its owner's erasure, which suspends it first.
+        PERFORM FROM public.workspace w
+        WHERE w.id = subject_id
+          AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        DELETE FROM public.conversation_entry WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation_turn WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- After the feedback, so no delete of feedback keeps another place.
+        DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Its versions and its people go with each plan.
+        DELETE FROM public.mentoring_plan WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.captured_version WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.captured_work WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPIRED_EXPORTS' THEN
+        -- cutoff is now: a ready export past its expiry loses its payload. A cutoff in the future counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_EXPORTS needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
+        -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
+        -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
+        -- variable, so the ready-expiry index can range on it.
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
+            WHERE x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+            ORDER BY x.expires_at, x.id
+            LIMIT 100
+            FOR UPDATE OF x SKIP LOCKED
+            FOR SHARE OF a SKIP LOCKED
+        )
+        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+        FROM due
+        WHERE x.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+    ELSIF rule = 'EXPIRED_CAPTURES' THEN
+        -- cutoff is now: a captured version past its expiry goes, and its work with the last one. A cutoff in the future
+        -- counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_CAPTURES needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call deletes at most 20 versions, each with its content, and skips what another transaction holds: the job
+        -- commits each call and calls again, and its next run retries what it skipped (CapturedWorkExpirySweeper).
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT v.id FROM public.captured_version v
+            WHERE v.expires_at <= bound
+            ORDER BY v.expires_at, v.id
+            LIMIT 20
+            FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM public.captured_version v USING due WHERE v.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        -- A capture locks its work before it adds a version. So once a work is locked here, no version can join it, and
+        -- the delete, a statement of its own, sees each version that committed before the lock.
+        SELECT array_agg(e.id) INTO emptied FROM (
+            SELECT w.id FROM public.captured_work w
+            WHERE NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id)
+            ORDER BY w.id
+            LIMIT 100
+            FOR UPDATE SKIP LOCKED
+        ) e;
+        DELETE FROM public.captured_work w
+        WHERE w.id = ANY(emptied) AND NOT EXISTS (SELECT FROM public.captured_version v WHERE v.work_id = w.id);
+    ELSIF rule = 'ACCOUNT_ABSORB' THEN
+        -- subject_id is the absorbed account and other_id the account that claimed it. Where both have a main
+        -- conversation in a workspace, the absorbed main's entries follow the claiming main's entries, its turns and
+        -- threads move, and it is deleted. Every other conversation of the absorbed account changes owner.
+        IF subject_id IS NULL OR other_id IS NULL OR subject_id = other_id THEN
+            RAISE EXCEPTION 'person_row_sweep: ACCOUNT_ABSORB needs two different accounts'
+                USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
+        -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
+        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id) ORDER BY a.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.status = 'UNCLAIMED')
+           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+            RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        FOR clash IN
+            SELECT a.workspace_id, a.id AS absorbed_id, k.id AS kept_id FROM public.conversation a
+            JOIN public.conversation k ON k.workspace_id = a.workspace_id
+                AND k.account_id = other_id AND k.parent_conversation_id IS NULL
+            WHERE a.account_id = subject_id AND a.parent_conversation_id IS NULL
+            ORDER BY a.id
+            FOR UPDATE OF a, k
+        LOOP
+            -- The caller prepares each clash first: it returns a running turn of the absorbed main to the queue, moves
+            -- the absorbed main's queued runs to the claiming main, and erases the absorbed main's summaries, which
+            -- summarize a conversation that no longer exists alone.
+            IF EXISTS (SELECT FROM public.conversation_turn t
+                       WHERE t.conversation_id = clash.absorbed_id AND t.status = 'RUNNING')
+               OR EXISTS (SELECT FROM public.agent_run r
+                          WHERE r.workspace_id = clash.workspace_id AND r.state = 'QUEUED'
+                            AND r.concurrency_key = 'conversation:' || clash.absorbed_id)
+               OR EXISTS (SELECT FROM public.conversation_entry e
+                          WHERE e.conversation_id = clash.absorbed_id AND e.kind = 'SUMMARY' AND e.redacted_at IS NULL) THEN
+                RAISE EXCEPTION 'person_row_sweep: the absorbed conversation % is not prepared', clash.absorbed_id
+                    USING ERRCODE = 'object_not_in_prerequisite_state';
+            END IF;
+            UPDATE public.conversation_entry e SET conversation_id = clash.kept_id, account_id = other_id,
+                seq = top.seq + moved.position
+            FROM (SELECT x.id, row_number() OVER (ORDER BY x.seq) AS position
+                  FROM public.conversation_entry x WHERE x.conversation_id = clash.absorbed_id) moved,
+                 (SELECT COALESCE(max(y.seq), 0) AS seq FROM public.conversation_entry y
+                  WHERE y.conversation_id = clash.kept_id) top
+            WHERE e.id = moved.id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation_turn SET conversation_id = clash.kept_id, account_id = other_id
+            WHERE conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation SET parent_conversation_id = clash.kept_id
+            WHERE parent_conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            SELECT c.slack_team_id, c.slack_user_id, c.slack_channel_id, c.last_activity_at, c.last_read_at
+            INTO absorbed FROM public.conversation c WHERE c.id = clash.absorbed_id;
+            DELETE FROM public.conversation WHERE id = clash.absorbed_id;
+            -- The Slack identity moves with the merge when the claiming main has none, so the DM keeps its conversation.
+            UPDATE public.conversation SET
+                slack_user_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_user_id ELSE slack_user_id END,
+                slack_channel_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_channel_id ELSE slack_channel_id END,
+                slack_team_id = COALESCE(slack_team_id, absorbed.slack_team_id),
+                last_activity_at = GREATEST(last_activity_at, absorbed.last_activity_at),
+                last_read_at = GREATEST(last_read_at, absorbed.last_read_at)
+            WHERE id = clash.kept_id;
+        END LOOP;
+        UPDATE public.conversation SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_copy_location SET person_account_id = other_id WHERE person_account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
+        UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
+        FROM public.review_feedback other
+        WHERE kept.account_id = other_id AND other.account_id = subject_id
+          AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
+          AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
+        DELETE FROM public.review_feedback other USING public.review_feedback kept
+        WHERE other.account_id = subject_id AND kept.account_id = other_id
+          AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- A plan that names both accounts keeps the row of the claiming account.
+        DELETE FROM public.mentoring_plan_person p WHERE p.account_id = subject_id
+            AND EXISTS (SELECT FROM public.mentoring_plan_person k
+                        WHERE k.plan_id = p.plan_id AND k.role = p.role AND k.account_id = other_id);
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.mentoring_plan_person SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
+        IF pg_catalog.pg_trigger_depth() = 0 THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        IF subject_id IS NOT NULL THEN
+            -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
+            PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+                pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
+            INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
+            VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
+        ELSE
+            -- The first deferred trigger drains this transaction's owners.
+            -- See "Account export locks" in docs/contributor/transactions.mdx.
+            WITH owners AS (
+                DELETE FROM lifecycle_private.export_expiry_queue
+                WHERE transaction_id = pg_current_xact_id()
+                RETURNING account_id
+            ), due AS MATERIALIZED (
+                SELECT x.id FROM public.account_export x
+                WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
+                ORDER BY x.id
+                FOR UPDATE OF x
+            )
+            UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+            FROM due WHERE x.id = due.id;
+            GET DIAGNOSTICS changed = ROW_COUNT;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'person_row_sweep: unknown rule %', rule USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN changed;
+END
+$$;
+
+ALTER TABLE public.review DROP COLUMN runtime_pin, DROP COLUMN runtime_manifest_id;
+DROP TABLE public.artifact_dependency, public.artifact;
+DROP TABLE public.run_event, public.review_target, public.review_assignment;
+DROP TABLE public.workflow_head;
+ALTER TABLE public.workflow_version DROP CONSTRAINT uk_workflow_version_head, DROP COLUMN runtime_package;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798604671463-2" author="hephaestus">
+        <comment>Keep one due time for each review occasion. A server can take over an expired claim.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP FUNCTION public.due_review_wakes(timestamptz,integer);
+ALTER TABLE public.review_occasion DROP CONSTRAINT ck_review_occasion_wake,
+    DROP CONSTRAINT ck_review_occasion_cause, ADD COLUMN claim_id uuid, ADD COLUMN claim_until timestamptz,
+    ADD COLUMN waiting_since timestamptz;
+UPDATE public.review_occasion
+SET retry_at = CASE WHEN wake_id IS NOT NULL THEN coalesce(wake_retry_at,wake_at)
+                    ELSE coalesce(retry_at,decided_at) END,
+    waiting_since = wake_at
+WHERE wake_id IS NOT NULL OR (retry_at IS NULL AND state IN ('RECORDED','WAITING') AND item_version IS NOT NULL);
+ALTER TABLE public.review_occasion
+    DROP COLUMN wake_id, DROP COLUMN wake_at, DROP COLUMN wake_retry_at,
+    DROP COLUMN wake_attempted_at, DROP COLUMN wake_offered_at,
+    ADD CONSTRAINT ck_review_occasion_cause CHECK (
+        (event_id IS NOT NULL AND name IS NOT NULL AND occurred_at IS NOT NULL AND id=event_id
+            AND state IN ('RECORDED','WAITING','STARTED','WITHHELD','EXPIRED'))
+        OR (event_id IS NULL AND state='OBSERVED' AND retry_at IS NOT NULL)),
+    ADD CONSTRAINT ck_review_occasion_claim CHECK ((claim_id IS NULL) = (claim_until IS NULL)
+        AND (claim_id IS NULL OR retry_at IS NOT NULL));
+DROP INDEX public.idx_review_occasion_due;
+CREATE INDEX idx_review_occasion_due ON public.review_occasion(retry_at,id) WHERE retry_at IS NOT NULL;
+CREATE INDEX idx_review_occasion_wait ON public.review_occasion(waiting_since,id) WHERE waiting_since IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION public.oldest_review_wake() RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT least((SELECT min(q.waiting_since) FROM public.review_occasion q WHERE q.waiting_since IS NOT NULL),
+                 (SELECT min(q.retry_at) FROM public.review_occasion q
+                    WHERE q.state IN ('RECORDED','WAITING') AND q.item_version IS NOT NULL))
+$$;
+
+CREATE OR REPLACE FUNCTION public.unfinished_review_occasions(workspace_ids bigint[], lapse interval, enabled boolean)
+RETURNS TABLE(id uuid, state varchar, due_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT q.id, coalesce(q.reason,q.state), least(
+        CASE WHEN q.state IN ('RECORDED','WAITING') THEN q.occurred_at + lapse END,
+        CASE WHEN q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)
+             THEN greatest(q.retry_at,q.claim_until) END)
+    FROM public.review_occasion q
+    WHERE q.workspace_id = ANY(workspace_ids) AND (q.state IN ('RECORDED','WAITING') OR q.retry_at IS NOT NULL)
+$$;
+
+CREATE OR REPLACE FUNCTION public.due_review_occasions(due timestamptz, expired timestamptz, retired timestamptz, enabled boolean, max_rows integer, skip_rows integer)
+RETURNS TABLE(workspace_id bigint,item_id bigint,event_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT k.workspace_id,k.item_id,k.id FROM (
+        SELECT q.workspace_id,q.item_id,q.id,q.retry_at,false AS decided FROM public.review_occasion q
+        WHERE (q.state IN ('RECORDED','WAITING') AND q.occurred_at <= expired)
+           OR (q.retry_at <= due AND (q.claim_until IS NULL OR q.claim_until <= due)
+               AND (q.waiting_since IS NOT NULL OR (enabled AND q.item_version IS NOT NULL)))
+        UNION ALL
+        SELECT q.workspace_id,q.item_id,q.id,q.retry_at,true FROM public.review_occasion q
+        WHERE q.state IN ('STARTED','WITHHELD','EXPIRED') AND q.decided_at < retired AND q.retry_at IS NULL
+            AND NOT EXISTS (SELECT FROM public.review r WHERE r.workspace_id=q.workspace_id AND r.event_id=q.id)) k
+    ORDER BY k.decided,k.retry_at NULLS FIRST,k.id LIMIT max_rows OFFSET skip_rows
+$$;
+        ]]></sql>
+        <rollback>
+            <stop>Restore the database backup taken before changing the review queue. An old worker cannot resume a claim.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798604671463-3" author="hephaestus">
+  <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state <> 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)
+        OR (job_type = 'RUNTIME_SESSION' AND source_type = 'CONVERSATION_TURN'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL));
+ALTER TABLE public.workflow_head ADD COLUMN draft_revision bigint NOT NULL DEFAULT 0;
+ALTER TABLE public.calibration_capture ADD COLUMN runtime_case jsonb CONSTRAINT ck_calibration_capture_runtime_case CHECK (jsonb_typeof(runtime_case) = 'object');
+CREATE TABLE public.workflow_decision (
+    workspace_id bigint NOT NULL,
+    workflow_key varchar(64) NOT NULL,
+    revision bigint NOT NULL,
+    changed_at timestamptz NOT NULL,
+    admin_id bigint CONSTRAINT sfk_workflow_decision_admin REFERENCES public.account(id) ON DELETE SET NULL,
+    setting jsonb NOT NULL CONSTRAINT ck_workflow_decision_setting CHECK (jsonb_typeof(setting) = 'object'),
+    adoption jsonb CONSTRAINT ck_workflow_decision_adoption CHECK (jsonb_typeof(adoption) = 'object'),
+    PRIMARY KEY (workspace_id,workflow_key,revision),
+    CONSTRAINT sfk_workflow_decision_head FOREIGN KEY (workspace_id,workflow_key) REFERENCES public.workflow_head(workspace_id,workflow_key) ON DELETE CASCADE
+);
+ALTER TABLE public.workflow_decision ENABLE ROW LEVEL SECURITY;
+CREATE POLICY workflow_decision_owner ON public.workflow_decision TO hephaestus_app
+ USING(workspace_id=public.current_owner_workspace()) WITH CHECK(workspace_id=public.current_owner_workspace());
+CREATE TABLE public.calibration_session (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL CONSTRAINT sfk_calibration_session_workspace REFERENCES public.workspace(id) ON DELETE CASCADE,
+    account_id bigint NOT NULL CONSTRAINT sfk_calibration_session_account REFERENCES public.account(id) ON DELETE CASCADE,
+    workflow_key varchar(64) NOT NULL,
+    case_id uuid,
+    source_run uuid,
+    created_at timestamptz NOT NULL,
+    stopped boolean NOT NULL,
+    CONSTRAINT sfk_calibration_session_case FOREIGN KEY (case_id,workspace_id,account_id) REFERENCES public.calibration_capture(id,workspace_id,account_id) ON DELETE CASCADE
+);
+CREATE INDEX idx_calibration_session_owner ON public.calibration_session(account_id,workspace_id,case_id);
+ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
+CREATE POLICY calibration_session_owner ON public.calibration_session TO hephaestus_app
+ USING(account_id=public.current_owner_account()) WITH CHECK(account_id=public.current_owner_account());
+GRANT UPDATE (runtime_case) ON public.calibration_capture TO hephaestus_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.calibration_session TO hephaestus_app;
+REVOKE UPDATE ON public.workflow_decision FROM hephaestus_app;
+REVOKE DELETE ON public.workflow_decision FROM hephaestus_app;
+GRANT SELECT, INSERT ON public.workflow_decision TO hephaestus_app;
+CREATE POLICY workflow_decision_actor_read ON public.workflow_decision FOR SELECT TO hephaestus_app USING (admin_id=public.current_owner_account());
+CREATE FUNCTION public.erase_person_workflow_decisions() RETURNS bigint
+    LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH erased AS (
+        UPDATE public.workflow_decision SET admin_id = NULL
+        WHERE admin_id = public.current_owner_account() RETURNING 1
+    ) SELECT count(*) FROM erased
+$$;
+REVOKE ALL ON FUNCTION public.erase_person_workflow_decisions() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_person_workflow_decisions() TO hephaestus_app;
+
+CREATE OR REPLACE FUNCTION public.calibration_owners()
+RETURNS TABLE(workspace_id bigint, account_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT c.workspace_id,c.account_id FROM public.calibration_capture c
+    UNION SELECT s.workspace_id,s.account_id FROM public.calibration_session s
+    ORDER BY 1,2
+$$;
+  ]]></sql>
+  <rollback><sql splitStatements="false">
+DROP FUNCTION public.erase_person_workflow_decisions();
+CREATE OR REPLACE FUNCTION public.calibration_owners()
+RETURNS TABLE(workspace_id bigint, account_id bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT DISTINCT c.workspace_id,c.account_id FROM public.calibration_capture c ORDER BY 1,2
+$$;
+ALTER TABLE public.llm_usage_event
+    DROP CONSTRAINT ck_llm_usage_event_open_call,
+    ADD CONSTRAINT ck_llm_usage_event_open_call CHECK (call_state &lt;&gt; 'OPEN'
+        OR (source_type = 'PROBE' AND settle_after IS NOT NULL)
+        OR (source_type = 'PERSONAL_CONVERSATION' AND settle_after IS NOT NULL
+            AND lease_epoch IS NOT NULL AND payer_account_id IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (source_type = 'MENTOR_ATTEMPT' AND settle_after IS NOT NULL AND cost_bound_usd IS NOT NULL)
+        OR (run_id IS NOT NULL AND lease_epoch IS NOT NULL)
+        OR (job_type = 'RUNTIME_REVIEW' AND source_type = 'REVIEW_JOB'
+            AND workspace_id IS NOT NULL AND source_id IS NOT NULL AND review_id IS NOT NULL));
+DROP TABLE public.calibration_session;
+DROP TABLE public.workflow_decision;
+ALTER TABLE public.calibration_capture DROP COLUMN runtime_case;
+ALTER TABLE public.workflow_head DROP COLUMN draft_revision;
+  </sql></rollback>
+</changeSet>
+    <changeSet id="1798604671463-4" author="hephaestus">
+        <sql>
+            CREATE TABLE public.mentor_profile (
+                account_id bigint PRIMARY KEY CONSTRAINT sfk_mentor_profile_account REFERENCES public.account(id) ON DELETE CASCADE,
+                record_id uuid NOT NULL UNIQUE,
+                revision bigint NOT NULL,
+                development_areas jsonb NOT NULL CONSTRAINT ck_mentor_profile_development_areas CHECK (jsonb_typeof(development_areas) = 'array'),
+                work_preferences jsonb NOT NULL CONSTRAINT ck_mentor_profile_work_preferences CHECK (jsonb_typeof(work_preferences) = 'array')
+            );
+            ALTER TABLE public.mentor_profile ENABLE ROW LEVEL SECURITY;
+            CREATE POLICY mentor_profile_owner ON public.mentor_profile TO hephaestus_app
+              USING (account_id = public.current_owner_account()) WITH CHECK (account_id = public.current_owner_account());
+            GRANT SELECT, INSERT, UPDATE, DELETE ON public.mentor_profile TO hephaestus_app;
+        </sql>
+        <rollback><sql>DROP TABLE public.mentor_profile</sql></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-5" author="hephaestus">
+        <comment>Keep Slack reply locations after the conversation tables go. A person's own answers keep their locations until erasure. The locations of deleted feedback still expire.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.feedback_copy
+    ADD COLUMN chat_locator text,
+    ADD COLUMN chat_earlier text,
+    ADD CONSTRAINT ck_feedback_copy_chat_location CHECK (
+        (chat_locator IS NULL AND chat_earlier IS NULL)
+        OR (kind = 'CHAT_TURN' AND chat_locator IS NOT NULL AND starts_with(chat_locator, 'slack:')
+            AND chat_write_started_at IS NOT NULL AND chat_readback IS DISTINCT FROM 'ABSENT'
+            AND (chat_posted_at IS NOT NULL OR chat_last_error IS NOT NULL)));
+
+-- The retention clock starts when feedback is deleted. An answer in the person's own DM has no such deletion.
+ALTER TABLE public.feedback_copy_location
+    ALTER COLUMN recorded_at DROP NOT NULL,
+    ADD CONSTRAINT ck_feedback_copy_location_answer CHECK (
+        recorded_at IS NOT NULL OR (person_account_id IS NOT NULL AND starts_with(locator, 'slack:')));
+
+-- Refuse a live send. The offline handover cannot know its final receipt or rule out an earlier write.
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM public.agent_action WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
+               AND (ended_at IS NULL OR restore_outcome = 'PENDING')) THEN
+        RAISE EXCEPTION 'A Slack reply is still in progress. Finish the delivery checks before the upgrade.';
+    END IF;
+END $$;
+
+-- A system answer carries its own ID as metadata. A turn can have several answer entries but only
+-- one question. Keep each timestamp and use the first receipt in sequence for the turn's claims.
+WITH questions AS (
+    SELECT q.workspace_id, q.conversation_id, q.id AS question, q.turn_id, q.slack_ts AS source_ts,
+           q.slack_post_team_id AS team, q.slack_post_channel_id AS channel,
+           a.slack_ts AS reply_ts, a.seq, a.id AS answer, v.status, v.surface, v.started_at
+    FROM public.conversation_entry q
+    JOIN public.conversation_turn v ON (v.workspace_id, v.id) = (q.workspace_id, q.turn_id)
+    LEFT JOIN public.conversation_entry a ON (a.workspace_id, a.turn_id) = (q.workspace_id, q.turn_id)
+        AND a.kind = 'ANSWER'
+    WHERE q.kind = 'USER' AND (a.slack_ts IS NOT NULL OR (v.surface = 'SLACK' AND v.status = 'DONE'))
+    UNION ALL
+    SELECT workspace_id, conversation_id, id, NULL, slack_ts, slack_post_team_id, slack_post_channel_id,
+           slack_ts, seq, id, NULL, NULL, NULL
+    FROM public.conversation_entry WHERE kind = 'ANSWER' AND surface = 'SYSTEM' AND slack_ts IS NOT NULL
+), routes AS (
+    SELECT q.*, c.account_id, m.id AS main, parent.slack_ts AS thread,
+           q.team IS NOT NULL AND q.channel IS NOT NULL AS recorded,
+           'slack:' || CASE WHEN q.team IS NOT NULL AND q.channel IS NOT NULL THEN q.team || '/' || q.channel
+                            ELSE m.slack_team_id || '/' || m.slack_channel_id END AS dm,
+           row_number() OVER (PARTITION BY q.workspace_id, q.question ORDER BY q.reply_ts IS NULL, q.seq) AS position,
+           s.slack_retry_block = 'REPEATED' AS repeated,
+           s.id IS NULL OR CASE WHEN s.wanted = 'GONE' THEN s.state <> 'DONE'
+                                ELSE s.state IN ('UNCERTAIN', 'DONE') OR s.seen = 'UNKNOWN' END AS possible
+    FROM questions q
+    JOIN public.conversation c ON (c.workspace_id, c.id) = (q.workspace_id, q.conversation_id)
+    JOIN public.conversation m ON (m.workspace_id, m.id) = (c.workspace_id, coalesce(c.parent_conversation_id, c.id))
+    LEFT JOIN public.conversation_entry parent ON (parent.workspace_id, parent.id) = (c.workspace_id, c.parent_entry_id)
+    LEFT JOIN public.agent_action s ON s.workspace_id = q.workspace_id AND s.idempotency_key = 'slack_reply:' || q.question
+), places AS MATERIALIZED (
+    SELECT r.*,
+           CASE WHEN dm IS NULL THEN 'slack:conversation/' || main
+                WHEN reply_ts IS NOT NULL THEN dm || '/' || reply_ts || '?question=' || question
+                    || CASE WHEN recorded THEN '' ELSE '&dm=unrecorded' END
+                ELSE dm || '?after=' || coalesce(source_ts, 'null') || coalesce('&thread=' || thread, '')
+                    || '&question=' || question END AS locator,
+           CASE WHEN recorded AND source_ts IS NOT NULL AND answer IS NOT NULL
+                     AND (repeated OR (reply_ts IS NULL AND possible))
+                THEN dm || '?after=' || source_ts || '&answers=1' END AS uncertain
+    FROM routes r
+), claims AS (
+    UPDATE public.feedback_copy f SET chat_locator = p.locator,
+        chat_earlier = CASE WHEN p.reply_ts IS NOT NULL THEN p.uncertain END
+    FROM places p
+    WHERE (f.workspace_id, f.conversation_turn_id) = (p.workspace_id, p.turn_id)
+      AND p.position = 1 AND p.surface = 'SLACK' AND p.status = 'DONE'
+      AND f.kind = 'CHAT_TURN' AND f.chat_write_started_at >= p.started_at
+      AND f.chat_readback IS DISTINCT FROM 'ABSENT' AND (f.chat_posted_at IS NOT NULL OR f.chat_last_error IS NOT NULL)
+)
+INSERT INTO public.feedback_copy_location(workspace_id, copy_id, locator, recorded_at, person_account_id,
+    provider_type, provider_origin, subject, team_id)
+SELECT DISTINCT workspace_id, question, locator, NULL::timestamptz, account_id, NULL, NULL, NULL, NULL
+FROM places WHERE reply_ts IS NOT NULL
+UNION ALL
+SELECT workspace_id, question, uncertain, NULL, account_id, NULL, NULL, NULL, NULL
+FROM places WHERE position = 1 AND uncertain IS NOT NULL
+UNION ALL
+-- A deleted feedback copy can name a repeated answer in a teammate's DM. Keep its original expiry.
+SELECT l.workspace_id, l.copy_id, p.uncertain, l.recorded_at, l.person_account_id,
+       l.provider_type, l.provider_origin, l.subject, l.team_id
+FROM public.feedback_copy_location l
+JOIN places p ON p.workspace_id = l.workspace_id AND p.locator = l.locator
+WHERE p.reply_ts IS NOT NULL AND p.uncertain IS NOT NULL;
+
+CREATE UNIQUE INDEX uk_feedback_copy_location_answer ON public.feedback_copy_location(workspace_id, copy_id, locator)
+    WHERE recorded_at IS NULL;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+-- Only an existing receipt and its exact repeated post can have added a second retained place.
+DELETE FROM public.feedback_copy_location extra
+USING public.feedback_copy_location original, public.feedback_copy_location receipt, public.feedback_copy_location prior
+WHERE (extra.workspace_id, extra.copy_id, extra.recorded_at) = (original.workspace_id, original.copy_id, original.recorded_at)
+  AND (original.workspace_id, original.locator) = (receipt.workspace_id, receipt.locator)
+  AND receipt.recorded_at IS NULL AND prior.recorded_at IS NULL
+  AND (prior.workspace_id, prior.copy_id) = (receipt.workspace_id, receipt.copy_id)
+  AND extra.locator = prior.locator AND prior.locator LIKE '%&answers=1'
+  AND receipt.locator <> prior.locator;
+DELETE FROM public.feedback_copy_location WHERE recorded_at IS NULL;
+DROP INDEX public.uk_feedback_copy_location_answer;
+ALTER TABLE public.feedback_copy_location DROP CONSTRAINT ck_feedback_copy_location_answer,
+    ALTER COLUMN recorded_at SET NOT NULL;
+ALTER TABLE public.feedback_copy DROP COLUMN chat_earlier, DROP COLUMN chat_locator;
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798604671463-6" author="hephaestus">
+        <comment>A problem can show what a complete search did not find. Keep the search on that problem. Other problems still need a citation.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.check_result_children(p_id uuid) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE r public.result%ROWTYPE; n bigint; worst integer; expected varchar(16);
+BEGIN
+  SELECT * INTO r FROM public.result WHERE id=p_id FOR NO KEY UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT count(*),max(CASE severity WHEN 'CRITICAL' THEN 3 WHEN 'MAJOR' THEN 2
+                       WHEN 'MINOR' THEN 1 WHEN 'TRIVIAL' THEN 0 END)
+    INTO n,worst FROM public.problem WHERE result_id=p_id;
+  IF (r.outcome='NOT_MET') <> (n>0) THEN
+    RAISE EXCEPTION 'result % has invalid problem count',p_id USING ERRCODE='23514';
+  END IF;
+  IF r.evidence_version=1 AND EXISTS(SELECT 1 FROM public.problem
+       WHERE result_id=p_id AND (basis IS NULL OR (jsonb_array_length(citations)=0 AND NOT COALESCE(
+           basis->>'type' = 'state'
+           AND jsonb_typeof(basis->'search'->'lookedFor') = 'string'
+           AND btrim(basis->'search'->>'lookedFor') <> ''
+           AND jsonb_typeof(basis->'search'->'boundary') = 'string'
+           AND btrim(basis->'search'->>'boundary') <> ''
+           AND basis->'search'->>'hits' IS NULL, false)))) THEN
+    RAISE EXCEPTION 'result % has incomplete problem proof',p_id USING ERRCODE='23514';
+  END IF;
+  expected := CASE worst WHEN 3 THEN 'CRITICAL' WHEN 2 THEN 'MAJOR'
+                       WHEN 1 THEN 'MINOR' WHEN 0 THEN 'TRIVIAL' END;
+  IF r.severity IS DISTINCT FROM expected THEN
+    UPDATE public.result SET severity=expected WHERE id=p_id;
+  END IF;
+END $$;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.check_result_children(p_id uuid) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE r public.result%ROWTYPE; n bigint; worst integer; expected varchar(16);
+BEGIN
+  SELECT * INTO r FROM public.result WHERE id=p_id FOR NO KEY UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT count(*),max(CASE severity WHEN 'CRITICAL' THEN 3 WHEN 'MAJOR' THEN 2
+                       WHEN 'MINOR' THEN 1 WHEN 'TRIVIAL' THEN 0 END)
+    INTO n,worst FROM public.problem WHERE result_id=p_id;
+  IF (r.outcome='NOT_MET') <> (n>0) THEN
+    RAISE EXCEPTION 'result % has invalid problem count',p_id USING ERRCODE='23514';
+  END IF;
+  IF r.evidence_version=1 AND EXISTS(SELECT 1 FROM public.problem
+       WHERE result_id=p_id AND (basis IS NULL OR jsonb_array_length(citations)=0)) THEN
+    RAISE EXCEPTION 'result % has incomplete problem proof',p_id USING ERRCODE='23514';
+  END IF;
+  expected := CASE worst WHEN 3 THEN 'CRITICAL' WHEN 2 THEN 'MAJOR'
+                       WHEN 1 THEN 'MINOR' WHEN 0 THEN 'TRIVIAL' END;
+  IF r.severity IS DISTINCT FROM expected THEN
+    UPDATE public.result SET severity=expected WHERE id=p_id;
+  END IF;
+END $$;
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798604671463-8" author="hephaestus">
+        <comment>A practice describes one item and no whole repository. Remove that part from the stored definitions and from their comparison bases. PostgreSQL computes each review digest again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+CREATE OR REPLACE FUNCTION public.practice_definition_complete(d jsonb) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE STRICT
+    AS $_$
+DECLARE
+  e jsonb;
+  read_policy jsonb;
+  k text;
+  seen text[];
+  clause_count integer;
+  policy text;
+BEGIN
+  IF jsonb_typeof(d)<>'object' OR NOT d ?& ARRAY[
+    'name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
+    'script','lineNotes','guidance'] THEN RETURN false; END IF;
+  IF d - ARRAY['name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
+    'script','lineNotes','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'name')<>'string' OR nullif(btrim(d->>'name'),'') IS NULL
+    OR length(d->>'name')>128 OR jsonb_typeof(d->'criteria')<>'string'
+    OR nullif(btrim(d->>'criteria'),'') IS NULL THEN RETURN false; END IF;
+  IF d->'about'<>'null'::jsonb AND
+    (jsonb_typeof(d->'about')<>'string' OR d->>'about' NOT IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER'))
+    THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'reviewOn')<>'object'
+    OR NOT (d->'reviewOn') ?& ARRAY['events','state']
+    OR (d->'reviewOn')-ARRAY['events','state']<>'{}'::jsonb
+    OR jsonb_typeof(d->'reviewOn'->'events')<>'array'
+    OR jsonb_typeof(d->'reviewOn'->'state')<>'object' THEN RETURN false; END IF;
+  FOR e IN SELECT value FROM jsonb_array_elements(d->'reviewOn'->'events') LOOP
+    IF jsonb_typeof(e)<>'string' OR nullif(btrim(e#>>'{}'),'') IS NULL THEN RETURN false; END IF;
+  END LOOP;
+  FOR k,e IN SELECT key,value FROM jsonb_each(d->'reviewOn'->'state') LOOP
+    IF nullif(btrim(k),'') IS NULL OR jsonb_typeof(e)<>'array' THEN RETURN false; END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(e) x WHERE jsonb_typeof(x.value)<>'string')
+      THEN RETURN false; END IF;
+  END LOOP;
+  IF d->'appliesWhen'<>'null'::jsonb THEN
+    IF jsonb_typeof(d->'appliesWhen')<>'object'
+      OR NOT (d->'appliesWhen') ?& ARRAY['anyOf','otherwise']
+      OR (d->'appliesWhen')-ARRAY['anyOf','otherwise']<>'{}'::jsonb
+      OR jsonb_typeof(d->'appliesWhen'->'anyOf')<>'array'
+      OR jsonb_array_length(d->'appliesWhen'->'anyOf')=0
+      OR jsonb_typeof(d->'appliesWhen'->'otherwise')<>'string' THEN RETURN false; END IF;
+    FOR e IN SELECT value FROM jsonb_array_elements(d->'appliesWhen'->'anyOf') LOOP
+      IF jsonb_typeof(e)<>'object' OR e-ARRAY['changedPath','diffContains','hasItems','merged']<>'{}'::jsonb
+        THEN RETURN false; END IF;
+      SELECT count(*) INTO clause_count FROM jsonb_object_keys(e);
+      IF clause_count<>1 THEN RETURN false; END IF;
+      IF e ? 'merged' THEN
+        IF e->'merged'<>'true'::jsonb THEN RETURN false; END IF;
+      ELSIF e ? 'hasItems' THEN
+        IF jsonb_typeof(e->'hasItems')<>'string' THEN RETURN false; END IF;
+      ELSE
+        FOR k IN SELECT jsonb_object_keys(e) LOOP
+          IF jsonb_typeof(e->k)<>'array' OR jsonb_array_length(e->k)=0
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements(e->k) x
+              WHERE jsonb_typeof(x.value)<>'string' OR nullif(btrim(x.value#>>'{}'),'') IS NULL)
+            THEN RETURN false; END IF;
+        END LOOP;
+      END IF;
+    END LOOP;
+  END IF;
+  read_policy:=d->'reads';
+  IF jsonb_typeof(read_policy)<>'object' OR NOT (read_policy) ?& ARRAY['contract','sources']
+    OR (read_policy)-ARRAY['contract','sources']<>'{}'::jsonb
+    OR jsonb_typeof(read_policy->'contract')<>'string'
+    OR jsonb_typeof(read_policy->'sources')<>'array' THEN RETURN false; END IF;
+  seen:=ARRAY[]::text[];
+  FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'sources') LOOP
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['source','need']
+      OR e-ARRAY['source','need']<>'{}'::jsonb OR jsonb_typeof(e->'source')<>'string'
+      OR jsonb_typeof(e->'need')<>'string' OR e->>'need' NOT IN ('REQUIRED','COMPLETE','OPTIONAL')
+      OR nullif(btrim(e->>'source'),'') IS NULL OR e->>'source'=ANY(seen)
+      THEN RETURN false; END IF;
+    seen:=array_append(seen,e->>'source');
+  END LOOP;
+  IF jsonb_typeof(d->'reviewedBy')<>'object'
+    OR NOT (d->'reviewedBy') ?& ARRAY['by','humanReason','limits']
+    OR (d->'reviewedBy')-ARRAY['by','humanReason','limits']<>'{}'::jsonb
+    OR jsonb_typeof(d->'reviewedBy'->'by')<>'string'
+    OR jsonb_typeof(d->'reviewedBy'->'limits')<>'array' THEN RETURN false; END IF;
+  policy:=d->'reviewedBy'->>'by';
+  IF policy NOT IN ('HEPHAESTUS','PEOPLE','NOBODY') THEN RETURN false; END IF;
+  IF (policy='PEOPLE') <> (d->'reviewedBy'->'humanReason'<>'null'::jsonb) THEN RETURN false; END IF;
+  seen:=ARRAY[]::text[];
+  FOR e IN SELECT value FROM jsonb_array_elements(d->'reviewedBy'->'limits') LOOP
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['code','description']
+      OR e-ARRAY['code','description']<>'{}'::jsonb
+      OR jsonb_typeof(e->'code')<>'string' OR jsonb_typeof(e->'description')<>'string'
+      OR nullif(btrim(e->>'code'),'') IS NULL OR e->>'code'=ANY(seen) THEN RETURN false; END IF;
+    seen:=array_append(seen,e->>'code');
+  END LOOP;
+  IF policy='PEOPLE' THEN
+    e:=d->'reviewedBy'->'humanReason';
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['code','description']
+      OR e-ARRAY['code','description']<>'{}'::jsonb
+      OR jsonb_typeof(e->'code')<>'string' OR jsonb_typeof(e->'description')<>'string' THEN RETURN false; END IF;
+  END IF;
+  IF policy='HEPHAESTUS' AND NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(d->'reads'->'sources') x
+      WHERE x.value->>'need' IN ('REQUIRED','COMPLETE')) THEN RETURN false; END IF;
+  IF d->'script'<>'null'::jsonb AND (jsonb_typeof(d->'script')<>'string'
+    OR length(d->>'script')>100000 OR nullif(btrim(d->>'script'),'') IS NULL) THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'guidance')<>'object'
+    OR NOT (d->'guidance') ?& ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']
+    OR (d->'guidance')-ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']<>'{}'::jsonb
+    THEN RETURN false; END IF;
+  FOREACH k IN ARRAY ARRAY['whyItMatters','whatGoodLooksLike','goingWell'] LOOP
+    IF d->'guidance'->k<>'null'::jsonb AND jsonb_typeof(d->'guidance'->k)<>'string' THEN RETURN false; END IF;
+  END LOOP;
+  e:=d->'guidance'->'visual';
+  IF e<>'null'::jsonb AND (jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['svg','alt']
+    OR e-ARRAY['svg','alt']<>'{}'::jsonb OR jsonb_typeof(e->'svg')<>'string'
+    OR jsonb_typeof(e->'alt')<>'string') THEN RETURN false; END IF;
+  e:=d->'guidance'->'guide';
+  IF e<>'null'::jsonb THEN
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['markdown','figures']
+      OR e-ARRAY['markdown','figures']<>'{}'::jsonb OR jsonb_typeof(e->'markdown')<>'string'
+      OR jsonb_typeof(e->'figures')<>'object' THEN RETURN false; END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_each(e->'figures') x WHERE jsonb_typeof(x.value)<>'string')
+      THEN RETURN false; END IF;
+  END IF;
+  RETURN true;
+EXCEPTION WHEN invalid_parameter_value OR invalid_text_representation OR numeric_value_out_of_range
+  THEN RETURN false;
+END
+$_$;
+CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$
+ SELECT (CASE WHEN jsonb_typeof(d->'questions') = 'array' AND d->'questions' <> '[]'::jsonb THEN 'v8:' ELSE 'v7:' END
+  || encode(sha256(convert_to((jsonb_build_object(
+  'name',d->'name','whyItMatters',d#>'{guidance,whyItMatters}',
+  'knownFields',jsonb_build_object('name',d ? 'name','whyItMatters',coalesce((d->'guidance') ? 'whyItMatters',false),
+    'appliesWhen',d ? 'appliesWhen','about',d ? 'about',
+    'reads',d ? 'reads','reviewedBy',d ? 'reviewedBy','criteria',d ? 'criteria','script',d ? 'script'),
+  'appliesWhen',d->'appliesWhen','about',d->'about','reads',d->'reads',
+  'reviewedBy',d->'reviewedBy','criteria',d->'criteria','script',d->'script'
+ )
+  || CASE WHEN jsonb_typeof(d->'questions') = 'array' AND d->'questions' <> '[]'::jsonb THEN
+   jsonb_build_object('questions', (
+    SELECT jsonb_agg(jsonb_build_object('key', question->'key',
+      'text', btrim(question->>'text', E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF')) ORDER BY position)
+    FROM jsonb_array_elements(d->'questions') WITH ORDINALITY AS asked(question, position)))
+   ELSE '{}'::jsonb END
+ )::text,'UTF8')),'hex'))::varchar(96)
+$$;
+
+SET CONSTRAINTS ALL IMMEDIATE;
+-- PostgreSQL refreshes the generated digest on write, including for historical versions without a scan key.
+ALTER TABLE public.practice_version DISABLE TRIGGER practice_version_immutable;
+UPDATE public.practice_version SET definition = definition - 'scan';
+ALTER TABLE public.practice_version ENABLE TRIGGER practice_version_immutable;
+UPDATE public.practice SET catalog_base = catalog_base #- '{definition,scan}'
+WHERE (catalog_base->'definition') ? 'scan';
+UPDATE public.catalog_entry
+SET definition = definition #- '{definition,scan}', base = base #- '{definition,scan}'
+WHERE entry_type = 'PRACTICE' AND ((definition->'definition') ? 'scan' OR (base->'definition') ? 'scan');
+]]></sql>
+        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-9" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="A repository review is stored. The upgrade stopped before this change. Start the previous release again.">
+            <sqlCheck expectedResult="0">SELECT (SELECT count(*) FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file'))
+                + (SELECT count(*) FROM public.review_batch WHERE kind IN ('scm.repository', 'scm.file'))
+                + (SELECT count(*) FROM public.review_schedule WHERE kind IN ('scm.repository', 'scm.file'))
+                + (SELECT count(*) FROM public.item WHERE kind = 'scm.file')</sqlCheck>
+        </preConditions>
+        <comment>A review reads one item. Remove the columns, the states and the checks of a repository review. Stop the upgrade when such a review is stored.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DROP INDEX public.uk_review_scan_active_workspace;
+ALTER TABLE public.review
+    DROP COLUMN budget_usd,
+    DROP COLUMN inventory_receipt,
+    DROP CONSTRAINT ck_review_kind,
+    DROP CONSTRAINT ck_review_version_kind,
+    DROP CONSTRAINT ck_review_version_kind_scan,
+    DROP CONSTRAINT ck_review_report,
+    DROP CONSTRAINT ck_review_stop_reason,
+    ADD CONSTRAINT ck_review_kind CHECK (kind IN ('ITEM', 'TRIAL')),
+    ADD CONSTRAINT ck_review_version_kind CHECK (version_kind IN ('ITEM_REVISION', 'SUBMITTED_VERSION')),
+    ADD CONSTRAINT ck_review_report CHECK (report IS NULL OR (kind = 'TRIAL' AND jsonb_typeof(report) = 'object')),
+    ADD CONSTRAINT ck_review_stop_reason CHECK (stop_reason IN (
+        'TIMED_OUT', 'EXECUTION_FAILED', 'PREPARATION_FAILED', 'PROCESSING_FAILED',
+        'PERSON_DATA_ERASED', 'STALE_ROLLOUT_REVISION', 'CANCELLED_BY_ADMIN', 'REPLACED',
+        'LEGACY_FAILURE', 'EXECUTION_INCOMPLETE', 'RESULT_WITHHELD', 'READINESS_REFUSED',
+        'BUDGET', 'DEADLINE', 'CANCELLED', 'MODEL_UNAVAILABLE', 'LEGACY_SCOPE_UNKNOWN',
+        'CONTRACT_CHANGED', 'NO_SANDBOX_ROOM', 'COMPOSITION_UNCONFIRMED', 'PROVIDER_UNAVAILABLE',
+        'EVIDENCE_TOO_LARGE', 'SOURCES_MOVED', 'NOT_RUN', 'AUTHORITY_CHANGED', 'BOARD_REVIEWS_OFF',
+        'PERSON_ATTRIBUTION_UNKNOWN', 'PRACTICES_DISABLED', 'LINKED_WORK_NOT_ACCESSIBLE',
+        'CALL_UNKNOWN', 'WORKFLOW_FAILED', 'EVIDENCE_NOT_READ', 'ENGINE_CHANGED'));
+ALTER TABLE public.review_job DROP COLUMN scan_call_lease, DROP COLUMN scan_call_until;
+ALTER TABLE public.review_practice DROP COLUMN level, DROP COLUMN items_listed, DROP COLUMN listing_complete;
+ALTER TABLE public.review_item DROP COLUMN item_path;
+ALTER TABLE public.result DROP COLUMN item_path;
+
+-- The claim check compares the stored model options with the current ones.
+-- An item review never used this limit. Preserve slot order and all judgment options.
+WITH pins AS (
+    SELECT p.workspace_id, p.review_id, p.practice_id,
+           jsonb_agg(slot #- '{model,options,practiceModelCalls}' ORDER BY position) AS models
+    FROM public.review_practice p
+    CROSS JOIN LATERAL jsonb_array_elements(p.method->'models') WITH ORDINALITY AS slots(slot, position)
+    WHERE jsonb_path_exists(p.method, '$.models[*].model.options.practiceModelCalls')
+    GROUP BY p.workspace_id, p.review_id, p.practice_id
+)
+UPDATE public.review_practice p
+SET method = p.method || jsonb_build_object('models', pins.models, 'modelDigest', public.review_model_digest(pins.models))
+FROM pins
+WHERE (p.workspace_id,p.review_id,p.practice_id) = (pins.workspace_id,pins.review_id,pins.practice_id);
+
+DROP INDEX public.idx_item_provider_source;
+ALTER TABLE public.item DROP COLUMN path, ALTER COLUMN source_id SET NOT NULL;
+CREATE INDEX idx_item_provider_source ON public.item (kind, source_id);
+
+ALTER TABLE public.review_schedule DROP COLUMN budget_usd, ALTER COLUMN lookback_days SET NOT NULL,
+    DROP CONSTRAINT ck_review_schedule_lookback,
+    ADD CONSTRAINT ck_review_schedule_lookback CHECK (
+        lookback_days BETWEEN 1 AND CASE cadence WHEN 'DAILY' THEN 2 WHEN 'WEEKLY' THEN 7 END);
+ALTER TABLE public.review_batch DROP COLUMN budget_usd, ALTER COLUMN from_at SET NOT NULL, ALTER COLUMN to_at SET NOT NULL,
+    DROP CONSTRAINT ck_review_batch_status,
+    ADD CONSTRAINT ck_review_batch_status CHECK (status IN ('AWAITING_CONFIRMATION', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED')),
+    DROP CONSTRAINT ck_review_batch_window,
+    ADD CONSTRAINT ck_review_batch_window CHECK (from_at < to_at),
+    DROP CONSTRAINT ck_review_batch_skip_reason_counts,
+    ADD CONSTRAINT ck_review_batch_skip_reason_counts CHECK (
+        CASE WHEN jsonb_typeof(skip_reason_counts) = 'object' THEN
+            (skip_reason_counts - ARRAY[
+                'BOT_AUTHOR', 'BOT_REVIEWER', 'GATE_WITHHELD', 'ITEM_INELIGIBLE', 'ITEM_NOT_VISIBLE',
+                'NO_ACTIVE_PRACTICE', 'OUT_OF_REVIEW_SCOPE', 'PRACTICES_DISABLED',
+                'REQUEST_CONFLICT', 'SOURCE_UNAVAILABLE'
+            ]::text[]) = '{}'::jsonb
+            AND NOT jsonb_path_exists(
+                skip_reason_counts,
+                'strict $.* ? (@.type() != "number" || @ < 1 || @ > 2147483647 || @ != @.floor())'
+            )
+        ELSE false END
+    );
+
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE;
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF a.item_id<>v.item_id THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+ IF a.job_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.review_job j WHERE j.id=a.job_id
+   AND j.workspace_id=a.workspace_id AND j.review_id=a.review_id) THEN
+  RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.guard_result_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE v public.review%ROWTYPE;
+BEGIN
+ IF NEW.evidence_version<>1 THEN RAISE EXCEPTION 'new results require evidence version 1' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
+      AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
+      AND p.practice_version_id=NEW.practice_version_id) THEN
+  RAISE EXCEPTION 'result does not match pinned practice version' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_item a WHERE a.review_id=NEW.review_id AND a.practice_id=NEW.practice_id
+  AND a.item_id=NEW.item_id AND a.workspace_id=NEW.workspace_id AND a.item_version=NEW.item_version) THEN
+  RAISE EXCEPTION 'result has no frozen review assignment' USING ERRCODE='23514'; END IF;
+ IF (NEW.item_id<>v.item_id OR NEW.item_version IS DISTINCT FROM v.item_version) THEN
+  RAISE EXCEPTION 'item result differs from review scope/version' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.copy_review_facts_to_feedback() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    SELECT CASE WHEN r.audience = 'OPERATIONAL'
+            OR (r.audience = 'PERSONAL' AND r.version_kind = 'ITEM_REVISION') THEN 'OPEN' END, r.item_id
+      INTO NEW.audience, NEW.reviewed_item_id
+      FROM public.review r WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id;
+    IF FOUND AND NEW.audience IS NULL THEN
+        RAISE EXCEPTION 'this review has no feedback for one person' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.admit_feedback_basis_audience() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    SELECT s.practice_id, s.review_id, sr.audience
+      INTO NEW.practice_id, NEW.review_id, NEW.review_audience
+    FROM public.feedback f
+    JOIN public.result s ON s.id = NEW.result_id AND s.workspace_id = NEW.workspace_id
+    JOIN public.review sr ON sr.id = s.review_id AND sr.workspace_id = s.workspace_id
+    WHERE f.id = NEW.feedback_id AND f.workspace_id = NEW.workspace_id
+        AND (sr.audience = 'OPERATIONAL'
+            OR (sr.audience = 'PERSONAL' AND sr.version_kind = 'ITEM_REVISION'));
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'feedback rests only on results that its readers may read'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+]]></sql>
+        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

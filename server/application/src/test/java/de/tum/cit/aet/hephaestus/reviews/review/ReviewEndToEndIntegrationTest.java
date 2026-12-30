@@ -406,7 +406,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** A pull request in a workspace that posts automatic feedback on the work, at a scripted provider. */
     private OnWork delivering(IdentityProviderType type) {
         if (type == IdentityProviderType.GITHUB) {
-            var work = work(ensureGitHubProvider(), true);
+            var work = workWithCurrentAccess(ensureGitHubProvider());
             var pull = work.pull();
             var repository = Objects.requireNonNull(pull.getRepository()).getNameWithOwner();
             github.head(repository, pull.getNumber(), pull.getHeadRefOid());
@@ -415,7 +415,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var provider = gitProviderRepository
                 .findByTypeAndServerUrl(type, ScriptedGitLabNotes.SERVER)
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, ScriptedGitLabNotes.SERVER)));
-        var work = work(provider, true);
+        var work = workWithCurrentAccess(provider);
         var pull = work.pull();
         var base = Objects.requireNonNull(pull.getBaseRefOid());
         gitlab.mergeRequestId(pull.getNumber(), pull.getNativeId());
@@ -2090,12 +2090,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private EvidenceFolderPersonDataCatalog caseCopies;
 
     private Work caseWork() {
-        var work = work(ensureGitHubProvider(), true);
+        var work = workWithCurrentAccess(ensureGitHubProvider());
         discussionReadWhole(work, true);
-        jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
-                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
-                work.workspace().getId());
         return work;
     }
 
@@ -2987,6 +2983,16 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Work work(IdentityProviderType type) {
         var provider = type == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
         return work(provider, false);
+    }
+
+    private Work workWithCurrentAccess(IdentityProvider provider) {
+        var work = work(provider, true);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                work.workspace().getId(),
+                work.item().connectionId());
+        return work;
     }
 
     private Work work(IdentityProvider provider, boolean deliver) {

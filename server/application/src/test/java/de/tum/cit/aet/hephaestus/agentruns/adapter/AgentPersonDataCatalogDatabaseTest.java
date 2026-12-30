@@ -81,6 +81,13 @@ class AgentPersonDataCatalogDatabaseTest {
                 .findFirst()
                 .orElseThrow();
         var child = "00000000-0000-0000-0000-000000992112";
+        // The review mirror is gone. Its removed item still identifies its parent for erasure.
+        assertThat(jdbc.getJdbcTemplate().queryForList("""
+                SELECT p.connection_id FROM item c
+                JOIN item p ON (p.workspace_id,p.id)=(c.workspace_id,c.parent_id)
+                WHERE c.workspace_id=992101 AND c.id=5 AND c.removed_at IS NOT NULL
+                  AND c.connection_id IS NULL AND c.source_tool IS NULL
+                """, Long.class)).containsExactly(992700L);
         var person = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), ids);
         assertThat(jobs.select(person).rows())
                 .containsExactlyInAnyOrderElementsOf(jobKeys(111, 112, 113, 601, 602, 603, 604, 605, 606, 621));
@@ -114,6 +121,10 @@ class AgentPersonDataCatalogDatabaseTest {
                     (993703,992201,'chat.thread',992109,now()),
                     (993704,992101,'docs.document',992109,now())
                 """);
+        jdbc.getJdbcTemplate().update("""
+                INSERT INTO item(id,workspace_id,kind,source_id,parent_id,created_at,removed_at)
+                VALUES (993705,992101,'chat.thread',992111,5,now(),now())
+                """);
         assertThat(sources.find(ids, List.of(), List.of()))
                 .containsExactlyInAnyOrder(
                         new Match(992101, 3, true),
@@ -130,6 +141,15 @@ class AgentPersonDataCatalogDatabaseTest {
                         new Match(992101, 993702, false));
         assertThat(sources.find(List.of(), ids, List.of()))
                 .containsExactlyInAnyOrder(new Match(992101, 993702, true), new Match(992201, 993703, true));
+
+        // A live child must still match its parent's connection.
+        assertThat(jdbc.getJdbcTemplate().update("""
+                UPDATE item SET removed_at=NULL
+                WHERE workspace_id=992101 AND id=5 AND connection_id IS NULL AND removed_at IS NOT NULL
+                """)).isOne();
+        assertThat(sources.find(ids, List.of(), List.of()))
+                .extracting(Match::itemId)
+                .containsExactlyInAnyOrder(3L, 4L, 993701L);
     }
 
     @Test

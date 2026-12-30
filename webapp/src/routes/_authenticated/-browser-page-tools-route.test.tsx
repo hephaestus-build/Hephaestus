@@ -13,6 +13,7 @@ import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { nextFrame } from "@/test/async";
+import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import {
 	callTool,
@@ -66,7 +67,7 @@ beforeEach(() => {
 		http.get("*/workspaces/:workspaceSlug/members/me", ({ params }) =>
 			HttpResponse.json(ownMembership(params.workspaceSlug === "acme" ? "ADMIN" : "MEMBER")),
 		),
-		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json([])),
+		...directoryHandlers,
 		http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 			HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 		),
@@ -275,14 +276,13 @@ function recordRequests(): { requests: Set<string>; stop: () => void } {
 	return { requests, stop: () => server.events.removeListener("request:start", record) };
 }
 
-/** The page that a navigation reached has rendered and asks for nothing more. */
-async function settledAt(path: string, router: { state: { location: { pathname: string } } }) {
-	await waitFor(() => expect(router.state.location.pathname).toBe(path), ROUTE_RENDER_WAIT);
+async function waitForDirectory(router: { state: { location: { pathname: string } } }) {
+	await waitFor(
+		() => expect(router.state.location.pathname).toBe("/w/acme/people"),
+		ROUTE_RENDER_WAIT,
+	);
 	await waitFor(() => expect(document.title).toContain("People"), ROUTE_RENDER_WAIT);
-	await act(async () => {
-		await nextFrame();
-		await nextFrame();
-	});
+	await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 }
 
 describe("open_page", () => {
@@ -295,7 +295,7 @@ describe("open_page", () => {
 		await registeredTools();
 		const clicked = recordRequests();
 		await user.click(await screen.findByRole("link", { name: "People" }, ROUTE_RENDER_WAIT));
-		await settledAt("/w/acme/people", byClick.router);
+		await waitForDirectory(byClick.router);
 		clicked.stop();
 		// Unmounting the first app unregisters its tools, so the next open_page is the second app's.
 		cleanup();
@@ -304,8 +304,10 @@ describe("open_page", () => {
 		const byTool = renderRouteAtWithRouter("/product-feedback");
 		await registeredTools();
 		const opened = recordRequests();
-		expect(liveOpenPage().execute({ page: "teams" })).toMatchObject({ ok: true });
-		await settledAt("/w/acme/people", byTool.router);
+		act(() => {
+			expect(liveOpenPage().execute({ page: "teams" })).toMatchObject({ ok: true });
+		});
+		await waitForDirectory(byTool.router);
 		opened.stop();
 
 		const extra = [...opened.requests].filter((request) => !clicked.requests.has(request));

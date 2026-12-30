@@ -29,6 +29,10 @@ const KIND: Readonly<Record<string, string>> = {
 	milestone: "milestone",
 	nameWithOwner: "project",
 	parentEntryId: "entry",
+	personKey: "personKey",
+	place: "placeKey",
+	placeKey: "placeKey",
+	parent: "placeKey",
 	planId: "plan",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
@@ -58,6 +62,7 @@ const KIND: Readonly<Record<string, string>> = {
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
+	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/conversations\//u, { id: "conversation" }],
 	[/^\/mentor\/tasks$/u, { source: "item" }],
@@ -100,6 +105,7 @@ const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = 
 			boardKey: "boardKey",
 			practiceIds: "boardPractice",
 			reviewId: "boardReview",
+			resultId: "boardResult",
 			sourceKey: "boardKey",
 			versionId: "boardVersion",
 		},
@@ -166,9 +172,11 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"event",
 		"rule",
 		"zone",
+		"followed",
 		"itemKind",
 		"kind",
 		"status",
+		"tool",
 	],
 	"A place in a list or a period.": ["cursor", "month", "at"],
 	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
@@ -272,9 +280,11 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The stored runs have expired evidence. Only a step or target can return its expired state.":
 		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/events path (?:run|review)$/u,
-	"The workspace has no public page.": /^GET \/(?:public|user\/public-activity)\//u,
-	"The person has no activity at the provider.":
-		/\/activity\/people\/\{userId\}\S* (?:query (?:repo|team)|path userId)$/u,
+	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
+	"The workspace has no Outline connection or document revisions.":
+		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,
+	"A general review comment has no inline discussion to open for the problem.":
+		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
 		/\/practices\/reviews\/(?:feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":

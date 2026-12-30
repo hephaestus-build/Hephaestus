@@ -8,7 +8,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -28,13 +27,10 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
@@ -51,13 +47,12 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.EarlierCommentReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolverMocks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.LookupPresence;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
@@ -221,15 +216,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender like {@link #newSender(InlineCommentWriter)} that reads Silent Mode from {@code silentMode}. */
     protected Sender newSender(InlineCommentWriter notes, SilentModeQuery silentMode) {
-        return newSender(notes, silentMode, mock(FeedbackOwnCopyEditor.class));
-    }
-
-    protected Sender newSender(InlineCommentWriter notes, SilentModeQuery silentMode, FeedbackOwnCopyEditor editor) {
         var targets = spy(context.getBean(FeedbackTargetResolver.class));
         doReturn(target).when(targets).resolve(any());
         doReturn(target).when(targets).resolveExisting(any());
         doAnswer(call -> call.getArgument(0)).when(targets).current(any());
-        return newSender(notes, silentMode, editor, targets);
+        return newSender(notes, silentMode, targets);
     }
 
     /** A sender whose target resolver does not find the work any more. */
@@ -239,14 +230,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 mock(FeedbackReviews.class),
                 new ItemSourceRegistry(List.of()),
                 mock(Evidence.class));
-        return newSender(provider, mock(SilentModeQuery.class), mock(FeedbackOwnCopyEditor.class), targets);
+        return newSender(provider, mock(SilentModeQuery.class), targets);
     }
 
-    protected Sender newSender(
-            InlineCommentWriter notes,
-            SilentModeQuery silentMode,
-            FeedbackOwnCopyEditor editor,
-            FeedbackTargetResolver targets) {
+    protected Sender newSender(InlineCommentWriter notes, SilentModeQuery silentMode, FeedbackTargetResolver targets) {
         var corrector =
                 new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections, targets);
         return sender(new FeedbackSendService(
@@ -255,40 +242,15 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 List.of(notes),
                 corrector,
                 new FeedbackReadbackMeters(readbackRegistry, TestTool.catalog()),
-                editor,
                 gate,
                 silentMode,
-                Clock.systemUTC()));
+                Clock.systemUTC(),
+                new EarlierCommentReadback(feedback, copies, targets, earlierCommentReaders(), transactions)));
     }
 
-    /** An editor whose reader finds a summary only while the provider's copy carries the requested marker. */
-    protected FeedbackOwnCopyEditor markerEditor() {
-        var reader = mock(CommentCopyReader.class);
-        when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(reader.read(eq(target), anyList())).thenAnswer(call -> {
-            List<CopyReadRequest> requests = call.getArgument(1);
-            return requests.stream()
-                    .map(request -> {
-                        UUID ref = UUID.fromString(request.externalRef());
-                        String body = provider.physical.get(ref);
-                        if (body == null) return CopyReadback.refused(request.copyId(), CopyReadback.Status.GONE);
-                        if (!request.writeMarker().equals(provider.markers.get(ref)))
-                            return CopyReadback.refused(request.copyId(), CopyReadback.Status.NOT_OWNED);
-                        return new CopyReadback(
-                                request.copyId(), CopyReadback.Status.FOUND, body, request.anchor(), false, false);
-                    })
-                    .toList();
-        });
-        return new FeedbackOwnCopyEditor(
-                copies,
-                feedback,
-                List.of(reader),
-                List.of(provider),
-                List.of(provider),
-                transactions,
-                visibility,
-                FeedbackTargetResolverMocks.unmoved(),
-                Clock.systemUTC());
+    /** The writers that read an earlier comment back. A test gives its own to script what the provider answers. */
+    protected List<InlineCommentWriter> earlierCommentReaders() {
+        return List.copyOf(context.getBeansOfType(InlineCommentWriter.class).values());
     }
 
     protected Sender sender(FeedbackSendService service) {
@@ -914,39 +876,17 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         }
 
         @Override
-        public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
-            during();
-            return notes.stream()
-                    .map(note -> {
-                        if (otherAccount)
-                            return CopyUpdateReceipt.writtenByAnotherAccount(
-                                    note.copy().copyId());
-                        UUID id = UUID.fromString(note.copy().externalRef());
-                        if (updateFailure == Failure.BEFORE_CREATE)
-                            return CopyUpdateReceipt.transientFailure(
-                                    note.copy().copyId(), "The edit has no answer.");
-                        if (!physical.containsKey(id))
-                            return CopyUpdateReceipt.gone(note.copy().copyId(), "Deleted");
-                        physical.put(id, note.note().body());
-                        markers.put(id, note.note().writeMarker());
-                        return new CopyUpdateReceipt(
-                                note.copy().copyId(),
-                                CopyUpdateKind.EDITED,
-                                note.copy().externalRef(),
-                                note.copy().externalUrl(),
-                                null);
-                    })
-                    .toList();
-        }
-
-        @Override
         public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> receipts) {
             during();
             return receipts.stream()
                     .map(receipt -> {
                         if (otherAccount) return CopyUpdateReceipt.writtenByAnotherAccount(receipt.copyId());
                         deleted.add(receipt.copyId());
-                        if (deletion == CopyUpdateKind.GONE) physical.remove(receipt.copyId());
+                        if (deletion == CopyUpdateKind.GONE)
+                            physical.keySet()
+                                    .removeIf(id -> references
+                                            .getOrDefault(id, id.toString())
+                                            .equals(receipt.externalRef()));
                         return new CopyUpdateReceipt(
                                 receipt.copyId(), deletion, receipt.externalRef(), receipt.externalUrl(), null);
                     })

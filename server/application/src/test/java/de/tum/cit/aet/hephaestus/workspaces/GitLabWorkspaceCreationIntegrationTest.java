@@ -7,9 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -24,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOw
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
@@ -35,7 +34,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
@@ -90,7 +88,9 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.event.ApplicationEventMulticaster;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
@@ -100,6 +100,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -186,6 +187,9 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private ConnectionWebhooks connectionWebhooks;
+
+    @Autowired
+    private ApplicationEventMulticaster events;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -370,43 +374,57 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .exchange();
     }
 
-    /** The connection comes after the workspace row and its list, so its failure must take both back with it. */
     @Test
     void shouldKeepNothingWhenTheConnectionFailsAndCreateTheSameWorkspaceNextTime() {
         Consumer<HttpHeaders> caller = gitLabCaller("attach-failed");
+        String project = "my-group/attach-failed-five";
         long connections = countConnections();
-        // The connection reads its tool from the settings, after the workspace is stored.
-        ConnectionConfig unusable = mock(ConnectionConfig.class);
         List<Long> followers = new ArrayList<>();
-        when(unusable.kind()).thenAnswer(call -> {
-            followers.addAll(repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner("attach-failed/five"));
-            throw new InvalidInputException("The connection fails");
+        // Only a connected source can own the project. Fail its transaction after both writes.
+        var failBeforeCommit = ApplicationListener.forPayload(payload -> {
+            if (payload instanceof ConnectionLifecycleEvent.Activated activated
+                    && activated.kind().equals(IntegrationKind.GITLAB)) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void beforeCommit(boolean readOnly) {
+                        var observed = repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(project);
+                        if (!observed.contains(activated.workspaceId())) return;
+                        followers.addAll(observed);
+                        throw new InvalidInputException("The connection fails");
+                    }
+                });
+            }
         });
         doReturn(new Answer.Confirmed(
-                        unusable,
+                        new GitLabConfig(DEFAULT_INSTANCE, 42L, null),
                         new TokenCheck.Account("my-group", AccountType.ORG),
-                        List.of(new TokenCheck.Repository(5L, "attach-failed/five"))))
+                        List.of(new TokenCheck.Repository(5L, project))))
                 .when(fixtureGitLabGroups)
                 .check(any());
-        webTestClient
-                .post()
-                .uri("/workspaces")
-                .headers(caller)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(selecting(
-                        "gitlab-attach-failed", IntegrationKind.GITLAB, RepositorySelection.SELECTED, List.of(5L)))
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
+        events.addApplicationListener(failBeforeCommit);
+        try {
+            webTestClient
+                    .post()
+                    .uri("/workspaces")
+                    .headers(caller)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(selecting(
+                            "gitlab-attach-failed", IntegrationKind.GITLAB, RepositorySelection.SELECTED, List.of(5L)))
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        } finally {
+            events.removeApplicationListener(failBeforeCommit);
+        }
 
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
                 .isEmpty();
         assertThat(countConnections()).isEqualTo(connections);
         assertThat(followers)
-                .as("the list was written before the connection failed")
+                .as("the project was stored before the transaction failed")
                 .hasSize(1);
-        assertThat(repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner("attach-failed/five"))
+        assertThat(repositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(project))
                 .isEmpty();
 
         doAnswer(GitLabWorkspaceCreationIntegrationTest::confirmedGroup)
@@ -625,6 +643,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         var previousConfig = new GitLabConfig(DEFAULT_INSTANCE, 42L, null);
         Connection previous = new Connection(workspace.getId(), IntegrationKind.GITLAB, previousConfig);
 
+        ConnectionFixtures.confirmRoot(previous, new Connection.Root(42L, AccountType.ORG, "my-group", null));
         previous.setCredentials(new BearerToken("previous-test-token", null), credentialConverter);
         ConnectionFixtures.reachState(previous, ConnectionState.ACTIVE);
         Connection saved = connectionRepository.saveAndFlush(previous);

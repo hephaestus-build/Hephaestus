@@ -234,6 +234,7 @@
 	border-radius: 50%;
 	flex: none;
 	overflow: hidden;
+	white-space: nowrap;
 	outline: 1px solid light-dark(rgba(05, 05, 06, 0.08), rgba(255, 255, 255, 0.08));
 	outline-offset: -1px;
 	font-weight: 400;
@@ -321,6 +322,10 @@
 .prose {
 	white-space: pre-wrap;
 	unicode-bidi: plaintext;
+}
+.prose.rich {
+	white-space: normal;
+	unicode-bidi: normal;
 }
 .row + .prose {
 	margin-block-start: var(--gl-space-2);
@@ -748,6 +753,9 @@
 	height: var(--gl-space-6);
 	font-size: var(--gl-space-5);
 }
+.avatar {
+	font-size: var(--gl-space-4);
+}
 .dot[data-size="16"],
 .avatar[data-gl-size="16"] {
 	width: var(--gl-space-5);
@@ -891,6 +899,16 @@
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
 	gap: var(--gl-space-3);
+}
+.sidebar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: var(--gl-space-5);
+}
+.sidebar > * + * {
+	padding-block-start: var(--gl-space-5);
+	border-block-start: 1px solid var(--gl-border);
 }
 .reviewers.dense {
 	inline-size: 100%;

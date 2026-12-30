@@ -17,7 +17,7 @@ export const relaunchText = {
 export const badgeTones = {
 	outcome: new Map([
 		["MET", "success"],
-		["NOT_MET", "destructive"],
+		["NOT_MET", "warning"],
 		["DOES_NOT_APPLY", "secondary"],
 		["COULD_NOT_DETERMINE", "secondary"],
 	]),

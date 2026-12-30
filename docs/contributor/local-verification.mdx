@@ -162,7 +162,13 @@ It ends within about two minutes, also on a busy machine.
 It runs no test, no build, no Gradle, no type check of a whole tree and no code generator.
 Pull request CI runs those.
 
-The hook compares the same paths as `check:affected`, and runs these checks:
+For a new branch, the hook compares the same paths as `check:affected`.
+For a branch that the remote has, the hook checks the paths that the push adds to the remote branch.
+Git gives the hook the head of the remote branch, and an earlier push ran the checks on everything before that head.
+If the checkout does not have that head, or the push sends more than one branch, the hook compares with `main`.
+The migration order, the changelog guard and the release-note check always compare with `main`.
+
+The hook runs these checks:
 
 - **Format** of the changed files, with the configuration that `vp run format` uses.
 - **Java format** of the changed Java files, without Gradle.
@@ -179,7 +185,7 @@ The hook compares the same paths as `check:affected`, and runs these checks:
 
 `scripts/check-push.test.ts` fails when CI does not run a check of that list.
 The commit-msg hook checks each commit message before that.
-The pre-push hook reads the messages of the commits that `main` does not have again, for the tool markers that `Validate PR` refuses (`scripts/lib/model-attribution.ts`).
+The pre-push hook reads the messages of the commits that the push adds again, for the tool markers that `Validate PR` refuses (`scripts/lib/model-attribution.ts`).
 It cannot do this for a branch that shares no commit with `main`.
 
 Before any check, the hook compares `node_modules` with `pnpm-lock.yaml`.

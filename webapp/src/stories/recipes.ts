@@ -153,8 +153,8 @@ export const recipes = [
 			{ label: "Table", href: primitiveDocs(primitiveFile("Table")) },
 			{ label: "TanStack table", href: patternDocs("results", "DataTableHeader") },
 			{
-				label: "People by activity",
-				href: "./?path=/docs/product-work-activity-activitypeopletable--docs",
+				label: "Workspace members",
+				href: "./?path=/docs/product-workspaces-admin-members-workspacememberstable--docs",
 			},
 		],
 	},

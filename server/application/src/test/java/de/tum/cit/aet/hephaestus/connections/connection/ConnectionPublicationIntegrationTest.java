@@ -92,7 +92,7 @@ class ConnectionPublicationIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void connect(long workspace, String name) {
-        provision.withToken(workspace, new GitHubPatConfig(null), name, "token", "connect-" + name);
+        provision.withToken(workspace, new GitHubPatConfig(null, workspace), name, "token", "connect-" + name);
     }
 
     private List<@Nullable String> jobs(long workspace) {

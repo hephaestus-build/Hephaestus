@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.work.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.time.Instant;
 import java.util.Collection;
@@ -48,50 +47,13 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     String NOT_HIDDEN = " NOT IN (SELECT id FROM hidden_actors) ";
 
     /**
-     * A person with an account shows on public pages only by their own answer. An unclaimed account never answered:
-     * it is hidden while it holds a membership, and otherwise reads as a contributor without an account, so an admin
-     * who hides and shows a contributor again leaves them as they were. An answer that has no account
-     * counts only without a team, as GitHub and GitLab people have none. The question is personal: a current
-     * membership in any workspace counts when the person has not answered.
-     */
-    String PUBLIC_PERSON = """
-              AND u.type = 'USER'
-              AND u.id""" + NOT_HIDDEN + """
-              AND NOT EXISTS (SELECT 1 FROM activity_automation a
-                  WHERE a.workspace_id = :#{#scope.workspaceId()} AND a.user_id = u.id)
-              AND NOT EXISTS (SELECT 1 FROM person_view p
-                  WHERE p.provider_id = u.provider_id AND p.provider_user_key = CAST(u.native_id AS text)
-                      AND (p.account_id IS NOT NULL OR p.provider_team_id = '')
-                      AND (p.public_activity = 'HIDDEN' OR (p.public_activity = 'NOT_ANSWERED' AND EXISTS (
-                          SELECT 1 FROM member_view asked WHERE asked.account_id = p.account_id AND asked.is_current))))
-              AND (:#{#scope.withoutAccount().name()} = 'SHOWN'
-                  OR (:#{#scope.withoutAccount().name()} = 'HIDDEN') = EXISTS (SELECT 1 FROM person_view p
-                      WHERE p.provider_id = u.provider_id AND p.provider_user_key = CAST(u.native_id AS text)
-                          AND p.public_activity = 'SHOWN'))
-        """;
-
-    /**
      * Whether event {@code e} has a kind that Activity shows. An event of another kind reveals no one and dates nothing.
      */
     String SHOWN = " e.event_type IN (:#{T(de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind)"
             + ".storedEventTypes()}) ";
 
-    /** Whether event {@code e} has a kind that a public page shows. */
-    String PUBLISHED = " e.event_type IN (:#{T(de.tum.cit.aet.hephaestus.work.activity.overview.ActivityKind)"
-            + ".publicStoredEventTypes()}) ";
-
-    String PUBLIC_REPOSITORY_CONDITION = "r.visibility = 'PUBLIC' AND NOT r.is_private";
-    String PUBLIC_MONITOR = PublicRepositoryVisibility.MONITOR;
     String MONITOR_AUTHORITY = "EXISTS (SELECT 1 FROM repository_to_monitor rtm WHERE rtm.id = m.id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R + ")";
-    String PUBLIC_REPOSITORY_FILTER =
-            " AND (:#{#scope.publicOnly()} = false OR (" + PUBLIC_REPOSITORY_CONDITION + ")) ";
-    // Inline eligibility so each use can join by identity instead of scanning the whole public cohort.
-    String PUBLIC_PEOPLE = "WITH " + HIDDEN_ACTORS + """
-        , public_people AS NOT MATERIALIZED (SELECT u.id FROM "user" u WHERE true
-        """ + PUBLIC_PERSON + """
-        )
-        """;
     String NORMALIZED_HEAD = """
         , normalized AS (
             SELECT DISTINCT ON (e.actor_id, e.event_type, e.target_id)
@@ -100,9 +62,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 prr.pull_request_id AS reviewed_id,
                 CASE WHEN author.type = 'USER'
         """;
-    // Internal activity also leaves out authors the workspace marked as automation. The public count does not: that
-    // mark is a staff choice, and a count of one or none would tell a reader the mark on an author they know.
-    String INTERNAL_HELPED_AUTHOR = " AND author_machine.user_id IS NULL ";
+    // People helped leaves out authors the workspace marked as automation.
+    String HELPED_AUTHOR = " AND author_machine.user_id IS NULL ";
     String NORMALIZED_HELPED = " THEN pr.author_id END AS helped_id ";
     // A replacement connection can monitor the same repository without owning its previous events.
     String EVENT_MONITOR = " EXISTS (SELECT 1 FROM repository r JOIN repository_to_monitor rtm"
@@ -110,8 +71,20 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             + " AND rtm.name_with_owner = r.name_with_owner WHERE r.id = e.repository_id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R;
     String OWNED_EVENT = EVENT_MONITOR + ") ";
-    String READABLE_EVENT = " e.repository_id IN (:#{#scope.repositoryIds()}) AND " + EVENT_MONITOR
-            + " AND rtm.id IN (:#{#scope.monitorIds()})) ";
+    String READABLE_EVENT = " e.repository_id IN (:#{#scope.repositoryIds()}) AND " + EVENT_MONITOR + """
+                AND ((rtm.id IN (:#{#scope.issueMonitors()}) AND rtm.id IN (:#{#scope.changeMonitors()}))
+                  OR (rtm.id IN (:#{#scope.issueMonitors()}) AND e.target_type='issue')
+                  OR (rtm.id IN (:#{#scope.changeMonitors()}) AND e.target_type IN ('pull_request','review','review_comment'))
+                  OR (e.target_type='issue_comment' AND EXISTS (
+                      SELECT 1 FROM issue_comment note JOIN issue target ON target.id=note.issue_id
+                      WHERE note.id=e.target_id AND target.repository_id=r.id AND
+                        ((target.issue_type='ISSUE' AND rtm.id IN (:#{#scope.issueMonitors()}))
+                         OR (target.issue_type='PULL_REQUEST' AND rtm.id IN (:#{#scope.changeMonitors()}))))))
+                AND (e.target_type <> 'review_comment' OR rtm.id IN (:#{#scope.gitLabMonitors()})
+                  OR EXISTS (SELECT 1 FROM pull_request_review_comment c JOIN pull_request_review linked
+                    ON linked.id=c.review_id AND linked.provider_id=c.provider_id AND linked.pull_request_id=c.pull_request_id
+                    WHERE c.id=e.target_id AND linked.state NOT IN ('PENDING','UNKNOWN'))))
+            """;
     String SOURCE_HEAD = """
             FROM activity_event e
             JOIN "user" u ON u.id = e.actor_id
@@ -124,9 +97,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND EXISTS (SELECT 1 FROM repository r WHERE r.id = e.repository_id AND r.provider_id = u.provider_id)
         """;
 
-    String PUBLIC_SOURCE = """
-              AND u.id IN (SELECT id FROM public_people)
-              AND""" + PUBLISHED;
     String COUNTED_EVENTS = """
               AND (:#{#scope.actorIds().isEmpty()} = true OR e.actor_id IN (:#{#scope.actorIds()}))
               AND""" + READABLE_EVENT + """
@@ -148,8 +118,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND""" + SHOWN;
     String SOURCE_TAIL = " AND (:own = true OR e.actor_id" + NOT_HIDDEN + ")"
             + " AND (:person = 0 OR e.actor_id = :person)\n" + COUNTED_EVENTS;
-    String SOURCE = SOURCE_HEAD + PUBLIC_SOURCE + SOURCE_TAIL;
-    String INTERNAL_SOURCE = SOURCE_HEAD + SOURCE_TAIL;
+    String SOURCE = SOURCE_HEAD + SOURCE_TAIL;
     String NORMALIZED_EVENTS_END = """
               AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()}
             ORDER BY e.actor_id, e.event_type, e.target_id, e.occurred_at
@@ -163,19 +132,13 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 row_number() OVER (PARTITION BY actor_id, helped_id) AS helped_first,
                 row_number() OVER (PARTITION BY actor_id, week) AS week_first
         """;
-    String NORMALIZED_TAIL = NORMALIZED_EVENTS_END + MARKED_HEAD;
-    // People helped counts every human author of a reviewed pull request in a public repository, as the provider
-    // shows them. Counting only authors who chose to show would tell a reader each known author's choice.
-    String PUBLIC_EVENTS = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_EVENTS_END;
-    String NORMALIZED = PUBLIC_PEOPLE + NORMALIZED_HEAD + NORMALIZED_HELPED + SOURCE + NORMALIZED_TAIL;
-
-    String INTERNAL_EVENTS = "WITH " + HIDDEN_ACTORS + NORMALIZED_HEAD + INTERNAL_HELPED_AUTHOR
+    String EVENTS = "WITH " + HIDDEN_ACTORS + NORMALIZED_HEAD + HELPED_AUTHOR
             + NORMALIZED_HELPED
-            + INTERNAL_SOURCE + NORMALIZED_EVENTS_END;
-    String INTERNAL_NORMALIZED = INTERNAL_EVENTS + MARKED_HEAD;
+            + SOURCE + NORMALIZED_EVENTS_END;
+    String NORMALIZED = EVENTS + MARKED_HEAD;
 
     // Normalize across the whole range before grouping. A repeated event can cross a day or week boundary.
-    @Query(value = INTERNAL_EVENTS + """
+    @Query(value = EVENTS + """
         , actions AS (
             SELECT event_type, week, date_trunc('day', occurred_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day_start
             FROM normalized n JOIN "user" u ON u.id = n.actor_id
@@ -284,7 +247,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             ORDER BY c.actor_id, c.all_repositories DESC, c.total DESC, c.week, c.repository_id
             """;
     String RESULT = RESULT_HEAD + SOURCE + RESULT_TAIL;
-    String INTERNAL_RESULT = RESULT_HEAD + INTERNAL_SOURCE + RESULT_TAIL;
     String PEOPLE_COUNTS = """
             FROM normalized n
         ), counts AS (
@@ -293,7 +255,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             FROM marked GROUP BY GROUPING SETS ((actor_id), (actor_id, week))
         """;
     String PEOPLE = NORMALIZED + PEOPLE_COUNTS + RESULT;
-    String INTERNAL_PEOPLE = INTERNAL_NORMALIZED + PEOPLE_COUNTS + INTERNAL_RESULT;
     String PERSON_COUNTS_QUERY = """
                 , row_number() OVER (PARTITION BY actor_id, week, helped_id) AS week_helped_first,
                 row_number() OVER (PARTITION BY actor_id, repository_id, reviewed_id) AS repo_review_first,
@@ -306,33 +267,13 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             FROM marked GROUP BY GROUPING SETS ((actor_id), (actor_id, week), (actor_id, repository_id))
         """;
     String PERSON = NORMALIZED + PERSON_COUNTS_QUERY + RESULT;
-    String INTERNAL_PERSON = INTERNAL_NORMALIZED + PERSON_COUNTS_QUERY + INTERNAL_RESULT;
-
-    default List<CountRow> findPeople(ActivityScope scope, TimeRange range, long person, boolean own) {
-        return scope.publicOnly()
-                ? findPublicPeople(scope, range, person, own)
-                : findInternalPeople(scope, range, person, own);
-    }
-
-    @Query(value = INTERNAL_PEOPLE, nativeQuery = true)
-    List<CountRow> findInternalPeople(
-            @Param("scope") ActivityScope scope,
-            @Param("range") TimeRange range,
-            @Param("person") long person,
-            @Param("own") boolean own);
 
     @Query(value = PEOPLE, nativeQuery = true)
-    List<CountRow> findPublicPeople(
+    List<CountRow> findPeople(
             @Param("scope") ActivityScope scope,
             @Param("range") TimeRange range,
             @Param("person") long person,
             @Param("own") boolean own);
-
-    default List<CountRow> findPerson(ActivityScope scope, TimeRange range, long person, boolean own) {
-        return scope.publicOnly()
-                ? findPublicPerson(scope, range, person, own)
-                : findInternalPerson(scope, range, person, own);
-    }
 
     /**
      * The latest activity of each of {@code people}, from the events that the counts read. It does not check who is
@@ -375,15 +316,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                         .collect(Collectors.toMap(LastWorkRow::getActorId, row -> row.lastWork(page)));
     }
 
-    @Query(value = INTERNAL_PERSON, nativeQuery = true)
-    List<CountRow> findInternalPerson(
-            @Param("scope") ActivityScope scope,
-            @Param("range") TimeRange range,
-            @Param("person") long person,
-            @Param("own") boolean own);
-
     @Query(value = PERSON, nativeQuery = true)
-    List<CountRow> findPublicPerson(
+    List<CountRow> findPerson(
             @Param("scope") ActivityScope scope,
             @Param("range") TimeRange range,
             @Param("person") long person,
@@ -429,19 +363,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         return new Contributor(row.person(page), row.kind());
     }
 
-    @Query(
-            value = PUBLIC_PEOPLE + """
-        SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
-        FROM "user" u WHERE u.id IN (SELECT id FROM public_people) AND lower(u.login) = lower(:login)
-          AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-            WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id
-              AND r.provider_id = u.provider_id
-              AND""" + PUBLISHED + " AND " + READABLE_EVENT + PUBLIC_REPOSITORY_FILTER + """
-          ) ORDER BY u.id LIMIT 2
-        """,
-            nativeQuery = true)
-    List<ContributorRow> findPublicContributor(@Param("scope") ActivityScope scope, @Param("login") String login);
-
     @Query(value = """
         SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
         FROM "user" u JOIN member_view h ON h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.provider_team_id = '')
@@ -450,8 +371,7 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         """, nativeQuery = true)
     List<ContributorRow> findHiddenContributors(@Param("workspace") long workspace);
 
-    @Query(
-            value = """
+    @Query(value = """
                     WITH imports AS (
                         SELECT m.id AS monitor_id, m.connection_id, r.id, r.provider_id, r.name_with_owner AS key,
                             o.id AS organization_id, count(*) OVER (PARTITION BY r.name_with_owner) AS path_count
@@ -460,21 +380,15 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                         LEFT JOIN workspace_organization link ON link.workspace_id = m.workspace_id AND link.connection_id = m.connection_id
                         LEFT JOIN organization o ON o.id = link.organization_id AND o.provider_id = r.provider_id
                         WHERE m.workspace_id = :workspace AND
-                    """ + MONITOR_AUTHORITY + " AND (:publicOnly = false OR ("
-                    + PUBLIC_REPOSITORY_CONDITION + " AND " + PUBLIC_MONITOR + """
-                        ))
+                    """ + MONITOR_AUTHORITY + """
                     )
                     SELECT i.* FROM imports i WHERE i.organization_id IS NOT NULL OR EXISTS (
                         SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = i.id
                             AND e.connection_id = i.connection_id AND""" + SHOWN + """
                     )
                     ORDER BY i.key, i.connection_id
-                    """,
-            nativeQuery = true)
-    List<RepositoryRow> findRepositories(
-            @Param("workspace") long workspace,
-            @Param("publicOnly") boolean publicOnly,
-            @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
+                    """, nativeQuery = true)
+    List<RepositoryRow> findRepositories(@Param("workspace") long workspace);
 
     @Query(value = """
         WITH RECURSIVE hidden AS (
@@ -513,12 +427,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             FROM repository_to_monitor rtm JOIN repository r ON r.name_with_owner = rtm.name_with_owner
             WHERE rtm.workspace_id = :#{#scope.workspaceId()} AND rtm.id IN (:#{#scope.monitorIds()})
                 AND r.id IN (:#{#scope.repositoryIds()}) AND
-        """ + MonitoredRepositoryScope.NATIVE_RTM_R + PUBLIC_REPOSITORY_FILTER + ") ";
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ") ";
 
-    /**
-     * One search of {@code idx_activity_event_repository_first} for each import and kind. A public scope
-     * reads every public event, whoever is shown, so a person's choice to hide does not move the date.
-     */
+    /** One search of {@code idx_activity_event_repository_first} for each import and kind. */
     String FIRST_EVENT = """
             SELECT min(first.occurred_at) FROM monitors m
             CROSS JOIN unnest(CAST(:#{#scope.storedEventTypes()} AS text[])) AS kind(event_type)
@@ -585,10 +496,10 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         """;
 
     /**
-     * Whether an admin of the workspace may mark the person as automation or record their objection to public activity:
-     * they have an act that Activity shows, a membership, an earlier mark that the admin must be able to undo, or work
-     * that is stored from a repository the workspace monitors. The stored work counts because a person can object before
-     * Activity shows anything of them.
+     * Whether an admin of the workspace may mark the person as automation or hide them: they have an act that Activity
+     * shows, a membership, an earlier mark that the admin must be able to undo, or work that is stored from a
+     * repository the workspace monitors. The stored work counts because an admin can hide a person before Activity
+     * shows anything of them.
      */
     @Query(
             value = "SELECT EXISTS (SELECT 1 FROM activity_event e"

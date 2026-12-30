@@ -147,9 +147,11 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
             SELECT request.pullRequest.id AS pullRequestId, reviewer AS reviewer,
-                request.reviewState AS reviewState
+                request.reviewState AS reviewState, request.requestedAt AS requestedAt, asker AS requestedBy
             FROM RequestedReviewer request
             JOIN request.user reviewer
+            LEFT JOIN request.requestedBy asker ON asker.providerId=reviewer.providerId
+            AND FUNCTION('person_identity_erased', asker.providerId, CAST(asker.nativeId AS String), '') = FALSE
             WHERE request.pullRequest.id IN :ids
             AND reviewer.type = de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
             """)
@@ -157,10 +159,13 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
-            SELECT work.id AS pullRequestId, team.id AS teamId, team.name AS teamName, team.providerId AS providerId
+            SELECT work.id AS pullRequestId, team.id AS teamId, team.name AS teamName, team.providerId AS providerId,
+                teamRequest.requestedAt AS requestedAt, asker AS requestedBy
             FROM PullRequest work
             JOIN work.requestedTeams teamRequest
             JOIN teamRequest.team team
+            LEFT JOIN teamRequest.requestedBy asker ON asker.providerId=team.providerId
+            AND FUNCTION('person_identity_erased', asker.providerId, CAST(asker.nativeId AS String), '') = FALSE
             WHERE work.id IN :ids
             AND team.id IN :teamIds
             """)
@@ -180,7 +185,15 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             """)
     List<StandingReview> findStandingReviews(@Param("ids") Collection<Long> ids);
 
-    interface ReviewRequest {
+    interface RequestDetails {
+        @Nullable
+        Instant getRequestedAt();
+
+        @Nullable
+        User getRequestedBy();
+    }
+
+    interface ReviewRequest extends RequestDetails {
         Long getPullRequestId();
 
         User getReviewer();
@@ -188,7 +201,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
         RequestedReviewer.@Nullable ReviewState getReviewState();
     }
 
-    interface TeamReviewRequest {
+    interface TeamReviewRequest extends RequestDetails {
         Long getPullRequestId();
 
         Long getTeamId();

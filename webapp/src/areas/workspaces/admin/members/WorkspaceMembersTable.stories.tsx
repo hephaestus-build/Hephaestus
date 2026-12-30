@@ -3,7 +3,6 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { WorkspaceMembership } from "@/api/types.gen";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import {
@@ -17,7 +16,7 @@ import {
 } from "./fixtures";
 
 import { workspaceMemberRows } from "./workspace-members";
-import { WorkspaceMembersTable } from "./WorkspaceMembersTable";
+import { WorkspaceMemberAccess, WorkspaceMembersTable } from "./WorkspaceMembersTable";
 
 const members = workspaceMemberRows(mockMemberships);
 
@@ -153,86 +152,6 @@ export const OutOfReviewScope = meta.story({
 	},
 });
 
-/** A workspace that does not publish public activity has no answers to show, so it has no column. */
-export const NoPublicActivityPage = meta.story({
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("columnheader", { name: "Public activity" })).toBeNull();
-	},
-});
-
-function answered(
-	id: string,
-	displayName: string,
-	publicActivity: WorkspaceMembership["publicActivity"],
-) {
-	return membership(
-		memberAccount(id, {
-			displayName,
-			identities: [
-				{
-					reference: exampleReference({
-						provider: "GITHUB",
-						kind: "account",
-						id,
-						nativeLabel: `login-${id}`,
-					}),
-				},
-			],
-		}),
-		{ publicActivity },
-	);
-}
-
-/** Where the workspace publishes, an admin sees who has not answered yet, and may follow up. */
-export const PublicActivityNotAnswered = meta.story({
-	args: {
-		members: workspaceMemberRows([answered("31", "Grace Hopper", "NOT_ANSWERED")]),
-		rowCount: 1,
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("columnheader", { name: "Public activity" })).toBeVisible();
-		const badge = within(rowOf(canvas, "Grace Hopper")).getByRole("button", {
-			name: "Not answered yet: Grace Hopper",
-		});
-		await expect(badge).toHaveTextContent("Not answered yet");
-		await expect(badge).toHaveAccessibleDescription(
-			"They have not answered this workspace’s question.",
-		);
-	},
-});
-
-/** An admin sees each answer, so a member who chose to hide does not look like one who has not answered. */
-export const PublicActivityAnswered = meta.story({
-	args: {
-		members: workspaceMemberRows([
-			answered("31", "Grace Hopper", "SHOWN"),
-			answered("32", "Hedy Lamarr", "HIDDEN"),
-		]),
-		rowCount: 2,
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			within(rowOf(canvas, "Grace Hopper")).getByRole("button", { name: "Shown: Grace Hopper" }),
-		).toBeVisible();
-		await expect(
-			within(rowOf(canvas, "Hedy Lamarr")).getByRole("button", {
-				name: "Chose to hide: Hedy Lamarr",
-			}),
-		).toBeVisible();
-	},
-});
-
-export const RoleChangePending = meta.story({
-	args: { pendingRoleAccountId: unclaimedMember.account.id },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Role of Bob Smith" })).toBeDisabled();
-		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toBeEnabled();
-		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toHaveAttribute(
-			"data-agent-hidden",
-		);
-	},
-});
-
 /** Remove asks first: the table hands the member and the menu, where focus returns, to the caller. */
 export const RemoveMember = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
@@ -249,14 +168,17 @@ export const RemoveMember = meta.story({
 });
 
 /**
- * Only the members whose removal is in flight wait. Their menu button keeps focus, so focus can return
+ * Only members with a pending role change or removal wait. Their menu button keeps focus, so focus can return
  * to it, but it does not open, so nothing fires twice; their role waits too.
  */
 export const RemovalPending = meta.story({
-	args: { removingAccountIds: new Set([unclaimedMember.account.id]) },
+	args: { pendingAccountIds: new Set([unclaimedMember.account.id]) },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("combobox", { name: "Role of Bob Smith" })).toBeDisabled();
 		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toBeEnabled();
+		await expect(canvas.getByRole("combobox", { name: "Role of Alice Johnson" })).toHaveAttribute(
+			"data-agent-hidden",
+		);
 		const actions = canvas.getByRole("button", { name: "Actions for Bob Smith" });
 		await expect(actions).toHaveAttribute("aria-busy", "true");
 		await expect(actions).toHaveAttribute("aria-disabled", "true");
@@ -394,6 +316,25 @@ export const Loading = meta.story({
 		loading: true,
 		members: [],
 		rowCount: 0,
+	},
+});
+
+const retryAccess = fn();
+export const AccessError = meta.story({
+	render: () => (
+		<WorkspaceMemberAccess
+			assignableRoles={[]}
+			state={{
+				status: "error",
+				error: new Error("offline"),
+				pending: false,
+				onRetry: retryAccess,
+			}}
+		/>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(retryAccess).toHaveBeenCalledOnce();
 	},
 });
 

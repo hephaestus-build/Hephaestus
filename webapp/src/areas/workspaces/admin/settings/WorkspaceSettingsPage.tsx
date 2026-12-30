@@ -2,7 +2,6 @@ import {
 	Blocks,
 	CircleAlert,
 	ClipboardList,
-	Globe,
 	KeyRound,
 	LifeBuoy,
 	Plug,
@@ -32,17 +31,13 @@ import {
 	WorkspaceHiddenPeopleSettings,
 	type WorkspaceHiddenPeopleSettingsProps,
 } from "./WorkspaceHiddenPeopleSettings";
-import {
-	WorkspacePublicActivitySettings,
-	type WorkspacePublicActivitySettingsProps,
-} from "./WorkspacePublicActivitySettings";
 
 export function WorkspaceSettingsHeader({ headingId }: { headingId?: string }) {
 	return (
 		<PageHeader
 			title={PAGE_LABELS["workspace-settings"]}
 			headingId={headingId}
-			description="Manage workspace features, access, and public activity."
+			description="Manage workspace features and access."
 		/>
 	);
 }
@@ -63,7 +58,6 @@ export interface WorkspaceSettingsPageProps {
 		pending: boolean;
 		onChange: (enabled: boolean) => void;
 	}>;
-	publicActivity: WorkspacePublicActivitySettingsProps;
 	hiddenPeople: Omit<WorkspaceHiddenPeopleSettingsProps, "workspaceSlug">;
 	dangerZone: Omit<WorkspaceDangerZoneSettingsProps, "workspaceSlug">;
 }
@@ -77,7 +71,6 @@ export function WorkspaceSettingsPage({
 	workspaceSlug,
 	practicesEnabled,
 	boardReviews,
-	publicActivity,
 	hiddenPeople,
 	dangerZone,
 }: WorkspaceSettingsPageProps) {
@@ -135,12 +128,6 @@ export function WorkspaceSettingsPage({
 					)}
 				</Section>
 			),
-		},
-		{
-			id: "public-activity",
-			label: "Public activity page",
-			icon: <Globe aria-hidden />,
-			content: <WorkspacePublicActivitySettings {...publicActivity} />,
 		},
 		{
 			id: "hidden-people",

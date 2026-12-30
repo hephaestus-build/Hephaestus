@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.SessionRevocation;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -32,6 +33,14 @@ public class PasskeySessionService {
     private final HephaestusJwtIssuer issuer;
     private final AuthSessionService sessions;
     private final Clock clock;
+    private final AuthProperties properties;
+
+    public HephaestusJwtIssuer.Token signIn(long accountId, HttpServletRequest request) {
+        // Only a separate confirmation supplies passkey_time and clears recovery.
+        Instant now = clock.instant();
+        return issuer.issue(
+                accountId, TokenConstraints.session(now.plus(properties.sessionMaxLifetime()), now), request);
+    }
 
     public Account lock(Long accountId) {
         if (CurrentAccount.sessionIdOrNull() != null) {

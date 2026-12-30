@@ -932,7 +932,6 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         var workspace =
                 WorkspaceTestFixtures.gitLabPatWorkspace(FIXTURE_ORG_LOGIN).withSlug("hephaestus-test-gitlab");
-        workspace.build().setPublicActivityEnabled(true);
         savedWorkspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository, connectionRepository, workspace, "https://gitlab.lrz.de");
         repositoryMonitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(

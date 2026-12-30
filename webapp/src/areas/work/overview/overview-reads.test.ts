@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+
+import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
+import { activityPeople, storyWorld } from "@/stories/world/world-api";
+
+import { coverageOf, measuresOf, newcomersOf, overviewFromReads, yearsOf } from "./overview-reads";
+
+const day = (date: string) => new Date(`${date}T00:00:00Z`);
+const count = (
+	provider: string,
+	kind: string,
+	date: string,
+	value: number,
+): SourceActivityCount => ({
+	count: value,
+	day: day(date),
+	kind,
+	origin: { provider, name: provider, sourceKey: provider },
+});
+const SUMMARY: SourceActivitySummary = {
+	current: {
+		from: day("2026-12-01"),
+		to: day("2026-12-04"),
+		counts: [
+			count("GITHUB", "issue.closed", "2026-12-01", 2),
+			count("GITHUB", "issue.closed", "2026-12-03", 5),
+			count("GITLAB", "issue.closed", "2026-12-02", 4),
+			count("SLACK", "message.posted", "2026-12-02", 9),
+			count("SLACK", "unnamed", "2026-12-02", 1),
+		],
+	},
+	previous: {
+		from: day("2026-11-28"),
+		to: day("2026-12-01"),
+		counts: [
+			count("GITHUB", "issue.closed", "2026-11-29", 3),
+			count("OUTLINE", "document.updated", "2026-11-29", 6),
+		],
+	},
+};
+const label = (_provider: string, kind: string) =>
+	({
+		"issue.closed": "Issues closed",
+		"message.posted": "Messages",
+		"document.updated": "Documents updated",
+	})[kind];
+
+describe("coverageOf and newcomersOf", () => {
+	const people = activityPeople(storyWorld());
+
+	it("names the repositories whose history is not complete, and nothing when all are", () => {
+		const missing = people.coverage.totalRepositories - people.coverage.completeRepositories;
+		expect(coverageOf(people)?.incomplete).toMatchObject({
+			count: missing,
+			of: people.coverage.totalRepositories,
+		});
+		const complete = {
+			...people,
+			coverage: {
+				totalRepositories: 3,
+				completeRepositories: 3,
+				since: new Date(people.from.getTime() - 1),
+			},
+		};
+		expect(coverageOf(complete)).toBeUndefined();
+	});
+
+	it("lists only people the read marks as first contributors, newest first, never automation", () => {
+		const rows = newcomersOf(people);
+		const marked = new Set(people.highlights.firstContributors);
+		const automation = new Set(people.automation.map(({ person }) => person.id));
+		expect(rows.filter(({ person }) => !marked.has(person.id))).toStrictEqual([]);
+		expect(rows.filter(({ person }) => automation.has(person.id))).toStrictEqual([]);
+		expect(rows.map(({ at }) => at.getTime())).toStrictEqual(
+			rows.map(({ at }) => at.getTime()).sort((a, b) => b - a),
+		);
+		expect(rows.every(({ first }) => first === undefined)).toBe(true);
+	});
+});
+
+describe("measuresOf", () => {
+	const measures = measuresOf(SUMMARY, label);
+
+	it("keeps each tool's count apart and sets the previous period beside it", () => {
+		expect(measures.map(({ key, total, previous }) => [key, total, previous])).toStrictEqual([
+			["GITHUB:issue.closed", 7, 3],
+			["GITLAB:issue.closed", 4, 0],
+			["SLACK:message.posted", 9, 0],
+			["OUTLINE:document.updated", 0, 6],
+		]);
+	});
+
+	it("has a bucket for every day of the period, also a day with nothing", () => {
+		expect(measures[0]?.buckets.map(({ count: n }) => n)).toStrictEqual([2, 0, 5]);
+	});
+
+	it("leaves out a count that its tool does not name", () => {
+		expect(measures.some(({ kind }) => kind === "unnamed")).toBe(false);
+	});
+});
+
+describe("overviewFromReads", () => {
+	it("leaves out every block that no read fills", () => {
+		const overview = overviewFromReads({
+			period: { label: "Last 30 days", previous: "Previous 30 days" },
+			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
+			activityLabel: label,
+		});
+		expect(overview).toStrictEqual({
+			period: {
+				label: "Last 30 days",
+				previous: "Previous 30 days",
+				span: { from: day("2026-12-01"), to: day("2026-12-04") },
+			},
+			coverage: undefined,
+			newcomers: undefined,
+			measures: undefined,
+			years: undefined,
+		});
+	});
+});
+
+describe("yearsOf", () => {
+	const years = yearsOf(SUMMARY, label);
+
+	it("gives each tool its own calendar and adds the counts of a day within the tool", () => {
+		expect(
+			years.map(({ provider, days }) => [provider, days.map(({ count: n }) => n)]),
+		).toStrictEqual([
+			["GITHUB", [2, 5]],
+			["GITLAB", [4]],
+			["SLACK", [9]],
+		]);
+	});
+
+	it("has no calendar for a tool whose only counts have no name", () => {
+		const unnamed = {
+			current: { ...SUMMARY.current, counts: [count("SLACK", "unnamed", "2026-12-02", 1)] },
+		};
+		expect(yearsOf(unnamed, label)).toStrictEqual([]);
+	});
+});

@@ -675,7 +675,8 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
             // JVM.
             // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
             maxParallelForks = if (profileTests.get()) 1 else 4
-            maxHeapSize = "2g"
+            // The foreign key check imports all application modules alongside the migrated schema.
+            maxHeapSize = "2560m"
             selectDatabaseShard(databaseShard.get())
         }
         if (tag == "live") {

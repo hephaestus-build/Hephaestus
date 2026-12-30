@@ -434,7 +434,7 @@ A command that a tool starts gets only the tool environment: the shell's basics 
 The file tools open only the workspace (`outsideWorkspace`).
 What leaves the sandbox to be stored carries no credential-shaped string (`redactCredentials`).
 
-On a node that meets the [sandbox prerequisites](../admin/sandboxes#sandbox-prerequisites), no command that a tool starts can read the sandbox credential ([the sandbox token](../admin/sandboxes#the-sandbox-token)).
+On a node that meets the [sandbox prerequisites](../admin/sandboxes#sandbox-prerequisites), no command that a tool starts can read the sandbox credential.
 Code in the sandbox can still act through the sandbox's own programs.
 So the server checks the subject, workspace, run and epoch on every proposal.
 A sandbox cannot use another subject's run.
@@ -585,7 +585,6 @@ The browser authenticates the stream with its cookie, and a native client with `
 - The server admits each frame on its own: each snapshot, each event, and each `ping`.
   In the transaction that sends the frame, it rechecks the stamp (`MentorAuthorization.recheck`).
   The stamp needs an active account and a current membership in any role.
-  A member who hides their public activity keeps their access, so their stream stays open.
   The server takes these guards after the history lock, and keeps them until the frame is sent.
   Thus a revocation commits only after a frame that the server already admitted.
 - The server tries the account and workspace rows without a wait.

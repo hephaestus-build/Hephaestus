@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
-import de.tum.cit.aet.hephaestus.work.spi.GitHubDetailDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import java.util.Optional;
@@ -26,7 +26,7 @@ class GitHubWorkDetailReader implements WorkDetailReader {
                 .map(read -> new Detail(
                         read.history(),
                         read.omitted(),
-                        new GitHubDetailDTO(
+                        new PullRequestDetailDTO(
                                 read.work(),
                                 read.body(),
                                 read.labels(),
@@ -38,6 +38,7 @@ class GitHubWorkDetailReader implements WorkDetailReader {
                                 read.deletions(),
                                 read.headSha(),
                                 read.commitUrl(),
+                                read.discussions(),
                                 read.changes()),
                         null,
                         null,

@@ -106,11 +106,19 @@ export function ResultEvidence({ resultId, locator }: ResultEvidenceProps) {
 		return null;
 	}
 	const { workspaceSlug, reader, Reader } = scope;
-	const discussion = locator.piece !== "HEADER" &&
-		locator.piece !== "COMMENT" &&
-		locator.discussion !== true && (
-			<ResultEvidence resultId={resultId} locator={{ ...locator, discussion: true }} />
+	if (locator.piece === "HEADER" || locator.piece === "COMMENT") {
+		return (
+			<Disclosure
+				key={JSON.stringify([workspaceSlug, reader, resultId, locator])}
+				label={labelFor(locator)}
+			>
+				<ResultExcerpt resultId={resultId} piece={locator.piece} />
+			</Disclosure>
 		);
+	}
+	const discussion = locator.discussion !== true && (
+		<ResultEvidence resultId={resultId} locator={{ ...locator, discussion: true }} />
+	);
 	return (
 		<Disclosure
 			key={JSON.stringify([workspaceSlug, reader, resultId, locator])}

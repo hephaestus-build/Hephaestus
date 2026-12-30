@@ -5,6 +5,8 @@ import org.jspecify.annotations.Nullable;
 /** What one restore check proved about the effect of an action. */
 public sealed interface CheckResult {
 
+    String UNREADABLE_CONTENT = "unreadable-content";
+
     /** The outcome to record for the action itself. */
     sealed interface Decision extends CheckResult {}
 
@@ -43,6 +45,6 @@ public sealed interface CheckResult {
     /** The effect cannot be proved. The action ends uncertain and records this reason code. */
     record Unprovable(String reason) implements Decision {}
 
-    /** Nothing proved either way: the check runs again later and spends no attempt. Every exception counts as this. */
+    /** Nothing proved either way: the check runs again later and spends no attempt. A provider failure counts as this. */
     record Unknown() implements Decision {}
 }

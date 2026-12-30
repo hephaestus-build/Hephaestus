@@ -3,11 +3,19 @@ import {
 	type LinkOptions,
 	type RegisteredRouter,
 	Navigate,
+	useElementScrollRestoration,
 	useLocation,
 	useRouter,
 } from "@tanstack/react-router";
 import { ArrowLeft, Expand, X } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import {
+	Suspense,
+	createContext,
+	type ReactNode,
+	useContext,
+	useLayoutEffect,
+	useRef,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +26,8 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@/components/ui/drawer";
+import { LoadingRegion } from "@/components/ui/loading-region";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { stackInSearch } from "./drawer/detail-stack";
 import { useArrived } from "./drawer/use-arrived";
@@ -111,14 +121,20 @@ export function useDetailDestination(
 			return address;
 		}
 		const destination = router.buildLocation(address);
-		if (!inside(destination.pathname) || (resolve !== undefined && !resolve(destination))) {
+		const replace = destination.href === target?.href;
+		if (
+			(!target && destination.pathname === location.pathname) ||
+			!inside(destination.pathname) ||
+			(resolve !== undefined && !resolve(destination))
+		) {
 			return address;
 		}
 		return {
 			to: location.pathname,
 			// The router compares the underlying search to identify the active link.
 			search: (previous) => ({ ...previous, detailPage: destination.href }),
-			state: { detailDepth: destination.href === target?.href ? depth : (target ? depth : 0) + 1 },
+			replace,
+			state: { detailDepth: replace ? depth : (target ? depth : 0) + 1 },
 			mask: { ...address, unmaskOnReload: true },
 			resetScroll: false,
 		};
@@ -151,11 +167,15 @@ function DetailPanel({
 		>
 			<DrawerContent size="detail">
 				<DrawerHeader className="flex-row items-center gap-2">
-					<Button size="sm" variant="ghost" onClick={() => router.history.back()}>
-						<ArrowLeft aria-hidden className="rtl:rotate-180" />
-						Back
-					</Button>
-					<DrawerTitle className="min-w-0 flex-1 truncate">{view.title}</DrawerTitle>
+					{depth > 1 && (
+						<Button size="sm" variant="ghost" onClick={() => router.history.back()}>
+							<ArrowLeft aria-hidden className="rtl:rotate-180" />
+							Back
+						</Button>
+					)}
+					<DrawerTitle data-agent-hidden className="min-w-0 flex-1 truncate">
+						{view.title}
+					</DrawerTitle>
 					<Button
 						variant="ghost"
 						size="sm"
@@ -170,10 +190,58 @@ function DetailPanel({
 						<X aria-hidden />
 					</DrawerClose>
 				</DrawerHeader>
-				<DrawerBody key={entry} data-scroll-restoration-id={`detail-${entry}`}>
-					{view.content}
-				</DrawerBody>
+				<DetailBody key={entry} id={`detail-${entry}`}>
+					<Suspense
+						fallback={
+							<LoadingRegion label="Loading details…">
+								<Skeleton className="h-16 w-full" />
+							</LoadingRegion>
+						}
+					>
+						{view.content}
+					</Suspense>
+				</DetailBody>
 			</DrawerContent>
 		</Drawer>
+	);
+}
+
+function DetailBody({ id, children }: { id: string; children: ReactNode }) {
+	const content = useRef<HTMLDivElement>(null);
+	const saved = useElementScrollRestoration({ id });
+	// The router restores on navigation, when the new body's loading state can still be shorter
+	// than the saved offset. Give the read a chance to fill the drawer before restoring it.
+	useLayoutEffect(() => {
+		const element = content.current;
+		const body = element?.parentElement;
+		if (!body || !saved || saved.scrollY === 0) {
+			return;
+		}
+		let position = body.scrollTop;
+		const observer = new ResizeObserver(() => {
+			body.scrollTop = saved.scrollY;
+			position = body.scrollTop;
+			if (position >= saved.scrollY - 1) {
+				observer.disconnect();
+			}
+		});
+		function stopOnScroll() {
+			if (body?.scrollTop !== position) {
+				observer.disconnect();
+			}
+		}
+		observer.observe(element);
+		body.addEventListener("scroll", stopOnScroll);
+		return () => {
+			observer.disconnect();
+			body.removeEventListener("scroll", stopOnScroll);
+		};
+	}, [saved]);
+	return (
+		<DrawerBody data-scroll-restoration-id={id}>
+			<div ref={content} className="flow-root">
+				{children}
+			</div>
+		</DrawerBody>
 	);
 }

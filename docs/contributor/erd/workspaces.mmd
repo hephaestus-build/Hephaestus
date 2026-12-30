@@ -36,12 +36,8 @@ erDiagram
         BOOLEAN never_joined "NOT NULL"
         TIMESTAMPTZ get_started_hidden_at
         TIMESTAMPTZ last_left_at
-    }
-
-    PublicActivityPolicy {
-        BIGINT id PK
-        BOOLEAN allowed
-        BIGINT version "NOT NULL"
+        TIMESTAMPTZ work_visited_at
+        ARRAY work_visit_starts
     }
 
     Workspace {

@@ -845,7 +845,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         String thread = note(first, problems(first));
         sealed("r2", 30, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
         String lane = "feedback-thread:" + resolution(thread).getId();
-        ActionTestSupport.raiseBarrier(context, adapter);
+        ActionTestSupport.raiseBarrier(context);
         if (replaced) {
             // The problem is back and gone again, so the thread has a newer ask that waits behind the first.
             sealed("r3", 20, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
@@ -896,7 +896,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(jdbc.queryForObject(
                         "SELECT resolve_written FROM thread_message WHERE id=?", Boolean.class, resolutionId))
                 .isFalse();
-        ActionTestSupport.raiseBarrier(context, adapter);
+        ActionTestSupport.raiseBarrier(context);
         provider.threads.put(thread, true);
 
         var checks = ActionTestSupport.restoreChecksWith(context, adapter);

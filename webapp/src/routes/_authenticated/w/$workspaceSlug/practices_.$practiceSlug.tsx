@@ -3,7 +3,8 @@ import { PageBack } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { pageHead } from "@/lib/page-title";
-import { PracticeRead, validPracticeSlug } from "./-PracticeDetail";
+import { validPracticeSlug } from "./-detail-address";
+import { PracticeRead } from "./-PracticeDetail";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/practices_/$practiceSlug")({
 	remountDeps: ({ params }) => params,

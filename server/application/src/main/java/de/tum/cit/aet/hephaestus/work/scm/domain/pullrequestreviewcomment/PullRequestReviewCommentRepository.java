@@ -88,13 +88,24 @@ public interface PullRequestReviewCommentRepository extends JpaRepository<PullRe
     List<RepositoryItemCountProjection> countGroupedByRepositoryIds(
             @Param("repositoryIds") Collection<Long> repositoryIds);
 
+    /** GitLab notes have no parent review. GitHub needs the submitted review on this exact pull request. */
+    String SUBMITTED = """
+            (EXISTS (SELECT 1 FROM identity_provider_view ip WHERE ip.id=c.provider_id AND ip.type='GITLAB')
+             OR EXISTS (SELECT 1 FROM pull_request_review submitted WHERE submitted.id=c.review_id
+                AND submitted.provider_id=c.provider_id AND submitted.pull_request_id=c.pull_request_id
+                AND submitted.state NOT IN ('PENDING','UNKNOWN')))
+            """;
+
     /** The newest comments with their author, thread and parent. The caller applies delivery provenance. */
     @Query("SELECT prrc FROM PullRequestReviewComment prrc LEFT JOIN FETCH prrc.author "
             + "LEFT JOIN FETCH prrc.thread LEFT JOIN FETCH prrc.inReplyTo "
             + "WHERE prrc.pullRequest.id = :pullRequestId "
+            + "AND (:gitLab = true OR EXISTS (SELECT 1 FROM PullRequestReview linked WHERE linked.id=prrc.review.id "
+            + "AND linked.providerId=prrc.providerId AND linked.pullRequest.id=prrc.pullRequest.id AND linked.state NOT IN ('PENDING','UNKNOWN'))) "
             + "ORDER BY prrc.createdAt DESC, prrc.id DESC")
+    @WorkspaceAgnostic("Reads the shared mirror rows of one pull request that the caller resolved in its workspace")
     List<PullRequestReviewComment> findRecentWithContextByPullRequestId(
-            @Param("pullRequestId") Long pullRequestId, Pageable pageable);
+            @Param("pullRequestId") Long pullRequestId, @Param("gitLab") boolean gitLab, Pageable pageable);
 
     Optional<PullRequestReviewComment> findFirstByThreadIdOrderByCreatedAtAsc(Long threadId);
 }

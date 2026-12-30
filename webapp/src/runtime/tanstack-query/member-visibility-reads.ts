@@ -1,9 +1,11 @@
 /**
  * The reads that list or count a member, which the server filters by the hide: the activity people,
- * the person and their work, the team rosters and the public activity page.
+ * the person and their work, and the team rosters.
  */
 export const MEMBER_VISIBILITY_READS: ReadonlySet<string> = new Set([
 	"getAllTeams",
+	"getPerson",
+	"listPeople",
 	"getActivityPeople",
 	"getActivityPerson",
 	"getActivityPersonWork",
@@ -14,5 +16,4 @@ export const MEMBER_VISIBILITY_READS: ReadonlySet<string> = new Set([
 	"getOwnActivityBySource",
 	"getActivityBySource",
 	"getActivityWorkList",
-	"getPublicActivity",
 ]);

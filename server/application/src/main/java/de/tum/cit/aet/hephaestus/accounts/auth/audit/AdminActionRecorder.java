@@ -167,9 +167,6 @@ public class AdminActionRecorder {
                 if (reason != null) details.put("reason", reason);
                 yield current(AuthEvent.EventType.SILENT_MODE_CHANGED, details).record();
             }
-            case AdminAction.PublicActivityChanged(var actor, var allowed) ->
-                event(AuthEvent.EventType.PUBLIC_ACTIVITY_CHANGED, actor, fields().put("allowed", allowed))
-                        .recordInCurrentTransaction();
             case AdminAction.OperatorStatementChanged(var actor) ->
                 event(AuthEvent.EventType.OPERATOR_STATEMENT_CHANGED, actor, fields())
                         .recordInCurrentTransaction();

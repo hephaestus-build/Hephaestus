@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextReso
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pipeline.dto.GitLabPipelineEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestFacts;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestHead;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabTestReport;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
@@ -44,6 +45,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -144,7 +146,6 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("hephaestus-test-gitlab");
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin("hephaestustest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
@@ -191,6 +192,30 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
                         eq(id),
                         eq(20)))
                 .thenReturn(ResponseEntity.ok(List.of(job)));
+        int failed = "failed".equals(status) ? 1 : 0;
+        var summary = new GitLabTestReport.Summary(
+                Map.of("count", 4, "success", 3 - failed, "failed", failed, "skipped", 1, "error", 0),
+                List.of(Map.of(
+                        "name",
+                        "unit",
+                        "total_count",
+                        4,
+                        "success_count",
+                        3 - failed,
+                        "failed_count",
+                        failed,
+                        "skipped_count",
+                        1,
+                        "error_count",
+                        0)));
+        when(access.read(
+                        any(),
+                        eq(GitLabTestReport.Summary.class),
+                        eq("/projects/{project}/pipelines/{pipeline}/test_report_summary?per_page={limit}"),
+                        eq(246765L),
+                        eq(id),
+                        eq(20)))
+                .thenReturn(ResponseEntity.ok(summary));
         var run = new GitLabMergeRequestHead.Pipeline(id, 246765L, PIPELINE_SHA, status, "feature", null);
         when(access.read(
                         any(),
@@ -216,10 +241,18 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(job.path()).isEqualTo("/hephaestustest/demo-repository/-/jobs/101");
             assertThat(job.status()).isEqualTo("FAILED");
         });
+        var report = Objects.requireNonNull(jobs.testReport());
+        assertThat(report.counts().failed()).isOne();
+        assertThat(report.suites())
+                .singleElement()
+                .satisfies(suite -> assertThat(suite.name()).isEqualTo("unit"));
         selected(31, "success");
         receive(pipeline("failed"));
-        assertThat(pullRequestRepository.findById(mr.getId()).orElseThrow().getHeadCheckState())
-                .isEqualTo(CheckState.SUCCESS);
+        var retried = pullRequestRepository.findById(mr.getId()).orElseThrow();
+        assertThat(retried.getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
+        var latest = Objects.requireNonNull(retried.getHeadPipelineDetails());
+        assertThat(Objects.requireNonNull(latest.testReport()).counts().failed())
+                .isZero();
     }
 
     @Test

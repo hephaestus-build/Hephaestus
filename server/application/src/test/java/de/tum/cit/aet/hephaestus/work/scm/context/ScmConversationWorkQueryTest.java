@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -35,14 +37,38 @@ class ScmConversationWorkQueryTest extends BaseUnitTest {
                         actor(21L, 5L, IntegrationKind.GITLAB),
                         actor(22L, 6L, IntegrationKind.GITHUB),
                         actor(23L, 7L, IntegrationKind.GITLAB)));
-        when(access.confirmedByConnection(1L, 2L))
-                .thenReturn(Map.of(11L, Set.of(31L), 12L, Set.of(31L, 32L), 13L, Set.of(33L), 14L, Set.of(34L)));
+        var first = new Source(11L, 31L);
+        var second = new Source(12L, 31L);
+        var third = new Source(12L, 32L);
+        var github = new Source(13L, 33L);
+        when(access.features(1L, 2L))
+                .thenReturn(Map.of(
+                        first,
+                        Set.of(Feature.CHANGES),
+                        second,
+                        Set.of(Feature.FILES),
+                        third,
+                        Feature.ALL,
+                        github,
+                        Feature.ALL,
+                        new Source(14L, 34L),
+                        Feature.ALL));
+        var gitLabScope = new ScmConversationWorkQuery.Actors(
+                5L,
+                IntegrationKind.GITLAB,
+                List.of(21L),
+                Map.of(first, Set.of(Feature.CHANGES), second, Set.of(Feature.FILES), third, Feature.ALL));
+        assertThat(gitLabScope.codeChanges()).containsExactly(32L);
+        assertThat(gitLabScope.changes()).containsExactlyInAnyOrder(31L, 32L);
+        assertThat(gitLabScope.issues()).containsExactly(32L);
+        var gitHubScope = new ScmConversationWorkQuery.Actors(
+                6L, IntegrationKind.GITHUB, List.of(22L), Map.of(github, Feature.ALL));
         var now = Instant.parse("2026-01-15T00:00:00Z");
         var weeks =
                 new ConversationContextQueryRepository.Weeks(now.minusSeconds(1209600), now.minusSeconds(604800), now);
-        when(queries.fetchUserCounts(1L, 5L, true, List.of(21L), Set.of(31L, 32L), weeks))
+        when(queries.fetchUserCounts(1L, gitLabScope, true, weeks))
                 .thenReturn(new ConversationUserCounts(1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
-        when(queries.fetchUserCounts(1L, 6L, false, List.of(22L), Set.of(33L), weeks))
+        when(queries.fetchUserCounts(1L, gitHubScope, false, weeks))
                 .thenReturn(new ConversationUserCounts(2L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L));
 
         assertThat(work.fetchUserCounts(1L, 2L, weeks.twoWeeksAgo(), weeks.weekAgo(), now))

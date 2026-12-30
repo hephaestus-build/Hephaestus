@@ -287,7 +287,6 @@ function listed(
 		sites,
 		activitySources: sites,
 		workSources: sites,
-		publishesPublicActivity: false,
 		onlyOwner: false,
 		linkHosts: [".example.test"],
 		status,

@@ -35,7 +35,6 @@ export const ownPractice = (slug: string, kind: string, sources: readonly string
 		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 		criteria: "The author explains why.",
 		script: null,
-		scan: null,
 		lineNotes: kind === KIND,
 		guidance: {
 			whyItMatters: null,
@@ -241,8 +240,11 @@ export async function reviewedBoard(
 		"board review",
 	);
 	const review = asString(started.reviewId, "review id");
-	await finishBoardReview(review, BOARD_SOURCE, texts.boardResult);
-	return { key: draft.sourceKey, version, review };
+	const { resultId } = await finishBoardReview(review, BOARD_SOURCE, texts.boardResult, {
+		version,
+		text: texts.board,
+	});
+	return { key: draft.sourceKey, version, review, resultId };
 }
 
 /** The names of the `secrets` that `text` has. */

@@ -316,7 +316,6 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("hephaestus-test-gitlab");
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(workspace);

@@ -71,35 +71,6 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
         return existsByAppRole(Account.AppRole.APP_ADMIN);
     }
 
-    @Modifying
-    @Query(value = """
-        INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)
-        SELECT gen_random_uuid(), l.provider_id, l.provider_user_key, l.provider_team_id, 'HIDE_PUBLIC' FROM identity l
-        JOIN account a ON a.id = l.account_id
-        JOIN identity_provider p ON p.id = l.provider_id
-        WHERE a.id = :accountId AND p.type IN ('GITHUB', 'GITLAB')
-          AND (NOT a.public_activity_visible OR a.status IN ('DELETING', 'DELETED'))
-        ON CONFLICT (provider_id, provider_user_key, provider_team_id, kind) DO NOTHING
-        """, nativeQuery = true)
-    int retainPublicActivityObjections(@Param("accountId") long accountId);
-
-    @Modifying
-    @Query(value = """
-        DELETE FROM identity_restriction o USING identity l
-        WHERE l.account_id = :accountId AND l.provider_id = o.provider_id AND l.provider_user_key = o.provider_user_key AND l.provider_team_id = o.provider_team_id AND o.kind = 'HIDE_PUBLIC'
-        """, nativeQuery = true)
-    int clearLinkedPublicActivityObjections(@Param("accountId") long accountId);
-
-    /**
-     * Forgets that the upgrade hid this account only because it never answered: from now on its value
-     * is its own choice, which a rollback of that upgrade must not overwrite.
-     */
-    @Modifying
-    @Query(
-            value = "DELETE FROM account_public_activity_hidden_by_default WHERE account_id = :accountId",
-            nativeQuery = true)
-    int forgetPublicActivityHiddenByDefault(@Param("accountId") long accountId);
-
     @Override
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRestoreNotices$RestoreNoticeState(

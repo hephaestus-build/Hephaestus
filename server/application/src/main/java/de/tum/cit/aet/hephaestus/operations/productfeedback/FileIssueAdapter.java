@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -130,18 +128,6 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
     @Override
     public ActionKind kind() {
         return ActionKind.FILE_ISSUE;
-    }
-
-    @Override
-    public ActionVariants variants() {
-        return ActionVariants.tagged(
-                WISH,
-                BODY,
-                Map.of(
-                        Kind.FILE.name(), File.class,
-                        Kind.PUBLISH.name(), Publish.class,
-                        Kind.MOVE.name(), Move.class,
-                        Kind.REMOVE.name(), Remove.class));
     }
 
     /**
@@ -263,7 +249,7 @@ class FileIssueAdapter implements ActionAdapter, RestoreFollowUp {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        return switch (wish(check.payload())) {
+        return switch (ActionCheck.decode(() -> wish(check.payload()))) {
             case File file -> checkFile(check, file);
             case Publish publish -> follow.checkPublish(check, publish);
             case Move move -> checkMove(check, move);

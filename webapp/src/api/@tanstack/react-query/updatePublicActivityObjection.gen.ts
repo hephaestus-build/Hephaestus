@@ -11,7 +11,7 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Honor a contributor publication objection, or restore workspace visibility
+ * Hide a contributor from activity, or show them again
  */
 export const updatePublicActivityObjectionMutation = (
 	options?: Partial<Options<UpdatePublicActivityObjectionData>>,

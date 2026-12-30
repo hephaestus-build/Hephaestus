@@ -238,3 +238,16 @@ export const atlasWeek = {
 	sourceItems,
 };
 export const atlasReaderId = maya.id;
+
+export const atlasPage = [
+	...atlasWeek.sourceItems,
+	...atlasWeek.items.map((scm) => ({
+		scm,
+		reference: scm.work.reference,
+		itemId: scm.itemId,
+		hasLinkedWork: scm.hasLinkedWork,
+		occurrences: scm.occurrences,
+		actions: scm.actions,
+		omitted: 0,
+	})),
+];

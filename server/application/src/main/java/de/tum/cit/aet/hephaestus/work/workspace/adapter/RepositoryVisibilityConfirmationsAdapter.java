@@ -32,7 +32,8 @@ class RepositoryVisibilityConfirmationsAdapter implements RepositoryVisibilityCo
                         monitor.getConnectionId(),
                         monitor.getGeneration(),
                         monitor.getPublicAt(),
-                        monitor.getReadersAt()))
+                        monitor.getReadersAt(),
+                        monitor.getGitLab()))
                 .toList();
     }
 

@@ -86,9 +86,11 @@ class ScmContextLoaderTest extends BaseUnitTest {
     }
 
     private void confirmed(List<Repository> repositories) {
-        when(access.confirmedByConnection(WS, ACCOUNT))
-                .thenReturn(
-                        Map.of(7L, repositories.stream().map(Repository::getId).collect(Collectors.toSet())));
+        when(access.features(WS, ACCOUNT))
+                .thenReturn(repositories.stream()
+                        .collect(Collectors.toMap(
+                                repository -> new RepositoryReadAccess.Source(7L, repository.getId()),
+                                ignored -> RepositoryReadAccess.Feature.ALL)));
     }
 
     private static PullRequest pullRequest(Repository repository, int number, Issue.State state) {
@@ -107,8 +109,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
         workspace(List.of(zeta, api, web));
         when(work.actors(WS, ACCOUNT))
                 .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
-        when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
+                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
+        when(authored.findRecentAuthoredPullRequests(eq(WS), any(ScmConversationWorkQuery.Actors.class), any()))
                 .thenReturn(List.of(
                         pullRequest(web, 12, Issue.State.OPEN),
                         pullRequest(api, 3, Issue.State.CLOSED),
@@ -201,10 +203,10 @@ class ScmContextLoaderTest extends BaseUnitTest {
         workspace(List.of(only));
         when(work.actors(WS, ACCOUNT))
                 .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
+                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
         List<PullRequest> open = new ArrayList<>();
         for (int number = 100_000; number < 100_020; number++) open.add(pullRequest(only, number, Issue.State.OPEN));
-        when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
+        when(authored.findRecentAuthoredPullRequests(eq(WS), any(ScmConversationWorkQuery.Actors.class), any()))
                 .thenReturn(open);
 
         assertThat(loader.situation(WS, ACCOUNT))

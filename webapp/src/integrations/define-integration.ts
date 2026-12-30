@@ -1,8 +1,17 @@
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
-import type { GetWorkItemResponse, WorkItem, WorkNoun, VisibleReference } from "@/api/types.gen";
+import type {
+	GetWorkItemResponse,
+	SourceActivity,
+	WorkItem,
+	WorkNoun,
+	VisibleReference,
+	WorkDiscussions,
+} from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
+import type { WorkListItem, WorkPerson } from "./items/work-list-item";
 import type { NativeProps } from "./native";
+import type { PeopleAdapter } from "./places/people";
 
 export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
 export type PieceId = `${Prefix}-${number}`;
@@ -52,11 +61,41 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 	};
 }
 
+export interface WorkColumn {
+	key: string;
+	label: string;
+	render: (cell: {
+		item: WorkListItem;
+		title: () => ReactElement | null;
+		people: (role: WorkPerson["role"]) => ReactElement | null;
+		time: (value: Date | undefined) => ReactElement | null;
+	}) => ReactElement | string | null;
+}
+
+export interface ActivityMeasure {
+	/** Native type key, for example gitlab.merge_request. */
+	key: string;
+	/** Kind on the API reference, for example scm.pull_request. */
+	kind: string;
+	label: string;
+	/** Codes understood by this tool’s artwork. An empty list means no native lifecycle. */
+	states: readonly string[];
+	columns?: readonly WorkColumn[];
+}
+
 export interface LibraryAdapter {
+	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
+	activityMeasures?: readonly ActivityMeasure[];
+	reviewSections?: { requests: string; changes: string; failed: string };
+	people?: PeopleAdapter;
 	order?: number;
-	/** Public pages have no workspace options. These labels confer no capabilities. */
+	/** A page can name these without workspace options. The labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
+	/** Plain-text copies use these counts without loading the tool’s views. */
+	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
+	/** The tool’s word for the places that hold its work, in the plural: "Repositories", "Channels". */
+	places?: string;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;
 	/** A product can name a specific editor for its own work links. */
@@ -78,13 +117,56 @@ export interface NativeActivity {
 	decisive: boolean;
 }
 
+export interface ItemLinks {
+	partLink?: (anchor: string) => ReactElement;
+	resultLink?: (id: string) => ReactElement;
+	itemLink?: (id: string) => ReactElement;
+	personLink?: (key: string) => ReactElement;
+	placeLink?: (key: string) => ReactElement;
+}
+
+/** The integration places the review and navigation in the native reading order. */
+export interface ItemParts extends ItemLinks {
+	density: "level" | "page";
+	reference: VisibleReference;
+	level: 2 | 3;
+	asOf: Date;
+	revision?: string;
+	review?: ReactElement;
+	links?: ReactElement;
+	history?: ReactElement;
+	discussion?: ReactElement;
+	open?: ReactElement;
+}
+
+export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
+	item: WorkItem | WorkListItem;
+	reference: VisibleReference;
+	size: "reference" | "row";
+	link?: ReactElement;
+	hidePlace?: boolean;
+	/** The list has a separate time column. */
+	hideTime?: boolean;
+	aside?: ReactNode;
+}
+
+export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
+	activity?: SourceActivity;
+	listed?: WorkListItem;
+}
+
 export interface Artwork {
+	sourceSummary?: ComponentType<NativeSourceProps>;
+	workSummary?: ComponentType<NativeWorkProps>;
 	workDetail?: (
 		response: GetWorkItemResponse,
 		level: 2 | 3,
 	) =>
 		| {
-				content: ReactElement;
+				renderItem?: (parts: ItemParts) => ReactElement;
+				renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
+				historyDetails?: ReactElement;
+				discussions?: WorkDiscussions;
 				shownCommit?: string;
 				work?: WorkItem;
 		  }

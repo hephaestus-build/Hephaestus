@@ -7,16 +7,19 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.Page;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workurl.ReviewedWorkUrls.WorkAddress;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -40,6 +43,17 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
         return operations.get();
     }
 
+    /** The levels of {@code AccessLevelEnum}, without the one for no access. */
+    private static final List<PlaceKind.Role> ROLES = List.of(
+            new PlaceKind.Role("ADMIN", "Admin"),
+            new PlaceKind.Role("OWNER", "Owner"),
+            new PlaceKind.Role("MAINTAINER", "Maintainer"),
+            new PlaceKind.Role("DEVELOPER", "Developer"),
+            new PlaceKind.Role("REPORTER", "Reporter"),
+            new PlaceKind.Role("PLANNER", "Planner"),
+            new PlaceKind.Role("GUEST", "Guest"),
+            new PlaceKind.Role("MINIMAL_ACCESS", "Minimal access"));
+
     private static final Set<String> TABS = Set.of("diffs", "commits", "pipelines", "reports");
 
     @Override
@@ -48,13 +62,64 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
-    public boolean isReviewAnchor(String fragment) {
-        return fragment.equals("discussion");
+    public boolean supportsPipelines() {
+        return true;
     }
 
     @Override
-    public String reviewPrefix() {
-        return "merge-request";
+    public boolean keepsReviewersListed() {
+        return true;
+    }
+
+    private static final Addresses ADDRESSES =
+            new Addresses("/-/", "merge-request", Pattern.compile("note_[1-9][0-9]*"), Pattern.compile("discussion"));
+
+    @Override
+    public Addresses addresses() {
+        return ADDRESSES;
+    }
+
+    @Override
+    public boolean rootIsTeam() {
+        return true;
+    }
+
+    private static final List<String> GROUP_ROLES =
+            List.of("GUEST", "PLANNER", "REPORTER", "DEVELOPER", "MAINTAINER", "OWNER", "ADMIN");
+
+    @Override
+    public boolean inheritedRoleIsHigher(String inherited, String direct) {
+        int level = GROUP_ROLES.indexOf(direct);
+        return level >= 0 && GROUP_ROLES.indexOf(inherited) > level;
+    }
+
+    @Override
+    public String rootPlace(String path) {
+        return path.contains("/") ? "SUBGROUP" : "GROUP";
+    }
+
+    @Override
+    public PlaceCodes placeCodes() {
+        return new PlaceCodes("SUBGROUP", "PROJECT");
+    }
+
+    @Override
+    public RootPage rootPage(String path) {
+        return new RootPage(groupKind(path), "scm.group", teamName(), members(path));
+    }
+
+    @Override
+    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
+        String path = sameNativeId ? root : root + "/" + slug;
+        return new TeamPage(groupKind(path), path, path, members(path));
+    }
+
+    private static String groupKind(String path) {
+        return path.contains("/") ? "GITLAB_SUBGROUP" : "GITLAB_GROUP";
+    }
+
+    private static String members(String path) {
+        return "groups/" + path + "/-/group_members";
     }
 
     @Override
@@ -97,6 +162,23 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public List<PlaceKind> placeKinds() {
+        return List.of(
+                new PlaceKind("GROUP", teamName(), Set.of(), ROLES),
+                new PlaceKind(
+                        "SUBGROUP",
+                        new ItemDescriptor.Words("subgroup", "subgroups"),
+                        Set.of("GROUP", "SUBGROUP"),
+                        ROLES),
+                new PlaceKind("PROJECT", new ItemDescriptor.Words("project", "projects"), Set.of("GROUP", "SUBGROUP")));
+    }
+
+    @Override
+    public List<ActivityWord> activityWords() {
+        return ScmManifest.activityWords(new ItemDescriptor.Words("merge request", "merge requests"));
     }
 
     @Override

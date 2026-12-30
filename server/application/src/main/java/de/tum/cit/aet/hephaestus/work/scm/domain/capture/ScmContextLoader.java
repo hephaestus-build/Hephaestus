@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -98,7 +100,8 @@ public class ScmContextLoader implements ContextLoader {
     public String index(long workspaceId, long accountId) {
         var permitted = permitted(workspaceId);
         if (permitted.isEmpty() || !checkouts.enabled()) return "";
-        var visible = readable(workspaceId, accountId, permitted);
+        var grants = access.features(workspaceId, accountId);
+        var visible = readable(grants, permitted);
         if (visible.isEmpty()) {
             return "## repos/\n\n" + NONE_CONFIRMED + "\n";
         }
@@ -111,8 +114,9 @@ public class ScmContextLoader implements ContextLoader {
                 .map(CheckoutRepository::kind)
                 .distinct()
                 .flatMap(kind -> ScmManifest.find(manifests, kind).stream())
-                .forEach(manifest ->
-                        section.append(" or `@").append(manifest.reviewPrefix()).append("/<number>`"));
+                .forEach(manifest -> section.append(" or `@")
+                        .append(manifest.addresses().reviewPrefix())
+                        .append("/<number>`"));
         section.append(" for another version. Then read and search the files, and use `git log`, `git show`,")
                 .append(" `git diff` and `git blame` in the repository's directory.\n\n");
         visible.stream()
@@ -128,6 +132,7 @@ public class ScmContextLoader implements ContextLoader {
                                 .append(defaultBranch)
                                 .append('`');
                     }
+                    if (!changes(grants, repository)) return;
                     List<Integer> open = pullRequests.findNumbersByRepositoryIdAndState(
                             repository.id(), Issue.State.OPEN, Limit.of(LISTED_PULL_REQUESTS));
                     if (!open.isEmpty() && manifest != null) {
@@ -154,7 +159,8 @@ public class ScmContextLoader implements ContextLoader {
     @Override
     @Transactional(readOnly = true)
     public String situation(long workspaceId, long accountId) {
-        var visible = readable(workspaceId, accountId, permitted(workspaceId));
+        var grants = access.features(workspaceId, accountId);
+        var visible = readable(grants, permitted(workspaceId));
         if (visible.isEmpty() || !checkouts.enabled()) return "";
         Map<Long, CheckoutRepository> byId = new LinkedHashMap<>();
         visible.stream()
@@ -165,14 +171,13 @@ public class ScmContextLoader implements ContextLoader {
                         work.actors(workspaceId, accountId),
                         SITUATION_AUTHORED,
                         actors -> authoredWork.findRecentAuthoredPullRequests(
-                                workspaceId,
-                                actors.providerId(),
-                                actors.userIds(),
-                                PageRequest.of(0, SITUATION_AUTHORED)),
+                                workspaceId, actors, PageRequest.of(0, SITUATION_AUTHORED)),
                         ScmConversationWorkQuery::lastUpdated)
                 .forEach(pullRequest -> {
                     var repository = pullRequest.getRepository();
-                    if (repository == null || !byId.containsKey(repository.getId())) return;
+                    if (repository == null) return;
+                    var readable = byId.get(repository.getId());
+                    if (readable == null || !changes(grants, readable)) return;
                     List<Integer> numbers = open.computeIfAbsent(repository.getId(), ignored -> new ArrayList<>());
                     if (pullRequest.getState() == Issue.State.OPEN) numbers.add(pullRequest.getNumber());
                 });
@@ -192,7 +197,7 @@ public class ScmContextLoader implements ContextLoader {
                 details.add("your open "
                         + entry.getValue().stream()
                                 .limit(SITUATION_REVIEWS)
-                                .map(number -> "@" + manifest.reviewPrefix() + "/" + number)
+                                .map(number -> "@" + manifest.addresses().reviewPrefix() + "/" + number)
                                 .collect(Collectors.joining(" "))
                         + (entry.getValue().size() > SITUATION_REVIEWS
                                 ? " and " + (entry.getValue().size() - SITUATION_REVIEWS) + " more"
@@ -211,7 +216,8 @@ public class ScmContextLoader implements ContextLoader {
     @Override
     public Loaded load(long workspaceId, long accountId, String path, BooleanSupplier abandoned) {
         RepositoryLoadPath parsed = RepositoryLoadPath.parse(path).orElseThrow(() -> notVisible(path));
-        var matches = readable(workspaceId, accountId, permitted(workspaceId)).stream()
+        var grants = access.features(workspaceId, accountId);
+        var matches = readable(grants, permitted(workspaceId)).stream()
                 .filter(candidate -> folder(candidate).equals(parsed.folderPath()))
                 .toList();
         if (matches.size() != 1) throw notVisible(path);
@@ -220,6 +226,11 @@ public class ScmContextLoader implements ContextLoader {
         String defaultBranch = repository.defaultBranch();
         String ref;
         if (asked != null) {
+            if (!changes(grants, repository)
+                    && ScmManifest.find(manifests, repository.kind())
+                            .map(manifest ->
+                                    asked.startsWith(manifest.addresses().reviewPrefix() + "/"))
+                            .orElse(false)) throw notVisible(path);
             ref = asked;
         } else if (defaultBranch != null) {
             ref = defaultBranch;
@@ -315,16 +326,21 @@ public class ScmContextLoader implements ContextLoader {
     }
 
     /** The load path has no account segment. Refuse collisions even if only one import is readable. */
-    private List<CheckoutRepository> readable(long workspaceId, long accountId, List<CheckoutRepository> permitted) {
-        var confirmed = access.confirmedByConnection(workspaceId, accountId);
+    private static List<CheckoutRepository> readable(
+            Map<Source, Set<Feature>> confirmed, List<CheckoutRepository> permitted) {
         var byFolder = permitted.stream().collect(Collectors.groupingBy(ScmContextLoader::folder));
         return byFolder.values().stream()
                 .filter(matches -> matches.size() == 1)
                 .map(List::getFirst)
                 .filter(repository -> confirmed
-                        .getOrDefault(repository.connectionId(), Set.of())
-                        .contains(repository.id()))
+                        .getOrDefault(new Source(repository.connectionId(), repository.id()), Set.of())
+                        .contains(Feature.FILES))
                 .toList();
+    }
+
+    private static boolean changes(Map<Source, Set<Feature>> grants, CheckoutRepository repository) {
+        return grants.getOrDefault(new Source(repository.connectionId(), repository.id()), Set.of())
+                .contains(Feature.CHANGES);
     }
 
     static Optional<String> hostOf(String serverUrl) {

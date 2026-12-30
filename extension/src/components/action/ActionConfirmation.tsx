@@ -39,7 +39,8 @@ export interface ActionConfirmationProps {
 /** A confirmation keeps the full host visible and has no navigation or preview controls. */
 function WorkName({ reference }: { reference: Visible }) {
 	const description = describeRef(reference, "placed", emptyScope);
-	const { tool, server, note } = description;
+	const { tool, note } = description;
+	const server = reference.origin.host;
 	const { mark: Mark, icon: Icon, ink } = usePresentation(reference);
 	const name = nativeText(reference);
 	const details = richDetails(description);
