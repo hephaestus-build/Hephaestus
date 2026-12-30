@@ -2252,7 +2252,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                             null);
                 });
         when(closingIssueClient.closesIssues(eq(connected.getId()), anyLong(), eq(MERGE_REQUEST_IID)))
-                .thenReturn(List.of(CLOSED_ISSUE_IID));
+                .thenReturn(List.of(new GitLabClosingIssueClient.IssueRef(
+                        NATIVE_ISSUE_ID, REPOSITORY_NATIVE_ID, CLOSED_ISSUE_IID)));
 
         deliver(connected, fixture("gitlab/merge_request.update.json"), "merge-request-update");
 

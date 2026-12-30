@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 /**
  * The issues GitLab lists as closing candidates for a merge request, from
  * {@code GET /projects/:id/merge_requests/:iid/closes_issues} — a REST route, since the GraphQL merge
- * request exposes no closing references. The route returns issues of any project; only the iids of
+ * request exposes no closing references. The route returns issues of any project; only the identities of
  * this project's own issues are kept, and a reference into another project is dropped, for the same
  * reason a number from elsewhere must not resolve here.
  */
@@ -34,10 +34,10 @@ public class GitLabClosingIssueClient {
     }
 
     /**
-     * @return the iids of this project's issues the merge request closes, or {@code null} when the
+     * @return the identities of this project's issues the merge request closes, or {@code null} when the
      *     route could not be read, which leaves the stored set as it was
      */
-    public @Nullable List<Integer> closesIssues(Long scopeId, long projectId, int mrIid) {
+    public @Nullable List<IssueRef> closesIssues(Long scopeId, long projectId, int mrIid) {
         try {
             var issues = gitlab.ofWorkspace(scopeId)
                     .read(
@@ -48,7 +48,7 @@ public class GitLabClosingIssueClient {
                             mrIid);
             String next = issues.getHeaders().getFirst("X-Next-Page");
             if (next != null && !next.isBlank()) return null;
-            return ownIids(issues.getBody(), projectId);
+            return ownIssues(issues.getBody(), projectId);
         } catch (RuntimeException e) {
             log.warn(
                     "Could not read the issues a merge request closes: projectId={}, iid={}, reason={}",
@@ -60,16 +60,17 @@ public class GitLabClosingIssueClient {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record IssueRef(long id, @JsonProperty("project_id") long projectId, int iid) {}
+    public record IssueRef(
+            long id, @JsonProperty("project_id") long projectId, int iid) {}
 
-    static @Nullable List<Integer> ownIids(@Nullable List<@Nullable IssueRef> issues, long projectId) {
+    static @Nullable List<IssueRef> ownIssues(@Nullable List<@Nullable IssueRef> issues, long projectId) {
         // A server can omit pagination headers. Never replace the mirror from a possibly truncated page.
         if (issues == null || issues.size() >= 100) return null;
-        List<Integer> iids = new ArrayList<>();
+        List<IssueRef> local = new ArrayList<>();
         for (var issue : issues) {
             if (issue == null || issue.id() <= 0 || issue.iid() <= 0 || issue.projectId() <= 0) return null;
-            if (issue.projectId() == projectId) iids.add(issue.iid());
+            if (issue.projectId() == projectId) local.add(issue);
         }
-        return iids;
+        return List.copyOf(local);
     }
 }
