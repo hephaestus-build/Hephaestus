@@ -194,7 +194,7 @@ export function pictureText(picture: Picture, session?: Address) {
 						about.length === 0 ? "" : `it is about ${about.join(", ")}`,
 						problem?.personal === true ? "for this person only" : "",
 						problem?.serious === true && entry.place === "work" && entry.state === "planned"
-							? "serious: a talk in private does not close it here and quiet does not delay it; if you leave it out, give the reason"
+							? "serious: a talk in private does not close it here and quiet does not delay it; leave it out only for a reason in the work (repaired, said here already, wrong after a look at the code), never because of what a person prefers"
 							: "",
 						problem !== undefined && problem.state !== "open"
 							? `the result is ${problem.state}`
@@ -221,6 +221,10 @@ export function pictureText(picture: Picture, session?: Address) {
 		? `${parts[0] ?? ""}: nothing runs and nothing is open.`
 		: parts.join("\n\n");
 }
+
+/** The one more turn of a work session that ended with these serious findings neither said nor left out. */
+export const unsaidText = (entries: readonly string[]) =>
+	`Your turn ended and these serious findings are neither said on the work nor left out: ${entries.join(", ")}. Say each one now, or leave it out for a reason in the work: it is repaired, it is said here already, or it is wrong after a look at the code. What a person prefers decides how you say it, never whether. If you wait for somebody, say nothing now. You are not reminded of them again.`;
 
 /** A person as a work session knows them when it writes to them. */
 export function personText(picture: PersonPicture) {

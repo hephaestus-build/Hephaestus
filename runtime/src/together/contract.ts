@@ -210,7 +210,10 @@ export interface Together {
 	>;
 	/**
 	 * The writer of a place decides that a point is not told there, also a serious one. The reason is
-	 * recorded and shown in the plan. Without one the answer is `noReason`.
+	 * recorded and shown in the plan. Without one the answer is `noReason`. For a serious one on the
+	 * work it is a reason in the work: repaired already, said there already, wrong after a look at the
+	 * code. What a person prefers is no such reason. Code cannot see the difference; the texts for the
+	 * model say it.
 	 */
 	leave: Pair<
 		{ item: Id; by: Address; entry: string; reason: string },

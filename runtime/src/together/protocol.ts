@@ -488,6 +488,19 @@ export function leave(item: Item, by: string, key: string, reason: string): Ok<o
 	return { ok: true, n: item.n };
 }
 
+/**
+ * The serious findings that a work session neither said nor left out. After a turn that ends with
+ * one, it gets one more turn. `key` names that turn: the same finding in the same version has the
+ * same key, so it is reminded once, also after a restart.
+ */
+export const unsaid = (item: Item) =>
+	Object.entries(item.entries)
+		.filter(([, entry]) => entry.state === "planned" && staysOnTheWork(item, entry))
+		.map(([entry, { problem }]) => ({
+			entry,
+			key: `unsaid:${entry}:${String(item.problems[problem]?.version)}`,
+		}));
+
 const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const marksOf = (problem: Problem) =>
 	new Set([...(problem.where ?? []).map((where) => fileOf(where.path)), ...(problem.names ?? [])]);
