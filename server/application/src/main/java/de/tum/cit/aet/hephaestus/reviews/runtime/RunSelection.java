@@ -69,8 +69,7 @@ class RunSelection {
                             ws,
                             id,
                             version,
-                            active.map(p -> p.content().path("dependencies"))
-                                    .filter(n -> n.isArray())
+                            active.map(p -> p.content().required("dependencies"))
                                     .orElseGet(JsonNodeFactory.instance::arrayNode),
                             clock.instant())));
             if (practice.about() == null) {

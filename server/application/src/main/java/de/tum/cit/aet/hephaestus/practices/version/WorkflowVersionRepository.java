@@ -26,6 +26,13 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         """)
     Optional<RuntimePackages.Published> published(long workspaceId, long id);
 
+    @Query("""
+        select new de.tum.cit.aet.hephaestus.practices.version.RuntimePackages$Published(w.id,w.workflowKey,w.runtimePackage)
+        from WorkflowVersion w
+        where w.workspaceId = :workspaceId and w.id in :ids and w.runtimePackage is not null
+        """)
+    List<RuntimePackages.Published> publishedIn(long workspaceId, Collection<Long> ids);
+
     interface Selection {
         @Nullable
         Long getVersionId();

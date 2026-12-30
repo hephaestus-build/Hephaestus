@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import java.util.HashSet;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.NamedInterface;
@@ -36,7 +37,31 @@ public class RuntimePackages {
         var reason = selected.getBlocked();
         var id = selected.getVersionId();
         if (reason != null) return new Selection(Optional.empty(), reason);
-        return new Selection(id == null ? Optional.empty() : published(workspaceId, id), "UNSUPPORTED");
+        if (id == null) return new Selection(Optional.empty(), "UNSUPPORTED");
+        return new Selection(published(workspaceId, id).filter(p -> dependenciesMatch(workspaceId, p)), "UNSUPPORTED");
+    }
+
+    // The assignment can carry version references. Never copy a child package or its source into run history.
+    private boolean dependenciesMatch(long workspaceId, Published root) {
+        var dependencies = root.content().path("dependencies");
+        if (!dependencies.isArray() || dependencies.size() > 32) return false;
+        if (dependencies.isEmpty()) return true;
+        var ids = new HashSet<Long>();
+        var references = new HashSet<JsonNode>();
+        for (var reference : dependencies) {
+            long id;
+            try {
+                id = Long.parseLong(reference.path("id").asString(""));
+            } catch (NumberFormatException invalid) {
+                return false;
+            }
+            if (id <= 0 || id == root.id() || !ids.add(id)) return false;
+            references.add(reference);
+        }
+        for (var child : versions.publishedIn(workspaceId, ids)) {
+            if (!references.remove(child.version())) return false;
+        }
+        return references.isEmpty();
     }
 
     public Optional<Published> published(long workspaceId, long id) {
