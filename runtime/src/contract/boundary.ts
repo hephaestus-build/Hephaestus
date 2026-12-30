@@ -68,12 +68,13 @@ export interface Runtime {
 	start: Pair<Start, { state: Status }>;
 	event: Pair<Event, { position: number; steering?: Steering }>;
 	control: Pair<
-		{
-			owner: Owner;
-			generation: number;
-			op: "status" | "stop" | "revoke" | "erase" | "export";
-			cursor?: string;
-		},
+		| { owner: Mentor; generation: 1; op: "absorb"; source: string }
+		| {
+				owner: Owner;
+				generation: number;
+				op: "status" | "stop" | "revoke" | "erase" | "export";
+				cursor?: string;
+		  },
 		{ state: Status | "absent"; page?: Ref; cursor?: string }
 	>;
 	stream: Pair<{ owner: Mentor | Session; conversation: string; after: number }, Detail<Frame>>;
