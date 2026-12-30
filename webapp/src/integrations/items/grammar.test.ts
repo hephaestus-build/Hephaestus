@@ -16,6 +16,12 @@ describe("provider grammar", () => {
 		expect(grammar.kind({ kind: merge.kind }).option).toBeUndefined();
 		expect(grammar.kind({ provider: "GITLAB", kind: "other.work" }).option).toBeUndefined();
 	});
+	it.each([pull, merge])("names $origin.provider work without inferring access", (item) => {
+		const read = providerGrammar({ kinds: [] });
+		const kind = read.kind({ provider: item.origin.provider, kind: item.kind });
+		expect(kind.name).toStrictEqual(item.noun);
+		expect(kind.option).toBeUndefined();
+	});
 	it("shows a new tool only when its adapter is present", () => {
 		const origin = { provider: quillroom.provider };
 		expect(grammar.source(origin).mark).toBe(quillroom.mark);

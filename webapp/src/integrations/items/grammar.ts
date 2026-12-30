@@ -36,17 +36,16 @@ export function providerGrammar(options: WorkOptions, extra: readonly LibraryAda
 	}
 
 	function kind(facts: { kind: string; provider?: string }) {
+		const adapter = hasText(facts.provider) ? artwork.get(facts.provider) : undefined;
 		const option = hasText(facts.provider)
 			? vocabulary.get(facts.provider)?.get(facts.kind)
 			: undefined;
 		return {
 			key: facts.kind,
 			provider: facts.provider,
-			name: option?.name ?? collective(facts.kind),
+			name: option?.name ?? adapter?.nouns?.get(facts.kind) ?? collective(facts.kind),
 			option,
-			icon:
-				(facts.provider === undefined ? undefined : artwork.get(facts.provider)?.mark) ??
-				workGlyph(facts.kind),
+			icon: adapter?.mark ?? workGlyph(facts.kind),
 		};
 	}
 

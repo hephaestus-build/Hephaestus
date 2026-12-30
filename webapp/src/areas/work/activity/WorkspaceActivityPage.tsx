@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { capitalise } from "@/lib/text";
 import { useActivityGrammar } from "./activity-grammar";
+import { requestNoun } from "./activity-kind-defs";
 import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import { coverageNote } from "./activity-coverage";
@@ -138,7 +139,7 @@ export function WorkspaceActivityPage({
 						<Section
 							size="lg"
 							title="Activity by person"
-							description={contributionsNote(grammar.adapter?.change)}
+							description={contributionsNote(requestNoun(grammar))}
 						>
 							<ActivityPeopleTable
 								state={people}

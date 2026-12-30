@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useId } from "react";
 import { capitalise } from "@/lib/text";
 import { useActivityGrammar } from "./activity-grammar";
+import { requestNoun } from "./activity-kind-defs";
 import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import type { ActivityCoverage, ActivityRepository } from "@/api/types.gen";
@@ -141,7 +142,7 @@ export function PublicActivityPage({
 				title="Activity by person"
 				description={
 					<>
-						{contributionsNote(grammar.adapter?.change)}
+						{contributionsNote(requestNoun(grammar))}
 						{note !== undefined && ` ${note}`}
 					</>
 				}

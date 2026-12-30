@@ -48,7 +48,8 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 
 export interface LibraryAdapter {
 	order?: number;
-	change?: WorkNoun;
+	/** Public pages have no workspace options. These labels confer no capabilities. */
+	nouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
 	artwork?: () => Promise<Artwork>;
 	provider: string;

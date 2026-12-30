@@ -24,7 +24,7 @@ import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import { ActionChips } from "./ActionChip";
 import { useActivityGrammar } from "./activity-grammar";
-import { goneWork } from "./activity-kind-defs";
+import { goneWork, requestNoun } from "./activity-kind-defs";
 import { ActivityEmpty } from "./ActivityEmpty";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 
@@ -228,7 +228,7 @@ export function WorkLogRow({
 						<span className="text-muted-foreground">
 							{goneWork(
 								item.actions.map((action) => action.kind),
-								grammar.adapter?.change,
+								requestNoun(grammar),
 							)}
 						</span>
 					)}

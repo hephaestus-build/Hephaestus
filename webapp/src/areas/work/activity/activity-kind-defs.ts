@@ -68,9 +68,11 @@ export const UNKNOWN_ACTIVITY_KIND_DEF: Omit<ActivityKindDef, "credit"> = {
 
 // An unavailable source has no provider vocabulary.
 const work = collective(ITEM_KIND.pullRequest);
-export const CODE_CHANGES = countable(work);
+export function requestNoun(grammar: ActivityGrammar = {}) {
+	return grammar.adapter?.nouns?.get(ITEM_KIND.pullRequest) ?? countable(work);
+}
 
-function changeNoun(verb: string, change = CODE_CHANGES) {
+function changeNoun(verb: string, change = requestNoun()) {
 	return { one: `${change.one} ${verb}`, many: `${change.many} ${verb}` };
 }
 
@@ -237,7 +239,7 @@ export function tallyActions(
 }
 
 /** An absent work record can keep its event counts without identifying a source. */
-export function goneWork(kinds: readonly ActivityKind[], change = CODE_CHANGES) {
+export function goneWork(kinds: readonly ActivityKind[], change = requestNoun()) {
 	const works = new Set(
 		kinds.map((kind) => definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).work),
 	);
@@ -375,7 +377,7 @@ export function activityKind(kind: ActivityKind, grammar: ActivityGrammar = {}) 
 		kind === "PULL_REQUEST_CLOSED"
 			? changeNoun(
 					kind === "PULL_REQUEST_CLOSED" ? "closed without merging" : def.countLabel,
-					grammar.adapter.change,
+					requestNoun(grammar),
 				)
 			: def.noun;
 	return { ...def, noun, icon: glyph(grammar, def.icon, ...actions[kind]) };
@@ -393,7 +395,7 @@ export function activityCategory(
 	grammar: ActivityGrammar = {},
 ): ActivityCategoryDef {
 	const def = ACTIVITY_CATEGORY_DEFS[category];
-	const change = grammar.adapter?.change;
+	const change = grammar.adapter?.nouns?.get(ITEM_KIND.pullRequest);
 	return {
 		...def,
 		icon: glyph(grammar, def.icon, categoryKinds[category]),

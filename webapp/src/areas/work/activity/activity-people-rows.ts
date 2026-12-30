@@ -7,7 +7,7 @@ import type {
 	UserInfo,
 } from "@/api/types.gen";
 import { refText } from "@/integrations/items/ladder";
-import { CODE_CHANGES } from "./activity-kind-defs";
+import { requestNoun } from "./activity-kind-defs";
 
 /** The figures a people row shows, which the public page counts too. */
 export type PersonCounts = Pick<
@@ -77,6 +77,6 @@ export function publicPeopleRows({
 }
 
 /** What the Contributions total counts, said under the table's heading on every page that shows it. */
-export function contributionsNote(change = CODE_CHANGES): string {
+export function contributionsNote(change = requestNoun()): string {
 	return `Contributions total ${change.many} opened, distinct ${change.many} reviewed, and issues opened in the selected period. Merges and comments are excluded from this total.`;
 }
