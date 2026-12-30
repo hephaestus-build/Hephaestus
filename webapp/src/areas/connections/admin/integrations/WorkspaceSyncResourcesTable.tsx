@@ -648,7 +648,7 @@ export function WorkspaceSyncResourcesTable({
 		return (
 			<QueryErrorAlert
 				error={state.error}
-				title={`Couldn’t load the ${resourceNoun} sync state`}
+				title={`Couldn’t load ${resourceNoun} sync status`}
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -671,7 +671,7 @@ export function WorkspaceSyncResourcesTable({
 	const { refreshFailure } = state;
 	const refreshAlert = refreshFailure !== undefined && (
 		<QueryErrorAlert
-			title={`The ${resourceNoun} sync state may be out of date`}
+			title={`The ${resourceNoun} sync status may be out of date`}
 			{...refreshFailure}
 		/>
 	);

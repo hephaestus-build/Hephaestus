@@ -81,7 +81,7 @@ export function SlackConnection({
 				{hasConnection && (
 					<Card>
 						<CardHeader>
-							<CardTitle render={<h2>Channel sync state</h2>} />
+							<CardTitle render={<h2>Channel sync status</h2>} />
 						</CardHeader>
 						<CardContent>
 							<WorkspaceSyncResourcesTable {...slack.syncResourcesProps} />
