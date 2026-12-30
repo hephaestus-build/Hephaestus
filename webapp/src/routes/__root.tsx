@@ -925,12 +925,15 @@ function PublicHeaderContainer() {
 				hash: true,
 			}).href,
 	);
-	const passkey = usePasskeySignIn(returnTo, showLogin, showLogin ? undefined : openLogin);
+	const offersDirect =
+		landing && providers.status === "ready" && providers.providers.some(isSignInProvider);
+	const passkey = usePasskeySignIn(returnTo, {
+		open: showLogin,
+		shown: showLogin || offersDirect,
+		showChoices: showLogin ? undefined : openLogin,
+	});
 	const direct =
-		landing &&
-		providers.status === "ready" &&
-		providers.providers.some(isSignInProvider) &&
-		passkey.status !== "unsupported"
+		offersDirect && passkey.status !== "unsupported"
 			? { pending: passkey.status === "pending", onSignIn: passkey.onSignIn }
 			: undefined;
 	return (

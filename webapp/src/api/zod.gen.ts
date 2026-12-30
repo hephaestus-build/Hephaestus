@@ -2072,6 +2072,7 @@ export const zIdentityProviderView = z.object({
 
 export const zIdentityView = z.object({
 	avatarUrl: z.string().optional(),
+	canDisconnect: z.boolean(),
 	displayName: z.string().optional(),
 	id: z.int(),
 	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),

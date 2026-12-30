@@ -37,7 +37,14 @@ function connected(
 	use: IdentityView["use"],
 ): Connected {
 	return {
-		identity: { id, use, providerType: origin.type ?? "", subject: `subject-${id}`, displayName },
+		identity: {
+			id,
+			use,
+			canDisconnect: true,
+			providerType: origin.type ?? "",
+			subject: `subject-${id}`,
+			displayName,
+		},
 		origin,
 	};
 }
@@ -133,6 +140,9 @@ const providers: IdentityProviderView[] = [
 	},
 ];
 
+const signInAccounts = (accounts: Connected[]) =>
+	accounts.filter(({ identity }) => identity.use === "SIGN_IN").length;
+
 /**
  * The account behind `/user` and `/user/identities`, which every read takes fresh from here. A
  * disconnect removes the identity and the origin it was linked to.
@@ -147,7 +157,12 @@ function serveAccount(initial: Connected[]) {
 			}),
 		),
 		http.get("*/user/identities", () =>
-			HttpResponse.json(account.connected.map(({ identity }) => identity)),
+			HttpResponse.json(
+				account.connected.map(({ identity }) => ({
+					...identity,
+					canDisconnect: identity.use !== "SIGN_IN" || signInAccounts(account.connected) > 1,
+				})),
+			),
 		),
 		http.get("*/identity-providers", () => HttpResponse.json(providers)),
 		http.delete("*/user/identities/:id", ({ params }) => {
@@ -186,6 +201,7 @@ describe("connected accounts on the settings page", () => {
 						id: 6,
 						providerType: "FIGMA",
 						use: "SIGN_IN",
+						canDisconnect: true,
 						subject: "figma-42",
 						linkConfirmation: "Example designer",
 					},
@@ -285,7 +301,7 @@ describe("connected accounts on the settings page", () => {
 		const region = await connectedAccounts();
 
 		// GitLab is offered to connect, which would let GitHub go; Outline would not.
-		region.getByText("This is your only way to sign in. Connect another one to disconnect it.");
+		region.getByText("To disconnect this account, connect another one you can sign in with first.");
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Octo at ACME" }));
@@ -314,12 +330,12 @@ describe("connected accounts on the settings page", () => {
 		const account = serveAccount([github, publicGitLab, acmeOutline]);
 		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
-		expect(region.queryByText(/only way to sign in/u)).toBeNull();
+		expect(region.queryByText(/connect another one you can sign in with/u)).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Tux on GitLab.com" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await waitFor(() => expect(account.disconnected).toStrictEqual([2]));
-		await region.findByText(/only way to sign in/u);
+		await region.findByText(/connect another one you can sign in with/u);
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 		region.getByRole("button", { name: "Disconnect Octo at ACME" });
 	});

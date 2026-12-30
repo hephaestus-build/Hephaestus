@@ -379,6 +379,7 @@ export const accountHandlers = [
 				id: 3,
 				providerType: "SLACK",
 				use: "LINK_ONLY",
+				canDisconnect: true,
 				subject: "U0OCTO",
 				displayName: "Octo in Slack",
 			},

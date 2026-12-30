@@ -3881,6 +3881,10 @@ export type IdentityProviderView = {
 
 export type IdentityView = {
 	avatarUrl?: string;
+	/**
+	 * False while no other connected account can sign this person in. An account that is only linked can always be disconnected
+	 */
+	canDisconnect: boolean;
 	displayName?: string;
 	id: number;
 	lastLoginAt?: string;
@@ -18082,7 +18086,7 @@ export type UnlinkIdentityErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Cannot unlink the account's only remaining sign-in method
+	 * No other connected account can sign this person in
 	 */
 	409: ProblemDetail;
 	/**

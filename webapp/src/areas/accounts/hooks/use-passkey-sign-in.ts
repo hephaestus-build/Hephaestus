@@ -4,10 +4,12 @@ import type { SignInButtonsProps } from "@/areas/accounts/auth/SignInButtons";
 import { passkeyPromptCanceled, passkeysSupported } from "@/areas/accounts/lib/passkey-support";
 import { problemStatusOf } from "@/lib/problem-detail";
 
-/** Every page loads this hook, so the prompt and its schemas load on the first use. */
+/** Every page loads this hook, so the prompt and its schemas stay out of it until a passkey button shows. */
+const loadPrompt = async () => import("@/areas/accounts/lib/passkey-sign-in");
+
 async function signIn(returnTo: string | undefined, signal: AbortSignal) {
 	try {
-		const { promptPasskeySignIn } = await import("@/areas/accounts/lib/passkey-sign-in");
+		const { promptPasskeySignIn } = await loadPrompt();
 		window.location.assign(await promptPasskeySignIn(returnTo, signal));
 		return "signed-in";
 	} catch (error) {
@@ -20,11 +22,19 @@ async function signIn(returnTo: string | undefined, signal: AbortSignal) {
 	}
 }
 
+interface PasskeySignInOptions {
+	/** Whether the sign-in page or dialog is open. Closing it ends the attempt. */
+	open?: boolean;
+	/** Whether a passkey button is on the screen. */
+	shown?: boolean;
+	/** Offers the other ways to sign in after an attempt that did not succeed. */
+	showChoices?: () => void;
+}
+
 /** Plain state, not a mutation: the root route uses this hook, and `useMutation` would load with every page. */
 export function usePasskeySignIn(
 	returnTo?: string,
-	open = true,
-	showChoices?: () => void,
+	{ open = true, shown = open, showChoices }: PasskeySignInOptions = {},
 ): SignInButtonsProps["passkey"] {
 	const attempt = useRef<AbortController | null>(null);
 	const [status, setStatus] = useState<"ready" | "pending" | "refused" | "unavailable">("ready");
@@ -37,7 +47,14 @@ export function usePasskeySignIn(
 		},
 		[open],
 	);
-	if (!passkeysSupported()) {
+	const supported = passkeysSupported();
+	useEffect(() => {
+		if (shown && supported) {
+			// The prompt is then ready before the press. A press loads it again if this fails.
+			loadPrompt().catch(() => undefined);
+		}
+	}, [shown, supported]);
+	if (!supported) {
 		return { status: "unsupported" };
 	}
 	const run = async () => {
