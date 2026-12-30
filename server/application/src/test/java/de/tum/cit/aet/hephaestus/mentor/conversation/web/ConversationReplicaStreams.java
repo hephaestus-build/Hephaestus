@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotificat
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReplica;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationWorkLinks;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -105,6 +106,7 @@ public final class ConversationReplicaStreams {
         return new ConversationLiveHub(
                 mock(ConversationLedgerNotifications.class),
                 timeline,
+                beans.getBean(ConversationWorkLinks.class),
                 beans.getBean(ConversationScopeFence.class),
                 beans.getBean(MentorAuthorization.class),
                 beans.getBean(OwnerScope.class),

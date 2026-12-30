@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -201,6 +203,17 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
                     assertThat(String.valueOf(closed.evidence())).doesNotContain("changed();");
                     assertThat(closed.example()).isNull();
                 });
+    }
+
+    @Test
+    void shouldOpenSubmittedWorkOnlyForItsSenderUntilItExpires(
+            @Autowired BoardStorageData boards, @Autowired OpenableItems work) {
+        var board = boards.review(data.onOtherWork(scenario), account(), "A submitted board", Instant.now());
+        var item = List.of(board.itemId());
+        assertThat(work.open(workspace, account(), item).items()).containsExactly(board.itemId());
+        assertThat(work.open(workspace, colleague, item).items()).isEmpty();
+        boards.expire(board.versionId());
+        assertThat(work.open(workspace, account(), item).items()).isEmpty();
     }
 
     private AssessmentPort.Observation observation(Result result) {

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.WorkAdmission.Admitted;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
@@ -21,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * It takes an account and no {@code PersonAct}, because a Mentor tool acts for the person of its turn without a
- * sign-in. So it binds no owner, and captured work, which only its sender opens, stays closed here.
+ * sign-in. Work that a member submitted opens for that member only.
  */
 @Service
 @ConditionalOnServerRole
@@ -29,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.NEVER)
 class OpenableWork implements OpenableItems {
     private final StandingWorkspaceAccess members;
-    private final WorkDirectoryRepository rows;
+    private final Rows rows;
     private final WorkAdmission admission;
 
     @Override
@@ -38,7 +39,7 @@ class OpenableWork implements OpenableItems {
         if (ids.isEmpty() || !members.isMember(workspaceId, accountId)) return Opening.NONE;
         var admitted = new ArrayList<Admitted>();
         for (var batch : batches(ids))
-            admitted.addAll(admission.admit(workspaceId, accountId, imported(workspaceId, accountId, batch)));
+            admitted.addAll(admission.admit(workspaceId, accountId, rows.current(workspaceId, accountId, batch)));
         if (admitted.isEmpty()) return Opening.NONE;
         return new Opening(
                 admitted.stream().map(row -> row.ref().itemId()).collect(Collectors.toSet()),
@@ -55,16 +56,11 @@ class OpenableWork implements OpenableItems {
         }
         var open = new HashSet<Long>();
         for (var batch : batches(refs.keySet().stream().sorted().toList()))
-            for (var row : admission.recheck(workspaceId, accountId, imported(workspaceId, accountId, batch), proofs))
+            for (var row :
+                    admission.recheck(workspaceId, accountId, rows.current(workspaceId, accountId, batch), proofs))
                 if (row.ref().equals(refs.get(row.ref().itemId())))
                     open.add(row.ref().itemId());
         return open;
-    }
-
-    private List<Candidate> imported(long workspaceId, long accountId, List<Long> ids) {
-        return rows.current(workspaceId, accountId, ids.toArray(Long[]::new)).stream()
-                .filter(row -> row.sourceTool() != null)
-                .toList();
     }
 
     private static List<List<Long>> batches(List<Long> ids) {
@@ -72,5 +68,21 @@ class OpenableWork implements OpenableItems {
         for (int from = 0; from < ids.size(); from += WorkDirectoryIndex.BATCH)
             batches.add(ids.subList(from, Math.min(ids.size(), from + WorkDirectoryIndex.BATCH)));
         return batches;
+    }
+
+    /** The submitted versions are the rows of their sender, so each read names the reader as the owner. */
+    @Service
+    @ConditionalOnServerRole
+    @OwnerScope.StoredOwnerOperation
+    @RequiredArgsConstructor
+    static class Rows {
+        private final WorkDirectoryRepository directory;
+        private final OwnerScope owners;
+
+        @Transactional(readOnly = true)
+        public List<Candidate> current(long workspaceId, long accountId, List<Long> ids) {
+            owners.ofJob(accountId);
+            return directory.current(workspaceId, accountId, ids.toArray(Long[]::new));
+        }
     }
 }

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,12 +24,12 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -45,8 +45,9 @@ class OpenableWorkTest extends BaseUnitTest {
     private static final long READER = 9;
 
     private final StandingWorkspaceAccess members = mock(StandingWorkspaceAccess.class);
-    private final WorkDirectoryRepository rows = mock(WorkDirectoryRepository.class);
+    private final OpenableWork.Rows rows = mock(OpenableWork.Rows.class);
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
+    private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final Set<Long> stored = new HashSet<>(Set.of(1L, 2L, 3L));
     private final Set<Long> toolShows = new HashSet<>();
 
@@ -56,8 +57,8 @@ class OpenableWorkTest extends BaseUnitTest {
         when(manifest.reviewContribution())
                 .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of(), Map.of()));
         when(members.isMember(WORKSPACE, READER)).thenReturn(true);
-        when(rows.current(anyLong(), anyLong(), any(Long[].class)))
-                .thenAnswer(call -> Arrays.stream(call.getArgument(2, Long[].class))
+        when(rows.current(anyLong(), anyLong(), anyList()))
+                .thenAnswer(call -> call.<List<Long>>getArgument(2).stream()
                         .filter(id -> stored.contains(id) && call.getArgument(0, Long.class) == WORKSPACE)
                         .map(OpenableWorkTest::row)
                         .toList());
@@ -113,12 +114,15 @@ class OpenableWorkTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepCapturedWorkClosedAndAskNoTool() {
+    void shouldOpenSubmittedWorkForItsSenderAndAskNoTool() {
         var tool = mock(ItemReferenceSource.Local.class);
-        when(rows.current(WORKSPACE, READER, new Long[] {8L}))
+        when(words.submission("design.board"))
+                .thenReturn(Optional.of(new ItemOrigins.Submission(
+                        "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));
+        when(rows.current(WORKSPACE, READER, List.of(8L)))
                 .thenReturn(List.of(new Candidate(
                         WORKSPACE, 8, "design.board", 1L, null, null, null, UUID.randomUUID(), Instant.EPOCH, "Mine")));
-        assertThat(openable(tool).open(WORKSPACE, READER, List.of(8L)).items()).isEmpty();
+        assertThat(openable(tool).open(WORKSPACE, READER, List.of(8L)).items()).containsExactly(8L);
         assertThat(openable(tool).open(WORKSPACE, READER, List.of()).items()).isEmpty();
         verifyNoInteractions(tool);
     }
@@ -139,10 +143,7 @@ class OpenableWorkTest extends BaseUnitTest {
         return new OpenableWork(
                 members,
                 rows,
-                new WorkAdmission(
-                        new IntegrationManifestRegistry(List.of(manifest)),
-                        mock(ItemOrigins.References.class),
-                        List.of(tool)));
+                new WorkAdmission(new IntegrationManifestRegistry(List.of(manifest)), words, List.of(tool)));
     }
 
     private static Candidate row(long id) {
