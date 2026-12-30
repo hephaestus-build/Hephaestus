@@ -35,6 +35,7 @@ thread de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHa
 thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.reviews.runtime.RunUpdates | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
