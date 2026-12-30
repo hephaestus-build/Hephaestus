@@ -146,6 +146,10 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/integrations/failed-events",
 		heading: "Failed events",
 	},
+	"/_authenticated/w/$workspaceSlug/admin/integrations/$page": {
+		url: "/w/acme/admin/integrations/slack",
+		heading: "Integrations",
+	},
 	"/_authenticated/w/$workspaceSlug/admin/setup": {
 		url: "/w/acme/admin/setup",
 		heading: "Acme",

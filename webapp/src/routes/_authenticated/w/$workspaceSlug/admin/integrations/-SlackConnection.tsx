@@ -52,7 +52,7 @@ export function SlackConnection({
 				{slack.isLoading && <Skeleton className="h-48 w-full" />}
 
 				{slack.loadFailure !== undefined && (
-					<QueryErrorAlert title={`Couldn’t load ${name}`} {...slack.loadFailure} />
+					<QueryErrorAlert title={`We could not load ${name}`} {...slack.loadFailure} />
 				)}
 
 				{ready && hasConnection && slack.entry && (

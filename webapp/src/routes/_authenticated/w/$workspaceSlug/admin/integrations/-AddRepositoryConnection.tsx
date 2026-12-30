@@ -110,7 +110,7 @@ export function AddRepositoryConnection({
 						{title}
 					</h3>
 					{setup.status === "error" && (
-						<QueryErrorAlert title="Couldn’t load the setup" {...setup} retryRef={retryRef} />
+						<QueryErrorAlert title="We could not load the setup" {...setup} retryRef={retryRef} />
 					)}
 					{setup.status !== "error" && takesToken && <GitLabWizardSkeleton />}
 					{setup.status !== "error" && !takesToken && <InstallActionSkeleton />}
@@ -130,7 +130,7 @@ export function AddRepositoryConnection({
 			if (nextAction?.type === "REDIRECT") {
 				window.location.assign(nextAction.url);
 			} else {
-				toast.error(`Couldn’t open ${offer.displayName}. Try again.`);
+				toast.error(`We could not open ${offer.displayName}. Try again.`);
 			}
 			return;
 		}
@@ -140,7 +140,7 @@ export function AddRepositoryConnection({
 			!Number.isSafeInteger(connection.id) ||
 			connection.id <= 0
 		) {
-			toast.error(`Couldn’t confirm the ${offer.displayName} connection`);
+			toast.error(`We could not confirm the ${offer.displayName} connection`);
 			return;
 		}
 		toast.success(`${connection.displayName ?? offer.displayName} connected`);

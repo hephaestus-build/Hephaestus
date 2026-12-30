@@ -86,7 +86,7 @@ function ConnectionState({ entry, status, statusState }: Omit<WorkspaceConnectio
 		return <Skeleton className="h-4 w-40" />;
 	}
 	if (statusState.status === "error" || !status) {
-		return "Couldn’t load the sync state";
+		return "We could not load the sync state";
 	}
 	const job = status.activeJob;
 	if (job && isActiveSyncJob(job) && !waitsToContinue(job)) {

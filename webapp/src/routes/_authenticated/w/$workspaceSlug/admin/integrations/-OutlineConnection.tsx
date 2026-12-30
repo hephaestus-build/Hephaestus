@@ -71,7 +71,7 @@ export function OutlineConnection({
 				{outline.connectionsError && (
 					<QueryErrorAlert
 						error={outline.connectionsError}
-						title={`Couldn’t load ${name}`}
+						title={`We could not load ${name}`}
 						{...outline.connectionsRetry}
 					/>
 				)}

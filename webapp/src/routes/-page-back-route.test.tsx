@@ -30,12 +30,14 @@ const pages = [
 	{ page: "/usage", origin: ORIGIN, parent: "Home", target: PROFILE },
 	{ page: "/unsubscribe?token=t0", origin: ORIGIN, parent: "Home", target: PROFILE },
 ];
-const adminPages = ["scm", "slack", "outline"].map((tool) => ({
-	page: `/w/acme/admin/integrations/${tool}`,
-	origin: ORIGIN,
-	parent: "Integrations",
-	target: "/w/acme/admin/integrations",
-}));
+const adminPages = [
+	{
+		page: "/w/acme/admin/integrations/failed-events",
+		origin: ORIGIN,
+		parent: "Integrations",
+		target: "/w/acme/admin/integrations",
+	},
+];
 const backCases = [
 	...pages.map((row) => ({ ...row, role: "MEMBER" as const })),
 	...adminPages.map((row) => ({ ...row, role: "ADMIN" as const })),
