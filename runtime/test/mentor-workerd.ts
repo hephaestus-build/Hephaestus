@@ -75,6 +75,73 @@ function toolArguments() {
 	}
 	return { text: "Check the saved score.", source: "123" };
 }
+let compare: string | undefined;
+const diff = { op: "diff", base: "earlier" };
+function toolCall() {
+	if (compare !== undefined) {
+		const message = compare;
+		compare = undefined;
+		return {
+			name: "investigate",
+			arguments: JSON.stringify({
+				work: pin.work,
+				revision: pin.revision,
+				request: JSON.stringify(diff),
+				history: JSON.stringify({
+					op: "messages",
+					conversation: "main",
+					message,
+					before: 0,
+					after: 0,
+				}),
+			}),
+		};
+	}
+	return { name: quiet ? "quiet" : "reply", arguments: JSON.stringify(toolArguments()) };
+}
+let readingChange = false;
+function fakeRead() {
+	const change = readingChange;
+	readingChange = false;
+	return change
+		? { scope: "change", query: diff }
+		: { scope: "discussion", query: { op: "source", scope: "discussion" } };
+}
+function verifyChange(content: string) {
+	if (!content.includes("workEvidence")) {
+		return;
+	}
+	const { messages } = z
+		.object({ messages: z.array(z.object({ role: z.string(), content: z.unknown() })) })
+		.parse(JSON.parse(content));
+	const tool = z
+		.string()
+		.parse(
+			messages.find(
+				(message) =>
+					message.role === "tool" &&
+					typeof message.content === "string" &&
+					message.content.includes("workEvidence"),
+			)?.content,
+		);
+	const combined = z
+		.object({
+			workEvidence: z.object({
+				receipt: z.object({
+					query: z.object({ op: z.literal("diff"), base: z.literal("earlier") }),
+				}),
+				pages: z.array(z.object({ text: z.string() })),
+			}),
+			conversationHistory: z.object({
+				messages: z.array(z.object({ text: z.string() })),
+				coverage: z.literal("complete"),
+			}),
+		})
+		.parse(JSON.parse(tool));
+	assert.equal(combined.workEvidence.pages[0]?.text, "One test failed.");
+	assert.equal(combined.conversationHistory.messages[0]?.text, "Did the retry work?");
+	checked.push("comparison");
+}
 const server = createServer((req, res) => {
 	const op = req.url?.split("/").at(-1) ?? "";
 	events.push(op);
@@ -118,8 +185,7 @@ const server = createServer((req, res) => {
 		const receipt = {
 			id: "receipt",
 			pin,
-			scope: "discussion",
-			query: { op: "source", scope: "discussion" },
+			...fakeRead(),
 			scanned: 1,
 			total: 1,
 			matches: 1,
@@ -169,6 +235,7 @@ const server = createServer((req, res) => {
 			content += chunk;
 		});
 		req.on("end", () => {
+			verifyChange(content);
 			if (reviewing && content.includes("Check the caller.")) {
 				assert.ok(
 					content.includes("sentence") &&
@@ -212,10 +279,7 @@ const server = createServer((req, res) => {
 								index: 0,
 								id: "reply-1",
 								type: "function",
-								function: {
-									name: quiet ? "quiet" : "reply",
-									arguments: JSON.stringify(toolArguments()),
-								},
+								function: toolCall(),
 							},
 						],
 					},
@@ -765,6 +829,8 @@ assert.doesNotMatch(JSON.stringify(await timeline("page")), /correction/u);
 
 pendingSlack = false;
 const privateRequest = randomUUID();
+readingChange = true;
+compare = privateRequest;
 await submit(privateRequest, {
 	kind: "message",
 	message: { ...question.event.message, nativeId: privateRequest },
@@ -776,6 +842,7 @@ for (
 ) {
 	await delay(50);
 }
+assert.ok(checked.includes("comparison"));
 reviewing = true;
 await submit(board.cause.id, board.event, "review");
 await until(() => checked.includes("updated"));

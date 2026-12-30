@@ -250,6 +250,14 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 		}
 		return turn;
 	};
+	const readHistory = (turn: Turn, request: string) => {
+		const page = journal.history(history.parse(JSON.parse(request)), turn.room);
+		journal.timeline.used(turn, "CONVERSATION_SEARCH", page.coverage !== "unavailable");
+		if (page.op === "messages") {
+			journal.observe(turn, page.messages);
+		}
+		return page;
+	};
 	const task = defineTask<Instruction, { phase: "inspect" }, string>({
 		name: "mentor.investigate",
 		version: 1,
@@ -307,19 +315,19 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						if (turn.board === true || turn.room.kind === "shared") {
 							return report({ state: "unavailable" });
 						}
-						const page = journal.history(history.parse(JSON.parse(a.request)), turn.room);
-						journal.timeline.used(turn, "CONVERSATION_SEARCH", page.coverage !== "unavailable");
-						if (page.op === "messages") {
-							journal.observe(turn, page.messages);
-						}
-						return report(page);
+						return report(readHistory(turn, a.request));
 					},
 				}),
 				defineTool({
 					name: "investigate",
 					description:
-						'Read an item by number at a revision. Supply JSON such as {"op":"source","scope":"discussion"}, {"op":"range","path":"file","from":1,"to":50}, or {"op":"diff","base":"revision"}.',
-					parameters: obj({ work: str(), revision: opt(str()), request: str() }),
+						'Read an item by number at a revision. Supply JSON such as {"op":"source","scope":"discussion"}, {"op":"range","path":"file","from":1,"to":50}, or {"op":"diff","base":"revision"}. To compare the work with a conversation, also supply a history tool request in history.',
+					parameters: obj({
+						work: str(),
+						revision: opt(str()),
+						request: str(),
+						history: opt(str()),
+					}),
 					replay: "safe",
 					execute: async (a, api) => {
 						const turn = await placed(api);
@@ -340,7 +348,14 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 							return report({ state: "superseded" }, true);
 						}
 						await rememberDiscussion(turn, data);
-						return report(data);
+						if (!journal.current(turn)) {
+							return report({ state: "superseded" }, true);
+						}
+						return report(
+							a.history === undefined
+								? data
+								: { workEvidence: data, conversationHistory: readHistory(turn, a.history) },
+						);
 					},
 				}),
 				defineTool({
