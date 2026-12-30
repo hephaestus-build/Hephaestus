@@ -881,15 +881,19 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     private long workflowVersion(String key) {
-        return jdbc.sql("""
-                INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
-                VALUES (:workspace, :key, 1, :digest, '{"workflow.ts": ""}', now()) RETURNING id
-                """)
-                .param("workspace", scenario.workspace().getId())
-                .param("key", key)
-                .param("digest", CanonicalDigest.sha256Hex(key))
-                .query(Long.class)
-                .single();
+        long workspace = scenario.workspace().getId();
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(tx -> {
+            owners.ofWorkspaceJob(workspace);
+            return jdbc.sql("""
+                    INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
+                    VALUES (:workspace, :key, 1, :digest, '{"workflow.ts": ""}', now()) RETURNING id
+                    """)
+                    .param("workspace", workspace)
+                    .param("key", key)
+                    .param("digest", CanonicalDigest.sha256Hex(key))
+                    .query(Long.class)
+                    .single();
+        }));
     }
 
     /** As one of the workflows of the review closes its target. */

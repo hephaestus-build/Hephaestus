@@ -200,7 +200,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowOnlyTheReadersObservationAfterTheReviewEndsAndUntilOff() {
+    void shouldShowOnlyTheReadersObservationDuringAndAfterTheReviewUntilOff() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now(), ReviewStatus.RUNNING);
         var other = data.member(scenario.workspace().getId());
         jdbc.update("""
@@ -214,7 +214,9 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.results.length()")
-                .isEqualTo(0);
+                .isEqualTo(1)
+                .jsonPath("$.results[0].id")
+                .isEqualTo(result.getId().toString());
         jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", result.getReviewId());
         get(path)
                 .expectStatus()

@@ -27,19 +27,19 @@ BEGIN
                                     COALESCE(path, source_path), side, from_pos, to_pos, quote, item_id) ORDER BY result_id, ordinal)
             FROM evidence WHERE workspace_id = 981700 AND digest = encode(sha256(convert_to(quote, 'UTF8')), 'hex')),
         ARRAY['19/0/34/CLAIM/unknown.source/description.md/old words',
-              '20/0/-/QUESTION/scm.pull-request.core/description.md/retries/981706',
-              '21/0/-/CLAIM/scm.pull-request.core/description.md/3/4/Retry/981706',
-              '21/1/31/CLAIM/scm.pull-request.diff/src/Main.java/NEW/7/7/retry()/981706',
-              '21/2/32/CLAIM/scm.pull-request.core/description.md/x/981706',
-              '22/0/-/EXAMPLE/scm.pull-request.core/description.md/Limit retries/981706',
-              '22/1/31/CLAIM/scm.pull-request.diff/description.md/retry(now)/981706',
-              '23/0/32/CLAIM/scm.pull-request.core/description.md/y/981706']);
+              '20/0/-/QUESTION/slack.thread/description.md/retries/981706',
+              '21/0/-/CLAIM/slack.thread/description.md/3/4/Retry/981706',
+              '21/1/31/CLAIM/slack.linked-thread/src/Main.java/NEW/7/7/retry()/981706',
+              '21/2/32/CLAIM/slack.thread/description.md/x/981706',
+              '22/0/-/EXAMPLE/slack.thread/description.md/Limit retries/981706',
+              '22/1/31/CLAIM/slack.linked-thread/description.md/retry(now)/981706',
+              '23/0/32/CLAIM/slack.thread/description.md/y/981706']);
     PERFORM pg_temp.same('The digest of what was read must stay, also under its earlier name',
         (SELECT array_agg(source_digest::text) FROM evidence WHERE workspace_id = 981700 AND source_digest IS NOT NULL),
         ARRAY['digest-of-the-read']);
     PERFORM pg_temp.same('A result must keep its search and its open questions',
         (SELECT warrants FROM result WHERE id = '00000000-0000-4000-8000-000000981720'),
-        '{"search": {"consulted": ["scm.pull-request.core"], "lookedFor": "limit", "boundary": "Title"},
+        '{"search": {"consulted": ["slack.thread"], "lookedFor": "limit", "boundary": "Title"},
           "openQuestions": [{"openQuestion": "Why?", "wouldSettleIt": "An answer"},
                             {"openQuestion": "Which limit?", "wouldSettleIt": "The setting", "quote": 0}]}'::jsonb);
     PERFORM pg_temp.same('A result must keep the note of its example',
@@ -48,10 +48,10 @@ BEGIN
         (SELECT array_agg(concat_ws('/', right(id::text, 2), revision, about_account_id, about_role, array_to_string(source_kinds, ','),
                                     target_id, workflow_key) ORDER BY id)
             FROM result WHERE workspace_id = 981700),
-        ARRAY['19/v0/981703/AUTHOR', '20/v0/981703/AUTHOR/scm.pull-request.core',
-              '21/v1/981703/AUTHOR/scm.pull-request.core,scm.pull-request.diff',
-              '22/v2/981703/AUTHOR/scm.pull-request.core,scm.pull-request.diff',
-              '23/v3/981703/AUTHOR/scm.pull-request.core']);
+        ARRAY['19/v0/981703/AUTHOR', '20/v0/981703/AUTHOR/slack.thread',
+              '21/v1/981703/AUTHOR/slack.thread,slack.linked-thread',
+              '22/v2/981703/AUTHOR/slack.thread,slack.linked-thread',
+              '23/v3/981703/AUTHOR/slack.thread']);
     PERFORM pg_temp.same('Feedback must cite the one row of its problem',
         (SELECT concat_ws('/', right(result_id::text, 2), right(problem_id::text, 2)) FROM text_source
             WHERE id = '00000000-0000-4000-8000-000000981752'), '22/31'::text);

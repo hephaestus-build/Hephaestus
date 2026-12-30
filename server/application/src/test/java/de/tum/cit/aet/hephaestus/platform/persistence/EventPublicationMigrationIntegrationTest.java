@@ -74,6 +74,10 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                     .listener(),
             Identity.of("mentor.job.CompositionInputsRelease.ended", "reviews.job.CompositionAttemptEnded")
                     .listener(),
+            Identity.of(
+                            "mentor.feedback.thread.FeedbackThreadResolver.recorded",
+                            "reviews.result" + ".ProblemLineageRecorded")
+                    .listener(),
             "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
                     + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",
             "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFactDelivery.on("

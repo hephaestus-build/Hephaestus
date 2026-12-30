@@ -543,6 +543,7 @@ final class PersonErasureAllStoresFixture {
                 seeded.add(new SeededRow("evidence", Map.of("id", quote)));
         }
         seedMigratedResult(person);
+        seedWorkflowDecision(person);
         row(
                 "text_source",
                 "workspace_id",
@@ -1528,8 +1529,20 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow(table, Map.copyOf(keys)));
     }
 
+    /** What the person decided about a workflow as an administrator. */
+    private void seedWorkflowDecision(Subject person) {
+        owner.update(
+                "INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision) VALUES (?,'all-stores',1)",
+                person.workspace());
+        owner.update(
+                "INSERT INTO workflow_decision(workspace_id,workflow_key,revision,changed_at,admin_id,setting)"
+                        + " VALUES (?,'all-stores',1,now(),?,'{}')",
+                person.workspace(),
+                person.account());
+    }
+
     /**
-     * A result of migrated history, about nobody, in the person's workspace, with a quote and a mark. It has no copy
+     * A result of migrated history, about nobody, in the person's workspace, with a quote of the person and a mark. It has no copy
      * record, so the erasure clears the text of all three and keeps the rows.
      */
     private void seedMigratedResult(Subject person) {
@@ -1549,14 +1562,15 @@ final class PersonErasureAllStoresFixture {
                             FROM result r WHERE r.id=? AND r.workspace_id=?
                             """, migrated.toString(), CANARY, CANARY, person.result(), person.workspace());
                     jdbc.update(
-                            "INSERT INTO evidence(id,workspace_id,result_id,ordinal,use,source,path,quote,digest)"
-                                    + " VALUES (?,?,?,0,'CLAIM','scm',?,?,?)",
+                            "INSERT INTO evidence(id,workspace_id,result_id,ordinal,use,source,path,quote,digest,"
+                                    + "writer_account_ids) VALUES (?,?,?,0,'CLAIM','scm',?,?,?,ARRAY[?])",
                             quote,
                             person.workspace(),
                             migrated,
                             CANARY,
                             CANARY,
-                            "a".repeat(64));
+                            "a".repeat(64),
+                            person.account());
                     jdbc.update(
                             "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at)"
                                     + " VALUES (?,?,?,'INCORRECT',?,now())",

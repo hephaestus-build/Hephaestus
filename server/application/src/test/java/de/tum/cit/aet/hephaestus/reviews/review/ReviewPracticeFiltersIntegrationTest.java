@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters.MAX_CANDIDATE_PINS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
@@ -11,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -23,12 +26,15 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +48,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.SqlParameterValue;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -67,7 +74,14 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     SqlStatementCounter statements;
 
     @Autowired
+    SightingRepository sightings;
+
+    @Autowired
     JdbcTemplate jdbc;
+
+    /** A result is current only when its work can be read again, so the work of this test answers the same each time. */
+    @MockitoBean
+    ScmSourceFingerprints sourceFingerprints;
 
     QueryPlans plans;
     ReviewIntegrationData.Scenario scenario;
@@ -78,6 +92,9 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void seedReview(@Autowired Environment environment) {
+        when(sourceFingerprints.supports(any())).thenReturn(true);
+        when(sourceFingerprints.fingerprints(any(), any(), any(), any()))
+                .thenReturn(Map.of(new SourceKind("scm.pull-request.core"), "a".repeat(64)));
         plans = new QueryPlans(environment);
         scenario = reviews.scenario();
         ws = scenario.workspace().getId();
@@ -113,15 +130,10 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepCountsAndProblemOrderWhenFilteringOnePractice() {
-        jdbc.update("""
-                WITH added AS (
-                  INSERT INTO problem(id,workspace_id,item_id,practice_id,about_account_id,about_role,key)
-                  SELECT gen_random_uuid(),workspace_id,item_id,practice_id,about_account_id,about_role,'key:problem-2'
-                  FROM result WHERE workspace_id=? AND id=? RETURNING id)
-                INSERT INTO sighting(workspace_id,result_id,problem_id,seen,position,severity,statement,explanation,basis,next_step)
-                SELECT s.workspace_id,s.result_id,added.id,true,1,s.severity,s.statement,s.explanation,s.basis,s.next_step
-                FROM sighting s CROSS JOIN added WHERE s.workspace_id=? AND s.result_id=?
-                """, ws, result.getId(), ws, result.getId());
+        ReviewIntegrationData.seeAnotherProblem(
+                jdbc,
+                result.getId(),
+                sightings.findSeen(ws, List.of(result.getId())).getFirst().getProblemId());
         anotherResult();
         var filter = new ReviewFilterParams(null, null, null, null, slug, null, null, null, null, null);
         assertThat(reviewRows.search(ws, filter, PAGE).getContent())

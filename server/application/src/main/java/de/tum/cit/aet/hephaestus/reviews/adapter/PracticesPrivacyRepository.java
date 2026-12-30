@@ -128,6 +128,19 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
     int deleteResults(long ws, UUID[] ids);
 
+    /**
+     * Forgets that a review judged a practice on an item once all of its results for them are in {@code ids}. The
+     * identities that this record copied go with it.
+     */
+    @Modifying
+    @Query(value = """
+        DELETE FROM review_item m WHERE m.workspace_id=:ws AND EXISTS(
+          SELECT 1 FROM result r WHERE r.workspace_id=m.workspace_id AND r.review_id=m.review_id
+            AND r.practice_id=m.practice_id AND r.item_id=m.item_id
+          GROUP BY r.review_id HAVING bool_and(r.id=ANY(CAST(:ids AS uuid[]))))
+        """, nativeQuery = true)
+    int deleteJudgedItems(long ws, UUID[] ids);
+
     /** The problems that these results say something about, seen or not. */
     @Query(
             value = "SELECT DISTINCT s.problem_id FROM sighting s"

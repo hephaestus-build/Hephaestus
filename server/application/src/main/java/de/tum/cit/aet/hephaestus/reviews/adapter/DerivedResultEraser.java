@@ -160,6 +160,8 @@ class DerivedResultEraser {
         privateCalls.clearEarlierResults(ws, ids);
         int erased = erasure.eraseBasedOn(ws, ids, cause);
         var problems = rows.sightedProblems(ws, selected).toArray(UUID[]::new);
+        // Before the results, which tell what the review judged.
+        rows.deleteJudgedItems(ws, selected);
         erased += rows.deleteResults(ws, selected);
         return erased + rows.deleteProblemsWithoutSighting(ws, problems);
     }
