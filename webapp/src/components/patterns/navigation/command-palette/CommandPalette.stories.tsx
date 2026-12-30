@@ -2,7 +2,6 @@ import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { GitHubIcon, GitLabIcon } from "@/stories/tool-marks";
 
 import { KeyboardShortcutsSheet } from "@/components/patterns/navigation/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { Button } from "@/components/ui/button";
@@ -88,8 +87,8 @@ const adminDataPages = dataPages({
 		{ id: 25, key: "acme/api", reference: lab },
 	],
 	sources: [
-		{ ...hub.origin, mark: GitHubIcon, connectionId: 91 },
-		{ ...lab.origin, mark: GitLabIcon, connectionId: 92 },
+		{ ...hub.origin, connectionId: 91 },
+		{ ...lab.origin, connectionId: 92 },
 	],
 });
 
@@ -378,7 +377,12 @@ export const SamePath = meta.story({
 		await userEvent.type(await search(), "acme/api");
 		for (const name of ["GitHub repositories · github.com", "GitLab projects · git.acme.test"]) {
 			const group = await screen.findByRole("group", { name });
-			await expect(within(group).getByRole("option", { name: "acme/api" })).toBeVisible();
+			const option = within(group).getByRole("option", { name: "acme/api" });
+			await expect(option).toBeVisible();
+			await expect(within(option).getByText("acme/api", { selector: "mark" })).toHaveTextContent(
+				"acme/api",
+			);
+			await expect(within(option).queryByRole("link")).toBeNull();
 		}
 	},
 });
