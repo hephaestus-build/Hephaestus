@@ -2,7 +2,7 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 11126,
+			"growthBytes": 11468,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
 		},
@@ -14,7 +14,7 @@
 		},
 		{
 			"load": "src/integrations/figma/items/board/Preview.tsx",
-			"growthBytes": 24396,
+			"growthBytes": 24598,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
 		},
@@ -26,7 +26,7 @@
 		},
 		{
 			"load": "src/integrations/gitlab/artwork.ts",
-			"growthBytes": 18951,
+			"growthBytes": 18950,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
 		},
@@ -50,19 +50,31 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 9193,
+			"growthBytes": 11898,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 14441,
+			"growthBytes": 16486,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
+			"growthBytes": 13851,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
-			"growthBytes": 34947,
+			"growthBytes": 36690,
+			"acceptedBy": "branch feat/integrations-experience",
+			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 1465,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation use the names and marks of connected tools. Members can open a dated history and see linked work and review results in context. Each tool loads its detailed views on demand."
 		}
