@@ -6,8 +6,3 @@ Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counte
 Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counter(io.micrometer.core.instrument.MeterRegistry, de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, java.lang.String)> calls method <io.micrometer.core.instrument.Counter$Builder.register(io.micrometer.core.instrument.MeterRegistry)>
 Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counter(io.micrometer.core.instrument.MeterRegistry, de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, java.lang.String)> calls method <io.micrometer.core.instrument.Counter$Builder.tag(java.lang.String, java.lang.String)>
 Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.counter(io.micrometer.core.instrument.MeterRegistry, de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization$Guard, java.lang.String)> calls method <io.micrometer.core.instrument.Counter.builder(java.lang.String)>
-
-
-# Owner: mentor.runtime.MentorReviewPass
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.failed(java.lang.String)> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)>
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.registerFailures()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)>

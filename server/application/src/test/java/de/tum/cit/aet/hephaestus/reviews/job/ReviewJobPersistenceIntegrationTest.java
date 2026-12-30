@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnection;
@@ -16,7 +14,6 @@ import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -25,10 +22,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -43,17 +38,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 // Real transactions must roll back the state change when ledger append fails and satisfy MANDATORY propagation.
 @DisplayName("Lost review attempts over PostgreSQL Integration")
 class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
-
-    @Autowired
-    private AgentRunReaper reaper;
-
-    @Autowired
-    private AgentCapacityProperties capacity;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -69,12 +57,6 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationEventPublisher events;
-
-    @Autowired
-    private ReviewRuntimeRepository runtime;
-
-    @Autowired
-    private ReviewRuntimeQuery runtimeQuery;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -98,127 +80,6 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
         LlmConnection connection = connectionRepository.save(LlmCatalogTestFixtures.connection("stale-reap"));
         instanceModel =
                 modelRepository.save(LlmCatalogTestFixtures.model(connection, "stale-reap-model", "test-model"));
-    }
-
-    @Test
-    void runtimeReadsKeepReviewWorkspaceAndPricingBoundaries() {
-        // Every retry is spent, so losing this attempt ends the job and leaves it to settle.
-        UUID id = staleRunningJob(readableSnapshot(), capacity.reviewRetries());
-        var job = jobRepository.findById(id).orElseThrow();
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-runtime-ws"));
-        var now = Instant.now();
-        assertThat(runtime.queueCounts(workspace.getId(), now, new UUID[0]).running())
-                .isEqualTo(1);
-        assertThat(runtime.queueCounts(other.getId(), now, new UUID[0]).running())
-                .isZero();
-        assertThat(runtime.timingJobs(workspace.getId(), List.of(job.getReviewId())))
-                .singleElement()
-                .satisfies(row -> {
-                    assertThat(row.reviewId()).isEqualTo(job.getReviewId());
-                    assertThat(row.status()).isEqualTo(ReviewJobStatus.RUNNING);
-                    assertThat(row.completedAt()).isNull();
-                });
-        assertThat(runtime.timingJobs(other.getId(), List.of(job.getReviewId())))
-                .isEmpty();
-        UUID call = openCall(id, epochOf(id));
-        jdbc.update(
-                "UPDATE llm_usage_event SET call_state='ENDED', input_tokens=900, output_tokens=400,"
-                        + " usage_provenance='PROXY', measurement_verification='VERIFIED' WHERE id=?",
-                call);
-        reapLost(id);
-        assertThat(runtime.unsettledJobIds(workspace.getId(), job.getReviewId()))
-                .containsExactly(id);
-        assertThat(runtime.unsettledJobIds(other.getId(), job.getReviewId())).isEmpty();
-        assertThat(runtimeQuery.usage(workspace.getId(), job.getReviewId()).attempts())
-                .singleElement()
-                .satisfies(usage -> {
-                    assertThat(usage.jobId()).isEqualTo(id);
-                    assertThat(usage.calls()).isEqualTo(1);
-                    assertThat(usage.inputTokens()).isEqualTo(900);
-                    assertThat(usage.outputTokens()).isEqualTo(400);
-                    assertThat(usage.costUsd()).isEqualByComparingTo(BigDecimal.ZERO);
-                    assertThat(usage.pricingState()).isEqualTo(UsagePricingState.NO_CHARGE);
-                });
-        assertThat(runtimeQuery.usage(other.getId(), job.getReviewId()).attempts())
-                .isEmpty();
-    }
-
-    @Test
-    void captureWritesRequireTheWorkspaceWorkerAndCurrentRunningAttempt() {
-        UUID id = staleRunningJob(readableSnapshot());
-        var job = jobRepository.findById(id).orElseThrow();
-        var stamp = objectMapper.createObjectNode().put("inputsDigest", "a".repeat(64));
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-capture-ws"));
-        transactionTemplate.executeWithoutResult(status -> {
-            assertThat(jobRepository.updateCapture(id, other.getId(), job.getRunId(), job.getAttempt(), stamp))
-                    .isZero();
-            assertThat(jobRepository.updateCapture(id, workspace.getId(), UUID.randomUUID(), job.getAttempt(), stamp))
-                    .isZero();
-            assertThat(jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt() + 1, stamp))
-                    .isZero();
-            assertThat(jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt(), stamp))
-                    .isEqualTo(1);
-        });
-        assertThat(jobRepository.findById(id).orElseThrow().getCapture()).isEqualTo(stamp);
-    }
-
-    @Test
-    @DisplayName("the call fields of a run's job read without its capture, in its workspace only")
-    void shouldReadTheCallFieldsOfARunsJobInItsWorkspaceOnly() {
-        UUID id = staleRunningJob(readableSnapshot());
-        var job = jobRepository.findById(id).orElseThrow();
-        var capture = objectMapper.createObjectNode();
-        capture.putObject("program").putObject("files").put("review.json", "A".repeat(8 * 1024 * 1024));
-        transactionTemplate.executeWithoutResult(status -> assertThat(
-                        jobRepository.updateCapture(id, workspace.getId(), job.getRunId(), job.getAttempt(), capture))
-                .isEqualTo(1));
-        var other = workspaceRepository.save(TestEntities.activeWorkspace("other-attempt-ws"));
-        var attempt = jobRepository.findCallByRun(job.getRunId(), workspace.getId());
-
-        assertThat(attempt).hasValueSatisfying(read -> {
-            assertThat(read.id()).isEqualTo(id);
-            assertThat(read.attempt()).isEqualTo(job.getAttempt());
-            assertThat(read.configSnapshot()).isEqualTo(job.getConfigSnapshot());
-        });
-        assertThat(jobRepository.findCallByRun(job.getRunId(), other.getId())).isEmpty();
-    }
-
-    @Test
-    @DisplayName("the reaper's take-back settles the calls that the lost claim left open, and no other claim's")
-    void shouldSettleTheOpenCallsOfTheLostClaimOnlyWhenTheReaperTakesItBack() {
-        UUID jobId = staleRunningJob(readableSnapshot());
-        int lostEpoch = epochOf(jobId);
-        UUID lost = openCall(jobId, lostEpoch);
-        // A row of another claim of the same run, which this take-back must leave alone.
-        UUID other = openCall(jobId, lostEpoch + 1);
-
-        reapLost(jobId);
-
-        ReviewJob reaped = jobRepository.findById(jobId).orElseThrow();
-        assertThat(reaped.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.spent(jdbc, reaped)).isEqualTo(1);
-        assertThat(callState(lost)).isEqualTo("SETTLED:UNVERIFIABLE:UNPRICED");
-        assertThat(callState(other)).isEqualTo("OPEN:UNKNOWN:NO_CHARGE");
-    }
-
-    @Test
-    @DisplayName("an attempt whose snapshot this server cannot read is still taken back")
-    void unreadableSnapshotStillTerminalisesAndDoesNotWedge() {
-        UUID jobId = staleRunningJob(snapshotFromTheFuture());
-
-        reapLost(jobId);
-
-        ReviewJob reaped = jobRepository.findById(jobId).orElseThrow();
-        assertThat(reaped.getStatus())
-                .as("an unreadable price must not keep the attempt holding its job")
-                .isEqualTo(ReviewJobStatus.QUEUED);
-
-        // And the lease is genuinely released: a second pass finds nothing left to take back, which is the
-        // difference between "recovered" and "wedged in a retry loop forever".
-        reaper.reap();
-        assertThat(jobRepository.findById(jobId).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(RuntimeJobTestData.spent(jdbc, jobRepository.findById(jobId).orElseThrow()))
-                .isEqualTo(1);
     }
 
     @Test
@@ -379,20 +240,8 @@ class ReviewJobPersistenceIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    /** The attempt's holder stopped renewing its run, and the reaper takes it back. */
-    private void reapLost(UUID jobId) {
-        RuntimeJobTestData.leaseUntil(
-                jdbc, jobRepository.findById(jobId).orElseThrow(), Instant.now().minusSeconds(1));
-        reaper.reap();
-    }
-
     private JsonNode readableSnapshot() {
         return snapshot().toJson(objectMapper);
-    }
-
-    private JsonNode snapshotFromTheFuture() {
-        ObjectNode node = (ObjectNode) snapshot().toJson(objectMapper);
-        return node.put("schemaVersion", ConfigSnapshot.SCHEMA_VERSION + 1);
     }
 
     private ConfigSnapshot snapshot() {

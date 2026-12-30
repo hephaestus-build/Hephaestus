@@ -24,6 +24,9 @@ export const RELEASED_REDIRECTS = {
 	// Redirect pages that rc.8 published; released files still link to them.
 	"/admin/install": "/admin/kubernetes",
 	"/user/ai-mentor": "/user/ask-hephaestus",
+	// The workflow runtime replaced the engine that these pages described.
+	"/contributor/agent-runs": "/contributor/practice-review-runtime",
+	"/contributor/agent/agent-workspace-abi": "/contributor/practice-review-runtime",
 	"/contributor/practice-catalogue": "/contributor/practice-catalog",
 	"/contributor/provider-resource-repair": "/contributor/provider-resource-cleanup",
 	// A workspace has no host of its own (ADR 0200). The page kept the rules for workspace names.

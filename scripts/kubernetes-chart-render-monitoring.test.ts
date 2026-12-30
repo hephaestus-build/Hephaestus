@@ -279,7 +279,6 @@ await test("the monitoring stack scrapes this release, evaluates its rules and n
 	assert.deepEqual(Object.keys(dashboardFiles).toSorted(), [
 		"database.json",
 		"messaging.json",
-		"model-calls.json",
 		"overview.json",
 		"reviews-and-feedback.json",
 	]);

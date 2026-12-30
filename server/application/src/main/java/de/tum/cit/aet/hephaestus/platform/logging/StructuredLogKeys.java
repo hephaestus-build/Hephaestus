@@ -24,9 +24,6 @@ public final class StructuredLogKeys {
     public static final String WORKSPACE_ID = "workspace.id";
     /** The GitHub App installation of a sync run. */
     public static final String INSTALLATION_ID = "installation.id";
-
-    public static final String PROXY_PRINCIPAL = "proxy.principal";
-    public static final String PROXY_API_PROTOCOL = "proxy.api_protocol";
     /** The agent run whose holder writes the record. */
     public static final String RUN_ID = "run.id";
     /** The lease epoch of that holder: two records of one run with different epochs come from different claims. */
@@ -34,8 +31,6 @@ public final class StructuredLogKeys {
 
     /** The subject of the run, such as {@code review:<id>}. */
     public static final String SUBJECT_KEY = "subject.key";
-    /** The agent sandbox that the record is about: its claim's name, which is also its Pod's. */
-    public static final String SANDBOX_NAME = "sandbox.name";
     /** The review whose subject is running. */
     public static final String REVIEW_ID = "review.id";
 

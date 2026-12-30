@@ -584,26 +584,13 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
 
     /** The review's own creation decides, not when its results or feedback came. A review reads its own records. */
     @Test
-    void shouldReadAsContextTheReviewsOfTheWorkspaceCreatedFromTheHistoryStartAndTheReaderItself() {
+    void shouldReadAsContextTheResultsOfReviewsCreatedFromTheHistoryStart() {
         var start = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MILLIS);
         long workspaceId = scenario.workspace().getId();
         var crossing = data.result(scenario, ResultOutcome.NOT_MET, start.minusSeconds(1), start.plusSeconds(1));
         var later = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, start.plusSeconds(2));
-        var foreign = data.result(data.scenario(), ResultOutcome.NOT_MET, start.plusSeconds(2));
-        var reviews = List.of(crossing.getReviewId(), later.getReviewId(), foreign.getReviewId());
-
-        ReviewHistoryStartRows.set(jdbc, null);
-        assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
-                .as("without a start")
-                .containsExactlyInAnyOrder(crossing.getReviewId(), later.getReviewId());
-
         ReviewHistoryStartRows.set(jdbc, start);
 
-        assertThat(history.reviewsReadAsContext(workspaceId, UUID.randomUUID(), reviews))
-                .containsExactly(later.getReviewId());
-        assertThat(history.reviewsReadAsContext(workspaceId, crossing.getReviewId(), reviews))
-                .as("for the review that crosses the start")
-                .containsExactlyInAnyOrder(crossing.getReviewId(), later.getReviewId());
         assertThat(contextResults.readAsContext(workspaceId, UUID.randomUUID(), List.of(later, crossing)))
                 .containsExactly(later);
     }

@@ -37,31 +37,6 @@ const ROLE_SCOPES: readonly RoleScope[] = [
 		why: "ReleaseCheckService and ReleaseCheckClient are @ConditionalOnServerRole; RunningRelease, which reads the rest of hephaestus.release, is ungated",
 	},
 	{
-		path: "hephaestus.sandbox.gateway.port",
-		role: "server",
-		why: "SandboxGatewayConfiguration opens the connector and LlmProxySecurityConfig matches its chains on that port; both are gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.source-requests-per-minute",
-		role: "server",
-		why: "SandboxGatewaySourceLimitFilter enforces it on the gateway chain, which LlmProxySecurityConfig installs gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.max-connections",
-		role: "server",
-		why: "SandboxGatewayConfiguration opens the connector that it bounds, gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.max-request-bytes",
-		role: "server",
-		why: "SandboxGatewayPayloadSizeFilter enforces it on the gateway chain, which LlmProxySecurityConfig installs gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
-		path: "hephaestus.sandbox.gateway.requests-per-minute",
-		role: "server",
-		why: "SandboxGatewayRateLimitFilter is installed by LlmProxySecurityConfig, which is gated on @ConditionalOnAgentRuntime: the server role with hephaestus.agent.enabled",
-	},
-	{
 		path: "hephaestus.connections.inbox",
 		role: "server",
 		why: "ProviderEventConsumer and InboxBacklogSampler are gated on hephaestus.runtime.server.enabled",

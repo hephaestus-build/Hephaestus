@@ -1263,7 +1263,11 @@ async function checkStoppedUpgrade(
 			"This upgrade requires stopped writers: it changes the major release, or its migration guide has a new entry that starts with Stop every role. Pause reconciliation and complete phase 1 of Database maintenance before promoting the next chart: set `server.stopped=true`.",
 		);
 	}
-	const sandbox = asRecord(values.sandbox, "sandbox values");
+	// Only a chart of an earlier release has sandboxes. Its upgrade ends them before the writers of the next release start.
+	const sandbox =
+		values.sandbox === undefined
+			? { enabled: false, namespace: "" }
+			: asRecord(values.sandbox, "sandbox values");
 	const sandboxNamespace = asString(sandbox.namespace, "sandbox namespace");
 	if (
 		!KUBERNETES_NAME.test(sandboxNamespace) &&

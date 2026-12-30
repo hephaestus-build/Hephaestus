@@ -2374,4 +2374,18 @@ CREATE TRIGGER llm_usage_report_draft_call BEFORE INSERT ON public.llm_usage_eve
 ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1798604671463-13" author="hephaestus">
+        <dropColumn tableName="llm_call_pool" columnName="baseline_first_token_ms"/>
+        <dropColumn tableName="llm_call_pool" columnName="window_first_token_ms"/>
+        <dropColumn tableName="llm_call_pool" columnName="window_samples"/>
+        <rollback>
+            <addColumn tableName="llm_call_pool">
+                <column name="baseline_first_token_ms" type="INTEGER"/>
+                <column name="window_first_token_ms" type="INTEGER"/>
+                <column name="window_samples" type="INTEGER" defaultValueNumeric="0">
+                    <constraints nullable="false"/>
+                </column>
+            </addColumn>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

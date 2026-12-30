@@ -864,8 +864,8 @@ preserves the connection limit of its previous PostgreSQL cluster.
 {{- end -}}
 {{- end -}}
 {{- $pooled := mul $servers $pool -}}
-{{- /* Run wakeups, conversation ledger, evidence erasure and model pools each own one LISTEN connection.
-Two more slots stay free: a lower max_connections stops the WAL replay of a backup from an older chart. */ -}}
+{{- /* The conversation ledger and the evidence erasure each own one LISTEN connection.
+Four more slots stay free: a lower max_connections stops the WAL replay of a backup from an older chart. */ -}}
 {{- $listeners := mul 6 $servers -}}
 {{- $migration := int .Values.migration.databasePool.maximumPoolSize -}}
 {{- /* database-monitor.sql bounds the monitor role to two sessions across old and new exporters. */ -}}

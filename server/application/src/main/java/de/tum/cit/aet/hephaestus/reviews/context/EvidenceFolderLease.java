@@ -87,17 +87,6 @@ public final class EvidenceFolderLease implements AutoCloseable {
         return true;
     }
 
-    /** Called once the capture's folder is published: admission and retirement may then remove it. */
-    public void shareWithRemovals() {
-        guard.lock();
-        try {
-            if (closed || lock == null) throw new IllegalStateException("Evidence folder lease is not held");
-            shared = true;
-        } finally {
-            guard.unlock();
-        }
-    }
-
     private boolean removeIfShared(Removal removal) throws IOException {
         guard.lock();
         try {

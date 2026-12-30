@@ -138,12 +138,6 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
 
     @Override
     @Transactional(readOnly = true)
-    public Set<UUID> reviewsReadAsContext(long workspaceId, UUID readerId, Collection<UUID> reviewIds) {
-        return contextReviews(workspaceId, readerId, reviewIds);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<Result> readAsContext(long workspaceId, UUID readerId, List<Result> results) {
         return context(workspaceId, readerId, results);
     }

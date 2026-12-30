@@ -23,8 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -34,8 +32,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -76,7 +72,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -89,16 +84,10 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
-import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
-import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -118,7 +107,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -136,10 +124,11 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -207,9 +196,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private RecordedScmWork recordedWork;
-
-    @Autowired
-    private PersonDataCopyFence copyFence;
 
     @Autowired
     private ObjectProvider<ReviewJobLifecycleService> lifecycles;
@@ -336,9 +322,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private TransactionTemplate transactions;
-
-    @Autowired
-    private AttemptInputs attemptInputs;
 
     /** The stores that the personal-data map keeps rows in after an erasure. */
     static final Set<String> RETAINED_AFTER_ERASURE = Set.of(
@@ -2706,19 +2689,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         User other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", scm));
         link(targetAccount, scm, "42", null);
         link(otherAccount, scm, "84", null);
-        var recorder = new ExactPersonDataCopyRecorder();
         var evidenceLayout = new FabricLayout(evidenceRoot.toString());
-        var workerReceipts = new EvidenceReceipts(evidenceLayout, jdbc, mapper, copyFence);
-        var workerCaptures = new EvidenceCaptures(
-                evidenceLayout,
-                jdbc,
-                mapper,
-                recorder,
-                copyFence,
-                workerReceipts,
-                new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
-                transactions,
-                beans.getBean(AgentRuns.class));
         var worker = new EvidenceFolderPersonDataCatalog(
                 evidenceLayout,
                 jdbc,
@@ -2726,9 +2697,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 mapper,
                 recordedWork,
                 beans.getBeanProvider(PrivateFeedbackCalls.class),
-                new DefaultListableBeanFactory().getBeanProvider(ReviewAttemptCustody.class),
-                new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
-                new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
                 lifecycles,
                 new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class),
                 new DefaultListableBeanFactory().getBeanProvider(CalibrationCleanup.class));
@@ -2785,10 +2753,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             targetDerived.add(seedDerivedConversation(workspace, shared.getId(), target, index == 1));
             otherDerived.add(seedDerivedConversation(workspace, unrelated.getId(), other));
             copiedFeedback.add(seedFeedbackCopy(targetDerived.getLast(), otherDerived.getLast()));
-            targetFolders.add(captureMountedEvidence(
-                    worker, workerReceipts, workerCaptures, recorder, targetDerived.getLast(), target));
-            otherFolders.add(captureMountedEvidence(
-                    worker, workerReceipts, workerCaptures, recorder, otherDerived.getLast(), other));
+            targetFolders.add(capturedEvidence(targetDerived.getLast(), target));
+            otherFolders.add(capturedEvidence(otherDerived.getLast(), other));
         }
         Stream.concat(targetDerived.stream(), otherDerived.stream()).forEach(derived -> {});
 
@@ -2937,7 +2903,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 ownedTurn.getId(),
                 ownedTurn.getAttempt(),
                 Objects.requireNonNull(ownedTurn.getRunId()),
-                ConversationTurnStarter.admission(model).toJson()));
+                ConversationTurnClaims.admission(model)));
 
         // A pending email to each person: the outbox holds it until it is sent or erased.
         for (Account addressed : List.of(targetAccount, otherAccount)) {
@@ -3855,7 +3821,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         ConversationTurn turn = claims.claimNext().orElseThrow();
         var llm = LlmCatalogTestFixtures.admittedConversationConfig();
         var price = LlmPriceJson.read(llm.price()).orElseThrow();
-        var admitted = ConversationTurnStarter.admission(llm);
+        var admitted = ConversationTurnClaims.admission(llm);
 
         // The preview freezes the claimed turn before any call of it has a row.
         long providerId = Objects.requireNonNull(provider.getId());
@@ -3871,7 +3837,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                admitted.toJson()));
+                admitted));
         UUID ended =
                 openCall(workspaceId, turn.getRunId(), UsageSourceType.CONVERSATION_TURN, turn.getId(), null, price);
         completeCall(workspaceId, ended, 100_000, 0);
@@ -3971,56 +3937,40 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         slackMessages.saveAndFlush(message);
     }
 
-    private Path captureMountedEvidence(
-            EvidenceFolderPersonDataCatalog worker,
-            EvidenceReceipts receipts,
-            EvidenceCaptures captures,
-            PersonDataCopyRecorder recorder,
-            DerivedConversation derived,
-            User owner)
-            throws Exception {
-        // The fixture ends the job; its evidence is captured by a run that is still executing.
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status='RUNNING',completed_at=NULL,cancellation_reason=NULL WHERE id=?",
-                derived.jobId());
+    /** The folder, the receipt and the open call that an earlier release left of a job that captured the owner's work. */
+    private Path capturedEvidence(DerivedConversation derived, User owner) throws IOException {
         var job = agentJobRepository.findById(derived.jobId()).orElseThrow();
-        var files = new JobEvidenceFiles(
-                new FabricLayout(evidenceRoot.toString()),
-                agentJobRepository,
-                Clock.systemUTC(),
-                worker,
-                receipts,
-                captures,
-                attemptInputs);
-        files.beginPersonCapture(job);
-        recorder.recordIdentity(new PersonCopyIdentity(
-                providers
-                        .findById(owner.getProviderId())
-                        .orElseThrow()
-                        .getType()
-                        .name(),
-                providers.findById(owner.getProviderId()).orElseThrow().getServerUrl(),
-                owner.getNativeId().toString(),
-                null));
-        try (var prepared = files.prepare(
-                job,
-                new PreparedEvidence(
-                        Map.of("context/person.json", "MOUNTED-PROFILE-CANARY".getBytes(StandardCharsets.UTF_8)), null),
-                null)) {
-            assertThat(prepared.filesOnDisk()).isNotEmpty();
-        }
-        PostgreSQLTestContainer.ownerJdbc().update("""
+        var provider = providers.findById(owner.getProviderId()).orElseThrow();
+        var folder = evidenceRoot
+                .resolve("jobs")
+                .resolve(Long.toString(job.getWorkspaceId()))
+                .resolve(job.getId().toString());
+        var file = folder.resolve(job.getAttempt() + "-" + job.getRunId()).resolve("context/person.json");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "MOUNTED-PROFILE-CANARY");
+        var receipt = mapper.createObjectNode().put("attempt", job.getAttempt()).put("dependencies", "COMPLETE");
+        receipt.putArray("repositories");
+        receipt.putArray("identities")
+                .add(mapper.valueToTree(new PersonCopyIdentity(
+                        provider.getType().name(),
+                        provider.getServerUrl(),
+                        owner.getNativeId().toString(),
+                        null)));
+        var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
+        ownerJdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
+                        + " VALUES (gen_random_uuid(),?,?,'READY',CAST(? AS jsonb))",
+                job.getWorkspaceId(),
+                job.getId(),
+                receipt.toString());
+        ownerJdbc.update("""
                 INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,
                   job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)
                 SELECT gen_random_uuid(),c.workspace_id,c.job_id,repeat('a',64),'AGENT','STRONG',
                   c.id,0,gen_random_uuid(),1,'RUNNING',now(),'{"answer":"STEP-PROFILE-CANARY"}',32
                 FROM person_evidence_copy c WHERE c.job_id=?
                 """, job.getId());
-        return evidenceRoot
-                .resolve("jobs")
-                .resolve(Long.toString(job.getWorkspaceId()))
-                .resolve(job.getId().toString());
+        return folder;
     }
 
     private record DerivedConversation(

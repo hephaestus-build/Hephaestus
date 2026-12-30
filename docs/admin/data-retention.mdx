@@ -59,7 +59,6 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
-| Debug transcript of an agent run | 24 hours. It goes earlier when the job's evidence expires. | None | A server sweep every minute |
 | Temporary review capture and context copies | Until close succeeds. A failed close retains custody and is retried. Startup removes abandoned copies before admitting work. Failed startup cleanup stops the server. | None | The copy owner closes it. The existing evidence reconciler retries failed closes. [Temporary evidence and restarts](./practice-review-operations#temporary-evidence-and-restarts) inventories the paths. |
 | Inputs of an attempt, including review gateway archives | Until the result is admitted. Otherwise, a reconcile pass removes them once the attempt stops running. A removal that fails stays for the next pass. A server restart deletes them. An erased copy is removed by reconciliation once its lease is released and removal succeeds. | None | A server reconcile pass every 30 seconds, and at once after each erasure |
 | Checkouts that a server built for another server's capture | As their mirror: they are kept inside it | None | The mirror check every minute |
@@ -67,13 +66,11 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 
 ## PostgreSQL
 
-The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
-
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
 | Capture and output of a review job, why the job ended, and how its measurement ended with the error | 14 days after the job ends. A job that waits for delivery keeps them. The job's own error message can repeat the error and stays with the row. | `hephaestus.agent.payload-retention` | A server job every 6 hours |
 | Review job rows | 90 days after the job ends | `hephaestus.agent.row-retention` | The same job |
-| Evidence-copy receipts | As long as their review job row. After that, a receipt that names a sandbox stays until that sandbox is deleted. It names the sandbox of the last attempt that used the copy. | `hephaestus.agent.row-retention` | The same job. Person erasure and workspace purge clear the identities earlier, and each server retries physical removal until it succeeds. |
+| Evidence-copy receipts | As long as their review job row. | `hephaestus.agent.row-retention` | The same job. Person erasure and workspace purge clear the identities earlier, and each server retries physical removal until it succeeds. |
 | Recorded files of the work that an open review captured | Until the seal of the review's results or the end of its job. They go earlier when the captured evidence expires, or 24 hours after the capture. They also go when a tool refuses access to the work, or no longer lists the reviewed document. | None | The seal deletes them in its transaction. A server reconcile pass every 30 seconds deletes the others. Person erasure and workspace purge delete them at once. |
 | Contents of the steps of a review: loop keys, outputs and errors | 14 days after the job ends. A job can stay open, for example in a paused workspace. Then they go when the step is 14 days old and its copy of the work expired. They go when the review is cancelled or loses its access. While the review is open, they also go when a tool refuses access to the work, or the reviewed item is deleted there. They go also when the review captures the work again. If the item is deleted after the review ended, they stay until their time. Without a complete receipt of the copy, they go in the first pass after the end. | `hephaestus.agent.payload-retention` | A server job every 6 hours. Person erasure deletes the steps at once. |
 | Steps of a review, without their contents | As long as their review job row | `hephaestus.agent.row-retention` | The same job |

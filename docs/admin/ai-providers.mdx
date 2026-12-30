@@ -207,7 +207,7 @@ A server that ignores the limit can write more and cost more than that bound.
 
 Chart values never set a provider, a model, a price, or a credential.
 You enter those on **AI models**, and every server uses the same catalog.
-Each sandbox reaches a provider only through the LLM proxy of its server, so no sandbox receives a provider key.
+Workflow code never gets a provider key.
 A workspace's change of a model assignment applies to the next conversation turn, without a restart.
 
 These chart values hold deployment facts:

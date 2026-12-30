@@ -3,13 +3,8 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -64,68 +60,57 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
     @Autowired
     private JdbcTemplate jdbc;
 
-    @Autowired
-    private ConversationService conversations;
-
-    @Autowired
-    private ConversationEntryService entries;
+    /** The table owner, which row-level security does not limit. */
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
     private ObjectMapper mapper;
 
     @Test
     void shouldHoldTheReplyUntilTheConfiguredBucketStoresTheFact() throws Exception {
-        var user = persistUser("journal-configured");
-        var workspace = createWorkspace(
-                "journal-configured", "Journal configured", "journal-configured", AccountType.ORG, user);
-        ensureMembership(workspace, user, WorkspaceRole.OWNER);
-        var account = accountId(user);
-        var thread = conversations.findOrCreateMain(workspace.getId(), account);
-        var entry = entries.append(
-                workspace.getId(),
-                thread.getId(),
-                new ConversationEntryDraft(
-                        ConversationEntry.Kind.USER,
-                        ConversationEntry.Surface.APP,
-                        "Delete this question",
-                        null,
-                        null,
-                        null,
-                        null));
+        long account =
+                Objects.requireNonNull(persistAccount("Journal with a bucket").getId());
+        String token = "mock-jwt-member-" + account;
+        client.put()
+                .uri("/user/personal-goal")
+                .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"revision":0,"words":"Delete this goal"}
+                        """)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        var goal = Objects.requireNonNull(
+                owner.queryForObject("SELECT goal_id FROM personal_goal WHERE account_id = ?", UUID.class, account));
 
         CompletableFuture<HttpStatusCode> reply = CompletableFuture.supplyAsync(() -> client.delete()
-                .uri("/workspaces/{slug}/conversation/entries/{entryId}", workspace.getWorkspaceSlug(), entry.getId())
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .uri("/user/personal-goal?revision=1")
+                .headers(headers -> headers.setBearerAuth(token))
                 .exchange()
                 .returnResult(Void.class)
                 .getStatus());
         try {
             var put = GATE.awaitHeld(Duration.ofSeconds(30));
-            var factId = Objects.requireNonNull(jdbc.queryForObject(
-                    "SELECT entry_id FROM privacy_journal WHERE kind = 'ENTRY_DELETED' AND refs->>'entryId' = ?",
-                    UUID.class,
-                    entry.getId().toString()));
-            assertThat(put).contains(factId + ".json");
+            assertThat(put).contains(goal + ".json");
 
             // The deletion and its fact are committed, and the reply waits for the copy.
             assertThatThrownBy(() -> reply.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-            assertThat(entries.find(workspace.getId(), entry.getId())
-                            .orElseThrow()
-                            .isRedacted())
-                    .isTrue();
-            assertThat(shipped(factId)).isFalse();
+            assertThat(owner.queryForList(
+                            "SELECT words FROM personal_goal WHERE account_id = ?", String.class, account))
+                    .containsOnlyNulls();
+            assertThat(shipped(goal)).isFalse();
 
             GATE.release();
-            assertThat(reply.get(30, TimeUnit.SECONDS)).isEqualTo(HttpStatus.NO_CONTENT);
-            assertThat(shipped(factId)).isTrue();
+            assertThat(reply.get(30, TimeUnit.SECONDS)).isEqualTo(HttpStatus.OK);
+            assertThat(shipped(goal)).isTrue();
             // A restore replays the fact from its recovery references.
             var key = put.substring(put.indexOf(JournalMinio.PREFIX), put.indexOf(".json") + ".json".length());
             var stored = mapper.readTree(MINIO.object(key));
-            assertThat(stored.path("entryId").asString()).isEqualTo(factId.toString());
-            assertThat(stored.path("kind").asString()).isEqualTo("ENTRY_DELETED");
-            assertThat(stored.path("refs").path("entryId").asString())
-                    .isEqualTo(entry.getId().toString());
-            assertThat(stored.path("refs").path("workspaceId").asLong()).isEqualTo(workspace.getId());
+            assertThat(stored.path("entryId").asString()).isEqualTo(goal.toString());
+            assertThat(stored.path("kind").asString()).isEqualTo("RECORD_DELETED");
+            assertThat(stored.path("refs").path("recordId").asString()).isEqualTo(goal.toString());
         } finally {
             // A failed assertion must not leave the request waiting on the gate.
             GATE.release();

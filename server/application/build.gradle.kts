@@ -134,25 +134,6 @@ dependencies {
     }
 }
 
-val agentJavaScript = layout.buildDirectory.dir("generated/agent-runtime")
-val compileAgentRuntime by
-    tasks.registering(Exec::class) {
-        inputs.files(fileTree("src/main/resources/agent") { include("*.ts") })
-        inputs.files(
-            rootProject.file("../tsconfig.agent-runtime.json"),
-            rootProject.file("../package.json"),
-            rootProject.file("../pnpm-lock.yaml"),
-            rootProject.file("../scripts/compile-agent-runtime.ts"),
-        )
-        outputs.dir(agentJavaScript)
-        workingDir(rootProject.projectDir.parentFile)
-        commandLine(
-            "node",
-            rootProject.file("../scripts/compile-agent-runtime.ts").absolutePath,
-            agentJavaScript.get().asFile.absolutePath,
-        )
-    }
-
 val workflowTypes = layout.buildDirectory.dir("generated/workflow-types")
 val workflowToolkit = rootProject.file("../docker/agents/practice-scripts")
 val compileWorkflowTypes by
@@ -208,22 +189,13 @@ val compileShippedWorkflows by
         )
     }
 
-// agent/work/ holds the toolkit link for editors and tests; the practice runtime creates the real
-// one.
 tasks.processResources {
-    dependsOn(compileAgentRuntime, compileWorkflowTypes, compileShippedWorkflows)
+    dependsOn(compileWorkflowTypes, compileShippedWorkflows)
     from(workflowRelease) { into("workflows") }
     from(workflowTypes) {
         include("lib/**/*.d.ts", "kits/**/*.d.ts")
         into("workflows/types")
     }
-    from(agentJavaScript) {
-        include("*.js")
-        into("agent")
-    }
-    exclude("agent/work/**")
-    exclude("agent/*.ts")
-    from(rootProject.file("../docs/contributor/practice-feedback-language.mdx")) { into("agent") }
     // One copy of the learning bundle schema: the docs site publishes it, and the JAR carries it.
     from(rootProject.file("../docs/public/schemas/learning-bundle-v1.schema.json")) {
         into("learning-bundle")
@@ -359,19 +331,6 @@ val affectedIntegrationTests =
     }
 val testPostgresImage = providers.environmentVariable("HEPHAESTUS_TEST_POSTGRES_IMAGE").orElse("")
 val packagedServer = providers.gradleProperty("packagedServer").map(String::toBoolean).orElse(false)
-// Stable catalogue case IDs for live checks and their credential-free staging proof.
-val criteriaCases = providers.gradleProperty("criteriaCases")
-// Optional ceiling on the upstream model requests that each selected live case sends.
-val criteriaRequestLimit = providers.gradleProperty("criteriaRequestLimit")
-// Optional model settings for selected live cases; an absent one keeps the harness default.
-val criteriaTokenSettings = listOf("criteriaContextWindow", "criteriaMaxOutputTokens")
-val criteriaReasoningEffort = providers.gradleProperty("criteriaReasoningEffort")
-
-// Fails at configuration, before any test JVM starts. The live test checks the same values again
-// when it runs.
-fun requirePositiveInt(name: String, value: String) =
-    require((value.toIntOrNull() ?: 0) > 0) { "$name must be a positive integer, not '$value'" }
-
 val testTiers =
     mapOf(
         "test" to "unit",
@@ -382,7 +341,7 @@ val testTiers =
     )
 
 // The integration shards: `review` runs on every pull request that selects the server suites.
-// It holds one review from its request to its admitted results, and the contract tests. Each
+// It holds the reviews of the agent runtime, and the contract tests. Each
 // contract test checks the code against a file that ships beside it, such as the migrated schema
 // or the alert rules, or bounds the statements of one request. It also proves scheduler locks
 // with two replicas. A numbered shard would first run
@@ -391,7 +350,7 @@ val testTiers =
 // (docs/contributor/ci-cd.mdx § Integration shards).
 val reviewShardTests =
     listOf(
-        "de.tum.cit.aet.hephaestus.reviews.review.ReviewEndToEndIntegrationTest",
+        "de.tum.cit.aet.hephaestus.reviews.runtime.ReviewRuntimeIntegrationTest",
         "de.tum.cit.aet.hephaestus.architecture.*",
         "de.tum.cit.aet.hephaestus.Schema*IntegrationTest",
         "de.tum.cit.aet.hephaestus.platform.runtime.ScheduledWorkAcrossReplicasIntegrationTest",
@@ -800,9 +759,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                     )
                 }
             }
-            require(!criteriaCases.isPresent || integrationShard.get().isEmpty()) {
-                "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
-            }
             val part = integrationParts[taskName]
             selectIntegrationShard(integrationShard.get(), integrationPartition, part)
             if (part != null) {
@@ -824,43 +780,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" } + splitTasks) {
                     Duration.ofMinutes(25)
                 }
             )
-        }
-        if (tag in setOf("live", "integration") && criteriaCases.isPresent) {
-            // Validate the selected inputs before live credentials or model setup are reached.
-            if (tag == "live") dependsOn("integrationTest")
-            systemProperty("hephaestus.live.criteriaCases", criteriaCases.get())
-            val criteriaMethod =
-                if (tag == "live") {
-                    "PracticeRunnerLiveLlmTest.shouldApplyCatalogueBoundaryWhenEvidenceMatchesCase"
-                } else {
-                    "PracticeCriteriaCaseStagingIntegrationTest.shouldStageCompleteSourcesAndShippedCriteriaWithoutReferenceAnswers"
-                }
-            filter {
-                includeTestsMatching(
-                    "de.tum.cit.aet.hephaestus.agentruns.practice.live.$criteriaMethod"
-                )
-            }
-        }
-        if (tag == "live" && criteriaRequestLimit.isPresent) {
-            val limit = criteriaRequestLimit.get()
-            require(criteriaCases.isPresent) { "criteriaRequestLimit needs criteriaCases" }
-            requirePositiveInt("criteriaRequestLimit", limit)
-            systemProperty("hephaestus.live.criteriaRequestLimit", limit)
-        }
-        if (tag == "live") {
-            for (name in criteriaTokenSettings) {
-                val value = providers.gradleProperty(name).orNull ?: continue
-                require(criteriaCases.isPresent) { "$name needs criteriaCases" }
-                requirePositiveInt(name, value)
-                systemProperty("hephaestus.live.$name", value)
-            }
-            if (criteriaReasoningEffort.isPresent) {
-                require(criteriaCases.isPresent) { "criteriaReasoningEffort needs criteriaCases" }
-                systemProperty(
-                    "hephaestus.live.criteriaReasoningEffort",
-                    criteriaReasoningEffort.get(),
-                )
-            }
         }
     }
 }

@@ -561,11 +561,7 @@ jobs:
               - 'runtime/*.capnp'
               - 'runtime/build.ts'
               - 'runtime/test/{review,workers}.ts'
-              - 'tsconfig.agent-runtime.json'
-              - 'scripts/compile-agent-runtime.ts'
               - 'server/**'
-              # The server packages the feedback writing guide into its jar.
-              - 'docs/contributor/practice-feedback-language.mdx'
               # Server tests read these pages; check-affected.test.ts holds them in step with
               # `serverDocs` in scripts/check-affected.ts.
               - 'docs/admin/dsms/personal-data-map.mdx'
@@ -613,7 +609,6 @@ jobs:
               - 'patches/**'
               - 'security/**'
               - '.github/ci-tools/**'
-              - 'tsconfig.agent-runtime.json'
               - '.vale/**'
               - '.vale.ini'
               - 'scripts/**'
@@ -631,9 +626,6 @@ jobs:
               # gate:dependency-baseline finds every pnpm lockfile by name.
               - '**/pnpm-lock.yaml'
               - 'docker/agents/**'
-              # test:agents runs on this leg, and these files are what it tests.
-              - 'server/application/src/main/resources/agent/**'
-              - 'server/application/src/test/resources/agent/**'
               # test:tooling renders this chart with the real Helm CLI on this leg. For a
               # change of `alert-rules`, test:alerts runs promtool on this leg.
               - 'deploy/chart/**'
@@ -651,10 +643,10 @@ jobs:
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'
               # ci-path-selection.test.ts names files of these packages, so a move of one runs that test.
-              - 'server/application/src/main/java/**/reviews/{answers,step}/**'
-              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              - 'server/application/src/main/java/**/reviews/step/**'
+              - 'server/application/src/main/java/**/aimodels/runtime/**'
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
-              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
+              - 'server/application/src/main/java/**/{Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release,Slack}Properties.java'
               # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
               - 'server/application/{project.toml,build.gradle.kts,gradle.lockfile}'
               - 'server/application/src/main/resources/application-cds-training.yml'
@@ -740,8 +732,10 @@ jobs:
               - 'webapp/tools/jsonc.ts'
               - 'webapp/src/lib/is-record.ts'
             server-image:
-              - 'runtime/package.json'
-              - 'runtime/src/{contract,converter,graph}/**'
+              # The review engine build is the hash of these files, and the server carries the converted workflows.
+              - 'runtime/{package.json,build.ts,supervisor.ts}'
+              - 'runtime/*.capnp'
+              - 'runtime/src/**'
               # The server packages the built web app (ADR 0100).
               - '.vale/**'
               - 'scripts/lib/ste-words.ts'
@@ -768,8 +762,6 @@ jobs:
               - '.github/ci-tools/pack.json'
               - '.github/ci-tools/buildpack-*.json'
               - 'scripts/buildpack-dependencies.ts'
-              - 'tsconfig.agent-runtime.json'
-              - 'scripts/compile-agent-runtime.ts'
               - 'scripts/summarize-buildpack-log.ts'
               # The startup check of the image: a change to it runs it.
               - 'scripts/server-image-startup.ts'
@@ -779,8 +771,6 @@ jobs:
               - 'scripts/lib/prometheus-text.ts'
               - 'scripts/kubernetes-chart-render-support.ts'
               - 'server/application/src/main/**'
-              # The server packages the feedback writing guide into its jar.
-              - 'docs/contributor/practice-feedback-language.mdx'
               - 'server/application/build.gradle.kts'
               - 'server/application/gradle.lockfile'
               - 'server/application/project.toml'
@@ -833,8 +823,6 @@ jobs:
             e2e:
               - 'runtime/package.json'
               - 'runtime/src/{contract,converter,graph}/**'
-              - 'tsconfig.agent-runtime.json'
-              - 'scripts/compile-agent-runtime.ts'
               - 'scripts/ci-browser.ts'
               - 'scripts/e2e-server-watch.ts'
               - '.github/playwright-image.json'
@@ -994,7 +982,6 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'pnpm-lock.yaml'
               - 'patches/**'
-              - 'docker/agents/pi/patches/**'
             postgres-image:
               - 'docker/postgres/**'
             # What the PostgreSQL drills read: the image, the pgBackRest configuration, the chart's role
@@ -1087,8 +1074,8 @@ jobs:
               - 'server/application/build.gradle.kts'
               - 'scripts/resolve-release-images.ts'
               - 'scripts/lib/built-images.ts'
-              - 'server/application/src/main/java/**/reviews/{answers,step}/**'
-              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              - 'server/application/src/main/java/**/reviews/step/**'
+              - 'server/application/src/main/java/**/aimodels/runtime/**'
               # The release history drill proves which revision each restart and rollback records.
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
@@ -1096,11 +1083,7 @@ jobs:
               - 'server/application/src/main/java/**/mentor/conversation/**'
               - 'server/application/src/main/java/**/mentor/runtime/**'
               - 'server/application/src/main/java/**/agentruns/run/{AgentRuns,AgentRunRepository}.java'
-              - 'server/application/src/main/resources/agent/turn.ts'
-              - 'server/application/src/main/resources/agent/turn-loop.ts'
-              - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/application*.yml'
-              - 'docker/agents/**'
               - 'docker/postgres/**'
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/workflows/kubernetes-nightly.yml'
@@ -1123,10 +1106,10 @@ jobs:
               - 'scripts/lib/ci-tool-{catalog,resolver}.ts'
               - 'scripts/prepare-kubernetes-runner.ts'
               - 'scripts/lib/runner-disk.ts'
-              - 'server/application/src/main/java/**/reviews/{answers,step}/**'
+              - 'server/application/src/main/java/**/reviews/step/**'
               - 'server/application/src/main/resources/application*.yml'
               # The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
-              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release}Properties.java'
+              - 'server/application/src/main/java/**/{Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,Release}Properties.java'
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/actions/setup-kubernetes-tools/**'
               - '.github/actions/docker-hub-mirror/**'
@@ -1171,7 +1154,6 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'pnpm-lock.yaml'
               - 'patches/**'
-              - 'docker/agents/pi/patches/**'
               - 'scripts/qualify-runtime-image.ts'
             kubernetes-recovery:
               - 'deploy/chart/**'
@@ -1225,8 +1207,6 @@ jobs:
             build-config:
               - 'runtime/package.json'
               - 'runtime/src/{contract,converter,graph}/**'
-              - 'tsconfig.agent-runtime.json'
-              - 'scripts/compile-agent-runtime.ts'
               - '.github/workflows/cicd.yml'
               - '.java-version'
               - '.github/workflows/ci-build.yml'
@@ -1356,7 +1336,6 @@ jobs:
               - 'server/application/src/main/resources/agent/feedback-style.md'
               - 'server/application/src/main/resources/agent/review-feedback-*.md'
               - 'server/application/src/main/resources/workflows/feedback.ts'
-              - 'server/application/src/test/resources/agent/review-kind.spec.ts'
               - 'server/application/src/main/resources/practices/**'
               - 'docs/contributor/practice-feedback-language.mdx'
               - 'docs/contributor/composition-label-rubric.mdx'
@@ -1498,7 +1477,7 @@ jobs:
         run: node scripts/feedback-eval-gate.ts --output "$RUNNER_TEMP/feedback-eval-gate"
 
       - name: Test the feedback workflow contract
-        run: node --test docker/agents/practice-scripts/review.test.ts server/application/src/test/resources/agent/review-kind.spec.ts
+        run: node --test docker/agents/practice-scripts/review.test.ts
 
       - name: Keep the gate result
         if: ${{ !cancelled() }}
@@ -1726,7 +1705,7 @@ jobs:
           REVIEW_ENGINE: ${{ needs.detect-changes.outputs.review-engine }}
         run: |
           [[ $REVIEW_ENGINE =~ ^[0-9a-f]{64}$ ]]
-          echo "$REVIEW_ENGINE" > server/application/src/main/resources/agent/review-engine-build
+          echo "$REVIEW_ENGINE" > server/application/src/main/resources/review-engine-build
       # Before Gradle starts: its daemon can keep the PATH that it started with, and the package step runs Node for
       # the agent runtime in the JAR. So the daemon must find the pinned Node, not the one of the runner.
       - uses: ./.github/actions/setup-toolchain

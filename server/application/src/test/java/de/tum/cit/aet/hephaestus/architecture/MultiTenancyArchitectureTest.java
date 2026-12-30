@@ -18,9 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.AccountController;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementController;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataDeliveryController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextController;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceCreationController;
@@ -29,20 +26,14 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationController;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
-import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
-import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.MyProductFeedbackController;
 import de.tum.cit.aet.hephaestus.operations.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
-import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
-import de.tum.cit.aet.hephaestus.reviews.answers.ReviewFeedbackController;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepController;
 import de.tum.cit.aet.hephaestus.work.host.HostCaptureDeletionController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
@@ -325,17 +316,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             OAuthCallbackController.class,
             // GitHub's own authorization: the caller's linked GitHub user must reach the installation in the path.
             GitHubInstallationClaimController.class,
-            // The sandbox token: the sandbox's own row names the workspace, and a run in the path resolves only
-            // within that workspace and subject (SandboxRunArgumentResolver). SandboxTokenOutOfTurnIntegrationTest
-            // proves a run of another workspace is no route on every run endpoint.
-            AgentNextController.class,
-            AgentRunController.class,
-            ReviewFeedbackController.class,
-            ReviewSandboxController.class,
-            ReviewStepController.class,
-            ReviewAnswersController.class,
-            ConversationTurnController.class,
-            TurnContextController.class,
             // The editor host session (ADR 0175): the account's own workspaces, so the host can choose one, and the
             // delete of a board that it captured, which must also work after the account left the workspace
             // (HostBoardReviewControllerIntegrationTest).
@@ -345,10 +325,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // name none (HostPairingIntegrationTest).
             HostPairingController.class,
             UserHostPairingController.class,
-            // The attempt credential: a review attempt's token, or a sandbox token whose run resolves as above, names
-            // the workspace, job and attempt. Every read and write of a model call or a result is bound to them.
-            // AttemptCredentialWorkspaceIntegrationTest proves that another workspace's rows stay as they were.
-            LlmProxyController.class,
             // The Statistics page: three totals of the instance.
             PublicUsageController.class);
 

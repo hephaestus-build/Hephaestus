@@ -668,7 +668,7 @@ void test("every custom manager reads every file it claims to read", async () =>
 		["Track platform chart versions", ["deploy/platform/k3s-platform.yaml"]],
 		["Track platform image tags and digests", ["deploy/platform/k3s-platform.yaml"]],
 		["Track the one-host k3s release", ["deploy/platform/k3s-platform.yaml"]],
-		["Track Dockerfile ARG version pins", ["docker/agents/pi/Dockerfile", "runtime/Dockerfile"]],
+		["Track Dockerfile ARG version pins", ["runtime/Dockerfile"]],
 		[
 			"Track CI tool release tags and asset checksums together",
 			[
@@ -846,10 +846,7 @@ void test("catalog packages keep their batch, the React hold and one TypeScript 
 			Array.isArray(rule.matchFileNames) &&
 			rule.matchFileNames.includes("pnpm-workspace.yaml"),
 	);
-	assert.deepEqual(typescript?.matchFileNames, [
-		"pnpm-workspace.yaml",
-		"docker/agents/pi/package.json",
-	]);
+	assert.deepEqual(typescript?.matchFileNames, ["pnpm-workspace.yaml"]);
 });
 
 // The merge queue tests every update on the current main, so a rebase on each new commit of main

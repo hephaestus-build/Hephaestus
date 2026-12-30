@@ -60,7 +60,7 @@ The history starts with this release. Entries from earlier releases are not show
 The database keeps the 100 most recently recorded entries of each deployment environment, and the highest revision of each Deployment.
 
 The server needs the Kubernetes API to read its revision.
-The chart gives the server this access with `sandbox.enabled`, `postgresql.backup.enabled` or `networkPolicy.kubernetesApi` ([Helm chart](./helm-chart)).
+The chart gives the server this access with `postgresql.backup.enabled` or `networkPolicy.kubernetesApi` ([Helm chart](./helm-chart)).
 Without it, for example outside Kubernetes, each server start adds one entry without a revision. A restart then adds an entry too.
 Such an entry never sorts above the newest rollout, because a start without a revision cannot tell whether that rollout still runs. If the access comes back, later rollouts sort above those entries.
 

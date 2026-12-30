@@ -175,7 +175,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 job);
     }
 
-    /** The event that the seal writes, as {@code MentorReviewSealedIntake} writes it. */
+    /** The event that the seal of an earlier version wrote. */
     UUID event(Sealed review, String sealedAt) {
         UUID event = UUID.randomUUID();
         owner.update("""
