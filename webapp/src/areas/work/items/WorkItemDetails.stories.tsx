@@ -36,6 +36,7 @@ const events = [
 	{ kind: "PULL_REQUEST_OPENED", occurredAt: minutesBefore(47) },
 ];
 const detail = {
+	discussions: { partial: false, threads: [] },
 	work: {
 		id: 18,
 		type: "PULL_REQUEST",
@@ -324,7 +325,8 @@ export const PartialDiscussion = meta.story({
 	args: { state: part },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("This is part of the thread.")).toBeVisible();
+		const messages = await canvas.findByRole("region", { name: "Thread" }, { timeout: 3000 });
+		await expect(within(messages).getByText("This is part of the thread.")).toBeVisible();
 		await expect(canvas.getByText("Kim")).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /Open in Slack/u })).toBeNull();
 		await expect(canvas.getByText("I can reproduce it offline.")).toBeVisible();

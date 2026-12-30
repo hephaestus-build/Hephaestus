@@ -13,6 +13,7 @@ import type { EvidenceLine } from "@/api/types.gen";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { formatNumber } from "@/lib/numbers";
 import { GitHubComment, type GitHubCommentData } from "./Comment";
 import { Label as Badge } from "./Label";
@@ -468,6 +469,7 @@ function anchorRange(rows: readonly DiffRow[], side: "OLD" | "NEW", start: numbe
 }
 
 function DiffLines({
+	notes,
 	linkSide,
 	lines,
 	children,
@@ -515,10 +517,14 @@ function DiffLines({
 					.join("\n")
 			: undefined;
 	function replyAt(index?: number, other?: number) {
+		const first = index === undefined ? undefined : lines?.[index];
+		const second = other === undefined ? undefined : lines?.[other];
+		const here = first && notes?.get(first);
+		const adjacent = second && first !== second ? notes?.get(second) : undefined;
 		const showThread = thread !== undefined && (lineIndex === index || lineIndex === other);
 		const showReview = review !== undefined && (reviewIndex === index || reviewIndex === other);
 		const showNote = children != null && (reviewIndex === index || reviewIndex === other);
-		if (!showThread && !showReview && !showNote) {
+		if (!showThread && !showReview && !showNote && !here && !adjacent) {
 			return null;
 		}
 		return (
@@ -545,6 +551,8 @@ function DiffLines({
 					/>
 				)}
 				{showNote && children}
+				{here}
+				{adjacent}
 			</div>
 		);
 	}
@@ -645,6 +653,7 @@ function DiffLines({
 export interface GitHubDiffData {
 	text: string;
 	lines?: readonly EvidenceLine[];
+	notes?: LineNotes;
 	url?: string;
 	linkSide?: "OLD" | "NEW";
 	location?: string;
@@ -699,6 +708,7 @@ export function GitHubDiff({
 					<DiffLines
 						linkSide={diff.linkSide}
 						lines={diff.lines}
+						notes={diff.notes}
 						thread={thread}
 						location={location}
 						review={review}

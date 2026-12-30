@@ -1,6 +1,6 @@
 import { HistoryIcon } from "lucide-react";
 import { Suspense, type ReactElement } from "react";
-import type { SourceOccurrence } from "@/api/types.gen";
+import type { SourceOccurrence, WorkDiscussions } from "@/api/types.gen";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { ACTIVITY_KINDS } from "@/areas/work/activity/activity-kind-defs";
 import { activityEvent, hasActivityName } from "@/areas/work/activity/timeline-events";
@@ -50,16 +50,27 @@ function historyRows(events: readonly SourceOccurrence[]) {
 export function WorkHistory({
 	provider,
 	events: occurrences,
+	discussions,
 	historyDetails,
 	omitted = 0,
 }: {
 	provider: string;
 	events: readonly SourceOccurrence[];
+	discussions?: WorkDiscussions;
 	historyDetails?: ReactElement;
 	omitted?: number;
 }) {
 	const grammar = useActivityGrammar(provider);
-	const events = historyRows(occurrences);
+	const displayed = new Set(
+		discussions?.threads.flatMap(({ id, comments }) =>
+			comments.filter(({ url }) => hasText(url)).map(({ url }) => JSON.stringify([id, url])),
+		),
+	);
+	const events = historyRows(occurrences).map((event) =>
+		event.kind === "CODE_COMMENTED" && displayed.has(JSON.stringify([event.threadId, event.url]))
+			? { ...event, text: undefined }
+			: event,
+	);
 	if (events.length === 0 && !historyDetails) {
 		return null;
 	}

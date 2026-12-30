@@ -117,6 +117,7 @@ export function WorkItem({
 					<WorkHistory
 						provider={item.reference.origin.provider}
 						events={history}
+						discussions={matches ? native?.discussions : undefined}
 						historyDetails={native?.historyDetails}
 						omitted={omitted}
 					/>

@@ -1,16 +1,18 @@
 import { cn } from "cn";
-import type { ReactElement } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { GitLabLineRange, validRange, type Selection } from "./LineRange";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface Diff {
 	text: string;
 	lines?: readonly EvidenceLine[];
+	notes?: LineNotes;
 	url?: string;
 	linkSide?: "OLD" | "NEW";
 	location?: string;
@@ -126,6 +128,35 @@ export function GitLabDiff({
 			</code>
 		);
 	}
+	function annotatedLines() {
+		if (!diff.notes || diff.notes.size === 0 || !diff.lines) {
+			return renderLines(lines);
+		}
+		const parts: ReactNode[] = [];
+		let start = 0;
+		for (const [index, row] of diff.lines.entries()) {
+			const comments = diff.notes.get(row);
+			if (!comments) {
+				continue;
+			}
+			parts.push(
+				<Fragment key={index}>
+					{renderLines(lines.slice(start, index + 1))}
+					<div className={css.discussion}>{comments}</div>
+				</Fragment>,
+			);
+			start = index + 1;
+		}
+		if (start === 0) {
+			return renderLines(lines);
+		}
+		return (
+			<>
+				{parts}
+				{start < lines.length && renderLines(lines.slice(start))}
+			</>
+		);
+	}
 	const split = children && end >= 0 ? end + 1 : lines.length;
 	return (
 		<div className={cn(css.base, css.panel, css.diff, register === "compact" && css.dense)}>
@@ -142,7 +173,7 @@ export function GitLabDiff({
 					{!children && validRange(selection) && <GitLabLineRange selection={selection} />}
 				</div>
 			)}
-			{renderLines(lines.slice(0, split))}
+			{children ? renderLines(lines.slice(0, split)) : annotatedLines()}
 			{children && (
 				<div className={css.discussion}>
 					{validRange(selection) && (

@@ -115,11 +115,28 @@ const commentUrl = "https://forge.example.org/harbor/routes/-/merge_requests/12#
 export const ReviewComments = meta.story({
 	args: {
 		provider: "GITLAB",
+		discussions: {
+			partial: true,
+			threads: [
+				{
+					id: "4",
+					comments: [
+						{
+							id: "63",
+							createdAt: minutesBefore(1),
+							url: commentUrl,
+							body: "The test covers the return trip.",
+						},
+					],
+				},
+			],
+		},
 		events: [
 			{
 				kind: "CODE_COMMENTED",
 				occurredAt: minutesBefore(1),
 				text: "The test covers the return trip.",
+				threadId: "4",
 				path: "tests/return-trip.ts",
 				line: 22,
 				url: commentUrl,
@@ -135,6 +152,8 @@ export const ReviewComments = meta.story({
 	play: async ({ canvas }) => {
 		const link = await canvas.findByRole("link", { name: /tests\/return-trip.ts:22/u });
 		await expect(link).toHaveAttribute("href", commentUrl);
+		await expect(canvas.queryByText("The test covers the return trip.")).toBeNull();
+		await expect(canvas.getByText("Please add a test for the trip back.")).toBeVisible();
 		await expect(canvas.getByText("src/return-trip.ts")).toBeVisible();
 		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 	},

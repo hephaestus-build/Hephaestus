@@ -1,5 +1,11 @@
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
-import type { GetWorkItemResponse, WorkItem, WorkNoun, VisibleReference } from "@/api/types.gen";
+import type {
+	GetWorkItemResponse,
+	WorkItem,
+	WorkNoun,
+	VisibleReference,
+	WorkDiscussions,
+} from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { NativeProps } from "./native";
@@ -89,6 +95,7 @@ export interface Artwork {
 		| {
 				content: ItemContent;
 				historyDetails?: ReactElement;
+				discussions?: WorkDiscussions;
 				shownCommit?: string;
 				work?: WorkItem;
 		  }

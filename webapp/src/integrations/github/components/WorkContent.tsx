@@ -13,10 +13,12 @@ import {
 } from "@/integrations/github/items/pull-request/MergeBox";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ScmContent } from "@/integrations/items/ScmContent";
+import { formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { firstNonBlank } from "@/lib/text";
+import { firstNonBlank, hasText } from "@/lib/text";
+import { GitHubComment } from "./Comment";
 import { GitHubDiffStat } from "./Diff";
 import { GitHubIdentity } from "./Identity";
 import { GitHubBranch, GitHubReference } from "./Reference";
@@ -107,6 +109,35 @@ export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 	return (
 		<ScmContent
 			detail={detail}
+			renderComment={({ author: person, body, createdAt, url }) => {
+				const when = formatDateTime(createdAt);
+				if (!isAvailableReference(person) || !hasText(person.nativeLabel)) {
+					return (
+						<div>
+							<ProviderLink href={url}>{when}</ProviderLink>
+							<p dir="auto" className="whitespace-pre-wrap">
+								{body}
+							</p>
+						</div>
+					);
+				}
+				return (
+					<GitHubComment
+						thread
+						comment={{
+							author: {
+								kind: "person",
+								login: person.nativeLabel,
+								name: person.title,
+								avatar: address(person.avatarUrl)?.href,
+							},
+							when,
+							whenUrl: url,
+							body,
+						}}
+					/>
+				);
+			}}
 			level={level}
 			afterSummary={afterSummary}
 			renderAuthor={({ login, title, avatarUrl, url }) => (
@@ -134,7 +165,7 @@ export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 					body
 				)
 			}
-			renderFiles={(files) => <GitHubFilesChanged files={files} />}
+			renderFiles={(files, notes) => <GitHubFilesChanged files={files} notes={notes} />}
 			renderLabel={(label) => <RepositoryLabel label={label} />}
 			checks={rollup && <State state={rollup} />}
 			review={decision && <State state={decision} />}

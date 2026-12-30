@@ -6,6 +6,7 @@ import { adapter } from "@/integrations/gitlab/artwork";
 import { QuestionO } from "@/integrations/gitlab/foundations/glyphs";
 import { GitLabDiffStat } from "@/integrations/gitlab/items/pull-request/DiffStat";
 import { GitLabReviewers, type Reviewer } from "@/integrations/gitlab/items/pull-request/Review";
+import { GitLabTestReport } from "@/integrations/gitlab/items/pull-request/TestReport";
 import { AccountRef } from "@/integrations/items/AccountRef";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ScmContent } from "@/integrations/items/ScmContent";
@@ -14,10 +15,12 @@ import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
+import { actorFor } from "./actor";
 import { Badge } from "./Badge";
 import { GitLabDiff } from "./Diff";
 import { GitLabAvatar, GitLabIdentity } from "./Identity";
 import { Label as GitLabLabel } from "./Label";
+import { GitLabNote } from "./Note";
 import { GitLabReference } from "./Reference";
 import { state } from "./states";
 import { Timestamp } from "./Timestamp";
@@ -64,8 +67,9 @@ export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 			: state("Pipeline status unknown", QuestionO);
 	}
 	const decision = reviewDecision && adapter.state("scm.review_decision", reviewDecision);
+	const report = detail.testReport?.sha === headSha ? detail.testReport : undefined;
 	const extras =
-		type === "PULL_REQUEST" && (hasChanges || checkRuns || showHead) ? (
+		type === "PULL_REQUEST" && (hasChanges || checkRuns || showHead || report) ? (
 			<div className={cn(css.base, css.stack)}>
 				{hasChanges && (
 					<div className={css.row}>
@@ -96,11 +100,23 @@ export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 						commitUrl={headSha === checkRuns.sha ? commitUrl : undefined}
 					/>
 				)}
+				{report && <GitLabTestReport report={report} register="native" />}
 			</div>
 		) : null;
 	return (
 		<ScmContent
 			detail={detail}
+			renderComment={({ author, body, createdAt, url }) => (
+				<GitLabNote
+					register="native"
+					note={{
+						author: actorFor(author),
+						at: createdAt,
+						timeUrl: url,
+						text: body,
+					}}
+				/>
+			)}
 			afterSummary={
 				extras ? (
 					<>
