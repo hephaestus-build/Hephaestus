@@ -274,7 +274,7 @@ const convertWorkflows = async (run: Scenario) => {
 };
 const applied = async (run: Scenario) => {
 	const [row] = await run.query(
-		"SELECT count(*)::int AS applied FROM databasechangelog WHERE id = 'g-4'",
+		"SELECT count(*)::int AS applied FROM databasechangelog WHERE id = '1798604671463-18'",
 	);
 	return row?.applied;
 };
@@ -353,7 +353,7 @@ async function practicesMoved(run: Scenario) {
 	);
 
 	const done = await all();
-	await run.query("DELETE FROM databasechangelog WHERE id = 'g-4'");
+	await run.query("DELETE FROM databasechangelog WHERE id = '1798604671463-18'");
 	await run.migrate();
 	assert.equal(await applied(run), 1);
 	assert.deepEqual(await all(), done);
@@ -420,7 +420,7 @@ END $$`;
 const receipts = "SELECT kind, records, digest, recorded_at FROM conversion_receipt ORDER BY kind";
 const kept = async (run: Scenario) => {
 	const [row] = await run.query(
-		"SELECT to_regclass('public.personal_goal') IS NOT NULL AS kept, (SELECT count(*)::int FROM databasechangelog WHERE id = 'g-last') AS applied",
+		"SELECT to_regclass('public.personal_goal') IS NOT NULL AS kept, (SELECT count(*)::int FROM databasechangelog WHERE id = '1798604671463-17') AS applied",
 	);
 	return row;
 };
