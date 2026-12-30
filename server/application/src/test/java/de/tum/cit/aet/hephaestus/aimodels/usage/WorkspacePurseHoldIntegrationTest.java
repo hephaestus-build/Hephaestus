@@ -83,7 +83,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
             modelPool.setDisplayName("Shared");
             modelPool.setMaxConcurrentCalls(1);
             long pool = pools.saveAndFlush(modelPool).getId();
-            pools.lockAdmission(pool).orElseThrow();
+            assertThat(pools.lockAdmission(pool)).isPresent();
             pools.waitForTurn(pool, first, wide);
             pools.waitForTurn(pool, first, wide);
             pools.waitForTurn(pool, first, next);
