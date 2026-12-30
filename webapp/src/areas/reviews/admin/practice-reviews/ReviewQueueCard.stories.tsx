@@ -122,14 +122,16 @@ export const TestWorkspace = meta.story({
 			"2 running",
 			"Needs a look: 1 d 18 h oldest wait",
 		]);
-		// A waiting review says how long it has waited since its request, not "0 s".
+		// The waiting review is among the first in line, so its wait opens it.
+		canvas.getByRole("link", { name: "1 d 18 h oldest wait, needs a look: open that review" });
+		// Its row says how long it has waited.
 		await expect(
 			canvas.getByRole("table", { name: "First in the queue" }).querySelectorAll("tbody tr")[2],
-		).toHaveTextContent("Waiting1 d 18 h");
+		).toHaveTextContent("1 d 18 h");
 		// Only what opens its reviews is a figure; the merge's share is said in the (i).
 		await expect(figuresIn(canvas, "Review time figures")).toEqual(["272 finished"]);
-		// Running and finished counts open their reviews.
-		for (const name of ["2 running", "272 finished"]) {
+		// Waiting, running and finished counts open their reviews.
+		for (const name of ["1 waiting", "2 running", "272 finished"]) {
 			canvas.getByRole("link", { name });
 		}
 	},
