@@ -14,10 +14,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -40,7 +39,7 @@ class GitHubIssueDependencySyncServiceTest {
         var providers = mock(IdentityProviderLookup.class);
         var repositories = mock(RepositoryRepository.class);
         var targets = mock(SyncTargetProvider.class);
-        var clients = mock(GitHubGraphQlClientProvider.class);
+        var content = mock(GitHubContent.class);
         when(targets.getSyncMetadata(eq(1L), any()))
                 .thenReturn(Optional.of(new SyncMetadata(1L, "Workspace", "owner", null, null, null, null)));
         when(targets.getSyncTargetsForScope(1L, IntegrationKind.GITHUB))
@@ -52,19 +51,17 @@ class GitHubIssueDependencySyncServiceTest {
                 repositories,
                 providers,
                 targets,
-                clients,
-                mock(GitHubSyncProperties.class),
                 mock(GitHubExceptionClassifier.class),
                 mock(SyncSchedulerProperties.class),
                 mock(GitHubIssueProcessor.class),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
-                mock(GitHubGraphQlSyncCoordinator.class));
+                GitHubRepositoryPagesFixture.reads(content));
 
         assertThatIllegalStateException()
                 .isThrownBy(() -> service.syncDependenciesForScope(1L))
                 .withMessage("IdentityProvider not found for type=GITHUB, serverUrl=https://github.com");
 
-        verifyNoInteractions(clients, repositories);
+        verifyNoInteractions(content, repositories);
         verify(targets, never()).updateScopeSyncTimestamp(anyLong(), any(), any(), any());
     }
 }

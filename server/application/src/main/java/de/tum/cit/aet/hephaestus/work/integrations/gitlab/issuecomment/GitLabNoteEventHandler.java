@@ -1,17 +1,13 @@
-package de.tum.cit.aet.hephaestus.mentor.integrations.gitlab.issuecomment;
+package de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.workspace.GitLabCommentReplySink;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
-import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher.Command;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabWebhookContextResolver;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.GitLabReviewReconciler;
@@ -22,15 +18,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
-import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommandStored;
 import java.time.Instant;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 /** Handles GitLab note webhook events, routing to the appropriate processor by noteable type. */
 @Component
@@ -45,7 +40,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
     private final GitLabWebhookContextResolver contextResolver;
     private final GitLabUserService userService;
     private final GitLabReviewReconciler reviewReconciler;
-    private final ReviewCommandPublisher commands;
+    private final ApplicationEventPublisher events;
 
     GitLabNoteEventHandler(
             GitLabIssueCommentProcessor issueCommentProcessor,
@@ -54,32 +49,14 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             GitLabWebhookContextResolver contextResolver,
             GitLabUserService userService,
             GitLabReviewReconciler reviewReconciler,
-            ReviewCommandPublisher commands) {
+            ApplicationEventPublisher events) {
         this.issueCommentProcessor = issueCommentProcessor;
         this.diffNoteProcessor = diffNoteProcessor;
         this.mergeRequestReadiness = mergeRequestReadiness;
         this.contextResolver = contextResolver;
         this.userService = userService;
         this.reviewReconciler = reviewReconciler;
-        this.commands = commands;
-    }
-
-    // The merge request can be indexed in this transaction. Register the command before the note commits.
-    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void onSyncedCommand(SyncedReviewCommand command) {
-        if (!IntegrationKind.GITLAB.equals(command.kind()) || !commands.canRecover(command)) return;
-        String gid = command.discussionId();
-        String prefix = "gid://gitlab/Discussion/";
-        String discussion = gid != null && gid.startsWith(prefix) ? gid.substring(prefix.length()) : null;
-        commands.publish(new Command(
-                command.kind(),
-                command.workspaceId(),
-                command.connectionId(),
-                command.providerId(),
-                command.pullRequestId(),
-                command.authorId(),
-                command.commentId(),
-                GitLabCommentReplySink.address(command.pullRequestNativeId(), discussion)));
+        this.events = events;
     }
 
     @Override
@@ -183,7 +160,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                 && ReviewCommand.matches(note.note())
                 && ReviewCommand.matches(body)
                 && delivery.connectionId() != null) {
-            handleBotCommand(event, context, pull, safeProjectPath, delivery.connectionId(), attempt);
+            handleBotCommand(event, context, pull, projectPath, delivery.connectionId(), attempt);
         }
     }
 
@@ -214,7 +191,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
             GitLabNoteEventDTO event,
             ProcessingContext context,
             PullRequest pull,
-            String safeProjectPath,
+            String projectPath,
             long connectionId,
             EventSteps attempt) {
         var attrs = Objects.requireNonNull(event.objectAttributes());
@@ -229,7 +206,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
         if (user == null || user.id() == null || providerId == null || scopeId == null || attrs.id() == null) {
             log.warn(
                     "Bot command: no identifiable author on the note payload, projectPath={}, mrIid={}, noteId={}",
-                    safeProjectPath,
+                    sanitizeForLog(projectPath),
                     pull.getNumber(),
                     attrs.id());
             return;
@@ -237,7 +214,7 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
 
         Long authorId = user.id();
         if (user.username() == null || userService.erased(providerId, authorId)) return;
-        commands.publish(new Command(
+        events.publishEvent(new ReviewCommandStored(
                 IntegrationKind.GITLAB,
                 scopeId,
                 connectionId,
@@ -245,6 +222,9 @@ public class GitLabNoteEventHandler extends GitLabEventHandling<GitLabNoteEventD
                 pull.getId(),
                 authorId,
                 attrs.id(),
-                GitLabCommentReplySink.address(pull.getNativeId(), attrs.discussionId())));
+                projectPath,
+                pull.getNumber(),
+                pull.getNativeId(),
+                attrs.discussionId()));
     }
 }

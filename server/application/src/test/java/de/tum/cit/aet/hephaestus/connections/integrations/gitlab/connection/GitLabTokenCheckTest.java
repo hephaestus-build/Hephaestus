@@ -426,7 +426,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
         new ApplicationContextRunner()
                 .withBean(GitLabClient.class, () -> mock(GitLabClient.class))
                 .withUserConfiguration(GitLabTokenCheck.class, GitLabTokenValidationService.class)
-                .withBean(ConfiguredGitLabInstance.class, () -> mock(ConfiguredGitLabInstance.class))
+                .withBean(GitLabServers.class, () -> mock(GitLabServers.class))
                 .withPropertyValues("hephaestus.integration.gitlab.enabled=" + enabled)
                 .run(context ->
                         assertThat(context.getBeansOfType(TokenCheck.class)).hasSize(checks));

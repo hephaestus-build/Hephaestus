@@ -123,6 +123,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
         lenient()
                 .when(tools.severalConnections(any()))
                 .thenAnswer(call -> call.<IntegrationKind>getArgument(0).family() == IntegrationFamily.SCM);
+        lenient()
+                .when(tools.storesDataByConnection(any()))
+                .thenAnswer(call -> !IntegrationKind.SLACK.equals(call.getArgument(0)));
     }
 
     @Test
@@ -264,24 +267,32 @@ class ConnectionCatalogTest extends BaseUnitTest {
                         tuple(IntegrationKind.GITLAB, null, IntegrationNextAction.CONNECT, null));
     }
 
-    /** The data of Outline belongs to the workspace, so another wiki waits too. */
+    /** The rows of Slack name only the workspace, so another team waits. Those of Outline name their connection. */
     @Test
-    void shouldHoldUpTheWholeToolWhenItsWorkspaceDataIsBeingErased() {
+    void shouldHoldUpTheWholeToolOnlyWhenItsDataNamesNoConnection() {
         var due = Instant.EPOCH.plusSeconds(7);
         when(erasures.isDue(any())).thenAnswer(call -> due.equals(call.getArgument(0)));
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.OUTLINE, IntegrationKind.SLACK));
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
-                .thenReturn(List.of(removed(8, IntegrationKind.OUTLINE, due)));
+                .thenReturn(List.of(removed(8, IntegrationKind.OUTLINE, due), removed(9, IntegrationKind.SLACK, due)));
 
         offer(IntegrationKind.OUTLINE, IntegrationKind.SLACK);
         assertThat(catalog.catalog(1L))
                 .extracting(
                         IntegrationCatalogEntryDTO::kind,
-                        IntegrationCatalogEntryDTO::severalConnections,
+                        IntegrationCatalogEntryDTO::connectionId,
+                        IntegrationCatalogEntryDTO::nextAction,
                         IntegrationCatalogEntryDTO::noActionReason)
                 .containsExactlyInAnyOrder(
-                        tuple(IntegrationKind.OUTLINE, false, IntegrationNoActionReason.ERASING),
-                        tuple(IntegrationKind.SLACK, false, null));
+                        tuple(IntegrationKind.OUTLINE, null, IntegrationNextAction.CONNECT, null),
+                        tuple(
+                                IntegrationKind.SLACK,
+                                9L,
+                                IntegrationNextAction.NONE,
+                                IntegrationNoActionReason.ERASING));
+        assertThat(catalog.listForWorkspace(1L))
+                .extracting(ConnectionDetailDTO::id, ConnectionDetailDTO::noActionReason)
+                .contains(tuple(8L, IntegrationNoActionReason.ERASING));
     }
 
     @Test

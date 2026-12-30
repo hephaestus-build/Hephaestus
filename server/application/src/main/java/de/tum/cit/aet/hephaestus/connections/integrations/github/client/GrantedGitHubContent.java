@@ -70,7 +70,7 @@ record GrantedGitHubContent(
             var gaps = new ArrayList<Gap>();
             for (var error : errors) {
                 var cause = reason(ProviderReply.graphQlSignal(response, null, other -> !error.equals(other)));
-                if (error.getPath() == null || error.getPath().isEmpty()) return new Failed(cause);
+                if (error.getPath() == null || error.getPath().isEmpty()) return new Failed(cause, "");
                 gaps.add(new Gap(error.getPath(), cause));
             }
             var reset = limits.latest(bound.limit(), Count.GRAPHQL)

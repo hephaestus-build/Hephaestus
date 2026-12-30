@@ -127,6 +127,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         lenient()
                 .when(tools.connectableKinds())
                 .thenReturn(TestTool.connectable().collect(Collectors.toSet()));
+        for (var kind : List.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.OUTLINE))
+            lenient().when(tools.storesDataByConnection(kind)).thenReturn(true);
         workspace = new Workspace();
         workspace.setId(7L);
         lenient()
@@ -490,9 +492,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .hasMessageContaining("Erase now");
         assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
                 .doesNotThrowAnyException();
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "100"))
-                .isInstanceOf(ConnectionDataKeptException.class)
-                .hasMessageContaining("still erasing");
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "200"))
+                .as("each stored row of Outline names its connection")
+                .doesNotThrowAnyException();
     }
 
     @Test

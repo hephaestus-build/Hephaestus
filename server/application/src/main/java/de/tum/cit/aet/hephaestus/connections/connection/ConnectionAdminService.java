@@ -154,6 +154,16 @@ public class ConnectionAdminService {
         }
     }
 
+    /** Only the settings of source control name a connection, so an admin could not choose between two of another tool. */
+    private void refuseSecondConnection(long workspaceId, IntegrationKind kind, ConnectionConfig config) {
+        if (kind.family() != IntegrationFamily.SCM
+                && connectionRepository.findViewsByWorkspaceId(workspaceId).stream()
+                        .anyMatch(other -> other.active()
+                                && other.kind().equals(kind)
+                                && !Objects.equals(other.providerAccountId(), config.providerAccountId())))
+            throw alreadyConnected(kind, null);
+    }
+
     public static void requireAdmin(boolean held) {
         if (!held)
             throw new AccessForbiddenException(
@@ -193,6 +203,7 @@ public class ConnectionAdminService {
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
         adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
+        refuseSecondConnection(workspaceId, kind, config);
         // A workspace has one row for each account, so a disconnected one is connected again with the fresh config and
         // credentials. The check that made `inline` allows the lifecycle to do so.
         var previous = switch (inline) {

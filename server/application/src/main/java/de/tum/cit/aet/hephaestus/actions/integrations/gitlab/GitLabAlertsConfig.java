@@ -12,6 +12,7 @@ public class GitLabAlertsConfig {
         var kind = IntegrationKind.GITLAB;
         return Tool.syncing(
                 kind,
+                "/scm",
                 "token",
                 "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.",
                 "");

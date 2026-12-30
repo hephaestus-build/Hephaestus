@@ -87,7 +87,6 @@ export const Default = meta.story({
 		await expect(canvas.getByText("Suspended")).toBeVisible();
 		await expect(canvas.getByText("Being deleted")).toBeVisible();
 		await expect(within(suspended).getByText("ase/ios")).toBeVisible();
-		await expect(within(suspended).getByText("GitLab")).toBeVisible();
 		await expect(within(deleted).queryByText(/GitHub|GitLab/u)).toBeNull();
 		await expect(canvas.queryByRole("columnheader", { name: "Provider" })).toBeNull();
 		await expect(

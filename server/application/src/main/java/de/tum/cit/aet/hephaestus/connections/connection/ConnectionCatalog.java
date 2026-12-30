@@ -55,8 +55,11 @@ public class ConnectionCatalog {
             } else if (!active.isEmpty()) {
                 for (var row : active) entries.add(catalogEntry(workspaceId, kind, row, rows));
             } else {
-                entries.add(catalogEntry(
-                        workspaceId, kind, same.stream().max(RECONNECT).orElse(null), rows));
+                // The erasure of one account holds up no other account if each row names its connection.
+                var offered = same.stream()
+                        .filter(row -> !tools.storesDataByConnection(kind) || !erasures.isDue(row.eraseAfter()))
+                        .max(RECONNECT);
+                entries.add(catalogEntry(workspaceId, kind, offered.orElse(null), rows));
             }
         }
         return List.copyOf(entries);
@@ -114,11 +117,10 @@ public class ConnectionCatalog {
             IntegrationKind kind, @Nullable SummaryRow row, List<SummaryRow> rows) {
         if (row != null && !live(row)) {
             var same = rows.stream().filter(other -> other.kind().equals(kind)).toList();
-            boolean several = tools.severalConnections(kind);
-            if (!several && same.stream().anyMatch(ConnectionCatalog::live))
+            if (!tools.severalConnections(kind) && same.stream().anyMatch(ConnectionCatalog::live))
                 return IntegrationNoActionReason.OTHER_CONNECTED;
-            // The data of a tool with one connection belongs to the workspace, so an erasure holds up every account.
-            if (several
+            // Data that names only the workspace is erased for every account, so its erasure holds up each of them.
+            if (tools.storesDataByConnection(kind)
                     ? erasures.isDue(row.eraseAfter())
                     : same.stream().anyMatch(other -> erasures.isDue(other.eraseAfter())))
                 return IntegrationNoActionReason.ERASING;

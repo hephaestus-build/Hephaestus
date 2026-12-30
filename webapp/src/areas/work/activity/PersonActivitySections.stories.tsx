@@ -5,9 +5,10 @@ import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story
 import { withStandardPage } from "@/stories/decorators";
 import { HeldCopy } from "@/stories/held-copy";
 
+import { memberRepositoryState } from "./ActivityRepositories";
 import { ActivityTiles } from "./ActivityTiles";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
-import { memberRepositoryState, PersonActivitySections } from "./PersonActivitySections";
+import { PersonActivitySections } from "./PersonActivitySections";
 
 const copy: CopyWorkActionProps = {
 	open: false,

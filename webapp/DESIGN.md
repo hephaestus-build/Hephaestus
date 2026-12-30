@@ -565,6 +565,7 @@ A press on the page closes the stack. A press on Back or Escape closes the front
 Use `DrawerHeader` and `DrawerBody` for a read-only panel. Keep a visible close button in the header.
 Add `DrawerFooter` when the panel has actions that must stay in view. Each region reaches both edges of the panel.
 Only `DrawerBody` scrolls.
+A direct child of `DrawerBody` does not shrink, so a caller may make the body a flex column to space its blocks.
 
 - **A form's actions are the level's `DrawerFooter`.** Thus, the `<form>` is the level.
   It uses `flex

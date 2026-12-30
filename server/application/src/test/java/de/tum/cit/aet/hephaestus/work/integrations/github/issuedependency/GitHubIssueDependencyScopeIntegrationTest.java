@@ -3,10 +3,6 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
@@ -21,9 +17,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -50,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
@@ -96,16 +91,13 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
     private GitHubIssueDependencySyncService dependencyService;
 
     @Autowired
-    private GitHubSyncProperties syncProperties;
-
-    @Autowired
     private SyncSchedulerProperties schedulerProperties;
 
     @Autowired
     private GitHubExceptionClassifier classifier;
 
     @Autowired
-    private GitHubGraphQlSyncCoordinator coordinator;
+    private ApplicationContext context;
 
     @Autowired
     private SourceWrites writes;
@@ -470,20 +462,16 @@ class GitHubIssueDependencyScopeIntegrationTest extends BaseIntegrationTest {
                 .mutate()
                 .interceptor(route)
                 .build();
-        var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         return new GitHubIssueDependencySyncService(
                 issues,
                 repositories,
                 providerLookup,
                 syncTargets,
-                boundary,
-                syncProperties,
                 classifier,
                 schedulerProperties,
                 processor,
                 writes,
-                coordinator);
+                GitHubRepositoryPagesFixture.overStoredConnections(context, client));
     }
 
     private static String page(long repositoryId, String node) {

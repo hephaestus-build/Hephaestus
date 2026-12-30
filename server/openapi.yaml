@@ -10782,6 +10782,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConnectionMembers"
           description: The stored choice and its effect
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The body has no choice
         "403":
           content:
             application/problem+json:

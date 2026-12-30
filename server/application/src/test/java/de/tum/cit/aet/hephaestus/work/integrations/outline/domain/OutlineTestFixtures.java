@@ -31,10 +31,14 @@ public final class OutlineTestFixtures {
     private OutlineTestFixtures() {}
 
     public static Connection connection(ConnectionRepository connections, Workspace workspace) {
+        return connection(connections, workspace, "https://wiki.example.com");
+    }
+
+    public static Connection connection(ConnectionRepository connections, Workspace workspace, String serverUrl) {
         var connection = new Connection(
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
-                new OutlineConfig("https://wiki.example.com", UUID.randomUUID().toString()));
+                new OutlineConfig(serverUrl, UUID.randomUUID().toString()));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

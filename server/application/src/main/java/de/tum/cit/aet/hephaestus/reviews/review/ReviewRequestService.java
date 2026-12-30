@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeLabels;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -18,17 +19,21 @@ import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @ConditionalOnServerRole
@@ -42,6 +47,7 @@ public class ReviewRequestService {
     private final WorkspaceAdminAssurance adminAssurance;
     private final ItemDescriptorRegistry descriptors;
     private final ReviewRequestAdmission admission;
+    private final ReviewRequestTransactions transactions;
     private final ActingItems acting;
 
     public boolean mayRequest(long workspaceId, ItemSnapshot snapshot, long accountId) {
@@ -109,9 +115,77 @@ public class ReviewRequestService {
             BooleanSupplier admin,
             @Nullable UUID requestKey,
             ReviewRequest.@Nullable CommentAnswer answer) {
-        // Admission refuses the item that is asked for when the connection that acts has not imported it.
-        long itemId = acting.of(workspaceId, requestedItemId).orElse(requestedItemId);
-        var item = items.require(workspaceId, itemId);
+        var item = toReview(workspaceId, requestedItemId);
+        try {
+            var pinned = check(item, accountId, admin);
+            var id = reviews.request(asked(pinned, accountId)
+                    .requestKey(requestKey)
+                    .requestDigest(
+                            requestKey == null ? null : CanonicalDigest.sha256Hex(requestedItemId + ":" + accountId))
+                    .commentAnswer(answer)
+                    .build());
+            return new ReviewRequestOutcomeDTO(ReviewRequestStatus.SUBMITTED, id, null);
+        } catch (ReviewRequestRefused refused) {
+            return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, refused.reason());
+        }
+    }
+
+    /**
+     * Why a request that the reader makes now would be refused, as one sentence for them; empty when they can make it.
+     * It starts with the checks of {@link #request(long, long, long)}, then {@link ReviewRequestAdmission#requireAdmissible}.
+     * It records nothing and asks for no passkey. It runs with no transaction, as the request does, because a refusal
+     * would roll the caller's back.
+     */
+    public Optional<String> refusal(ItemRef item, long accountId) {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("The check of a review request runs only outside a database transaction");
+        try {
+            var pinned = check(toReview(item.workspaceId(), item.itemId()), accountId, access::isAdmin);
+            var request = asked(pinned, accountId).build();
+            transactions.read(() -> {
+                admission.requireAdmissible(request, pinned);
+                return true;
+            });
+            return Optional.empty();
+        } catch (ReviewRequestRefused refused) {
+            return Optional.of(sentence(refused.reason()));
+        } catch (ReviewRequestRejected rejected) {
+            return Optional.of(Objects.requireNonNull(rejected.getBody().getDetail()));
+        } catch (AccessForbiddenException | ItemCaptureException unavailable) {
+            // One sentence for both. An admin who reads why the work cannot be read could learn a writer's AI choice.
+            return Optional.of(MentoringCopy.text("review-context.request-not-allowed"));
+        }
+    }
+
+    /** In the reader's own words where the reason is about them. */
+    private static String sentence(ReviewRequestReason reason) {
+        return switch (reason) {
+            case MEMBER_AI_DECLINED -> ReviewRefusal.OWN_AI_CHOICE.label().text();
+            case REQUESTER_QUOTA_EXHAUSTED -> ReviewRequestAdmission.OWN_QUOTA_EXHAUSTED;
+            default -> PracticeLabels.reviewRequestReason(reason).text();
+        };
+    }
+
+    /** Admission refuses the item that is asked for when the connection that acts has not imported it. */
+    private ItemRef toReview(long workspaceId, long requestedItemId) {
+        return items.require(
+                workspaceId, acting.of(workspaceId, requestedItemId).orElse(requestedItemId));
+    }
+
+    private static ReviewRequest.ReviewRequestBuilder asked(ItemSnapshot pinned, long accountId) {
+        return ReviewRequest.builder()
+                .workspaceId(pinned.item().workspaceId())
+                .itemId(pinned.item().itemId())
+                .kind(ReviewKind.ITEM)
+                .version(pinned.version())
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(accountId)
+                .practiceIds(List.of());
+    }
+
+    /** The work as it is now, when the workspace, the access of the person and their own AI choice allow the request. */
+    private ItemSnapshot check(ItemRef item, long accountId, BooleanSupplier admin) {
+        long workspaceId = item.workspaceId();
         // An item review is about a role holder. A kind without roles, such as a repository, has nobody to review, and
         // its pin would fetch the repository for nothing. The refusal precedes the access check: 422, not 403.
         if (descriptors.descriptorFor(item.kind()).map(d -> d.roles().isEmpty()).orElse(true))
@@ -119,30 +193,13 @@ public class ReviewRequestService {
         // What stops everybody comes first, then who may ask, then the choice of the person who asks, and then the
         // rest.
         // In any other order the answer tells the choices of the people apart (ADR 0125 decision 1).
-        var refusal = admission.refusalOfTheWorkspace(workspaceId);
-        if (refusal.isPresent())
-            return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, refusal.orElseThrow());
+        admission.refusalOfTheWorkspace(workspaceId).ifPresent(reason -> {
+            throw new ReviewRequestRefused(reason);
+        });
         var pinned = pin(item, admin);
         requireAllowed(mayRequest(workspaceId, pinned, accountId, admin));
         if (items.refusingWriters(pinned).contains(accountId)) throw ReviewPlanner.ownAiChoiceRefusal();
-        try {
-            var id = reviews.request(ReviewRequest.builder()
-                    .workspaceId(workspaceId)
-                    .itemId(itemId)
-                    .kind(ReviewKind.ITEM)
-                    .version(pinned.version())
-                    .origin(ReviewOrigin.REQUEST)
-                    .requestedById(accountId)
-                    .requestKey(requestKey)
-                    .requestDigest(
-                            requestKey == null ? null : CanonicalDigest.sha256Hex(requestedItemId + ":" + accountId))
-                    .practiceIds(List.of())
-                    .commentAnswer(answer)
-                    .build());
-            return new ReviewRequestOutcomeDTO(ReviewRequestStatus.SUBMITTED, id, null);
-        } catch (ReviewRequestRefused refused) {
-            return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, refused.reason());
-        }
+        return pinned;
     }
 
     /**

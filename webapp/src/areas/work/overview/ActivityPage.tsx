@@ -22,20 +22,17 @@ import { TabsContent } from "@/components/ui/tabs";
 
 import type { PersonalActivityView } from "@/areas/work/activity/activity-search";
 import { ActivityTiles } from "@/areas/work/activity/ActivityTiles";
-import { ActivityViews, ActivityPeriodSection } from "@/areas/work/activity/ActivityViews";
+import { ActivityViews } from "@/areas/work/activity/ActivityViews";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
-import {
-	type OpenWorkReviewNow,
-	NeedsYou,
-	OpenWorkSections,
-	type OpenWorkState,
-} from "@/areas/work/activity/OpenWorkSections";
+import { LazyNeedsYou, LazyOpenWork } from "@/areas/work/activity/LazyActivityLists";
+import type { OpenWorkReviewNow, OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
+
+import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
+import { ActivityPeriodSection } from "@/areas/work/activity/ActivityPeriodSection";
 import {
 	ActivityRepositories,
 	memberRepositoryState,
-} from "@/areas/work/activity/PersonActivitySections";
-
-import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
+} from "@/areas/work/activity/ActivityRepositories";
 import type { WorkTableState } from "@/areas/work/work-table";
 import { WorkList, type WorkListProps } from "@/areas/work/WorkList";
 import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
@@ -259,7 +256,7 @@ export function ActivityPage({
 		<PageLayout>
 			{header}
 			{notice}
-			{!itemsOnly && view === "timeline" && <NeedsYou state={openWork} groups={groups} />}
+			{!itemsOnly && view === "timeline" && <LazyNeedsYou state={openWork} groups={groups} />}
 			<ActivityViews
 				view={view}
 				onViewChange={onViewChange}
@@ -288,14 +285,14 @@ export function ActivityPage({
 						{groups ? (
 							<ActivityGroups state={groups}>
 								{(group) => (
-									<OpenWorkSections
+									<LazyOpenWork
 										state={{ status: "ready", openWork: group.openWork }}
 										reviewNow={reviewNow}
 									/>
 								)}
 							</ActivityGroups>
 						) : (
-							<OpenWorkSections state={openWork} reviewNow={reviewNow} />
+							<LazyOpenWork state={openWork} reviewNow={reviewNow} />
 						)}
 					</div>
 				</TabsContent>

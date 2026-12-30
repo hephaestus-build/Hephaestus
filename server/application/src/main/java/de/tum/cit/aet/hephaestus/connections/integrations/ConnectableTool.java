@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.integrations;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Set;
 import org.jspecify.annotations.NonNull;
@@ -15,8 +14,8 @@ import org.springframework.modulith.NamedInterface;
  * @param webhookPaths the addresses that the tool posts to: {@code /webhooks/<kind>}, or a path below it. {@code
  *     SecurityConfig} opens them without a sign-in, so the receiver behind each one checks the delivery before it stores
  *     anything
- * @param severalConnections whether a workspace can have more than one connection of the tool. Every row of its data
- *     then names its connection, so that one connection can end and be erased beside the others
+ * @param storesDataByConnection whether each stored row of the tool names its connection. The erasure of one connection
+ *     then leaves the data of another. Without it, a new account waits until the data of the former one is erased
  */
 @NamedInterface(name = "integrations", propagate = false)
 public record ConnectableTool(
@@ -25,20 +24,16 @@ public record ConnectableTool(
         Set<String> webhookPaths,
         @Nullable ScopeWordsDTO scope,
         boolean publicRepositoryProvesAccess,
-        boolean severalConnections) {
+        boolean storesDataByConnection) {
     public record ScopeWordsDTO(
             @NonNull String one, @NonNull String many) {}
 
     public ConnectableTool(IntegrationKind kind, boolean turnedOn, Set<String> webhookPaths) {
-        this(kind, turnedOn, webhookPaths, null, false, isSourceControl(kind));
+        this(kind, turnedOn, webhookPaths, null, false, false);
     }
 
     public ConnectableTool(IntegrationKind kind, boolean turnedOn, Set<String> webhookPaths, ScopeWordsDTO scope) {
-        this(kind, turnedOn, webhookPaths, scope, false, isSourceControl(kind));
-    }
-
-    private static boolean isSourceControl(IntegrationKind kind) {
-        return kind.family() == IntegrationFamily.SCM;
+        this(kind, turnedOn, webhookPaths, scope, false, false);
     }
 
     /** No declaration can open the address of another tool or a route outside {@code /webhooks/}. */

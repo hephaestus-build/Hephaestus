@@ -1957,11 +1957,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1L, DAY);
         var source = WorkspaceTestFixtures.sourceId(workspace.getId());
         var selector = "source:" + source;
-        get("/me/open-work", uri -> uri.queryParam("source", source))
+        status("/me/open-work", uri -> uri.queryParam("source", source))
                 .isOk()
                 .expectBody()
                 .returnResult();
-        get("/me/open-work", uri -> uri.queryParam("source", "0")).isNotFound().expectBody(Void.class);
+        status("/me/open-work", uri -> uri.queryParam("source", "0"))
+                .isNotFound()
+                .expectBody(Void.class);
         for (String endpoint : List.of("/me", "/me/work", "/me/work/list", "/people", "/work", "/work/list")) {
             get(endpoint, uri -> uri.queryParam("repo", selector, monitored.getNameWithOwner()))
                     .isOk()
@@ -4135,11 +4137,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var parameters =
                 UriComponentsBuilder.fromUri(query.apply(raw).build()).build().getQueryParams();
         String login = parameters.getFirst("login");
-        return sum(members(query).stream()
+        // The people have no filter by login: the sum picks the person here.
+        var people = query.andThen(uri -> uri.replaceQueryParam("login"));
+        return sum(members(people).stream()
                 .filter(p -> login == null || p.person().login().equals(login))
                 .map(person -> {
                     var detail = Objects.requireNonNull(
-                            get("/people/" + person.person().id(), query)
+                            get("/people/" + person.person().id(), people)
                                     .isOk()
                                     .expectBody(ActivityPersonDetailDTO.class)
                                     .returnResult()

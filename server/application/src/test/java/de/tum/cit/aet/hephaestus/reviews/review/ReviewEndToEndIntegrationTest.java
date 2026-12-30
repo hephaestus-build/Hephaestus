@@ -41,9 +41,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.mentor.integrations.github.issuecomment.GitHubIssueCommentEventHandler;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -98,6 +97,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO;
@@ -344,7 +344,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private GitLabProjectAdmission gitLabProjectAdmission;
 
     @Autowired
-    private GitLabCalls gitLabCalls;
+    private GitLabServers gitLabServers;
 
     @Autowired
     private List<ProviderEventProof> deliveryProofs;
@@ -982,7 +982,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Work commandWork(IdentityProviderType type) {
         if (type == IdentityProviderType.GITHUB) return work(type);
         // Webhook admission checks the connection and sender against the configured GitLab instance.
-        String url = gitLabCalls.defaultServerUrl();
+        String url = gitLabServers.require(null);
         var provider = gitProviderRepository
                 .findByTypeAndServerUrl(type, url)
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, url)));
@@ -1062,7 +1062,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             gitLabProjectAdmission,
                             json,
                             transactions,
-                            gitLabCalls.defaultServerUrl(),
+                            gitLabServers.require(null),
                             deliveryProofs)
                     .handle(
                             work.workspace(),

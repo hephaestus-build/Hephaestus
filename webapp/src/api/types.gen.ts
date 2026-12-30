@@ -22632,6 +22632,10 @@ export type UpdateConnectionMembersData = {
 
 export type UpdateConnectionMembersErrors = {
 	/**
+	 * The body has no choice
+	 */
+	400: ProblemDetail;
+	/**
 	 * The account is not an admin of this workspace
 	 */
 	403: ProblemDetail;

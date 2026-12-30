@@ -12,8 +12,8 @@ import type { ActivityCategoryChartState } from "./activity-category-chart";
 import { activityCategory } from "./activity-kind-defs";
 import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import { ActivityTrendChart } from "./ActivityTrendChart";
-import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
-import { CopyWorkAction } from "./CopyWorkAction";
+import type { ActivityWorkLogState, WorkLogSubject } from "./ActivityWorkLog";
+import { LazyWorkLog, LazyWorkLogCopy } from "./LazyActivityLists";
 
 export interface ActivityCategoryLevelProps {
 	nested?: boolean;
@@ -71,15 +71,9 @@ export function ActivityCategoryLevel({
 							level={3}
 							size="lg"
 							title="Timeline"
-							actions={
-								workLog.status === "ready" &&
-								workLog.items.length > 0 &&
-								workLog.copy !== undefined ? (
-									<CopyWorkAction {...workLog.copy} />
-								) : undefined
-							}
+							actions={<LazyWorkLogCopy state={workLog} />}
 						>
-							<ActivityWorkLog state={workLog} subject={subject} />
+							<LazyWorkLog state={workLog} subject={subject} />
 						</Section>
 					</>
 				) : (

@@ -12,11 +12,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentState;
@@ -52,13 +50,10 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
     private final GitHubUserProcessor users = mock(GitHubUserProcessor.class);
     private final GitHubPullRequestReviewCommentSyncService service = new GitHubPullRequestReviewCommentSyncService(
             threads,
-            mock(GitHubGraphQlClientProvider.class),
             comments,
             users,
-            mock(GitHubSyncProperties.class),
-            mock(GitHubExceptionClassifier.class),
-            mock(GitHubGraphQlSyncCoordinator.class),
-            SourceWritesFixture.over(mock(TransactionTemplate.class)));
+            SourceWritesFixture.over(mock(TransactionTemplate.class)),
+            GitHubRepositoryPagesFixture.reads(mock(GitHubContent.class)));
 
     @Test
     void shouldWaitForSubmissionBeforeStoringAThreadAndItsComments() {
