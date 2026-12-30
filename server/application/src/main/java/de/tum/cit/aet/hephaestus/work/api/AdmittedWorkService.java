@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
@@ -40,6 +41,7 @@ class AdmittedWorkService {
     private final IntegrationManifestRegistry manifests;
     private final ItemOrigins.References words;
     private final List<ItemReferenceSource> readers;
+    private final ActivityOutcomes outcomes;
     private final SystemSecrets secrets;
     private final Clock clock;
 
@@ -83,7 +85,9 @@ class AdmittedWorkService {
                 if (sameOrigin(root, child)) relations.add(new WorkRelationDTO(WorkRelationKind.CHILD, child.item()));
             }
         }
-        return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations);
+        var outcome =
+                outcomes.forReader(workspaceId, act.requireSelf(), List.of(id)).get(id);
+        return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations, outcome);
     }
 
     private static boolean sameOrigin(Admitted root, Admitted other) {

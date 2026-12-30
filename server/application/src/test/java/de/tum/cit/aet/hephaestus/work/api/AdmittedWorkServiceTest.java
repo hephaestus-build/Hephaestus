@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
@@ -30,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final WorkDirectoryIndex index = mock(WorkDirectoryIndex.class);
     private final PersonAct person = mock(PersonAct.class);
     private final ItemReferenceSource reader = mock(ItemReferenceSource.class);
+    private final ActivityOutcomes outcomes = mock(ActivityOutcomes.class);
     private final AdmittedWorkService work;
 
     AdmittedWorkServiceTest() {
@@ -54,6 +58,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 new IntegrationManifestRegistry(List.of(manifest)),
                 mock(ItemOrigins.References.class),
                 List.of(reader),
+                outcomes,
                 new SystemSecrets(new SecurityProperties("k".repeat(32), null, 1, null, null, false, 100, null, false)),
                 Clock.systemUTC());
     }
@@ -124,11 +129,16 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         for (var child : children) if (child.id() > 3) admitted.put(child.id(), preview(7));
         when(reader.preview(4, 9, children.stream().map(Candidate::ref).toList()))
                 .thenReturn(admitted);
+        var mine = new ActivityOutcomes.ActivityOutcomeDTO(
+                UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), Map.of("MET", 1));
+        when(outcomes.forReader(4, 9, List.of(2L))).thenReturn(Map.of(2L, mine));
         var opened = work.detail(4, person, "2");
+        assertThat(opened.outcome()).isEqualTo(mine);
         assertThat(opened.revision()).isEqualTo("r42");
         assertThat(opened.item().lastActivityAt()).isEqualTo(Instant.EPOCH);
         assertThat(opened.relations()).hasSize(10).allMatch(link -> link.kind() == WorkRelationKind.CHILD);
         assertThat(opened.relations().getFirst().item().id()).isEqualTo("4");
         assertThatThrownBy(() -> work.detail(4, person, "2")).isInstanceOf(EntityNotFoundException.class);
+        verify(outcomes).forReader(4, 9, List.of(2L));
     }
 }
