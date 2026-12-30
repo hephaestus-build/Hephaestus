@@ -103,7 +103,7 @@ A workspace member can see a monitored repository when Hephaestus confirms that 
 The same rule applies to repositories and repository labels on **People**.
 Workspace admins can see all monitored repositories.
 
-For a **GitHub App** workspace, change repository access in the app installation on GitHub.
+For a **GitHub App** installation, change repository access in the app installation on GitHub.
 Hephaestus mirrors the repositories that you grant to the app.
 
 For a **token-managed** workspace:
@@ -169,10 +169,11 @@ If you remove someone, the link stops working for everyone.
 Select **Create invitation link** to invite more people.
 To change an active link, select **Replace link**.
 
-If the workspace follows a Git provider, members and teams come from that service:
+A workspace can import members and teams from one connection.
+Adding another GitHub installation or GitLab group does not change that choice.
 
-- A GitHub App workspace mirrors organization members, teams, and repository access from GitHub.
-- A GitLab workspace mirrors the connected group. With **Selected projects**, members come from the chosen projects and the subgroups that contain them.
+- For GitHub, Hephaestus imports the members and teams of the organization.
+- For GitLab, Hephaestus imports the members and groups of the selected group. With **Selected projects**, members come from the chosen projects and the subgroups that contain them.
 
 If a member or team is wrong, correct it in GitHub or GitLab and wait for the next sync.
 To configure teams, open **People**, then the **Team setup** tab.
@@ -232,7 +233,7 @@ These changes send no email:
 
 - A change that lowers your own role.
 - A member who joins or leaves without the admin or owner role.
-- Roles read from the first member list imported from each GitHub or GitLab connection, including people already in the workspace.
+- Roles read from the first member list imported from the connection that supplies members, including people already in the workspace.
 
 A replacement connection starts with a silent first import too. Later grants and role changes send an email.
 
@@ -371,7 +372,7 @@ If an admin also suspended the workspace, select **Resume workspace** too.
 
 ### A closed workspace
 
-A workspace closes when someone uninstalls the Hephaestus app in GitHub.
+If someone uninstalls the Hephaestus app in GitHub, the workspace closes only if that installation was its last active GitHub or GitLab connection.
 A closed workspace is suspended, and its settings say that it is closed. They offer no **Resume workspace**.
 If the instance sends email, every owner with a verified address gets one about it, usually within one hour.
 The email comes again every 30 days while the workspace is closed and has no erasure date.

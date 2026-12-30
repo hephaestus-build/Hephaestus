@@ -72,7 +72,8 @@ export const GitHubApp = meta.story({
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
 		await expectSettledVisible(dialog);
-		await expect(dialog).toHaveAccessibleDescription(/removes its app installation from GitHub/u);
+		await expect(dialog).toHaveAccessibleDescription(/removes this GitHub App installation/u);
+		await expect(within(dialog).getByText("Activity from this connection")).toBeVisible();
 		await expect(within(dialog).queryByText("Still to do in GitHub")).toBeNull();
 	},
 });

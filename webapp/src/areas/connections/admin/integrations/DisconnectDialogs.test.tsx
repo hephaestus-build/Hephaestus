@@ -105,6 +105,10 @@ it.each(pages)(
 				onDisconnect,
 			),
 		);
+		if (name === "GitLab" || name === "GitHub") {
+			expect(dialog.textContent).toContain("Activity from this connection");
+			expect(dialog.textContent).toContain("work that another connection or workspace also uses");
+		}
 		expect(dialog.textContent).toContain("old.example.org");
 		expect(dialog.textContent).not.toContain("new.example.org");
 		await user.click(within(dialog).getByRole("button", { name: `Disconnect ${name}` }));

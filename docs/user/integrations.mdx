@@ -229,16 +229,20 @@ Hephaestus finds a refused Outline key at the next sync.
 
 ## Disconnect an integration
 
-Disconnecting erases the data that Hephaestus stored for the integration in this workspace.
-You cannot undo it. Reconnecting does not restore the erased practice results and feedback, and starts a new first sync.
+Check the account or group before you disconnect it.
+Hephaestus erases the data that it stored for this connection in this workspace.
+Other connections keep their activity and the work that they still use.
+
+You cannot undo a disconnect. If you reconnect, Hephaestus starts a new sync. It cannot restore erased practice results or feedback.
+
 Access ends first, then Hephaestus erases the data.
 If the erasure does not finish, Hephaestus tries again every ten minutes.
-Until then, you cannot connect the integration again, and its page says that Hephaestus still erases the data.
+The page shows when erasure is in progress. Wait until it ends before you reconnect that account.
 
 | Integration | Hephaestus erases | Hephaestus removes at the provider | You still do |
 | --- | --- | --- | --- |
-| GitHub | The issues, pull requests, comments and commits. The followed repositories and who can read them. Teams and memberships from GitHub. The activity history of the workspace. | The GitHub App installation, if the workspace uses the app | For a token-managed workspace, revoke the token in GitHub. |
-| GitLab | The issues, merge requests, comments and commits. The followed projects and who can read them. Teams and memberships from GitLab. The activity history of the workspace. | The group webhook, or the webhook of each project. The access token, if it is a group or project access token that no other workspace uses. | Revoke any other access token in GitLab, if no other workspace uses it. The dialog says if you need to. |
+| GitHub | The issues, pull requests, comments and commits. The followed repositories and who can read them. Teams, memberships and activity from this connection. | The GitHub App installation, if the workspace uses the app | For a token-managed workspace, revoke the token in GitHub. |
+| GitLab | The issues, merge requests, comments and commits. The followed projects and who can read them. Groups, memberships and activity from this connection. | The group webhook, or the webhook of each project. The access token, if it is a group or project access token that no other workspace uses. | Revoke any other access token in GitLab, if no other workspace uses it. The dialog says if you need to. |
 | Slack | Stored messages and threads. The list of monitored channels. Every question from Slack and its answer. Each person's permission to use their personal context in Slack. | The bot token, if no other Hephaestus workspace uses the same Slack workspace | Remove the Hephaestus app in Slack if no other workspace uses it. |
 | Outline | Mirrored documents and the list of collections | The webhook subscription | Revoke the API key in Outline. |
 
@@ -252,7 +256,7 @@ This stays:
 
 - Repositories, messages, and documents at the provider, with the feedback that Hephaestus already posted there
 - The workspace, its members, its practices, and all other messages in conversations with Hephaestus
-- The practice results and feedback about work in other tools
+- The practice results and feedback about work from other connections
 - The record that a review ran, and the history of the connection
 - For GitHub, GitLab and Outline, a receipt for each unfinished event, without its content, until the receipt expires
 - For GitHub and GitLab, synced work that another workspace also uses
@@ -319,8 +323,9 @@ If the workspace is suspended, resume it before you do any of this.
 If your instance operator turned the integration off, you cannot disconnect it until it is on again.
 
 To stop using GitHub but keep the workspace open, disconnect it in Hephaestus. Do not uninstall the app on GitHub.
-If you uninstall the Hephaestus GitHub App that the workspace uses on GitHub, Hephaestus closes the workspace.
-If you disconnected GitHub first, or the workspace uses another GitHub installation or GitLab now, the uninstall changes nothing.
+If you uninstall the app on GitHub, Hephaestus stops syncing that installation.
+The workspace closes only if that was its last active GitHub or GitLab connection.
+If you disconnected the installation first, the uninstall changes nothing.
 
 A closed workspace syncs nothing, and its members cannot open it. Its data stays.
 To reopen it, install the app again on the same GitHub organization or personal account ([when this does not work](./workspace#a-closed-workspace)).

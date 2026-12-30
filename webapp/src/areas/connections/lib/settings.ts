@@ -204,14 +204,14 @@ export const DISCONNECT_WORDS: Readonly<Record<DisconnectTool, DisconnectWords>>
 		...GITHUB,
 		alternative:
 			"To change which repositories Hephaestus can read, change the app installation on GitHub instead.",
-		stops: "Hephaestus stops syncing GitHub and removes its app installation from GitHub.",
+		stops: "Hephaestus stops syncing this account and removes this GitHub App installation.",
 		again:
 			"Install the Hephaestus app on GitHub again. Hephaestus then syncs the work again. Erased results and feedback do not come back.",
 	},
 	GITHUB_TOKEN: {
 		...GITHUB,
 		alternative: "To use a new token instead, replace the token above.",
-		stops: "Hephaestus stops syncing GitHub.",
+		stops: "Hephaestus stops syncing this GitHub account.",
 		again:
 			"Enter a new token and add each repository again. Hephaestus then syncs the work again. Erased results and feedback do not come back.",
 	},
@@ -219,9 +219,9 @@ export const DISCONNECT_WORDS: Readonly<Record<DisconnectTool, DisconnectWords>>
 		name: gitlab.name,
 		scm: gitlab,
 		alternative: "To use a new token instead, replace the token above.",
-		stops: "Hephaestus stops syncing GitLab.",
+		stops: "Hephaestus stops syncing this GitLab group.",
 		stopsWithToken:
-			"Hephaestus stops syncing GitLab. It also revokes its access token in GitLab, but not while silent mode is on. Everything else that uses a revoked token loses access.",
+			"Hephaestus stops syncing this GitLab group. It also revokes its access token in GitLab, but not while silent mode is on. Everything else that uses a revoked token loses access.",
 		again:
 			"Hephaestus syncs the work again. If you used selected projects, select them again. Erased results and feedback do not come back.",
 		answerSource: "this feedback",
