@@ -11,8 +11,10 @@ import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.actions.integrations.scm.RepositoryActions;
 import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -153,7 +155,9 @@ class GitLabThreadCalls {
             GitLabCalls.Access access, MergeRequest work, Class<T> body, String uri, Object... below) {
         try {
             return access.read(TIMEOUT, body, uri, variables(work, below)).getBody();
-        } catch (WebClientResponseException.NotFound gone) {
+        } catch (WebClientResponseException refusal) {
+            if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                    instanceof ProviderReply.NotFound)) throw refusal;
             access.read(TIMEOUT, User.class, MERGE_REQUEST, variables(work));
             return null;
         }

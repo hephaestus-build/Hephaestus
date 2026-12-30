@@ -101,7 +101,7 @@ class OutlineCommentCalls {
     }
 
     private Optional<Access> access(ActionPerformer.Target target) {
-        return outline.access(target.workspaceId()).filter(access -> access.connectionId() == target.connectionId());
+        return outline.access(target.workspaceId(), target.connectionId());
     }
 
     /** @return null when the connection or the user of its key is not confirmed. Then no comment is known as our own */

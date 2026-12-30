@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 
 /**
  * What one provider's adapter can do. The build and the server's start refuse a declared {@link Capability} without an
@@ -47,11 +46,6 @@ public interface IntegrationManifest {
 
     default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
         return descriptor.words().name();
-    }
-
-    /** Whether a stored native review commit identifies the current work head; unknown without that authority. */
-    default String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
-        return "UNKNOWN";
     }
 
     /**

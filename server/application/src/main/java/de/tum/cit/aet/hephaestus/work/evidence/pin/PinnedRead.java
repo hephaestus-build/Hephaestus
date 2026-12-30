@@ -20,13 +20,18 @@ record PinnedRead(
         JsonNode pin,
         String binding,
         SourceOperations.Snapshot snapshot,
+        long workspaceId,
         Function<SourceOperations.Tree, SourceOperations.Files> trees,
-        @Nullable Cache<List<Object>, JsonNode> repositoryReads) {
+        @Nullable Cache<Asked, JsonNode> repositoryReads) {
+    /** A question to a repository. The answer belongs to one workspace, and the binding to one reader of one version. */
+    record Asked(long workspaceId, String binding, JsonNode query) {}
+
     PinnedRead(JsonNode pin, String binding, SourceOperations.Snapshot snapshot) {
         this(
                 pin,
                 binding,
                 snapshot,
+                0,
                 _ -> {
                     throw new SecurityException();
                 },
@@ -44,7 +49,7 @@ record PinnedRead(
                 .orElse(new SourceOperations.Section(request.scope(), "unsupported", List.of(), List.of()));
         var tree = section.tree();
         if (tree != null && RepositoryRead.answers(request)) {
-            List<Object> asked = List.of(binding, query);
+            var asked = new Asked(workspaceId, binding, query);
             var known = repositoryReads == null ? null : repositoryReads.getIfPresent(asked);
             if (known != null) return known;
             var answer = repository(section, tree).read(pin, query, request);

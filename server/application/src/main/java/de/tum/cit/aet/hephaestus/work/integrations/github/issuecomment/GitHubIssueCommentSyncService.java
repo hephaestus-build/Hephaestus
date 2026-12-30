@@ -7,13 +7,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
-import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
-import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Coverage;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.Query;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -23,12 +20,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -85,7 +84,7 @@ public class GitHubIssueCommentSyncService {
         return comments(grant.connection().workspaceId(), issue, startCursor, grant);
     }
 
-    /** Fetch outside a transaction, then store the pages received before a stop in one fenced write. */
+    /** Each page is read outside a transaction and stored in its own fenced write, so a stop keeps the pages before it. */
     private SyncResult comments(long scopeId, Issue issue, @Nullable String startCursor, @Nullable Grant issueGrant) {
         if (issue == null || issue.getRepository() == null) {
             log.warn(
@@ -114,45 +113,48 @@ public class GitHubIssueCommentSyncService {
         String parent = issueGrant == null ? PULL_REQUEST_PARENT_PATH : ISSUE_PARENT_PATH;
         var text = new HashMap<>(Map.of("owner", ownerAndName.owner(), "name", ownerAndName.name()));
         if (startCursor != null) text.put("after", startCursor);
-        var args =
-                new Arguments(Map.copyOf(text), Map.of("number", issue.getNumber()), new Page(DEFAULT_PAGE_SIZE, true));
-        var result = reads.collect(
-                grant,
-                new Query<>(document, Waiter.SYNC, parent + ".comments", GHIssueComment.class),
-                args,
-                Coverage.KEEP_PARTIAL,
-                null,
-                (node, head) -> new FetchedComment(
-                        node,
-                        issueGrant == null
-                                ? new CommentRead(head, true, grant.connection().connectionId())
-                                : CommentRead.UNCONFIRMED));
-        int totalSynced = result.nodes().isEmpty()
-                ? 0
-                : sourceWrites.write(
-                        result.grant(), () -> storeComments(result.nodes(), repositoryId, issue.getNumber(), scopeId));
-        var refusal = result.refusal();
-        if (refusal != null) throw new InstallationRefusedException(refusal.installationId(), null);
+        int number = issue.getNumber();
+        var stored = new AtomicInteger();
+        var args = new Arguments(Map.copyOf(text), Map.of("number", number), new Page(DEFAULT_PAGE_SIZE, true));
+        var stop = reads.pages(
+                grant, ListQuery.nodes(document, parent + ".comments", GHIssueComment.class), args, page -> {
+                    var source = page.grant().connection();
+                    String head = issueGrant == null
+                            ? page.answer()
+                                    .at("/repository/pullRequest/headRefOid")
+                                    .stringValue(null)
+                            : null;
+                    var read = issueGrant == null
+                            ? new CommentRead(head, true, source.connectionId())
+                            : CommentRead.UNCONFIRMED;
+                    if (!page.items().isEmpty())
+                        stored.addAndGet(sourceWrites.write(
+                                GitHubReads.writeGrant(page.grant()),
+                                () -> storeComments(page.items(), read, repositoryId, number, scopeId)));
+                    return null;
+                });
+        // A deleted issue has no more comments. A missing pull request keeps its discussion partial.
+        if (issueGrant != null && stop == Stop.NOT_VISIBLE) stop = null;
+        int totalSynced = stored.get();
         log.debug(
                 "Completed remaining comment sync: repoName={}, issueNumber={}, additionalComments={}",
                 safeNameWithOwner,
                 issue.getNumber(),
                 totalSynced);
-        return SyncResult.ofListRead(!result.complete(), result.rateLimited(), totalSynced);
+        return SyncResult.ofListRead(stop, totalSynced);
     }
 
-    private record FetchedComment(GHIssueComment node, CommentRead read) {}
-
-    /** Stores the comments GitHub returned for one issue or pull request; the caller runs it in one transaction. */
-    private int storeComments(List<FetchedComment> comments, Long repositoryId, int issueNumber, Long scopeId) {
+    /** Stores one page of comments. The caller runs it in one transaction. */
+    private int storeComments(
+            List<GHIssueComment> comments, CommentRead read, Long repositoryId, int issueNumber, Long scopeId) {
         Repository repository = repositoryRepository
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow(() -> new IllegalStateException("Repository no longer exists during comment sync"));
         ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         int stored = 0;
         for (var comment : comments) {
-            GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(comment.node());
-            if (dto != null && commentProcessor.process(dto, issueNumber, context, comment.read()) != null) {
+            GitHubCommentDTO dto = GitHubCommentDTO.fromIssueComment(comment);
+            if (dto != null && commentProcessor.process(dto, issueNumber, context, read) != null) {
                 stored++;
             }
         }

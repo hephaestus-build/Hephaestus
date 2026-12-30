@@ -104,13 +104,13 @@ public interface WorkContributions {
     sealed interface Answer {}
 
     /** Accepted is not sent. Only {@link WorkContributionOutcomes} reports what the tool confirmed. */
-    record Accepted(List<Intake> changes) implements Answer {
+    record Accepted(List<Taken> changes) implements Answer {
         public Accepted {
             changes = List.copyOf(changes);
         }
     }
 
-    record Intake(String key, UUID copyId, boolean repeated) {}
+    record Taken(String key, UUID copyId, boolean repeated) {}
 
     /** Nothing was stored. The caller makes a new plan. */
     record Replan(Reason reason) implements Answer {}

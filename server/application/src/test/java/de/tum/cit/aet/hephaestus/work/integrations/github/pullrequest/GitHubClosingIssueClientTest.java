@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHIssueC
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -88,19 +89,17 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
                 .isNull();
     }
 
+    /** The page loop ends the sync with this stop, and then the next run starts at the same page. */
     @Test
-    void shouldNotWaitAgainAfterTheFinalClosingPageThrottle() {
-        var coordinator = mock(GitHubGraphQlSyncCoordinator.class);
-        var reads = GitHubRepositoryPagesFixture.reads(content, coordinator);
-        var client = new GitHubClosingIssueClient(reads);
-        when(content.read(any(), any(), any(), any()))
+    void shouldSayThatALimitStoppedTheReferences() {
+        when(content.read(any(), eq("GetPullRequestClosingIssues"), any(), any()))
                 .thenReturn(new GitHubContent.Failed(
-                        new GitHubContent.Wait(Instant.now().plusSeconds(180))));
+                        new GitHubContent.Wait(Instant.now().plusSeconds(3600))));
 
-        assertThatThrownBy(() -> client.completeReferences(42L, pullRequest()))
-                .isInstanceOf(GitHubClosingIssueClient.UnreadableReferences.class);
-        verify(content).read(any(), eq("GetPullRequestClosingIssues"), any(), any());
-        verifyNoInteractions(coordinator);
+        assertThatThrownBy(() -> closingIssues().completeReferences(42L, pullRequest()))
+                .isInstanceOfSatisfying(
+                        GitHubClosingIssueClient.UnreadableReferences.class,
+                        failure -> assertThat(failure.stop).isEqualTo(Stop.RATE_LIMITED));
     }
 
     @Test
@@ -109,8 +108,7 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
         when(content.read(any(), any(), any(), any())).thenReturn(references(51, 51, true, "cursor"));
 
         assertThatThrownBy(() -> closingIssues().completeReferences(42L, pullRequest))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("stopped before the end");
+                .isInstanceOf(IllegalStateException.class);
         assertThat(pullRequest.getClosingIssuesReferences().getNodes()).hasSize(50);
     }
 

@@ -210,13 +210,13 @@ describe("switching views", () => {
 		expect(screen.queryByRole("link", { name: "Practice setup" })).toBeNull();
 	});
 
-	it("lead from a person's own practices to their goal and plans", async () => {
+	it("lead from a person's own practices to their goals and plans", async () => {
 		const { router } = openAs("MEMBER", `${PRACTICES}?view=yours`);
 		await tabsOf("Practices");
-		fireEvent.click(screen.getByRole("link", { name: "Goal and plans" }));
+		fireEvent.click(screen.getByRole("link", { name: "Goals and plans" }));
 		await waitFor(() => expect(router.state.location.pathname).toBe("/our-work"));
-		const links = await tabsOf("Goal and plans");
-		expect(textOf(links)).toStrictEqual(["Goal", "Plans"]);
+		const links = await tabsOf("Goals and plans");
+		expect(textOf(links)).toStrictEqual(["Goals", "Plans"]);
 	});
 
 	it.each(["MEMBER", "ADMIN"] as const)("shows %s the directory without tabs", async (role) => {

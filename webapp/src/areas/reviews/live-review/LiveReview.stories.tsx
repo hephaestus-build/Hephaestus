@@ -4,7 +4,7 @@ import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import { withWidePage } from "@/stories/decorators";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
-import { exampleReview } from "./live-review-examples";
+import { exampleReview } from "./live-review-fixtures";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
 
 const ready = (review: ReturnType<typeof exampleReview>): LiveReviewState => ({
@@ -152,7 +152,10 @@ export const AllMet = meta.story({
 	},
 });
 
-/** One check reached its time limit. Its practice is not reviewed, and the other results stay. */
+/**
+ * One check reached its time limit. Its practice is not reviewed. The workflow run goes on, and the
+ * other results and their feedback stay.
+ */
 export const StepFailed = meta.story({
 	args: { state: ready(exampleReview({ failed: "default/personal/judge" })) },
 	play: async ({ canvas }) => {
@@ -168,8 +171,19 @@ export const StepFailed = meta.story({
 		await expect(
 			results.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),
 		).toBeVisible();
+		// The workflow run did not fail: each practice closes on its own.
 		const runs = within(canvas.getByRole("table", { name: "Workflow runs" }));
-		await expect(runs.getByText("Failed")).toBeVisible();
+		await expect(runs.queryByText("Failed")).toBeNull();
+		// The step that holds the checks ended, and it opens by itself to show the check that failed.
+		const steps = within(canvas.getByRole("treegrid", { name: "Steps" }));
+		await expect(steps.getByRole("rowheader", { name: /Check practices.*7 of 8/u })).toBeVisible();
+		await expect(
+			steps.getByRole("rowheader", { name: /Protect personal data.*Failed/u }),
+		).toBeVisible();
+		// The step after the checks ran.
+		await expect(
+			steps.getByRole("rowheader", { name: /Write the feedback/u }),
+		).not.toHaveTextContent("Skipped");
 	},
 });
 

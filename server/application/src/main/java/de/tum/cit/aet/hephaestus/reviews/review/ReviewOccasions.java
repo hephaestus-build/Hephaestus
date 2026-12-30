@@ -98,7 +98,7 @@ public class ReviewOccasions {
         Instant now = clock.instant();
         boolean changed = repository.record(ws, event.eventId(), fact, now) == 1;
         var stop = fact.stop();
-        if (stop != null && !(stop == ItemEventView.Stop.TIME_UNKNOWN && fact.itemVersion() != null)) {
+        if (stop != null && !waitsForItsVersion(stop, fact)) {
             var outcome = switch (stop) {
                 case DUPLICATE_VERSION -> OccasionSettlement.Outcome.DUPLICATE;
                 case VERSION_MOVED -> OccasionSettlement.Outcome.REFUSED_NEWEST;
@@ -119,6 +119,13 @@ public class ReviewOccasions {
                 changed = decide(ws, event.eventId(), state, decision.state(), decision.reason());
         } else if (changed && fact.itemVersion() != null) openTogether(ws, fact, now);
         return changed;
+    }
+
+    /** A change without a time stays open for work whose current version decides whether it still counts. */
+    private static boolean waitsForItsVersion(ItemEventView.Stop stop, ItemEventView fact) {
+        return stop == ItemEventView.Stop.TIME_UNKNOWN
+                && fact.itemVersion() != null
+                && ProductItemQuery.hasWorkVersion(fact.name().kind().value());
     }
 
     /**

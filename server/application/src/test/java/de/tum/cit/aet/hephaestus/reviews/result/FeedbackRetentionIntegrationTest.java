@@ -44,6 +44,9 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
     private FeedbackErasure erasure;
 
     @Autowired
+    private ResultRepository results;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -111,6 +114,26 @@ class FeedbackRetentionIntegrationTest extends BaseIntegrationTest {
                         deliveredLongAgo,
                         undeliveredOld))
                 .isZero();
+    }
+
+    @Test
+    void shouldKeepAResultReplacedWhenRetentionDeletesOnlyTheNewerOne() {
+        Scenario scenario = data.scenario();
+        long workspace = scenario.workspace().getId();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID cited = result(scenario, days(now, 9));
+        feedback(scenario, cited, days(now, 9), days(now, 1));
+        UUID newer = result(scenario, days(now, 8));
+        assertThat(results.findReplacedIds(workspace, new UUID[] {cited, newer}))
+                .containsExactly(cited);
+
+        retention.purgeWorkspace(workspace, days(now, 5));
+
+        assertThat(exists("result", newer)).isFalse();
+        assertThat(results.findReplacedIds(workspace, new UUID[] {cited})).containsExactly(cited);
+        assertThat(results.findReplacedIdsAt(workspace, new UUID[] {cited}, days(now, 9)))
+                .as("it held until the newer result came")
+                .isEmpty();
     }
 
     /**

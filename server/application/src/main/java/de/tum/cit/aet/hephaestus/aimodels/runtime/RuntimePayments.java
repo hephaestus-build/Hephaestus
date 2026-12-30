@@ -61,6 +61,7 @@ public class RuntimePayments {
     private final RunModelAdmission models;
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;
+    private final ModelCallOutcomes outcomes;
     private final JsonMapper json;
 
     /** @param workspace {@code null} for a report draft, whose {@code run} is the id of the report */
@@ -414,6 +415,8 @@ public class RuntimePayments {
         } else if (end.equals("usable") && state.path("saturated").asBoolean(false)) {
             learn(row, state, 0);
         }
+        // A late measurement of an uncertain call does not count that call again.
+        if (!state.has("settlement")) outcomes.ended(row, outcome(dispatched, throttled, end, body));
         state.put("settlement", digest).put("end", uncertain ? "uncertain" : end);
         if (measured != null)
             state.put("elapsedMs", body.path("usage").path("elapsedMs").longValue());
@@ -423,6 +426,15 @@ public class RuntimePayments {
         check(usage.complete(row.getId(), attempt.workspace(), charged), "conflict");
         counted.accept(charged);
         return recorded;
+    }
+
+    private static ModelCallOutcomes.Outcome outcome(boolean dispatched, boolean throttled, String end, JsonNode body) {
+        if (!dispatched) return ModelCallOutcomes.Outcome.REFUSED;
+        if (throttled) return ModelCallOutcomes.Outcome.THROTTLED;
+        // The runtime reports an answer that reached the output maximum as failed, with this reason.
+        boolean answered =
+                end.equals("usable") || body.path("reason").asString("").equals("ANSWER_TOO_LONG");
+        return answered ? ModelCallOutcomes.Outcome.FINISHED : ModelCallOutcomes.Outcome.FAILED;
     }
 
     private void learn(LlmUsageEvent row, JsonNode state, int cooldownMs) {

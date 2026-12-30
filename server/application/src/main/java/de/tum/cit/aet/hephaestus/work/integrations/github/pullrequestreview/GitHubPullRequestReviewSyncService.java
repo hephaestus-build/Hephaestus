@@ -1,52 +1,43 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.rethrowIfStopped;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlErrorUtils.isPullRequestRefused;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Arguments;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.Category;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier.ClassificationResult;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GraphQlConnectionOverflowDetector;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPageInfo;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads.ListQuery;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReview;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewComment;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewCommentConnection;
-import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHPullRequestReviewConnection;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO.GitHubReviewDTO;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.FieldAccessException;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,43 +53,30 @@ import org.springframework.transaction.annotation.Transactional;
 public class GitHubPullRequestReviewSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewSyncService.class);
-    private static final String QUERY_DOCUMENT = "GetPullRequestReviews";
-    private static final String REVIEW_COMMENTS_QUERY_DOCUMENT = "GetReviewComments";
+    private static final ListQuery<GHPullRequestReview> REVIEWS =
+            ListQuery.nodes("GetPullRequestReviews", "repository.pullRequest.reviews", GHPullRequestReview.class);
+    private static final ListQuery<GHPullRequestReviewComment> COMMENTS =
+            ListQuery.nodes("GetReviewComments", "node.comments", GHPullRequestReviewComment.class);
 
-    private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubPullRequestReviewProcessor reviewProcessor;
-    private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final SourceWrites sourceWrites;
-    private static final int MAX_RETRY_ATTEMPTS = 3;
+    private final GitHubReads reads;
 
     public GitHubPullRequestReviewSyncService(
-            GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubPullRequestReviewProcessor reviewProcessor,
-            GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
-            GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            SourceWrites sourceWrites) {
-        this.graphQlClientProvider = graphQlClientProvider;
+            SourceWrites sourceWrites,
+            GitHubReads reads) {
+        this.reads = reads;
         this.reviewProcessor = reviewProcessor;
-        this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
-        this.graphQlSyncHelper = graphQlSyncHelper;
         this.sourceWrites = sourceWrites;
     }
 
-    /**
-     * Synchronizes all reviews for a single pull request.
-     * <p>
-     * Note: When called from GitHubPullRequestSyncService, the first batch of reviews
-     * (up to 10) has already been processed inline. This method will re-process them
-     * (idempotent update) and fetch any remaining reviews. For better efficiency,
-     * consider using {@link #syncRemainingReviews(Long, PullRequest, String, int)} with
-     * a starting cursor.
-     */
+    /** Reads all reviews of a pull request from the first page. */
     public SyncResult syncForPullRequest(Long scopeId, PullRequest pullRequest) {
-        return syncRemainingReviews(scopeId, pullRequest, null, 0);
+        return syncRemainingReviews(scopeId, pullRequest, null);
     }
 
     /**
@@ -111,11 +89,9 @@ public class GitHubPullRequestReviewSyncService {
      * @param scopeId  the scope ID for authentication
      * @param pullRequest  the pull request to sync reviews for
      * @param startCursor  the cursor to start from (null to fetch all reviews)
-     * @param inlineCount  number of reviews already synced inline (for accurate overflow detection)
      * @return the reviews synced, and whether the read reached the end of them
      */
-    public SyncResult syncRemainingReviews(
-            Long scopeId, PullRequest pullRequest, @Nullable String startCursor, int inlineCount) {
+    public SyncResult syncRemainingReviews(Long scopeId, PullRequest pullRequest, @Nullable String startCursor) {
         if (pullRequest == null || pullRequest.getRepository() == null) {
             log.warn(
                     "Skipped review sync: reason=prOrRepositoryNull, prId={}",
@@ -133,207 +109,43 @@ public class GitHubPullRequestReviewSyncService {
         }
         RepositoryOwnerAndName ownerAndName = parsedName.get();
 
-        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
-
-        int totalSynced = 0;
-        int reviewsReceived = 0;
-        int reportedTotalCount = -1;
-        String cursor = startCursor;
-        boolean hasMore = true;
-        int pageCount = 0;
-        int retryAttempt = 0;
-        boolean rateLimited = false;
-        // A review page that was not stored, or a review whose comments were not all read, leaves the list unread.
-        boolean pageNotStored = false;
-        boolean commentsCut = false;
-
-        while (hasMore) {
-            // Check for interrupt (e.g., during application shutdown)
-            if (Thread.interrupted()) {
-                log.info(
-                        "Review sync interrupted (shutdown requested): repoName={}, prNumber={}, pageCount={}",
-                        safeNameWithOwner,
-                        pullRequest.getNumber(),
-                        pageCount);
-                Thread.currentThread().interrupt();
-                break;
+        var text = new HashMap<>(Map.of("owner", ownerAndName.owner(), "name", ownerAndName.name()));
+        if (startCursor != null) text.put("after", startCursor);
+        var args = new Arguments(
+                Map.copyOf(text), Map.of("number", pullRequest.getNumber()), new Page(DEFAULT_PAGE_SIZE, true));
+        var stored = new AtomicInteger();
+        // A review whose comments were not all read leaves the list unread too.
+        var commentsCut = new AtomicReference<@Nullable Stop>();
+        var stop = reads.pages(reads.begin(scopeId), REVIEWS, args, page -> {
+            Stop throttled = null;
+            for (var review : page.items()) {
+                var cut = completeComments(page.grant(), review);
+                if (cut == Stop.RATE_LIMITED) {
+                    throttled = cut;
+                    break;
+                }
+                if (cut != null && cut != Stop.HIDDEN_ENTRY) commentsCut.set(cut);
             }
-
-            pageCount++;
-            if (pageCount >= MAX_PAGINATION_PAGES) {
-                log.warn(
-                        "Reached maximum pagination limit for reviews: repoName={}, prNumber={}, limit={}",
-                        safeNameWithOwner,
-                        pullRequest.getNumber(),
-                        MAX_PAGINATION_PAGES);
-                break;
-            }
-
-            try {
-
-                SourceGrant pageGrant = sourceWrites.renewed(grant);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(QUERY_DOCUMENT)
-                        .variable("owner", ownerAndName.owner())
-                        .variable("name", ownerAndName.name())
-                        .variable("number", pullRequest.getNumber())
-                        .variable(
-                                "first",
-                                adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                        .variable("after", cursor));
-
-                if (isPullRequestRefused(response)) {
-                    return cursor == null
-                            ? SyncResult.abortedError(totalSynced)
-                            : SyncResult.completedWithWarnings(totalSynced);
-                }
-                if (response == null || !response.isValid()) {
-                    // Check if this is a NOT_FOUND error (PR deleted from GitHub)
-                    if (isNotFoundError(response, "repository.pullRequest")) {
-                        log.debug(
-                                "Skipped review sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
-                                safeNameWithOwner,
-                                pullRequest.getNumber());
-                        return SyncResult.completedWithWarnings(totalSynced);
-                    }
-                    ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
-                    if (classification != null) {
-                        if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                                classification,
-                                retryAttempt,
-                                MAX_RETRY_ATTEMPTS,
-                                "review sync",
-                                "prNumber",
-                                pullRequest.getNumber(),
-                                log))) {
-                            retryAttempt++;
-                            continue;
-                        }
-                        rateLimited = classification.category() == Category.RATE_LIMITED;
-                        break;
-                    }
-                    log.warn(
-                            "Invalid GraphQL response for reviews: repoName={}, prNumber={}, errors={}",
-                            safeNameWithOwner,
-                            pullRequest.getNumber(),
-                            response != null ? response.getErrors() : "null");
-                    break;
-                }
-
-                // Check if we should pause due to rate limiting
-                if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                    if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
-                            scopeId, "review sync", "prNumber", pullRequest.getNumber(), log)) {
-                        rateLimited = true;
-                        break;
-                    }
-                }
-
-                GHPullRequestReviewConnection connection =
-                        response.field("repository.pullRequest.reviews").toEntity(GHPullRequestReviewConnection.class);
-
-                if (connection == null || connection.getNodes() == null) {
-                    break;
-                }
-                if (connection.getNodes().isEmpty()) {
-                    hasMore = false;
-                    break;
-                }
-
-                if (reportedTotalCount < 0) {
-                    reportedTotalCount = connection.getTotalCount();
-                }
-                reviewsReceived += connection.getNodes().size();
-
-                // Fetch any remaining nested review comments before persistence
-                for (var graphQlReview : connection.getNodes()) {
-                    var commentsConnection = graphQlReview.getComments();
-                    if (commentsConnection != null) {
-                        var commentsPageInfo = commentsConnection.getPageInfo();
-                        if (commentsPageInfo != null && Boolean.TRUE.equals(commentsPageInfo.getHasNextPage())) {
-                            var read = fetchAllRemainingComments(
-                                    client, graphQlReview, commentsPageInfo.getEndCursor(), scopeId);
-                            if (read == SyncResult.Status.ABORTED_RATE_LIMIT) {
-                                rateLimited = true;
-                                break;
-                            }
-                            commentsCut |= read != SyncResult.Status.COMPLETED;
-                        }
-                    }
-                }
-
-                int pageSynced = persistReviewPage(
-                        pageGrant,
-                        connection.getNodes(),
-                        pullRequest.getId(),
-                        scopeId,
-                        repository,
-                        safeNameWithOwner,
-                        pullRequest.getNumber());
-                if (pageSynced < 0) {
-                    pageNotStored = true;
-                    break;
-                }
-                totalSynced += pageSynced;
-                if (rateLimited) break;
-
-                GHPageInfo pageInfo = connection.getPageInfo();
-                hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
-                retryAttempt = 0;
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
-            } catch (FieldAccessException e) {
-                // Check if this is a NOT_FOUND error (PR deleted from GitHub)
-                if (isNotFoundError(e.getResponse(), "repository.pullRequest")) {
-                    log.debug(
-                            "Skipped review sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
-                            safeNameWithOwner,
-                            pullRequest.getNumber());
-                    return SyncResult.completedWithWarnings(totalSynced);
-                }
-                log.error(
-                        "Failed to sync reviews: repoName={}, prNumber={}",
-                        safeNameWithOwner,
-                        pullRequest.getNumber(),
-                        e);
-                break;
-            } catch (Exception e) {
-                rethrowIfStopped(e);
-                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                        classification,
-                        retryAttempt,
-                        MAX_RETRY_ATTEMPTS,
-                        "review sync",
-                        "prNumber",
-                        pullRequest.getNumber(),
-                        log))) {
-                    rateLimited = classification.category() == Category.RATE_LIMITED;
-                    break;
-                }
-                retryAttempt++;
-            }
-        }
-
-        // Raw nodes received + inline reviews from the embedded first page (both counted by
-        // reviews.totalCount), vs totalCount. totalSynced is post-filter, so it can't be the comparand.
-        if (reportedTotalCount >= 0) {
-            GraphQlConnectionOverflowDetector.checkPaginated(
-                    "reviews",
-                    reviewsReceived + inlineCount,
-                    reportedTotalCount,
-                    hasMore,
-                    safeNameWithOwner + " PR #" + pullRequest.getNumber());
-        }
-
+            int count = persistReviewPage(
+                    GitHubReads.writeGrant(page.grant()),
+                    page.items(),
+                    pullRequest.getId(),
+                    scopeId,
+                    repository,
+                    safeNameWithOwner,
+                    pullRequest.getNumber());
+            if (count < 0) return Stop.FAILED;
+            stored.addAndGet(count);
+            return throttled;
+        });
+        if (stop == Stop.NOT_VISIBLE && startCursor == null) return SyncResult.abortedError(stored.get());
+        if (stop == null || stop == Stop.HIDDEN_ENTRY) stop = commentsCut.get();
         log.debug(
                 "Completed review sync for pull request: repoName={}, prNumber={}, reviewCount={}",
                 safeNameWithOwner,
                 pullRequest.getNumber(),
-                totalSynced);
-        return SyncResult.ofListRead(hasMore || pageNotStored || commentsCut, rateLimited, totalSynced);
+                stored.get());
+        return SyncResult.ofListRead(stop, stored.get());
     }
 
     /** Persists a page of reviews in a transaction of its own; -1 when the page was not stored. */
@@ -397,144 +209,26 @@ public class GitHubPullRequestReviewSyncService {
     }
 
     /**
-     * Fetches all remaining comments for a review when the initial query hit the pagination limit.
-     * This method modifies the graphQlReview's comments list in place by adding all fetched comments.
+     * Adds the comments that the page of a review did not carry.
      *
-     * @param client       the GraphQL client
-     * @param graphQlReview the review to fetch remaining comments for
-     * @param startCursor  the cursor to start fetching from
+     * @return why not all comments were read, or null
      */
-    private SyncResult.Status fetchAllRemainingComments(
-            HttpGraphQlClient client, GHPullRequestReview graphQlReview, String startCursor, Long scopeId) {
-        String reviewId = graphQlReview.getId();
-        GHPullRequestReviewCommentConnection existingComments = graphQlReview.getComments();
-        if (existingComments == null || existingComments.getNodes() == null) {
-            return SyncResult.Status.COMPLETED;
-        }
-
-        // Create a mutable list to collect all comments
-        List<GHPullRequestReviewComment> allComments = new ArrayList<>(existingComments.getNodes());
-
-        String cursor = startCursor;
-        boolean hasMore = true;
-        boolean rateLimited = false;
-        int fetchedPages = 0;
-        int reportedTotalCount = -1;
-        int retryAttempt = 0;
-
-        while (hasMore) {
-            // Check for interrupt (e.g., during application shutdown)
-            if (Thread.interrupted()) {
-                log.info(
-                        "Review comments fetch interrupted (shutdown requested): reviewId={}, fetchedPages={}",
-                        reviewId,
-                        fetchedPages);
-                Thread.currentThread().interrupt();
-                break;
+    private @Nullable Stop completeComments(Grant source, GHPullRequestReview review) {
+        var comments = review.getComments();
+        if (comments == null
+                || comments.getNodes() == null
+                || comments.getPageInfo() == null
+                || !comments.getPageInfo().getHasNextPage()) return null;
+        var args = new Arguments(Map.of("reviewId", review.getId()), Map.of(), new Page(LARGE_PAGE_SIZE, true));
+        return switch (reads.rest(source, COMMENTS, args, comments.getNodes(), true, comments.getPageInfo())) {
+            case Whole<GHPullRequestReviewComment>(var all) -> {
+                comments.setNodes(all);
+                yield null;
             }
-
-            fetchedPages++;
-            if (fetchedPages > MAX_PAGINATION_PAGES) {
-                log.warn(
-                        "Reached maximum pagination limit for review comments: reviewId={}, limit={}",
-                        reviewId,
-                        MAX_PAGINATION_PAGES);
-                break;
+            case Incomplete<GHPullRequestReviewComment>(var some, var stop) -> {
+                comments.setNodes(some);
+                yield stop;
             }
-
-            try {
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(
-                                REVIEW_COMMENTS_QUERY_DOCUMENT)
-                        .variable("reviewId", reviewId)
-                        .variable(
-                                "first",
-                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                        .variable("after", cursor));
-
-                if (response == null || !response.isValid()) {
-                    ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
-                    if (classification != null) {
-                        if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                                classification,
-                                retryAttempt,
-                                MAX_RETRY_ATTEMPTS,
-                                "review comments fetch",
-                                "reviewId",
-                                reviewId,
-                                log))) {
-                            retryAttempt++;
-                            continue;
-                        }
-                        rateLimited = classification.category() == Category.RATE_LIMITED;
-                        break;
-                    }
-                    log.warn(
-                            "Invalid GraphQL response for review comments: reviewId={}, errors={}",
-                            reviewId,
-                            response != null ? response.getErrors() : "null");
-                    break;
-                }
-
-                // Check if we should pause due to rate limiting
-                if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
-                    if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
-                            scopeId, "review comments fetch", "reviewId", reviewId, log)) {
-                        rateLimited = true;
-                        break;
-                    }
-                }
-
-                GHPullRequestReviewCommentConnection commentsConnection =
-                        response.field("node.comments").toEntity(GHPullRequestReviewCommentConnection.class);
-
-                if (commentsConnection == null || commentsConnection.getNodes() == null) {
-                    break;
-                }
-
-                if (reportedTotalCount < 0) {
-                    reportedTotalCount = commentsConnection.getTotalCount();
-                }
-
-                allComments.addAll(commentsConnection.getNodes());
-
-                GHPageInfo pageInfo = commentsConnection.getPageInfo();
-                hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
-                retryAttempt = 0;
-            } catch (Exception e) {
-                rethrowIfStopped(e);
-                ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                        classification,
-                        retryAttempt,
-                        MAX_RETRY_ATTEMPTS,
-                        "review comments fetch",
-                        "reviewId",
-                        reviewId,
-                        log))) {
-                    rateLimited = classification.category() == Category.RATE_LIMITED;
-                    break;
-                }
-                retryAttempt++;
-            }
-        }
-
-        if (reportedTotalCount >= 0) {
-            GraphQlConnectionOverflowDetector.checkPaginated(
-                    "reviewComments", allComments.size(), reportedTotalCount, hasMore, "reviewId=" + reviewId);
-        }
-
-        // Update the review's comments with the complete list
-        existingComments.setNodes(allComments);
-
-        if (fetchedPages > 0) {
-            log.debug(
-                    "Fetched additional review comments: reviewId={}, pageCount={}, totalComments={}",
-                    reviewId,
-                    fetchedPages,
-                    allComments.size());
-        }
-        return SyncResult.ofListRead(hasMore, rateLimited, 0).status();
+        };
     }
 }

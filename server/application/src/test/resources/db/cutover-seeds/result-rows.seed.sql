@@ -1,7 +1,8 @@
 -- Review 11 found two problems. Review 12 of the next revision found the first one again in other words and no longer saw
 -- the second. Feedback cites the later row. Trial 13 keeps its answer in its report. Review 14 no longer saw the first
 -- problem and saw the second one again. The work changed after it. Result 19 is from before the evidence rules and lost its
--- words to an erasure. Result 20 could not decide.
+-- words to an erasure. Result 20 could not decide. An erasure deleted the result that replaced result 24 of other work.
+-- Review 16 has no result left: it still says when it recorded its first one. Problem 34 has a blank identity.
 -- A release that has the change set stores problems by item. It has nothing to convert, so it gets no rows.
 CREATE FUNCTION pg_temp.put(target text, record jsonb) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
@@ -22,6 +23,7 @@ CREATE FUNCTION pg_temp.quote(source text, words text, more jsonb) RETURNS jsonb
 DO $$
 DECLARE
     revision text;
+    reviewed jsonb;
     base constant jsonb := '{"workspace_id": 981700}';
     work constant jsonb := base || '{"item_id": 981706, "item_kind": "chat.thread"}';
     judged constant jsonb := work || jsonb_build_object('practice_id', 981704, 'practice_version_id', 981705,
@@ -38,7 +40,7 @@ BEGIN
     VALUES (981700, 'result-rows', 'Result rows', 'result-rows', 'ORG', 'SUSPENDED');
     INSERT INTO account (id, display_name, status) VALUES (981703, 'Developer', 'ACTIVE');
     INSERT INTO membership (workspace_id, account_id, role) VALUES (981700, 981703, 'MEMBER');
-    INSERT INTO item (id, workspace_id, kind, source_id) VALUES (981706, 981700, 'chat.thread', 981706);
+    INSERT INTO item (id, workspace_id, kind, source_id) VALUES (981706, 981700, 'chat.thread', 981706), (981707, 981700, 'chat.thread', 981707);
     INSERT INTO practice (id, workspace_id, slug, kind, current_version_id)
     VALUES (981704, 981700, 'limits-retries', 'chat.thread', 981705);
     INSERT INTO practice_version (id, workspace_id, practice_id, number, definition)
@@ -50,17 +52,19 @@ BEGIN
         "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}
     }'::jsonb)) AS practice(d);
 
-    FOR n IN 9..14 LOOP
-        revision := CASE n WHEN 11 THEN 'v1' WHEN 14 THEN 'v3' ELSE CASE WHEN n < 11 THEN 'v0' ELSE 'v2' END END;
-        PERFORM pg_temp.put('review', work || jsonb_build_object('id', pg_temp.key(n), 'item_version', revision,
+    FOR n IN 9..16 LOOP
+        reviewed := work || jsonb_build_object('item_id', CASE n WHEN 15 THEN 981707 ELSE 981706 END);
+        revision := CASE n WHEN 11 THEN 'v1' WHEN 15 THEN 'v1' WHEN 14 THEN 'v3' ELSE CASE WHEN n < 11 THEN 'v0' ELSE 'v2' END END;
+        PERFORM pg_temp.put('review', reviewed || jsonb_build_object('id', pg_temp.key(n), 'item_version', revision,
             'kind', CASE WHEN n = 13 AND trials THEN 'TRIAL' ELSE 'ITEM' END, 'origin', CASE n WHEN 13 THEN 'TRIAL' ELSE 'REQUEST' END,
             'audience', CASE n WHEN 13 THEN 'OPERATIONAL' ELSE 'PERSONAL' END, 'version_kind', 'ITEM_REVISION',
             'status', 'COMPLETE', 'ordered_at', now() + make_interval(secs => n), 'completed_at', now(),
+            'sealed_at', CASE WHEN n <> 13 THEN now() - interval '2 hours' END,
             'report', CASE n WHEN 13 THEN '{"candidates": [{"practiceId": 981704, "itemVersion": "v2",
                 "developerId": 981703, "outcome": "MET"}]}'::jsonb END));
         PERFORM pg_temp.put('review_practice', base || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
             'practice_version_id', 981705, 'status', 'DONE', 'level', 'ITEM', 'about', 'AUTHOR'));
-        PERFORM pg_temp.put('review_item', work || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
+        PERFORM pg_temp.put('review_item', reviewed || jsonb_build_object('review_id', pg_temp.key(n), 'practice_id', 981704,
             'item_version', revision));
     END LOOP;
 
@@ -71,7 +75,7 @@ BEGIN
         'ended_at', now(), 'end_reason', 'REPLACED'));
     PERFORM set_config('session_replication_role', 'origin', true);
     PERFORM pg_temp.put('problem', found || jsonb_build_object('id', pg_temp.key(34), 'result_id', pg_temp.key(19), 'position', 0,
-        'severity', 'MINOR', 'summary', 'Erased text', 'explanation', '', 'basis', NULL,
+        'severity', 'MINOR', 'summary', 'Erased text', 'explanation', '', 'basis', NULL, 'identity', ' ',
         'citations', '[{"sourcePath": "description.md", "quote": "old words", "sourceReference": {"kind": "OLD"}}]'::jsonb));
     PERFORM pg_temp.put('result', judged || jsonb_build_object('id', pg_temp.key(20), 'review_id', pg_temp.key(10),
         'item_version', 'v0', 'summary', 'Not clear', 'outcome', 'COULD_NOT_DETERMINE', 'ended_at', now(), 'end_reason', 'REPLACED',
@@ -91,7 +95,10 @@ BEGIN
         'example', jsonb_build_object('note', 'The title is clear', 'citation',
             pg_temp.quote('slack.thread', 'Limit retries', '{}')->0)));
     PERFORM pg_temp.put('result', judged || jsonb_build_object('id', pg_temp.key(23), 'review_id', pg_temp.key(14),
-        'item_version', 'v3', 'summary', 'One old problem', 'ended_at', now(), 'end_reason', 'WORK_CHANGED'));
+        'item_version', 'v3', 'summary', 'One old problem', 'ended_at', now() + interval '1 hour', 'end_reason', 'WORK_CHANGED'));
+    PERFORM pg_temp.put('result', judged || jsonb_build_object('id', pg_temp.key(24), 'review_id', pg_temp.key(15),
+        'item_id', 981707, 'item_version', 'v1', 'summary', 'Each retry has a limit', 'outcome', 'MET',
+        'coverage', '{}'::jsonb, 'facts', '{}'::jsonb, 'ended_at', now() + interval '2 hours', 'end_reason', 'REPLACED'));
     PERFORM pg_temp.put('problem', found || jsonb_build_object('id', pg_temp.key(31), 'result_id', pg_temp.key(21), 'position', 0,
         'severity', 'MAJOR', 'summary', 'No limit', 'next_step', 'Add a limit', 'identity', 'first',
         'citations', pg_temp.quote('slack.linked-thread', 'retry()',

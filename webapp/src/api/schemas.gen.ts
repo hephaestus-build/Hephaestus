@@ -20564,7 +20564,7 @@ export const ReviewProgressSchema = {
 			type: "integer",
 			format: "int32",
 			description:
-				"Practices that an attempt ended, with a result or a recorded reason. Their results stay private until the review's last attempt admits them.",
+				"Practices that the review ended for each person, with a result or a recorded reason.",
 		},
 		practicesTotal: {
 			type: "integer",

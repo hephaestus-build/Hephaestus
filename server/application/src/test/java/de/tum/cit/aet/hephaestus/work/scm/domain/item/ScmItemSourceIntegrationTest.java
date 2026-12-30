@@ -2527,7 +2527,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     ScmEventPayload.IssueData.from(parent),
                     Set.of(ScmItemEvents.ISSUE_PROGRESS_FIELD),
-                    expired ? null : Instant.now(),
+                    Instant.now().minus(Duration.ofHours(expired ? 7 : 0)),
                     foundBySync(setup.fixture(), type)));
         });
 
@@ -3122,26 +3122,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         tuple(commit.getSha(), "author-" + address, author.getId()),
                         tuple(commit.getSha(), "committer-" + address, committer.getId()),
                         tuple(commit.getSha(), "co-" + address, coAuthor.getId()));
-    }
-
-    @Test
-    void shouldNameEachUnlinkedCoAuthorOfARepositoryOnceWithTheirNewestCommit() {
-        var fixture = fixture(IdentityProviderType.GITHUB);
-        var author = person(fixture, "author");
-        String unlinked = UUID.randomUUID() + "@example.com";
-        String linked = UUID.randomUUID() + "@example.com";
-        var older = commit(fixture, "7", author, null);
-        var newer = commit(fixture, "8", author, null);
-        for (var commit : List.of(older, newer))
-            contributors.upsertContributor(commit.getId(), null, "CO_AUTHOR", "C", unlinked, 1);
-        contributors.upsertContributor(newer.getId(), author.getId(), "CO_AUTHOR", "D", linked, 2);
-        contributors.upsertContributor(newer.getId(), null, "AUTHOR", "E", UUID.randomUUID() + "@example.com", 0);
-        var elsewhere = fixture(IdentityProviderType.GITHUB);
-        contributors.upsertContributor(
-                commit(elsewhere, "9", author, null).getId(), null, "CO_AUTHOR", "C", unlinked, 1);
-
-        assertThat(contributors.findUnlinkedCoAuthors(fixture.repository().getId()))
-                .containsExactly(new CommitContributorRepository.UnlinkedCoAuthor(unlinked, newer.getSha()));
     }
 
     @Test

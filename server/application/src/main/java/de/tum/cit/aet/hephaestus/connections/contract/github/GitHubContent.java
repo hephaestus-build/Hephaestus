@@ -36,6 +36,7 @@ public interface GitHubContent {
 
     record Gap(String path, Reason reason) {}
 
+    /** @param path the refused field, empty if GitHub refused the whole query, null if it gave no GraphQL answer */
     record Failed(Reason reason, @Nullable String path) implements Answer {
         public Failed(Reason reason) {
             this(reason, null);

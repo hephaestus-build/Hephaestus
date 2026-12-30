@@ -45,6 +45,16 @@ public class OwnerScope {
     }
 
     /**
+     * Binds the workspace, or keeps the binding of a transaction that already carries it. The narrower binding of a
+     * board stays: the step never switches the owner.
+     */
+    public void keepWorkspaceJob(long workspace) {
+        requireTransaction();
+        Long bound = jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class);
+        if (bound == null || bound != workspace) ofWorkspaceJob(workspace);
+    }
+
+    /**
      * Runs one step of a maintenance transaction that spans workspaces, such as the removal of an item that two of them
      * import. The step keeps the locks and the rollback of its transaction: a second transaction would wait for them.
      * Write the pending changes of the entities before the step and at its end, because each write needs its own owner.

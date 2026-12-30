@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.errorprone.annotations.FormatMethod;
 import com.google.errorprone.annotations.FormatString;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -23,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 /** The operations as a session calls them: who may ask, and the names that the contract gives each answer. */
 class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final UUID P1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID P2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     @Autowired
     private TogetherCalls together;
@@ -36,8 +38,15 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private MonitoredPullRequestData monitored;
+
     private long ws;
     private long item;
+    private long jonas;
     private String mentor;
     private String other;
     private String work;
@@ -46,15 +55,15 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUpPlan() {
-        User author = persistUser("door-maya");
-        Workspace workspace = createWorkspace("door", "Hephaestus", "door-org", AccountType.ORG, author);
-        ws = workspace.getId();
-        long maya = accountId(author);
+        Scenario scenario = monitored.of(data.scenario());
+        ws = scenario.workspace().getId();
+        long maya = Objects.requireNonNull(scenario.account().getId());
         mentor = Sessions.mentor(ws, maya);
-        long jonas = accountId(persistUser("door-jonas"));
+        jonas = Objects.requireNonNull(data.member(ws).getId());
         other = Sessions.mentor(ws, jonas);
         jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
-        item = newItem(ws, 7101);
+        item = scenario.item().getId();
+        openTheRepository();
         work = Sessions.work(item);
         String person = People.person(maya);
         onWork = new EntryKey(P1, person, Place.WORK).text();
@@ -79,6 +88,56 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Another session has its own reading.
         assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
                 .hasSize(1);
+    }
+
+    @Test
+    void shouldKeepAnItemFromAMentorWhileItsPersonMayNotOpenIt() {
+        String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
+        String take = "{'item':'%d','mentor':'%s','token':'m1','entries':['%s']}";
+        assertThat(call(mentor, "look", look, mentor, item).path("item").path("problems"))
+                .hasSize(1);
+
+        closeTheRepository();
+
+        assertThatThrownBy(() -> call(mentor, "take", take, item, mentor, inPrivate))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("denied");
+        assertThatThrownBy(() -> call(mentor, "look", look, mentor, item))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("denied");
+        assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
+                .isEmpty();
+        // The session of the work itself goes on.
+        assertThat(call(work, "inbox", "{'session':'%s'}", work).path("news")).hasSize(1);
+        assertThat(entry(inPrivate).path("state").asString()).isEqualTo("planned");
+
+        openTheRepository();
+
+        assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
+                .hasSize(1);
+        assertThat(call(mentor, "take", take, item, mentor, inPrivate)
+                        .path("ok")
+                        .asBoolean())
+                .isTrue();
+    }
+
+    @Test
+    void shouldShowAPersonalProblemOnlyToTheMentorOfItsPerson() {
+        String person = People.person(jonas);
+        plans.reviewCompleted(
+                ws,
+                item,
+                "review-2",
+                "A",
+                List.of(new Result(P2, List.of(person), true, true, false, null, List.of("reviewTone"))));
+        String look = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
+
+        assertThat(call(other, "look", look, other, item).toString()).contains(P2.toString(), "reviewTone");
+        for (String session : List.of(mentor, work)) {
+            assertThat(call(session, "look", look, session, item).toString())
+                    .contains(P1.toString())
+                    .doesNotContain(P2.toString(), "reviewTone");
+        }
     }
 
     @Test
@@ -177,12 +236,22 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> call(work, "start", "{}")).isInstanceOf(IllegalArgumentException.class);
     }
 
-    private long newItem(long workspaceId, long sourceId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'scm.pull_request', ?) RETURNING id",
-                Long.class,
-                workspaceId,
-                sourceId));
+    private void openTheRepository() {
+        assertThat(jdbc.update("""
+                UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
+                    proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),
+                    public_observation_at = statement_timestamp(), %s
+                WHERE workspace_id = ?
+                """.formatted(WITH_CURRENT_ACCESS), ws)).isOne();
+    }
+
+    private void closeTheRepository() {
+        assertThat(jdbc.update("""
+                UPDATE repository_to_monitor SET visibility_class = 'RESTRICTED', proof_state = 'PENDING',
+                    proof_reason = 'LISTING_INCOMPLETE', repository_visibility_confirmed_at = NULL,
+                    public_observation_at = NULL
+                WHERE workspace_id = ?
+                """, ws)).isOne();
     }
 
     private JsonNode entry(String key) {

@@ -275,6 +275,28 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** One item stands for each person of a practice, and a run dates it when it closed the last one. */
+    @Test
+    void shouldEndAPracticeWithItsLastPersonAlsoWithoutAResult() {
+        withoutJob();
+        change(practiceOfFirst, "RUNNING");
+        change(practiceOfSecond, "RUNNING");
+        jdbc.update(
+                "UPDATE review_item SET state='JUDGED' WHERE review_id=? AND practice_id=?",
+                review.getId(),
+                practiceOfFirst);
+        jdbc.update(
+                "UPDATE review_item SET attempted_at=now() WHERE review_id=? AND practice_id=?",
+                review.getId(),
+                practiceOfSecond);
+
+        var detail = read(staffPath(), admin);
+        assertThat(detail.path("progress").path("practicesEnded").asInt()).isOne();
+        assertThat(detail.path("progress").path("practicesTotal").asInt()).isEqualTo(2);
+        assertThat(detail.path("progress").path("stage").asString()).isEqualTo("CHECKING");
+        assertThat(statuses(detail.path("practices"))).containsExactlyInAnyOrder("RUNNING", "WITHHELD");
+    }
+
     /** The end of a review dates its open items, also when no run took them up. */
     @Test
     void shouldCountNoPracticeOfAReviewThatEndedBeforeItsStart() {

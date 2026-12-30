@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The token limits a model runs with, each with its source. For each limit, an admin's value wins over the provider's
@@ -13,6 +14,7 @@ import org.jspecify.annotations.Nullable;
  * such as vLLM refuses a request whose prompt and output limit together exceed the window, so the whole window is no
  * usable output limit.
  */
+@NamedInterface(name = "runtime", propagate = false)
 public record ModelLimits(
         @Nullable Integer contextWindow,
         @Nullable LlmLimitSource contextWindowSource,

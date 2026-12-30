@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.FollowedItemTraceDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ItemTraceDTO;
@@ -34,6 +36,7 @@ public class ItemTraceController {
         return query.trace(ws.id(), itemId);
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{itemId}/own-trace")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getOwnItemTrace", summary = "Trace your results from an item review")

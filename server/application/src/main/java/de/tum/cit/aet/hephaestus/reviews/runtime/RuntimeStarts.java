@@ -262,7 +262,7 @@ class RuntimeStarts {
                     .put("name", practice.name())
                     .put("text", practice.criteria())
                     .put("whatCountsHere", String.join("\n", practice.limits()))
-                    .set("required", json.valueToTree(RunJudgment.required(practice)));
+                    .set("required", json.valueToTree(outcomes.required(practice)));
             // A test compares versions on one pin, so nothing from before may change its answer.
             if (review.getKind() == ReviewKind.TRIAL) wire.putArray("problems");
         }

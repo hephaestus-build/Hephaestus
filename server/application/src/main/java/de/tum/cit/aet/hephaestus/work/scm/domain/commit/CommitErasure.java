@@ -33,19 +33,11 @@ public class CommitErasure {
      * by the email itself when it names none.
      *
      * @param nativeUserId the account that the provider named, or {@code null} when it answered that no account owns the
-     *     email. Before the provider answered, use {@link #removeIfErasedNoreply}
+     *     email
      * @return whether the person is erased
      */
     public boolean removeIfErased(long providerId, @Nullable Long nativeUserId, String email) {
         if (nativeUserId == null ? !erasedAddress(providerId, email) : !erased(providerId, nativeUserId)) return false;
-        removeEmail(providerId, email);
-        return true;
-    }
-
-    /** Removes a numeric GitHub noreply address when its account id is an erased person's. It needs no answer. */
-    public boolean removeIfErasedNoreply(long providerId, String email) {
-        Long subject = CommitAuthorResolver.extractNativeIdFromNoreply(email);
-        if (subject == null || !erased(providerId, subject)) return false;
         removeEmail(providerId, email);
         return true;
     }

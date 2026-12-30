@@ -7,7 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventConnections;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabInstanceProperties;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -96,10 +97,17 @@ public record GitLabProofFixture(ProviderEventProof proof, EventConnections hold
             ActiveConnections sources,
             WorkspaceSummaryQuery workspaces,
             WorkspaceEventScope scope,
-            GitLabCalls instance,
+            String serverUrl,
             ObjectMapper mapper,
             TransactionTemplate transactions) {
-        var proof = new GitLabDeliveryProof(locks, sources, workspaces, scope, instance, mapper, transactions);
+        var proof = new GitLabDeliveryProof(
+                locks,
+                sources,
+                workspaces,
+                scope,
+                new GitLabServers(new GitLabInstanceProperties(serverUrl, List.of()), true),
+                mapper,
+                transactions);
         return new GitLabProofFixture(proof, proof);
     }
 }

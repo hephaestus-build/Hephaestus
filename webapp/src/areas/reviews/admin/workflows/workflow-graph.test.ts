@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import type { RunEvent } from "@/api/types.gen";
-import { readCoverage, stepRecord } from "./run-evidence";
+import type { RunDetail, RunEvent, RunFailure } from "@/api/types.gen";
+import { blockedBy, questionText, readCoverage, sourceName, stepRecord } from "./run-evidence";
 import { runHistory, runReason } from "./run-history";
 import { practiceState, workflowGraph } from "./workflow-graph";
 
@@ -155,4 +155,123 @@ it("joins the reads of one source and keeps an incomplete end", () => {
 		reads: [{ status: "complete", pages: [page, page] }],
 	});
 	expect(record("partial")).toMatchObject({ reads: [{ status: "partial" }] });
+});
+
+it("names each read and each source in the words of the page", () => {
+	expect(questionText({ op: "source", scope: "change" })).toBe("Changed files");
+	expect(questionText({ op: "source", scope: "tests" })).toBe("Read tests");
+	expect(
+		questionText({ op: "search", scope: "record", mode: "issueReference", pattern: "#12" }),
+	).toBe("Search for an issue reference in the title, description and source branch");
+	expect(questionText({ op: "search", scope: "repository", pattern: "save", glob: "src/**" })).toBe(
+		"Search for “save” in src/**",
+	);
+	expect(questionText({ op: "search", scope: "repository", pattern: "save" })).toBe(
+		"Search for “save” in repository",
+	);
+	expect(questionText({ op: "range", path: "a.ts", from: 3, to: 9 })).toBe("Read a.ts · Lines 3–9");
+	expect(questionText({ op: "references", symbol: "save" })).toBe("Find uses of save");
+	expect(questionText({ op: "history", path: "a.ts" })).toBe("Read the history of a.ts");
+	expect(questionText({ op: "list", root: "src" })).toBe("List files in src");
+	expect(questionText({ op: "diff", base: "main" })).toBe("Read changes since main");
+	expect(sourceName("item/record.json")).toBe("Pull request details");
+	expect(sourceName("item/description.md")).toBe("Description");
+	expect(sourceName("src/a.ts")).toBe("src/a.ts");
+});
+
+it("keeps a record that is not JSON as a log, and a read as its receipt and pages", () => {
+	expect(stepRecord("fetch failed after 3 tries")).toStrictEqual({
+		kind: "log",
+		text: "fetch failed after 3 tries",
+	});
+	const query = { op: "range", path: "README.md", from: 3, to: 9 };
+	const receipt = { query, status: "complete", matches: 1 };
+	const page = { source: "s", revision: "r", from: 3, to: 9, path: "README.md", text: "Install" };
+	expect(
+		stepRecord(JSON.stringify({ kind: "read", input: query, output: { receipt, pages: [page] } })),
+	).toMatchObject({ kind: "read", receipt, pages: [page] });
+});
+
+it("gives a quote the file of the page that holds it, and a search the count that the answer proved", () => {
+	const search = { op: "search", scope: "repository", pattern: "save" };
+	const page = { source: "s", revision: "r", from: 10, to: 30, path: "src/a.ts", text: "save()" };
+	const packet = {
+		kind: "agent",
+		input: {
+			evidence: [
+				{ query: { op: "source", scope: "change" }, status: "complete", pages: [page] },
+				{ query: search, status: "complete", pages: [] },
+			],
+		},
+		output: {
+			kind: "result",
+			judgment: {
+				summary: "One case is missing.",
+				outcome: "NOT_MET",
+				problems: [
+					{
+						quotes: [
+							{ source: "s", revision: "r", from: 12, to: 14, quote: "save()" },
+							{ source: "s", revision: "r", from: 28, to: 31, quote: "end" },
+						],
+						search: { query: search, status: "complete", matches: 3 },
+					},
+				],
+			},
+		},
+	};
+	const record = stepRecord(JSON.stringify(packet));
+	expect(record).toMatchObject({
+		kind: "agent",
+		complete: true,
+		answer: { outcome: "NOT_MET" },
+		quotes: [{ quote: "save()", path: "src/a.ts", diff: true }, { quote: "end" }],
+		reads: [{ query: { op: "source" } }, { query: search, matches: 3 }],
+	});
+	// The second quote ends after the page, so no page holds it.
+	expect(record).not.toMatchObject({ quotes: [{}, { path: "src/a.ts" }] });
+});
+
+const detail = (rest: Partial<RunDetail>): RunDetail => ({ state: "available", ...rest });
+const failed = (rest: Partial<RunFailure>) =>
+	detail({ failure: { reason: "INVALID_ANSWER", ...rest } });
+const sourceRead = (scope: string, status: string) =>
+	detail({
+		value: JSON.stringify({
+			kind: "read",
+			input: { op: "source", scope },
+			output: { receipt: { query: { op: "source", scope }, status } },
+		}),
+	});
+it("says what stopped a step from its failure, or from its last read", () => {
+	expect(blockedBy(undefined, true)).toBeUndefined();
+	expect(blockedBy({ state: "expired" }, true)).toBeUndefined();
+	expect(blockedBy(failed({ field: "query" }), false)).toBe(
+		"The answer contained an invalid read request.",
+	);
+	expect(blockedBy(failed({ answer: JSON.stringify({ judgment: "met" }) }), false)).toBe(
+		"The answer gave the judgment as text instead of an object.",
+	);
+	const answer = JSON.stringify({ outcome: "NOT_MET", observations: [{ severity: "MAJOR" }, {}] });
+	expect(blockedBy(failed({ answer, field: "observations.1.severity" }), false)).toBe(
+		"The answer had no severity.",
+	);
+	// The first observation has a severity, so the answer explains nothing.
+	expect(blockedBy(failed({ answer, field: "observations.0.severity" }), false)).toBeUndefined();
+	expect(blockedBy(failed({ answer: "not JSON" }), false)).toBeUndefined();
+	expect(blockedBy(sourceRead("issues", "unsupported"), true)).toBe(
+		"Closing issues can’t be read yet.",
+	);
+	expect(blockedBy(sourceRead("discussion", "partial"), true)).toBe(
+		"The discussion could not be read in full.",
+	);
+	expect(blockedBy(sourceRead("repository", "unavailable"), true)).toBe(
+		"The repository could not be read in full.",
+	);
+	// A gap in another source has no sentence of its own.
+	expect(blockedBy(sourceRead("change", "partial"), true)).toBeNull();
+	expect(blockedBy(sourceRead("discussion", "complete"), true)).toBeUndefined();
+	expect(blockedBy(sourceRead("discussion", "withheld"), true)).toBeUndefined();
+	// A read before the last one did not stop the step.
+	expect(blockedBy(sourceRead("discussion", "partial"), false)).toBeUndefined();
 });

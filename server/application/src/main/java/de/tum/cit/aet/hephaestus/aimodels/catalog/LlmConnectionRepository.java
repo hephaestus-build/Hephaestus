@@ -16,6 +16,9 @@ import org.springframework.data.repository.query.Param;
 public interface LlmConnectionRepository extends JpaRepository<LlmConnection, Long> {
     Optional<LlmConnection> findBySlug(String slug);
 
+    @Query("SELECT c.slug FROM LlmConnection c")
+    List<String> findSlugs();
+
     /**
      * An update writes every column back, so it locks the row: a system key rotation that resealed the key meanwhile
      * would otherwise get the value under the earlier key back.

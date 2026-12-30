@@ -105,5 +105,6 @@ class ResultStepLockOrderTest {
         order.verify(context).exclude(eq(Set.of(RESULTS, COPIES, LATE)));
         order.verify(lateFeedback).delete(eq(RESULTS), anyCollection(), anyCollection());
         order.verify(lateFeedback).delete(eq(LATE), eq(Set.of()), eq(Set.of(lateCopy)));
+        order.verify(lateFeedback).keepReplaced(eq(RESULTS), anyCollection());
     }
 }

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -41,13 +42,18 @@ public class OutlineDocumentSelector {
         if (queryText == null || queryText.isBlank() || limit <= 0) {
             return List.of();
         }
-        return sources.active(workspaceId).stream()
+        int wanted = Math.min(limit, MAX_LIMIT);
+        var ranked = sources.active(workspaceId).stream()
                 .flatMap(source -> readers.viewer(workspaceId, readerAccountId, source).stream()
-                        .flatMap(reader -> documentRepository
-                                .searchForReader(
-                                        workspaceId, source, reader, queryText.trim(), Math.min(limit, MAX_LIMIT))
-                                .stream()))
-                .limit(MAX_LIMIT)
+                        .map(reader -> documentRepository.searchForReader(
+                                workspaceId, source, reader, queryText.trim(), wanted)))
+                .toList();
+        // Each connection ranks its own documents. Take them in turn, so that a full page of one hides no other.
+        return IntStream.range(0, wanted)
+                .boxed()
+                .flatMap(place ->
+                        ranked.stream().filter(hits -> place < hits.size()).map(hits -> hits.get(place)))
+                .limit(wanted)
                 .toList();
     }
 }

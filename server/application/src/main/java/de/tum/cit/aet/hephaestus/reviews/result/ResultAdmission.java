@@ -214,6 +214,7 @@ public class ResultAdmission {
                 .recordedSourceKinds(answer.sourceKinds().stream().sorted().toArray(String[]::new))
                 .recordedAt(at)
                 .build());
+        if (review.getSealedAt() == null) results.recordFirstSeal(workspaceId, review.getId(), at);
         sightings.saveAllAndFlush(written);
         evidence.saveAllAndFlush(rows.evidence());
         var outcome = result.getOutcome();

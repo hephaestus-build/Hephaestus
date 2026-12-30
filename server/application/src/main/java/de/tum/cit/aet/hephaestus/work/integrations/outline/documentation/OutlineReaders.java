@@ -102,10 +102,8 @@ public class OutlineReaders {
                 || url == null
                 || !origins.allows(url)
                 || !members.isCurrentMember(workspaceId, accountId)) return Optional.empty();
-        var grant = sources.access(workspaceId)
-                .filter(current -> current.connectionId() == server.connectionId()
-                        && current.workspaceId() == workspaceId
-                        && current.serverUrl().equals(url)
+        var grant = sources.access(workspaceId, server.connectionId())
+                .filter(current -> current.serverUrl().equals(url)
                         && current.teamId().equals(team)
                         && sources.accepts(current, Outline.Check.CURRENT));
         if (grant.isEmpty()) return Optional.empty();
