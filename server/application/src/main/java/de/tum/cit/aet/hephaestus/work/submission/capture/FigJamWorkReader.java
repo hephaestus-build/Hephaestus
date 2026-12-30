@@ -146,11 +146,7 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                 captures.activity(workspaceId, accountId, CAPTURED_BOARD, window).stream()
                         .map(row -> new Event(
                                 new ItemRef(
-                                        workspaceId,
-                                        row.itemId(),
-                                        CapturedBoardDescriptor.BOARD,
-                                        row.boardId(),
-                                        null),
+                                        workspaceId, row.itemId(), CapturedBoardDescriptor.BOARD, row.boardId(), null),
                                 ORIGIN,
                                 person,
                                 SUBMITTED,
