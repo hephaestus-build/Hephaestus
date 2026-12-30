@@ -40,7 +40,7 @@ class GitLabDiffVersionSource implements ScmDiffVersionSource {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record Entry(
+    record Entry(
             long id,
             @JsonProperty("base_commit_sha") @Nullable String base,
             @JsonProperty("start_commit_sha") @Nullable String start,

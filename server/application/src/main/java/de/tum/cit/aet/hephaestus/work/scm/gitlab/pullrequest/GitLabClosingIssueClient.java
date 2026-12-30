@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,10 +42,12 @@ public class GitLabClosingIssueClient {
             var issues = gitlab.ofWorkspace(scopeId)
                     .read(
                             REQUEST_TIMEOUT,
-                            new ParameterizedTypeReference<List<Map<String, Object>>>() {},
+                            new ParameterizedTypeReference<List<@Nullable IssueRef>>() {},
                             "/projects/{project}/merge_requests/{iid}/closes_issues?per_page=100",
                             projectId,
                             mrIid);
+            String next = issues.getHeaders().getFirst("X-Next-Page");
+            if (next != null && !next.isBlank()) return null;
             return ownIids(issues.getBody(), projectId);
         } catch (RuntimeException e) {
             log.warn(
@@ -56,17 +59,16 @@ public class GitLabClosingIssueClient {
         }
     }
 
-    static List<Integer> ownIids(@Nullable List<Map<String, Object>> issues, long projectId) {
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record IssueRef(long id, @JsonProperty("project_id") long projectId, int iid) {}
+
+    static @Nullable List<Integer> ownIids(@Nullable List<@Nullable IssueRef> issues, long projectId) {
+        // A server can omit pagination headers. Never replace the mirror from a possibly truncated page.
+        if (issues == null || issues.size() >= 100) return null;
         List<Integer> iids = new ArrayList<>();
-        if (issues == null) {
-            return iids;
-        }
-        for (Map<String, Object> issue : issues) {
-            Object iid = issue.get("iid");
-            Object project = issue.get("project_id");
-            if (iid instanceof Number number && project instanceof Number owner && owner.longValue() == projectId) {
-                iids.add(number.intValue());
-            }
+        for (var issue : issues) {
+            if (issue == null || issue.id() <= 0 || issue.iid() <= 0 || issue.projectId() <= 0) return null;
+            if (issue.projectId() == projectId) iids.add(issue.iid());
         }
         return iids;
     }
