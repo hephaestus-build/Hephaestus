@@ -78,6 +78,11 @@ class ReviewTarget {
         this.role = role;
     }
 
+    /** Whether the other target checks the same practice on the same item, for any person. */
+    boolean sameWork(ReviewTarget other) {
+        return practiceId == other.practiceId && itemId == other.itemId;
+    }
+
     boolean replay(String digest) {
         if (closedAt == null) return false;
         RuntimeProtocol.require(digest.equals(closureDigest), "conflict");

@@ -117,6 +117,8 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
 
     List<ReviewRun> findByWorkspaceIdAndReviewId(long workspaceId, UUID reviewId);
 
+    List<ReviewRun> findByWorkspaceIdAndEndedAtIsNull(long workspaceId);
+
     @Query("select e.digest from RunEvent e where e.workspaceId=:workspaceId and e.runId=:run and e.position=:position")
     Optional<String> digest(long workspaceId, UUID run, long position);
 
