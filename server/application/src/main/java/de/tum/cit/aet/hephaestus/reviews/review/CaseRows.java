@@ -102,7 +102,8 @@ class CaseRows {
                         : new SavedCaseDTO.ExpectedAnswerDTO(
                                 ResultOutcome.valueOf(details.expectedOutcome()),
                                 capture.account(),
-                                Objects.requireNonNull(details.expectedAt())));
+                                Objects.requireNonNull(details.expectedAt()),
+                                Objects.requireNonNull(details.expectedAt()).toString()));
     }
 
     private static @Nullable String text(@Nullable String note) {

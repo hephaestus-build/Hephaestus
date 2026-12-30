@@ -240,6 +240,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
                         .expected());
         assertThat(expected.setByAccountId()).isEqualTo(tried.admin());
         assertThat(expected.outcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
+        assertThat(expected.expectationVersion()).isEqualTo(expected.setAt().toString());
     }
 
     @Test
