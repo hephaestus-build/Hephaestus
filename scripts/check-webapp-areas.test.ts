@@ -162,9 +162,94 @@ void test("tools cannot import each other and the base cannot import a tool", ()
 	const mark = "integrations/github/components/Mark.tsx";
 	const base = "components/patterns/status/Status.tsx";
 	const files = {
+		"integrations/github/integration.ts": "",
+		"integrations/gitlab/integration.ts": "",
 		[mark]: "",
 		[view]: 'import "@/integrations/github/components/Mark";',
 		[base]: 'const view=import("@/integrations/gitlab/items/issue/Issue");',
 	};
 	assert.deepEqual(violations(files), [`${base} imports ${view}`, `${view} imports ${mark}`]);
+});
+
+const quillroom = {
+	"integrations/quillroom/integration.ts":
+		'export const adapter = { provider: "QUILL_ROOM", name: "Quillroom" } as const;',
+	"integrations/quillroom/Mark.tsx": "export const Mark = () => <span>Quillroom</span>;",
+};
+
+void test("the integration declaration identifies the tool even in a route or shared integration", () => {
+	for (const from of [
+		"routes/_authenticated/w/$workspaceSlug/activity.tsx",
+		"areas/work/activity/Row.tsx",
+		"areas/workspaces/admin/onboarding/Start.tsx",
+		"areas/mentor/conversation/Message.tsx",
+		"integrations/citations/Excerpt.tsx",
+		profile,
+		guide,
+	]) {
+		const source = 'export { Mark } from "@/integrations/quillroom/Mark";';
+		assert.deepEqual(violations({ ...quillroom, [from]: source }), [
+			`${from} imports integrations/quillroom/Mark.tsx`,
+		]);
+	}
+});
+
+void test("shared copy and marks belong to the declared tool", () => {
+	for (const source of [
+		"const view = <span>Open in Quillroom</span>",
+		'const view = <button aria-label="Connect Quillroom" />',
+		`const text = \`See \${item} on Quillroom.\``,
+		'const name = "Quillroom"',
+		"const icon = <QuillroomMark />",
+		"const icon = <Quillroom />",
+		'import { QuillroomIcon as Logo } from "icons";',
+		"const logo = siQuillroom",
+	]) {
+		const file = "lib/commands/search.tsx";
+		assert.equal(violations({ ...quillroom, [file]: source }).length, 1, source);
+	}
+});
+
+void test("comparisons and maps use the declaration's wire value or folder", () => {
+	for (const source of [
+		'const yes = item.origin.provider === "QUILL_ROOM"',
+		'const yes = "quillroom" !== provider',
+		"const yes = provider === Provider.QUILL_ROOM",
+		"const yes = provider === `QUILL_ROOM`",
+		'switch (provider) { case "QUILL_ROOM": break; }',
+		"const labels = { QUILL_ROOM: title }",
+		'const labels = { ["QUILL_ROOM"]: title }',
+		'const labels = new Map([["QUILL_ROOM", title]])',
+		'labels.set("QUILL_ROOM", title)',
+		'const yes = ["QUILL_ROOM"].includes(provider)',
+	]) {
+		assert.deepEqual(
+			violations({ ...quillroom, [profile]: source }),
+			[`${profile}:1 tool branch or map`],
+			source,
+		);
+	}
+});
+
+void test("only the tool owns presentation, while routes, payloads and examples can identify it", () => {
+	const example = 'const item = { provider: "QUILL_ROOM", name: "Quillroom" };';
+	assert.deepEqual(
+		violations({
+			...quillroom,
+			"integrations/quillroom/Card.tsx": `import { Mark } from "./Mark";${example}`,
+			"integrations/citations/fixtures.ts": example,
+			"areas/work/activity/Row.stories.tsx": example,
+			"routes/activity.test.tsx": example,
+			"api/types.gen.ts": example,
+			"routes/index.tsx": `
+			// QuillroomMark and provider === "QUILL_ROOM"
+			const data = { provider: "QUILL_ROOM", path: "/docs/Quillroom/install" };
+			const setup = { QUILL_ROOM: "/workspaces/new/quillroom" };
+			const link = <a href={REPOSITORY_URL}>Quillroom</a>;
+			const code = "QuillroomSettings";
+			const asset = "Quillroom.svg";
+		`,
+		}),
+		[],
+	);
 });

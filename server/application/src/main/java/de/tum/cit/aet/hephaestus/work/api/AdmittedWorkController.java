@@ -2,14 +2,18 @@ package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,12 +22,39 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @TeamOnly
 @WorkspaceScopedController
-@RequestMapping("/work/items")
+@RequestMapping("/work")
 @RequiredArgsConstructor
 public class AdmittedWorkController {
     private final AdmittedWorkService work;
+    private final SourceActivityService activity;
 
-    @GetMapping
+    @GetMapping("/activity")
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "getSourceActivity", summary = "List work by its latest activity in the selected range")
+    public CursorPageDTO<SourceActivityDTO> getSourceActivity(
+            WorkspaceContext workspace,
+            @ParameterObject ActivityPeopleRangeParams range,
+            @RequestParam(defaultValue = "false") boolean own,
+            @RequestParam(required = false) @Nullable String source,
+            @RequestParam(required = false) @Nullable String cursor,
+            @RequestParam(defaultValue = "20") int size) {
+        return activity.page(
+                workspace.id(),
+                PersonAct.fromPrincipal(),
+                new SourceActivityService.Filters(range, own, source),
+                cursor,
+                size);
+    }
+
+    @GetMapping("/sources")
+    @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
+    @Operation(operationId = "getWorkSources", summary = "List additional sources you can read in this workspace")
+    public List<ProviderReference> getWorkSources(WorkspaceContext workspace) {
+        return activity.sources(workspace.id(), PersonAct.fromPrincipal());
+    }
+
+    @GetMapping("/items")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "listWorkItems", summary = "List work you can read, newest additions first")
@@ -34,7 +65,7 @@ public class AdmittedWorkController {
         return work.list(workspace.id(), PersonAct.fromPrincipal(), cursor, size);
     }
 
-    @GetMapping("/{itemId}")
+    @GetMapping("/items/{itemId}")
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
     @Operation(operationId = "getWorkItem", summary = "Read one item and its related work")

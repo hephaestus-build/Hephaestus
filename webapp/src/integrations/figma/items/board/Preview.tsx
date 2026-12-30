@@ -1,15 +1,17 @@
 import { cn } from "cn";
 import type { HostCaptureElement } from "@/api/types.gen";
+import type { CitationViews } from "@/integrations/citations/views";
 import { symbolFor } from "@/integrations/figma/artwork";
 import { nativeState } from "@/integrations/figma/components/states";
 import { Timestamp } from "@/integrations/figma/components/Timestamp";
 import { DevStatus, FigmaPath, State, type Surface } from "@/integrations/figma/examples/Design";
 import { SymbolIcon } from "@/integrations/figma/foundations/glyphs";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import type { NativeProps } from "@/integrations/native";
 import { asDate } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { firstNonBlank } from "@/lib/text";
+import { firstNonBlank, hasText } from "@/lib/text";
 import { FigJamBoard, type FigJamExcerpt, JamCanvas, JamSection, StickyNote } from "./FigJam";
 import n from "./Preview.module.css";
 import s from "@/integrations/figma/foundations/tokens.module.css";
@@ -237,3 +239,57 @@ export function NativeEvidence({ to, facts }: NativeProps) {
 		</div>
 	);
 }
+
+export const citations = {
+	/** The selection records relationships and order. The editor does not supply canvas coordinates. */
+	Selection({ byId, section, selectedId }) {
+		function label(id: string | undefined) {
+			const entry = hasText(id) ? byId.get(id) : undefined;
+			if (!entry) {
+				return;
+			}
+			return hasText(entry.text) ? (
+				<bdi>{entry.text}</bdi>
+			) : (
+				<ItemReference to={entry.element} level="named" interactive={false} />
+			);
+		}
+		return (
+			<JamCanvas>
+				{section.element.id === selectedId && <strong>Cited section</strong>}
+				<JamSection name={firstNonBlank(section.text)}>
+					<ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] items-start gap-3">
+						{Array.from(byId.values(), ({ element, text, parentId, fromId, toId }) => {
+							if (element.id === section.element.id) {
+								return null;
+							}
+							const selected = element.id === selectedId;
+							const parent = parentId === section.element.id ? undefined : label(parentId);
+							const from = label(fromId);
+							const to = label(toId);
+							return (
+								<li
+									key={element.id}
+									className={cn(
+										"grid min-w-0 grid-cols-1 gap-1",
+										selected && "rounded-md outline-2 outline-offset-4 outline-ring",
+									)}
+								>
+									{selected && <strong>Cited element</strong>}
+									{parent !== undefined && <span>In {parent}</span>}
+									{from && <span>From {from}</span>}
+									{hasText(text) ? (
+										<BoardEntry kind={element.kind} text={text} register="native" />
+									) : (
+										<ItemReference to={element} level="named" interactive={false} />
+									)}
+									{to && <span>To {to}</span>}
+								</li>
+							);
+						})}
+					</ul>
+				</JamSection>
+			</JamCanvas>
+		);
+	},
+} satisfies CitationViews;

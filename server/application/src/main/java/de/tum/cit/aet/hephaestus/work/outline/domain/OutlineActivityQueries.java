@@ -55,7 +55,7 @@ interface OutlineActivityQueries extends Repository<OutlineDocument, Long> {
               AND p.page->>'registration'=d.reader_registration::text
               AND p.page->>'generation'=d.reader_generation::text
               AND p.page->>'revision'=d.outline_revision::text
-              AND e.value->>'author' IS NOT NULL
+              AND e.value->>p.date_field IS NOT NULL AND btrim(e.value->>'author')<>''
               AND (e.value->>'parent' IS NULL OR p.page->'entries'->(e.value->>'parent')->>'author' IS NOT NULL)
               AND (e.value->>'resolvedAt' IS NULL OR e.value->>'resolver' IS NOT NULL)
             """)

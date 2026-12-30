@@ -235,6 +235,12 @@ export interface FigJamExcerpt {
 	cursors?: readonly { person: Participant; message?: string }[];
 }
 
+declare module "@/integrations/items/ladder" {
+	interface EvidenceFacts {
+		board?: FigJamExcerpt;
+	}
+}
+
 export function FigJamBoard({ board, register = "native" }: Surface & { board: FigJamExcerpt }) {
 	const { section, notes, vote, cursors } = board;
 	const content = (

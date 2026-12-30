@@ -10,6 +10,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { InlineLink } from "@/components/ui/inline-link";
 import { PopoverTitle } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { getInitials } from "@/lib/avatar";
 import { address } from "@/lib/external-address";
 import {
 	isAvailableReference,
@@ -17,7 +18,7 @@ import {
 	type ProviderReference,
 } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { capitalise, hasText } from "@/lib/text";
+import { andList, capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
 import { Citation, ItemPreview } from "./ItemPreview";
 import { usePresentation } from "./presentation";
@@ -38,7 +39,7 @@ import {
 	type RefProps,
 	type VisibleRef,
 } from "./ladder";
-import { groupCount, groupList, groupText, type RefGroupProps } from "./phrasing";
+import { groupCount, groupCounts, groupList, groupText, type RefGroupProps } from "./phrasing";
 
 export {
 	refLevels,
@@ -72,7 +73,17 @@ export function ItemScope({
 	return <ScopeContext value={scope}>{children}</ScopeContext>;
 }
 
-function Face({ to }: { to: VisibleRef }) {
+function Face({ to, compact }: { to: VisibleRef; compact: boolean }) {
+	if (compact) {
+		return (
+			<Avatar className="size-4" aria-hidden>
+				<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
+				<AvatarFallback className="text-2xs">
+					{getInitials(to.title, to.nativeLabel).at(0)}
+				</AvatarFallback>
+			</Avatar>
+		);
+	}
 	return (
 		<PersonAvatar
 			size="sm"
@@ -81,25 +92,30 @@ function Face({ to }: { to: VisibleRef }) {
 	);
 }
 
+function isPerson(to: VisibleRef) {
+	return to.kind === "person" || to.kind === "account";
+}
+
 function SymbolFor({ to, standalone = false }: { to: VisibleRef; standalone?: boolean }) {
 	const { icon: Icon, ink } = usePresentation(to);
-	if (
-		isAvailableReference(to) &&
-		(to.kind === "person" || to.kind === "account" || hasText(to.avatarUrl))
-	) {
+	const person = isPerson(to);
+	if (isAvailableReference(to) && (person || hasText(to.avatarUrl))) {
+		// In a stack or mark, the button announces full names. Initials are decorative.
 		return (
 			<span className="inline-flex align-middle">
-				{standalone ? (
-					<Face to={to} />
-				) : (
-					// Beside a name, initials would add a second visible label to the link.
-					<Avatar size="sm" aria-hidden>
-						<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
+				<Avatar size="sm" aria-hidden>
+					<AvatarImage src={address(to.avatarUrl)?.href} alt="" />
+					{person || standalone ? (
+						<AvatarFallback
+							data-initials={getInitials(to.title, to.nativeLabel)}
+							className="before:content-[attr(data-initials)]"
+						/>
+					) : (
 						<AvatarFallback>
 							<Icon size={16} aria-hidden />
 						</AvatarFallback>
-					</Avatar>
-				)}
+					)}
+				</Avatar>
 			</span>
 		);
 	}
@@ -155,10 +171,12 @@ function Spelling({
 	description,
 	details,
 	interactive,
+	textOnly,
 }: {
 	description: Description;
 	details: readonly Detail[];
 	interactive: boolean;
+	textOnly: boolean;
 }) {
 	const {
 		mark,
@@ -180,9 +198,7 @@ function Spelling({
 		<span
 			role="img"
 			aria-label={description.glyphLabel}
-			aria-hidden={
-				mark || announceAfterSource || to.kind === "person" || to.kind === "account" || undefined
-			}
+			aria-hidden={mark || announceAfterSource || isPerson(to) || undefined}
 		>
 			<SymbolFor to={to} standalone={mark} />
 		</span>
@@ -242,8 +258,8 @@ function Spelling({
 				<span
 					className={cn(expanded && !needsOrigin && "@max-[15rem]/ref:sr-only print:not-sr-only")}
 				>
-					{" "}
-					· <bdi dir="ltr">{server}</bdi>
+					{hasText(path) || hasText(tool) ? " · " : firstSeparator}
+					<bdi dir="ltr">{server}</bdi>
 				</span>
 			)}
 			{hasText(ordinal) && (
@@ -268,7 +284,7 @@ function Spelling({
 						isNumbered(to) && suffix === undefined && "inline-block max-w-full align-bottom",
 					)}
 				>
-					<span className="me-1">{symbol}</span>
+					{!textOnly && <span className="me-1">{symbol}</span>}
 					{title}
 				</span>
 				{location}
@@ -328,8 +344,9 @@ function PreviewTrigger({
 	description,
 	facts,
 	onOpen,
+	quiet,
 	children,
-}: Interaction & { children: ReactNode }) {
+}: Interaction & { quiet: boolean; children: ReactNode }) {
 	const { to, accessible, href, mark, expanded } = description;
 	const touch = useMediaQuery("(hover: none), (pointer: coarse)");
 	const preview = <Preview description={description} facts={facts} interactive onOpen={onOpen} />;
@@ -353,7 +370,7 @@ function PreviewTrigger({
 							href={href}
 							external
 							revealArrowOnIntent
-							tone={expanded ? "default" : "prose"}
+							tone={expanded || quiet ? "default" : "prose"}
 							className={layout}
 							aria-label={expanded ? undefined : `${accessible} (opens in a new tab)`}
 							onDragStart={drag}
@@ -382,7 +399,10 @@ function PreviewTrigger({
 						"cursor-pointer rounded-sm hover:text-highlight data-open:text-highlight",
 						mark
 							? "inline-flex size-6 items-center justify-center align-middle pointer-coarse:size-11"
-							: "underline decoration-dotted underline-offset-3",
+							: [
+									"decoration-dotted underline-offset-3",
+									quiet ? "hover:underline focus-visible:underline" : "underline",
+								],
 					)}
 					aria-label={expanded ? undefined : accessible}
 					draggable
@@ -404,7 +424,20 @@ function PreviewTrigger({
 }
 
 /** A reference in a sentence, cell or title. Choose a level only to override the surrounding text. */
-export function ItemReference({ to, level, facts, interactive = true, onOpen }: RefProps) {
+export function ItemReference({
+	to,
+	level,
+	facts,
+	interactive = true,
+	onOpen,
+	quiet = false,
+	textOnly = false,
+}: RefProps & {
+	/** Use 16 px avatars in dense rows. Underline links on hover or keyboard focus. */
+	quiet?: boolean;
+	/** Show the place name or path alone when the heading already identifies the tool and host. */
+	textOnly?: boolean;
+}) {
 	const text = useTextLevel();
 	const scope = useRefScope();
 	if (to === "loading") {
@@ -443,8 +476,42 @@ export function ItemReference({ to, level, facts, interactive = true, onOpen }: 
 		);
 	}
 	const details = detail === "rich" ? richDetails(description, facts) : [];
+	const omitSymbol = textOnly && detail === "named";
+	// Keep decorative initials out of the visible link label for voice control.
+	const linked = interactive && description.active;
+	const beside =
+		!omitSymbol &&
+		!description.mark &&
+		!description.expanded &&
+		(linked || quiet) &&
+		isPerson(visible) &&
+		isAvailableReference(visible);
+	const nameAlone =
+		quiet &&
+		detail === "named" &&
+		isPerson(visible) &&
+		!description.needsOrigin &&
+		scope.byName.get(description.label)?.size === 1;
+	let words = description;
+	if (omitSymbol) {
+		words = {
+			...description,
+			label: visible.path ?? description.label,
+			suffix: hasText(visible.path) ? undefined : description.suffix,
+			path: undefined,
+			tool: undefined,
+			server: undefined,
+		};
+	} else if (nameAlone) {
+		words = { ...description, suffix: undefined };
+	}
 	const spelling = (
-		<Spelling description={description} details={details} interactive={interactive} />
+		<Spelling
+			textOnly={omitSymbol || beside}
+			description={words}
+			details={details}
+			interactive={interactive}
+		/>
 	);
 	const accessible = [
 		description.accessible,
@@ -452,9 +519,10 @@ export function ItemReference({ to, level, facts, interactive = true, onOpen }: 
 			.filter(({ kind }) => kind !== "state" && kind !== "trait")
 			.map(({ text: label }) => label),
 	].join(" · ");
-	return interactive && description.active ? (
+	const trigger = linked ? (
 		<PreviewTrigger
 			key={refKey(to)}
+			quiet={quiet}
 			description={{ ...description, accessible }}
 			facts={facts}
 			onOpen={onOpen}
@@ -468,16 +536,28 @@ export function ItemReference({ to, level, facts, interactive = true, onOpen }: 
 			{spelling}
 		</span>
 	);
+	return beside ? (
+		<span className="min-w-0 wrap-anywhere">
+			<span className="me-1 inline-flex align-middle">
+				<Face to={visible} compact={quiet} />
+			</span>
+			{trigger}
+		</span>
+	) : (
+		trigger
+	);
 }
 
 function GroupButton({
 	items,
+	title = groupCount(items),
 	children,
 	name,
 }: {
 	items: readonly ProviderReference[];
 	children: ReactNode;
 	name: string;
+	title?: string;
 }) {
 	return (
 		<TipPopover
@@ -493,7 +573,7 @@ function GroupButton({
 			}
 			content={
 				<>
-					<PopoverTitle>{groupCount(items)}</PopoverTitle>
+					<PopoverTitle>{title}</PopoverTitle>
 					<ul className="grid gap-2">
 						{items.map((to, index) => (
 							<li className="min-w-0" key={index}>
@@ -513,7 +593,24 @@ function GroupContents(props: RefGroupProps) {
 	const scope = useRefScope();
 	const { variant, items, interactive = true } = props;
 	if (variant === "count") {
-		return groupCount(items);
+		if (!interactive) {
+			return groupCount(items);
+		}
+		const groups = groupCounts(items);
+		return andList.formatToParts(groups.map((_, index) => String(index))).map(({ type, value }) => {
+			if (type === "literal") {
+				return value;
+			}
+			const group = groups[Number(value)];
+			if (!group || group.key === "unavailable") {
+				return group?.label;
+			}
+			return (
+				<GroupButton key={group.key} items={group.pieces} name={group.label} title={group.label}>
+					{group.label}
+				</GroupButton>
+			);
+		});
 	}
 	const { shown, rest, parts } = groupList(props);
 	if (variant === "stack") {

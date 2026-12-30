@@ -101,6 +101,24 @@ describe("commandList", () => {
 		});
 	});
 
+	it.each(["GitHub", "GitLab", "Slack", "Outline"])(
+		"finds connection and account settings by %s",
+		(name) => {
+			const commands = commandList({ ...member, isAdmin: true });
+			for (const id of ["integrations", "user-settings"]) {
+				expect(commands.find((command) => command.id === id)?.keywords).toContain(name);
+			}
+		},
+	);
+
+	it("finds board reviews in workspace settings and the linked account in personal settings", () => {
+		const commands = commandList({ ...member, isAdmin: true });
+		const terms = (id: string) => commands.find((command) => command.id === id)?.keywords;
+		expect(terms("workspace-settings")).toStrictEqual(expect.arrayContaining(["Figma", "FigJam"]));
+		expect(terms("integrations")).not.toContain("Figma");
+		expect(terms("user-settings")).toContain("Figma");
+	});
+
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
 		expect(idsIn(commands, "Admin")).toStrictEqual([
@@ -130,6 +148,10 @@ describe("commandList", () => {
 			"instance-audit-log",
 			"provider-resource-cleanup",
 		]);
+		expect(linkOf(commands, "github-installations")).toStrictEqual({
+			to: "/admin/github-installations",
+			search: { chromeWorkspace: "acme" },
+		});
 		expect(linkOf(commands, "users")).toStrictEqual({
 			to: "/admin/users",
 			search: { chromeWorkspace: "acme" },

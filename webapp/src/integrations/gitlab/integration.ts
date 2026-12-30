@@ -1,12 +1,17 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/gitlab/components/Mark";
+import { mergeRequest, project } from "./vocabulary";
 
 export const adapter = {
 	provider: "GITLAB",
+	publicHost: "gitlab.com",
 	scopeKind: "scm.project",
 	name: "GitLab",
 	mark: Mark,
-	change: { one: "merge request", many: "merge requests" },
+	nouns: new Map([
+		["scm.pull_request", mergeRequest],
+		["scm.repository", project],
+	]),
 	order: 1,
 	artwork: async (): Promise<Artwork> => {
 		const { adapter: artwork } = await import("./artwork");

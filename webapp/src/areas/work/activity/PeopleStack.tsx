@@ -8,16 +8,16 @@ import { describeText, referenceScope } from "@/integrations/items/ladder";
 import { ACTIVITY_TONES } from "./activity-tones";
 import { UNKNOWN_REVIEWER_STATE_DEF, REVIEWER_STATE_DEFS } from "./work-state-defs";
 
-import { useWorkGlyph } from "@/integrations/registry";
+import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 
 function Verdict({ person }: { person: Reviewer }) {
 	const def = definitionFor(REVIEWER_STATE_DEFS, person.state, UNKNOWN_REVIEWER_STATE_DEF);
 	const { reference } = person.user;
 	const provider = isAvailableReference(reference) ? reference.origin.provider : undefined;
-	const native = useWorkGlyph("scm.pull_request_review", provider, person.state);
-	const Icon = provider === undefined ? def.icon : native;
-	return <Icon size={12} className={cn("shrink-0", ACTIVITY_TONES[def.tone])} />;
+	const native = useArtwork(provider)?.state?.("scm.pull_request_review", person.state);
+	const Icon = native?.icon ?? def.icon;
+	return <Icon size={12} className={cn("shrink-0", native?.ink ?? ACTIVITY_TONES[def.tone])} />;
 }
 
 const SHOWN = 4;

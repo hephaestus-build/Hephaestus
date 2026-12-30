@@ -1,6 +1,8 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { refText } from "@/integrations/items/sentence";
+import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 
 import type { ProfileReview } from "@/api/types.gen";
@@ -159,6 +161,25 @@ export const Default = meta.story({
 		await userEvent.click(newest);
 		await expect(args.onOpenReview).toHaveBeenCalledWith(openProfileReview.review.id);
 		await expectNoPanelOverflow(panel);
+	},
+});
+
+export const SharedWorkFilter = meta.story({
+	args: { kind: ["scm.pull_request"], feed: feedOf([]), total: 0 },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ args }) => {
+		const panel = await settledDrawerPanel();
+		const filters = within(screen.getByRole("group", { name: "Filters" }));
+		await expect(filters.getAllByText(/Pull requests and merge requests/u)[0]).toBeVisible();
+		await expectNoPanelOverflow(panel);
+		await userEvent.click(screen.getByRole("button", { name: /^Reset/u }));
+		await expect(args.onKindChange).toHaveBeenCalledWith(undefined);
 	},
 });
 

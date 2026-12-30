@@ -1,35 +1,40 @@
 import type { ItemRef, ProviderReference, WorkOption } from "@/api/types.gen";
+import { setupByProvider } from "@/integrations/setup";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
 
 export type ExampleOption = Pick<WorkOption, "provider" | "kind" | "name">;
 
-/** Use the workspace site while work options load. The public example has neither. */
+const examples = [...setupByProvider.values()].flatMap(({ scm }) => (scm ? [scm] : []));
+
+/** The public tutorial uses the first registered example. A workspace can supply its own nouns. */
 export function exampleChanges(
 	options: readonly ExampleOption[],
 	sites: readonly ProviderReference[],
 ) {
-	const change = options.find(({ kind }) => kind === ITEM_KIND.pullRequest);
-	const site = sites.find(isAvailableReference);
-	const gitlab = (change?.provider ?? site?.origin.provider) === "GITLAB";
-	const provider = gitlab ? "GITLAB" : "GITHUB";
-	const origin = { sourceKey: "example-shop", provider, name: gitlab ? "GitLab" : "GitHub" };
+	const sources = [
+		...options.filter(({ kind }) => kind === ITEM_KIND.pullRequest).map(({ provider }) => provider),
+		...sites.filter(isAvailableReference).map(({ origin }) => origin.provider),
+	];
+	const example =
+		sources.map((provider) => setupByProvider.get(provider)?.scm).find(Boolean) ?? examples[0];
+	if (!example) {
+		throw new Error("The feedback tutorial needs a source control example.");
+	}
+	const { kind: provider, name } = example;
+	const origin = { sourceKey: "example-shop", provider, name };
+	const optionName = (kind: string) =>
+		options.find((option) => option.provider === provider && option.kind === kind)?.name;
 	const place = {
 		availability: "AVAILABLE",
 		id: "example-repository",
 		kind: ITEM_KIND.repository,
 		origin,
-		noun:
-			options.find((option) => option.provider === provider && option.kind === ITEM_KIND.repository)
-				?.name ??
-			(gitlab ? { one: "project", many: "projects" } : { one: "repository", many: "repositories" }),
+		noun: optionName(ITEM_KIND.repository) ?? example.scope,
 		path: "example/web-shop",
 	} as const;
-	const noun =
-		change?.name ??
-		(gitlab
-			? { one: "merge request", many: "merge requests" }
-			: { one: "pull request", many: "pull requests" });
+	const noun = optionName(ITEM_KIND.pullRequest) ?? example.change;
+	const { requestNumber } = example;
 	function item(number: number, title: string) {
 		const id = `example-${number}`;
 		return {
@@ -42,7 +47,7 @@ export function exampleChanges(
 				origin,
 				place,
 				noun,
-				nativeLabel: `${gitlab ? "!" : "#"}${number}`,
+				nativeLabel: requestNumber(number),
 				title,
 			},
 		} satisfies ItemRef;

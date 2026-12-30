@@ -22,6 +22,12 @@ if (byProvider.size !== adapters.length) {
 	throw new Error("Duplicate integration provider");
 }
 
+export function displayHost(provider: string | undefined, host: string | undefined) {
+	return provider !== undefined && byProvider.get(provider)?.publicHost === host?.toLowerCase()
+		? undefined
+		: host;
+}
+
 function artworkStore(load?: LibraryAdapter["artwork"]) {
 	let value: Artwork | undefined;
 	let pending: Promise<void> | undefined;

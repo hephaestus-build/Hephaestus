@@ -21,12 +21,12 @@ import { practiceFormLevel } from "@/components/practice-vocabulary/practice-set
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { byProvider } from "@/integrations/registry";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
 import { isAvailableReference } from "@/lib/item-reference";
 import { isPlainKeyShortcut } from "@/lib/keyboard-shortcuts";
-import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -96,6 +96,7 @@ export default function CommandPaletteContainer({
 	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
 	// A path alone can open the wrong connection. Match the opaque source key before building the link.
 	const sources = sites.flatMap((site) => {
+		const mark = byProvider.get(site.provider)?.mark;
 		const matches = catalog.data?.filter(
 			(entry) =>
 				entry.connectionState === "ACTIVE" &&
@@ -104,7 +105,7 @@ export default function CommandPaletteContainer({
 				entry.reference.origin.provider === site.provider,
 		);
 		const connectionId = matches?.length === 1 ? matches[0]?.connectionId : undefined;
-		return connectionId === undefined ? [] : [{ ...site, connectionId }];
+		return connectionId === undefined ? [] : [{ ...site, mark, connectionId }];
 	});
 	const codeFailed = searchCode && (facets.isError || catalog.isError);
 	const named =
@@ -122,38 +123,13 @@ export default function CommandPaletteContainer({
 						name: currentVersion.name ?? slug,
 						level: practiceFormLevel(slug),
 					})),
-					repositories:
-						searchCode && !codeFailed
-							? facets.data?.repositories.flatMap(({ reference }) => {
-									if (!isAvailableReference(reference) || !hasText(reference.path)) {
-										return [];
-									}
-									const { origin, path: repository, noun } = reference;
-									const site = sources.find(
-										(source) =>
-											source.sourceKey === origin.sourceKey && source.provider === origin.provider,
-									);
-									if (!site) {
-										return [];
-									}
-									return [
-										{
-											repository,
-											connectionId: site.connectionId,
-											noun: noun.one,
-											source:
-												sources.length > 1
-													? [origin.name, origin.host].filter(Boolean).join(" · ")
-													: undefined,
-										},
-									];
-								})
-							: undefined,
+					sources,
+					repositories: searchCode && !codeFailed ? facets.data?.repositories : undefined,
 				});
 	const failed: DataPageGroup[] = [
 		...(practices.isError ? (["Practices"] as const) : []),
 		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
-		...(codeFailed ? (["Repositories"] as const) : []),
+		...(codeFailed ? (["Source control"] as const) : []),
 	];
 
 	// A page that the person can no longer open is in neither list, so its recent entry drops out.

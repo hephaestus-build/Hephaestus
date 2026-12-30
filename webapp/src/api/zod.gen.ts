@@ -122,22 +122,6 @@ export const zActivityOccurrence = z.object({
 	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
-/**
- * Counts by outcome code in this review, at the time of its last result.
- */
-export const zActivityOutcome = z.object({
-	counts: z.record(
-		z.string(),
-		z
-			.int()
-			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	),
-	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resultIds: z.array(z.uuid()),
-	reviewId: z.uuid(),
-});
-
 export const zActivitySparklineWeek = z.object({
 	contributions: z.int(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -1545,6 +1529,11 @@ export const zFeedbackWorkspaceRef = z.object({
 	displayName: z.string(),
 	id: z.int(),
 	slug: z.string(),
+});
+
+export const zFigJamSection = z.object({
+	notes: z.array(z.string()),
+	title: z.string().optional(),
 });
 
 export const zFileNote = z.object({
@@ -5494,6 +5483,31 @@ export const zReviewedByInput = z.object({
 	limits: z.array(zReviewLimitInput).min(0).max(100),
 });
 
+/**
+ * The same account reference Reviews shows the workspace administrator.
+ */
+export const zReviewedPerson = z.object({
+	displayName: z.string(),
+	id: z.string(),
+});
+
+/**
+ * Counts by outcome code in this review, at the time of its last result.
+ */
+export const zActivityOutcome = z.object({
+	counts: z.record(
+		z.string(),
+		z
+			.int()
+			.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+			.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	resultIds: z.array(z.uuid()),
+	reviewId: z.uuid(),
+	reviewedPerson: zReviewedPerson.optional(),
+});
+
 export const zReviewedPractice = z.object({
 	group: zGroupRef.nullable(),
 	name: z.string(),
@@ -5951,6 +5965,14 @@ export const zSlackPersonalContext = z.object({
  */
 export const zSlackScopes = z.object({
 	missingScopes: z.array(z.string()),
+});
+
+export const zSourceAction = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	kind: z.string(),
 });
 
 export const zStanding = z.enum([
@@ -6920,6 +6942,19 @@ export const zAdmittedWorkItem = z.object({
 export const zCursorPageDtoAdmittedWorkItem = z.object({
 	content: z.array(zAdmittedWorkItem),
 	nextCursor: z.string().optional(),
+});
+
+export const zFigJamDetail = z.object({
+	sections: z.array(zFigJamSection),
+	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	submittedBy: zVisibleReference.optional(),
+});
+
+export const zOutlineDetail = z.object({
+	author: zVisibleReference.optional(),
+	publishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	revision: z.string().optional(),
+	text: z.string().optional(),
 });
 
 export const zProviderReference = z.intersection(
@@ -8406,6 +8441,35 @@ export const zSlackMonitoredChannel = z.object({
 	slackTeamId: z.string(),
 });
 
+export const zSourceOccurrence = z.object({
+	actor: zVisibleReference.optional(),
+	kind: z.string(),
+	occurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	text: z.string().optional(),
+});
+
+export const zSourceActivity = z.object({
+	actions: z.array(zSourceAction),
+	author: zVisibleReference.optional(),
+	hasLinkedWork: z.boolean(),
+	itemId: z.string(),
+	occurrences: z.array(zSourceOccurrence),
+	omitted: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	outcome: zActivityOutcome.optional(),
+	reference: zVisibleReference,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSourceActivity = z.object({
+	content: z.array(zSourceActivity),
+	nextCursor: z.string().optional(),
+});
+
 /**
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
@@ -8838,13 +8902,11 @@ export const zWorkRelation = z.object({
 	kind: zWorkRelationKind,
 });
 
-export const zAdmittedWorkDetail = z.object({
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	discussion: zWorkDiscussion.optional(),
-	item: zAdmittedWorkItem,
-	outcome: zActivityOutcome.optional(),
-	relations: z.array(zWorkRelation),
-	revision: z.string().optional(),
+export const zWorkResult = z.object({
+	explanation: z.string().optional(),
+	outcome: zResultOutcome,
+	practiceName: z.string(),
+	resultId: z.uuid(),
 });
 
 export const zWorkSource = z.object({
@@ -9604,6 +9666,7 @@ export const zWorkspaceListItem = z.object({
 	publishesPublicActivity: z.boolean(),
 	sites: z.array(zProviderReference),
 	status: zWorkspaceStatus,
+	workSources: z.array(zProviderReference),
 	workspaceAddress: z.string(),
 	workspaceSlug: z.string(),
 });
@@ -9873,12 +9936,49 @@ export const zActivityWorkList = z.object({
 	tooLong: z.boolean(),
 });
 
+export const zAdmittedWorkDetail = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	discussion: zWorkDiscussion.optional(),
+	figma: zFigJamDetail.optional(),
+	github: z.lazy((): any => zGitHubDetail).optional(),
+	gitlab: z.lazy((): any => zGitLabDetail).optional(),
+	history: z.array(zSourceOccurrence),
+	item: zAdmittedWorkItem,
+	omitted: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	outcome: zActivityOutcome.optional(),
+	outline: zOutlineDetail.optional(),
+	relations: z.array(zWorkRelation),
+	results: z.array(zWorkResult).optional(),
+	revision: z.string().optional(),
+});
+
 /**
  * One page of a list that a client reads forward with a cursor
  */
 export const zCursorPageDtoActivityWork = z.object({
 	content: z.array(zActivityWork),
 	nextCursor: z.string().optional(),
+});
+
+export const zGitHubDetail = z.object({
+	body: z.string().optional(),
+	labels: z.array(z.lazy((): any => zLabelInfo)),
+	sourceBranch: z.string().optional(),
+	targetBranch: z.string().optional(),
+	work: z.lazy((): any => zWorkItem),
+});
+
+export const zGitLabDetail = z.object({
+	body: z.string().optional(),
+	labels: z.array(z.lazy((): any => zLabelInfo)),
+	pipelineStatus: z.string().optional(),
+	sourceBranch: z.string().optional(),
+	targetBranch: z.string().optional(),
+	work: z.lazy((): any => zWorkItem),
 });
 
 /**

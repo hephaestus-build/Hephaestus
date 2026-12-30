@@ -37,7 +37,7 @@ public enum ActivityKind {
         return eventType;
     }
 
-    static Optional<ActivityKind> of(ActivityEventType eventType) {
+    public static Optional<ActivityKind> of(ActivityEventType eventType) {
         return Arrays.stream(values())
                 .filter(kind -> kind.eventType == eventType)
                 .findFirst();

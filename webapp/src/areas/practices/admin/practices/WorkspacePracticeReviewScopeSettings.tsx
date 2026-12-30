@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { guidanceFor } from "@/integrations/guidance";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { describeRef, referenceScope } from "@/integrations/items/ladder";
 import { equalDraftValues } from "@/lib/equal-draft-values";
@@ -253,11 +254,10 @@ export function WorkspacePracticeReviewScopeSettings({
 					Review scope
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Hephaestus reviews repository work when both its repository and its linked person are in
-					scope. The linked person is usually the author, and reviewer practices use the reviewer.
-					Slack conversations and Outline documents follow the people selection and their own
-					collection permissions. About {settings.scopeSummary.recentReviewVolume} reviews started
-					in this workspace during the last {settings.scopeSummary.estimateWindowDays} days.
+					Include the person linked to the work. That’s usually the author. For reviewer practices,
+					it’s the reviewer. {guidanceFor("reviewScope")} About{" "}
+					{settings.scopeSummary.recentReviewVolume} reviews started in this workspace during the
+					last {settings.scopeSummary.estimateWindowDays} days.
 				</p>
 			</div>
 			{conflicted ? (
@@ -590,7 +590,7 @@ function EmptySelection({ noun, allLabel }: { noun: "repositories" | "people"; a
 
 function ScopeLabel({ id, label, summary }: { id: string; label: string; summary: string }) {
 	return (
-		<div className="flex items-baseline justify-between gap-3">
+		<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 			<FieldTitle id={id}>{label}</FieldTitle>
 			<span className="text-sm text-muted-foreground">{summary}</span>
 		</div>

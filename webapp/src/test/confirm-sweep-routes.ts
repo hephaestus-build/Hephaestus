@@ -14,6 +14,7 @@ import {
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
 	PAIRING_REQUEST,
+	WORK_ITEM_DETAIL,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
 
@@ -73,7 +74,7 @@ export const SETTINGS_SECTION_ROUTES = {
 		url: "/settings/notifications",
 		heading: "Settings",
 		level: 2,
-		mustReach: ["Updates to your feedback", "Connection alerts", "New feedback"],
+		mustReach: ["Updates on your product feedback", "Connection alerts", "Product feedback inbox"],
 	},
 	ai: {
 		url: "/settings/ai",
@@ -301,6 +302,10 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",
 		heading: "People",
+	},
+	"/_authenticated/w/$workspaceSlug/work_/items/$itemId": {
+		url: `/w/acme/work/items/${WORK_ITEM_DETAIL.item.id}`,
+		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
 	},
 	"/_authenticated/w/$workspaceSlug/work": {
 		url: "/w/acme/work?view=yours",

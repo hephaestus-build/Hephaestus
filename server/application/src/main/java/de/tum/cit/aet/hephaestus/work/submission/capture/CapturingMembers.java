@@ -32,23 +32,31 @@ public class CapturingMembers implements WorkReaders {
     /** Checks the member and binds the owner, for a read of what the member sent. */
     @Override
     public long require(PersonAct act, long workspaceId) {
-        requireMember(act, workspaceId);
-        return owners.fromPrincipal(act);
+        return requireSender(act, workspaceId).id();
+    }
+
+    People.AccountView requireSender(PersonAct act, long workspaceId) {
+        var sender = requireMember(act, workspaceId);
+        owners.fromPrincipal(act);
+        return sender;
     }
 
     /**
      * Only checks the member. A read of what everybody on a board sees goes on in the same transaction, and the rows of
      * a workspace stay closed to a transaction that binds an account.
      */
-    void requireMember(PersonAct act, long workspaceId) {
+    People.AccountView requireMember(PersonAct act, long workspaceId) {
         long accountId = act.requireSelf();
-        boolean member = workspaces
-                        .findById(workspaceId)
-                        .filter(WorkspaceQueries.ReviewWorkspace::active)
-                        .isPresent()
-                && accounts.find(accountId).filter(People.AccountView::active).isPresent()
-                && members.activeRole(workspaceId, accountId).isPresent();
-        if (!member) throw new CaptureRefusedException(WORKSPACE_UNAVAILABLE);
+        if (workspaces
+                .findById(workspaceId)
+                .filter(WorkspaceQueries.ReviewWorkspace::active)
+                .isEmpty()) throw new CaptureRefusedException(WORKSPACE_UNAVAILABLE);
+        var account = accounts.find(accountId)
+                .filter(People.AccountView::active)
+                .orElseThrow(() -> new CaptureRefusedException(WORKSPACE_UNAVAILABLE));
+        if (members.activeRole(workspaceId, accountId).isEmpty())
+            throw new CaptureRefusedException(WORKSPACE_UNAVAILABLE);
+        return account;
     }
 
     /**

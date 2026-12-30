@@ -390,11 +390,16 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
         @Nullable
         Instant getLatestEdit();
+
+        @Nullable
+        String getOpening();
     }
 
-    /** Read no bodies and do not let an omitted turn advance the date. */
+    /** Only the admitted opening can label a thread. An omitted turn cannot advance the date. */
     @Query(value = """
-        SELECT t.id AS threadId, max(m.slack_ts) AS latestTs, max(m.edited_at) AS latestEdit
+        SELECT t.id AS threadId, max(m.slack_ts) AS latestTs, max(m.edited_at) AS latestEdit,
+          max(left(m.text, 161)) FILTER (WHERE m.slack_ts=t.slack_thread_ts
+            AND m.slack_ts ~ '^[0-9]{10}[.][0-9]{6}$' AND btrim(m.author_slack_user_id)<>'') AS opening
         FROM slack_thread t JOIN slack_message m
           ON m.workspace_id=t.workspace_id AND m.connection_id=t.connection_id AND m.slack_team_id=t.slack_team_id
             AND m.slack_channel_id=t.slack_channel_id AND coalesce(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts

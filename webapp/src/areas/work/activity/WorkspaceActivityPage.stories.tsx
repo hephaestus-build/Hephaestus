@@ -1,6 +1,8 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
 import {
 	AUTOMATION,
 	PEOPLE,
@@ -13,6 +15,7 @@ import {
 	TEAMS,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
+import { atlasWeek } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -22,6 +25,7 @@ import { daysBefore } from "@/stories/story-clock";
 import { ActivityProvider } from "./activity-grammar";
 import { activitySources } from "./activity-source";
 import { ActivitySourcePicker } from "./ActivitySourcePicker";
+import { ActivityPeriodSection, ActivityViews } from "./ActivityViews";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
 
@@ -34,6 +38,7 @@ const copy: CopyWorkActionProps = {
 
 const meta = preview.meta({
 	component: WorkspaceActivityPage,
+	subcomponents: { ActivityViews, ActivityPeriodSection },
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
 	tags: ["page"],
@@ -54,6 +59,8 @@ const meta = preview.meta({
 		timeline: {
 			status: "ready",
 			stale: false,
+			period: { kind: "preset", preset: "90d" },
+			workspaceSlug: "acme",
 			items: WORKSPACE_WORK_LOG,
 			hasMore: false,
 			isLoadingMore: false,
@@ -105,11 +112,25 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
+	args: { view: "timeline" },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(args.onViewChange).toHaveBeenCalledWith("trends");
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+		await expect(canvas.getByRole("region", { name: "Last 90 days" })).toBeVisible();
+		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
+		await expect(canvas.getAllByText(/Contributions total/u)).toHaveLength(1);
+	},
+});
+
+export const People = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Latest activity", "Activity by person", "Automation"]);
+		await expect(headings).toStrictEqual(["Activity by person", "Latest activity", "Automation"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
@@ -234,6 +255,65 @@ const gitlabPeople = peopleOf(
 	})),
 );
 
+export const InWork = meta.story({
+	decorators: [
+		(Story) => (
+			<PageSectionContext
+				value={{
+					title: "Work",
+					tabs: (
+						<LineTabsRail
+							render={<nav aria-label="Work" />}
+							className="justify-start gap-x-4 gap-y-1"
+						>
+							<LineTabsLink render={<a href="#yours">Yours</a>} />
+							<LineTabsLink
+								render={
+									<a href="#workspace" aria-current="page">
+										Workspace
+									</a>
+								}
+							/>
+							<LineTabsLink render={<a href="#my-reviews">My reviews</a>} />
+						</LineTabsRail>
+					),
+				}}
+			>
+				<Story />
+			</PageSectionContext>
+		),
+	],
+	args: {
+		view: "timeline",
+		period: { kind: "preset", preset: "30d" },
+		facets: { teams: [], repositories: [] },
+		people: { status: "loading" },
+		sourcePicker: <ActivitySourcePicker choices={choices} onChange={fn()} onSelectAll={fn()} />,
+		timeline: {
+			status: "ready",
+			stale: false,
+			period: { kind: "preset", preset: "30d" },
+			workspaceSlug: "acme",
+			items: [...WORKSPACE_WORK_LOG.slice(0, 4), ...GITLAB_WORK_LOG.slice(3, 5)],
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { current: "page" })).toHaveTextContent("Workspace");
+		const views = canvas.getByRole("tablist", { name: "Work of the workspace" });
+		await expect(views).toHaveAttribute("data-variant", "default");
+		const copyAction = canvas.getByRole("button", { name: "Copy as text" });
+		await expect(canvas.getByRole("heading", { name: "Last 30 days" })).toHaveClass("sr-only");
+		if (window.innerWidth >= 1200) {
+			await expect(copyAction.getBoundingClientRect().top).toBe(views.getBoundingClientRect().top);
+		}
+		await expectNoPageOverflow();
+	},
+});
+
 export const MixedSources = meta.story({
 	render: (args) => (
 		<StatefulPatch initial={{ source: github?.sourceKey }}>
@@ -299,6 +379,11 @@ export const MixedSources = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
+export const ByItemDark = meta.story({
+	args: { view: "timeline" },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+});
+
 const NARROW = {
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -308,6 +393,25 @@ const NARROW = {
 } as const;
 
 export const Reflow = meta.story(NARROW);
+
+export const FilteredReflow = meta.story({
+	...NARROW,
+	args: {
+		view: "timeline",
+		sourcePicker: <ActivitySourcePicker choices={choices} selected={github} onChange={fn()} />,
+		team: "payments",
+		facets: { teams: TEAMS, repositories: REPOSITORIES.slice(0, 1) },
+		repo: ["hephaestus-build/Hephaestus"],
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		await expectNoPageOverflow();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await expect(args.onRepoChange).toHaveBeenCalledWith([]);
+		await expect(canvas.getByRole("group", { name: "Filters" })).toHaveFocus();
+		await expectNoPageOverflow();
+	},
+});
 
 export const Loading = meta.story({
 	args: { people: { status: "loading" }, facets: undefined, timeline: { status: "loading" } },
@@ -359,25 +463,25 @@ export const SwitchViews = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const search = canvas.getByRole("searchbox", { name: "Search people" });
 		await userEvent.type(search, "Ada");
-		// The Overview panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
+		// The People panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
 		// hides it only once its exit animation completes, so the play waits for that.
-		const overviewPanel = canvas.getByRole("tabpanel", { name: "Overview" });
+		const overviewPanel = canvas.getByRole("tabpanel", { name: "People" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("tab", { name: "Timeline" }));
-		await expect(canvas.getByRole("tab", { name: "Timeline" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
+		await expect(canvas.getByRole("tab", { name: "By item" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await waitFor(async () => {
-			await expect(canvas.getByRole("tabpanel", { name: "Timeline" })).toBeVisible();
+			await expect(canvas.getByRole("tabpanel", { name: "By item" })).toBeVisible();
 			await expect(overviewPanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Copy as text/u })).toBeVisible();
-		await userEvent.click(canvas.getByRole("tab", { name: "Overview" }));
-		await expect(canvas.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+		await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
@@ -430,5 +534,58 @@ export const TimelineFailed = meta.story({
 	args: {
 		view: "timeline",
 		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
+	},
+});
+
+const atlasSources = activitySources([
+	...atlasWeek.items.map(({ work }) => work.reference),
+	...atlasWeek.sourceItems.map(({ reference }) => reference),
+]);
+
+/** Cached code filters and coverage do not apply to a Slack channel. */
+export const Slack = meta.story({
+	args: {
+		view: "timeline",
+		itemsOnly: true,
+		period: atlasWeek.period,
+		sourcePicker: (
+			<ActivitySourcePicker
+				choices={atlasSources}
+				selected={atlasSources.find(({ provider }) => provider === "SLACK")}
+				onChange={fn()}
+				onSelectAll={fn()}
+			/>
+		),
+		timeline: {
+			status: "ready",
+			stale: false,
+			period: atlasWeek.period,
+			workspaceSlug: "atlas",
+			items: [],
+			sourceItems: atlasWeek.sourceItems.filter(
+				({ reference }) => reference.origin.provider === "SLACK",
+			),
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("tablist")).toBeNull();
+		await expect(canvas.queryByRole("combobox", { name: "Team" })).toBeNull();
+		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
+		await expect(canvas.queryByText(/History since/u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toHaveTextContent(
+			"Slack",
+		);
+		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
+		const replies = await canvas.findByRole("button", {
+			name: /Which map should we cache offline.*Replied/u,
+		});
+		await userEvent.click(replies);
+		await expect(replies).toHaveAttribute("aria-expanded", "true");
+		await expectNoPageOverflow();
 	},
 });

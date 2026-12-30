@@ -1,12 +1,14 @@
 import type { IdentityProviderView, LoginProviderProviderType } from "@/api/types.gen";
-import { GitHubIcon, GitLabIcon, SlackIcon, OutlineIcon } from "@/components/icons/brand";
-import type { Glyph } from "@/integrations/define-integration";
-import { Mark as FigmaIcon } from "@/integrations/figma/components/Mark";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
+import type { Glyph } from "./define-integration";
 
-const openIdScopes = "openid profile email";
-
-interface LoginSettings {
+export type LoginSettings = (
+	| {
+			type: LoginProviderProviderType;
+			choice: { order: number; label?: string; initial?: boolean };
+	  }
+	| { type: string; choice?: never }
+) & {
+	name: string;
 	mark?: Glyph;
 	instance?: { address: "issuer" | "origin"; example: string };
 	workspaceId?: boolean;
@@ -16,45 +18,16 @@ interface LoginSettings {
 	rationale?: string;
 	pairingPriority?: number;
 	slackSettings?: boolean;
-}
+};
 
 /** Sign-in registrations are independent of the tools a workspace connects. */
-const settings = new Map<string, LoginSettings>([
-	["DEV", {}],
-	["GITHUB", { mark: GitHubIcon }],
-	[
-		"GITLAB",
-		{ mark: GitLabIcon, instance: { address: "origin", example: "https://gitlab.example.com" } },
-	],
-	[
-		"OIDC",
-		{
-			instance: { address: "issuer", example: "https://login.example.org/realms/example" },
-			scopes: openIdScopes,
-		},
-	],
-	[
-		"SLACK",
-		{
-			mark: SlackIcon,
-			workspaceId: true,
-			slackSettings: true,
-			scopes: openIdScopes,
-			rationale: "Ask Hephaestus questions in Slack.",
-		},
-	],
-	["FIGMA", { mark: FigmaIcon, managed: true, pairingPriority: 1 }],
-	[
-		"OUTLINE",
-		{
-			instance: { address: "origin", example: "https://outline.example.com" },
-			mark: OutlineIcon,
-			documents: true,
-			scopes: "read",
-			rationale: "Match the documents you write to you.",
-		},
-	],
-]);
+const registrations = Object.values(
+	import.meta.glob<LoginSettings>("./*/login.ts", { eager: true, import: "login" }),
+);
+const settings = new Map<string, LoginSettings>(registrations.map((login) => [login.type, login]));
+if (settings.size !== registrations.length) {
+	throw new Error("Duplicate sign-in provider");
+}
 
 export function loginProvider(type?: string | null) {
 	const provider = type?.toUpperCase() ?? "";
@@ -66,7 +39,7 @@ export function loginProvider(type?: string | null) {
 		connectionId: undefined,
 		mark: registration?.mark,
 		recognized: registration !== undefined,
-		name: getProviderLabel(provider, "Another provider"),
+		name: registration?.name ?? "Another provider",
 		perInstance: registration?.instance !== undefined,
 		baseUrl: registration?.instance?.example,
 		issuer: registration?.instance?.address === "issuer",
@@ -84,13 +57,19 @@ export function signInChoice(provider: IdentityProviderView) {
 	return { ...provider, mark: loginProvider(provider.providerType).mark };
 }
 
-/** Initial selection for a new registration. An edit always keeps the recorded type. */
-export const initialLoginProvider = "GITLAB";
-export const loginProviderChoices = [
-	{ value: "GITHUB", label: loginProvider("GITHUB").name },
-	{ value: "GITLAB", label: "GitLab / self-hosted GitLab" },
-	{ value: "OIDC", label: "OpenID Connect (single sign-on)" },
-	{ value: "SLACK", label: "Slack (connect only)" },
-	{ value: "FIGMA", label: loginProvider("FIGMA").name },
-	{ value: "OUTLINE", label: "Outline (connect only)" },
-] satisfies { value: LoginProviderProviderType; label: string }[];
+const choices = registrations
+	.flatMap(({ type, name, choice }) =>
+		choice ? [{ value: type, ...choice, label: choice.label ?? name }] : [],
+	)
+	.sort((a, b) => a.order - b.order);
+
+/** An edit always keeps the recorded type. */
+function initialChoice() {
+	const initial = choices.find((choice) => choice.initial === true);
+	if (!initial) {
+		throw new Error("Missing initial sign-in provider");
+	}
+	return initial.value;
+}
+export const initialLoginProvider = initialChoice();
+export const loginProviderChoices = choices.map(({ value, label }) => ({ value, label }));

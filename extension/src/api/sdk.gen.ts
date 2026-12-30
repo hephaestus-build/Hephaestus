@@ -755,6 +755,9 @@ import type {
 	GetSlackUserPreferencesData,
 	GetSlackUserPreferencesErrors,
 	GetSlackUserPreferencesResponses,
+	GetSourceActivityData,
+	GetSourceActivityErrors,
+	GetSourceActivityResponses,
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
@@ -770,6 +773,9 @@ import type {
 	GetWorkOptionsData,
 	GetWorkOptionsErrors,
 	GetWorkOptionsResponses,
+	GetWorkSourcesData,
+	GetWorkSourcesErrors,
+	GetWorkSourcesResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspaceJoinLinkData,
@@ -12675,6 +12681,26 @@ export const getWorkOptions = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List work by its latest activity in the selected range
+ */
+export const getSourceActivity = <ThrowOnError extends boolean = false>(
+	options: Options<GetSourceActivityData, ThrowOnError>,
+): RequestResult<GetSourceActivityResponses, GetSourceActivityErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetSourceActivityResponses, GetSourceActivityErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/activity",
+			...options,
+		},
+	);
+
+/**
  * List work you can read, newest additions first
  */
 export const listWorkItems = <ThrowOnError extends boolean = false>(
@@ -12707,5 +12733,23 @@ export const getWorkItem = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/items/{itemId}",
+		...options,
+	});
+
+/**
+ * List additional sources you can read in this workspace
+ */
+export const getWorkSources = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkSourcesData, ThrowOnError>,
+): RequestResult<GetWorkSourcesResponses, GetWorkSourcesErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkSourcesResponses, GetWorkSourcesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/sources",
 		...options,
 	});

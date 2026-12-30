@@ -37,7 +37,8 @@ const otherKinds = new Map<string, Glyph>([
 
 /** Unknown codes keep their server label. A glyph cannot confer a capability. */
 export function presentation(to: Visible, adapter?: Artwork) {
-	const mark = byProvider.get(to.origin.provider)?.mark;
+	const tool = byProvider.get(to.origin.provider);
+	const mark = tool?.mark;
 	const neutral = "text-muted-foreground";
 	if (isRemovedReference(to)) {
 		return { mark, icon: ArchiveIcon, ink: neutral, label: "Removed" };
@@ -54,7 +55,8 @@ export function presentation(to: Visible, adapter?: Artwork) {
 				? specific
 				: (definition?.icon ?? fallback),
 		ink: definition?.ink ?? (to.kind === "tool" && mark ? "text-foreground" : neutral),
-		label: to.state?.name,
+		label:
+			to.state && tool?.hideState?.(to.kind, to.state.code) === true ? undefined : to.state?.name,
 	};
 }
 

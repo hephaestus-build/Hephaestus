@@ -445,7 +445,7 @@ export const PersonOnlyMerges = meta.story({
 		await expect(tileFigure(totals, "Contributions")).toHaveTextContent("0");
 		await expect(tileFigure(totals, "Work")).toHaveTextContent("3");
 		await expect(panel.getByText("0 opened")).toBeVisible();
-		await expect(panel.getByText("1 active week")).toBeVisible();
+		await expect(within(totals).getByText("1 active week")).toBeVisible();
 		await userEvent.click(panel.getByRole("button", { name: "Show weekly contributions" }));
 		const weeks = within(panel.getByRole("table", { name: "Contributions by week" }));
 		await expect(weeks.getByRole("columnheader", { name: "Week of (UTC)" })).toBeVisible();

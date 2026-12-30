@@ -185,32 +185,36 @@ export function ReviewReportPage({
 	);
 }
 
-const EXPORT_REFUSAL_ID = "review-report-export-refusal";
+const EXPORT_NOTE_ID = "review-report-export-note";
 
 function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif: SarifExport }) {
-	const refusal =
-		reportProgress(report.status) === "active"
-			? "SARIF export is available when the review has ended."
-			: undefined;
+	const active = reportProgress(report.status) === "active";
+	let note: string | undefined;
+	if (active) {
+		note = "SARIF export is available when the review has ended.";
+	} else if (!report.availability.expired && !report.listingComplete) {
+		note =
+			"The file list is incomplete. The export can omit problems in files the review did not reach.";
+	}
 	return (
 		<div className="flex min-w-0 flex-col items-start gap-2 @2xl/page-header:items-end">
 			<Button
 				pending={exportSarif.pending}
 				type="button"
 				variant="outline"
-				disabled={exportSarif.pending || report.availability.expired || refusal !== undefined}
-				aria-describedby={refusal === undefined ? undefined : EXPORT_REFUSAL_ID}
+				disabled={exportSarif.pending || report.availability.expired || active}
+				aria-describedby={note === undefined ? undefined : EXPORT_NOTE_ID}
 				onClick={exportSarif.onRun}
 			>
 				<DownloadIcon aria-hidden />
 				{exportSarif.pending ? "Exporting SARIF…" : "Export SARIF"}
 			</Button>
-			{refusal !== undefined && (
+			{note !== undefined && (
 				<p
-					id={EXPORT_REFUSAL_ID}
+					id={EXPORT_NOTE_ID}
 					className="max-w-xs text-sm text-muted-foreground @2xl/page-header:text-end"
 				>
-					{refusal}
+					{note}
 				</p>
 			)}
 		</div>

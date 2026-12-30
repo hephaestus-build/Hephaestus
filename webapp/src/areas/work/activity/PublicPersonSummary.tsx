@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/table";
 import { formatCalendarDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import { activityCategory, CODE_CHANGES, type ActivityCategoryDef } from "./activity-kind-defs";
+import { activityCategory, requestNoun, type ActivityCategoryDef } from "./activity-kind-defs";
 import { contributionsNote, type PeopleRow } from "./activity-people-rows";
 import { type ActivityCategory, categoryLevel } from "./activity-search";
 import { contributionWeekRows } from "./activity-tally";
@@ -44,7 +44,7 @@ export function PublicPersonSummary({
 	span: { from: Date; to: Date };
 }) {
 	const grammar = useActivityGrammar();
-	const change = grammar.adapter?.change ?? CODE_CHANGES;
+	const change = requestNoun(grammar);
 	const { counts } = row;
 	const spanLabel = publicActivitySpanLabel(span.from, span.to);
 	const others: Total[] = [
@@ -116,9 +116,7 @@ export function PublicPersonSummary({
 						</li>
 					))}
 				</ul>
-				<p className="text-xs text-muted-foreground">
-					{contributionsNote(grammar.adapter?.change)}
-				</p>
+				<p className="text-xs text-muted-foreground">{contributionsNote(requestNoun(grammar))}</p>
 			</div>
 			<Collapsible>
 				<CollapsibleSummary>Show weekly contributions</CollapsibleSummary>

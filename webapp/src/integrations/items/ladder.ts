@@ -1,4 +1,4 @@
-import type { FigJamExcerpt } from "@/integrations/figma/items/board/FigJam";
+import { displayHost } from "@/integrations/registry";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {
@@ -29,25 +29,26 @@ export type RefTarget = ProviderReference | "loading";
 export type VisibleRef = Visible & { place?: PlaceReference };
 export type NumberedRef = VisibleRef & { nativeLabel: `${"#" | "!" | "&" | "%"}${bigint}` };
 
+export interface EvidenceFacts {
+	kind: "diff" | "comment" | "message" | "passage" | "board" | "log";
+	text: string;
+	location?: string;
+	quote?: string;
+	replies?: { count: number; at?: Date };
+	diff?: {
+		text: string;
+		location?: string;
+		selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
+	};
+}
+
 export interface RefFacts {
 	people?: readonly { role: Fact; person: ProviderReference }[];
 	checks?: readonly ProviderReference[];
 	labels?: readonly ProviderReference[];
 	/** When the activity took place. An observed lifecycle has its own timestamp. */
 	at?: Date;
-	evidence?: {
-		kind: "diff" | "comment" | "message" | "passage" | "board" | "log";
-		text: string;
-		location?: string;
-		quote?: string;
-		replies?: { count: number; at?: Date };
-		board?: FigJamExcerpt;
-		diff?: {
-			text: string;
-			location?: string;
-			selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
-		};
-	};
+	evidence?: EvidenceFacts;
 }
 
 export type RefProps = {
@@ -94,21 +95,30 @@ export function refKey(to: Visible) {
 	return JSON.stringify([to.origin.sourceKey, to.kind, to.id]);
 }
 
+function channelName(kind: string | undefined, name: string | undefined) {
+	return hasText(name) && (kind === "chat.channel" || kind === "channel") && !name.startsWith("#")
+		? `#${name}`
+		: name;
+}
+
 export function placeName(to: VisibleRef) {
 	const { place } = to;
 	if (place !== undefined && !isVisibleReference(place)) {
 		return;
 	}
-	return firstNonBlank(place?.path, place?.nativeLabel, place?.title, to.path);
+	return channelName(
+		place?.kind,
+		firstNonBlank(place?.path, place?.nativeLabel, place?.title, to.path),
+	);
 }
 
 function names(to: VisibleRef) {
 	const fallbackPath =
 		to.place !== undefined && !isVisibleReference(to.place) ? undefined : to.path;
 	const path = placeName(to);
-	const explicit = firstNonBlank(to.nativeLabel, to.title, fallbackPath);
+	const explicit = channelName(to.kind, firstNonBlank(to.nativeLabel, to.title, fallbackPath));
 	const local = explicit ?? capitalise(to.noun.one);
-	const title = firstNonBlank(to.title, local) ?? local;
+	const title = channelName(to.kind, firstNonBlank(to.title)) ?? local;
 	const place = path === title || path === local ? undefined : path;
 	const numbered = isNumbered(to);
 	const named = title === local ? title : `${title} ${local}`;
@@ -117,7 +127,7 @@ function names(to: VisibleRef) {
 	const short = numbered ? `${place?.split("/").at(-1) ?? ""}${local}` : brief;
 	const qualified = numbered ? `${place ?? ""}${local}` : join(local, place);
 	const source = to.origin.name;
-	const { host } = to.origin;
+	const host = displayHost(to.origin.provider, to.origin.host);
 	const placed = join(named, place, source === named ? undefined : source, host);
 	return { local, title, place, named, short, qualified, source, host, placed, anonymous };
 }
@@ -143,8 +153,8 @@ export function referenceScope(items: readonly ProviderReference[]) {
 			continue;
 		}
 		const key = refKey(to);
-		const { local, named, short, qualified, placed, host } = names(to);
-		for (const name of [local, short, qualified, join(qualified, host), named, placed]) {
+		const { title, local, named, short, qualified, placed, host } = names(to);
+		for (const name of [title, local, short, qualified, join(qualified, host), named, placed]) {
 			const ids = byName.get(name) ?? new Set<string>();
 			ids.add(key);
 			byName.set(name, ids);

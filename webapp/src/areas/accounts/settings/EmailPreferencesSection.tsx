@@ -1,6 +1,7 @@
 import type { NotificationPreferences, UpdateNotificationPreferences } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Spinner } from "@/components/ui/spinner";
+import { productFeedbackEmails } from "@/integrations/github/product-feedback";
 import { SETTINGS } from "@/lib/commands/settings-pages";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
@@ -25,9 +26,9 @@ export interface EmailPreferencesSectionProps {
 const choices = [
 	{
 		key: "productFeedbackUpdates",
-		label: "Updates to your feedback",
+		label: "Updates on your product feedback",
 		confirm: "Turns emails about changes to your product feedback on or off for your account.",
-		description: "When the GitHub issue for feedback you sent changes.",
+		description: productFeedbackEmails.updates,
 	},
 	{
 		key: "workspaceAlerts",
@@ -39,9 +40,10 @@ const choices = [
 	},
 	{
 		key: "productFeedback",
-		label: "New feedback",
-		confirm: "Turns emails about new product feedback on or off for your account.",
-		description: "When someone sends feedback about Hephaestus to this server’s inbox.",
+		label: "Product feedback inbox",
+		confirm:
+			"Turns emails about new product feedback and report cleanup on or off for your account.",
+		description: productFeedbackEmails.inbox,
 	},
 ] as const;
 
@@ -58,9 +60,12 @@ export function EmailPreferencesSection({ state, isAppAdmin }: EmailPreferencesS
 	let description: string | undefined;
 	if (state.status === "ready" && !canSend) {
 		description = "This server does not send emails.";
-	} else if (state.status === "ready" && state.preferences.emailAvailable) {
-		description =
-			"Emails about account security, role changes and closed workspaces are not optional.";
+	} else if (state.status === "ready") {
+		description = "These choices do not affect feedback from practice reviews.";
+		if (state.preferences.emailAvailable) {
+			description +=
+				" Emails about account security, role changes and closed workspaces are not optional.";
+		}
 	}
 
 	return (
@@ -125,8 +130,8 @@ function EmailLimits({
 		<>
 			{!isAppAdmin && preferences.productFeedback && (
 				<p className="text-sm text-muted-foreground">
-					Admin emails are paused because you’re no longer an instance admin. You can still turn
-					them off.
+					Product feedback inbox emails are paused because you’re no longer an instance admin. You
+					can still turn them off.
 				</p>
 			)}
 			{!preferences.emailAvailable && (

@@ -396,6 +396,31 @@ public class ReviewIntegrationData {
                 custody);
     }
 
+    /** A completed operational review with its capture receipt retained on the judged item. */
+    @Transactional
+    public Result operationalResultWithCustody(
+            Scenario s,
+            ResultOutcome outcome,
+            Instant orderedAt,
+            Instant recordedAt,
+            String itemVersion,
+            HistoryCustody custody) {
+        return result(
+                s,
+                outcome,
+                orderedAt,
+                recordedAt,
+                itemVersion,
+                WorkflowFacts.empty(),
+                ReviewStatus.COMPLETE,
+                null,
+                null,
+                true,
+                ReviewAudience.OPERATIONAL,
+                null,
+                custody);
+    }
+
     /** A result that names no person, such as a scan's result for a file. */
     @Transactional
     public Result resultWithoutPerson(Scenario s, ResultOutcome outcome, Instant at) {

@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 
-import { GitHubIcon as GitHubMark } from "@/components/icons/brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	Card,
@@ -11,6 +10,7 @@ import {
 	CardTitle,
 } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
+import { Mark as GitHubMark } from "@/integrations/github/components/Mark";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
 export type GitHubInstallationSetupState =

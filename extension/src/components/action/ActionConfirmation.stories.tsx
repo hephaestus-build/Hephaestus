@@ -1,6 +1,7 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { mergeRequest } from "@/integrations/gitlab/components/states";
 import { ActionConfirmation } from "~/components/action/ActionConfirmation";
 import { GITLAB_ITEM, READY, READY_ON_GITHUB } from "~/components/report/fixtures";
 import type { ActionPreview } from "~/shared/review-actions";
@@ -170,7 +171,11 @@ export const OnGitLab = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("course.fixture.invalid/workshop/demo!1")).toBeVisible();
+		const work = canvas.getByText("course.fixture.invalid/workshop/demo!1");
+		await expect(work).toBeVisible();
+		await waitFor(async () =>
+			expect(work.previousElementSibling).toHaveClass(mergeRequest.OPEN.ink),
+		);
 		await expect(canvas.getByText("gitlab.fixture.invalid")).toBeVisible();
 		await expect(canvas.getByText("GitLab")).toBeVisible();
 		await expect(canvas.getByText("Open")).toBeVisible();

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -14,6 +15,58 @@ import org.springframework.data.repository.query.Param;
  * only the rows of the account that it binds, and each statement on versions names the account too.
  */
 interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
+
+    String LIVE_SUBMISSIONS = """
+            FROM captured_version v
+            JOIN captured_work w ON w.workspace_id = v.workspace_id AND w.id = v.work_id
+            JOIN item i ON i.workspace_id = w.workspace_id AND i.source_id = w.id AND i.kind = w.kind
+            WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND w.kind = :kind
+              AND i.connection_id IS NULL AND i.parent_id IS NULL AND i.removed_at IS NULL
+              AND v.expires_at > clock_timestamp()
+            """;
+
+    @NativeQuery("SELECT EXISTS (SELECT 1 " + LIVE_SUBMISSIONS + ")")
+    boolean hasSubmissions(long workspaceId, long accountId, String kind);
+
+    record Submission(long itemId, long boardId, Instant capturedAt, int total, UUID latestVersion) {}
+
+    // Rank boards after filtering versions. Applying the cursor to individual versions would repeat older boards.
+    @NativeQuery("""
+            WITH live AS (
+                SELECT i.id AS item_id, w.id AS board_id, v.captured_at, v.sequence_number,
+                       first_value(v.id) OVER (PARTITION BY i.id ORDER BY v.sequence_number DESC) AS latest_version
+            """ + LIVE_SUBMISSIONS + """
+            ), versions AS (
+                SELECT live.*,
+                       max(captured_at) OVER (PARTITION BY item_id) AS latest,
+                       CAST(count(*) OVER (PARTITION BY item_id) AS integer) AS total,
+                       row_number() OVER (PARTITION BY item_id ORDER BY captured_at DESC, sequence_number DESC) AS position
+                FROM live WHERE captured_at >= :fromTime AND captured_at < :toTime
+            ), page AS (
+                SELECT *, dense_rank() OVER (ORDER BY latest DESC, item_id DESC) AS board_position
+                FROM versions
+                WHERE position <= 20 AND (latest, item_id) < (:beforeTime, :beforeId)
+            )
+            SELECT item_id, board_id, captured_at, total, latest_version FROM page
+            WHERE board_position <= :pageSize ORDER BY board_position, position
+            """)
+    List<Submission> activity(
+            long workspaceId,
+            long accountId,
+            String kind,
+            Instant fromTime,
+            Instant toTime,
+            Instant beforeTime,
+            long beforeId,
+            int pageSize);
+
+    record Sent(UUID version, Instant capturedAt) {}
+
+    @NativeQuery("SELECT v.id, v.captured_at " + LIVE_SUBMISSIONS + """
+              AND i.id = :itemId AND w.id = :boardId
+            ORDER BY v.captured_at DESC, v.sequence_number DESC
+            """)
+    List<Sent> history(long workspaceId, long accountId, String kind, long itemId, long boardId);
 
     record StoredCapture(
             UUID versionId,

@@ -1,9 +1,12 @@
-import type { CopySummary } from "./copy-on-the-work";
+import type { CopySummary } from "@/components/practice-vocabulary/copy-on-the-work";
+import { guidanceFor } from "@/integrations/guidance";
 
-const WHAT_STAYS =
-	"Sent emails remain. On GitHub, Hephaestus replaces submitted review text. The original stays in the edit history.";
+const WHAT_STAYS = `Sent emails remain. ${guidanceFor("commentRemoval")}`;
+
+const confirmLabel = "Disagree and remove";
 
 export const REMOVE_COMMENT_CHOICE = {
+	confirmLabel,
 	label: "Remove all comments about this feedback",
 	description: `This removes each whole comment, including other points. Others can see the removal. You cannot undo this. ${WHAT_STAYS}`,
 } as const;
@@ -11,7 +14,7 @@ export const REMOVE_COMMENT_CHOICE = {
 export const REMOVE_COMMENTS_CONFIRMATION = {
 	title: "Disagree and remove the comments?",
 	description: `This permanently removes all comments for this feedback. Others can see the removal. Later reviews of this work skip these points. ${WHAT_STAYS}`,
-	confirmLabel: "Disagree and remove",
+	confirmLabel,
 } as const;
 
 /** The choice to remove the comment, only on a card whose disagreement can remove one. */

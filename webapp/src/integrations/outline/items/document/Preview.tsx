@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { CitationViews } from "@/integrations/citations/views";
 import type { Register } from "@/integrations/define-integration";
 import type { NativeProps } from "@/integrations/native";
 import { Badge } from "@/integrations/outline/components/Badge";
@@ -206,3 +207,7 @@ export function NativeEvidence({
 		</Surface>
 	);
 }
+
+export const citations = {
+	Passage: DocumentExcerpt,
+} satisfies CitationViews;

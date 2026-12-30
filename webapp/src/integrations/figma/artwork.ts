@@ -1,7 +1,25 @@
-import { nativeViews, type Glyph, type Artwork } from "@/integrations/define-integration";
+import { createElement, lazy } from "react";
+import {
+	nativeViews,
+	type Glyph,
+	type NativeActivity,
+	type Artwork,
+} from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
 import { adapter as integration } from "./integration";
+
+const activities = new Map<string, NativeActivity>([
+	[
+		"SUBMITTED",
+		{
+			label: "Submitted",
+			icon: glyph("jam"),
+			noun: { one: "board submission", many: "board submissions" },
+			decisive: true,
+		},
+	],
+]);
 
 const kinds = new Map<string, SymbolName>([
 	["design.board", "jam"],
@@ -32,9 +50,21 @@ export function symbolFor(kind: string) {
 }
 const glyphs = new Map<string, Glyph>(Array.from(kinds, ([kind, name]) => [kind, glyph(name)]));
 
+const WorkContent = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.WorkContent };
+});
+
 // The reviewed selection has no lifecycle. Dev Mode applies to design nodes in a file.
 export const adapter = {
+	workDetail({ figma }, level) {
+		if (!figma) {
+			return;
+		}
+		return { content: createElement(WorkContent, { detail: figma, level }) };
+	},
 	...integration,
+	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/figma/items/board/Preview")),
 
 	kind: (kind: string) => glyphs.get(kind),

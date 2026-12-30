@@ -1,5 +1,4 @@
 import type { WorkNoun, ProviderOrigin } from "@/api/types.gen";
-import { workNames } from "@/lib/item-kinds";
 import {
 	isAvailableReference,
 	isVisibleReference,
@@ -56,45 +55,75 @@ export function article(noun: WorkNoun, pronunciation?: "a" | "an") {
 	return `${pronunciation ?? (vowelSound ? "an" : "a")} ${one}`;
 }
 
-export function groupCount(items: readonly ProviderReference[]) {
-	const sources = new Map<string, { origin: ProviderOrigin; kinds: Map<string, WorkNoun[]> }>();
-	let unavailable = false;
+/** Keep a source's identity even when two installations share a display name and host. */
+function sourceLabel(origin: ProviderOrigin, sources: ProviderOrigin[]) {
+	if (sources.length === 1) {
+		return "";
+	}
+	const peers = sources.filter((other) => other.name === origin.name);
+	if (peers.length === 1) {
+		return origin.name;
+	}
+	const sameHost = peers.filter((other) => other.host === origin.host);
+	const label = origin.host ?? origin.name;
+	return sameHost.length > 1 ? `${label} (${sameHost.indexOf(origin) + 1})` : label;
+}
+
+export function referenceGroups<T>(
+	items: readonly T[],
+	referenceOf: (item: T) => ProviderReference,
+) {
+	const origins = new Map<string, ProviderOrigin>();
+	const groups = new Map<
+		string,
+		{ key: string; origin: ProviderOrigin; kind: string; noun: WorkNoun; pieces: T[] }
+	>();
+	const hidden: T[] = [];
 	for (const item of items) {
-		if (!isVisibleReference(item)) {
-			unavailable = true;
+		const ref = referenceOf(item);
+		if (!isVisibleReference(ref)) {
+			hidden.push(item);
 			continue;
 		}
-		const { origin, kind, noun } = item;
-		const key = JSON.stringify([origin.provider, origin.sourceKey, origin.host]);
-		const source = sources.get(key) ?? { origin, kinds: new Map<string, WorkNoun[]>() };
-		const nouns = source.kinds.get(kind) ?? [];
-		nouns.push(noun);
-		source.kinds.set(kind, nouns);
-		sources.set(key, source);
+		const { origin, kind, noun } = ref;
+		const source = JSON.stringify([origin.provider, origin.sourceKey, origin.host]);
+		const key = JSON.stringify([source, kind, noun.one, noun.many]);
+		const first = origins.get(source) ?? origin;
+		origins.set(source, first);
+		const group = groups.get(key) ?? {
+			key,
+			origin: first,
+			kind,
+			noun: countable(noun),
+			pieces: [],
+		};
+		group.pieces.push(item);
+		groups.set(key, group);
 	}
-	const groups = [...sources.values()];
-	const counts = groups.map(({ origin, kinds }) => {
-		const text = andList.format(
-			Array.from(kinds, ([key, nouns]) =>
-				count(nouns.length, workNames(nouns.map((name) => ({ key, name })))),
-			),
-		);
-		if (groups.length === 1) {
-			return text;
-		}
-		const peers = groups.filter((other) => other.origin.name === origin.name);
-		if (peers.length === 1) {
-			return `${text} on ${origin.name}`;
-		}
-		const sameHost = peers.filter((other) => other.origin.host === origin.host);
-		const label = origin.host ?? origin.name;
-		const position = sameHost.findIndex((other) => other.origin === origin) + 1;
-		return sameHost.length > 1 ? `${text} on ${label} (${position})` : `${text} on ${label}`;
-	});
-	if (unavailable) {
-		counts.push(unavailableText);
+	const sources = [...origins.values()];
+	const visible = Array.from(groups.values(), ({ origin, ...group }) => ({
+		...group,
+		provider: origin.provider,
+		source: sourceLabel(origin, sources),
+	}));
+	return { visible, hidden };
+}
+
+export function groupCounts(items: readonly ProviderReference[]) {
+	const { visible, hidden } = referenceGroups(items, (item) => item);
+	const counts = visible.map(({ key, pieces, noun, source }) => ({
+		key,
+		pieces,
+		label: count(pieces.length, noun) + (source ? ` on ${source}` : ""),
+	}));
+	if (hidden.length > 0) {
+		counts.push({ key: "unavailable", pieces: hidden, label: unavailableText });
 	}
-	return andList.format(counts);
+	return counts;
+}
+
+export function groupCount(items: readonly ProviderReference[]) {
+	return andList.format(groupCounts(items).map(({ label }) => label));
 }
 
 type ListPart =

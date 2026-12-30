@@ -1,0 +1,35 @@
+package de.tum.cit.aet.hephaestus.work.scm.github;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetail;
+import de.tum.cit.aet.hephaestus.work.spi.GitHubDetailDTO;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class GitHubWorkDetailReader implements WorkDetailReader {
+    private final ScmWorkDetail details;
+
+    @Override
+    public Optional<Detail> detail(
+            ItemRef item, long accountId, ProviderReference.Visible reference, @Nullable String revision) {
+        if (!IntegrationKind.GITHUB.name().equals(item.sourceTool())) return Optional.empty();
+        return details.read(item, accountId, reference, revision)
+                .map(read -> new Detail(
+                        read.history(),
+                        read.omitted(),
+                        new GitHubDetailDTO(
+                                read.work(), read.body(), read.labels(), read.sourceBranch(), read.targetBranch()),
+                        null,
+                        null,
+                        null));
+    }
+}

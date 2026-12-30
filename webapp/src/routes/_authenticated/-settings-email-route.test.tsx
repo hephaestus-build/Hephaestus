@@ -219,10 +219,16 @@ describe("account email choices", () => {
 			}),
 		);
 		renderRouteAt("/settings/notifications");
-		const feedback = await screen.findByRole("switch", { name: "New feedback" }, ROUTE_RENDER_WAIT);
+		const feedback = await screen.findByRole(
+			"switch",
+			{ name: "Product feedback inbox" },
+			ROUTE_RENDER_WAIT,
+		);
 		expect(feedback.getAttribute("aria-checked")).toBe("true");
 		await user.click(feedback);
-		await waitFor(() => expect(screen.queryByRole("switch", { name: "New feedback" })).toBeNull());
+		await waitFor(() =>
+			expect(screen.queryByRole("switch", { name: "Product feedback inbox" })).toBeNull(),
+		);
 		expect(writes).toStrictEqual([
 			{
 				productFeedback: false,
@@ -247,7 +253,7 @@ describe("account email choices", () => {
 		renderRouteAt("/settings/notifications");
 		const updates = await screen.findByRole(
 			"switch",
-			{ name: "Updates to your feedback" },
+			{ name: "Updates on your product feedback" },
 			ROUTE_RENDER_WAIT,
 		);
 		expect(updates.getAttribute("aria-checked")).toBe("true");
@@ -323,7 +329,7 @@ describe("account email choices", () => {
 			);
 			renderRouteAt("/settings/notifications");
 			await screen.findByRole("switch", { name: "Connection alerts" }, ROUTE_RENDER_WAIT);
-			expect(screen.queryByRole("switch", { name: "New feedback" })).toBeNull();
+			expect(screen.queryByRole("switch", { name: "Product feedback inbox" })).toBeNull();
 			expect(
 				screen.getByRole("switch", { name: "Connection alerts" }).getAttribute("aria-disabled"),
 			).toBe("true");

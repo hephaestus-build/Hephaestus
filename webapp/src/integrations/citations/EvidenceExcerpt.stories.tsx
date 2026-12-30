@@ -1,6 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { articleRef } from "@/integrations/items/token-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ReviewFrame } from "@/stories/ReviewFrame";
 import { minutesBefore } from "@/stories/story-clock";
@@ -144,6 +145,28 @@ export const InTheDocument = meta.story({
 	},
 });
 
+export const UnregisteredTool = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			piece: {
+				kind: "PASSAGE",
+				source: articleRef,
+				headings: [],
+				text: "Ask each person how their name should appear on the map.",
+				quote: "on the map",
+				omissions: [],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByText("Ask each person how their name should appear on the map."),
+		).toBeVisible();
+		await expect(canvas.getByText(articleRef.origin.name)).toBeVisible();
+	},
+});
+
 /** Historical evidence can keep the quote without access to the rest of the document. */
 export const QuoteOnly = meta.story({
 	args: {
@@ -167,6 +190,8 @@ export const EditorSelection = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const target = await canvas.findByText("Cited element");
+		await expect(target.closest("li")).not.toHaveTextContent(/\bIn\b/u);
+		await expect(canvas.getByText("Eastbound").closest("li")).toHaveTextContent(/In .+/u);
 		await expect(target.closest("li")).toHaveTextContent("Arrive 00:04 on Saturday");
 		await expect(canvas.getByText("7 minutes").closest("li")).toHaveTextContent(
 			"From Depart 23:57 on Friday",

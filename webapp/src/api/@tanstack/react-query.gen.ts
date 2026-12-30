@@ -714,6 +714,12 @@ export {
 	getSlackUserPreferencesQueryKey,
 } from "./react-query/getSlackUserPreferences.gen.js";
 export {
+	getSourceActivityInfiniteOptions,
+	getSourceActivityInfiniteQueryKey,
+	getSourceActivityOptions,
+	getSourceActivityQueryKey,
+} from "./react-query/getSourceActivity.gen.js";
+export {
 	getStoppedGitLabProjectsOptions,
 	getStoppedGitLabProjectsQueryKey,
 } from "./react-query/getStoppedGitLabProjects.gen.js";
@@ -727,6 +733,7 @@ export {
 } from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
+export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
 	getWorkspaceJoinLinkOptions,

@@ -1,6 +1,6 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
+import { isVisibleReference, type Visible } from "@/lib/item-reference";
 
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,6 +12,7 @@ import {
 	richDetails,
 	unavailableText,
 } from "@/integrations/items/ladder";
+import { usePresentation } from "@/integrations/items/presentation";
 import { Button } from "~/components/common/Button";
 import { conversationMessage } from "~/lib/conversation-copy";
 import { isolated } from "~/lib/isolate-text";
@@ -36,17 +37,10 @@ export interface ActionConfirmationProps {
 }
 
 /** A confirmation keeps the full host visible and has no navigation or preview controls. */
-function WorkName({ reference }: Pick<ActionPreview, "reference">) {
-	if (!isAvailableReference(reference) && !isRemovedReference(reference)) {
-		return unavailableText;
-	}
+function WorkName({ reference }: { reference: Visible }) {
 	const description = describeRef(reference, "placed", emptyScope);
-	const {
-		visual: { mark: Mark, icon: Icon, ink },
-		tool,
-		server,
-		note,
-	} = description;
+	const { tool, server, note } = description;
+	const { mark: Mark, icon: Icon, ink } = usePresentation(reference);
 	const name = nativeText(reference);
 	const details = richDetails(description);
 	return (
@@ -75,7 +69,7 @@ function WorkCard({ preview }: { preview: ActionPreview }) {
 		<dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg border border-border bg-card p-3.5 text-sm">
 			<dt className="text-muted-foreground">Work</dt>
 			<dd className="min-w-0">
-				<WorkName reference={reference} />
+				{isVisibleReference(reference) ? <WorkName reference={reference} /> : unavailableText}
 			</dd>
 			<dt className="text-muted-foreground">Workspace</dt>
 			<dd className="min-w-0 break-words">
@@ -92,8 +86,7 @@ function WorkCard({ preview }: { preview: ActionPreview }) {
 
 function explanation(preview: ActionPreview): string {
 	const { reference } = preview;
-	const noun =
-		isAvailableReference(reference) || isRemovedReference(reference) ? reference.noun.one : "work";
+	const noun = isVisibleReference(reference) ? reference.noun.one : "work";
 	return `Hephaestus reviews this ${noun} against the practices ${isolated(preview.workspace.displayName)} follows. The workspace’s feedback mode decides whether feedback from the review reaches the developer.`;
 }
 

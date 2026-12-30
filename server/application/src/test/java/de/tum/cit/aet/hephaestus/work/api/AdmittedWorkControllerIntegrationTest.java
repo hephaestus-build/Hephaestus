@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -124,8 +125,47 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
         for (var input : new String[] {"size=0", "size=51", "size=no", "cursor=x", "cursor=" + "a".repeat(300)}) {
             get(http, workspace, "?" + input).expectStatus().isBadRequest().expectBody(Void.class);
         }
+        for (var input : new String[] {
+            "size=0",
+            "size=51",
+            "cursor=x",
+            "cursor=" + "a".repeat(300),
+            "range=custom",
+            "range=bad",
+            "range=30d&from=2025-01-01T00:00:00Z",
+            "own=bad",
+            "source=",
+            "source=*",
+            "source=9999999999999999999",
+            "range=custom&from=1900-01-01T00:00:00Z",
+            "source=" + "1".repeat(100)
+        }) {
+            http.get()
+                    .uri("/workspaces/{workspaceSlug}/work/activity?" + input, workspace.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
         unavailable(workspace, "unknown");
         unavailable(workspace, "9999999999999999999");
+    }
+
+    @Test
+    void shouldRequireMembershipForEveryWorkRead() {
+        var workspace =
+                createWorkspace("work-denied", "Other work", "work-denied", AccountType.ORG, persistUser("mentor"));
+        var outside = accountId(persistUser("testuser"));
+        for (var path : List.of("items", "items/1", "activity", "sources")) {
+            http.get()
+                    .uri("/workspaces/{workspaceSlug}/work/" + path, workspace.getWorkspaceSlug())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + outside))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+        }
     }
 
     private void submit(Workspace workspace, long account) {

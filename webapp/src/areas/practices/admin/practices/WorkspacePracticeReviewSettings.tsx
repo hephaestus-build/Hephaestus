@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Switch } from "@/components/ui/switch";
+import { guidanceFor, reviewComments } from "@/integrations/guidance";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 import {
 	WorkspacePracticeReviewScopeSettings,
@@ -213,9 +214,10 @@ function ReviewTimingSection({
 				<FieldContent>
 					<FieldLabel>Start requested reviews</FieldLabel>
 					<FieldDescription>
-						Covers the <strong>Request review</strong> button, reviews of past work, recurring
-						checks, and <code>/hephaestus review</code> in a GitLab merge request comment. Turning
-						this off stops all of them.
+						Turn this off to stop requests from the <strong>Request review</strong> button, reviews
+						of past work and recurring checks. This also stops requests from{" "}
+						<code>/hephaestus review</code> in a comment on {reviewComments}.{" "}
+						{guidanceFor("reviewRequest")}
 					</FieldDescription>
 				</FieldContent>
 				<Switch

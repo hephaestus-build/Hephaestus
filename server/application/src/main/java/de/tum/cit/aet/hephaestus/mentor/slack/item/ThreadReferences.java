@@ -114,7 +114,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                 .channel(channel, thread.getSlackChannelName())
                 .asPlace();
         return new Preview(
-                reference(reference.id(), reference.origin(), reference.noun(), place),
+                reference(reference.id(), reference.origin(), reference.noun(), place, title(latest.getOpening())),
                 at,
                 null,
                 edited ? "EDIT" : ts.equals(root) ? "MESSAGE" : "REPLY");
@@ -155,13 +155,26 @@ public class ThreadReferences implements ItemReferenceSource.Live {
             var id = ids.get(row);
             if (id == null) continue;
             // A turn proves participation in this thread. It cannot prove current access to the whole channel.
-            result.put(id, reference(Long.toString(row), origin, noun, ProviderReference.UNAVAILABLE));
+            result.put(id, reference(Long.toString(row), origin, noun, ProviderReference.UNAVAILABLE, null));
         }
         return result;
     }
 
+    private static @Nullable String title(@Nullable String opening) {
+        if (opening == null || opening.isBlank()) return null;
+        int length = opening.codePointCount(0, opening.length());
+        String lead = length > 160 ? opening.substring(0, opening.offsetByCodePoints(0, 160)) : opening;
+        lead = lead.strip().replaceAll("\\s+", " ");
+        if (lead.isBlank()) return null;
+        return length > 160 ? lead + "…" : lead;
+    }
+
     private static ProviderReference.Visible reference(
-            String id, ProviderReference.Origin origin, ProviderReference.Noun noun, ProviderReference.Place place) {
+            String id,
+            ProviderReference.Origin origin,
+            ProviderReference.Noun noun,
+            ProviderReference.Place place,
+            @Nullable String title) {
         return new ProviderReference.Visible(
                 "AVAILABLE",
                 id,
@@ -169,7 +182,7 @@ public class ThreadReferences implements ItemReferenceSource.Live {
                 origin,
                 noun,
                 null,
-                null,
+                title,
                 null,
                 null,
                 null,

@@ -1,4 +1,10 @@
-import { nativeViews, type Glyph, type Artwork } from "@/integrations/define-integration";
+import { lazy } from "react";
+import {
+	nativeViews,
+	type Glyph,
+	type NativeActivity,
+	type Artwork,
+} from "@/integrations/define-integration";
 import { channelState, messageState } from "@/integrations/slack/components/states";
 import {
 	Canvas,
@@ -17,6 +23,22 @@ import {
 } from "@/integrations/slack/foundations/glyphs";
 import type { ChannelInfo } from "@/integrations/slack/items/thread/Channel";
 import { adapter as integration } from "./integration";
+
+const activities = new Map<string, NativeActivity>([
+	[
+		"CREATED",
+		{
+			label: "Posted first message",
+			icon: Message,
+			noun: { one: "first message", many: "first messages" },
+			decisive: true,
+		},
+	],
+	[
+		"REPLIED",
+		{ label: "Replied", icon: Thread, noun: { one: "reply", many: "replies" }, decisive: false },
+	],
+]);
 
 const kinds = new Map<string, Glyph>([
 	["chat.thread", Thread],
@@ -49,6 +71,11 @@ export function channelTraits(
 }
 export const adapter = {
 	...integration,
+	discussion: lazy(async () => {
+		const { ThreadMessages } = await import("./items/thread/ThreadMessages");
+		return { default: ThreadMessages };
+	}),
+	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 
 	kind(kind: string, traits?: readonly { code: string }[]) {

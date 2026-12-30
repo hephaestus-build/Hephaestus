@@ -51,11 +51,21 @@ class ConnectedProviderAdapter implements ConnectedProvider {
         var hosts = new HashSet<String>();
         var kinds = new HashSet<IntegrationKind>();
         var sites = new ArrayList<ProviderReference>();
+        var teamSources = new ArrayList<TeamSource>();
         var activitySources = new ArrayList<ProviderReference>();
         for (var row : active) {
             if (!row.config().kind().equals(row.kind())) continue;
             hosts.addAll(row.config().linkHosts());
-            if (row.kind().family() != IntegrationFamily.SCM) continue;
+            if (row.kind().family() != IntegrationFamily.SCM) {
+                row.config().accountLink().ifPresent(link -> {
+                    var team = link.teamId();
+                    if (team != null && !team.isBlank())
+                        ScmOrigin.serverUrl(link.serverUrl())
+                                .ifPresent(origin -> teamSources.add(
+                                        new TeamSource(row.connectionId(), row.kind(), origin, team, link.teamName())));
+                });
+                continue;
+            }
             row.config().sourceAccess().ifPresent(access -> {
                 kinds.add(row.kind());
                 ScmOrigin.serverUrl(access.serverUrl()).ifPresent(origin -> {
@@ -65,7 +75,12 @@ class ConnectedProviderAdapter implements ConnectedProvider {
                 });
             });
         }
-        return new Listing(Set.copyOf(hosts), Set.copyOf(kinds), List.copyOf(sites), List.copyOf(activitySources));
+        return new Listing(
+                Set.copyOf(hosts),
+                Set.copyOf(kinds),
+                List.copyOf(sites),
+                List.copyOf(activitySources),
+                List.copyOf(teamSources));
     }
 
     @Override

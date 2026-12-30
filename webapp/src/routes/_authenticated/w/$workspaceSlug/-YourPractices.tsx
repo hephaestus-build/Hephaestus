@@ -1,5 +1,6 @@
-import { skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { hashKey, skipToken, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
+import { use } from "react";
 
 import { getOwnResultOptions } from "@/api/@tanstack/react-query.gen";
 import type { GroupRef, ResultDetail, ResultList } from "@/api/types.gen";
@@ -22,6 +23,7 @@ import {
 } from "@/areas/mentor/hooks/use-practice-group-detail";
 import { usePracticePageFeedback } from "@/areas/mentor/hooks/use-practice-page-feedback";
 import { usePracticeProfileOverview } from "@/areas/mentor/hooks/use-practice-profile-overview";
+import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
 import {
 	offersGuide,
 	PracticeGuidance,
@@ -68,6 +70,10 @@ import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileRevi
 import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import {
+	ProblemFollowUp,
+	type ProblemFollowUpProps,
+} from "@/areas/reviews/profile/ProblemFollowUp";
+import {
 	ObservationDetailSkeleton,
 	ReviewResultDetails,
 } from "@/areas/reviews/profile/ReviewResultRow";
@@ -86,14 +92,18 @@ import {
 	practiceLevel,
 	reviewLevel,
 } from "@/components/practice-vocabulary/practice-profile-address";
+import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
+import { EvidenceReaderContext } from "@/hooks/use-evidence";
 import { useNow } from "@/hooks/use-now";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
 import type { WorkObservation } from "@/integrations/items/PracticeFeedbackCard";
 import { combinePanelStates, panelState, queryLoadState, readRetry } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { firstReviewLinks } from "@/integrations/items/first-review-links";
 
@@ -159,6 +169,11 @@ export function YourPractices() {
 		queryFn:
 			observationFilter.observationId === undefined ? skipToken : askedObservationOptions.queryFn,
 	});
+	useQueryReadRefusal(
+		askedObservationOptions.queryKey,
+		askedObservation.isError,
+		askedObservation.error,
+	);
 	const reviews = usePracticeProfileReviews({
 		workspaceSlug,
 		listOpen: openLevelId(detailStack, "reviews") !== undefined || openReviewId !== undefined,
@@ -332,6 +347,8 @@ export function YourPractices() {
 					workspaceSlug={workspaceSlug}
 					resultId={result.id}
 					practiceSlug={result.practiceSlug}
+					practice={detail.practice ?? detail.described}
+					onGuide={() => setView({ practiceTab: "guide" })}
 				/>
 			),
 			skeletonRows: REVIEW_PAGE_SIZE,
@@ -549,16 +566,22 @@ function OwnObservationDetail({
 	workspaceSlug,
 	resultId,
 	practiceSlug,
+	practice,
+	onGuide,
 }: {
+	practice?: PracticeGroupDetail["practice"] | PracticeGroupDetail["described"];
+	onGuide: () => void;
 	workspaceSlug: string;
 	resultId: string;
 	practiceSlug: string;
 }) {
+	const navigate = Route.useNavigate();
+	const canAsk = useConversationAnswers();
+	const audience = use(EvidenceReaderContext);
 	// The asked observation's own read fills this cache entry first; opening its row reuses it.
-	const result = useQuery({
-		...getOwnResultOptions({ path: { workspaceSlug, resultId } }),
-		refetchOnMount: false,
-	});
+	const options = getOwnResultOptions({ path: { workspaceSlug, resultId } });
+	const result = useQuery({ ...options, refetchOnMount: false });
+	useQueryReadRefusal(options.queryKey, result.isError, result.error);
 	if (result.isError) {
 		return (
 			<QueryErrorAlert
@@ -580,8 +603,47 @@ function OwnObservationDetail({
 			</p>
 		);
 	}
+	function askAboutObservation() {
+		prefillConversationDraft(workspaceSlug, `What can I learn from my observation ${resultId}?`);
+		void navigate({ to: "/w/$workspaceSlug/conversation", params: { workspaceSlug } });
+	}
 	return (
 		<ReviewResultDetails
+			onAsk={canAsk ? askAboutObservation : undefined}
+			followUp={
+				audience?.workspaceSlug === workspaceSlug
+					? (problem) =>
+							result.data.followUps
+								.filter(
+									(link) =>
+										link.priorProblemId === problem.id &&
+										problem.resultId === resultId &&
+										link.resultId !== resultId,
+								)
+								.map((link) => (
+									<OwnFollowUp
+										key={link.resultId}
+										workspaceSlug={workspaceSlug}
+										reader={audience.reader}
+										earlier={result.data}
+										problem={problem}
+										link={link}
+									/>
+								))
+					: undefined
+			}
+			practiceGuide={
+				practice?.slug === practiceSlug &&
+				hasText(practice.whyItMatters) && (
+					<PracticeLead>
+						<InlineLink tone="prose" onClick={onGuide}>
+							{practice.name}
+						</InlineLink>
+						{" · "}
+						{practice.whyItMatters}
+					</PracticeLead>
+				)
+			}
 			ownEvidence
 			result={result.data}
 			renderFeedback={(feedback) => (
@@ -608,6 +670,54 @@ function OwnObservationDetail({
 					}}
 				/>
 			)}
+		/>
+	);
+}
+
+function OwnFollowUp({
+	workspaceSlug,
+	reader,
+	...props
+}: Pick<ProblemFollowUpProps, "earlier" | "problem" | "link"> & {
+	workspaceSlug: string;
+	reader: string;
+}) {
+	const options = getOwnResultOptions({ path: { workspaceSlug, resultId: props.link.resultId } });
+	// A cached result from another row cannot answer whether this reader can still open the link.
+	const query = useQuery({
+		...options,
+		queryKeyHashFn: (key) => hashKey([key, reader, "follow-up"]),
+		gcTime: 0,
+		refetchOnMount: "always",
+		retry: false,
+	});
+	useQueryReadRefusal(options.queryKey, query.isError, query.error);
+	if (!query.isSuccess || !query.isFetchedAfterMount) {
+		return null;
+	}
+	const later = query.data;
+	return (
+		<ProblemFollowUp
+			{...props}
+			later={later}
+			open={
+				<InlineLink
+					tone="prose"
+					render={
+						<Link
+							to="."
+							resetScroll={false}
+							search={(previous) => ({
+								...previous,
+								...observationLinkSearch(later),
+								practiceTab: "results",
+							})}
+						/>
+					}
+				>
+					Open later observation
+				</InlineLink>
+			}
 		/>
 	);
 }

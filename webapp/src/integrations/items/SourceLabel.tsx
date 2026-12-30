@@ -1,3 +1,4 @@
+import { displayHost } from "@/integrations/registry";
 import type { Source } from "./grammar";
 
 /** The name remains visible in forced colors. */
@@ -18,12 +19,13 @@ function SourceName({ source }: { source: Source }) {
 }
 
 export function SourceLabel({ source }: { source: Source }) {
+	const host = displayHost(source.provider, source.server);
 	return (
 		<span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 align-middle">
 			<SourceName source={source} />
-			{source.server !== undefined && (
+			{host !== undefined && (
 				<bdi dir="ltr" className="text-xs wrap-anywhere text-muted-foreground">
-					{source.server}
+					{host}
 				</bdi>
 			)}
 		</span>

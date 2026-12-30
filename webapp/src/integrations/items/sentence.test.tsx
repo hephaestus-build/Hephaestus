@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { notes } from "@/stories/integrations/examples";
 import { ItemReference, ItemScope } from "./ItemReference";
 import {
 	activity,
@@ -71,6 +72,14 @@ describe("the same sentence in text and on screen", () => {
 		[
 			sentence(group([merge, mirror], { variant: "count" })),
 			"1 merge request on code.example.org and 1 merge request on research.example.org",
+		],
+		[
+			sentence(
+				group([notes, articleRef, { ...articleRef, id: "page-376" }, unavailable], {
+					variant: "count",
+				}),
+			),
+			"1 document on Outline, 2 documents on Quillroom and Work unavailable",
 		],
 		[sentence(group(people, { variant: "count" })), "5 people"],
 		[sentence(group([unavailable, unavailable], { variant: "count" })), "Work unavailable"],

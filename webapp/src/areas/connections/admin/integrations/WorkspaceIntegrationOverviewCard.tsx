@@ -267,7 +267,7 @@ function OverviewBody({
 		return (
 			<div className="space-y-3">
 				<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-					{!setup && <ConnectionIcon className="size-4" />}
+					{setup === undefined && <ConnectionIcon className="size-4" />}
 					{setup ?? (entry.connectionState === "DISCONNECTED" ? "Disconnected" : unknown)}
 				</p>
 				{entry.eraseAfter && (

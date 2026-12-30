@@ -1,6 +1,8 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { WorkOptionsContext } from "@/lib/work-options";
+import { kinds } from "@/stories/integrations/examples";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -190,6 +192,27 @@ export const OverviewKeepsTheScope = meta.story({
 		await expect(
 			within(scope).queryByRole("button", { name: /^(?:Group|Practice)\b/u }),
 		).toBeNull();
+	},
+});
+
+export const SharedWorkFilter = meta.story({
+	args: { children: <ResultsTab search={{ ...UNFILTERED, itemKind: "scm.pull_request" }} /> },
+	parameters: { router: { initialUrl: "/w/demo/admin/practices/reviews/results" } },
+	decorators: [
+		(Story) => (
+			<WorkOptionsContext value={kinds}>
+				<Story />
+			</WorkOptionsContext>
+		),
+	],
+	play: async ({ canvas }) => {
+		const { scope } = layoutOf(canvas);
+		await expect(
+			within(scope).getByRole("button", {
+				name: "Clear kind filter (Pull requests and merge requests)",
+			}),
+		).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });
 

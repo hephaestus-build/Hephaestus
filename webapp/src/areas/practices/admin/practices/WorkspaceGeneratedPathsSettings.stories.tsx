@@ -1,4 +1,4 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ItemRef } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,12 @@ const meta = preview.meta({
 	},
 });
 
-export const EmptyPatterns = meta.story();
+export const EmptyPatterns = meta.story({
+	play: async ({ canvas }) => {
+		const title = canvas.getByTitle("owner/repo · item 101");
+		await expect(within(title).getByText("owner/repo").getClientRects()).toHaveLength(1);
+	},
+});
 export const Configured = meta.story({
 	args: {
 		settings: reviewSettings({

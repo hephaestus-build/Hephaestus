@@ -175,7 +175,11 @@ export const Partial = meta.story({
 			),
 		).toBeVisible();
 		await expect(canvas.getByText("Not comparable")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Export SARIF" })).toBeEnabled();
+		const download = canvas.getByRole("button", { name: "Export SARIF" });
+		await expect(download).toBeEnabled();
+		await expect(download).toHaveAccessibleDescription(
+			"The file list is incomplete. The export can omit problems in files the review did not reach.",
+		);
 	},
 });
 

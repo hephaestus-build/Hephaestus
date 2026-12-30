@@ -8,7 +8,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { andList, capitalise } from "@/lib/text";
 
 import {
-	DISCONNECT_WORDS,
+	disconnectSettings,
 	type DisconnectTool,
 	type DisconnectWords,
 } from "@/areas/connections/lib/settings";
@@ -70,14 +70,14 @@ function wordsFor(
 	unknown: string,
 ): string[] {
 	const words = values.map(
-		(value) => definitionFor(registry, value, undefined)?.(DISCONNECT_WORDS[tool]) ?? unknown,
+		(value) => definitionFor(registry, value, undefined)?.(disconnectSettings(tool)) ?? unknown,
 	);
 	return [...new Set(words)];
 }
 
 /** Without a list, or with the step for a person in it, nothing says that the token ends. */
 export function stopsWords(tool: DisconnectTool, effects: DisconnectEffects | undefined): string {
-	const { stops, stopsWithToken = stops } = DISCONNECT_WORDS[tool];
+	const { stops, stopsWithToken = stops } = disconnectSettings(tool);
 	return effects === undefined || effects.atProvider.includes("REVOKE_ACCESS_TOKEN")
 		? stops
 		: stopsWithToken;

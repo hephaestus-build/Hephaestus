@@ -5,6 +5,7 @@ import type {
 	AccountAiChoice,
 	ActivityWork,
 	ActivityWorkList,
+	AdmittedWorkDetail,
 	ConsentStatus,
 	IdentityView,
 	MentoringPlan,
@@ -96,6 +97,7 @@ import {
 	WORK_LOG,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
+import { issue, pull } from "@/stories/integrations/examples";
 import {
 	groupStandings,
 	OVERVIEW_FIXTURE,
@@ -126,6 +128,13 @@ export const GITLAB_WORKSPACE = "lrz";
 /** A pending request of an MCP client to act for the reader in `acme`. */
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 export const PAIRING_REQUEST = "4b8f0c1e-2b47-4d55-9f0e-1c2d3e4f5a6b";
+
+export const WORK_ITEM_DETAIL = {
+	history: [],
+	item: { id: "901", kind: pull.kind, reference: pull },
+	asOf: minutesBefore(1),
+	relations: [{ kind: "CLOSES", item: { id: "902", kind: issue.kind, reference: issue } }],
+} satisfies AdmittedWorkDetail;
 
 export const MENTORING_PLAN_ID = DRAFT_PLAN.id;
 /** One row of each kind: more of them would only repeat the same controls. */
@@ -315,6 +324,7 @@ export const accountHandlers = [
 				id: 2,
 				displayName: "LRZ",
 				sites: [],
+				workSources: [],
 				activitySources: [],
 				practicesEnabled: true,
 			}),
@@ -983,6 +993,9 @@ export function workspaceHandlers() {
 			HttpResponse.json(OPEN_WORK),
 		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
+		http.get(`*/workspaces/:workspaceSlug/work/items/${WORK_ITEM_DETAIL.item.id}`, () =>
+			HttpResponse.json(WORK_ITEM_DETAIL),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/work", () =>
 			HttpResponse.json({ content: WORKSPACE_WORK_LOG }),
 		),

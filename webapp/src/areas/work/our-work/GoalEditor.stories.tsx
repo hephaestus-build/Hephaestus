@@ -63,6 +63,7 @@ export const Saved = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByRole("combobox", { name: PLACE })).toHaveTextContent("Garden planner");
+		await expect(canvas.getByText(/Slack replies never use your goal/u)).toBeVisible();
 		await expect(
 			canvas.getByText(/answers that used it stay in the conversation of their workspace/u),
 		).toBeVisible();

@@ -12,7 +12,7 @@ import { CreateWorkspacePage } from "./CreateWorkspacePage";
  */
 const meta = preview.meta({
 	component: CreateWorkspacePage,
-	args: { onCreate: fn(), state: { status: "ready", providers: ["github", "gitlab"] } },
+	args: { onCreate: fn(), state: { status: "ready", providers: ["GITHUB", "GITLAB"] } },
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
 	tags: ["page"],
@@ -36,7 +36,7 @@ export const GitHubAndGitLab = meta.story({
 
 /** GitLab alone, as on an instance without a GitHub App. */
 export const GitLabOnly = meta.story({
-	args: { state: { status: "ready", providers: ["gitlab"] } },
+	args: { state: { status: "ready", providers: ["GITLAB"] } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByRole("link", { name: /^Start with GitLab Connect with an access token/u }),
@@ -44,6 +44,17 @@ export const GitLabOnly = meta.story({
 		await expect(
 			canvas.queryByRole("link", { name: /^Start with GitHub Install the Hephaestus GitHub App/u }),
 		).toBeNull();
+	},
+});
+
+export const GitHubOnly = meta.story({
+	args: { state: { status: "ready", providers: ["GITHUB", "UNKNOWN"] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /^Start with GitHub/u })).toHaveAttribute(
+			"href",
+			"/workspaces/new/github",
+		);
+		await expect(canvas.getAllByRole("link", { name: /^Start with/u })).toHaveLength(1);
 	},
 });
 

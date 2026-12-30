@@ -2,6 +2,8 @@ import { cn } from "cn";
 import { ChevronDownIcon, CircleHelpIcon, HistoryIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
+import { ConversationIcon } from "@/components/icons/concept-icons";
+import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
 import { ITEM_KIND } from "@/lib/item-kinds";
@@ -14,7 +16,7 @@ import type {
 	ResultExample,
 	ResultList,
 } from "@/api/types.gen";
-import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
+import { ProblemList, type ProblemListProps } from "@/areas/reviews/practice-problems/ProblemList";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
@@ -137,7 +139,17 @@ function hasReasons(reasons: ResultReasons): boolean {
 	);
 }
 
-function ReasonSections({ reasons, resultId }: { reasons: ResultReasons; resultId?: string }) {
+function ReasonSections({
+	reasons,
+	resultId,
+	followUp,
+	originalSuggestion,
+}: {
+	reasons: ResultReasons;
+	resultId?: string;
+	followUp?: ProblemListProps["followUp"];
+	originalSuggestion: boolean;
+}) {
 	return (
 		<>
 			{hasText(reasons.explanation) && (
@@ -149,6 +161,7 @@ function ReasonSections({ reasons, resultId }: { reasons: ResultReasons; resultI
 				<DetailSection label="Problems" className="gap-1.5">
 					<ProblemList
 						problems={reasons.problems}
+						followUp={followUp}
 						evidence={(problem) => (
 							<EvidenceBlocks
 								locations={toEvidenceLocations(problem.citations)}
@@ -165,7 +178,7 @@ function ReasonSections({ reasons, resultId }: { reasons: ResultReasons; resultI
 							/>
 						)}
 						numbered
-						emphasized
+						originalSuggestion={originalSuggestion}
 					/>
 				</DetailSection>
 			)}
@@ -355,10 +368,19 @@ export function ObservationDetailSkeleton() {
 
 /** The observation body has one owner, whether its row carries full data or reads it on opening. */
 export function ReviewResultDetails({
+	practiceGuide,
+	followUp,
+	onAsk,
 	result,
 	ownEvidence,
 	renderFeedback,
 }: {
+	/** The matching practice's words and link to its guide, when the route has both. */
+	practiceGuide?: ReactNode;
+	/** Read by the route only on a member’s own admitted full result. */
+	followUp?: ProblemListProps["followUp"];
+	/** Opens the reader's private conversation with an unsent question. */
+	onAsk?: () => void;
 	ownEvidence?: boolean;
 	result: ResultList | ResultDetail;
 	/**
@@ -375,8 +397,10 @@ export function ReviewResultDetails({
 	const resultId =
 		ownEvidence === true && isAvailableReference(result.item.reference) ? result.id : undefined;
 	const showHeader = ownEvidence === true && hasHeader(result);
+	const readable = resultId !== undefined && isResultDetail(result) && hasText(result.summary);
 	if (
 		!showHeader &&
+		!(readable && (onAsk || rendersContent(practiceGuide))) &&
 		!markedIncorrect &&
 		note === undefined &&
 		!hasReasons(reasons) &&
@@ -404,12 +428,32 @@ export function ReviewResultDetails({
 				</div>
 			)}
 			<CurrentnessNotice freshness={result} />
+			{readable && practiceGuide}
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
 			{showHeader && <ResultEvidence resultId={result.id} locator={{ piece: "HEADER" }} />}
 			<EvidenceOrigin value={result.item.reference}>
-				<ReasonSections reasons={reasons} resultId={resultId} />
+				<ReasonSections
+					reasons={reasons}
+					followUp={
+						readable && !markedIncorrect && hasText(result.itemVersion) ? followUp : undefined
+					}
+					resultId={resultId}
+					originalSuggestion={markedIncorrect || result.currentness !== "CURRENT"}
+				/>
 			</EvidenceOrigin>
-			{hasReasons(reasons) && <WrittenByHephaestusNote />}
+			{hasReasons(reasons) && <WrittenByHephaestusNote className="text-sm" />}
+			{readable && onAsk && (
+				<Button
+					className="self-start"
+					size="sm"
+					variant="outline"
+					onClick={onAsk}
+					data-agent-confirm="Opens your conversation with Hephaestus and marks its answers read."
+				>
+					<ConversationIcon aria-hidden />
+					Ask Hephaestus
+				</Button>
+			)}
 			{feedback.length > 0 && (
 				<DetailSection label="Feedback from this observation" className="gap-2">
 					{/* Which feedback this observation gave, where it went and its delivery state, each in a

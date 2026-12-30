@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.work.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +19,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
+import de.tum.cit.aet.hephaestus.work.api.SourceActivityService.Filters;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
@@ -26,10 +30,14 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Entry;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +63,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final AdmittedWorkService work;
 
+    private final SystemSecrets secrets =
+            new SystemSecrets(new SecurityProperties("k".repeat(32), null, 1, null, null, false, 100, null, false));
+
     AdmittedWorkServiceTest() {
         when(person.requireSelf()).thenReturn(9L);
         when(index.current(eq(4L), eq(person), anyList())).thenAnswer(call -> {
@@ -73,7 +84,9 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 List.of(reader),
                 List.of(links),
                 outcomes,
-                new SystemSecrets(new SecurityProperties("k".repeat(32), null, 1, null, null, false, 100, null, false)),
+                List.of(),
+                List.of(),
+                secrets,
                 Clock.systemUTC());
     }
 
@@ -160,7 +173,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(reader.preview(4, 9, selected.values().stream().map(Candidate::ref).toList()))
                 .thenReturn(checked);
         var mine = new ActivityOutcomes.ActivityOutcomeDTO(
-                UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), Map.of("MET", 1));
+                UUID.randomUUID(), Instant.EPOCH, List.of(UUID.randomUUID()), Map.of("MET", 1), null);
         when(outcomes.forReader(4, 9, List.of(2L))).thenReturn(Map.of(2L, mine));
         var opened = work.detail(4, person, "2");
         assertThat(opened.outcome()).isEqualTo(mine);
@@ -277,5 +290,106 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(item -> assertThat(item.reference().title()).isEqualTo("Earlier"));
         assertThat(work.list(4, person, null, 20).content()).isEmpty();
+    }
+
+    @Test
+    void shouldMergeReadersAfterAdmissionAndPinRangeAndFiltersAcrossTiedPages() {
+        var clock = mock(Clock.class);
+        var end = Instant.parse("2026-03-10T00:00:00Z");
+        when(clock.instant()).thenReturn(end, end.plusSeconds(60));
+        var range = new ActivityPeopleRangeParams("30d", null, null);
+        var at = end.minusSeconds(30);
+        var other = ProviderReference.Origin.connection(8, TOOL, "https://docs.example")
+                .person("1", null, "Other", null);
+        var occurrence = new SourceOccurrenceDTO("REVISED", at, other, "Detail only");
+        var hidden = new Entry(row(11, null).ref(), null, List.of(occurrence));
+        var newer = new Entry(row(10, null).ref(), other, List.of(occurrence), Map.of("REVISED", 21));
+        var older = new Entry(row(7, null).ref(), null, List.of(occurrence));
+        var firstReader = mock(SourceActivityReader.class);
+        var secondReader = mock(SourceActivityReader.class);
+        var window = range.resolve(Clock.fixed(end, ZoneOffset.UTC), () -> null);
+        var first = new SourceActivityReader.Query(4, 9, window, true, "7", null, 2);
+        var next =
+                new SourceActivityReader.Query(4, 9, window, true, "7", new SourceActivityReader.Position(at, 10), 2);
+        when(firstReader.activity(first)).thenReturn(List.of(older));
+        when(secondReader.activity(first)).thenReturn(List.of(hidden, newer));
+        when(firstReader.activity(next)).thenReturn(List.of(older));
+        when(secondReader.activity(next)).thenReturn(List.of());
+        when(reader.preview(eq(4L), eq(9L), anyList()))
+                .thenReturn(Map.of(11L, preview(8), 10L, preview(7), 7L, preview(7)));
+        var mine = new ActivityOutcomes.ActivityOutcomeDTO(
+                UUID.randomUUID(), at, List.of(UUID.randomUUID()), Map.of("MET", 1), null);
+        when(outcomes.forReader(4, 9, List.of(10L, 7L))).thenReturn(Map.of(10L, mine));
+        var service = new SourceActivityService(
+                List.of(firstReader, secondReader), List.of(), List.of(), index, work, outcomes, secrets, clock);
+        var page = service.page(4, person, new Filters(range, true, "7"), null, 1);
+        assertThat(page.content()).singleElement().satisfies(item -> {
+            assertThat(item.itemId()).isEqualTo("10");
+            assertThat(item.author()).isNull();
+            assertThat(item.occurrences()).containsExactly(new SourceOccurrenceDTO("REVISED", at, null, null));
+            assertThat(item.actions()).containsExactly(new SourceActivityDTO.SourceActionDTO("REVISED", 21));
+            assertThat(item.omitted()).isEqualTo(20);
+            assertThat(item.outcome()).isEqualTo(mine);
+        });
+        String cursor = Objects.requireNonNull(page.nextCursor());
+        var another = mock(PersonAct.class);
+        when(another.requireSelf()).thenReturn(10L);
+        assertThatThrownBy(() -> service.page(4, another, new Filters(range, true, "7"), cursor, 1))
+                .isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> service.page(5, person, new Filters(range, true, "7"), cursor, 1))
+                .isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> service.page(4, person, new Filters(range, false, "7"), cursor, 1))
+                .isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> service.page(4, person, new Filters(range, true, "8"), cursor, 1))
+                .isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> service.page(
+                        4, person, new Filters(new ActivityPeopleRangeParams("all", null, null), true, "7"), cursor, 1))
+                .isInstanceOf(InvalidInputException.class);
+        var rest = service.page(4, person, new Filters(range, true, "7"), cursor, 1);
+        assertThat(rest.content()).extracting(SourceActivityDTO::itemId).containsExactly("7");
+        assertThat(rest.nextCursor()).isNull();
+        verify(secondReader, times(2)).activity(next);
+    }
+
+    @Test
+    void shouldOmitWithdrawnWorkAndLinksAndNeverUseThePreviewDateForActivity() {
+        var end = Instant.parse("2026-03-10T00:00:00Z");
+        var range = new ActivityPeopleRangeParams("all", null, end);
+        var visible = row(9, null);
+        var withdrawn = row(8, null);
+        var source = mock(SourceActivityReader.class);
+        var latest = new SourceOccurrenceDTO("PUBLISHED", end.minusSeconds(1), null, null);
+        when(source.activity(any()))
+                .thenReturn(List.of(
+                        new Entry(
+                                row(12, null).ref(), null, List.of(new SourceOccurrenceDTO("FUTURE", end, null, null))),
+                        new Entry(row(11, null).ref(), null, List.of()),
+                        new Entry(row(10, null).ref(), null, List.of(latest), "old"),
+                        new Entry(visible.ref(), null, List.of(latest)),
+                        new Entry(withdrawn.ref(), null, List.of(latest))));
+        when(reader.preview(eq(4L), eq(9L), anyList()))
+                .thenReturn(Map.of(10L, preview(7), 9L, preview(7), 8L, preview(7), 5L, preview(7)));
+        var relations = mock(WorkRelations.class);
+        var target = new AdmittedWorkItemDTO(
+                "5", KIND.value(), (ProviderReference.Visible) preview(7).reference(), Instant.EPOCH, "UPDATED");
+        when(relations.related(eq(4L), eq(9L), anyList()))
+                .thenReturn(Map.of(9L, List.of(new WorkRelationDTO(WorkRelationKind.CHILD, target))));
+        when(index.current(4, person, List.of(9L, 8L, 5L)))
+                .thenReturn(Map.of(9L, visible))
+                .thenReturn(Map.of(9L, visible, 5L, row(5L, null)));
+        var service = new SourceActivityService(
+                List.of(source), List.of(), List.of(relations), index, work, outcomes, secrets, Clock.systemUTC());
+        var page = service.page(4, person, new Filters(range, false, null), null, 3);
+        assertThat(page.content()).singleElement().satisfies(item -> {
+            assertThat(item.itemId()).isEqualTo("9");
+            assertThat(item.occurrences()).containsExactly(latest);
+            assertThat(item.hasLinkedWork()).isFalse();
+        });
+        assertThat(page.nextCursor()).isNull();
+        assertThat(service.page(4, person, new Filters(range, false, null), null, 3)
+                        .content()
+                        .getFirst()
+                        .hasLinkedWork())
+                .isTrue();
     }
 }

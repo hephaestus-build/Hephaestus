@@ -2,6 +2,7 @@ import { ShieldAlertIcon } from "lucide-react";
 
 import type { EvidenceCitation } from "@/api/types.gen";
 import { useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
+import { EvidenceQuote } from "@/areas/reviews/vocabulary/EvidenceQuote";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import {
 	codeCitationLocator,
@@ -50,23 +51,17 @@ export function ResultEvidence({
 	const groups = groupCitationsBySource(citations);
 
 	return (
-		<div className="space-y-6">
-			<p className="text-sm text-muted-foreground">
-				{summaryLine(citations.length, groups.length)}
-			</p>
+		<div className="space-y-4">
+			{groups.length > 1 && (
+				<p className="text-sm text-muted-foreground">
+					{citations.length} passages from {groups.length} sources.
+				</p>
+			)}
 			{groups.map((group) => (
 				<EvidenceSourceSection key={group.sourceKind} group={group} headingLevel={headingLevel} />
 			))}
 		</div>
 	);
-}
-
-function summaryLine(citations: number, sources: number): string {
-	const passages = citations === 1 ? "One passage" : `${citations} passages`;
-	if (sources === 1) {
-		return `${passages} from one source.`;
-	}
-	return `${passages} from ${sources} sources.`;
 }
 
 function EvidenceSourceSection({
@@ -140,6 +135,26 @@ function CitationQuote({
 	const side = citationSide(citation);
 	const location = citationLocation(citation);
 	const { quote, path } = citation;
+	const withheld = (
+		<p className="flex items-start gap-2">
+			<ShieldAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+			{location === undefined
+				? "Not quoted. The passage was withheld."
+				: "Not quoted. The passage was withheld, so only its location was kept."}
+		</p>
+	);
+	if (locator === "object") {
+		return (
+			<div className="space-y-2 text-sm">
+				{quote === null ? withheld : <EvidenceQuote quote={quote} />}
+				{hasText(citation.commit) && (
+					<p className="text-sm break-all">
+						Commit <code>{citation.commit}</code>
+					</p>
+				)}
+			</div>
+		);
+	}
 	const fileName =
 		location === undefined || path === null ? undefined : path.slice(path.lastIndexOf("/") + 1);
 	const copy = quote !== null && (
@@ -152,35 +167,28 @@ function CitationQuote({
 	);
 	return (
 		<CodeBlock size="sm">
-			{/* The source's heading already names an object source; it has no place of its own to show. */}
-			{locator === "code" ? (
-				<CodeBlockHeader>
-					{location === undefined ? (
-						<p className="min-w-0 break-words">Location not recorded</p>
-					) : (
-						<code className="min-w-0 break-all text-foreground">{location}</code>
-					)}
-					{side !== undefined && (
-						<Badge variant="outline" className="shrink-0">
-							{side}
-						</Badge>
-					)}
-					{copy}
-				</CodeBlockHeader>
-			) : (
-				copy
-			)}
+			<CodeBlockHeader>
+				{location === undefined ? (
+					<p className="min-w-0 break-words">Location not recorded</p>
+				) : (
+					<code className="min-w-0 break-all text-foreground">{location}</code>
+				)}
+				{side !== undefined && (
+					<Badge variant="outline" className="shrink-0">
+						{side}
+					</Badge>
+				)}
+				{copy}
+			</CodeBlockHeader>
 			{quote === null ? (
-				<CodeBlockFooter>
-					<p className="flex items-start gap-2">
-						<ShieldAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-						{location === undefined
-							? "Not quoted. The passage was withheld."
-							: "Not quoted. The passage was withheld, so only its location was kept."}
-					</p>
-				</CodeBlockFooter>
+				<CodeBlockFooter>{withheld}</CodeBlockFooter>
 			) : (
-				<CodeBlockContent data-agent-hidden wrap>
+				<CodeBlockContent
+					data-agent-hidden
+					wrap
+					lineNumbers={location !== undefined && citation.startLine !== null}
+					startLine={citation.startLine ?? undefined}
+				>
 					{quote}
 				</CodeBlockContent>
 			)}

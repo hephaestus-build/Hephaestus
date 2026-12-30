@@ -1,6 +1,7 @@
 import { useId } from "react";
 
 import { useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
+import { EvidenceQuote } from "@/areas/reviews/vocabulary/EvidenceQuote";
 import {
 	DIFF_SIDE_LABELS,
 	evidenceSourceDef,
@@ -36,6 +37,23 @@ export function EvidenceFileBlock({ location }: EvidenceFileBlockProps) {
 	const lineRange = locatedByLine ? evidenceLineRangeLabel(location) : undefined;
 	const sideLabel = side === undefined ? undefined : DIFF_SIDE_LABELS[side];
 	const SourceIcon = useEvidenceGlyph(source);
+
+	if (source.locator === "object") {
+		return (
+			<figure aria-labelledby={titleId} className="min-w-0 space-y-2">
+				<figcaption id={titleId} className="flex items-center gap-1.5 text-sm font-medium">
+					<SourceIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+					{source.label}
+				</figcaption>
+				{snippet !== undefined && <EvidenceQuote quote={snippet} />}
+				{hasText(location.commit) && (
+					<p className="text-sm break-all">
+						Commit <code>{location.commit}</code>
+					</p>
+				)}
+			</figure>
+		);
+	}
 
 	return (
 		<CodeBlock size="sm" role="figure" aria-labelledby={titleId}>

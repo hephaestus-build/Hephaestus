@@ -23,7 +23,6 @@ import {
 	FeedbackLetter,
 	HereBadge,
 	hereFrame,
-	MergeIcon,
 	RailDot,
 	SlowRail,
 	StageIcon,
@@ -88,7 +87,7 @@ const SLOW_MINUTES = Math.round(SLOW_GAP_SECONDS / 60);
 /**
  * The "Legend" button and the legend it opens over the trace, so the rail stays where it is. Each
  * sample is drawn by the same part the rail draws it with: the stage icons and marks, the dots, the
- * frame, the chips and letters, the connectors, the dashed wait, the merge and the icons, each with
+ * frame, the chips and letters, the connectors, the dashed wait and the icons, each with
  * a short name and one line. Under them, the terms and what the trace cannot show.
  */
 export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
@@ -199,12 +198,6 @@ export function TraceLegend({ open, onOpenChange }: TraceLegendProps) {
 								<Entry mark={<SlowRail />}>
 									<Name>Dashed</Name> a wait of {SLOW_MINUTES} min or more, its time{" "}
 									<span className="font-medium text-warning">in amber</span>
-								</Entry>
-								<Entry mark={<MergeIcon tone="outline" />}>
-									<Name>Merged</Name> the work was merged
-								</Entry>
-								<Entry mark={<MergeIcon tone="warning" />}>
-									<Name>Merged early</Name> before the review or its feedback was done
 								</Entry>
 								<Entry mark={<span className="text-muted-foreground">Aa</span>}>
 									<Name>Grey words</Name> off the path of your record

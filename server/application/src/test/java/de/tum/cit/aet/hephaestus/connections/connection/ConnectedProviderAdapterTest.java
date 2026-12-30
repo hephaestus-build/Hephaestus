@@ -88,8 +88,8 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
         var listings = adapter.findAll(List.of(5L, 6L, 7L));
         assertThat(listings).containsOnlyKeys(5L, 6L, 7L);
         assertThat(Objects.requireNonNull(listings.get(5L)).soleScmKind()).isEqualTo(IntegrationKind.GITLAB);
-        assertThat(listings.get(6L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of()));
-        assertThat(listings.get(7L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of()));
+        assertThat(listings.get(6L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of()));
+        assertThat(listings.get(7L)).isEqualTo(new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of()));
     }
 
     @Test
@@ -187,9 +187,14 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         1L,
                         new Listing(
-                                Set.of("slack.com", ".slack.com", "docs.example.org"), Set.of(), List.of(), List.of()),
+                                Set.of("slack.com", ".slack.com", "docs.example.org"),
+                                Set.of(),
+                                List.of(),
+                                List.of(),
+                                List.of(new ConnectedProvider.TeamSource(
+                                        11L, IntegrationKind.SLACK, "https://slack.com", "T1", "Team"))),
                         2L,
-                        new Listing(Set.of(), Set.of(), List.of(), List.of())));
+                        new Listing(Set.of(), Set.of(), List.of(), List.of(), List.of())));
         verify(connections, times(1)).findActiveWorkspaceConfigs(any(), any());
     }
 
@@ -212,7 +217,8 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                         .tool(null, false)),
                                 List.of(ProviderReference.Origin.connection(
                                                 11L, IntegrationKind.GITHUB, "https://github.com")
-                                        .activityTool(null, secrets))),
+                                        .activityTool(null, secrets)),
+                                List.of()),
                         4L,
                         new Listing(
                                 Set.of("gitlab.example.org"),
@@ -222,7 +228,8 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
                                         .tool(null, false)),
                                 List.of(ProviderReference.Origin.connection(
                                                 11L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB)
-                                        .activityTool(null, secrets)))));
+                                        .activityTool(null, secrets)),
+                                List.of())));
     }
 
     @Test

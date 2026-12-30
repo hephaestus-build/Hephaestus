@@ -20,10 +20,10 @@ import {
 	type PairingApprovalPageProps,
 	type PairingApprovalState,
 } from "@/areas/accounts/auth/PairingApprovalPage";
+import { loginProvider } from "@/integrations/login";
 import { isRecord } from "@/lib/is-record";
 import { pageTitle } from "@/lib/page-title";
 import { isProblemType, problemIsRetryable } from "@/lib/problem-detail";
-import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";
 import { redirectToLogin } from "@/runtime/auth/session-expiry";
@@ -112,7 +112,8 @@ function PairAccount({ request }: { request: string }) {
 		);
 	}
 	const name = userProfile.username || userProfile.name || userProfile.email || userProfile.id;
-	const provider = getProviderLabel(userProfile.identityProvider, "");
+	const registration = loginProvider(userProfile.identityProvider);
+	const provider = registration.recognized ? registration.name : "";
 	return (
 		<PairRequest
 			key={`${userProfile.id}:${refresh.submittedAt}`}

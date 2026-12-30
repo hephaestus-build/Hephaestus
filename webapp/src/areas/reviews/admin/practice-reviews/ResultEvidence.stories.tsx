@@ -134,7 +134,7 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByRole("button", { name: "Copy passage from ReviewRow.tsx" }),
 		).toBeVisible();
-		// An object passage has no header, so its copy button floats over the quote.
+		await expect(canvas.getByRole("blockquote")).toHaveTextContent("This row is doing two jobs");
 		await expect(canvas.getByRole("button", { name: "Copy passage" })).toBeEnabled();
 	},
 });

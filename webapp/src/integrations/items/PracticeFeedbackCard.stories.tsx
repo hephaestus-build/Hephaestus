@@ -11,10 +11,10 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
-import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import type { CopySummary } from "@/components/practice-vocabulary/copy-on-the-work";
 import { text, work } from "@/components/practice-vocabulary/feedback-text";
 import { ADMINS_CAN_READ } from "@/components/practice-vocabulary/FeedbackResponseForm";
+import { REMOVE_COMMENT_CHOICE } from "@/integrations/items/comment-removal";
 import {
 	isCopyOnly,
 	PracticeFeedbackCard,
@@ -981,6 +981,9 @@ export const MixedWork = meta.story({
 	args: {
 		card: {
 			...card,
+			headline: "The retry fix and the rename were hard to review together",
+			body: "Pull request #17 renamed the queue while fixing retries. Issue #13 also asked for both tasks in one release.",
+			nextStep: "Track the rename separately so reviewers can check the retry fix on its own.",
 			state: "open",
 			reviewedWork: [
 				{ ref: pullRequest(17), date: inStoryYear("08-28T00:00"), outcome: "NOT_MET" },
@@ -994,8 +997,15 @@ export const MixedWork = meta.story({
 		await expect(within(list).getAllByRole("listitem")).toHaveLength(3);
 		await expect(linkedWork(list)).toStrictEqual(["#17", "#13"]);
 		await expect(within(list).getByRole("button", { name: /#releases/u })).toBeVisible();
-		// Two kinds of work: the head names neither, and counts only the work the feedback rests on.
-		await expect(canvas.getByText("Recurring in two pieces of reviewed work")).toBeVisible();
+		await expect(canvas.getByText("Recurring in")).toBeVisible();
+		await expect(canvas.getByText("one pull request")).toBeVisible();
+		await expect(canvas.getByText("one issue")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /^Recurring in one issue:/u }));
+		const panel = await screen.findByRole("dialog", { name: "Recurring in one issue" });
+		await expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+		await expect(panel).toHaveTextContent("#13");
+		await expect(panel).not.toHaveTextContent("#17");
+		await userEvent.keyboard("{Escape}");
 	},
 });
 

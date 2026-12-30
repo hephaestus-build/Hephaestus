@@ -78,6 +78,7 @@ const ITEM = `item:${reviewItem.id}`;
 const servedResult = resultDetail(RESULT);
 /** The review that recorded the observation, and the feedback written from it. */
 const resultRelatives = [
+	`practice:${servedResult.practiceSlug}`,
 	`review:${servedResult.reviewId}`,
 	...servedResult.feedback.map((feedback) => `feedback:${feedback.id}`),
 ];

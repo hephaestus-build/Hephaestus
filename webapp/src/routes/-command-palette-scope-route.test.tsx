@@ -378,13 +378,14 @@ describe("repositories by name", () => {
 		const { router } = renderRouteAtWithRouter("/product-feedback");
 		await screen.findByRole("button", { name: /Acme/u }, ROUTE_RENDER_WAIT);
 		await user.type(await openPalette(), "acme/");
-		const group = await screen.findByRole("group", { name: "Repositories" });
-		expect(optionNames(group)).toStrictEqual([
-			"acme/api · GitLab",
-			"acme/web · GitLab",
-			"acme/api · GitLab · other.acme.test",
+		const group = await screen.findByRole("group", { name: "GitLab projects" });
+		expect(screen.getAllByRole("option", { name: "acme/api" })).toHaveLength(2);
+		expect(optionNames().filter((name) => name.startsWith("acme/"))).toStrictEqual([
+			"acme/api",
+			"acme/web",
+			"acme/api",
 		]);
-		await user.click(within(group).getByRole("option", { name: "acme/api · GitLab" }));
+		await user.click(within(group).getByRole("option", { name: "acme/api" }));
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({
 				connectionId: 7,

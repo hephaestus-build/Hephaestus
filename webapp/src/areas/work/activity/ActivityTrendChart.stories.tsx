@@ -1,5 +1,6 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { ActivityProvider } from "./activity-grammar";
 
 import { utcStartLabel } from "@/components/patterns/metrics/time-buckets";
 import {
@@ -259,5 +260,18 @@ export const Failed = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+export const GitLabReviews = meta.story({
+	decorators: [
+		(Story) => (
+			<ActivityProvider value="GITLAB">
+				<Story />
+			</ActivityProvider>
+		),
+	],
+	play: async ({ canvasElement }) => {
+		await expect(figure(canvasElement, "Merge requests reviewed")).toBe("12");
 	},
 });

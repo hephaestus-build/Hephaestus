@@ -117,6 +117,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -2432,8 +2433,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             return connections.saveAndFlush(source).getId();
         }
 
-        @Test
+        @ParameterizedTest
+        @EnumSource(
+                value = ReviewAudience.class,
+                names = {"PERSONAL", "OPERATIONAL"})
         void shouldSeparatePersonalAndWorkspaceActivityWhenSourcesShareAPathAndNumber(
+                ReviewAudience audience,
                 @Autowired ReviewIntegrationData reviews,
                 @Autowired PracticeVersionService versions,
                 @Autowired ItemRepository storedItems) {
@@ -2500,6 +2505,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     issue.getId());
 
             var account = accountRepository.findById(accountId(caller)).orElseThrow();
+            account.setDisplayName("Sam Rivera");
+            accountRepository.saveAndFlush(account);
             var practice = versions.create(new PracticeVersionService.NewPractice(
                     id,
                     "describe-the-change",
@@ -2514,13 +2521,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     practice,
                     storedItems.findByIdAndWorkspaceId(pullItem.itemId(), id).orElseThrow());
             var revision = ScmVersion.pullRequest("b".repeat(40), "a".repeat(40), pull.getTitle(), pull.getBody());
-            var result = reviews.resultWithCustody(
-                    scenario,
-                    ResultOutcome.MET,
-                    now.minusSeconds(600),
-                    now.minusSeconds(540),
-                    revision.value(),
-                    new HistoryCustody(true, false, List.of(), List.of(), List.of()));
+            boolean operational = audience == ReviewAudience.OPERATIONAL;
+            var result = operational
+                    ? reviews.operationalResultWithCustody(
+                            scenario,
+                            ResultOutcome.NOT_MET,
+                            now.minusSeconds(600),
+                            now.minusSeconds(540),
+                            revision.value(),
+                            new HistoryCustody(true, false, List.of(), List.of(), List.of()))
+                    : reviews.resultWithCustody(
+                            scenario,
+                            ResultOutcome.MET,
+                            now.minusSeconds(600),
+                            now.minusSeconds(540),
+                            revision.value(),
+                            new HistoryCustody(true, false, List.of(), List.of(), List.of()));
             var expected = new ArrayList<Long>(List.of(pull.getId(), issue.getId()));
             for (String title : List.of(
                     "Label the time axis",
@@ -2625,7 +2641,58 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 status(endpoint, allSources).isNotFound();
             }
 
+            String itemPath = "/workspaces/{slug}/work/items/{id}";
+            webTestClient
+                    .get()
+                    .uri(itemPath, workspace.getWorkspaceSlug(), pullItem.itemId())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.results[0].resultId")
+                    .isEqualTo(result.getId().toString())
+                    .jsonPath("$.reviewFailure")
+                    .doesNotExist();
             for (var reader : List.of(zoe, admin)) {
+                boolean staff = operational && reader.equals(admin);
+                var detail = webTestClient
+                        .get()
+                        .uri(itemPath, workspace.getWorkspaceSlug(), pullItem.itemId())
+                        .headers(asMember(reader))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.results")
+                        .doesNotExist()
+                        .jsonPath("$.reviewFailure")
+                        .doesNotExist();
+                if (staff) {
+                    detail.jsonPath("$.outcome.reviewId")
+                            .isEqualTo(result.getReviewId().toString())
+                            .jsonPath("$.outcome.reviewedPerson.id")
+                            .isEqualTo(Long.toString(accountId(caller)))
+                            .jsonPath("$.outcome.reviewedPerson.displayName")
+                            .isEqualTo("Sam Rivera")
+                            .jsonPath("$.outcome.counts.NOT_MET")
+                            .isEqualTo(1)
+                            .jsonPath("$.outcome.resultIds")
+                            .isEmpty();
+                    webTestClient
+                            .get()
+                            .uri(
+                                    "/workspaces/{slug}/practices/reviews/{review}",
+                                    workspace.getWorkspaceSlug(),
+                                    result.getReviewId())
+                            .headers(asMember(reader))
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.id")
+                            .isEqualTo(result.getReviewId().toString());
+                } else detail.jsonPath("$.outcome").doesNotExist();
                 var response = webTestClient
                         .get()
                         .uri(uri -> allSources
@@ -2639,7 +2706,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .returnResult();
                 var rows = Objects.requireNonNull(response.getResponseBody()).content();
                 assertThat(rows).extracting(ActivityWorkDTO::itemId).contains(Long.toString(pullItem.itemId()));
-                assertThat(rows).allSatisfy(row -> assertThat(row.outcome()).isNull());
+                assertThat(rows).allSatisfy(row -> {
+                    if (staff && Long.toString(pullItem.itemId()).equals(row.itemId())) {
+                        var shown = Objects.requireNonNull(row.outcome());
+                        assertThat(shown.reviewId()).isEqualTo(result.getReviewId());
+                        assertThat(Objects.requireNonNull(shown.reviewedPerson())
+                                        .displayName())
+                                .isEqualTo("Sam Rivera");
+                        assertThat(shown.resultIds()).isEmpty();
+                    } else assertThat(row.outcome()).isNull();
+                });
             }
             var facets = recent("/facets", uri -> uri, ActivityFacetsDTO.class);
             assertThat(facets.repositories())
@@ -2647,6 +2723,82 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .containsExactlyInAnyOrder(monitored.getId(), project.getId());
             assertSelected(github, caller, ada, pull, expected, 8, 4);
             assertSelected(gitlab, author, reviewer, merge, List.of(merge.getId()), 2, 0);
+            if (operational) {
+                var otherAdmin = persistUser("activity-other-admin");
+                ensureMembership(workspace, otherAdmin, WorkspaceRole.ADMIN);
+                var ownScenario = new ReviewIntegrationData.Scenario(
+                        workspace,
+                        accountRepository.findById(accountId(otherAdmin)).orElseThrow(),
+                        practice,
+                        scenario.item());
+                var own = reviews.resultWithCustody(
+                        ownScenario,
+                        ResultOutcome.MET,
+                        now.minusSeconds(400),
+                        now.minusSeconds(350),
+                        revision.value(),
+                        new HistoryCustody(true, false, List.of(), List.of(), List.of()));
+                webTestClient
+                        .get()
+                        .uri(itemPath, workspace.getWorkspaceSlug(), pullItem.itemId())
+                        .headers(asMember(otherAdmin))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.outcome.reviewId")
+                        .isEqualTo(result.getReviewId().toString())
+                        .jsonPath("$.outcome.reviewedPerson.id")
+                        .isEqualTo(Long.toString(accountId(caller)))
+                        .jsonPath("$.outcome.resultIds")
+                        .isEmpty()
+                        .jsonPath("$.results")
+                        .doesNotExist();
+                var shared = webTestClient
+                        .get()
+                        .uri(uri -> allSources
+                                .apply(uri.path("/workspaces/{slug}/activity/work/list"))
+                                .build(workspace.getWorkspaceSlug()))
+                        .headers(asMember(otherAdmin))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(ActivityWorkListDTO.class)
+                        .returnResult();
+                assertThat(Objects.requireNonNull(shared.getResponseBody()).content())
+                        .filteredOn(row -> Long.toString(pullItem.itemId()).equals(row.itemId()))
+                        .singleElement()
+                        .satisfies(row -> assertThat(
+                                        Objects.requireNonNull(row.outcome()).reviewId())
+                                .isEqualTo(result.getReviewId())
+                                .isNotEqualTo(own.getReviewId()));
+                var membership = ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+                membership.setRole(WorkspaceRole.MEMBER);
+                workspaceMembershipRepository.saveAndFlush(membership);
+                webTestClient
+                        .get()
+                        .uri(itemPath, workspace.getWorkspaceSlug(), pullItem.itemId())
+                        .headers(asMember(admin))
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody()
+                        .jsonPath("$.outcome")
+                        .doesNotExist()
+                        .jsonPath("$.results")
+                        .doesNotExist();
+                webTestClient
+                        .get()
+                        .uri(
+                                "/workspaces/{slug}/practices/reviews/{review}",
+                                workspace.getWorkspaceSlug(),
+                                result.getReviewId())
+                        .headers(asMember(admin))
+                        .exchange()
+                        .expectStatus()
+                        .isForbidden()
+                        .expectBody(Void.class);
+            }
         }
 
         private Consumer<HttpHeaders> asMember(User user) {

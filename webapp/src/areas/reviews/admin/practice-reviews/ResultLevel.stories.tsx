@@ -111,7 +111,7 @@ const meta = preview.meta({
 			{(level) => <ResultLevel {...args} {...level} />}
 		</InLevelStack>
 	),
-	// A fold is kept in this browser, so every story starts with all sections open.
+	// A fold is kept in this browser, so every story starts with the default folds.
 	beforeEach: () => {
 		forgetLevelFolds("result");
 		return () => forgetLevelFolds("result");
@@ -131,20 +131,26 @@ export const Default = meta.story({
 		await expect(
 			panel.queryByRole("group", { name: "How this came about" }),
 		).not.toBeInTheDocument();
+		await expect(
+			levelsOpenedBy(panel.getByRole("link", { name: reviewResultDetail.practiceName })),
+		).toEqual([`practice:${reviewResultDetail.practiceSlug}`]);
+		await expect(
+			panel.getByRole("group", { name: /Observation from .*All 3 problems/u }),
+		).toBeVisible();
 		const links = panel.queryAllByRole("link");
-		// A sheet links its own relatives: its review, its problems and its feedback. A reference with nowhere
+		// A sheet links its own relatives: its practice, its review, its problems and its feedback. A reference with nowhere
 		// to go has no address.
 		for (const link of links) {
 			await expect(String(link.getAttribute("href"))).toMatch(
-				/^(?:https:\/\/|null$)|\?detail=(?:review|problem|feedback):[^&]+$/u,
+				/^(?:https:\/\/|null$)|\?detail=(?:practice|review|problem|feedback):[^&]+$/u,
 			);
 		}
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
 		).toStrictEqual([
+			SHEET_SECTIONS.details,
 			SHEET_SECTIONS.what,
 			SHEET_SECTIONS.state,
-			SHEET_SECTIONS.details,
 			SHEET_SECTIONS.technical,
 		]);
 		panel.getByRole("heading", { name: "Why this observation", level: 4 });
@@ -174,7 +180,9 @@ export const Default = meta.story({
 		).toBeVisible();
 		await expect(second.queryByText("Next step")).not.toBeInTheDocument();
 		const evidence = within(panel.getByRole("region", { name: "Evidence" }));
-		evidence.getByText("Do we lose the difference between 'gone' and 'not yours' here?");
+		await expect(evidence.getByRole("blockquote")).toHaveTextContent(
+			"Do we lose the difference between 'gone' and 'not yours' here?",
+		);
 		await expect(panel.queryByText("Example from this work")).not.toBeInTheDocument();
 		await expect(panel.queryByText(/maps every error in one handler/u)).not.toBeInTheDocument();
 		await expect(panel.queryByRole("region", { name: "Open questions" })).not.toBeInTheDocument();
@@ -184,6 +192,10 @@ export const Default = meta.story({
 		// One line between each two sections, one section size, and every section folds.
 		await expectSectionLines(panelElement, 3);
 		await expectSectionHeadings(panelElement);
+		const technical = panel.getByRole("button", { name: "Technical" });
+		await expect(technical).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(technical);
+		await expect(panel.getByRole("button", { name: "Copy observation id" })).toBeVisible();
 		await expectSectionsFold(panelElement, userEvent);
 		await expect(panel.getByText("Not met · 3 problems")).toBeVisible();
 		await expect(panel.getAllByText("Major")).toHaveLength(2);
@@ -278,9 +290,7 @@ export const Met = meta.story({
 		).toBeNull();
 		await expect(panel.getAllByText("Met")[0]).toBeVisible();
 		await expect(panel.queryByRole("list", { name: "Problems" })).not.toBeInTheDocument();
-		within(panel.getByRole("region", { name: "Evidence" })).getByText(
-			"One passage from one source.",
-		);
+		within(panel.getByRole("region", { name: "Evidence" })).getByText("1 passage");
 	},
 });
 
@@ -497,6 +507,8 @@ export const MarkedIncorrect = meta.story({
 		await expect(panel.getByRole("button", { name: "Remove mark" })).toBeEnabled();
 		await expect(panel.queryByRole("button", { name: "Mark incorrect" })).not.toBeInTheDocument();
 		await expect(panel.queryByRole("button", { name: "Mark accepted" })).not.toBeInTheDocument();
+		await expect(panel.getAllByText("Original suggestion")[0]).toBeVisible();
+		await expect(panel.queryByText("Next step")).toBeNull();
 		const history = within(panel.getByRole("list", { name: "History" }));
 		await expect(history.getAllByRole("listitem").map((entry) => entry.textContent)).toEqual([
 			expect.stringMatching(/^Recorded/u),
@@ -770,6 +782,7 @@ export const WithItsFeedback = meta.story({
 		}
 		// The withdrawn ready piece names its withdrawal in its outcome, so only the delivered one gets the flag.
 		await expect(list.getAllByText(FEEDBACK_DECISION_DEFS.WITHDRAW.label)).toHaveLength(1);
+		await expect(list.getByText(/^Previously delivered on /u)).toBeVisible();
 		await expect(list.queryByText("Ready for conversation")).toBeNull();
 	},
 });

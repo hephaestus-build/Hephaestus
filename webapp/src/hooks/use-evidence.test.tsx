@@ -12,8 +12,16 @@ import {
 	OwnEvidenceReader,
 } from "@/hooks/use-evidence";
 import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
-import { board, conversation, diff, feedback, messages } from "@/integrations/citations/fixtures";
+import {
+	board,
+	conversation,
+	diff,
+	feedback,
+	messages,
+	passage,
+} from "@/integrations/citations/fixtures";
 import { BoardResultEvidence, ResultEvidence } from "@/integrations/citations/ResultEvidence";
+import { articleRef, unavailable } from "@/integrations/items/token-examples";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { toWire } from "@/test/to-wire";
@@ -208,6 +216,22 @@ it("uses the editor session and the board observation ID for a board citation", 
 	await user.click(screen.getByRole("button", { name: "Show board selection 3" }));
 	await screen.findByText("Night service");
 	expect(authorized).toBe(true);
+});
+
+it("shows a released passage without a native renderer and removes it when the source is withheld", async () => {
+	const piece = { ...passage, source: articleRef };
+	const { rerender } = render(<EvidenceExcerpt state={{ status: "ready", piece }} />);
+	const quote = await screen.findByText(/Show the date when the train crosses midnight/u);
+	expect(quote.closest("[data-agent-hidden]")).not.toBeNull();
+	const link = screen.getByRole("link", { name: /Quillroom/u });
+	expect(link.getAttribute("href")).toBe(articleRef.url);
+
+	rerender(
+		<EvidenceExcerpt state={{ status: "ready", piece: { ...piece, source: unavailable } }} />,
+	);
+	screen.getByText("This evidence isn’t available.");
+	expect(screen.queryByRole("link")).toBeNull();
+	expect(screen.queryByText(/Show the date when the train crosses midnight/u)).toBeNull();
 });
 
 it("omits a refused message and its words without shifting the cited occurrence", async () => {

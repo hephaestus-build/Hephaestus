@@ -5,8 +5,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
-import { REMOVE_COMMENTS_CONFIRMATION } from "./comment-removal";
-
 /** The limit on FeedbackResponseRequest.comment. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
 
@@ -23,7 +21,7 @@ export interface FeedbackResponseFormProps {
 	disabled?: boolean;
 	pending?: boolean;
 	/** Offer permanent removal only when the disagreement affects a comment on the work. */
-	removal?: { label: string; description: string };
+	removal?: { label: string; description: string; confirmLabel: string };
 	onSave?: (comment: string, removeComment: boolean) => void;
 	onCancel?: () => void;
 }
@@ -45,7 +43,7 @@ export function FeedbackResponseForm({
 	const [removeComment, setRemoveComment] = useState(false);
 	const locked = disabled || pending;
 	const removing = removal !== undefined && removeComment;
-	const action = removing ? REMOVE_COMMENTS_CONFIRMATION.confirmLabel : submitLabel;
+	const action = removing ? removal.confirmLabel : submitLabel;
 	return (
 		<form
 			onSubmit={(event) => {

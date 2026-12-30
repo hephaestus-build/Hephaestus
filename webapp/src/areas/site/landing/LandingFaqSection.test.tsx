@@ -50,6 +50,12 @@ describe("LandingFaqSection", () => {
 			"Hephaestus does not review the work of a member who chose No AI.",
 		);
 		expect(answer.textContent).toContain("You can turn off use of your Slack channel messages.");
+		expect(answer.textContent).toContain(
+			"GitHub repositories, GitLab projects, Slack channels and Outline collections",
+		);
+		expect(answer.textContent).toContain(
+			"For a FigJam review, the plugin sends a copy of what you select on the board.",
+		);
 		expect(answer.textContent).not.toContain("set per deployment");
 	});
 

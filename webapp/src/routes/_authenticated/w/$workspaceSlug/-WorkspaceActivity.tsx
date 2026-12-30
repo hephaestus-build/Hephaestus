@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
+import { combinedActivity } from "@/areas/work/activity/combined-activity";
 
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import { useActivitySource } from "./-use-activity-source";
@@ -44,6 +45,7 @@ import {
 	useActivityPeople,
 	useActivityPerson,
 	useActivityWork,
+	useSourceActivity,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -57,9 +59,15 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
+import { WorkItem } from "./-WorkItem";
 
 /** The reads that list an account among the people or the automation, or only the work of people. */
-const ACTIVITY_READS = new Set(["getActivityPeople", "getActivityPerson", "getActivityWork"]);
+const ACTIVITY_READS = new Set([
+	"getActivityPeople",
+	"getActivityPerson",
+	"getActivityWork",
+	"getSourceActivity",
+]);
 
 /** Where an account's classification is filed while it saves; the workspace follows it. */
 const AUTOMATION_MUTATION_KEY = ["activity-automation"] as const;
@@ -77,6 +85,18 @@ const HEADING_ID = "workspace-activity-heading";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
+function workspaceList(search: WorkSearch) {
+	const detailStack = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
+	const view = search.list === "open" ? "timeline" : search.list;
+	const peopleEnabled =
+		view !== "timeline" || detailStack.some(({ target }) => target.kind === "person");
+	return {
+		detailStack,
+		view,
+		peopleEnabled,
+	} as const;
+}
+
 export function WorkspaceActivity() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
@@ -85,21 +105,15 @@ export function WorkspaceActivity() {
 	const router = useRouter();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const { selection, grammar, provider, sourcePicker } = useActivitySource(
-		workspace?.activitySources,
-		search.source,
-		search.repo,
-	);
+	const { detailStack, view, peopleEnabled } = workspaceList(search);
+	const { selection, grammar, provider, sourcePicker } = useActivitySource(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
 
 	const period = periodFromSearch(search);
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
-	const detailStack = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
-	const peopleEnabled =
-		search.list === "people" || detailStack.some(({ target }) => target.kind === "person");
 	const people = useActivityPeople({ ...scope, enabled: peopleEnabled });
-	const facets = useActivityFacets({ ...scope, enabled: peopleEnabled });
+	const facets = useActivityFacets({ ...scope, enabled: peopleEnabled }, selection.hideCodeFilters);
 	const ready = people.status === "ready" ? people.people : undefined;
 	const syncing = useWorkspaceSyncing(workspaceSlug, ready?.people.length === 0);
 
@@ -114,9 +128,11 @@ export function WorkspaceActivity() {
 	const person = requestedPerson(matches);
 
 	// A copy is headed by whose work it lists: the team, the workspace, or the person opened.
-	const timeline = useActivityWork({
+	const code = useActivityWork({
 		...scope,
+		repo: selection.timelineRepo,
 		workspace: true,
+		enabled: selection.readCode && view !== "trends",
 		copy: {
 			title: workspaceWorkTitle(
 				search.team,
@@ -126,6 +142,14 @@ export function WorkspaceActivity() {
 			people: true,
 		},
 	});
+	const other = useSourceActivity({
+		workspaceSlug,
+		period,
+		own: false,
+		source: selection.sourceKey,
+		enabled: selection.readOther,
+	});
+	const timeline = combinedActivity(selection.readCode ? code : undefined, other);
 	// In the page's scope, so a person's level counts what their row counts.
 	const personScope = { ...scope, userId: person?.person.id, enabled: person !== undefined };
 	const personName = activityPersonName(person?.person);
@@ -289,17 +313,18 @@ export function WorkspaceActivity() {
 			/>
 		) : undefined;
 
-	const setView = (view: Partial<WorkSearch>) => {
-		void setSearch((previous) => ({ ...previous, ...view }), { state: true, replace: true });
+	const setView = (patch: Partial<WorkSearch>) => {
+		void setSearch((previous) => ({ ...previous, ...patch }), { state: true, replace: true });
 	};
 
 	return (
 		<ActivityProvider value={provider}>
 			<WorkspaceActivityPage
 				sourcePicker={sourcePicker}
+				itemsOnly={!selection.readCode}
 				headingId={HEADING_ID}
 				syncing={syncing}
-				view={search.list}
+				view={view}
 				onViewChange={(list) => setView({ list })}
 				period={period}
 				onPeriodChange={(next: ActivityPeriod) => setView(periodSearch(next))}
@@ -317,6 +342,9 @@ export function WorkspaceActivity() {
 				timeline={timeline}
 			/>
 			<ActivityDetailDrawer
+				renderItem={({ itemId, ...drawer }) => (
+					<WorkItem workspaceSlug={workspaceSlug} itemId={itemId} drawer={drawer} />
+				)}
 				stack={detailStack}
 				onClose={stackControls.close}
 				removedFocusId={HEADING_ID}

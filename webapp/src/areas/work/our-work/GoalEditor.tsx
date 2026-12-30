@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import { useState } from "react";
+import { guidanceFor } from "@/integrations/guidance";
 
 import type { PersonalGoal } from "@/api/types.gen";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
@@ -230,7 +231,7 @@ function GoalForm({
 						<FieldDescription>
 							{unused
 								? "No answer uses your goal now. To use it, choose a workspace and save."
-								: "Answers in other workspaces and in Slack do not use it."}
+								: `Answers in other workspaces don’t use it. ${guidanceFor("goal")}`}
 						</FieldDescription>
 					</Field>
 				)}

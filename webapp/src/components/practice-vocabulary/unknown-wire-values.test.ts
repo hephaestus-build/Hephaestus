@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkOption } from "@/api/types.gen";
-import { itemKindLabel, itemKindNoun, workKindChoices } from "@/lib/item-kinds";
+import {
+	itemKindLabel,
+	itemKindNoun,
+	workKindFilterLabel,
+	workKindChoices,
+} from "@/lib/item-kinds";
 
 import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
@@ -21,6 +26,7 @@ describe("a value this build has no words for", () => {
 	const unknownKind = "tracker.ticket";
 
 	it("names a kind of work generically, in every form", () => {
+		expect(workKindFilterLabel(unknownKind, [])).toBe("Other work");
 		expect(itemKindLabel(unknownKind)).toBe("Other work");
 		expect(itemKindLabel(unknownKind, 2)).toBe("Other work");
 		expect(itemKindNoun(unknownKind, 1)).toBe("piece of work");
@@ -53,6 +59,9 @@ describe("the words for a kind of work", () => {
 		} satisfies WorkOption;
 		const options = [document, chapter];
 		expect(workKindChoices(options)).toStrictEqual(["docs.document"]);
+		expect(workKindFilterLabel(document.kind, [...options, chapter])).toBe(
+			"Documents and chapters",
+		);
 		expect(itemKindLabel(document.kind, 1, [chapter])).toBe("Chapter");
 		expect(itemKindLabel(document.kind, 1, [document])).toBe("Document");
 		expect(itemKindLabel(document.kind, 1, options)).toBe(
@@ -78,7 +87,9 @@ describe("the words for a kind of work", () => {
 			{ ...change, provider: "GITHUB", name: { one: "pull request", many: "pull requests" } },
 		];
 		expect(itemKindNoun(change.kind, 1)).toBe("code change");
-		expect(itemKindLabel(change.kind, 2, options)).toBe("Code changes");
+		expect(workKindFilterLabel(change.kind, options)).toBe("Merge requests and pull requests");
+		expect(workKindFilterLabel(change.kind, [change])).toBe("Merge requests");
+		expect(itemKindNoun(change.kind, 2, options)).toBe("code changes");
 		expect(itemKindLabel(change.kind, 1, [change])).toBe("Merge request");
 	});
 

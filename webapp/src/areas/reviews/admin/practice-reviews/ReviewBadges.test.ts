@@ -16,7 +16,10 @@ describe("result severity", () => {
 
 describe("result outcome", () => {
 	it("counts the problems of a not met result", () => {
-		expect(resultOutcomeDef("NOT_MET", 3).label).toBe("Not met · 3 problems");
+		expect(resultOutcomeDef("NOT_MET", 3)).toMatchObject({
+			label: "Not met · 3 problems",
+			badgeVariant: "warning",
+		});
 		expect(resultOutcomeDef("NOT_MET", 1).label).toBe("Not met · 1 problem");
 	});
 	it("says the outcome alone where no problem is counted", () => {

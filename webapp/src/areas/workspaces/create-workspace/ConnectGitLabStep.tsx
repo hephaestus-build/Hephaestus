@@ -2,7 +2,6 @@ import { CircleCheckIcon, OctagonXIcon } from "lucide-react";
 import type { SubmitEvent } from "react";
 
 import type { GitLabTokenValidationRequest } from "@/api/types.gen";
-import { GitLabIcon as GitLabMark } from "@/components/icons/brand";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -13,6 +12,7 @@ import {
 	PasswordInputControl,
 	PasswordInputToggle,
 } from "@/components/ui/password-input";
+import { Mark as GitLabMark } from "@/integrations/gitlab/components/Mark";
 import { problemDetailOf, problemKindOf, problemStatusOf } from "@/lib/problem-detail";
 
 import { useWizard } from "./wizard-context";

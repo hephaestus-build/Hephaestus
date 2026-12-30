@@ -72,7 +72,7 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    The panel reads an open review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes.
    After that, **Check again** reads it again.
 6. Choose **Show in file** under an observation to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
-   If different elements have the same label, choose a numbered **Show** button to select one at a time.
+   To focus on one element, choose **Show** with its name. Numbers distinguish elements with the same name.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same submission, so Hephaestus stores one version.

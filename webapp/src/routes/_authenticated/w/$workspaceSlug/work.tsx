@@ -4,6 +4,9 @@ import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import {
 	getOpenWorkOptions,
 	getOwnActivityOptions,
+	getOwnActivityWorkOptions,
+	getSourceActivityOptions,
+	getWorkSourcesOptions,
 	getWorkspaceOptions,
 } from "@/api/@tanstack/react-query.gen";
 import { periodFromSearch, periodQuery } from "@/areas/work/activity/activity-period";
@@ -13,7 +16,11 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
-import { activitySelection } from "@/areas/work/activity/activity-source";
+import {
+	activityScope,
+	activitySources,
+	pageActivitySelection,
+} from "@/areas/work/activity/activity-source";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
@@ -58,22 +65,30 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 	beforeLoad: async ({ context, params, search, location }) => {
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
-		const selection = activitySelection(workspaceItem?.activitySources ?? [], search.source);
-		// A shared path, team or login cannot identify which installation the sender meant.
-		const scoped =
-			search.team !== undefined ||
-			(search.repo?.length ?? 0) > 0 ||
-			(search.detail?.length ?? 0) > 0;
 		if (
-			(search.source !== undefined && !selection.selected) ||
-			(search.source === undefined && selection.choices.length > 1 && scoped) ||
+			!workspaceItem ||
+			search.source === "" ||
 			search.repo?.some((key) => key.startsWith("source:")) === true
 		) {
 			throw notFound();
 		}
-		// Pin even a sole source so a replacement account cannot take over a saved link.
+		// A member can submit work without connecting an account. Neither list decides item access.
+		const grants = activityScope(search).combined
+			? await context.queryClient.query({
+					...getWorkSourcesOptions({ path: params }),
+					retry: false,
+				})
+			: [];
+		const selection = pageActivitySelection(workspaceItem.activitySources, search, [
+			...workspaceItem.workSources,
+			...grants,
+		]);
+		if (selection.ambiguous || (search.source !== undefined && !selection.selected)) {
+			throw notFound();
+		}
+		// Pin the default on shared links before a new connection can change which source comes first.
 		if (search.view !== undefined && search.source === selection.sourceKey) {
-			return;
+			return { grants };
 		}
 		const view =
 			search.view ??
@@ -86,11 +101,51 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 						...getWorkspaceOptions({ path: params }),
 						retry: false,
 					});
-					if (
-						!(selection.sourceKey === undefined
-							? workspace.hasScmIdentity
-							: workspace.ownActivitySources.includes(selection.sourceKey))
-					) {
+					if (selection.readOther) {
+						const page = await context.queryClient.query({
+							...getSourceActivityOptions({
+								path: params,
+								query: {
+									...periodQuery(periodFromSearch(search)),
+									own: true,
+									source: selection.sourceKey,
+									size: 1,
+								},
+							}),
+							gcTime: 0,
+							retry: false,
+						});
+						if (page.content.length > 0) {
+							return true;
+						}
+					}
+					if (!selection.readCode || !selection.hasOwnCode(workspace)) {
+						return false;
+					}
+					if (selection.all) {
+						const page = await context.queryClient.query({
+							...getOwnActivityWorkOptions({
+								path: params,
+								query: {
+									...periodQuery(periodFromSearch(search)),
+									repo: selection.timelineRepo,
+									size: 1,
+								},
+							}),
+							retry: false,
+						});
+						if (page.content.length > 0) {
+							return true;
+						}
+						// Open work has no combined read. Only an empty history needs this check.
+						for (const site of activitySources(workspaceItem.activitySources)) {
+							if (
+								workspace.ownActivitySources.includes(site.sourceKey) &&
+								(await hasOpenWork(context.queryClient, params.workspaceSlug, site.sourceKey))
+							) {
+								return true;
+							}
+						}
 						return false;
 					}
 					const { counts } = await context.queryClient.query({

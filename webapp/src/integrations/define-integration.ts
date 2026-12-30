@@ -1,6 +1,7 @@
-import { lazy, type ComponentType, type ReactNode } from "react";
-import type { WorkNoun } from "@/api/types.gen";
+import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
+import type { GetWorkItemResponse, WorkItem, WorkNoun } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
+import type { CitationViews } from "./citations/views";
 import type { NativeProps } from "./native";
 
 export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
@@ -29,12 +30,17 @@ export interface NativeState {
 	ink: string;
 }
 interface NativeViews {
+	citations: CitationViews;
 	NativePreview: ComponentType<NativeProps>;
 	NativeEvidence: ComponentType<NativeProps>;
 }
 
 export function nativeViews(load: () => Promise<NativeViews>) {
 	return {
+		citations: async () => {
+			const { citations } = await load();
+			return citations;
+		},
 		preview: lazy(async () => {
 			const { NativePreview } = await load();
 			return { default: NativePreview };
@@ -48,15 +54,43 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 
 export interface LibraryAdapter {
 	order?: number;
-	change?: WorkNoun;
+	/** Public pages have no workspace options. These labels confer no capabilities. */
+	nouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
+	/** This site is implicit when the tool is named. Keep the host for every other installation. */
+	publicHost?: string;
+	/** A product can name a specific editor for its own work links. */
+	openIn?: (kind: string) => string | undefined;
+	/** Internal storage states need not be states in the tool. */
+	hideState?: (kind: string, code: string) => boolean;
+	/** Tools configured in General instead of the workspace connection catalog. */
+	generalSettings?: readonly string[];
 	artwork?: () => Promise<Artwork>;
 	provider: string;
 	name: string;
 	mark: Glyph;
 }
 
+export interface NativeActivity {
+	label: string;
+	icon: Glyph;
+	noun: WorkNoun;
+	decisive: boolean;
+}
+
 export interface Artwork {
+	workDetail?: (
+		response: GetWorkItemResponse,
+		level: 2 | 3,
+	) =>
+		| {
+				content: ReactElement;
+				work?: WorkItem;
+		  }
+		| undefined;
+	discussion?: ComponentType<{ discussion: NonNullable<GetWorkItemResponse["discussion"]> }>;
+	activity?: (kind: string) => NativeActivity | undefined;
+	citations?: () => Promise<CitationViews>;
 	preview?: ComponentType<NativeProps>;
 	evidence?: ComponentType<NativeProps>;
 

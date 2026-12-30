@@ -113,6 +113,17 @@ export const Stale = meta.story({
 
 export const GitLab = meta.story({ args: { state: { ...ready, items: GITLAB_WORK_LOG } } });
 
+export const Mixed = meta.story({
+	args: {
+		state: { ...ready, items: [...WORKSPACE_WORK_LOG.slice(0, 2), ...GITLAB_WORK_LOG.slice(3, 5)] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /#2301.*Pull request.*GitHub/u })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /!2287.*Merge request.*GitLab/u })).toBeVisible();
+		await expect(canvas.getByText("40 comments on code")).toBeVisible();
+	},
+});
+
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
 export const Reflow = meta.story({

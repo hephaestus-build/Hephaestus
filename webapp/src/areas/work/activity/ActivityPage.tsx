@@ -7,13 +7,15 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
+import { TabsContent } from "@/components/ui/tabs";
 import type { ActivityOverviewState } from "./activity-buckets";
 import type { ActivityPeriod } from "./activity-period";
-import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
+import type { PersonalActivityView } from "./activity-search";
 import { ActivityTiles } from "./ActivityTiles";
+import { ActivityViews, ActivityPeriodSection } from "./ActivityViews";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
-import { PersonActivitySections, memberRepositoryState } from "./PersonActivitySections";
+import { ActivityRepositories, memberRepositoryState } from "./PersonActivitySections";
 
 /** Whose activity the page reads: the membership determines which account prompt applies. */
 export type ActivityAccount =
@@ -24,7 +26,10 @@ export type ActivityAccount =
 	| { status: "ready" };
 
 export interface ActivityPageProps {
+	view: PersonalActivityView;
+	onViewChange: (view: PersonalActivityView) => void;
 	sourcePicker?: ReactNode;
+	itemsOnly?: boolean;
 	account: ActivityAccount;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
@@ -37,12 +42,11 @@ export interface ActivityPageProps {
 	notice?: ReactElement;
 }
 
-/**
- * Your own activity, action before history: what needs you and what is assigned to you, then what
- * the period adds up to, by kind of work and by repository, then the timeline of the work you did.
- */
 export function ActivityPage({
+	view: requestedView,
+	onViewChange,
 	sourcePicker,
+	itemsOnly = false,
 	account,
 	period,
 	onPeriodChange,
@@ -66,11 +70,12 @@ export function ActivityPage({
 			</PageLayout>
 		);
 	}
-	if (account.status === "none") {
+	if (!itemsOnly && account.status === "none") {
 		const { settingsLink } = account;
 		return (
 			<PageLayout>
 				{header}
+				{sourcePicker}
 				<EmptyState
 					headingLevel={2}
 					icon={<UserRoundXIcon />}
@@ -87,32 +92,40 @@ export function ActivityPage({
 	}
 	const viewer = openWork.status === "ready" ? openWork.openWork.viewerId : undefined;
 	const userId = overview.status === "ready" ? overview.overview.userId : viewer;
+	const view = itemsOnly ? "timeline" : requestedView;
 	return (
 		<PageLayout>
 			{header}
 			{notice}
-			<OpenWorkSections state={openWork} reviewNow={reviewNow} />
-			<PersonActivitySections
-				level={2}
+			<ActivityViews
+				view={view}
+				onViewChange={onViewChange}
+				itemsOnly={itemsOnly}
+				subject={{ people: "you", userId }}
+				timeline={timeline}
+				filters={sourcePicker}
 				period={period}
-				periodActions={
-					<div className="flex flex-wrap items-center gap-3">
-						{sourcePicker}
-						<ActivityPeriodPicker
-							period={period}
-							onPeriodChange={onPeriodChange}
-							updating={
-								(overview.status === "ready" && overview.stale) ||
-								(timeline.status === "ready" && timeline.stale)
-							}
-						/>
-					</div>
+				onPeriodChange={onPeriodChange}
+				updating={
+					view === "trends"
+						? overview.status === "ready" && overview.stale
+						: timeline.status === "ready" && timeline.stale
 				}
-				summary={<ActivityTiles state={overview} />}
-				repositories={memberRepositoryState(overview)}
-				workLog={timeline}
-				subject={{ people: "one", userId }}
-			/>
+			>
+				<TabsContent value="trends">
+					<div className="space-y-8">
+						<ActivityPeriodSection period={period}>
+							<ActivityTiles state={overview} />
+						</ActivityPeriodSection>
+						<ActivityRepositories level={2} repositories={memberRepositoryState(overview)} />
+					</div>
+				</TabsContent>
+				<TabsContent value="open">
+					<div className="space-y-8">
+						<OpenWorkSections state={openWork} reviewNow={reviewNow} />
+					</div>
+				</TabsContent>
+			</ActivityViews>
 		</PageLayout>
 	);
 }

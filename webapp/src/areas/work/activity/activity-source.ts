@@ -1,5 +1,33 @@
-import type { ActivityFacets, ProviderReference, ProviderOrigin } from "@/api/types.gen";
+import type { ActivityFacets, ProviderReference, ProviderOrigin, Workspace } from "@/api/types.gen";
+import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { isAvailableReference } from "@/lib/item-reference";
+
+import { WORKSPACE_ACTIVITY_LEVEL_KINDS, type WorkSearch } from "./activity-search";
+
+/** Only an unfiltered timeline can combine connections. A person or category uses one account. */
+export function activityScope(search: WorkSearch) {
+	const own = search.view === "yours";
+	const details = parseDetailStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
+	const timeline = search.list === "timeline" || search.list === (own ? "people" : "open");
+	const paths = own ? undefined : search.repo;
+	const scoped =
+		search.team !== undefined ||
+		(search.repo?.length ?? 0) > 0 ||
+		details.some(({ kind }) => kind !== "item");
+	return { paths, scoped, combined: timeline && !scoped };
+}
+
+export function pageActivitySelection(
+	sites: readonly ProviderReference[],
+	search: WorkSearch,
+	otherSites: readonly ProviderReference[] = [],
+) {
+	const { paths, scoped, combined } = activityScope(search);
+	const selection = activitySelection(sites, search.source, paths, combined, otherSites);
+	// A shared path, team or login cannot identify which installation the sender meant.
+	const ambiguous = search.source === undefined && selection.choices.length > 1 && scoped;
+	return { ...selection, ambiguous };
+}
 
 export function activitySources(sites: readonly ProviderReference[]) {
 	const sources = new Map<string, ProviderOrigin>();
@@ -21,15 +49,36 @@ export function activitySelection(
 	sites: readonly ProviderReference[],
 	requested?: string,
 	paths?: readonly string[],
+	allowAll = false,
+	otherSites: readonly ProviderReference[] = [],
 ) {
-	const choices = activitySources(sites);
+	const code = activitySources(sites);
+	const unfiltered = allowAll && (paths?.length ?? 0) === 0;
+	const others = unfiltered ? activitySources(otherSites) : [];
+	const choices = [...code, ...others];
+	const canSelectAll = unfiltered && choices.length > 1;
+	const all = canSelectAll && requested === undefined;
+	const fallback = all ? undefined : choices[0];
 	const selected =
-		requested === undefined ? choices[0] : choices.find((source) => source.sourceKey === requested);
-	// A saved link must never reinterpret a project path on a replacement connection.
+		requested === undefined ? fallback : choices.find((source) => source.sourceKey === requested);
+	const readOther = others.some((source) => all || source.sourceKey === selected?.sourceKey);
+	const readCode = !readOther || (all && code.length > 0);
 	const sourceKey = requested ?? selected?.sourceKey;
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
+	const hideCodeFilters = all || !readCode;
+	function hasOwnCode(workspace: Workspace) {
+		if (all) {
+			return code.some((site) => workspace.ownActivitySources.includes(site.sourceKey));
+		}
+		return sourceKey === undefined
+			? workspace.hasScmIdentity
+			: workspace.ownActivitySources.includes(sourceKey);
+	}
 	function narrow(facets?: ActivityFacets) {
+		if (hideCodeFilters) {
+			return { teams: [], repositories: [] };
+		}
 		if (!facets || sourceKey === undefined) {
 			return facets;
 		}
@@ -38,11 +87,22 @@ export function activitySelection(
 			teams: facets.teams.filter(belongs),
 		};
 	}
+	const filters =
+		sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])];
+	const repo = hideCodeFilters ? undefined : filters;
 	return {
+		all,
 		selected,
 		choices,
 		narrow,
+		hideCodeFilters,
+		canSelectAll,
 		sourceKey,
-		repo: sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])],
+		readCode,
+		hasOwnCode,
+		readOther,
+		repo,
+		// Only the two item histories and their copies accept the combined selector.
+		timelineRepo: all && readCode ? ["source:*"] : repo,
 	};
 }

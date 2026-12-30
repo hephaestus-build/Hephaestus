@@ -1,27 +1,41 @@
 import type { ConversationEntry } from "@/api/types.gen";
 import { providerGrammar } from "./grammar";
 
-const slack = {
-	source: providerGrammar({ kinds: [] }).source({ provider: "SLACK" }),
-	deleteMessage:
-		"Your message stays in Slack. Hephaestus removes its Slack reply only if it’s less than 24 hours old.",
-};
+export interface ConversationTool {
+	documents: Record<string, string>;
+	messages?: {
+		provider: string;
+		deleteMessage: string;
+		deleteConversation: string;
+		incomplete: (entry: ConversationEntry) => boolean;
+	};
+}
+
+const tools = Object.values(
+	import.meta.glob<ConversationTool>("/src/integrations/*/conversation-source.ts", {
+		eager: true,
+		import: "conversation",
+	}),
+);
+const grammar = providerGrammar({ kinds: [] });
+const surfaces = tools.flatMap(({ messages }) =>
+	messages ? [{ ...messages, source: grammar.source(messages) }] : [],
+);
 
 /** A whole conversation can include messages from a tool that has since been disconnected. */
-export const conversationDeletion =
-	"Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old.";
+export const conversationDeletion = surfaces
+	.map(({ deleteConversation }) => deleteConversation)
+	.join(" ");
 
 /** A message surface identifies the tool, never a particular connection or channel. */
 export function conversationSource(surface: ConversationEntry["surface"]) {
-	return surface === "SLACK" ? slack : undefined;
+	return surfaces.find(({ provider }) => provider === surface);
 }
 
-export const conversationDocuments = {
-	SLACK_CONVERSATIONS: `${slack.source.name} threads you took part in`,
-	OUTLINE_DOCS: "Team documentation",
-};
+export const conversationDocuments = Object.fromEntries(
+	tools.flatMap(({ documents }) => Object.entries(documents)),
+);
 
-/** Slack can refuse to finish a stream after it has already shown part of the answer. */
 export function incompleteDelivery(entry: ConversationEntry) {
-	return entry.kind === "USER" && entry.slackDelivery === "FAILED" ? slack.source.name : undefined;
+	return surfaces.find(({ incomplete }) => incomplete(entry))?.source.name;
 }

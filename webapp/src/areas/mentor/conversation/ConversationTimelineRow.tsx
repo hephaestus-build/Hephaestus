@@ -8,7 +8,7 @@ import { useNow } from "@/hooks/use-now";
 import { timeAgo } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
-import { ConversationMessage } from "./ConversationMessage";
+import { ConversationMessage, visibleLinkText } from "./ConversationMessage";
 import type {
 	ConversationTimelineProps,
 	TimelineActions,
@@ -25,7 +25,7 @@ type RowProps = Pick<
 >;
 
 function copyText(entry: Pick<ConversationEntry, "text" | "links">): string {
-	return [entry.text, ...entry.links.map(({ text }) => text)].filter(hasText).join("\n\n");
+	return [entry.text, ...entry.links.map(visibleLinkText)].filter(hasText).join("\n\n");
 }
 
 /**

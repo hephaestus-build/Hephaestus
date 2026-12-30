@@ -19,6 +19,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Batch;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
+import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
+import de.tum.cit.aet.hephaestus.work.spi.WorkResultDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkResults;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -50,6 +53,8 @@ class AdmittedWorkService {
     private final List<ItemReferenceSource> readers;
     private final List<WorkRelations> links;
     private final ActivityOutcomes outcomes;
+    private final List<WorkDetailReader> details;
+    private final List<WorkResults> results;
     private final SystemSecrets secrets;
     private final Clock clock;
 
@@ -114,9 +119,28 @@ class AdmittedWorkService {
                 }
             }
         }
-        var outcome =
-                outcomes.forReader(workspaceId, act.requireSelf(), List.of(id)).get(id);
         var discussion = discussion(root.ref(), act.requireSelf());
+        var contributions = details.stream()
+                .flatMap(reader ->
+                        reader.detail(root.ref(), act.requireSelf(), root.item().reference(), root.revision()).stream())
+                .limit(2)
+                .toList();
+        var detail = contributions.size() == 1 ? contributions.getFirst() : null;
+        var review = results.size() == 1
+                ? results.getFirst().forItem(workspaceId, act.requireSelf(), id).orElse(null)
+                : null;
+        var outcome = results.isEmpty()
+                ? outcomes.forReader(workspaceId, act.requireSelf(), List.of(id))
+                        .get(id)
+                : review == null ? null : review.outcome();
+        var admittedResults = review != null
+                        && !review.results().isEmpty()
+                        && review.results().stream()
+                                .map(WorkResultDTO::resultId)
+                                .toList()
+                                .equals(review.outcome().resultIds())
+                ? review.results()
+                : null;
         var current = recheck(
                 workspaceId,
                 act,
@@ -125,7 +149,20 @@ class AdmittedWorkService {
         if (!current.containsKey(id)) throw unavailable();
         relations.removeIf(
                 relation -> !current.containsKey(Long.valueOf(relation.item().id())));
-        return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations, outcome, discussion);
+        return new AdmittedWorkDetailDTO(
+                root.item(),
+                root.revision(),
+                clock.instant(),
+                relations,
+                outcome,
+                discussion,
+                detail == null ? null : detail.github(),
+                detail == null ? null : detail.gitlab(),
+                detail == null ? null : detail.outline(),
+                detail == null ? null : detail.figma(),
+                detail == null ? List.of() : detail.history(),
+                detail == null || detail.omitted() == 0 ? null : detail.omitted(),
+                admittedResults);
     }
 
     private @Nullable WorkDiscussionDTO discussion(ItemRef item, long accountId) {

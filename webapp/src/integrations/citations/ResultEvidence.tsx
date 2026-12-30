@@ -1,8 +1,14 @@
-import { use, Suspense, type ReactElement } from "react";
-
+import { ArrowRightIcon } from "lucide-react";
+import { use, Suspense, type ReactElement, type ReactNode } from "react";
+import type { EvidencePiece, ProviderReference } from "@/api/types.gen";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { refKey } from "@/integrations/items/ladder";
+import { isAvailableReference, type Visible } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
+import { hasText } from "@/lib/text";
+import { EvidenceExcerpt, Unavailable } from "./EvidenceFrame";
 import {
 	BoardEvidenceReaderContext,
 	EvidenceReaderContext,
@@ -11,8 +17,7 @@ import {
 	type EvidenceState,
 	type ResultEvidenceProps,
 } from "./readers";
-
-import { EvidenceExcerpt } from "./EvidenceFrame";
+import { reviewedLineDiff } from "./reviewed-line";
 
 function Disclosure({ label, children }: { label: string; children: ReactElement }) {
 	return (
@@ -124,5 +129,114 @@ export function BoardResultEvidence({
 				)}
 			</Reader>
 		</Disclosure>
+	);
+}
+
+interface ReviewedOccurrence {
+	request: ResultEvidenceProps;
+	version: string;
+	/** The observation date and outcome, as read by this member. */
+	label: ReactNode;
+}
+
+/** The caller supplies one linked problem and its later review, each with a single cited place. */
+export function ReviewedPassages({
+	item,
+	earlier,
+	later,
+}: {
+	item: ProviderReference;
+	earlier: ReviewedOccurrence;
+	later: ReviewedOccurrence;
+}) {
+	const scope = use(EvidenceReaderContext);
+	if (
+		!scope ||
+		!isAvailableReference(item) ||
+		!hasText(earlier.version) ||
+		!hasText(later.version) ||
+		earlier.request.resultId === later.request.resultId
+	) {
+		return null;
+	}
+	const { workspaceSlug, reader, Reader } = scope;
+	return (
+		<Disclosure
+			key={JSON.stringify([
+				workspaceSlug,
+				reader,
+				earlier.request,
+				earlier.version,
+				later.request,
+				later.version,
+			])}
+			label="Compare reviewed passages"
+		>
+			<Reader workspaceSlug={workspaceSlug} reader={reader} request={earlier.request}>
+				{(first) => (
+					<Reader workspaceSlug={workspaceSlug} reader={reader} request={later.request}>
+						{(second) => renderPassages(item, earlier, later, first, second)}
+					</Reader>
+				)}
+			</Reader>
+		</Disclosure>
+	);
+}
+
+function renderPassages(
+	item: Visible,
+	earlier: ReviewedOccurrence,
+	later: ReviewedOccurrence,
+	first: EvidenceState,
+	second: EvidenceState,
+) {
+	if (first.status !== "ready") {
+		return <EvidenceExcerpt state={first} />;
+	}
+	if (second.status !== "ready") {
+		return <EvidenceExcerpt state={second} />;
+	}
+	if (
+		!matchesVersion(first.piece, earlier.version, item) ||
+		!matchesVersion(second.piece, later.version, item)
+	) {
+		return <Unavailable />;
+	}
+	const diff = reviewedLineDiff(first.piece, second.piece);
+	return diff ? (
+		<div className="grid min-w-0 gap-2 text-sm">
+			<div className="flex flex-wrap items-center gap-2">
+				{earlier.label}
+				<ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+				{later.label}
+			</div>
+			<ItemReference to={item} level="evidence" facts={{ evidence: diff }} />
+		</div>
+	) : (
+		<div className="@container">
+			<div className="grid min-w-0 gap-4 @2xl:grid-cols-2">
+				<div className="grid min-w-0 content-start gap-2">
+					{earlier.label}
+					<EvidenceExcerpt state={first} />
+				</div>
+				<div className="grid min-w-0 content-start gap-2">
+					{later.label}
+					<EvidenceExcerpt state={second} />
+				</div>
+			</div>
+		</div>
+	);
+}
+
+// A quote-only reply does not identify a version. Board evidence requires the editor's session.
+function matchesVersion(piece: EvidencePiece, version: string, item: Visible) {
+	return (
+		(piece.kind === "DIFF" ||
+			piece.kind === "PASSAGE" ||
+			piece.kind === "MESSAGE" ||
+			piece.kind === "THREAD") &&
+		piece.version === version &&
+		isAvailableReference(piece.source) &&
+		refKey(piece.source) === refKey(item)
 	);
 }

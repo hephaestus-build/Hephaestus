@@ -181,6 +181,7 @@ export type ActivityOutcome = {
 	recordedAt: Date;
 	resultIds: Array<string>;
 	reviewId: string;
+	reviewedPerson?: ReviewedPerson;
 };
 
 export type ActivityPeople = {
@@ -457,9 +458,16 @@ export type AdminWorkspaceView = {
 export type AdmittedWorkDetail = {
 	asOf: Date;
 	discussion?: WorkDiscussion;
+	figma?: FigJamDetail;
+	github?: GitHubDetail;
+	gitlab?: GitLabDetail;
+	history: Array<SourceOccurrence>;
 	item: AdmittedWorkItem;
+	omitted?: number;
 	outcome?: ActivityOutcome;
+	outline?: OutlineDetail;
 	relations: Array<WorkRelation>;
+	results?: Array<WorkResult>;
 	revision?: string;
 };
 
@@ -2526,6 +2534,17 @@ export type CursorPageDtoScanReportProblem = {
 	nextCursor?: string;
 };
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoSourceActivity = {
+	content: Array<SourceActivity>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
 
 /**
@@ -3389,6 +3408,17 @@ export type FeedbackWorkspaceRef = {
 	slug: string;
 };
 
+export type FigJamDetail = {
+	sections: Array<FigJamSection>;
+	submittedAt?: Date;
+	submittedBy?: VisibleReference;
+};
+
+export type FigJamSection = {
+	notes: Array<string>;
+	title?: string;
+};
+
 export type FileNote = {
 	body: string;
 	kind: "FILE_NOTE";
@@ -3531,6 +3561,14 @@ export type GetStartedRequest = {
 
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
+export type GitHubDetail = {
+	body?: string;
+	labels: Array<LabelInfo>;
+	sourceBranch?: string;
+	targetBranch?: string;
+	work: WorkItem;
+};
+
 /**
  * A GitHub App installation and an instance admin's decision on it
  */
@@ -3586,6 +3624,15 @@ export type GitHubInstallationClaimRequest = {
 export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
+
+export type GitLabDetail = {
+	body?: string;
+	labels: Array<LabelInfo>;
+	pipelineStatus?: string;
+	sourceBranch?: string;
+	targetBranch?: string;
+	work: WorkItem;
+};
 
 /**
  * GitLab group accessible to the provided access token
@@ -5860,6 +5907,13 @@ export type OutlineCollectionCandidate = {
 export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
+
+export type OutlineDetail = {
+	author?: VisibleReference;
+	publishedAt?: Date;
+	revision?: string;
+	text?: string;
+};
 
 export type OverviewWindow = {
 	since: Date;
@@ -9638,6 +9692,14 @@ export type ReviewedByInput = {
 
 export type ReviewedByKind = "HEPHAESTUS" | "PEOPLE" | "NOBODY";
 
+/**
+ * The same account reference Reviews shows the workspace administrator.
+ */
+export type ReviewedPerson = {
+	displayName: string;
+	id: string;
+};
+
 export type ReviewedPractice = {
 	group: GroupRef | null;
 	name: string;
@@ -10160,6 +10222,29 @@ export type SlackScopes = {
 
 export type SlackUserPreferences = {
 	workspaces: Array<WorkspaceSlackPreferences>;
+};
+
+export type SourceAction = {
+	count: number;
+	kind: string;
+};
+
+export type SourceActivity = {
+	actions: Array<SourceAction>;
+	author?: VisibleReference;
+	hasLinkedWork: boolean;
+	itemId: string;
+	occurrences: Array<SourceOccurrence>;
+	omitted: number;
+	outcome?: ActivityOutcome;
+	reference: VisibleReference;
+};
+
+export type SourceOccurrence = {
+	actor?: VisibleReference;
+	kind: string;
+	occurredAt: Date;
+	text?: string;
 };
 
 /**
@@ -11585,6 +11670,13 @@ export type WorkRelation = {
 
 export type WorkRelationKind = "PARENT" | "CHILD" | "CLOSES" | "CLOSED_BY";
 
+export type WorkResult = {
+	explanation?: string;
+	outcome: ResultOutcome;
+	practiceName: string;
+	resultId: string;
+};
+
 export type WorkSource = {
 	active: boolean;
 	failed: boolean;
@@ -11877,6 +11969,7 @@ export type WorkspaceListItem = {
 	 * Current lifecycle status of the workspace
 	 */
 	status: WorkspaceStatus;
+	workSources: Array<ProviderReference>;
 	/**
 	 * Address of the workspace in the web app, a path on the instance host
 	 */
@@ -31366,6 +31459,52 @@ export type GetWorkOptionsResponses = {
 
 export type GetWorkOptionsResponse = GetWorkOptionsResponses[keyof GetWorkOptionsResponses];
 
+export type GetSourceActivityData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Activity range
+		 */
+		range?: "30d" | "90d" | "1y" | "all" | "custom";
+		from?: Date;
+		to?: Date;
+		own?: boolean;
+		source?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/activity";
+};
+
+export type GetSourceActivityErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetSourceActivityError = GetSourceActivityErrors[keyof GetSourceActivityErrors];
+
+export type GetSourceActivityResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoSourceActivity;
+};
+
+export type GetSourceActivityResponse =
+	GetSourceActivityResponses[keyof GetSourceActivityResponses];
+
 export type ListWorkItemsData = {
 	body?: never;
 	path: {
@@ -31437,3 +31576,37 @@ export type GetWorkItemResponses = {
 };
 
 export type GetWorkItemResponse = GetWorkItemResponses[keyof GetWorkItemResponses];
+
+export type GetWorkSourcesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/sources";
+};
+
+export type GetWorkSourcesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkSourcesError = GetWorkSourcesErrors[keyof GetWorkSourcesErrors];
+
+export type GetWorkSourcesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ProviderReference>;
+};
+
+export type GetWorkSourcesResponse = GetWorkSourcesResponses[keyof GetWorkSourcesResponses];

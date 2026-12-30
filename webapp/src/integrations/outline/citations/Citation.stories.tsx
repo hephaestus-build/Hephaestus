@@ -26,7 +26,7 @@ const renderReference = () => (
 export const Default = meta.story({
 	render: renderReference,
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Crossing the river")).toBeVisible();
+		await expect(await canvas.findByText("Crossing the river")).toBeVisible();
 		canvas.getByText("At high tide, take the steps beside the bridge.", { selector: "mark" });
 		await expectNoPageOverflow();
 	},

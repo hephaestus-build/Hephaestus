@@ -54,7 +54,7 @@ export function ActivityTeamPicker({ teams, value, onChange }: ActivityTeamPicke
 					icon={
 						<ChevronsUpDownIcon aria-hidden className="size-4 text-muted-foreground opacity-50" />
 					}
-					className="w-full justify-between font-normal sm:w-56"
+					className="max-w-56 font-normal"
 				>
 					{!selected.path && <UsersIcon aria-hidden className="text-muted-foreground" />}
 					<span className="min-w-0 flex-1 truncate text-start">

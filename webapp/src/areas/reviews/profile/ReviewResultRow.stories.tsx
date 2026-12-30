@@ -1,7 +1,7 @@
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
+import { openProfileReview, tracedMergeRequest } from "@/stories/profile-reviews-story-mock-data";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
@@ -10,7 +10,6 @@ import { formatDate, formatDay, formatTime } from "@/lib/dates";
 import { observationFeedbackRows } from "@/stories/feedback-rows";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
-	detailFeedback,
 	detailResult,
 	listedResult,
 	ownFeedback,
@@ -22,7 +21,7 @@ import {
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
 
-import { ObservationDetailSkeleton, ReviewResultRow } from "./ReviewResultRow";
+import { ObservationDetailSkeleton, ReviewResultDetails, ReviewResultRow } from "./ReviewResultRow";
 
 /** The section a detail label heads. */
 function sectionOf(label: HTMLElement): HTMLElement {
@@ -35,7 +34,11 @@ function sectionOf(label: HTMLElement): HTMLElement {
 
 const strength: ResultDetail = {
 	...metWithExample,
-	id: "00000000-0000-0000-0000-000000000101",
+	id: "00000000-0000-4000-8000-000000000401",
+	reviewId: openProfileReview.review.id,
+	item: tracedMergeRequest,
+	origin: openProfileReview.review.origin,
+	recordedAt: openProfileReview.review.createdAt,
 	practiceSlug: "explains-decisions",
 	practiceName: "Explain significant decisions",
 	summary: "The reasoning is recorded next to the changed behavior",
@@ -49,7 +52,7 @@ const strength: ResultDetail = {
 		citations: [
 			{
 				sourceKind: "scm.pull-request.diff",
-				sourcePath: "owner/repo#4821",
+				sourcePath: "acme/api!1423",
 				path: "server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/AgentClient.java",
 				side: "NEW",
 				commit: null,
@@ -62,7 +65,7 @@ const strength: ResultDetail = {
 			},
 			{
 				sourceKind: "scm.pull-request.diff",
-				sourcePath: "owner/repo#4821",
+				sourcePath: "acme/api!1423",
 				path: "server/application/src/main/resources/application.yml",
 				side: "NEW",
 				commit: null,
@@ -73,7 +76,7 @@ const strength: ResultDetail = {
 			},
 		],
 	},
-	feedback: [detailFeedback],
+	feedback: openProfileReview.feedback,
 };
 
 const outcomes: ResultList[] = [
@@ -149,9 +152,35 @@ export const OpenedCitation = meta.story({
 	},
 });
 
-export const Default = meta.story({
-	args: { result: { ...strength, item: gitlabMergeRequest } },
+const readFollowUp = fn(() => null);
+const publicExample = { ...detailResult, itemVersion: "example-version" };
+
+/** A public example has no own-result reader, even if its fixture has full problem text. */
+export const PublicExample = meta.story({
+	args: {
+		result: publicExample,
+		details: <ReviewResultDetails result={publicExample} followUp={readFollowUp} />,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Problems" })).toBeVisible();
+		await expect(readFollowUp).not.toHaveBeenCalled();
+	},
+});
+
+const openDraft = fn();
+
+/** The signed-in author can open an unsent question when Hephaestus can answer. */
+export const AskAboutObservation = meta.story({
+	args: { details: <ReviewResultDetails result={strength} ownEvidence onAsk={openDraft} /> },
 	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Ask Hephaestus" }));
+		await expect(openDraft).toHaveBeenCalledOnce();
+	},
+});
+
+export const Default = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Ask Hephaestus" })).toBeNull();
 		const row = canvas.getByRole("button", { name: /The reasoning is recorded/u });
 		await expect(row).toHaveAttribute("aria-expanded", "true");
 		await expect(canvas.getByText("Explain significant decisions")).toBeVisible();
@@ -177,6 +206,10 @@ export const Default = meta.story({
 		// Each destination is numbered as the problems are, and its links read as links at rest.
 		await expect(feedback.querySelector("[data-destination-number]")).toHaveTextContent("1");
 		const [comment] = within(feedback).getAllByRole("link", { name: /^Read (?:the )?comment/u });
+		await expect(comment).toHaveAttribute(
+			"href",
+			`${tracedMergeRequest.reference.url ?? ""}#note_2481902`,
+		);
 		await expect(getComputedStyle(comment ?? feedback).textDecorationLine).toContain("underline");
 		await expect(
 			getComputedStyle(feedback.querySelector("[data-observation-feedback]") ?? feedback)
@@ -230,12 +263,13 @@ export const ListedResult = meta.story({
 			first.getBoundingClientRect().height,
 			0,
 		);
-		const card = first.closest("li")?.firstElementChild;
-		if (!card) {
-			throw new Error("Missing problem card");
-		}
-		await expect(getComputedStyle(card).borderTopWidth).toBe("1px");
-		await expect(getComputedStyle(card).boxShadow).toBe("none");
+		const rows = within(problems).getAllByRole("listitem");
+		await expect(rows.map((row) => getComputedStyle(row).borderBottomWidth)).toEqual([
+			"1px",
+			"1px",
+			"0px",
+		]);
+		await expect(rows.every((row) => getComputedStyle(row).boxShadow === "none")).toBe(true);
 		await expect(canvas.queryByText("Why it was noted")).toBeNull();
 		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
 		await expect(canvas.queryByRole("group")).toBeNull();
@@ -327,9 +361,9 @@ export const MarkedIncorrectWithReason = meta.story({
 
 /** The capture of the work left something out, and the open observation says what. */
 export const PartlyReadWork = meta.story({
-	args: { result: { ...strength, notRead: "Hidden layers and images were not read." } },
+	args: { result: { ...strength, notRead: "The review did not read binary files." } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Hidden layers and images were not read.")).toBeVisible();
+		await expect(canvas.getByText("The review did not read binary files.")).toBeVisible();
 	},
 });
 
@@ -394,7 +428,7 @@ export const OutcomeWithoutDetails = meta.story({
 
 export const MobileReflow = meta.story({
 	args: {
-		result: { ...strength, outcome: "NOT_MET", severity: "MAJOR", origin: "BACKFILL" },
+		result: { ...detailResult, origin: "BACKFILL", feedback: [] },
 	},
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -426,6 +460,13 @@ export const SearchedAndFoundNothing = meta.story({
 	},
 });
 
+export const RejectedSuggestion = meta.story({
+	args: { result: { ...detailResult, markedIncorrectAt: daysBefore(1) } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Original suggestion")[0]).toBeVisible();
+		await expect(canvas.queryByText("Next step")).toBeNull();
+	},
+});
 export const NotMetWithProblems = meta.story({
 	args: { result: detailResult },
 	play: async ({ canvas }) => {
@@ -656,7 +697,7 @@ function repeatedQuotes(): ResultDetail {
 	}
 	const quoted = {
 		sourceKind: "scm.pull-request.core",
-		sourcePath: "owner/repo#1",
+		sourcePath: "HephaestusTest/practice-validation#902",
 		path: "inputs/context/metadata.json",
 		side: null,
 		commit: null,

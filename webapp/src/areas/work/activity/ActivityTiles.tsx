@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
 import { useActivityGrammar } from "./activity-grammar";
+import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -47,7 +48,7 @@ export function ActivityTiles({ state }: ActivityTilesProps) {
 		);
 	}
 	return (
-		<div className="@container">
+		<div className="@container space-y-6">
 			<ul
 				aria-busy={isBusy(state) || undefined}
 				className={STAT_TILE_GRID}
@@ -69,6 +70,17 @@ export function ActivityTiles({ state }: ActivityTilesProps) {
 				))}
 			</ul>
 			{isBusy(state) && <span className="sr-only">Loading the summary…</span>}
+			{state.status === "ready" &&
+				!state.stale &&
+				state.overview.actionSeries !== undefined &&
+				state.overview.actionSeries.weeks.length > 0 && (
+					<ActionTrends
+						key={state.span.from.getTime()}
+						series={state.overview.actionSeries}
+						span={state.span}
+						personal={{ tally: state.overview.tally, previous: state.previous }}
+					/>
+				)}
 		</div>
 	);
 }
@@ -113,7 +125,7 @@ function ActivityTile({
 			qualifier={def.headline.qualifier}
 			detail={delta !== undefined && <p className="text-xs text-muted-foreground">{delta}</p>}
 		>
-			{opens && overview.weeks.length > 0 && (
+			{headline > 0 && overview.weeks.length > 0 && (
 				<TileChart category={category} overview={overview} span={span} />
 			)}
 			{chips.length > 0 && <ActionChips actions={chips} display="labelled" />}

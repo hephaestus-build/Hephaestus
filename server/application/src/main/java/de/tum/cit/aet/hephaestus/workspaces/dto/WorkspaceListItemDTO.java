@@ -80,7 +80,9 @@ public record WorkspaceListItemDTO(
 
         @NonNull
         @Schema(description = "Active repository sources for the activity selector. These grant no browser access.")
-        List<ProviderReference> activitySources) {
+        List<ProviderReference> activitySources,
+
+        @NonNull List<ProviderReference> workSources) {
     public static WorkspaceListItemDTO from(
             WorkspaceListData workspace,
             String workspaceAddress,
@@ -88,7 +90,8 @@ public record WorkspaceListItemDTO(
             boolean onlyOwner,
             Set<String> linkHosts,
             List<ProviderReference> sites,
-            List<ProviderReference> activitySources) {
+            List<ProviderReference> activitySources,
+            List<ProviderReference> workSources) {
         return new WorkspaceListItemDTO(
                 workspace.id(),
                 workspace.workspaceSlug(),
@@ -107,6 +110,7 @@ public record WorkspaceListItemDTO(
                 onlyOwner,
                 linkHosts,
                 sites,
-                activitySources);
+                activitySources,
+                workspace.status() == WorkspaceStatus.ACTIVE ? workSources : List.of());
     }
 }

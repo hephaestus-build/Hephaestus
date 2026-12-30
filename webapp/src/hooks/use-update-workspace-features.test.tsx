@@ -32,6 +32,7 @@ const workspace: WorkspaceListItem = {
 	onlyOwner: false,
 	linkHosts: [],
 	sites: [],
+	workSources: [],
 	activitySources: [],
 	status: "ACTIVE",
 	workspaceSlug: "acme",

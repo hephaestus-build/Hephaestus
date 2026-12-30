@@ -1,4 +1,5 @@
 import { addMinutes, startOfDay, subDays } from "date-fns";
+import { millisecondsInDay, millisecondsInWeek } from "date-fns/constants";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import type {
@@ -19,7 +20,11 @@ import type {
 	WorkItemList,
 } from "@/api/types.gen";
 import type { ActivityOverviewState } from "@/areas/work/activity/activity-buckets";
-import { ACTIVITY_KINDS, type ActivityKind } from "@/areas/work/activity/activity-kind-defs";
+import {
+	ACTIVITY_KINDS,
+	type ActivityKind,
+	tallyActions,
+} from "@/areas/work/activity/activity-kind-defs";
 import { publicPeopleRows } from "@/areas/work/activity/activity-people-rows";
 import {
 	type ActivityPreset,
@@ -38,7 +43,7 @@ import type {
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 
 import { exampleReference } from "@/stories/integrations/test-data";
-import { daysBefore, hoursBefore, minutesBefore, STORY_NOW } from "./story-clock";
+import { daysBefore, hoursBefore, minutesBefore, STORY_NOW, earlierToday } from "./story-clock";
 
 // The reader is Ada. Her pull requests are open or merged, never both; and her open work, her tiles
 // and her timeline describe the same weeks.
@@ -274,7 +279,7 @@ const secondAssignedIssue = issue(111, 1381, "Explain what counts as a review in
 export const mergedPullRequest = pullRequest(
 	105,
 	2294,
-	"Show the review decision on open pull requests",
+	"Show the review decision beside the reviewers",
 	{
 		state: "MERGED",
 	},
@@ -611,10 +616,13 @@ function spread(total: ActivityTally, count: number): ActivityTally[] {
 
 const REPOSITORY_SPLIT = [0.7, 0.3];
 
-/** A person's counts in the two story repositories, most in Hephaestus. */
-function repositoriesOf(total: ActivityTally): ActivityRepositoryCounts[] {
-	return REPOSITORIES.slice(0, 2).map((repository, index) => {
-		const share = (value: number) => Math.round(value * (REPOSITORY_SPLIT[index] ?? 0));
+function repositoriesOf(
+	total: ActivityTally,
+	repositories = REPOSITORIES,
+): ActivityRepositoryCounts[] {
+	return repositories.map((repository, index) => {
+		const fraction = repositories.length === 1 ? 1 : (REPOSITORY_SPLIT[index] ?? 0);
+		const share = (value: number) => Math.round(value * fraction);
 		return {
 			repository,
 			counts: {
@@ -640,18 +648,41 @@ function repositoriesOf(total: ActivityTally): ActivityRepositoryCounts[] {
 	});
 }
 
+/** The chart examples place each kind on a UTC day inside its week, including partial weeks. */
+function actionSeries(span: DateSpan, rows: ActivityOverview["weeks"]) {
+	const days = new Map<number, ActivityAction[]>();
+	const weeks = rows.flatMap(({ start, tally }) => {
+		const actions = tallyActions(tally);
+		const first = Math.max(span.from.getTime(), start.getTime());
+		const end = Math.min(span.to.getTime(), start.getTime() + millisecondsInWeek);
+		for (const [index, action] of actions.entries()) {
+			const instant = first + Math.floor(((end - first) * (index + 0.5)) / actions.length);
+			const day = Math.floor(instant / millisecondsInDay) * millisecondsInDay;
+			const bucket = days.get(day) ?? [];
+			bucket.push(action);
+			days.set(day, bucket);
+		}
+		return actions.length > 0 ? [{ start, actions }] : [];
+	});
+	return {
+		weeks,
+		days: Array.from(days, ([start, actions]) => ({ start: new Date(start), actions })),
+	};
+}
+
 /** An overview of `total` over a preset, one tally per week and adding up, for a presentational chart. */
 export function overviewOf(total: ActivityTally, preset: StoryPreset): ActivityOverview {
 	const span = spanOf(preset);
 	const starts = weekStarts(span.from, span.to);
-	const weeks = spread(total, starts.length);
+	const weeks = spread(total, starts.length).map((tally, index) => ({
+		start: starts[index] ?? span.from,
+		tally,
+	}));
 	return {
 		userId: ada.id,
 		tally: total,
-		weeks: starts.map((start, index) => ({
-			start,
-			tally: weeks[index] ?? tallyOf({}),
-		})),
+		weeks,
+		actionSeries: actionSeries(span, weeks),
 		repositories: repositoriesOf(total),
 	};
 }
@@ -696,11 +727,18 @@ export const SPARSE_OVERVIEW: ActivityOverview = (() => {
 		userId: ada.id,
 		tally: tallyOf({ PULL_REQUEST_MERGED: 3, REVIEW_APPROVED: 1, pullRequestsReviewed: 1 }),
 		weeks,
+		actionSeries: actionSeries(span, weeks),
 		repositories: [],
 	};
 })();
 
 export const OVERVIEW = overviewOf(TALLY, DEFAULT_ACTIVITY_PRESET);
+export const GITLAB_OVERVIEW = {
+	...OVERVIEW,
+	repositories: repositoriesOf(TALLY, [
+		{ id: pipelinesProject.id, key: "aet/pipelines", reference: pipelinesProject.reference },
+	]),
+};
 
 /** The same activity over a month, for a component story that counts weeks one by one. */
 export const MONTH_OVERVIEW = overviewOf(TALLY, "30d");
@@ -727,17 +765,20 @@ export const YEAR_OVERVIEW = overviewOf(
 
 // -- People ----------------------------------------------------------------------------------------
 
+type StoryPerson = ActivityPerson & { storyWeeks: ActivityTally[] };
+
 /** One row of the people table: its counts, and its weeks in the period, spread by the rhythm. */
 function personOf(
 	who: UserInfo,
 	counts: StoryCounts & { peopleHelped?: number },
 	options: Partial<Pick<ActivityPerson, "kind" | "firstContributionAt" | "lastWork">> = {},
-): ActivityPerson {
+): StoryPerson {
 	const total = tallyOf(counts);
 	const span = spanOf(DEFAULT_ACTIVITY_PRESET);
 	const starts = weekStarts(span.from, span.to);
 	const weeks = spread(total, starts.length);
 	return {
+		storyWeeks: weeks,
 		person: who,
 		kind: options.kind ?? "PERSON",
 		firstContributionAt: options.firstContributionAt,
@@ -769,9 +810,9 @@ const onDay = (daysAgo: number, minutes = 0): Date =>
  * When the work of the workspace moved. The timeline and the last work of each person come from the
  * same activity, so nobody's last work is newer than the row of that work.
  */
-const RETRY_MOVED = onDay(0, 120);
-const REVIEW_DECISION_MOVED = onDay(1);
-const RESTORE_DRILL_MOVED = onDay(3);
+const RETRY_MOVED = minutesBefore(10);
+const REVIEW_DECISION_MOVED = onDay(1, 960);
+const RESTORE_DRILL_MOVED = onDay(1, 240);
 
 /** The work a person touched last, as the people read names it. */
 export function lastWorkOn(item: WorkItem, occurredAt: Date): ActivityLastWork {
@@ -803,7 +844,7 @@ export function lastWorkOn(item: WorkItem, occurredAt: Date): ActivityLastWork {
  * A small team in name order. Bob worked last, Bob and Dana tie on Contributions, and Ada has the
  * most of them. What Dana worked on last is gone from the provider.
  */
-export const PEOPLE: ActivityPerson[] = [
+export const PEOPLE: StoryPerson[] = [
 	personOf(
 		ada,
 		{ ...TALLY, peopleHelped: 9 },
@@ -815,6 +856,9 @@ export const PEOPLE: ActivityPerson[] = [
 			PULL_REQUEST_OPENED: 5,
 			PULL_REQUEST_MERGED: 4,
 			REVIEW_APPROVED: 9,
+			REVIEW_CHANGES_REQUESTED: 1,
+			COMMENTED: 3,
+			CODE_COMMENTED: 16,
 			pullRequestsReviewed: 7,
 			ISSUE_OPENED: 1,
 			peopleHelped: 4,
@@ -823,7 +867,14 @@ export const PEOPLE: ActivityPerson[] = [
 	),
 	personOf(
 		chen,
-		{ pullRequestsReviewed: 2, REVIEW_APPROVED: 2, peopleHelped: 2 },
+		{
+			pullRequestsReviewed: 2,
+			REVIEW_APPROVED: 2,
+			peopleHelped: 2,
+			COMMENTED: 1,
+			CODE_COMMENTED: 7,
+			PULL_REQUEST_MERGED: 1,
+		},
 		{ lastWork: lastWorkOn(assignedIssue, RESTORE_DRILL_MOVED) },
 	),
 	personOf(
@@ -833,6 +884,8 @@ export const PEOPLE: ActivityPerson[] = [
 			PULL_REQUEST_MERGED: 5,
 			pullRequestsReviewed: 6,
 			REVIEW_APPROVED: 6,
+			COMMENTED: 1,
+			CODE_COMMENTED: 10,
 			ISSUE_OPENED: 1,
 			peopleHelped: 3,
 		},
@@ -862,21 +915,32 @@ export const AUTOMATION: ActivityPerson[] = [
 	),
 ];
 
+const storyCoverage = { since: daysBefore(400), completeRepositories: 2, totalRepositories: 2 };
+
 /**
- * The response the people table reads, for `people` in the last 30 days. Élodie's first contribution
+ * The response the people table reads, for `people` in the last 90 days. Élodie's first contribution
  * is in it, unless `firstContributors` says whose is.
  */
 export function peopleOf(
-	people: ActivityPerson[],
+	people: StoryPerson[],
 	options: { automation?: ActivityPerson[]; firstContributors?: readonly number[] } = {},
 ): ActivityPeople {
 	const span = spanOf(DEFAULT_ACTIVITY_PRESET);
+	const weeks = weekStarts(span.from, span.to).map((start) => ({ start, tally: tallyOf({}) }));
+	const members = people.map(({ storyWeeks, ...person }) => {
+		for (const [index, week] of weeks.entries()) {
+			for (const kind of ACTIVITY_KINDS) {
+				week.tally[kind] += storyWeeks[index]?.[kind] ?? 0;
+			}
+		}
+		return person;
+	});
 	return {
 		...span,
-		actionSeries: { days: [], weeks: [] },
-		people,
+		actionSeries: actionSeries(span, weeks),
+		people: members,
 		automation: options.automation ?? [],
-		coverage: { since: daysBefore(400), completeRepositories: 2, totalRepositories: 2 },
+		coverage: storyCoverage,
 		highlights: {
 			firstContributors: [...(options.firstContributors ?? [elodie.id])].filter((id) =>
 				people.some(({ person }) => person.id === id),
@@ -899,18 +963,16 @@ export function publicActivityOf(
 	people: ActivityPerson[],
 	overrides: Partial<PublicActivity> = {},
 ): PublicActivity {
-	const everyone = peopleOf(people);
 	return {
 		workspaceName: "Hephaestus",
 		allowSearchEngines: false,
-		from: everyone.from,
-		to: everyone.to,
-		coverage: everyone.coverage,
+		...spanOf(DEFAULT_ACTIVITY_PRESET),
+		coverage: storyCoverage,
 		repositories: REPOSITORIES.map(({ key, reference }) => ({ key, reference })),
 		highlights: {
-			firstContributors: everyone.highlights.firstContributors.flatMap((id) =>
-				people.filter(({ person }) => person.id === id).map(({ person }) => person.login),
-			),
+			firstContributors: people
+				.filter(({ person }) => person.id === elodie.id)
+				.map(({ person }) => person.login),
 		},
 		people: people.map(({ person, counts, firstContributionAt, weeks }) => ({
 			login: person.login,
@@ -980,7 +1042,7 @@ const LAST_ITEMS = [
  * A workspace of 250 contributors: many with one or two pieces of work, some who only review, a
  * few who do a bit of everything — the shape a large course or open-source workspace has.
  */
-export const LARGE_PEOPLE: ActivityPerson[] = Array.from({ length: 250 }, (_, index) => {
+export const LARGE_PEOPLE: StoryPerson[] = Array.from({ length: 250 }, (_, index) => {
 	const first = FIRST_NAMES[index % FIRST_NAMES.length] ?? "Sam";
 	const last = LAST_NAMES[Math.floor(index / FIRST_NAMES.length) % LAST_NAMES.length] ?? "Lee";
 	const who = user(1000 + index, `${first}-${last}-${index}`.toLowerCase(), `${first} ${last}`);
@@ -1003,6 +1065,7 @@ export const LARGE_PEOPLE: ActivityPerson[] = Array.from({ length: 250 }, (_, in
 				PULL_REQUEST_OPENED: 1 + (seed % 3),
 				PULL_REQUEST_MERGED: seed % 3,
 				pullRequestsReviewed: seed,
+				REVIEW_APPROVED: seed,
 				ISSUE_OPENED: seed % 2,
 				peopleHelped: Math.min(seed, 4),
 			},
@@ -1014,85 +1077,120 @@ export const LARGE_PEOPLE: ActivityPerson[] = Array.from({ length: 250 }, (_, in
 
 // -- Timeline --------------------------------------------------------------------------------------
 
-const action = (kind: ActivityAction["kind"], count = 1): ActivityAction => ({ kind, count });
+function event(kind: ActivityKind, credited: UserInfo, occurredAt: Date) {
+	return { kind, credited, occurredAt };
+}
 
+function codeComments(credited: UserInfo, start: Date, count: number) {
+	return Array.from({ length: count }, (_, index) =>
+		event("CODE_COMMENTED", credited, addMinutes(start, index)),
+	);
+}
+
+/** The server counts the entire history but sends only the twenty most recent dates. */
 function work(
 	item: WorkItem | undefined,
-	lastOccurredAt: Date,
-	actions: ActivityAction[],
-	people: UserInfo[] = [ada],
+	facts: ReturnType<typeof event>[],
 	eventId = "1",
 ): ActivityWork {
+	const latest = facts.at(-1);
+	if (!latest) {
+		throw new Error("A story work item needs an event");
+	}
+	const tally = tallyOf({});
+	const people = new Map<number, UserInfo>();
+	for (const { kind, credited } of facts) {
+		tally[kind] += 1;
+		people.set(credited.id, credited);
+	}
 	return {
 		id: item ? `work:${item.id}` : `event:${eventId}`,
 		work: item,
-		actions,
-		lastOccurredAt,
-		people,
+		actions: tallyActions(tally),
+		lastOccurredAt: latest.occurredAt,
+		people: [...people.values()],
 		hasLinkedWork: false,
-		occurrences: actions
-			.flatMap(({ kind, count }) => Array.from({ length: count }, () => kind))
-			.slice(0, 20)
-			.flatMap((kind, index) => {
-				const actor = people[index % people.length];
-				return actor
-					? [
-							{
-								kind,
-								actorId: actor.id,
-								occurredAt: new Date(lastOccurredAt.getTime() - index * 60_000),
-							},
-						]
-					: [];
-			}),
+		occurrences: facts
+			.slice(-20)
+			.reverse()
+			.map(({ kind, credited, occurredAt }) => ({ kind, actorId: credited.id, occurredAt })),
 	};
 }
 
 const chensPullRequest = pullRequest(113, 2287, "Group the timeline by the work it happened on", {
 	author: chen,
 	state: "MERGED",
+	createdAt: daysBefore(8),
 });
 
 export const WORK_LOG: ActivityWork[] = [
-	work(reviewRequest, onDay(0, 90), [action("REVIEW_COMMENTED"), action("CODE_COMMENTED", 4)]),
-	work(mergedPullRequest, onDay(0, 30), [action("PULL_REQUEST_MERGED"), action("COMMENTED", 2)]),
-	work(changesRequestedPullRequest, onDay(1, 600), [
-		action("PULL_REQUEST_OPENED"),
-		action("COMMENTED", 3),
+	work(reviewRequest, [
+		...codeComments(ada, minutesBefore(55), 4),
+		event("REVIEW_COMMENTED", ada, earlierToday(40)),
 	]),
-	work(chensPullRequest, onDay(2, 840), [
-		action("REVIEW_CHANGES_REQUESTED"),
-		action("REVIEW_APPROVED"),
-		action("CODE_COMMENTED", 40),
+	work(mergedPullRequest, [
+		event("COMMENTED", ada, onDay(2, 930)),
+		event("COMMENTED", ada, onDay(1, 900)),
+		event("PULL_REQUEST_MERGED", ada, REVIEW_DECISION_MOVED),
 	]),
-	work(assignedIssue, onDay(4, 60), [action("ISSUE_OPENED"), action("COMMENTED")]),
-	work(undefined, onDay(5), [action("PULL_REQUEST_CLOSED")], [ada], "5f0c"),
+	work(changesRequestedPullRequest, [
+		event("PULL_REQUEST_OPENED", ada, daysBefore(3)),
+		event("COMMENTED", ada, onDay(2, 800)),
+		event("COMMENTED", ada, onDay(1, 510)),
+		event("COMMENTED", ada, onDay(1, 600)),
+	]),
+	work(chensPullRequest, [
+		...codeComments(ada, onDay(3, 540), 24),
+		event("REVIEW_CHANGES_REQUESTED", ada, onDay(3, 575)),
+		...codeComments(ada, onDay(2, 780), 16),
+		event("REVIEW_APPROVED", ada, onDay(2, 840)),
+	]),
+	work(
+		issue(117, 1390, "Add a restore test for encrypted backups", {
+			author: ada,
+			createdAt: onDay(4, 40),
+		}),
+		[event("ISSUE_OPENED", ada, onDay(4, 40)), event("COMMENTED", ada, onDay(4, 60))],
+	),
+	work(undefined, [event("PULL_REQUEST_CLOSED", ada, onDay(5))], "5f0c"),
 ];
 
-/** Several people's work on the same pull requests, for Workspace activity. */
+/** Merge credit goes to the author. The event does not say who pressed Merge. */
 export const WORKSPACE_WORK_LOG: ActivityWork[] = [
-	work(
-		changesRequestedPullRequest,
-		RETRY_MOVED,
-		[action("REVIEW_CHANGES_REQUESTED"), action("REVIEW_APPROVED"), action("CODE_COMMENTED", 9)],
-		[bob, chen],
-	),
-	work(reviewRequest, onDay(0, 60), [action("PULL_REQUEST_OPENED"), action("COMMENTED", 3)], [bob]),
-	work(
-		chensPullRequest,
-		onDay(1, 300),
-		[action("PULL_REQUEST_MERGED"), action("REVIEW_APPROVED", 2), action("CODE_COMMENTED", 40)],
-		[ada, bob, chen, dana, eli, fay],
-	),
-	work(mergedPullRequest, REVIEW_DECISION_MOVED, [action("PULL_REQUEST_MERGED")], [ada]),
-	work(assignedIssue, RESTORE_DRILL_MOVED, [action("COMMENTED", 2)], [chen, dana]),
+	work(changesRequestedPullRequest, [
+		...codeComments(chen, onDay(2, 600), 3),
+		event("REVIEW_APPROVED", chen, onDay(2, 610)),
+		...codeComments(bob, minutesBefore(50), 6),
+		event("REVIEW_CHANGES_REQUESTED", bob, RETRY_MOVED),
+	]),
+	work(reviewRequest, [
+		event("PULL_REQUEST_OPENED", bob, daysBefore(3)),
+		event("COMMENTED", bob, onDay(1, 600)),
+		event("COMMENTED", bob, hoursBefore(3)),
+		event("COMMENTED", bob, minutesBefore(70)),
+	]),
+	work(mergedPullRequest, [event("PULL_REQUEST_MERGED", ada, REVIEW_DECISION_MOVED)]),
+	work(assignedIssue, [
+		event("COMMENTED", dana, onDay(5, 840)),
+		event("COMMENTED", chen, RESTORE_DRILL_MOVED),
+	]),
+	work(chensPullRequest, [
+		...codeComments(ada, onDay(5, 600), 10),
+		...codeComments(bob, onDay(5, 660), 10),
+		...codeComments(chen, onDay(5, 720), 4),
+		...codeComments(dana, onDay(5, 780), 10),
+		...codeComments(eli, onDay(4, 600), 3),
+		...codeComments(fay, onDay(4, 660), 3),
+		event("REVIEW_APPROVED", bob, onDay(2, 800)),
+		event("REVIEW_APPROVED", ada, onDay(2, 840)),
+		event("PULL_REQUEST_MERGED", chen, onDay(2, 980)),
+	]),
 ];
 
-/** A row whose title runs to hundreds of characters. */
 export const LONG_WORK_LOG: ActivityWork[] = [
-	work(longTitlePullRequest, onDay(0, 10), [
-		action("REVIEW_COMMENTED"),
-		action("CODE_COMMENTED", 1000),
+	work(longTitlePullRequest, [
+		...codeComments(ada, hoursBefore(26), 1000),
+		event("REVIEW_COMMENTED", ada, earlierToday(10)),
 	]),
 	...WORK_LOG.slice(1, 3),
 ];

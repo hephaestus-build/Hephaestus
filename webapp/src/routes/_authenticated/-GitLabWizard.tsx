@@ -40,17 +40,19 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { providerGrammar } from "@/integrations/items/grammar";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 
 import { credentialConfirmation, useCredentialDraft } from "./-credential-confirmation";
 
+const tool = providerGrammar({ kinds: [] }).source({ provider: "GITLAB" }).name;
 const STEP_META: Record<WizardStep, { title: string; description: string }> = {
 	1: {
-		title: "Connect to GitLab",
-		description: "Enter an access token for the GitLab instance you will monitor.",
+		title: `Connect to ${tool}`,
+		description: `Enter an access token for the ${tool} instance you will monitor.`,
 	},
-	2: { title: "Select a group", description: "Choose the GitLab group to monitor." },
+	2: { title: "Select a group", description: `Choose the ${tool} group to monitor.` },
 	3: {
 		title: "Configure workspace",
 		description: "Name your workspace and choose which projects it monitors.",
@@ -204,12 +206,12 @@ export function GitLabWizard(props: GitLabWizardProps) {
 	const meta =
 		connecting && state.step === 3
 			? {
-					title: "Choose GitLab projects",
-					description: "Check the group and projects before you connect GitLab.",
+					title: `Choose ${tool} projects`,
+					description: `Check the group and projects before you connect ${tool}.`,
 				}
 			: STEP_META[state.step];
 	const wizardContextValue = { state, dispatch };
-	const action = connecting ? "Connect GitLab" : "Create workspace";
+	const action = connecting ? `Connect ${tool}` : "Create workspace";
 	const progress = connecting ? "Connecting…" : "Creating…";
 	const isTransitioning = state.step === 1 && groups.isPending;
 
@@ -289,7 +291,7 @@ export function GitLabWizard(props: GitLabWizardProps) {
 					<AlertDescription>
 						{problemDetailOf(
 							groups.choices.error,
-							"GitLab did not return your groups. Try again in a moment.",
+							`${tool} did not return your groups. Try again in a moment.`,
 						)}
 					</AlertDescription>
 				</Alert>

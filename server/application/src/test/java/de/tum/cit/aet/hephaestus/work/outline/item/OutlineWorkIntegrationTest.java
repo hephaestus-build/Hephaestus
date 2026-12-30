@@ -7,27 +7,46 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Revision;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.api.WorkRelations.Root;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityService;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Position;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader.Query;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -145,7 +164,155 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         identities.saveAndFlush(identity);
     }
 
+    @Autowired
+    private OutlineWorkReader reader;
+
+    @Autowired
+    private OutlineReferences references;
+
+    @Autowired
+    private OutlineRelations relations;
+
+    @Autowired
+    private Outline sources;
+
+    @Autowired
+    private OutlineActivityService activity;
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void shouldPageOnlyPermittedDatedOccurrencesAndReadTheSameRevisionInDetail() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        var connection = OutlineTestFixtures.connection(connections, workspace);
+        long mine = accountId(user);
+        long theirs = accountId(peer);
+        long space = workspace.getId();
+        link(connection, mine, "writer");
+        link(connection, theirs, "peer");
+        var place = collection(connection);
+        var now = collections.databaseNow();
+        var revisions = List.of(
+                new Revision("first", now.minusSeconds(1000), "writer"),
+                new Revision("second", now.minusSeconds(500), "peer"),
+                new Revision("future", now.plusSeconds(86400), "peer"));
+        var item = publish(connection, place, "export", null, now, revisions);
+        var source = connection.getId().toString();
+        var range = new TimeRange(now.minusSeconds(172800), now);
+        var all = new Query(space, mine, range, false, source, null, 20);
+        var one = reads.measure(() -> reader.activity(all));
+        assertThat(one.value()).singleElement().satisfies(entry -> {
+            assertThat(entry.item()).isEqualTo(item);
+            assertThat(entry.expectedRevision()).isEqualTo("3");
+            assertThat(Objects.requireNonNull(entry.author()).id()).isEqualTo("writer");
+            assertThat(entry.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 2));
+            assertThat(entry.occurrences())
+                    .extracting(SourceOccurrenceDTO::occurredAt)
+                    .containsExactly(now.minusSeconds(500), now.minusSeconds(1000), range.from());
+            assertThat(Objects.requireNonNull(entry.occurrences().getFirst().actor())
+                            .id())
+                    .isEqualTo("peer");
+            assertThat(entry.occurrences().getLast().actor()).isNull();
+        });
+        var own = reader.activity(new Query(space, mine, range, true, null, null, 1))
+                .getFirst();
+        assertThat(own.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 1));
+        assertThat(reader.activity(new Query(
+                                space,
+                                mine,
+                                new TimeRange(now.minusSeconds(1000), now.minusSeconds(500)),
+                                false,
+                                null,
+                                null,
+                                1))
+                        .getFirst()
+                        .counts())
+                .containsExactlyEntriesOf(Map.of("REVISED", 1));
+        assertThat(reader.activity(new Query(space, mine, range, false, "other", null, 1)))
+                .isEmpty();
+        assertThat(reader.activity(new Query(space, theirs, range, false, source, null, 1)))
+                .isEmpty();
+        assertThat(reader.forMember(space, theirs)).isEmpty();
+        var visible = visible(item, mine);
+        assertThat(reader.forMember(space, mine)).containsExactly(visible.origin());
+        var detail = reader.detail(item, mine, visible, "3").orElseThrow();
+        assertThat(detail.history()).isEqualTo(one.value().getFirst().occurrences());
+        var document = Objects.requireNonNull(detail.outline());
+        assertThat(document.text()).isEqualTo(BODY);
+        assertThat(document.publishedAt()).isEqualTo(range.from());
+        assertThat(document.author()).isEqualTo(own.author());
+        assertThat(reader.detail(item, mine, visible, "2")).isEmpty();
+        assertThat(reader.detail(item, theirs, visible, "3")).isEmpty();
+
+        var child = publish(connection, place, "child", "export", now, revisions);
+        var many = reads.measure(() -> reader.activity(all));
+        assertThat(many.value())
+                .extracting(entry -> entry.item().itemId())
+                .containsExactly(child.itemId(), item.itemId());
+        assertThat(many.cost().statements()).isEqualTo(one.cost().statements());
+        assertThat(plans.fullScans(many.sql())).isEmpty();
+        var next = new Position(now.minusSeconds(500), child.itemId());
+        assertThat(reader.activity(new Query(space, mine, range, false, source, next, 1)))
+                .isEqualTo(one.value());
+        var roots = List.of(new Root(item, visible, "3"), new Root(child, visible(child, mine), "3"));
+        var linked = relations.related(space, mine, roots);
+        assertThat(linked).containsOnlyKeys(item.itemId(), child.itemId());
+        assertThat(relations.related(space, theirs, roots)).isEmpty();
+
+        var account = accountRepository.findById(theirs).orElseThrow();
+        account.setAiChoice(AiChoice.NO_AI);
+        accountRepository.saveAndFlush(account);
+        assertThat(reader.activity(all)).allSatisfy(entry -> {
+            assertThat(entry.counts()).containsExactlyInAnyOrderEntriesOf(Map.of("PUBLISHED", 1, "REVISED", 1));
+            assertThat(entry.occurrences().getFirst().occurredAt()).isEqualTo(now.minusSeconds(1000));
+        });
+        jdbc.update("""
+            UPDATE outline_document SET outline_revisions=outline_revisions #- '{entries,first,createdAt}',version=version+1
+            WHERE workspace_id=? AND id=?
+            """, space, item.sourceId());
+        assertThat(reader.detail(item, mine, visible, "3").orElseThrow().history())
+                .extracting(SourceOccurrenceDTO::kind)
+                .containsExactly("PUBLISHED");
+        jdbc.update(
+                "UPDATE outline_document SET outline_revision=4,version=version+1 WHERE workspace_id=? AND id=?",
+                space,
+                child.sourceId());
+        assertThat(reader.activity(all))
+                .hasSize(2)
+                .allSatisfy(entry -> assertThat(entry.counts()).containsExactlyEntriesOf(Map.of("PUBLISHED", 1)));
+        connection.setCredentials(null, credentials);
+        connections.saveAndFlush(connection);
+        assertThat(reader.activity(all)).isEmpty();
+        assertThat(reader.forMember(space, mine)).isEmpty();
+        assertThat(reader.detail(item, mine, visible, "3")).isEmpty();
+    }
+
+    private ProviderReference.Visible visible(ItemRef item, long account) {
+        return (ProviderReference.Visible) Objects.requireNonNull(references
+                .references(item.workspaceId(), account, List.of(item))
+                .get(item.itemId()));
+    }
+
     private String listedDocument(Connection connection) {
+        return Long.toString(
+                publish(connection, collection(connection), "export", null, collections.databaseNow(), List.of())
+                        .itemId());
+    }
+
+    private OutlineCollection collection(Connection connection) {
         long workspace = connection.getWorkspaceId();
         var place = new OutlineCollection();
         place.setWorkspaceId(workspace);
@@ -160,12 +327,26 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         listing, "writer", connection.getLifecycleGeneration(), connection.getCredentialsGeneration()))
                 .isTrue();
         collections.saveAndFlush(place);
+        return place;
+    }
+
+    private ItemRef publish(
+            Connection connection,
+            OutlineCollection place,
+            String nativeId,
+            @Nullable String parent,
+            Instant now,
+            List<Revision> revisions) {
+        long workspace = connection.getWorkspaceId();
+        var listing = place.selection();
         var doc = new OutlineDocument();
         doc.setWorkspaceId(workspace);
         doc.setConnectionId(connection.getId());
         doc.setCollectionId(place.getCollectionId());
-        doc.setDocumentId("export");
-        doc.setSlug("recover-a-stalled-export-x7HWxYz9");
+        doc.setDocumentId(nativeId);
+        doc.setParentDocumentId(parent);
+        doc.setCreatedByName("Writer");
+        doc.setSlug("recover-a-stalled-" + nativeId + "-x7HWxYz9");
         doc.setTitle(TITLE);
         doc.setCreatedBySubject("writer");
         doc.setBodyMarkdown(BODY);
@@ -178,8 +359,12 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         workspace, connection.getId(), listing, new Long[] {doc.getId()}, new Long[] {doc.getVersion()
                         }))
                 .containsExactly(doc.getId()));
-        var item = index.importRoot(
+        if (!revisions.isEmpty()) {
+            var grant = sources.access(workspace).orElseThrow();
+            transactions.executeWithoutResult(status -> activity.replace(
+                    grant, listing, OutlineDocumentSnapshot.of(doc), Optional.empty(), Optional.of(revisions)));
+        }
+        return index.importRoot(
                 new ItemRegistration(workspace, DocumentEvents.DOCUMENT, doc.getId(), null, null), connection.getId());
-        return Long.toString(item.itemId());
     }
 }

@@ -52,7 +52,7 @@ export const Default = meta.story({
 		await expect(
 			within(first ?? canvas.getByRole("table")).getAllByRole("cell")[0],
 		).toHaveTextContent("hephaestus-build/Hephaestus");
-		await expect(canvas.getByRole("columnheader", { name: "Work" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Pull requests" })).toBeVisible();
 		const [opened, merged] = pullRequestChips(first);
 		if (!opened || !merged) {
 			throw new Error("The pull request figures are not both shown");
@@ -77,7 +77,7 @@ export const Reflow = meta.story({
 	args: { repositories: busyRepositories },
 	play: async ({ canvas, userEvent }) => {
 		await expectNoPageOverflow();
-		await expect(canvas.getByRole("columnheader", { name: "Work" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Pull requests" })).toBeVisible();
 		const [, busy, quiet] = canvas.getAllByRole("row");
 		const [opened, merged] = pullRequestChips(busy);
 		if (!opened || !merged) {
@@ -139,6 +139,10 @@ const nestedRepositories = busyRepositories.map((entry, index) => {
 });
 
 export const GitLabDark = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Merge requests" })).toBeVisible();
+		await expect(canvas.getByText(/active weeks? · 0 comments/u)).toBeVisible();
+	},
 	args: { repositories: nestedRepositories },
 	globals: { theme: "dark" },
 });

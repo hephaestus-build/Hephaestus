@@ -6,15 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
-import { DISCONNECT_WORDS, type DisconnectTool } from "@/areas/connections/lib/settings";
+import { disconnectSettings, type ScmDisconnectTool } from "@/areas/connections/lib/settings";
 import { DisconnectDialog } from "./DisconnectDialog";
 import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
-type ScmTool = Extract<DisconnectTool, "GITHUB_APP" | "GITHUB_TOKEN" | "GITLAB">;
-
 interface WorkspaceScmDisconnectProps {
 	/** What the workspace is connected with, which decides what a disconnect leaves to do. */
-	tool: ScmTool;
+	tool: ScmDisconnectTool;
 	target: DisconnectTarget;
 	disconnectEffects: DisconnectEffects | undefined;
 	/** The caller reports the outcome. The confirmation closes before it is known. */
@@ -30,7 +28,7 @@ export function WorkspaceScmDisconnect({
 	pending,
 }: WorkspaceScmDisconnectProps) {
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
-	const { name, alternative } = DISCONNECT_WORDS[tool];
+	const { name, alternative } = disconnectSettings(tool);
 	// Once the tool is disconnected, this card leaves with its button.
 	const keepFocusOnPage = useFocusOnLeave(SCM_CONNECTION_HEADING_ID);
 

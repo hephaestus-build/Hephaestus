@@ -3,6 +3,7 @@ import { Mark } from "@/integrations/slack/components/Mark";
 
 export const adapter = {
 	provider: "SLACK",
+	publicHost: "slack.com",
 	scopeKind: "chat.channel",
 	name: "Slack",
 	mark: Mark,

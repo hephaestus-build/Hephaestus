@@ -11,13 +11,7 @@ import { useActivityGrammar } from "./activity-grammar";
 import { activityKind, actionPhrase, countPhrase } from "./activity-kind-defs";
 import { ACTIVITY_TONES, type ActivityTone } from "./activity-tones";
 
-/**
- * How a chip names what happened, by the room it has. `labelled` — a tile, a chart's legend — is
- * the icon, how often and what: "82 on code". `count` — a table cell, dense and headed by its
- * column — is the icon and how often. `work` is one piece of work's row, where a lifecycle event
- * reads by its label ("Merged") because it happens once, and a comment by its count because it
- * piles up. Each keeps the whole phrase in its tooltip and its accessible name.
- */
+/** Table headers supply the unit for `count`. Work rows spell out the entire action. */
 export type ActionChipDisplay = "count" | "labelled" | "work";
 
 export interface ActionChipProps {
@@ -30,23 +24,15 @@ export interface ActionChipProps {
 export function ActionChip({ action, display, provider }: ActionChipProps) {
 	const grammar = useActivityGrammar(provider);
 	const def = activityKind(action.kind, grammar);
-	const byLabel = display === "work" && def.chip === "label";
 	const phrase = capitalise(
-		byLabel ? actionPhrase(action) : countPhrase(action.kind, action.count, grammar),
+		display === "work" ? actionPhrase(action) : countPhrase(action.kind, action.count, grammar),
 	);
+	const work = display === "work";
 	return (
-		<CountChip icon={def.icon} tone={def.tone} phrase={phrase}>
-			<span
-				aria-hidden
-				className={cn(byLabel ? "text-muted-foreground" : "font-medium tabular-nums")}
-			>
-				{byLabel ? def.label : formatNumber(action.count)}
+		<CountChip icon={def.icon} tone={work ? "muted" : def.tone} phrase={phrase} wrap={work}>
+			<span aria-hidden className={cn("tabular-nums", !work && "font-medium")}>
+				{work ? phrase : formatNumber(action.count)}
 			</span>
-			{byLabel && action.count > 1 && (
-				<span aria-hidden className="font-medium tabular-nums">
-					×{formatNumber(action.count)}
-				</span>
-			)}
 			{display === "labelled" && (
 				<span aria-hidden className="text-muted-foreground">
 					{def.countLabel}
@@ -59,6 +45,8 @@ export function ActionChip({ action, display, provider }: ActionChipProps) {
 export interface CountChipProps {
 	icon: Glyph;
 	tone: ActivityTone;
+	/** Full phrases in work rows can wrap. Counts in table cells stay together. */
+	wrap?: boolean;
 	/** The whole phrase, its tooltip and its accessible name: "12 code changes reviewed". */
 	phrase: string;
 	/** What the chip shows after its icon, hidden from assistive technology, which reads `phrase`. */
@@ -66,14 +54,17 @@ export interface CountChipProps {
 }
 
 /** An icon in its tone and what it counts, spoken as one phrase: every chip's shape. */
-export function CountChip({ icon: Icon, tone, phrase, children }: CountChipProps) {
+export function CountChip({ icon: Icon, tone, phrase, wrap = false, children }: CountChipProps) {
 	return (
 		<Tooltip>
 			<TooltipTrigger
 				render={<span role="img" aria-label={phrase} />}
-				className="inline-flex items-center gap-1 align-middle text-sm whitespace-nowrap"
+				className={cn(
+					"inline-flex items-center gap-1 align-middle",
+					wrap ? "text-xs" : "text-sm whitespace-nowrap",
+				)}
 			>
-				<Icon size={16} className={cn("shrink-0", ACTIVITY_TONES[tone])} />
+				<Icon size={wrap ? 14 : 16} className={cn("shrink-0", ACTIVITY_TONES[tone])} />
 				{children}
 			</TooltipTrigger>
 			<TooltipContent>{phrase}</TooltipContent>
@@ -108,7 +99,7 @@ export function ActionChips({ actions, display, provider, className }: ActionChi
 	return (
 		<span className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
 			{shown.map((action, index) => (
-				<span key={action.kind} className="inline-flex">
+				<span key={action.kind} className="inline-flex min-w-0">
 					<ActionChip action={action} display={display} provider={provider} />
 					{index < shown.length - 1 && <span className="sr-only">, </span>}
 				</span>

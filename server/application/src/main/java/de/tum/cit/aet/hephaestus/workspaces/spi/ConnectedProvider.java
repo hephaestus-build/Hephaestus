@@ -40,6 +40,13 @@ public interface ConnectedProvider {
         ACTIVE
     }
 
+    record TeamSource(
+            long connectionId,
+            IntegrationKind kind,
+            String origin,
+            String teamId,
+            @Nullable String teamName) {}
+
     /** The connections that a member links an account to during onboarding, also those that ended. */
     List<LinkableConnection> findLinkable(long workspaceId);
 
@@ -66,7 +73,8 @@ public interface ConnectedProvider {
             Set<String> linkHosts,
             Set<IntegrationKind> scmKinds,
             List<ProviderReference> sites,
-            List<ProviderReference> activitySources) {
+            List<ProviderReference> activitySources,
+            List<TeamSource> teamSources) {
         public @Nullable IntegrationKind soleScmKind() {
             return scmKinds.size() == 1 ? scmKinds.iterator().next() : null;
         }

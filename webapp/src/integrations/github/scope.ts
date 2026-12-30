@@ -1,4 +1,4 @@
-import { GitHubIcon } from "@/components/icons/brand";
+import { Mark as GitHubIcon } from "@/integrations/github/components/Mark";
 import { setupGlyph } from "@/integrations/setup-glyph";
 
 const load = async () => import("./artwork");

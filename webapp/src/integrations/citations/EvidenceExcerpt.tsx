@@ -1,33 +1,19 @@
 import { cn } from "cn";
-import type { ReactNode } from "react";
-import { isAvailableReference } from "@/lib/item-reference";
-
+import { lazy, type ReactNode } from "react";
 import type { EvidenceDiff, EvidencePiece, EvidenceTurn } from "@/api/types.gen";
 import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
 } from "@/components/practice-vocabulary/evidence-source-defs";
-import { GitHubComment } from "@/integrations/github/components/Comment";
-import { GitHubDiff, type GitHubDiffData } from "@/integrations/github/components/Diff";
-import { NativeEvidence as GitHubEvidence } from "@/integrations/github/components/Preview";
-import { State as GitHubStatus } from "@/integrations/github/components/State";
-import { conversation } from "@/integrations/github/components/states";
-import { Badge as GitLabBadge } from "@/integrations/gitlab/components/Badge";
-import { GitLabDiff } from "@/integrations/gitlab/components/Diff";
-import { GitLabNote } from "@/integrations/gitlab/components/Note";
-import { NativeEvidence as GitLabEvidence } from "@/integrations/gitlab/components/Preview";
-import { discussion } from "@/integrations/gitlab/components/states";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { DocumentExcerpt } from "@/integrations/outline/items/document/Preview";
-import { SlackMessage } from "@/integrations/slack/items/thread/Message";
-import { slackSurface } from "@/integrations/slack/items/thread/Preview";
-import { asDate, formatDate, formatDateTime, formatTime } from "@/lib/dates";
+import { adapters } from "@/integrations/registry";
+import { asDate, formatDate, formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { firstNonBlank, hasText } from "@/lib/text";
-
+import { isAvailableReference } from "@/lib/item-reference";
+import { hasText } from "@/lib/text";
 import { BoardSelection } from "./BoardSelection";
-
 import { Unavailable } from "./EvidenceFrame";
+import type { CitationViews, VisibleTurn } from "./views";
 
 function visibleTurn({ author, message, text, sentAt }: EvidenceTurn, sourceKey: string) {
 	if (
@@ -46,15 +32,14 @@ function visibleTurn({ author, message, text, sentAt }: EvidenceTurn, sourceKey:
 function Turn({
 	turn,
 	suggestion,
+	views,
 }: {
-	turn: NonNullable<ReturnType<typeof visibleTurn>>;
+	turn: VisibleTurn;
 	suggestion?: string;
+	views: CitationViews;
 }) {
-	const { author, message, text, sent } = turn;
-	const { provider } = message.origin;
+	const { author, text, sent } = turn;
 	const when = sent && formatDateTime(sent);
-	const photo = address(author.avatarUrl)?.href;
-	const name = firstNonBlank(author.title, author.nativeLabel);
 	const byline = (
 		<div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
 			<ItemReference to={author} level="named" interactive={hasText(author.url)} />
@@ -76,140 +61,106 @@ function Turn({
 			</div>
 		);
 	}
-	if (provider === "SLACK") {
-		return (
-			<SlackMessage
-				message={{
-					state: message.state?.code === "EDITED" ? "edited" : "sent",
-					text,
-					author: hasText(name) ? { name, photo } : undefined,
-					time: sent && formatTime(sent).toUpperCase(),
-				}}
-			/>
-		);
-	}
-	if (provider === "GITHUB" && hasText(author.nativeLabel)) {
-		return (
-			<GitHubComment
-				comment={{
-					author: { kind: "person", login: author.nativeLabel, avatar: photo },
-					when,
-					body: text,
-				}}
-			/>
-		);
-	}
-	if (provider === "GITLAB" && hasText(author.title) && hasText(author.nativeLabel)) {
-		return (
-			<GitLabNote
-				register="native"
-				note={{
-					text,
-					age: when,
-					author: { name: author.title, handle: author.nativeLabel, avatarUrl: photo },
-				}}
-			/>
-		);
-	}
-	return (
+
+	return views.Turn ? (
+		<views.Turn turn={turn} byline={byline} />
+	) : (
 		<div className="grid min-w-0 gap-1">
 			{byline}
-			{provider === "GITLAB" ? (
-				<GitLabNote register="native" note={{ text }} />
-			) : (
-				<p dir="auto" className="whitespace-pre-wrap">
-					{text}
-				</p>
-			)}
+			<p dir="auto" className="whitespace-pre-wrap">
+				{text}
+			</p>
 		</div>
 	);
 }
 
-function Diff({ piece, children }: { piece: EvidenceDiff; children?: ReactNode }) {
+function Diff({
+	piece,
+	children,
+	views,
+}: {
+	piece: EvidenceDiff;
+	children?: ReactNode;
+	views: CitationViews;
+}) {
 	const { source, side, startLine, endLine, hunk, comment, suggestion } = piece;
 	if (!isAvailableReference(source)) {
 		return <Unavailable />;
 	}
-	const { provider, sourceKey } = source.origin;
-	const selection: GitHubDiffData["selection"] =
-		side === "NEW" || side === "OLD" ? { side, startLine, endLine } : undefined;
+	const { sourceKey } = source.origin;
+	const selection =
+		side === "NEW" || side === "OLD" ? ({ side, startLine, endLine } as const) : undefined;
 	const location = selection
 		? `${codeCitationLocator(piece)} · ${DIFF_SIDE_LABELS[selection.side]}`
 		: codeCitationLocator(piece);
 	const diff = { location, selection, text: hunk };
 	const turn = comment && visibleTurn(comment, sourceKey);
+
+	const note = turn && <Turn views={views} turn={turn} suggestion={suggestion} />;
 	return (
 		<>
-			{provider === "GITHUB" && (
-				<GitHubDiff
-					diff={diff}
-					review={
-						turn
-							? {
-									author: {
-										kind: "person",
-										login:
-											firstNonBlank(turn.author.nativeLabel, turn.author.title) ??
-											turn.author.noun.one,
-										avatar: address(turn.author.avatarUrl)?.href,
-									},
-									when: turn.sent && formatDateTime(turn.sent),
-									body: turn.text,
-									suggestion,
-								}
-							: undefined
-					}
-				/>
-			)}
-			{provider === "GITLAB" && (
-				<GitLabDiff
-					diff={{ ...diff, location: selection ? piece.path : location }}
-					register="native"
-				/>
-			)}
-			{provider !== "GITHUB" && provider !== "GITLAB" && (
-				<div dir="ltr">
-					<bdi>{location}</bdi>
-					<pre className="text-xs whitespace-pre-wrap">{hunk}</pre>
-				</div>
-			)}
-			{turn && (
+			{views.Diff ? (
+				<views.Diff diff={diff} path={piece.path} review={turn && { turn, suggestion }}>
+					{note}
+				</views.Diff>
+			) : (
 				<>
-					{provider !== "GITHUB" && <Turn turn={turn} suggestion={suggestion} />}
-					{children}
+					<div dir="ltr">
+						<bdi>{location}</bdi>
+						<pre className="text-xs whitespace-pre-wrap">{hunk}</pre>
+					</div>
+					{note}
 				</>
 			)}
+			{turn && children}
 		</>
 	);
 }
 
-function Resolution({ provider, resolved }: { provider: string; resolved: boolean }) {
-	if (provider === "GITHUB") {
-		return <GitHubStatus state={resolved ? conversation.RESOLVED : conversation.UNRESOLVED} />;
-	}
-	if (provider === "GITLAB") {
-		return (
-			<GitLabBadge register="native" value={resolved ? discussion.resolved : discussion.open} />
-		);
-	}
-	return <span>{resolved ? "Resolved" : "Unresolved"}</span>;
-}
-
-export function Content({
-	piece,
-	discussionLink,
-}: {
+interface ContentProps {
 	piece: Exclude<EvidencePiece, { kind: "UNAVAILABLE" | "QUOTE" }>;
 	discussionLink?: ReactNode;
-}) {
+}
+
+const renderers = new Map(
+	adapters.map(({ provider, artwork }) => [
+		provider,
+		lazy(async () => {
+			const art = await artwork?.();
+			const views = await art?.citations?.();
+			return { default: (props: ContentProps) => <Excerpt {...props} views={views} /> };
+		}),
+	]),
+);
+
+export function Content(props: ContentProps) {
+	const { source, kind } = props.piece;
+	if (!isAvailableReference(source)) {
+		return <Unavailable />;
+	}
+	const Renderer = kind === "HEADER" ? undefined : renderers.get(source.origin.provider);
+	return Renderer ? <Renderer {...props} /> : <Excerpt {...props} />;
+}
+
+const plain: CitationViews = {};
+
+function Excerpt({
+	piece,
+	discussionLink,
+	views = plain,
+}: ContentProps & { views?: CitationViews }) {
 	const { source } = piece;
 	if (!isAvailableReference(source)) {
 		return <Unavailable />;
 	}
-	const { provider, sourceKey } = source.origin;
+	const { sourceKey } = source.origin;
 	switch (piece.kind) {
 		case "DIFF": {
-			return <Diff piece={piece}>{discussionLink}</Diff>;
+			return (
+				<Diff views={views} piece={piece}>
+					{discussionLink}
+				</Diff>
+			);
 		}
 		case "MESSAGE":
 		case "THREAD": {
@@ -230,12 +181,14 @@ export function Content({
 				<ItemScope items={authors}>
 					{piece.kind === "THREAD" && typeof piece.resolved === "boolean" && (
 						<div>
-							<Resolution provider={provider} resolved={piece.resolved} />
+							{views.Resolution ? (
+								<views.Resolution resolved={piece.resolved} />
+							) : (
+								<span>{piece.resolved ? "Resolved" : "Unresolved"}</span>
+							)}
 						</div>
 					)}
-					<ol
-						className={cn("grid min-w-0 grid-cols-1 gap-2", provider === "SLACK" && slackSurface)}
-					>
+					<ol className={cn("grid min-w-0 grid-cols-1 gap-2", views.surface)}>
 						{turns.map((turn, index) => {
 							if (!turn) {
 								return null;
@@ -249,7 +202,7 @@ export function Content({
 										selected ? "border-brand" : "border-transparent",
 									)}
 								>
-									{provider === "SLACK" &&
+									{views.groupByDay === true &&
 										turn.day !== undefined &&
 										turn.day !== turns[index - 1]?.day && (
 											<span className="text-xs text-muted-foreground">{turn.day}</span>
@@ -259,7 +212,7 @@ export function Content({
 											{piece.kind === "THREAD" ? "Cited comment" : "Cited message"}
 										</span>
 									)}
-									<Turn turn={turn} />
+									<Turn views={views} turn={turn} />
 									{address(turn.message.url) && (
 										<div className="text-xs">
 											<ItemReference to={turn.message} level="short" />
@@ -273,13 +226,13 @@ export function Content({
 			);
 		}
 		case "PASSAGE": {
-			if (provider === "OUTLINE") {
+			if (views.Passage) {
 				const document =
 					source.place && !isAvailableReference(source.place)
 						? { ...source, path: undefined }
 						: source;
 				return (
-					<DocumentExcerpt
+					<views.Passage
 						to={document}
 						headings={piece.headings}
 						text={piece.text}
@@ -294,7 +247,7 @@ export function Content({
 			);
 		}
 		case "SECTION": {
-			return <BoardSelection piece={piece} />;
+			return views.Selection ? <BoardSelection piece={piece} Selection={views.Selection} /> : null;
 		}
 		case "HEADER": {
 			return (
@@ -343,13 +296,9 @@ export function Content({
 							"Preview of feedback from Hephaestus"
 						)}
 					</span>
-					{provider === "GITHUB" && (
-						<GitHubEvidence to={source} facts={{ evidence: { kind: "comment", text } }} />
-					)}
-					{provider === "GITLAB" && (
-						<GitLabEvidence to={source} facts={{ evidence: { kind: "comment", text } }} />
-					)}
-					{provider !== "GITHUB" && provider !== "GITLAB" && (
+					{views.Comment ? (
+						<views.Comment to={source} facts={{ evidence: { kind: "comment", text } }} />
+					) : (
 						<blockquote dir="auto" className="whitespace-pre-wrap">
 							{text}
 						</blockquote>
