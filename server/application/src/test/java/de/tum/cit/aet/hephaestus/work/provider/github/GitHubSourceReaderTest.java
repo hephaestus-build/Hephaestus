@@ -1,18 +1,34 @@
 package de.tum.cit.aet.hephaestus.work.provider.github;
 
+import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource.DIFF;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CitableText;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
 class GitHubSourceReaderTest extends BaseUnitTest {
     private final GitHubActivity activity = mock();
     private final JsonMapper mapper = JsonMapper.builder().build();
-    private final GitHubSourceReader reader = new GitHubSourceReader(activity, mock(), mock(), mapper);
+    private final ScmItemService items = mock();
+    private final GitHubSourceReader reader = new GitHubSourceReader(activity, mock(), mock(), mapper, items);
 
     @Test
     void refusesOtherWorkspacesAndUnprovenAudiencesBeforeLookingUpTheItem() {
@@ -47,7 +64,8 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 new RepositoryReadAccess.Grant(submitted.plusSeconds(60), "grant"),
                 "epoch",
                 Set.of(),
-                Set.of());
+                Set.of(),
+                false);
         var section = reader.sections(snapshot).getFirst();
         assertThat(section.scope()).isEqualTo("decisions");
         assertThat(section.status()).isEqualTo("partial");
@@ -59,5 +77,74 @@ class GitHubSourceReaderTest extends BaseUnitTest {
         assertThat(decision.path("dismissed").asBoolean()).isTrue();
         assertThat(decision.path("commitId").asString()).isEqualTo("b".repeat(40));
         assertThat(decision.has("dismissedAt")).isFalse();
+    }
+
+    @Test
+    void splitsTheCapturedPatchAtFileBoundariesAndKeepsTheMergeBaseAndOriginalBytes() {
+        var access = new SourceOperations.Access(1, 7, "review", "1", 1, "PERSONAL");
+        var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 5L, "GITHUB");
+        String base = "a".repeat(40);
+        String head = "b".repeat(40);
+        String target = "c".repeat(40);
+        var version = ScmVersion.pullRequest(target, head, "Title", null);
+        var pinned = new ItemSnapshot(item, version, null, Map.of(), List.of(), mock());
+        var ticket =
+                new GitHubActivity.Ticket(4, 1, "Title", null, Issue.State.OPEN, null, null, null, List.of(), null);
+        var pull = new GitHubActivity.Pull(
+                ticket, target, head, null, null, false, null, null, null, null, List.of(), List.of(), List.of());
+        var current = new GitHubActivity.Snapshot(
+                new GitHubActivity.Origin(1, 5, 3, "example/repo", "main"),
+                version,
+                pull,
+                new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
+                "epoch",
+                Set.of(),
+                Set.of(),
+                true);
+        when(activity.read(item, version, 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
+                .thenReturn(Optional.of(current));
+        String first = "diff --git a/src/A b/src/A\n--- a/src/A\n+++ b/src/A\n@@ -1 +1 @@\n-old\n+  new\n";
+        String last = "diff --git a/B b/B\ndeleted file mode 100644\n--- a/B\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n";
+        byte[] file = "  new\n".getBytes(StandardCharsets.UTF_8);
+        var change = mapper.writeValueAsBytes(Map.of(
+                "base_sha", base, "head_sha", head, "changed_paths", List.of("src/A", "B"), "diff", first + last));
+        var capture = new CaptureContribution(
+                Map.of(PullRequestContentSource.CHANGE_FILE, change, "staged", file),
+                Map.of(DIFF, SourceCompleteness.COMPLETE),
+                Map.of(DIFF, target + ":" + head),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                null,
+                Map.of(),
+                List.of(),
+                List.of(),
+                List.of(new CitableText(
+                        DIFF.value(), "src/A", CitationSide.NEW, head, "staged", ScmVersion.contentHash(file))));
+        when(items.captureChange(pinned, ItemSource.recordRequest(DIFF, null))).thenReturn(capture);
+        var sections = reader.read(access, pinned);
+        var patches = sections.stream()
+                .filter(s -> s.scope().equals("change"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(patches.status()).isEqualTo("complete");
+        assertThat(patches.entries()).extracting(SourceOperations.Entry::text).containsExactly(first, last);
+        assertThat(patches.entries())
+                .extracting(SourceOperations.Entry::revision)
+                .containsExactly(head, base);
+        assertThat(patches.entries())
+                .extracting(SourceOperations.Entry::side)
+                .containsExactly(CitationSide.NEW, CitationSide.OLD);
+        assertThat(patches.entries()).extracting(SourceOperations.Entry::base).containsOnly(base);
+        var repository = sections.getLast();
+        assertThat(repository.scope()).isEqualTo("repository");
+        assertThat(repository.status()).isEqualTo("partial");
+        assertThat(repository.entries().getFirst().text()).isEqualTo("  new\n");
+        assertThat(repository.entries().getFirst().source())
+                .isNotEqualTo(patches.entries().getFirst().source());
+        file[0] = 0;
+        assertThat(reader.read(access, pinned).getLast()).isEqualTo(GitHubChange.UNAVAILABLE);
     }
 }

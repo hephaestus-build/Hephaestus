@@ -92,7 +92,8 @@ public class GitHubActivity {
             RepositoryReadAccess.Grant grant,
             String connectionEpoch,
             Set<PersonIdentity> contributors,
-            Set<Long> relatedItems) {}
+            Set<Long> relatedItems,
+            boolean changeAvailable) {}
 
     public sealed interface Detail permits Tree, Ticket, Pull, Decision {}
 
@@ -206,6 +207,7 @@ public class GitHubActivity {
         Set<PersonIdentity> writers = new LinkedHashSet<>();
         pin.roles().forEach(role -> writers.add(role.identity()));
         Set<Long> related = new LinkedHashSet<>();
+        boolean changeAvailable = false;
         Detail detail;
         var id = item.sourceId();
         if (item.kind().equals(ScmItemEvents.FILE) || item.kind().equals(ScmItemEvents.REPOSITORY)) {
@@ -242,6 +244,12 @@ public class GitHubActivity {
                         || !catalog.isSourceUsePermitted(PullRequestContentSource.CORE, purpose)
                         || !access.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
                                 .isEmpty()) return Optional.empty();
+                if (purpose == SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW
+                        && catalog.isSourceUsePermitted(PullRequestContentSource.DIFF, purpose)) {
+                    var authors = pins.changeAuthors(pin);
+                    changeAvailable = authors.isPresent();
+                    authors.ifPresent(writers::addAll);
+                }
                 detail = pull(item, pull, provider, purpose, writers, related);
             }
         }
@@ -251,10 +259,18 @@ public class GitHubActivity {
                         Long.toString(token.credentialGeneration()),
                         Long.toString(active.version()),
                         Long.toString(item.itemId()),
+                        Boolean.toString(changeAvailable),
                         pin.version().value())
                 .value();
-        return Optional.of(
-                new Snapshot(origin, pin.version(), detail, grant, epoch, Set.copyOf(writers), Set.copyOf(related)));
+        return Optional.of(new Snapshot(
+                origin,
+                pin.version(),
+                detail,
+                grant,
+                epoch,
+                Set.copyOf(writers),
+                Set.copyOf(related),
+                changeAvailable));
     }
 
     private static Ticket ticket(Issue issue) {

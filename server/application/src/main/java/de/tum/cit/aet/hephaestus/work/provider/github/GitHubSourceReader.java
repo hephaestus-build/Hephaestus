@@ -12,9 +12,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSo
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.ArrayList;
@@ -36,6 +38,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     private final PersonIdentityResolver identities;
     private final People people;
     private final ObjectMapper mapper;
+    private final ScmItemService items;
 
     @Override
     public Optional<SourceOperationManifest.Proof> authorize(
@@ -98,7 +101,23 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
     public List<SourceOperations.Section> read(SourceOperations.Access access, ItemSnapshot pinned) {
         var current = load(access, pinned.item(), pinned.version()).orElse(null);
         if (current == null || !current.version().equals(pinned.version())) return List.of();
-        return sections(current);
+        var facts = sections(current);
+        if (!(current.detail() instanceof GitHubActivity.Pull)
+                || access.ownerKind().equals("mentor")) return facts;
+        var result = new ArrayList<>(facts);
+        if (current.changeAvailable()) {
+            var request = ItemSource.recordRequest(PullRequestContentSource.DIFF, null);
+            var capture = items.captureChange(pinned, request);
+            var cleanup = capture.cleanup();
+            try (cleanup) {
+                result.addAll(GitHubChange.sections(current, capture, mapper));
+            } catch (Exception failure) {
+                throw new IllegalStateException("Cannot read the captured change", failure);
+            }
+        } else {
+            result.add(GitHubChange.UNAVAILABLE);
+        }
+        return List.copyOf(result);
     }
 
     List<SourceOperations.Section> sections(GitHubActivity.Snapshot current) {
