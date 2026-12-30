@@ -34,6 +34,7 @@ await test(
 			stdio: ["ignore", "inherit", "inherit", "ipc"],
 			env: { PORT: "0", WORKERD: binary },
 		});
+		let ended: unknown;
 		try {
 			const [port] = z
 				.tuple([z.int()], z.unknown())
@@ -64,7 +65,8 @@ await test(
 			}
 		} finally {
 			supervisor.kill();
-			await once(supervisor, "exit");
+			ended = await once(supervisor, "exit");
 		}
+		assert.deepEqual(ended, [0, null], "It handles the signal itself");
 	},
 );
