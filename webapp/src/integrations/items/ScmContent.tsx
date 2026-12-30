@@ -1,4 +1,4 @@
-import { Fragment, type ReactElement } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { LabelInfo, UserInfo, VisibleReference, WorkItem } from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
@@ -28,6 +28,7 @@ interface ScmContentProps {
 	renderLabel: (label: { name: string; color: string }) => ReactElement;
 	checks?: ReactElement;
 	review?: ReactElement;
+	children?: ReactNode;
 }
 
 export function ScmContent({
@@ -38,6 +39,7 @@ export function ScmContent({
 	renderLabel,
 	checks,
 	review,
+	children,
 }: ScmContentProps) {
 	const today = new Date(useNow());
 	const { work, body, labels, sourceBranch, targetBranch } = detail;
@@ -64,7 +66,14 @@ export function ScmContent({
 	const hasBody = hasText(body) && body.trim() !== "";
 	const hasAuthorOrDates = byline !== undefined || created !== undefined || updated !== undefined;
 	const hasBranchesOrLabels = source !== undefined || target !== undefined || tags.length > 0;
-	if (!hasAuthorOrDates && !hasBranchesOrLabels && !checks && !review && !hasBody) {
+	if (
+		!hasAuthorOrDates &&
+		!hasBranchesOrLabels &&
+		!checks &&
+		!review &&
+		children == null &&
+		!hasBody
+	) {
 		return null;
 	}
 	return (
@@ -123,6 +132,7 @@ export function ScmContent({
 					{review}
 				</div>
 			)}
+			{children}
 			{hasBody && (
 				<Section title="Description" level={level} className="max-w-3xl">
 					<div className={UNTRUSTED_MARKDOWN_PROSE}>

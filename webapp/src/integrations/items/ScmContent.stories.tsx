@@ -78,3 +78,13 @@ export const Empty = meta.story({
 		await expect(canvasElement.textContent).toBe("");
 	},
 });
+
+export const ChecksOnly = meta.story({
+	args: {
+		detail: { work: { ...work, type: "PULL_REQUEST" }, labels: [] },
+		children: <p>Tests passed</p>,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Tests passed").closest("[data-agent-hidden]")).not.toBeNull();
+	},
+});
