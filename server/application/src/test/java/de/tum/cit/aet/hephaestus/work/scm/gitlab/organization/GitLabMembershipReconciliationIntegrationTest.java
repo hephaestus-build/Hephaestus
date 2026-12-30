@@ -22,10 +22,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks.RepositorySourceLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
@@ -833,6 +835,29 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaceRoleOf(TUTOR)).isEmpty();
         assertThat(eligibleAccounts()).doesNotContain(accountId(tutor.getId()));
         assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
+    }
+
+    @Test
+    void shouldEndMembershipWhenAStudentLeavesTheReconnectedGroup() {
+        answer("GetGroupMembers " + COURSE, page(false, member(STUDENT, "student", 30)));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        assertThat(workspaceRoleOf(STUDENT)).contains(WorkspaceRole.MEMBER);
+
+        var source = connections
+                .findActive(workspace.getId(), IntegrationKind.GITLAB)
+                .orElseThrow();
+        ConnectionFixtures.reachState(source, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(source);
+        var saved = connections
+                .findByIdAndWorkspaceId(source.getId(), workspace.getId())
+                .orElseThrow();
+        ConnectionFixtures.reachState(saved, ConnectionState.ACTIVE);
+        connections.saveAndFlush(saved);
+
+        answer("GetGroupMembers " + COURSE, page(false));
+        memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
+        assertThat(workspaceRoleOf(STUDENT)).isEmpty();
+        assertThat(workspaceRoleOf(owner)).contains(WorkspaceRole.OWNER);
     }
 
     @Test

@@ -85,7 +85,9 @@ WHERE w.organization_id IS NOT NULL AND w.status<>'PURGED' GROUP BY w.id,w.organ
 UPDATE public.workspace w SET membership_connection_id=o.connection_id,account_login=v.path
 FROM public.organization_owners o JOIN public.source_candidates s ON (s.workspace_id,s.id)=(o.workspace_id,o.connection_id)
 JOIN public.verified_roots v ON (v.workspace_id,v.id)=(s.workspace_id,s.id)
-WHERE w.id=o.workspace_id AND w.account_type='ORG' AND s.state='ACTIVE';
+WHERE w.id=o.workspace_id AND w.account_type='ORG'
+  AND (s.state='ACTIVE' OR (s.state='DISCONNECTED' AND NOT EXISTS (
+      SELECT FROM public.source_candidates active WHERE active.workspace_id=w.id AND active.state='ACTIVE')));
 -- A join link that the previous roster blocked must not become usable on upgrade.
 DO $$
 DECLARE affected bigint; grants bigint; closed bigint;

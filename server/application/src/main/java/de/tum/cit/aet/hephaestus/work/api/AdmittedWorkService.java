@@ -158,16 +158,17 @@ class AdmittedWorkService {
     // Only an admitted row can fill a page, prove another page exists or supply a cursor.
     private List<Admitted> collect(
             long workspaceId, long accountId, long before, int limit, LongFunction<List<Candidate>> fetch) {
+        long cursor = before;
         var result = new ArrayList<Admitted>();
         while (result.size() < limit) {
-            var rows = fetch.apply(before);
+            var rows = fetch.apply(cursor);
             if (rows.isEmpty()) break;
             for (var admitted : admit(workspaceId, accountId, rows)) {
                 result.add(admitted);
                 if (result.size() == limit) break;
             }
             if (rows.size() < WorkDirectoryIndex.BATCH) break;
-            before = rows.getLast().id();
+            cursor = rows.getLast().id();
         }
         return result;
     }

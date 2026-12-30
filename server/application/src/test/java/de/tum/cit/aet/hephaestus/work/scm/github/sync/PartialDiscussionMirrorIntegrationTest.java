@@ -1280,14 +1280,15 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 target.installationId(),
                 null,
                 List.of(target),
-                new SyncContextProvider.SyncContext(workspaceId, "history", "History", target.installationId()));
+                new SyncContextProvider.SyncContext(workspaceId, "history", "History", target.installationId()),
+                integration().connectionId());
         when(targets.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session));
         assertThat(backfill.runBackfillCycle().repositoriesProcessed()).isEqualTo(processed);
     }
 
     private SyncTargetProvider.SyncTarget storedTarget() {
         return context.getBean(SyncTargetProvider.class)
-                .getSyncTargetsForScope(workspaceId)
+                .getSyncTargetsForScope(workspaceId, IntegrationKind.GITHUB)
                 .getFirst();
     }
 

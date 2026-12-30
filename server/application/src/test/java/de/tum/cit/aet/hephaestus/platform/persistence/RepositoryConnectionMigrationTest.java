@@ -34,8 +34,9 @@ class RepositoryConnectionMigrationTest {
             VALUES (981001,'GITLAB','https://a.example.test'),(981002,'GITLAB','https://b.example.test'),
                    (981003,'GITHUB','https://hub.example.test');
             INSERT INTO organization(id,provider_id,native_id,login)
-            VALUES (981001,981001,77,'lab'),(981002,981002,77,'lab'),(981003,981003,77,'lab');
-            UPDATE workspace SET organization_id=id WHERE id IN (981001,981002,981003);
+            VALUES (981001,981001,77,'lab'),(981002,981002,77,'lab'),(981003,981003,77,'lab'),
+                   (981007,981001,87,'restored');
+            UPDATE workspace SET organization_id=id WHERE id IN (981001,981002,981003,981007);
             INSERT INTO "user"(provider_id,native_id,login,type) VALUES (981003,78,'lab','USER');
             INSERT INTO github_installation(installation_id,workspace_id,account_id,account_type,received_at,status)
             VALUES (981003,981003,77,'ORGANIZATION',now(),'ADOPTED'),(981008,981008,78,'USER',now(),'ADOPTED');
@@ -44,7 +45,7 @@ class RepositoryConnectionMigrationTest {
             FROM unnest(ARRAY[981003,981008,981009]) n;
             INSERT INTO connection(id,workspace_id,kind,credentials_associated_data,state,config,server_url,origin,gitlab_group_id)
             SELECT n,n,'GITLAB',n::text,CASE WHEN n=981007 THEN 'DISCONNECTED' ELSE 'ACTIVE' END,
-                   '{"mode":"GITLAB"}',url,url,77
+                   '{"mode":"GITLAB"}',url,url,CASE WHEN n=981007 THEN 87 ELSE 77 END
             FROM (SELECT n,CASE n WHEN 981002 THEN 'https://b.example.test' WHEN 981010 THEN 'https://missing.example.test'
                        ELSE 'https://a.example.test' END AS url
                   FROM unnest(ARRAY[981001,981002,981004,981005,981006,981007,981010,981011]) n) sources;
@@ -186,9 +187,13 @@ class RepositoryConnectionMigrationTest {
                 """)).containsExactly("TD");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id || ':' || account_login || ':' || membership_connection_id FROM workspace
-                WHERE id IN (981001,981002) ORDER BY id
+                WHERE id IN (981001,981002,981007) ORDER BY id
                 """))
-                .containsExactly("981001:" + "g".repeat(255) + ":981001", "981002:lab:981002");
+                .containsExactly(
+                        "981001:" + "g".repeat(255) + ":981001", "981002:lab:981002", "981007:restored:981007");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT id::text FROM workspace WHERE id=981015 AND membership_connection_id IS NULL
+                """)).containsExactly("981015");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT workspace_id::text FROM workspace_join_link WHERE workspace_id=981004
                 """)).isEmpty();
