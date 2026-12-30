@@ -4,7 +4,7 @@ description: Hold staging on one commit, then run the turn smoke, the review smo
 page_type: how-to
 ---
 
-Use this procedure before a release goes to production, and after a change to the sandbox runtime, the run claim or the chart's resources.
+Use this procedure before a release goes to production, and after a change to the private runtime, the run claim or the chart's resources.
 It measures the release on staging, or on a disposable k3d cluster, and writes one evidence folder per run.
 [Qualification checks](./qualification-checks.mdx) defines each check and its bar.
 
@@ -46,7 +46,7 @@ The hold exits with the command's exit code, with these exceptions:
 
 ## 2. Run the turn smoke
 
-The turn smoke asks one Ask Hephaestus question and passes only when the turn completes in a conversation sandbox.
+The turn smoke asks one Ask Hephaestus question and passes only when the turn completes in the private runtime.
 
 1. Write a synthetic member's bearer token to a file.
    The script reads it and never prints it.
@@ -113,8 +113,7 @@ Add `--memory-drill --images <release-images.tsv>` to run B8-tier on a disposabl
    node scripts/qual-staging-hold.ts -- node scripts/qual-drills.ts --target staging --drill all --minutes 10
    ```
 
-D1, D2, D4 and D5 change the cluster: they kill a Pod, delete a claim, scale the agent-sandbox controller to 0, or restart the server.
-D4 always scales the controller back.
+D1, D2 and D5 change the cluster. They kill a server Pod, delete the runtime Pod or restart the server.
 D3 prints its manual step.
 
 ## Check that it worked

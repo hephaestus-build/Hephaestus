@@ -9,8 +9,6 @@ import { fileURLToPath } from "node:url";
 import { parseAllDocuments } from "yaml";
 
 import {
-	restoreFailures,
-	soleManager,
 	apiEndpoint,
 	applicationSecret,
 	chartImagesFrom,
@@ -32,7 +30,6 @@ import {
 	operatorValues,
 	RELEASE,
 	restartedPods,
-	SANDBOXES,
 	signInPod,
 	statefulPods,
 	outcomeChecks,
@@ -63,7 +60,7 @@ import {
 
 const chart = fileURLToPath(new URL("../deploy/chart/hephaestus/", import.meta.url));
 const digest = (character: string) => `sha256:${character.repeat(64)}`;
-const resolved = ["server", "agent", "postgres"].map((image, index) => ({
+const resolved = ["server", "runtime", "postgres"].map((image, index) => ({
 	image,
 	repository: `ghcr.io/hephaestus-build/${image}`,
 	indexDigest: digest(String(index)),
@@ -87,7 +84,7 @@ const images = chartImagesFrom(resolved, upstream);
 
 await test("the chart's images come from the resolved first-party images and the upstream pins", () => {
 	assert.deepEqual(images, {
-		agent: `ghcr.io/hephaestus-build/agent@${digest("1")}`,
+		runtime: `ghcr.io/hephaestus-build/runtime@${digest("1")}`,
 		alertmanager: `docker.io/prom/alertmanager@${digest("8")}`,
 		server: `ghcr.io/hephaestus-build/server@${digest("0")}`,
 		postgres: `ghcr.io/hephaestus-build/postgres@${digest("2")}`,
@@ -108,7 +105,25 @@ await test("the API endpoint is the address and port of the kubernetes Service's
 
 await test("the generated Secret holds every key that the chart reads", () => {
 	const first = applicationSecret();
+	assert.notEqual(first.HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID, first.HEPHAESTUS_EVIDENCE_ACCESS_KEY);
+	assert.notEqual(
+		first.HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET,
+		first.HEPHAESTUS_EVIDENCE_BUCKET,
+	);
 	for (const key of [
+		"HEPHAESTUS_RUNTIME_TOKEN",
+		"HEPHAESTUS_RUNTIME_MODEL_BINDINGS",
+		"HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET",
+		"HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY",
+		"HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3",
+		"HEPHAESTUS_RUNTIME_AWS_REGION",
+		"HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID",
+		"HEPHAESTUS_RUNTIME_AWS_SECRET_ACCESS_KEY",
+		"HEPHAESTUS_EVIDENCE_BUCKET",
+		"HEPHAESTUS_EVIDENCE_ENDPOINT",
+		"HEPHAESTUS_EVIDENCE_REGION",
+		"HEPHAESTUS_EVIDENCE_ACCESS_KEY",
+		"HEPHAESTUS_EVIDENCE_SECRET_KEY",
 		"DATABASE_ADMIN_USERNAME",
 		"DATABASE_ADMIN_PASSWORD",
 		"DATABASE_OWNER_PASSWORD",
@@ -237,22 +252,16 @@ await test("a backup drill install keeps the installed release's capacity and th
 		commit: "c".repeat(40),
 		api: { address: "172.18.0.3", port: 6443 },
 	});
-	// What CI adds on the command line of its install: the gVisor runtime class and its pod overhead.
-	const gvisor = {
-		sandbox: {
-			templates: { runtimeClassName: "gvisor", podOverhead: { memoryMi: 48, cpuMillis: 10 } },
-		},
-	};
+	const overrides = { server: { inboxClaimers: 1 } };
 	const directory = mkdtempSync(path.join(tmpdir(), "hephaestus-drill-"));
 	try {
-		const gvisorFile = path.join(directory, "gvisor.yaml");
-		writeFileSync(gvisorFile, JSON.stringify(gvisor));
-		const installed = renderLayers(prepared, ["--values", gvisorFile]);
+		const overridesFile = path.join(directory, "overrides.yaml");
+		writeFileSync(overridesFile, JSON.stringify(overrides));
+		const installed = renderLayers(prepared, ["--values", overridesFile]);
 		const plain = renderLayers(prepared, []);
 		assert.equal(installed.status, 0, installed.stderr);
 		assert.equal(plain.status, 0, plain.stderr);
 		const capacity = (documents: readonly Record<string, unknown>[]) => ({
-			reviews: serverEnv(documents, "SANDBOX_MAX_CONCURRENT"),
 			pool: serverEnv(documents, "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE"),
 			maxConnections: postgresSetting(documents, "max_connections"),
 		});
@@ -283,7 +292,7 @@ await test("a backup drill install keeps the installed release's capacity and th
 						]),
 					)
 				: change;
-		const releaseValues = asRecord(merge(prepared, gvisor), "release values");
+		const releaseValues = asRecord(merge(prepared, overrides), "release values");
 		const paused = ["--set", "migration.enabled=false,server.stopped=true"];
 		for (const [name, restore, layers] of [
 			["backup", { enabled: false, time: "" }, []],
@@ -298,7 +307,6 @@ await test("a backup drill install keeps the installed release's capacity and th
 			]);
 			assert.equal(kept.status, 0, kept.stderr);
 			assert.deepEqual(capacity(kept.documents), source);
-			assert.match(JSON.stringify(kept.documents), /"runtimeClassName":"gvisor"/u);
 			assert.equal(
 				kept.documents.some(
 					(resource) =>
@@ -318,7 +326,7 @@ await test("a backup drill install keeps the installed release's capacity and th
 	}
 });
 
-await test("the prepared values run the sandboxes on the dev profile's server, with the bundled or an external PostgreSQL", () => {
+await test("the prepared values run the private runtime with the dev profile's server, with the bundled or an external PostgreSQL", () => {
 	const api = { address: "172.18.0.3", port: 6443 };
 	const bundled = render(operatorValues({ images, commit: "c".repeat(40), api }));
 	const server = bundled.find(
@@ -328,15 +336,15 @@ await test("the prepared values run the sandboxes on the dev profile's server, w
 			resource.metadata.name === `${RELEASE}-server`,
 	);
 	assert.ok(server, "a server Deployment");
-	assert.match(JSON.stringify(server), /"name":"AGENT_ENABLED","value":"true"/u);
-	assert.ok(
-		bundled.some(
-			(resource) =>
-				resource.kind === "NetworkPolicy" &&
-				isRecord(resource.metadata) &&
-				resource.metadata.namespace === SANDBOXES,
-		),
+	assert.equal(serverEnv(bundled, "HEPHAESTUS_RUNTIME_URL"), `http://${RELEASE}-runtime:8787`);
+	const runtimes = bundled.filter(
+		(resource) =>
+			resource.kind === "Deployment" &&
+			isRecord(resource.metadata) &&
+			resource.metadata.name === `${RELEASE}-runtime`,
 	);
+	assert.equal(runtimes.length, 1);
+	assert.ok(JSON.stringify(runtimes).includes(images.runtime));
 	const external = render(
 		operatorValues({
 			images,
@@ -1122,17 +1130,14 @@ await test("the drill reads the local port that kubectl port-forward reports", (
 });
 
 const DRILL_RUN = "11111111-1111-4111-8111-111111111111";
-const DRILL_SANDBOX = "22222222-2222-4222-8222-222222222222";
-const OTHER_SANDBOX = "33333333-3333-4333-8333-333333333333";
+const OTHER_RUN = "33333333-3333-4333-8333-333333333333";
 
-await test("the drill reads the turn's run fence and physical sandbox, and refuses malformed identities", () => {
+await test("the drill reads the turn's run fence, and refuses malformed identities", () => {
 	const running = {
 		status: "RUNNING",
 		attempt: 1,
 		runId: DRILL_RUN,
 		epoch: 2,
-		sandboxId: DRILL_SANDBOX,
-		claim: "heph-sandbox-a",
 	};
 	assert.deepEqual(turnState(JSON.stringify(running)), running);
 	const queued = {
@@ -1140,18 +1145,9 @@ await test("the drill reads the turn's run fence and physical sandbox, and refus
 		status: "QUEUED",
 		attempt: 0,
 		epoch: 0,
-		sandboxId: null,
-		claim: null,
 	};
 	assert.deepEqual(turnState(JSON.stringify(queued)), queued);
-	for (const changed of [
-		{ claim: "../x" },
-		{ sandboxId: "../x" },
-		{ epoch: -1 },
-		{ epoch: 0.5 },
-		{ runId: "../x" },
-		{ claim: null },
-	]) {
+	for (const changed of [{ epoch: -1 }, { epoch: 0.5 }, { runId: "../x" }]) {
 		assert.throws(
 			() => turnState(JSON.stringify({ ...running, ...changed })),
 			/valid|fence|disagree/u,
@@ -1160,34 +1156,23 @@ await test("the drill reads the turn's run fence and physical sandbox, and refus
 	assert.throws(() => turnState(JSON.stringify({ ...queued, status: undefined })), /no status/u);
 });
 
-await test("a server roll keeps the exact TURN fence and physical conversation sandbox", () => {
+await test("a server roll keeps the exact TURN fence", () => {
 	const recorded = {
 		attempt: 1,
 		runId: DRILL_RUN,
 		epoch: 2,
-		sandboxId: DRILL_SANDBOX,
-		claim: "heph-sandbox-a",
 	};
 	const failures = (changed: Partial<ReturnType<typeof turnState>>) =>
 		heldChecks("after the roll", recorded, { status: "RUNNING", ...recorded, ...changed }).flatMap(
 			(check) => (check.failure === undefined ? [] : [check.failure]),
 		);
 	assert.deepEqual(failures({}), []);
-	assert.deepEqual(
-		failures({ status: "QUEUED", attempt: 2, epoch: 3, sandboxId: null, claim: null }),
-		[
-			"the turn is QUEUED",
-			"it runs attempt 2",
-			"it holds epoch 3",
-			"it holds sandbox none",
-			"it holds claim none",
-		],
-	);
-	assert.deepEqual(failures({ sandboxId: OTHER_SANDBOX, claim: "heph-sandbox-b" }), [
-		`it holds sandbox ${OTHER_SANDBOX}`,
-		"it holds claim heph-sandbox-b",
+	assert.deepEqual(failures({ status: "QUEUED", attempt: 2, epoch: 3 }), [
+		"the turn is QUEUED",
+		"it runs attempt 2",
+		"it holds epoch 3",
 	]);
-	assert.deepEqual(failures({ runId: OTHER_SANDBOX }), [`it holds run ${OTHER_SANDBOX}`]);
+	assert.deepEqual(failures({ runId: OTHER_RUN }), [`it holds run ${OTHER_RUN}`]);
 });
 
 await test("the ended turn passes only DONE on attempt 1, with every bash output in its results and its answer", () => {
@@ -1226,47 +1211,6 @@ await test("the ended turn passes only DONE on attempt 1, with every bash output
 	]);
 });
 
-const policy = (...managers: [manager: string, operation: string][]) => ({
-	metadata: {
-		name: "heph-sandbox-deny",
-		managedFields: managers.map(([manager, operation]) => ({ manager, operation })),
-	},
-});
-
-void test("the negative control restores the sandbox policies as the one field manager that owned them", () => {
-	// Helm records an install as an update and an upgrade as a server-side apply, under one manager.
-	assert.equal(soleManager([policy(["helm", "Update"]), policy(["helm", "Apply"])]), "helm");
-	assert.throws(
-		() => soleManager([policy(["helm", "Apply"]), policy(["kubectl-client-side-apply", "Update"])]),
-		/2 field managers/u,
-	);
-	// A client-side apply would own the fields that Helm's next upgrade applies, and that upgrade then conflicts.
-	assert.deepEqual(
-		restoreFailures([policy(["helm", "Apply"], ["kubectl-client-side-apply", "Update"])], "helm"),
-		["kubectl-client-side-apply owns fields beside helm"],
-	);
-	assert.deepEqual(restoreFailures([policy(["helm", "Apply"])], "helm"), []);
-});
-
-void test("a policy that names no field manager fails the control, as a read without managedFields would show it", () => {
-	const stripped = { metadata: { name: "heph-sandbox-gateway" } };
-	// A read without --show-managed-fields shows no owner, which proves nothing: it must not pass as owned.
-	assert.deepEqual(restoreFailures([policy(["helm", "Apply"]), stripped], "helm"), [
-		"heph-sandbox-gateway names no field manager",
-	]);
-	assert.deepEqual(restoreFailures([policy()], "helm"), [
-		"heph-sandbox-deny names no field manager",
-	]);
-	assert.throws(
-		() => soleManager([policy(["helm", "Update"]), stripped]),
-		/heph-sandbox-gateway name no field manager/u,
-	);
-});
-
-/**
- * A kubectl stand-in that records each call. It lists no workloads, one server Pod, and the sandbox gateway
- * Service only under `release`; every later call fails, so verify() stops right after the Service lookup.
- */
 function fakeKubectl(release: string): { calls: () => string; restore: () => void } {
 	const directory = mkdtempSync(path.join(tmpdir(), "fake-kubectl-"));
 	const log = path.join(directory, "calls");
@@ -1279,8 +1223,7 @@ const call = process.argv.slice(2).join(" ");
 appendFileSync(${JSON.stringify(log)}, call + "\\n");
 const answers = [
 	[/get (deployment|statefulset|daemonset) -o name$/u, ""],
-	[/get pods -l app\\.kubernetes\\.io\\/component=server -o json$/u, '{"items":[{"metadata":{"name":"server-0"}}]}'],
-	[new RegExp(${JSON.stringify(`get service ${release}-sandbox-gateway -o json$`)}, "u"), '{"spec":{"clusterIP":"10.43.0.12"}}'],
+[new RegExp(${JSON.stringify(`instance=${release},app.kubernetes.io/component=(server|runtime) -o json$`)}, "u"), '{"items":[{"metadata":{"name":"pod-0","uid":"abc"},"status":{"phase":"Running","conditions":[{"type":"Ready","status":"True"}]}}]}'],
 ];
 const answer = answers.find(([pattern]) => pattern.test(call));
 if (answer === undefined) process.exit(1);
@@ -1304,11 +1247,8 @@ await test("verify queries the release that it is given, and the dev cluster's r
 	] as const) {
 		const fake = fakeKubectl(release);
 		try {
-			// The fake serves only the given release's gateway, so a wrong name fails at that lookup.
-			await assert.rejects(run());
-			const calls = fake.calls();
-			assert.match(calls, new RegExp(`get service ${release}-sandbox-gateway -o json`, "u"));
-			assert.match(calls, /get pod\/server-0 -o json/u);
+			assert.equal(await run(), 1);
+			assert.ok(fake.calls().includes("component=runtime"));
 		} finally {
 			fake.restore();
 		}
@@ -1404,8 +1344,6 @@ await test("a leave passes only when it ended the leaver's answer and no other",
 		attempt: 1,
 		runId: "3f0c2d5e-8a41-4b8e-9c55-0d1b6a7e2f10",
 		epoch: 1,
-		sandboxId: "7b1e4c92-5d3a-4f6b-8e07-c2a9d4f1b635",
-		claim: "sandbox-a",
 	};
 	const failures = (
 		ended: Partial<typeof left>,
@@ -1423,9 +1361,9 @@ await test("a leave passes only when it ended the leaver's answer and no other",
 	assert.deepEqual(failures({ later: { requests: 9, containing: 2 } }), [
 		"1 requests held it before the leave, 2 after it",
 	]);
-	// A turn that started again, one in another sandbox, one that ended, and one that asked the model nothing more.
+	// A turn that started again, one with another lease, one that ended, and one that asked the model nothing more.
 	assert.equal(failures({}, { attempt: 2 }).length, 1);
-	assert.equal(failures({}, { claim: "sandbox-b" }).length, 1);
+	assert.equal(failures({}, { epoch: 2 }).length, 1);
 	assert.equal(failures({}, { status: "FAILED" }).length, 1);
 	assert.equal(failures({}, {}, 0).length, 1);
 });
@@ -1433,10 +1371,9 @@ await test("a leave passes only when it ended the leaver's answer and no other",
 await test("a deleted account passes only when each place held its texts and none does now", () => {
 	const before = {
 		tables: ["public.conversation_entry"],
-		sandbox: "sandbox-a",
 		seen: { requests: 4, containing: 1 },
 	};
-	const later = { tables: [], sandbox: null, seen: { requests: 5, containing: 1 } };
+	const later = { tables: [], seen: { requests: 5, containing: 1 } };
 	const failures = (first: Partial<typeof before>, last: Partial<Copies> = {}) =>
 		deletionChecks({ ...before, ...first }, { ...later, ...last }).flatMap((check) =>
 			check.failure === undefined ? [] : [check.failure],
@@ -1445,20 +1382,11 @@ await test("a deleted account passes only when each place held its texts and non
 	assert.deepEqual(failures({}, { tables: ["public.agent_run"] }), [
 		"these tables hold it: public.agent_run",
 	]);
-	assert.deepEqual(failures({}, { sandbox: "sandbox-a" }), [
-		"the sandbox sandbox-a is still there",
-	]);
 	assert.deepEqual(failures({}, { seen: { requests: 5, containing: 2 } }), [
 		"1 of 4 requests held them before the deletion, 2 of 5 after it",
 	]);
 	// A place that never held a text, and a model that got no request after the deletion, prove nothing.
 	assert.deepEqual(failures({ tables: [] }), ["no table held it before the deletion"]);
-	assert.equal(
-		deletionChecks({ ...before, sandbox: null }, later).filter(
-			(check) => check.failure !== undefined,
-		).length,
-		1,
-	);
 	assert.equal(failures({}, { seen: before.seen }).length, 1);
 });
 

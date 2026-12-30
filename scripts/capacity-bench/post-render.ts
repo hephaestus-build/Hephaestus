@@ -47,11 +47,7 @@ if (
 }
 for (const resource of resources) {
 	const metadata = asRecord(resource.metadata, "metadata");
-	if (
-		typeof metadata.namespace === "string" &&
-		metadata.namespace !== namespace &&
-		metadata.namespace !== `${namespace}-sandboxes`
-	) {
+	if (typeof metadata.namespace === "string" && metadata.namespace !== namespace) {
 		throw new Error("Post-renderer refuses another namespace");
 	}
 	if (resource.kind === "HTTPRoute") {
@@ -63,8 +59,7 @@ for (const resource of resources) {
 		}
 		const priorities = new Map([
 			["roles", 900],
-			["conversations", 800],
-			["reviews", 700],
+			["backups", 700],
 		]);
 		const priority = priorities.get(metadata.name.split("-").at(-1) ?? "");
 		if (priority === undefined) {
@@ -101,7 +96,6 @@ for (const resource of resources) {
 				"encryption-key": `\${HEPHAESTUS_SECURITY_ENCRYPTION_KEY}`,
 				"credential-encryption-key": `\${HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY}`,
 			};
-			asRecord(hephaestus.agent, "agent").enabled = `\${AGENT_ENABLED:false}`;
 			asRecord(hephaestus.integration, "integration").gitlab = {
 				enabled: `\${GITLAB_ENABLED:false}`,
 			};
@@ -179,7 +173,7 @@ for (const resource of resources) {
 								return false;
 							}
 							const target = match["kubernetes.io/metadata.name"];
-							if (target === namespace || target === `${namespace}-sandboxes`) {
+							if (target === namespace) {
 								return true;
 							}
 							if (

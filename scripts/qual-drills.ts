@@ -1,10 +1,10 @@
 /**
  * The failure drills D1–D5 of docs/contributor/qualify-a-release.mdx. Each drill injects its failure, watches, and then
- * judges the expected outcome from read-only SQL on `agent_run`, `agent_sandbox`, `agent_action`, `llm_call_permit`,
+ * judges the expected outcome from read-only SQL on `agent_run`, `agent_action`, `llm_call_permit`,
  * `llm_usage_event`, `review` and the reaper counters.
  *
- *   node scripts/qual-drills.ts --target k3d|staging --drill D1|D2|D3|D4|D5|all [--minutes <watch>] [--allow-idle]
- *     [--victim <pod>] [--sandbox-pod <pod>] [--claim <name>] [--injection restart|external] [--item <id>]
+ *   node scripts/qual-drills.ts --target k3d|staging --drill D1|D2|D3|D5|all [--minutes <watch>] [--allow-idle]
+ *     [--victim <pod>] [--injection restart|external] [--item <id>]
  *
  * A drill needs work in flight to prove that no run is lost. Without a LEASED run it injects nothing and records
  * `not-run`, unless --allow-idle asks it to prove the injection and the recovery alone. D3 has no safe automated
@@ -26,10 +26,9 @@ import {
 	sqlRows,
 	usageSince,
 } from "./lib/qual-state.ts";
-import { gateTemplate } from "./sandbox-isolation.ts";
 
 const USAGE =
-	"node scripts/qual-drills.ts --target k3d|staging --drill D1|D2|D3|D4|D5|all [--minutes <n>] [--allow-idle] [--victim <pod>] [--sandbox-pod <pod>] [--claim <name>] [--injection restart|external] [--item <id>] [--controller-namespace agent-sandbox-system]";
+	"node scripts/qual-drills.ts --target k3d|staging --drill D1|D2|D3|D5|all [--minutes <n>] [--allow-idle] [--victim <pod>] [--injection restart|external] [--item <id>]";
 
 const { values } = parseArgs({
 	options: {
@@ -38,24 +37,20 @@ const { values } = parseArgs({
 		minutes: { type: "string" },
 		"allow-idle": { type: "boolean", default: false },
 		victim: { type: "string" },
-		"sandbox-pod": { type: "string" },
-		claim: { type: "string" },
 		injection: { type: "string", default: "restart" },
 		item: { type: "string" },
-		"controller-namespace": { type: "string", default: "agent-sandbox-system" },
 	},
 });
 const common = commonFrom(values, USAGE);
 const { cluster } = common;
-const ALL = ["D1", "D2", "D3", "D4", "D5"] as const;
+const ALL = ["D1", "D2", "D3", "D5"] as const;
 type Drill = (typeof ALL)[number];
 const chosen: Drill[] =
 	values.drill === "all" ? [...ALL] : ALL.filter((drill) => drill === values.drill);
 if (chosen.length === 0) {
-	throw new Error(`--drill D1|D2|D3|D4|D5|all\n${USAGE}`);
+	throw new Error(`--drill D1|D2|D3|D5|all\n${USAGE}`);
 }
 const allowIdle = values["allow-idle"];
-const LABEL = "hephaestus.build/isolation-gate";
 
 // ---------------------------------------------------------------------------------------------------
 
@@ -63,7 +58,6 @@ const DRILLS: Record<Drill, (evidence: Evidence, notes: string[]) => Promise<voi
 	D1: d1,
 	D2: d2,
 	D3: d3,
-	D4: d4,
 	D5: d5,
 };
 
@@ -139,7 +133,6 @@ async function watch(
 					epoch: run.lease_epoch,
 					expired: run.lease_expired,
 				})),
-			sandboxes: last.sandboxes.map((row) => ({ subject: row.subject_key, state: row.state })),
 			actions: last.actions
 				.filter((action) => action.ended_at === null)
 				.map((action) => ({ id: action.id, state: action.state })),
@@ -236,9 +229,7 @@ async function d1(evidence: Evidence, notes: string[]): Promise<void> {
 				"app.kubernetes.io/component",
 			]),
 		);
-	notes.push(
-		`Victim: ${victim} (${victimComponent}), the component that serves the sandbox gateway on this commit.`,
-	);
+	notes.push(`Victim: ${victim} (${victimComponent}).`);
 	const before = await record(evidence, "before");
 	const leased = before.state.runs.filter((run) => run.state === "LEASED");
 	if (idle(evidence, "D1", leased)) {
@@ -503,25 +494,53 @@ function nonZero(
 async function d2(evidence: Evidence, notes: string[]): Promise<void> {
 	const before = await record(evidence, "before");
 	const leased = before.state.runs.filter((run) => run.state === "LEASED");
-	const pods = items(await cluster.json(["-n", cluster.sandboxes, "get", "pods"])).filter(
+	const pods = items(
+		await cluster.json([
+			"-n",
+			cluster.namespace,
+			"get",
+			"pods",
+			"-l",
+			"app.kubernetes.io/component=runtime",
+		]),
+	).filter(
 		(pod) =>
-			str(path2(pod, ["status", "phase"])) === "Running" &&
-			str(path2(pod, ["metadata", "labels", LABEL])) === "",
+			path2(pod, ["status", "phase"]) === "Running" &&
+			path2(pod, ["metadata", "deletionTimestamp"]) == null,
 	);
-	const claimNames = new Set(before.state.sandboxes.map((row) => row.claim_name));
-	const owned = pods.find((pod) => claimNames.has(str(path2(pod, ["metadata", "name"]))));
-	const target = values["sandbox-pod"] ?? str(path2(owned, ["metadata", "name"]));
+	if (pods.length > 1) {
+		throw new Error("More than one runtime Pod is running. Select a namespace with one release.");
+	}
+	const target = str(path2(pods[0], ["metadata", "name"]));
 	if (target === "") {
 		evidence.notRun(
 			"D2-pod",
-			"delete a sandbox Pod mid-run: the lease expires and the reaper requeues",
-			"a review running in a claimed sandbox (start one first)",
-			"no claimed sandbox Pod runs",
+			"delete the runtime Pod mid-run: the lease expires and the reaper requeues",
+			"a review running in the runtime (start one first)",
+			"no runtime Pod runs",
 		);
 	} else if (!idle(evidence, "D2", leased)) {
-		notes.push(`Pod variant: deleted ${target}.`);
-		evidence.log(`D2: delete sandbox Pod ${target}`);
-		await cluster.kubectl(["-n", cluster.sandboxes, "delete", "pod", target, "--wait=false"]);
+		notes.push(`Deleted ${target}.`);
+		evidence.log(`D2: delete runtime Pod ${target}`);
+		await cluster.kubectl([
+			"-n",
+			cluster.namespace,
+			"delete",
+			"pod",
+			target,
+			"--wait=true",
+			"--timeout=5m",
+		]);
+		await cluster.kubectl([
+			"-n",
+			cluster.namespace,
+			"rollout",
+			"status",
+			"deployment",
+			"-l",
+			"app.kubernetes.io/component=runtime",
+			"--timeout=5m",
+		]);
 		const after = await watch(evidence, minutes(10), (state) =>
 			leased.every(
 				(run) =>
@@ -536,7 +555,7 @@ async function d2(evidence: Evidence, notes: string[]): Promise<void> {
 			after,
 			`${RULES} § D2: the run moves on to a new holder (epoch + 1) and is not lost`,
 		);
-		// A lost sandbox is an infrastructure loss: the run continues under a new epoch, with or without spending an
+		// A lost runtime Pod is an infrastructure loss: the run continues under a new epoch, with or without spending an
 		// attempt. What must hold is that it moved on to a new holder and was not lost.
 		const outcomes = runOutcomes(leased, after);
 		const movedOn = leased.filter((run) => {
@@ -565,69 +584,6 @@ async function d2(evidence: Evidence, notes: string[]): Promise<void> {
 			detail: JSON.stringify(nonZero(final.metrics, before.metrics)),
 		});
 	}
-	// The claim variant needs an agent_sandbox row: the claim belongs to the owner row.
-	const row =
-		values.claim === undefined
-			? before.state.sandboxes.find((entry) => entry.state === "READY")
-			: before.state.sandboxes.find((entry) => entry.claim_name === values.claim);
-	if (row === undefined) {
-		evidence.notRun(
-			"D2-claim",
-			"delete the SandboxClaim: agent_sandbox goes, the start limit recreates it",
-			"a READY agent_sandbox row (a review or a conversation in a sandbox)",
-			"no agent_sandbox row is READY",
-		);
-		return;
-	}
-	evidence.log(`D2: delete SandboxClaim ${row.claim_name} (${row.subject_key})`);
-	await cluster.kubectl([
-		"-n",
-		cluster.sandboxes,
-		"delete",
-		"sandboxclaim",
-		row.claim_name,
-		"--wait=false",
-	]);
-	const after = await watch(
-		evidence,
-		minutes(10),
-		(state) => !state.sandboxes.some((entry) => entry.id === row.id),
-	);
-	const gone = !after.sandboxes.some((entry) => entry.id === row.id);
-	const again = after.sandboxes.find(
-		(entry) => entry.subject_key === row.subject_key && entry.id !== row.id,
-	);
-	evidence.check({
-		id: "D2-claim",
-		title: "the owner row leaves after its claim is deleted",
-		status: gone ? "pass" : "fail",
-		detail: gone
-			? "agent_sandbox row gone"
-			: `row still ${after.sandboxes.find((entry) => entry.id === row.id)?.state ?? "?"}`,
-	});
-	// A sandbox is recreated only for a subject that still has work: a claim deleted after its review ended stays gone.
-	const subjectBusy = after.runs.some(
-		(run) => run.concurrency_key === row.subject_key && run.state !== "ENDED",
-	);
-	evidence.check(
-		subjectBusy || again !== undefined
-			? {
-					id: "D2-recreate",
-					title: "the start limit recreates the subject's sandbox",
-					status: again === undefined ? "fail" : "pass",
-					detail:
-						again === undefined
-							? "no new row for the subject, which still has a run"
-							: `new row ${again.state}`,
-				}
-			: {
-					id: "D2-recreate",
-					title: "the start limit recreates the subject's sandbox",
-					status: "not-run",
-					needs: "a subject that still has an open run when its claim is deleted",
-					detail: "the subject's runs had all ended, so no sandbox was due",
-				},
-	);
 }
 
 // D3 -------------------------------------------------------------------------------------------------
@@ -723,290 +679,6 @@ async function d3(evidence: Evidence, notes: string[]): Promise<void> {
 	);
 }
 
-// D4 -------------------------------------------------------------------------------------------------
-
-async function d4(evidence: Evidence, notes: string[]): Promise<void> {
-	const namespace = values["controller-namespace"];
-	const controller = items(await cluster.json(["-n", namespace, "get", "deployments"])).find(
-		(deployment) =>
-			str(path2(deployment, ["metadata", "name"])).includes("agent-sandbox-controller"),
-	);
-	if (controller === undefined) {
-		throw new Error(`no agent-sandbox-controller Deployment in ${namespace}`);
-	}
-	const name = str(path2(controller, ["metadata", "name"]));
-	const replicas = num(path2(controller, ["spec", "replicas"])) || 1;
-	const before = await record(evidence, "before");
-	const leased = before.state.runs.filter((run) => run.state === "LEASED");
-	const queued = before.state.runs.filter((run) => run.state === "QUEUED");
-	if (queued.length === 0 && leased.length === 0 && !allowIdle) {
-		evidence.notRun(
-			"D4-precondition",
-			"runs are queued while the controller is down",
-			"queued work (start reviews first), or --allow-idle for the injection alone",
-			"no run queued or leased",
-		);
-		return;
-	}
-	const sandboxHealth = await podHealth(cluster, cluster.sandboxes);
-	const sandboxPods = sandboxHealth.filter((pod) => pod.phase === "Running");
-	// A probe claim, made while the controller is down, must get no Pod; it must start once it is back.
-	const review = items(
-		await cluster.json(["-n", cluster.sandboxes, "get", "sandboxtemplates"]),
-	).find((template) => str(path2(template, ["metadata", "name"])).endsWith("-sandbox-review"));
-	const probe = `qual-d4-${String(Date.now() % 1_000_000)}`;
-	const down = minutes(10);
-	try {
-		evidence.log(`D4: scale ${namespace}/${name} from ${replicas} to 0 for ${down} min`);
-		await cluster.kubectl(["-n", namespace, "scale", `deployment/${name}`, "--replicas=0"]);
-		await cluster
-			.kubectl([
-				"-n",
-				namespace,
-				"wait",
-				"--for=delete",
-				"pod",
-				"-l",
-				selectorOf(controller),
-				"--timeout=120s",
-			])
-			.catch(() => "");
-		if (review !== undefined) {
-			await apply(gateTemplate(review, probe));
-			await apply({
-				apiVersion: "extensions.agents.x-k8s.io/v1beta1",
-				kind: "SandboxWarmPool",
-				metadata: { name: probe, namespace: cluster.sandboxes, labels: { [LABEL]: "true" } },
-				spec: { replicas: 0, sandboxTemplateRef: { name: probe } },
-			});
-			await apply({
-				apiVersion: "extensions.agents.x-k8s.io/v1beta1",
-				kind: "SandboxClaim",
-				metadata: { name: probe, namespace: cluster.sandboxes, labels: { [LABEL]: "true" } },
-				spec: { warmPoolRef: { name: probe } },
-			});
-		}
-		const during = await watch(
-			evidence,
-			down,
-			() => false,
-			async () => {
-				const listed = await cluster.kubectlRaw([
-					"-n",
-					cluster.sandboxes,
-					"get",
-					"pod",
-					probe,
-					"-o",
-					"name",
-				]);
-				return { probePod: listed.stdout.trim() };
-			},
-		);
-		await judgeDowntime(evidence, {
-			review: review !== undefined,
-			probe,
-			down,
-			sandboxPods,
-			during,
-			sandboxesBefore: before.state.sandboxes,
-			startedAt: before.state.at,
-			queued: queued.length,
-		});
-	} finally {
-		await cluster.kubectl([
-			"-n",
-			namespace,
-			"scale",
-			`deployment/${name}`,
-			`--replicas=${replicas}`,
-		]);
-		await cluster.kubectl([
-			"-n",
-			namespace,
-			"rollout",
-			"status",
-			`deployment/${name}`,
-			"--timeout=5m",
-		]);
-		evidence.log(`D4: ${name} back to ${replicas}`);
-	}
-	if (review !== undefined) {
-		const ready = await cluster.kubectlRaw([
-			"-n",
-			cluster.sandboxes,
-			"wait",
-			"--for=condition=Ready",
-			`sandboxclaim/${probe}`,
-			"--timeout=5m",
-		]);
-		evidence.check({
-			id: "D4-recovery",
-			title: "after the controller returns, the waiting claim starts",
-			status: ready.code === 0 ? "pass" : "fail",
-			detail:
-				ready.code === 0 ? "the probe claim became Ready" : (ready.stderr.split("\n")[0] ?? ""),
-		});
-		for (const kind of ["sandboxclaim", "sandboxwarmpool", "sandboxtemplate"]) {
-			await cluster.kubectlRaw([
-				"-n",
-				cluster.sandboxes,
-				"delete",
-				kind,
-				probe,
-				"--ignore-not-found",
-				"--wait=false",
-			]);
-		}
-	}
-	const after = await watch(evidence, minutes(10) / 2, (state) =>
-		state.runs.every((run) => run.state !== "QUEUED" || Date.parse(run.available_at) > Date.now()),
-	);
-	evidence.check({
-		id: "D4-queued-start",
-		title: "after the controller returns, the queued runs start",
-		status: decide(
-			[
-				[queued.length === 0, "not-run"],
-				[
-					after.runs.some(
-						(run) => queued.some((entry) => entry.id === run.id) && run.state === "QUEUED",
-					),
-					"fail",
-				],
-			],
-			"pass",
-		),
-		...(queued.length === 0 ? { needs: "a QUEUED run at the injection" } : {}),
-		detail: `${after.runs.filter((run) => run.state === "QUEUED").length} still QUEUED`,
-	});
-	if (before.state.sandboxes.length === 0) {
-		evidence.notRun(
-			"D4-start-limit",
-			"REQUESTED rows hit the start limit, are deleted and requested again",
-			"an agent_sandbox row at the injection",
-			"no agent_sandbox row existed",
-		);
-	} else {
-		evidence.check({
-			id: "D4-start-limit",
-			title: "agent_sandbox states through the downtime",
-			status: "recorded",
-			detail: `see raw/watch.jsonl (${before.state.sandboxes.length} rows at the start)`,
-		});
-	}
-	notes.push(
-		"The probe claim is a held clone of the review template (scripts/sandbox-isolation.ts), labelled hephaestus.build/isolation-gate=true; it is deleted at the end.",
-	);
-}
-
-/** Run ends that are not a failure. A REVIEW run ends HANDED_OFF when its review moves on to composition. */
-const NORMAL_ENDS = new Set(["COMPLETED", "CANCELLED", "HANDED_OFF"]);
-
-interface Downtime {
-	review: boolean;
-	probe: string;
-	down: number;
-	sandboxPods: Awaited<ReturnType<typeof podHealth>>;
-	during: Snapshot;
-	sandboxesBefore: Snapshot["sandboxes"];
-	startedAt: string;
-	queued: number;
-}
-
-/** D4's checks at the end of the controller's downtime. */
-async function judgeDowntime(
-	evidence: Evidence,
-	{ review, probe, down, sandboxPods, during, sandboxesBefore, startedAt, queued }: Downtime,
-): Promise<void> {
-	const listed = await cluster.kubectlRaw([
-		"-n",
-		cluster.sandboxes,
-		"get",
-		"pod",
-		probe,
-		"-o",
-		"name",
-	]);
-	const probePod = listed.stdout.trim();
-	evidence.check({
-		id: "D4-no-new-sandbox",
-		title: "no new sandbox starts while the controller is down",
-		status: review && probePod === "" ? "pass" : "fail",
-		detail: probeDetail(review, probePod, down),
-	});
-	const health = await podHealth(cluster, cluster.sandboxes);
-	const stillRunning = health.filter((pod) => pod.phase === "Running");
-	// The server deletes a sandbox after a run of its subject ended normally: that Pod was released, not moved by the
-	// downtime. A reaped or revoked sandbox also loses its row, so the row alone does not prove a release.
-	const released = (pod: { name: string }) => {
-		const sandbox = sandboxesBefore.find((row) => row.claim_name === pod.name);
-		return (
-			during.errors.length === 0 &&
-			sandbox !== undefined &&
-			!during.sandboxes.some((row) => row.claim_name === pod.name) &&
-			during.runs.some(
-				(run) =>
-					run.concurrency_key === sandbox.subject_key &&
-					run.state === "ENDED" &&
-					NORMAL_ENDS.has(run.stop_reason ?? "") &&
-					Date.parse(run.ended_at ?? "") > Date.parse(startedAt),
-			)
-		);
-	};
-	const moved = sandboxPods.filter(
-		(pod) =>
-			!stillRunning.some((now) => now.uid === pod.uid && now.restarts === pod.restarts) &&
-			!(released(pod) && !stillRunning.some((now) => now.uid === pod.uid)),
-	);
-	evidence.check({
-		id: "D4-existing-keep",
-		title: "existing sandboxes keep running",
-		status: decide(
-			[
-				[sandboxPods.length === 0, "not-run"],
-				[moved.length === 0, "pass"],
-			],
-			"fail",
-		),
-		...(sandboxPods.length === 0 ? { needs: "a running sandbox at the injection" } : {}),
-		detail:
-			sandboxPods.length === 0
-				? "no sandbox Pod ran"
-				: `${sandboxPods.length - moved.length}/${sandboxPods.length} unchanged${moved.length > 0 ? `; moved: ${moved.map((pod) => pod.name).join(", ")}` : ""}`,
-	});
-	const badEnds = during.runs.filter(
-		(run) =>
-			run.state === "ENDED" &&
-			!NORMAL_ENDS.has(run.stop_reason ?? "") &&
-			Date.parse(run.ended_at ?? "") > Date.parse(startedAt),
-	);
-	evidence.check({
-		id: "D4-no-claim-about-work",
-		title: "no run ends as a claim about work",
-		status: badEnds.length === 0 ? "pass" : "fail",
-		detail:
-			badEnds.length === 0
-				? "no run ended with a failure stop reason during the downtime"
-				: badEnds.map((run) => `${run.id.slice(0, 8)} ${run.stop_reason ?? ""}`).join("; "),
-	});
-	evidence.check({
-		id: "D4-queued-wait",
-		title: "queued runs wait",
-		status: "recorded",
-		detail: `${during.runs.filter((run) => run.state === "QUEUED").length} QUEUED at the end of the downtime (${queued} before)`,
-	});
-}
-
-function probeDetail(review: boolean, probePod: string, down: number): string {
-	if (!review) {
-		return "no review template for the probe claim";
-	}
-	return probePod === ""
-		? `a claim made during the downtime got no Pod in ${down} min`
-		: `the probe claim got ${probePod}`;
-}
-
 interface Rolled {
 	component: string;
 	deployment: { name: string; desired: number };
@@ -1090,17 +762,6 @@ async function checkPdb(
 			detail: `replicas ${server?.desired ?? 0}, PDB ${str(path2(serverPdb, ["metadata", "name"]))}`,
 		});
 	}
-}
-
-function selectorOf(deployment: unknown): string {
-	const labels = path2(deployment, ["spec", "selector", "matchLabels"]);
-	return Object.entries(labels !== null && typeof labels === "object" ? labels : {})
-		.map(([key, value]) => `${key}=${String(value)}`)
-		.join(",");
-}
-
-async function apply(manifest: unknown): Promise<void> {
-	await cluster.kubectl(["apply", "-f", "-"], JSON.stringify(manifest));
 }
 
 // D5 -------------------------------------------------------------------------------------------------

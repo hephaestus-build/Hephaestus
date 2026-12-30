@@ -36,7 +36,7 @@ void test("a nightly run whose cluster legs passed qualifies a release, even whe
 	const result = await nightlyRefusal(
 		repository,
 		api([run(2, "failure")], {
-			2: [...passingLegs, { name: "Sandbox footprint", conclusion: "failure" }],
+			2: [...passingLegs, { name: "Unrelated benchmark", conclusion: "failure" }],
 		}),
 		now,
 	);

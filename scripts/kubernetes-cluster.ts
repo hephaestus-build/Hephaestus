@@ -2,31 +2,28 @@
  * Installs the chart on a disposable cluster and checks that it runs: the CI cluster jobs and
  * `vp run dev:kubernetes` both use it, so that a developer runs what CI runs.
  *
- *   prepare  the agent-sandbox controller of the platform manifest, namespaces, Secrets, certificates
+ *   prepare  namespaces, Secrets, certificates
  *            and the operator's values for the images in a file; a second run keeps every value.
  *            --gateway routes the release through k3s's Traefik
  *   gateway  Traefik's Gateway provider and the Gateway `cluster`, on a k3d cluster that publishes 443
  *   install  `helm upgrade --install` with the dev profile, or each --profile in order, and the
  *            prepared values, until ready
  *   upgrade  install, and check that PostgreSQL kept its Pods
- *   verify   every workload ready, and a sandbox of each SandboxTemplate passed the isolation
- *            gate (scripts/sandbox-isolation.ts)
+ *   verify   every workload ready and one private runtime Pod
  *   request  one HTTPS request to the web app and the API through that Gateway
  *   backup-drill  installs the release, then pgBackRest to a throwaway S3 server and a point-in-time
  *            restore on a fresh node
- *   turn-roll  a TURN run in its conversation sandbox through a server rollout, with the capacity
+ *   turn-roll  a TURN run through a server rollout, with the capacity
  *            bench's fake model provider, then a Slack message that gets its answer, with a Slack Web API
  *            fake. --pod-cidr opens both fakes to the release
  *   turn-removal  with the same fakes: deleting a question fences the reply that runs on it, and the
  *            next model request holds none of a removed thread anchor's text. "No AI" and a leave
  *            stop the answer that their person waits for, and a deleted account leaves no text behind.
  *            `turn-roll turn-removal` runs both on one install
- *   gvisor   the pinned gVisor of k3s-containerd.toml.tmpl, unpacked into --work, for k3s nodes to mount
- *   sandbox-icmp  the host firewall's sandbox ICMP table, loaded into each node of the k3d cluster
  *   render   the manifests of those values for synthetic images, with backups on and with an external
  *            PostgreSQL, for a schema check without a cluster
  *   release-smoke  the one-host install of docs/admin/k3s.mdx on
- *            this machine: the release's k3s-install.sh, then every role ready, reviews on, the
+ *            this machine: the release's k3s-install.sh, then every role ready, the
  *            shutdown budget, requests through the Gateway, a second run and an upgrade
  *   dev      a local k3d cluster with a registry, this checkout's images built and pushed, the three
  *            steps above, and a Gateway on https://hephaestus.localhost; a second run reuses the cluster
@@ -59,7 +56,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual, parseArgs, parseEnv } from "node:util";
 
 import { readInventory } from "./commit-image-lock.ts";
-import { clusterSandboxIcmpTable, sandboxIcmpScript } from "./host-firewall.ts";
 import type { ChartImage } from "./kubernetes-chart.ts";
 import { submitTurn } from "./lib/capacity-chat.ts";
 import { ROLL_BRIEF, ROLL_ECHO, ROLL_HOLD, rollOutput } from "./lib/capacity-replay.ts";
@@ -72,7 +68,6 @@ import {
 import { ciToolPin } from "./lib/ci-tool-catalog.ts";
 import { resolveCiTool } from "./lib/ci-tool-resolver.ts";
 import { claimDevNamespace, DEV_OWNER, ownsDevNamespace } from "./lib/dev-namespace.ts";
-import { gvisorPin } from "./lib/gvisor-pin.ts";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
 import { exitStatus, output, run, succeeds } from "./lib/process.ts";
 import {
@@ -89,22 +84,13 @@ import {
 	type SlackTurnState,
 } from "./lib/slack-turn.ts";
 import { parseResolvedImages } from "./resolve-release-images.ts";
-import { isolationGate, type Target } from "./sandbox-isolation.ts";
 import { FAKE_INSTALL_CODE, FAKE_MEMBER, FAKE_TEAM } from "./slack-fake.ts";
 
 const ROOT = path.join(import.meta.dirname, "..");
 const CHART = path.join(ROOT, "deploy", "chart", "hephaestus");
-const AGENT_SANDBOX = path.join(ROOT, "deploy", "platform", "k3s-agent-sandbox.yaml");
-const CONTAINERD_TEMPLATE = path.join(ROOT, "deploy", "platform", "k3s-containerd.toml.tmpl");
-const RUNTIME_CLASS = path.join(ROOT, "deploy", "platform", "k3s-runtimeclass.yaml");
 
 export const RELEASE = "heph";
 export const NAMESPACE = "hephaestus";
-export const SANDBOXES = "hephaestus-sandboxes";
-/** The kinds of the chart's SandboxTemplates (templates/sandbox-templates.yaml). */
-const SANDBOX_KINDS = ["review", "conversation"] as const;
-/** The port of the application API on the server's Pods. */
-const APPLICATION_PORT = 8080;
 const GATEWAY_NAMESPACE = "gateway";
 const EXTERNAL_POSTGRESQL = "external-postgresql";
 const HOST = "hephaestus.cluster.test";
@@ -142,7 +128,7 @@ export function chartImagesFrom(
 /** One reference for each chart image. */
 export function mapImages(reference: (name: ChartImage) => string): ChartImages {
 	return {
-		agent: reference("agent"),
+		runtime: reference("runtime"),
 		alertmanager: reference("alertmanager"),
 		postgres: reference("postgres"),
 		"postgres-exporter": reference("postgres-exporter"),
@@ -203,7 +189,7 @@ export interface Gateway {
 	podLabels: Record<string, string>;
 }
 
-/** The operator's values for a test install: every required value, and the sandboxes enabled. */
+/** The operator's values for a test install: every required value. */
 export function operatorValues(options: ValuesOptions): Record<string, unknown> {
 	const cidr = options.api.address.includes(":")
 		? `${options.api.address}/128`
@@ -228,7 +214,6 @@ export function operatorValues(options: ValuesOptions): Record<string, unknown> 
 				? {}
 				: { bundled: false, external: options.externalPostgresql }),
 		},
-		sandbox: { enabled: true, namespace: SANDBOXES },
 		...(options.signIn === undefined
 			? {}
 			: {
@@ -242,10 +227,148 @@ export function operatorValues(options: ValuesOptions): Record<string, unknown> 
 
 const secretValue = (bytes: number) => randomBytes(bytes).toString("hex");
 
+/** Disposable storage for cluster checks. Each client can reach only its own MinIO instance. */
+const stores = [
+	{
+		name: "runtime-state",
+		component: "runtime",
+		access: "HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID",
+		password: "HEPHAESTUS_RUNTIME_AWS_SECRET_ACCESS_KEY",
+	},
+	{
+		name: "review-evidence",
+		component: "server",
+		access: "HEPHAESTUS_EVIDENCE_ACCESS_KEY",
+		password: "HEPHAESTUS_EVIDENCE_SECRET_KEY",
+	},
+] as const;
+
+export function testStorageSettings() {
+	return {
+		HEPHAESTUS_RUNTIME_MODEL_BINDINGS: "{}",
+		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_BUCKET: "runtime-state",
+		HEPHAESTUS_RUNTIME_WORKERD_CLUSTER_KEY: "cluster",
+		HEPHAESTUS_RUNTIME_AWS_ENDPOINT_URL_S3: "http://runtime-state:9000",
+		HEPHAESTUS_RUNTIME_AWS_REGION: "us-east-1",
+		HEPHAESTUS_RUNTIME_AWS_ACCESS_KEY_ID: secretValue(10),
+		HEPHAESTUS_RUNTIME_AWS_SECRET_ACCESS_KEY: secretValue(20),
+		HEPHAESTUS_EVIDENCE_BUCKET: "review-evidence",
+		HEPHAESTUS_EVIDENCE_ENDPOINT: "http://review-evidence:9000",
+		HEPHAESTUS_EVIDENCE_REGION: "us-east-1",
+		HEPHAESTUS_EVIDENCE_ACCESS_KEY: secretValue(10),
+		HEPHAESTUS_EVIDENCE_SECRET_KEY: secretValue(20),
+	};
+}
+
+async function prepareStorage(release: string, data: Record<string, string>) {
+	for (const { name, component, access: accessKey, password } of stores) {
+		const metadata = { name, namespace: NAMESPACE };
+		const labels = { "hephaestus.build/test-storage": name };
+		const peer = {
+			podSelector: {
+				matchLabels: {
+					"app.kubernetes.io/instance": release,
+					"app.kubernetes.io/component": component,
+				},
+			},
+		};
+		const storage = { podSelector: { matchLabels: labels } };
+		const ports = [{ protocol: "TCP", port: 9000 }];
+		await apply({
+			apiVersion: "networking.k8s.io/v1",
+			kind: "NetworkPolicy",
+			metadata,
+			spec: {
+				...storage,
+				policyTypes: ["Ingress", "Egress"],
+				ingress: [{ from: [peer], ports }],
+				egress: [],
+			},
+		});
+		await apply({
+			apiVersion: "networking.k8s.io/v1",
+			kind: "NetworkPolicy",
+			metadata: { ...metadata, name: `${name}-client` },
+			spec: { ...peer, policyTypes: ["Egress"], egress: [{ to: [storage], ports }] },
+		});
+		await secret(name, NAMESPACE, {
+			MINIO_ROOT_USER: asString(data[accessKey], accessKey),
+			MINIO_ROOT_PASSWORD: asString(data[password], password),
+		});
+		await apply({
+			apiVersion: "v1",
+			kind: "Service",
+			metadata,
+			spec: { selector: labels, ports: [{ port: 9000 }] },
+		});
+		await apply({
+			apiVersion: "apps/v1",
+			kind: "Deployment",
+			metadata,
+			spec: {
+				replicas: 1,
+				strategy: { type: "Recreate" },
+				selector: { matchLabels: labels },
+				template: {
+					metadata: { labels },
+					spec: {
+						automountServiceAccountToken: false,
+						enableServiceLinks: false,
+						securityContext: {
+							runAsNonRoot: true,
+							runAsUser: 1001,
+							fsGroup: 1001,
+							seccompProfile: { type: "RuntimeDefault" },
+						},
+						containers: [
+							{
+								name: "storage",
+								image: S3_IMAGE,
+								command: ["minio"],
+								args: ["server", "--address", ":9000", "/data"],
+								securityContext: {
+									allowPrivilegeEscalation: false,
+									capabilities: { drop: ["ALL"] },
+								},
+								envFrom: [{ secretRef: { name } }],
+								readinessProbe: {
+									httpGet: { path: "/minio/health/ready", port: 9000 },
+									periodSeconds: 2,
+								},
+								volumeMounts: [{ name: "data", mountPath: "/data" }],
+							},
+						],
+						volumes: [{ name: "data", emptyDir: {} }],
+					},
+				},
+			},
+		});
+		await kubectl(["-n", NAMESPACE, "rollout", "status", `deployment/${name}`, "--timeout=5m"]);
+		await kubectl([
+			"-n",
+			NAMESPACE,
+			"exec",
+			`deployment/${name}`,
+			"--",
+			"sh",
+			"-eu",
+			"-c",
+			`
+export MC_CONFIG_DIR=/tmp/fixture-mc
+mc alias set fixture http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+mc mb --ignore-existing fixture/${name}
+mc version enable fixture/${name}
+`,
+		]);
+	}
+}
+
 /** The release Secret: every required key, generated, and nothing that reaches a provider. */
 export function applicationSecret(): Record<string, string> {
 	const key = secretValue(16);
 	return {
+		...testStorageSettings(),
+		HEPHAESTUS_RUNTIME_TOKEN: secretValue(32),
 		DATABASE_ADMIN_USERNAME: "postgres",
 		DATABASE_ADMIN_PASSWORD: secretValue(16),
 		DATABASE_OWNER_PASSWORD: secretValue(16),
@@ -532,115 +655,6 @@ export async function gatewayApi(work: string, pause = 10_000): Promise<void> {
 	await kubectl(["apply", "--server-side", "-f", file]);
 }
 
-/** The Pod and Service networks of k3s's defaults: of a k3d cluster, and of the one-host install. */
-const K3D_POD_CIDRS = ["10.42.0.0/16"];
-const K3D_SERVICE_CIDRS = ["10.43.0.0/16"];
-
-/**
- * Loads the host firewall's sandbox ICMP table (scripts/host-firewall.ts) into each node of the k3d
- * cluster `cluster`. A sandbox node must drop ICMP echo from the Pod networks to outside the cluster
- * (docs/admin/sandboxes.mdx § Sandbox prerequisites), and in k3d each node container is a node.
- * The k3s image ships nft in /bin/aux.
- */
-async function sandboxIcmp(cluster: string): Promise<void> {
-	const script = sandboxIcmpScript(clusterSandboxIcmpTable(K3D_POD_CIDRS, K3D_SERVICE_CIDRS));
-	const listed = await output("docker", [
-		"ps",
-		"--filter",
-		`label=k3d.cluster=${cluster}`,
-		"--format",
-		'{{.Names}}\t{{.Label "k3d.role"}}',
-	]);
-	const nodes = listed
-		.split("\n")
-		.map((line) => line.split("\t"))
-		.filter(([, role]) => role === "server" || role === "agent")
-		.map(([name]) => name ?? "");
-	if (nodes.length === 0) {
-		throw new Error(`k3d cluster ${cluster} has no server or agent node`);
-	}
-	for (const node of nodes) {
-		await output("docker", ["exec", "-i", node, "/bin/aux/nft", "--file", "-"], { input: script });
-		process.stdout.write(`${node}: the sandbox ICMP table is loaded\n`);
-	}
-}
-
-/**
- * The operator step of the one-host install that the gate depends on: the host firewall's sandbox ICMP
- * table, on this host. The smoke does not apply the whole host firewall policy, whose UFW rules would cut a
- * hosted runner off. A runner may have no nft of its own, so the table loads with the nft of k3s.
- */
-async function hostSandboxIcmp(): Promise<void> {
-	await output("sudo", ["/var/lib/rancher/k3s/data/current/bin/aux/nft", "--file", "-"], {
-		input: sandboxIcmpScript(clusterSandboxIcmpTable(K3D_POD_CIDRS, K3D_SERVICE_CIDRS)),
-	});
-	process.stdout.write("this host: the sandbox ICMP table is loaded\n");
-}
-
-/**
- * The pinned gVisor for this machine's architecture, unpacked into `directory` as the one-host
- * installer unpacks it into /usr/local/bin: `runsc`, its containerd shim and `gvisor-bin/`. A CI
- * cluster mounts them into its k3s nodes.
- */
-async function gvisor(directory: string): Promise<void> {
-	const { release, sha512 } = gvisorPin(await readFile(CONTAINERD_TEMPLATE, "utf8"));
-	if (process.arch !== "x64" && process.arch !== "arm64") {
-		throw new Error(`gVisor has no release for ${process.arch}`);
-	}
-	const expected = sha512[process.arch];
-	const arch = process.arch === "x64" ? "x86_64" : "aarch64";
-	const response = await fetch(
-		`https://storage.googleapis.com/gvisor/releases/release/${release}/${arch}/gvisor.tar.bz2`,
-		{ signal: AbortSignal.timeout(300_000) },
-	);
-	if (!response.ok) {
-		throw new Error(`the gVisor download failed: HTTP ${response.status}`);
-	}
-	const archive = Buffer.from(await response.arrayBuffer());
-	if (createHash("sha512").update(archive).digest("hex") !== expected) {
-		throw new Error("the gVisor archive does not match the pinned SHA-512");
-	}
-	await mkdir(directory, { recursive: true });
-	const file = path.join(directory, "gvisor.tar.bz2");
-	await writeFile(file, archive);
-	await run("tar", ["-xjf", file, "-C", directory]);
-	await rm(file);
-}
-
-/**
- * The agent-sandbox controller of the platform manifest, as the one-host installer gives k3s, and its
- * resource definitions ready. A second run applies the same file again.
- */
-async function agentSandbox(): Promise<void> {
-	await kubectl(["apply", "--server-side", "-f", AGENT_SANDBOX]);
-	// The one-host platform's RuntimeClass. Only a cluster whose nodes have runsc can run its Pods.
-	await kubectl(["apply", "--server-side", "-f", RUNTIME_CLASS]);
-	const definitions = [
-		"crd/sandboxes.agents.x-k8s.io",
-		"crd/sandboxtemplates.extensions.agents.x-k8s.io",
-		"crd/sandboxclaims.extensions.agents.x-k8s.io",
-		"crd/sandboxwarmpools.extensions.agents.x-k8s.io",
-	];
-	// A new definition's .status.conditions is null until the API server first writes its status. A condition wait
-	// fails on a null list rather than waiting, but a JSONPath index into it waits. Once the list exists, the
-	// condition wait waits for Established.
-	await kubectl([
-		"wait",
-		"--for=jsonpath={.status.conditions[0].type}",
-		...definitions,
-		"--timeout=2m",
-	]);
-	await kubectl(["wait", "--for=condition=Established", ...definitions, "--timeout=2m"]);
-	await kubectl([
-		"-n",
-		"agent-sandbox-system",
-		"rollout",
-		"status",
-		"deployment/agent-sandbox-controller",
-		"--timeout=5m",
-	]);
-}
-
 /** An operator's PostgreSQL in a namespace of its own, from the release image, with TLS. */
 async function externalPostgresql(
 	image: string,
@@ -830,9 +844,7 @@ export async function prepare(options: PrepareOptions): Promise<{ rotated: boole
 	if (options.gateway === undefined) {
 		await gatewayApi(options.work);
 	}
-	await agentSandbox();
 	await namespace(NAMESPACE);
-	await namespace(SANDBOXES);
 	await namespace(GATEWAY_NAMESPACE, {});
 	if (await lostCa(options.work)) {
 		throw new Error(
@@ -876,6 +888,7 @@ export async function prepare(options: PrepareOptions): Promise<{ rotated: boole
 		);
 	}
 	await secret(`${RELEASE}-app`, NAMESPACE, data);
+	await prepareStorage(RELEASE, data);
 	if (options.externalCidr !== undefined) {
 		await externalPostgresql(options.images.postgres, tls, data.DATABASE_ADMIN_PASSWORD ?? "");
 		await externalDatabaseRoles(data);
@@ -1002,7 +1015,6 @@ export async function keepsStatefulPods(upgrade: () => Promise<void>): Promise<v
 	process.stdout.write(`the upgrade kept ${[...before.keys()].join(", ")}\n`);
 }
 
-/** Every workload ready and each SandboxTemplate passes the isolation gate; the number of servers. */
 /**
  * Verifies the installed release. The release name defaults to the dev cluster's; the one-host release smoke
  * installs the release name that the platform files name.
@@ -1015,131 +1027,28 @@ export async function verify(release = RELEASE): Promise<number> {
 			await kubectl(["-n", NAMESPACE, "rollout", "status", name, "--timeout=15m"]);
 		}
 	}
-	// The Pods of the current servers: a rollout's old Pods can still be terminating.
-	const listed = asRecord(
-		parseJson(
-			await kubectl([
-				"-n",
-				NAMESPACE,
-				"get",
-				"pods",
-				"-l",
-				"app.kubernetes.io/component=server",
-				"-o",
-				"json",
-			]),
-		),
-		"Pod list",
-	).items;
-	const servers = (Array.isArray(listed) ? listed : [])
-		.map((pod) => asRecord(asRecord(pod, "Pod").metadata, "Pod metadata"))
-		.filter((metadata) => metadata.deletionTimestamp === undefined)
-		.map((metadata) => `pod/${asString(metadata.name, "Pod name")}`);
+	const servers = await runningPods("server", release);
 	if (servers.length === 0) {
 		throw new Error("no server pod runs");
 	}
-	// A sandbox of each template kind reaches the server's gateway and nothing else: not the
-	// management port of the server that serves it.
-	const service = asRecord(
-		parseJson(
-			await kubectl([
-				"-n",
-				NAMESPACE,
-				"get",
-				"service",
-				`${release}-sandbox-gateway`,
-				"-o",
-				"json",
-			]),
-		),
-		"gateway Service",
-	);
-	const sandboxGateway = {
-		host: asString(asRecord(service.spec, "spec").clusterIP, "gateway"),
-		port: 8081,
-	};
-	const serverPod = asRecord(
-		parseJson(await kubectl(["-n", NAMESPACE, "get", servers[0] ?? "", "-o", "json"])),
-		"server Pod",
-	);
-	const management = asArray(asRecord(serverPod.spec, "spec").containers, "containers")
-		.flatMap((container) => asArray(asRecord(container, "container").ports ?? [], "ports"))
-		.map((port) => asRecord(port, "port"))
-		.find((port) => port.name === "management")?.containerPort;
-	const serverIp = asString(asRecord(serverPod.status, "status").podIP, "server address");
-	// The gateway port is the only port of the server's Pods that a sandbox reaches: never the
-	// application port, by its Service or by any Pod.
-	const server = asRecord(
-		parseJson(
-			await kubectl(["-n", NAMESPACE, "get", "service", `${release}-server`, "-o", "json"]),
-		),
-		"server Service",
-	);
-	const applicationPorts: Target[] = [
-		{
-			name: "the server Service's application port",
-			host: asString(asRecord(server.spec, "spec").clusterIP, "server address"),
-			port: APPLICATION_PORT,
-			reachable: false,
-		},
-	];
-	const gatewayPorts: Target[] = [];
-	for (const pod of await runningPods("server", release)) {
-		applicationPorts.push({
-			name: `the application port of server ${pod.name}`,
-			host: pod.ip,
-			port: APPLICATION_PORT,
-			reachable: false,
-		});
-		gatewayPorts.push({
-			name: `the gateway port of server ${pod.name}`,
-			host: pod.ip,
-			port: sandboxGateway.port,
-			reachable: true,
-		});
-	}
-	const gates = await Promise.allSettled(
-		SANDBOX_KINDS.map(async (kind) =>
-			isolationGate({
-				namespace: SANDBOXES,
-				template: `${release}-sandbox-${kind}`,
-				gateway: sandboxGateway,
-				reach: gatewayPorts,
-				forbid: [
-					{
-						name: "the server's management port",
-						host: serverIp,
-						port: Number(management),
-						reachable: false,
-					},
-					...applicationPorts,
-				],
-			}),
-		),
-	);
-	// Each gate has deleted its sandboxes by now, also when the other one failed.
-	const failed = gates
-		.filter((gate) => gate.status === "rejected")
-		.map((gate): unknown => gate.reason);
-	if (failed.length > 0) {
-		throw new AggregateError(failed, "a template failed the sandbox isolation gate");
-	}
-	// It opens the boundary for a minute, so only the disposable CI cluster runs it, and never beside a gate.
-	const controlled = process.env.CI === "true";
-	if (controlled) {
-		await negativeControl(sandboxGateway, release);
-	}
-	process.stdout.write(
-		`${servers.length} servers run; the ${SANDBOX_KINDS.join(", ")} templates passed the sandbox isolation gate${controlled ? ", and failed it without the sandbox namespace's policies" : ""}; every workload is ready\n`,
-	);
+	await runtimePod(release);
+	process.stdout.write(`${servers.length} servers and one runtime are ready\n`);
 	return servers.length;
 }
+async function runtimePod(release: string) {
+	const pods = await runningPods("runtime", release);
+	const [runtime] = pods;
+	if (pods.length !== 1 || !runtime) {
+		throw new Error(`Expected one ready runtime Pod for ${release}, found ${pods.length}`);
+	}
+	return runtime;
+}
 
-/** The name and address of each running, not terminating Pod of one component of the release. */
+/** The name and UID of each ready, nonterminating Pod of one component of the release. */
 async function runningPods(
 	component: string,
 	release: string,
-): Promise<{ name: string; ip: string }[]> {
+): Promise<{ name: string; uid: string }[]> {
 	const { items } = asRecord(
 		parseJson(
 			await kubectl([
@@ -1160,150 +1069,15 @@ async function runningPods(
 		.filter(
 			(pod) =>
 				asRecord(pod.metadata, "Pod metadata").deletionTimestamp === undefined &&
-				asRecord(pod.status, "Pod status").phase === "Running",
+				asRecord(pod.status, "Pod status").phase === "Running" &&
+				asArray(asRecord(pod.status, "Pod status").conditions, "conditions").some(
+					(entry) => isRecord(entry) && entry.type === "Ready" && entry.status === "True",
+				),
 		)
 		.map((pod) => ({
 			name: asString(asRecord(pod.metadata, "Pod metadata").name, "Pod name"),
-			ip: asString(asRecord(pod.status, "Pod status").podIP, "Pod address"),
+			uid: asString(asRecord(pod.metadata, "Pod metadata").uid, "Pod UID"),
 		}));
-}
-
-/**
- * The gate's negative control: without the sandbox namespace's NetworkPolicies, the gate must fail,
- * and a sandbox must reach its peer. A gate that passes without the policies proves nothing about
- * them, as on a network plugin that does not enforce NetworkPolicy. The policies come back whatever
- * the gate answers, applied server-side by the field manager that owned them before, which is Helm's:
- * a client-side apply would take their fields from Helm, and the next upgrade would conflict.
- */
-async function negativeControl(
-	sandboxGateway: { host: string; port: number },
-	release: string,
-): Promise<void> {
-	// kubectl leaves managedFields out of its output unless asked, and both the restore and its check read them.
-	const policiesWithOwners = [
-		"-n",
-		SANDBOXES,
-		"get",
-		"networkpolicies",
-		"--show-managed-fields",
-		"-o",
-		"json",
-	];
-	const saved = asRecord(parseJson(await kubectl(policiesWithOwners)), "NetworkPolicy list").items;
-	const items = Array.isArray(saved) ? saved : [];
-	if (items.length === 0) {
-		throw new Error(`${SANDBOXES} has no NetworkPolicy, so the gate has nothing to control`);
-	}
-	const manager = soleManager(items);
-	const policies = items.map((item) => restorable(item));
-	let answer: unknown;
-	try {
-		// Inside the try: a delete that fails half way still restores every policy.
-		await kubectl(["-n", SANDBOXES, "delete", "networkpolicies", "--all", "--wait=true"]);
-		await isolationGate({
-			namespace: SANDBOXES,
-			template: `${release}-sandbox-${SANDBOX_KINDS[0]}`,
-			gateway: sandboxGateway,
-		});
-	} catch (error) {
-		answer = error;
-	} finally {
-		await kubectl(
-			["apply", "--server-side", `--field-manager=${manager}`, "--force-conflicts", "-f", "-"],
-			JSON.stringify({ apiVersion: "v1", kind: "List", items: policies }),
-		);
-	}
-	const restored = asRecord(
-		parseJson(await kubectl(policiesWithOwners)),
-		"NetworkPolicy list",
-	).items;
-	const failures = restoreFailures(Array.isArray(restored) ? restored : [], manager);
-	if (failures.length > 0) {
-		throw new Error(
-			`the restored NetworkPolicies are not as ${manager} left them: ${failures.join("; ")}`,
-		);
-	}
-	const message = answer instanceof Error ? answer.message : "";
-	if (!message.includes("reaches another sandbox")) {
-		throw new Error(
-			answer === undefined
-				? "the sandbox isolation gate passed without the sandbox namespace's NetworkPolicies, so it cannot show that they hold"
-				: `the sandbox isolation gate failed without the policies, but not by reaching the peer sandbox: ${message}`,
-		);
-	}
-}
-
-/** The managers that own fields of these objects, in the order they appear. */
-function managersOf(items: readonly unknown[]): { manager: string }[] {
-	return items.flatMap((item) =>
-		managedFieldsOf(item).map((field) => ({
-			manager: String(asRecord(field, "managedFields entry").manager),
-		})),
-	);
-}
-
-function managedFieldsOf(item: unknown): unknown[] {
-	const fields = asRecord(asRecord(item, "object").metadata, "metadata").managedFields;
-	return Array.isArray(fields) ? fields : [];
-}
-
-/** The objects that name no field manager at all: a read without `--show-managed-fields` shows them so. */
-function withoutOwners(items: readonly unknown[]): string[] {
-	return items
-		.filter((item) => managedFieldsOf(item).length === 0)
-		.map((item) => String(asRecord(asRecord(item, "object").metadata, "metadata").name));
-}
-
-/**
- * The one field manager that owns every field of these objects: Helm's, by an update after an install and by a
- * server-side apply after an upgrade. An object without owners, or another owner beside it, is no state that the
- * control can copy, so it fails closed.
- */
-export function soleManager(items: readonly unknown[]): string {
-	const unowned = withoutOwners(items);
-	if (unowned.length > 0) {
-		throw new Error(
-			`the NetworkPolicies ${unowned.join(", ")} name no field manager, so the control cannot restore them as they were`,
-		);
-	}
-	const managers = new Set(managersOf(items).map((entry) => entry.manager));
-	if (managers.size !== 1) {
-		throw new Error(
-			`the NetworkPolicies have ${String(managers.size)} field managers, not one, so the control cannot restore them as they were`,
-		);
-	}
-	return [...managers][0] ?? "";
-}
-
-/**
- * Why the restored objects are not as `manager` left them: an object that names no owner, which proves nothing,
- * or another manager that owns a field of one.
- */
-export function restoreFailures(items: readonly unknown[], manager: string): string[] {
-	const foreign = [...new Set(managersOf(items).map((entry) => entry.manager))].filter(
-		(name) => name !== manager,
-	);
-	return [
-		...withoutOwners(items).map((name) => `${name} names no field manager`),
-		...foreign.map((name) => `${name} owns fields beside ${manager}`),
-	];
-}
-
-/** A listed object as its applier wrote it: without the fields that the API server owns. */
-function restorable(item: unknown): Record<string, unknown> {
-	const { metadata, spec, apiVersion, kind } = asRecord(item, "NetworkPolicy");
-	const owned = asRecord(metadata, "metadata");
-	return {
-		apiVersion,
-		kind,
-		metadata: {
-			name: owned.name,
-			namespace: owned.namespace,
-			labels: owned.labels,
-			annotations: owned.annotations,
-		},
-		spec,
-	};
 }
 
 const STORAGE_NAMESPACE = "backup-storage";
@@ -1542,8 +1316,7 @@ async function installedValues(): Promise<object> {
 
 /**
  * A drill install's values: the installed release's own values first, then the drill's overrides.
- * Helm drops what an earlier install set on its command line, such as the runtime class and pod overhead of
- * CI's gVisor run. Without the source layer, an install derives its capacity from the plain chart, whose
+ * Without the source layer, Helm can drop command-line overrides. The resulting
  * connection budget can exceed the `max_connections` that the running database holds.
  */
 export async function drillLayer(
@@ -1583,8 +1356,6 @@ async function replacementNode(): Promise<void> {
 		"--timeout",
 		"120s",
 	]);
-	// The new node is a sandbox node too, with a firewall of its own. Loading replaces the table on the others.
-	await sandboxIcmp(DEV_CLUSTER);
 }
 
 /** Waits until the restored PostgreSQL has replayed the WAL archive and accepts writes. */
@@ -1905,7 +1676,6 @@ const ROLL_WORKSPACE = "capacity-bench-course";
 const ROLL_WORKSPACE_REF = { id: 986_600, slug: ROLL_WORKSPACE } as const;
 const ROLL_ADMIN = "capacity-bench-000";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const DNS_LABEL = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/u;
 
 /**
  * A one-shot Pod from the chart's server template with the e2e sign-in, for the drill's synthetic
@@ -2017,19 +1787,17 @@ export async function portForward(
 	}
 }
 
-/** The drill turn's run fence and physical conversation sandbox, from the database. */
+/** The drill turn's run fence, from the database. */
 export interface TurnState {
 	status: string;
 	attempt: number;
 	runId: string;
 	epoch: number;
-	sandboxId: string | null;
-	claim: string | null;
 }
 
 export function turnState(text: string): TurnState {
 	const row = asRecord(parseJson(text), "turn state");
-	const { status, attempt, runId, epoch, sandboxId, claim } = row;
+	const { status, attempt, runId, epoch } = row;
 	if (
 		typeof status !== "string" ||
 		typeof attempt !== "number" ||
@@ -2047,16 +1815,7 @@ export function turnState(text: string): TurnState {
 	) {
 		throw new TypeError(`the turn state has no run fence: ${text}`);
 	}
-	if (sandboxId !== null && (typeof sandboxId !== "string" || !UUID.test(sandboxId))) {
-		throw new TypeError(`the conversation sandbox has no valid id: ${text}`);
-	}
-	if (claim !== null && (typeof claim !== "string" || !DNS_LABEL.test(claim))) {
-		throw new TypeError(`the conversation sandbox claim has no valid name: ${text}`);
-	}
-	if ((sandboxId === null) !== (claim === null)) {
-		throw new TypeError(`the conversation sandbox and its claim disagree: ${text}`);
-	}
-	return { status, attempt, runId, epoch, sandboxId, claim };
+	return { status, attempt, runId, epoch };
 }
 
 /** What the drill turn left: its status and attempt, its answer, and each `bash` result in order. */
@@ -2086,10 +1845,10 @@ export interface RollCheck {
 	failure: string | undefined;
 }
 
-/** The checks that the turn still holds its run fence and physical conversation sandbox. */
+/** The checks that the turn still holds its run fence. */
 export function heldChecks(
 	after: string,
-	recorded: { attempt: number; runId: string; epoch: number; sandboxId: string; claim: string },
+	recorded: { attempt: number; runId: string; epoch: number },
 	observed: TurnState,
 ): RollCheck[] {
 	return [
@@ -2109,20 +1868,6 @@ export function heldChecks(
 		{
 			claim: `${after}, the turn holds epoch ${recorded.epoch}`,
 			failure: observed.epoch === recorded.epoch ? undefined : `it holds epoch ${observed.epoch}`,
-		},
-		{
-			claim: `${after}, the turn holds sandbox ${recorded.sandboxId}`,
-			failure:
-				observed.sandboxId === recorded.sandboxId
-					? undefined
-					: `it holds sandbox ${observed.sandboxId ?? "none"}`,
-		},
-		{
-			claim: `${after}, the turn holds claim ${recorded.claim}`,
-			failure:
-				observed.claim === recorded.claim
-					? undefined
-					: `it holds claim ${observed.claim ?? "none"}`,
 		},
 	];
 }
@@ -2150,7 +1895,7 @@ export function outcomeChecks(outcome: TurnOutcome): RollCheck[] {
 			failure: outcome.attempt === 1 ? undefined : `it ran ${outcome.attempt} attempts`,
 		},
 		{
-			claim: `each of the ${outcome.bash.length} bash calls succeeded in the conversation sandbox`,
+			claim: `each of the ${outcome.bash.length} bash calls succeeded in the runtime`,
 			failure: bashFailure,
 		},
 		{
@@ -2191,42 +1936,6 @@ async function until<T>(
 		}
 		await sleep(500);
 	}
-}
-
-/** The claim's Kubernetes identity; its DB sandbox label prevents an unrelated claim from passing. */
-async function sandboxClaimIdentity(name: string, sandboxId: string): Promise<string | null> {
-	const text = await kubectl([
-		"-n",
-		SANDBOXES,
-		"get",
-		"sandboxclaim",
-		name,
-		"--ignore-not-found",
-		"-o",
-		"json",
-	]);
-	if (text.trim() === "") {
-		return null;
-	}
-	const metadata = asRecord(asRecord(parseJson(text), "SandboxClaim").metadata, "claim metadata");
-	const labels = asRecord(metadata.labels, "claim labels");
-	if (labels["hephaestus.build/sandbox-id"] !== sandboxId || metadata.deletionTimestamp != null) {
-		throw new Error(`the conversation sandbox claim ${name} is unrelated or is being deleted`);
-	}
-	const pod = asRecord(
-		parseJson(await kubectl(["-n", SANDBOXES, "get", "pod", name, "-o", "json"])),
-		"sandbox Pod",
-	);
-	const podMetadata = asRecord(pod.metadata, "sandbox Pod metadata");
-	const owner = asArray(podMetadata.ownerReferences, "sandbox Pod owners")
-		.map((reference) => asRecord(reference, "Pod owner"))
-		.find((reference) => reference.kind === "Sandbox" && reference.controller === true);
-	assert.equal(
-		asRecord(podMetadata.labels, "sandbox Pod labels")["agents.x-k8s.io/sandbox-uid"],
-		asString(owner?.uid, "owning Sandbox UID"),
-		"the controller must label the Pod with the UID used for Service routing",
-	);
-	return `${asString(metadata.uid, "claim uid")}/${asString(podMetadata.uid, "sandbox Pod uid")}`;
 }
 
 /**
@@ -2411,7 +2120,7 @@ export function slackTurnChecks(reply: ReceivedCall, turn: SlackTurnState | null
 /**
  * A Slack message from a member's linked Slack identity reaches a turn, and the answer comes back to Slack. The
  * install runs through the server's own OAuth callback against the fake, and the message is a signed Events API
- * request, so the server verifies what it verifies for Slack. The turn runs in the member's conversation sandbox.
+ * request, so the server verifies what it verifies for Slack. The turn runs for the member.
  */
 async function slackTurn(base: string, token: string, signingSecret: string): Promise<void> {
 	// A release starts with Silent Mode on, which suppresses every outbound post. The instance admin releases it through
@@ -2460,7 +2169,7 @@ async function rollRestart(
 					...Object.entries(env).map(([name, value]) => `${name}=${value}`),
 				],
 	);
-	// The sandbox keeps running while server replicas are replaced.
+	// The runtime keeps running while server replicas are replaced.
 	await kubectl([
 		"-n",
 		NAMESPACE,
@@ -2645,7 +2354,7 @@ async function withTurnDrill(
 }
 
 /**
- * Uninstalls the release and deletes its sandboxes; `prepare`'s namespaces, Secrets and values stay, so `install` can run
+ * Uninstalls the release. The namespaces, Secrets and values stay, so `install` can run
  * the same images again on the same database.
  */
 async function removeRelease(): Promise<void> {
@@ -2677,14 +2386,6 @@ async function removeRelease(): Promise<void> {
 			await kubectl(["-n", NAMESPACE, "wait", "--for=delete", ...pods, "--timeout=15m"]);
 		}
 	}
-	await kubectl([
-		"delete",
-		"namespace",
-		SANDBOXES,
-		"--ignore-not-found",
-		"--wait=true",
-		"--timeout=5m",
-	]);
 	await run("helm", [
 		"uninstall",
 		RELEASE,
@@ -2696,50 +2397,13 @@ async function removeRelease(): Promise<void> {
 	]);
 }
 
-/** The drill turn's run fence and physical conversation sandbox, from the database. */
+/** The drill turn's run fence, from the database. */
 async function drillTurnState(turnId: string): Promise<TurnState> {
 	return turnState(
 		await psql(
-			`SELECT json_build_object('status', t.status, 'attempt', t.attempt, 'runId', t.run_id, 'epoch', r.lease_epoch, 'sandboxId', s.id, 'claim', s.claim_name) FROM conversation_turn t JOIN agent_run r ON r.id = t.run_id AND r.workspace_id = t.workspace_id LEFT JOIN agent_sandbox s ON s.workspace_id = t.workspace_id AND s.subject_key = 'conversation:' || t.conversation_id AND s.kind = 'CONVERSATION' AND s.state = 'READY' WHERE t.id = '${turnId}'`,
+			`SELECT json_build_object('status', t.status, 'attempt', t.attempt, 'runId', t.run_id, 'epoch', r.lease_epoch) FROM conversation_turn t JOIN agent_run r ON r.id = t.run_id AND r.workspace_id = t.workspace_id WHERE t.id = '${turnId}'`,
 		),
 	);
-}
-
-/** Whether the conversation sandbox runs a command of the fake. */
-async function bashRunning(claim: string): Promise<boolean> {
-	const observed = await kubectl([
-		"-n",
-		SANDBOXES,
-		"exec",
-		`pod/${claim}`,
-		"--",
-		"node",
-		"-e",
-		String.raw`const fs=require('node:fs');const running=fs.readdirSync('/proc').filter((p)=>/^\d+$/.test(p)).some((p)=>{try{const [name,seconds]=fs.readFileSync('/proc/'+p+'/cmdline','utf8').split('\0');return /(?:^|\/)sleep$/.test(name)&&['30','12'].includes(seconds);}catch{return false;}});process.stdout.write(running?'running':'waiting');`,
-	]);
-	return observed.trim() === "running";
-}
-
-/** Whether the fake's command has ended in the conversation sandbox, by itself or with its Pod. */
-async function bashEnded(claim: string): Promise<boolean> {
-	const pod = await kubectl([
-		"-n",
-		SANDBOXES,
-		"get",
-		`pod/${claim}`,
-		"--ignore-not-found",
-		"-o",
-		"name",
-	]);
-	if (pod.trim() === "") {
-		return true;
-	}
-	try {
-		return !(await bashRunning(claim));
-	} catch {
-		// A Pod that ends between the two calls refuses the exec. The next read finds it gone.
-		return false;
-	}
 }
 
 /**
@@ -2760,7 +2424,7 @@ async function switchRollProvider(to: "release" | "hold"): Promise<void> {
 }
 
 /**
- * A conversation sandbox's TURN run keeps its bash command and run fence while the server rolls.
+ * A TURN run keeps its bash command and run fence while the server rolls.
  * The fake model repeats a 30 s command until the drill releases it, then answers with each output.
  */
 async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise<void> {
@@ -2773,54 +2437,21 @@ async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise
 	}
 	process.stdout.write(`turn roll: asked turn ${submitted.id}\n`);
 	const state = async () => drillTurnState(submitted.id);
-	const running = await until(
-		"the turn did not start in its conversation sandbox",
-		5,
-		state,
-		(observed) =>
-			observed.status !== "QUEUED" &&
-			(observed.status !== "RUNNING" || observed.sandboxId !== null),
-	);
-	const { sandboxId, claim } = running;
-	if (running.status !== "RUNNING" || sandboxId === null || claim === null || running.epoch < 1) {
-		throw new Error(
-			`turn roll: the turn ended ${running.status} before it held its conversation sandbox`,
-		);
+	await waitForTool(submitted.id);
+	const recorded = await state();
+	if (recorded.status !== "RUNNING" || recorded.epoch < 1) {
+		throw new Error("turn roll: no active run fence");
 	}
-	const recorded = {
-		attempt: running.attempt,
-		runId: running.runId,
-		epoch: running.epoch,
-		sandboxId,
-		claim,
-	};
-	await until(
-		"the conversation sandbox did not start its bash command",
-		5,
-		async () => bashRunning(claim),
-		(observed) => observed,
-	);
-	const claimUid = await sandboxClaimIdentity(claim, sandboxId);
-	report([
-		{
-			claim: `the physical conversation sandbox claim ${claim} exists`,
-			failure: claimUid === null ? "it does not" : undefined,
-		},
-	]);
-	process.stdout.write(
-		`turn roll: run ${recorded.runId} epoch ${recorded.epoch} runs in sandbox ${sandboxId} claim ${claim}\n`,
-	);
+	const runtime = await runtimePod(RELEASE);
 
 	// This roll carries the Slack fake's address to the release's own server, as the sign-in Pod has it from its start.
 	await rollRestart(`${RELEASE}-server`, { [SLACK_API_BASE_ENV]: SLACK_API_BASE });
+	const afterRoll = await runtimePod(RELEASE);
 	report([
 		...heldChecks("after the server roll", recorded, await state()),
 		{
-			claim: `after the server roll, the physical claim and Pod ${claim} are unchanged`,
-			failure:
-				(await sandboxClaimIdentity(claim, sandboxId)) === claimUid
-					? undefined
-					: "the claim is gone or was replaced",
+			claim: "the runtime Pod survived the server rollout",
+			failure: afterRoll.uid === runtime.uid ? undefined : "the runtime Pod was replaced",
 		},
 	]);
 
@@ -2838,20 +2469,6 @@ async function turnRoll({ base, token, slackSigningSecret }: TurnDrill): Promise
 		),
 	);
 	report(outcomeChecks(outcome));
-	// A conversation can switch surfaces. Even a turn that only ran bash can leave files outside its folder.
-	await until(
-		"the app turn's sandbox was not retired before the Slack turn",
-		5,
-		state,
-		(ended) => ended.sandboxId !== sandboxId && ended.claim !== claim,
-	);
-	await until(
-		"the app turn's physical sandbox claim was not deleted",
-		5,
-		async () =>
-			kubectl(["-n", SANDBOXES, "get", "sandboxclaim", claim, "--ignore-not-found", "-o", "name"]),
-		(name) => name.trim() === "",
-	);
 	await slackTurn(base, token, slackSigningSecret);
 }
 
@@ -2925,7 +2542,7 @@ export interface HeldTurn {
 
 /**
  * A member leaves the workspace while two people wait for an answer. The leaver's turn must end without one, and the
- * other person's turn must go on in its sandbox: a turn that starts again has another attempt or another claim.
+ * other person's turn must keep its run fence: a turn that starts again has another attempt or another run fence.
  */
 export function leaveChecks(
 	left: HeldTurn,
@@ -2935,14 +2552,15 @@ export function leaveChecks(
 	return [
 		...endedChecks("who left the workspace", "the leave", left),
 		{
-			claim: "the turn of a person who stayed goes on in its sandbox",
+			claim: "the turn of a person who stayed keeps its run fence",
 			failure:
 				after.status === "RUNNING" &&
 				after.attempt === before.attempt &&
-				after.claim === before.claim &&
+				after.runId === before.runId &&
+				after.epoch === before.epoch &&
 				requests > 0
 					? undefined
-					: `it is ${after.status} on attempt ${after.attempt} in ${after.claim ?? "no sandbox"} after ${requests} more requests; it was on attempt ${before.attempt} in ${before.claim ?? "no sandbox"}`,
+					: `it is ${after.status} on attempt ${after.attempt} in ${after.runId} epoch ${after.epoch} after ${requests} more requests; it was on attempt ${before.attempt} in ${before.runId} epoch ${before.epoch}`,
 		},
 	];
 }
@@ -2951,8 +2569,6 @@ export function leaveChecks(
 export interface Copies {
 	/** The tables with a row that holds a text. */
 	tables: string[];
-	/** The conversation sandbox with a file that holds a text, or null when that Pod is gone. */
-	sandbox: string | null;
 	seen: Seen;
 }
 
@@ -2967,19 +2583,12 @@ export function deletionChecks(before: Copies, later: Copies): RollCheck[] {
 	} else if (later.tables.length > 0) {
 		tables = `these tables hold it: ${later.tables.join(", ")}`;
 	}
-	let sandbox: string | undefined;
-	if (before.sandbox === null) {
-		sandbox = "no file held a text before the deletion";
-	} else if (later.sandbox !== null) {
-		sandbox = `the sandbox ${later.sandbox} is still there`;
-	}
 	return [
 		{
 			claim:
 				"no table holds what a person who deleted their account wrote, or the model's answer to it",
 			failure: tables,
 		},
-		{ claim: "the sandbox with a file that holds their text is gone", failure: sandbox },
 		{
 			claim: "no model request after the deletion holds their texts",
 			failure:
@@ -3018,7 +2627,7 @@ function endedChecks(
 
 /**
  * The checks that "No AI" stopped the answer that was being written. `kept` is a turn that ran at the same time, of
- * a person who changed nothing. The choice interrupts it too, because it ends the workspace's conversation sandboxes.
+ * a person who changed nothing.
  * It must still be answered, or the silence of the other proves nothing.
  */
 export function choiceChecks(chosen: HeldTurn, kept: HeldTurn): RollCheck[] {
@@ -3145,29 +2754,17 @@ async function answered(turnId: string): Promise<void> {
 	);
 }
 
-/** Waits until the turn's bash command runs in its conversation sandbox, and gives the sandbox's claim. */
-async function holdsItsCommand(turnId: string): Promise<string> {
-	const running = await until(
-		"the turn did not start in its conversation sandbox",
-		5,
-		async () => drillTurnState(turnId),
-		(observed) =>
-			observed.status !== "QUEUED" &&
-			(observed.status !== "RUNNING" || observed.sandboxId !== null),
-		"turn removal",
-	);
-	const { claim } = running;
-	if (running.status !== "RUNNING" || claim === null) {
-		throw new Error(`turn removal: the turn ended ${running.status} before it held its sandbox`);
-	}
+/** Wait for observable tool activity before the drill interrupts a turn. */
+async function waitForTool(turnId: string): Promise<void> {
 	await until(
-		"the conversation sandbox did not start its bash command",
+		"the turn did not invoke a tool",
 		5,
-		async () => bashRunning(claim),
-		(observed) => observed,
-		"turn removal",
+		async () =>
+			psql(
+				`SELECT EXISTS (SELECT 1 FROM conversation_entry WHERE turn_id = '${turnId}' AND kind = 'TOOL_RESULT')`,
+			),
+		(value) => value.trim() === "t",
 	);
-	return claim;
 }
 
 /** The id of the turn's answer, which must quote `marker`. */
@@ -3189,36 +2786,6 @@ async function tablesWith(texts: readonly string[]): Promise<string[]> {
 		`SELECT coalesce(json_agg(name ORDER BY name), '[]') FROM (SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')) AS t WHERE (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %s AS r WHERE to_jsonb(r)::text ~* %L', name, '${pattern}'), false, true, '')))[1]::text::bigint > 0`,
 	);
 	return asArray(parseJson(found), "tables").map((name) => asString(name, "table"));
-}
-
-/** Whether a file on the sandbox's volumes holds the text. */
-async function sandboxHolds(claim: string, text: string): Promise<boolean> {
-	const found = await kubectl([
-		"-n",
-		SANDBOXES,
-		"exec",
-		`pod/${claim}`,
-		"--",
-		"node",
-		"-e",
-		String.raw`const fs=require('node:fs');const found=['/workspace','/tmp'].some((d)=>fs.readdirSync(d,{recursive:true,withFileTypes:true}).some((f)=>{try{return f.isFile()&&fs.readFileSync(f.parentPath+'/'+f.name).includes(process.argv[1]);}catch{return false;}}));process.stdout.write(found?'found':'none');`,
-		text,
-	]);
-	return found.trim() === "found";
-}
-
-/** The name of the sandbox's Pod, or null when it is gone. */
-async function sandboxPod(claim: string): Promise<string | null> {
-	const pod = await kubectl([
-		"-n",
-		SANDBOXES,
-		"get",
-		`pod/${claim}`,
-		"--ignore-not-found",
-		"-o",
-		"name",
-	]);
-	return pod.trim() === "" ? null : claim;
 }
 
 async function accountOf(person: string): Promise<string> {
@@ -3274,7 +2841,7 @@ async function seenByFake(marker: string): Promise<Seen> {
  * A developer's removal fences the reply that is running on it and keeps the removed text out of later model
  * requests (#5271, #5279). Two server replicas serve the turns, and the sign-in server takes the drill's
  * requests, so each removal reaches the turn through another server process. A person's choice of "No AI" and
- * their leave each stop the answer that they wait for. A deleted account leaves its texts in no table, sandbox or later
+ * their leave each stop the answer that they wait for. A deleted account leaves its texts in no table or later
  * model request.
  */
 async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
@@ -3321,11 +2888,10 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 			person,
 			`${ROLL_BRIEF}Run the turn-roll command. ${marker}`,
 		);
-		await holdsItsCommand(id);
+		await waitForTool(id);
 		return { id, marker };
 	};
 	const [chosen, kept, left] = await Promise.all([hold(chooser), hold(keeper), hold(leaver)]);
-	// First the leave: the choice below ends the sandboxes of the workspace, so after it no turn can go on in one.
 	const beforeLeave = await drillTurnState(kept.id);
 	await syntheticApi(base, leaver)("DELETE", `/workspaces/${ROLL_WORKSPACE}/members/me`);
 	const [leftAtChange, keptAtLeave] = await Promise.all([
@@ -3358,23 +2924,11 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		seenByFake(kept.marker),
 	]);
 
-	// A removal overtakes a running reply. Its turn starts after the choice, which ends the sandboxes of the
-	// workspace: only the removal stops this one.
 	const held = await ask(conversation, token, `${ROLL_BRIEF}Run the turn-roll command.`);
-	const claim = await holdsItsCommand(held.id);
+	await waitForTool(held.id);
 	await deleteEntry(conversation, token, held.questionId);
 	const atRemoval = await removedTurnState(held.id);
 	await switchRollProvider("release");
-	// A reply that outlived the removal would answer at its next model call, once the command has ended. The
-	// turns below then each run from question to answer before the last check of this drill reads the stopped turn.
-	await until(
-		"the stopped turn's bash command did not end",
-		5,
-		async () => bashEnded(claim),
-		(observed) => observed,
-		"turn removal",
-	);
-
 	// These two parts need nothing of each other, so they run at the same time.
 	const quoted = async () => {
 		// A removed question's text, quoted by an answer that anchors its own thread (#5279). A reply in each thread
@@ -3418,15 +2972,15 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		);
 	};
 	// A person who will delete their account waits for an answer again. The fake answered their first question with its
-	// text, so an answer holds the marker too. A sandbox that received context ends with its turn, so only a running
-	// turn has one.
+	// text, so an answer holds the marker too.
 	const waits = async () => {
 		const marker = `account-drill-${randomUUID().slice(0, 8)}`;
 		const first = await ask(conversation, deleter, `${ROLL_ECHO}Pin the image by ${marker}.`);
 		await answered(first.id);
 		await quotingAnswer(first.id, marker);
 		const running = await ask(conversation, deleter, `${ROLL_HOLD}Is ${marker} the right tag?`);
-		return { marker, claim: await holdsItsCommand(running.id) };
+		await waitForTool(running.id);
+		return { marker };
 	};
 	const [deleted] = await Promise.all([waits(), quoted()]);
 
@@ -3443,10 +2997,8 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 		"turn removal",
 	);
 
-	// Only now, because the deletion ends the sandboxes of the workspace, and a turn has two attempts.
 	const before = {
 		tables: await tablesWith([deleted.marker]),
-		sandbox: (await sandboxHolds(deleted.claim, deleted.marker)) ? deleted.claim : null,
 	};
 	await deleteAccount(base, deleter, await accountOf("capacity-bench-004"));
 	const seen = await seenByFake(deleted.marker);
@@ -3481,7 +3033,6 @@ async function turnRemoval({ base, token }: TurnDrill): Promise<void> {
 			{ ...before, seen },
 			{
 				tables: await tablesWith([deleted.marker]),
-				sandbox: await sandboxPod(deleted.claim),
 				seen: await seenByFake(deleted.marker),
 			},
 		),
@@ -3787,50 +3338,6 @@ async function secretDigest(): Promise<string> {
 	return createHash("sha256").update(JSON.stringify(sorted)).digest("hex");
 }
 
-/** Every current server is Ready and runs reviews with repository checkouts. */
-async function reviewsOn(): Promise<void> {
-	const pods = asArray(
-		asRecord(
-			parseJson(
-				await kubectl([
-					"-n",
-					NAMESPACE,
-					"get",
-					"pods",
-					"-l",
-					"app.kubernetes.io/component=server",
-					"-o",
-					"json",
-				]),
-			),
-			"Pod list",
-		).items,
-		"Pods",
-	)
-		.map((pod) => asRecord(pod, "Pod"))
-		.filter(
-			(pod) =>
-				asRecord(pod.metadata, "Pod metadata").deletionTimestamp === undefined &&
-				asRecord(pod.status, "Pod status").phase === "Running",
-		);
-	for (const pod of pods) {
-		const name = asString(asRecord(pod.metadata, "Pod metadata").name, "Pod name");
-		const ready = asArray(asRecord(pod.status, "Pod status").conditions, "conditions")
-			.map((condition) => asRecord(condition, "condition"))
-			.some((condition) => condition.type === "Ready" && condition.status === "True");
-		const env = asArray(asRecord(pod.spec, "Pod spec").containers, "containers")
-			.flatMap((container) => asArray(asRecord(container, "container").env ?? [], "env"))
-			.map((variable) => asRecord(variable, "env variable"));
-		const checkout = env.find((variable) => variable.name === "GIT_CHECKOUT_ENABLED")?.value;
-		if (!ready || checkout !== "true") {
-			throw new Error(
-				`server ${name}: Ready ${String(ready)}, GIT_CHECKOUT_ENABLED ${String(checkout)}`,
-			);
-		}
-	}
-	process.stdout.write(`${pods.length} servers are Ready and check out repositories for reviews\n`);
-}
-
 /**
  * The one-host install as docs/admin/k3s.mdx runs it: the
  * release's k3s-install.sh from its unpacked bundle, with a local CA in place of Let's Encrypt, and without the DNS and
@@ -3854,22 +3361,15 @@ export async function releaseSmoke(options: SmokeOptions): Promise<void> {
 	const gatewayTls = await gatewayCertificate(certificatesSource);
 	const certificatesFile = path.join(options.work, "smoke-certificates.yaml");
 	await writeFile(certificatesFile, await smokeCertificates(certificatesSource, SMOKE_HOST));
-	const installer = [
+	const platform = [
 		path.join(options.assets, "k3s-install.sh"),
 		// Hosted runner labels do not pin a kernel. This smoke explicitly qualifies its host;
 		// the installer still verifies the effective policy and allocatable before startup.
 		"--allow-unqualified-host",
-		"--version",
-		version,
 		"--host",
 		SMOKE_HOST,
-		// A first install needs a login provider. The smoke never signs in, so any client ID will do.
-		"--github-client-id",
-		"release-smoke",
 		"--certificates",
 		certificatesFile,
-		"--lock",
-		options.lock,
 		"--skip-check",
 		"dns",
 		// Hosted runners take their time from the hypervisor and may not report an NTP sync. The
@@ -3877,15 +3377,35 @@ export async function releaseSmoke(options: SmokeOptions): Promise<void> {
 		"--skip-check",
 		"clock",
 	];
-	// No terminal: the installer asks nothing, and every value comes from its flags.
+	// Install the test stores before the runtime tries to acquire its bucket lease.
+	await run("sh", [...platform, "--platform-only"], { stdin: "ignore" });
+	process.env.KUBECONFIG = path.join(options.assets, "kubeconfig");
+	await run("sudo", [
+		"install",
+		"-m",
+		"0600",
+		"-o",
+		String(process.getuid?.()),
+		"/etc/rancher/k3s/k3s.yaml",
+		process.env.KUBECONFIG,
+	]);
+	const storage = testStorageSettings();
+	await prepareStorage(ONE_HOST_RELEASE, storage);
+	const installer = [
+		...platform,
+		"--version",
+		version,
+		"--github-client-id",
+		"release-smoke",
+		"--lock",
+		options.lock,
+	];
 	await run("sh", installer, {
-		env: { GITHUB_OAUTH_CLIENT_SECRET: "release-smoke-secret" },
+		env: { ...storage, GITHUB_OAUTH_CLIENT_SECRET: "release-smoke-secret" },
 		stdin: "ignore",
 	});
 	process.env.KUBECONFIG = path.join(options.assets, "kubeconfig");
-	await hostSandboxIcmp();
 	const servers = await verify(ONE_HOST_RELEASE);
-	await reviewsOn();
 
 	const node = asRecord(
 		asArray(
@@ -3913,7 +3433,7 @@ export async function releaseSmoke(options: SmokeOptions): Promise<void> {
 	// The same command again: it keeps every key of the Secret, and the release stays ready.
 	const secretBefore = await secretDigest();
 	await run("sh", installer, {
-		env: { GITHUB_OAUTH_CLIENT_SECRET: "release-smoke-secret" },
+		env: { ...storage, GITHUB_OAUTH_CLIENT_SECRET: "release-smoke-secret" },
 		stdin: "ignore",
 	});
 	if ((await secretDigest()) !== secretBefore) {
@@ -3922,8 +3442,7 @@ export async function releaseSmoke(options: SmokeOptions): Promise<void> {
 	await verify(ONE_HOST_RELEASE);
 	process.stdout.write("a second run of k3s-install.sh kept the Secret and every workload\n");
 
-	// An upgrade that rolls every role but PostgreSQL, with a new migration Job: the new server
-	// proves the cluster with the sandbox isolation gate.
+	// Upgrade the application with a new migration Job while PostgreSQL keeps running.
 	await keepsStatefulPods(async () =>
 		run("helm", [
 			"upgrade",
@@ -3941,7 +3460,7 @@ export async function releaseSmoke(options: SmokeOptions): Promise<void> {
 		]),
 	);
 	await verify(ONE_HOST_RELEASE);
-	await reviewsOn();
+
 	await gatewayRequests(options.work, nodeAddress, gatewayTls);
 
 	if (options.receipt !== undefined) {
@@ -4099,9 +3618,7 @@ async function buildLocal(registry: string): Promise<ChartImages> {
 			},
 		);
 	};
-	await build("agent", "docker/agents", "docker/agents/pi/Dockerfile", [
-		"agent-runtime=server/application/src/main/resources/agent",
-	]);
+	await build("runtime", ".", "runtime/Dockerfile");
 	await build("postgres", "docker/postgres");
 	// The server packages the built web app (ADR 0100).
 	await run("vp", ["run", "build:webapp"], { cwd: ROOT, stdout: "ignore" });
@@ -4150,7 +3667,7 @@ async function buildLocal(registry: string): Promise<ChartImages> {
 	);
 	const inventory = await readInventory(path.join(ROOT, "security", "release-images.json"));
 	const resolved = [];
-	for (const image of ["agent", "postgres", "server"]) {
+	for (const image of ["runtime", "postgres", "server"]) {
 		resolved.push(await push(image, tag));
 	}
 	return chartImagesFrom(resolved, inventory.upstream);
@@ -4168,8 +3685,7 @@ const DEV_TOOLS: readonly (readonly [string, readonly string[], string])[] = [
 ];
 
 /**
- * The Docker memory that `dev` needs: the roles peak at less than 6 GiB, a review
- * sandbox adds 3. Docker Desktop reports about 97 % of its memory setting, so a setting of 10 GiB
+ * Docker Desktop reports about 97 % of its memory setting, so a setting of 10 GiB
  * passes.
  */
 export const DEV_MEMORY = 9.5 * 1024 ** 3;
@@ -4724,7 +4240,7 @@ async function reset(work: string): Promise<void> {
 		);
 		if (asArray(namespaces.items, "namespaces").length > 0) {
 			throw new Error(
-				"Other host edit loops own namespaces in this shared cluster. Stop each JVM and run dev:kubernetes:worktree:reset in each worktree before resetting the cluster.",
+				"Other host edit loops own namespaces in this shared cluster. Release those namespaces before resetting the cluster.",
 			);
 		}
 	}
@@ -4862,14 +4378,6 @@ if (import.meta.main) {
 			process.stdout.write(await render());
 			break;
 		}
-		case "gvisor": {
-			await gvisor(work);
-			break;
-		}
-		case "sandbox-icmp": {
-			await sandboxIcmp(DEV_CLUSTER);
-			break;
-		}
 		case "release-smoke": {
 			const { assets, lock, release, architecture } = values;
 			if (
@@ -4894,7 +4402,7 @@ if (import.meta.main) {
 		}
 		default: {
 			throw new Error(
-				"usage: kubernetes-cluster <prepare|gateway|install|upgrade|verify|request|backup-drill|turn-roll|turn-removal|render|gvisor|dev|down|reset|release-smoke> [--work dir]",
+				"usage: kubernetes-cluster <prepare|gateway|install|upgrade|verify|request|backup-drill|turn-roll|turn-removal|render|dev|down|reset|release-smoke> [--work dir]",
 			);
 		}
 	}

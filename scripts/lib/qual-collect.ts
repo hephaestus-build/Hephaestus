@@ -235,7 +235,6 @@ async function sqlSample(cluster: Cluster): Promise<Record<string, unknown>> {
 
 export interface PodSeen {
 	component: string;
-	sandboxKind: string;
 	uid: string;
 	node: string;
 	phase: string;
@@ -270,7 +269,6 @@ async function pods(cluster: Cluster, namespaces: string[]): Promise<Record<stri
 			const statuses = arr(path2(pod, ["status", "containerStatuses"]));
 			seen[`${namespace}/${str(path2(pod, ["metadata", "name"]))}`] = {
 				component: str(path2(pod, ["metadata", "labels", "app.kubernetes.io/component"])),
-				sandboxKind: str(path2(pod, ["metadata", "labels", "hephaestus.build/sandbox-kind"])),
 				uid: str(path2(pod, ["metadata", "uid"])),
 				node: str(path2(pod, ["spec", "nodeName"])),
 				phase: str(path2(pod, ["status", "phase"])),

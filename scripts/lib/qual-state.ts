@@ -1,6 +1,6 @@
 /**
  * Read-only views of the agent system's state, shared by drills.ts and bench.ts: the rows of
- * `agent_run`, `agent_sandbox`, `agent_action`, `llm_call_permit` and `llm_usage_event` as the
+ * `agent_run`, `agent_action`, `llm_call_permit` and `llm_usage_event` as the
  * Liquibase changelogs define them, and the reaper and outbox counters from each Pod's Prometheus text.
  * No query selects a payload, a recipient, a lane key or an idempotency key: they can hold personal data.
  */
@@ -56,19 +56,6 @@ const RUN = {
 } as const satisfies Shape;
 export type RunRow = RowOf<typeof RUN>;
 
-const SANDBOX = {
-	id: "string",
-	workspace_id: "number",
-	subject_key: "string",
-	kind: "string",
-	claim_name: "string",
-	state: "string",
-	created_at: "string",
-	last_used_at: "string",
-	shutdown_at: "string",
-} as const satisfies Shape;
-export type SandboxRow = RowOf<typeof SANDBOX>;
-
 const ACTION = {
 	id: "string",
 	workspace_id: "number?",
@@ -101,7 +88,6 @@ export type PermitRow = RowOf<typeof PERMIT>;
 export interface Snapshot {
 	at: string;
 	runs: RunRow[];
-	sandboxes: SandboxRow[];
 	actions: ActionRow[];
 	permits: PermitRow[];
 	errors: string[];
@@ -140,7 +126,7 @@ async function rows<S extends Shape>(
 export async function snapshot(cluster: Cluster, lookBackMinutes = 180): Promise<Snapshot> {
 	const errors: string[] = [];
 	const since = `now() - interval '${Math.max(1, Math.round(lookBackMinutes))} minutes'`;
-	const [runs, sandboxes, actions, permits, now] = await Promise.all([
+	const [runs, actions, permits, now] = await Promise.all([
 		rows(
 			cluster,
 			`SELECT id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, leased_until,
@@ -150,14 +136,6 @@ export async function snapshot(cluster: Cluster, lookBackMinutes = 180): Promise
 			errors,
 			"agent_run",
 			RUN,
-		),
-		rows(
-			cluster,
-			`SELECT id, workspace_id, subject_key, kind, claim_name, state, created_at, last_used_at, shutdown_at
-			   FROM agent_sandbox ORDER BY created_at`,
-			errors,
-			"agent_sandbox",
-			SANDBOX,
 		),
 		rows(
 			cluster,
@@ -180,7 +158,7 @@ export async function snapshot(cluster: Cluster, lookBackMinutes = 180): Promise
 		),
 		rows(cluster, "SELECT now() AS now", errors, "now", { now: "string" }),
 	]);
-	return { at: now[0]?.now ?? new Date().toISOString(), runs, sandboxes, actions, permits, errors };
+	return { at: now[0]?.now ?? new Date().toISOString(), runs, actions, permits, errors };
 }
 
 export interface UsageSummary {
@@ -260,7 +238,7 @@ export function parsePrometheus(text: string, keep?: RegExp): Sample[] {
 
 /** The counters and gauges the drills and the bench compare, by the metric names the server registers. */
 export const AGENT_METRICS =
-	/^(?:agent_run_|agent_sandbox_|action_|llm_pool_|llm_proxy_|llm_usage_|agent_job_|agent_queue_|conversation_turn_|gen_ai_|jvm_memory_used_bytes|jvm_gc_pause_seconds|jvm_gc_memory|process_cpu_usage|system_cpu_usage|hikaricp_connections|http_server_requests_seconds_count|executor_)/u;
+	/^(?:agent_run_|action_|llm_pool_|llm_proxy_|llm_usage_|agent_job_|agent_queue_|conversation_turn_|gen_ai_|jvm_memory_used_bytes|jvm_gc_pause_seconds|jvm_gc_memory|process_cpu_usage|system_cpu_usage|hikaricp_connections|http_server_requests_seconds_count|executor_)/u;
 
 /** Each server Pod's samples, by Pod name. A Pod whose scrape fails maps to its error. */
 export async function scrapeAll(
@@ -319,8 +297,6 @@ export function delta(
 export const REAPER_COUNTERS = [
 	["agent_run_reaped_total", ["kind", "outcome"]],
 	["agent_run_reaper_failure_total", []],
-	["agent_sandbox_reaped_total", ["kind", "reason"]],
-	["agent_sandbox_reaper_failure_total", []],
 	["action_ended_total", ["kind", "state"]],
 	["llm_pool_permits_expired_total", []],
 	["llm_pool_permit_abandoned_total", []],

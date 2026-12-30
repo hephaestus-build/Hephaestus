@@ -16,11 +16,11 @@ Record the release, image digests, node capacity, allocatable memory, reserves a
 Set a memory floor that leaves at least 1 GiB plus the eviction reserve.
 Stop new load before available memory crosses that floor.
 
-The test-only fixture uses namespace `capacity-bench-20261030` and a separate sandbox namespace.
+The test-only fixture uses namespace `capacity-bench-20261030`.
 It must have its own PostgreSQL and generated credentials.
 Do not copy sessions, provider keys or application data from another release.
 Block public routes and external delivery.
-Retain the private paths that the application needs: DNS, database, sandbox gateway and Kubernetes API.
+Retain the private paths that the application needs: DNS, database, runtime callback and object storage.
 
 ## 2. Prepare the replay
 
@@ -140,8 +140,8 @@ It opens one event subscription per identity and waits for terminal turn events 
 It records arrival scheduling, request send, first turn event, first answer text and completion.
 The existing polling driver remains a diagnostic path; its extra HTTP requests affect CPU measurements.
 
-Set the server's admission and its chart-derived sandbox quota together in the isolated release.
-Keep sandbox requests and limits unchanged.
+Set the server's admission limit in the isolated release.
+Keep runtime requests and limits unchanged.
 For each limit, use 40, 80 and 120 users with three turns and 30-second think time.
 Set the fake to 3-second first token, 500 output tokens and the recorded stream speed.
 
@@ -263,7 +263,7 @@ Measure `hikaricp_connections_pending`, acquisition timeouts and acquisition lat
 ## Recorded conversation baseline
 
 This measurement ran on release 0.95.0, with 4 vCPUs and 15.61 GiB of memory, before conversation turns ran in sandboxes.
-It does not describe the sandbox runtime.
+It does not describe the private runtime.
 Each case had 40 synthetic users, three turns each and 30 seconds between turns. The users arrived over one second.
 The deterministic provider used a first token at 3 seconds, 500 declared output tokens and 13 seconds per call.
 Each turn made one call, with no tools, reviews or provider throttles.

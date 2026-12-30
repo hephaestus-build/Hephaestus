@@ -89,7 +89,6 @@ export function podsSeen(lines: Line[]): Record<string, PodSeen & { firstRestart
 		for (const [name, value] of Object.entries(rec(line.sample))) {
 			const pod: PodSeen = {
 				component: str(path2(value, ["component"])),
-				sandboxKind: str(path2(value, ["sandboxKind"])),
 				uid: str(path2(value, ["uid"])),
 				node: str(path2(value, ["node"])),
 				phase: str(path2(value, ["phase"])),

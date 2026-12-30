@@ -441,23 +441,10 @@ await Promise.all([
 		`sudo -n kubectl logs -n capacity-bench-20261030 deploy/bench-server -c server --since-time=${startTimestamp}`,
 	),
 	collect("pods-app.json", "sudo -n kubectl get pods -n capacity-bench-20261030 -o json"),
-	collect(
-		"pods-sandbox.json",
-		"sudo -n kubectl get pods -n capacity-bench-20261030-sandboxes -o json",
-	),
-	collect(
-		"events-after.json",
-		"sudo -n kubectl get events -n capacity-bench-20261030-sandboxes -o json",
-	),
 	collect("events-app-after.json", "sudo -n kubectl get events -n capacity-bench-20261030 -o json"),
 ]);
-const podLists = await Promise.all([
-	readArtifact("pods-app.json"),
-	readArtifact("pods-sandbox.json"),
-]);
-const owned = podLists.flatMap((pods) =>
-	asArray(pods.items ?? [], "items").map((p) => asRecord(p, "pod")),
-);
+const pods = await readArtifact("pods-app.json");
+const owned = asArray(pods.items ?? [], "items").map((p) => asRecord(p, "pod"));
 await writeFile(
 	`${directory}/pods-after.json`,
 	JSON.stringify(

@@ -295,7 +295,7 @@ await describe("the host ports of a worktree", async () => {
 	const defaults = {
 		POSTGRES_PORT: 5432,
 		SERVER_PORT: 8080,
-		SANDBOX_API_PORT: 8081,
+		HEPHAESTUS_RUNTIME_PORT: 8081,
 		MAILPIT_SMTP_PORT: 1025,
 		MAILPIT_UI_PORT: 8025,
 		WEBAPP_PORT: 4200,
@@ -391,7 +391,7 @@ await describe("the host ports of a worktree", async () => {
 
 	await test("a file that the old guide set up by hand gets the ports it lacks, clear of other worktrees", async () => {
 		await checkout(async ({ envFile }) => {
-			await writeFile(envFile, "SERVER_PORT=8090\nSANDBOX_API_PORT=8091\n");
+			await writeFile(envFile, "SERVER_PORT=8090\nHEPHAESTUS_RUNTIME_PORT=8091\n");
 			assert.deepEqual(
 				await ensurePorts({
 					envFile,
@@ -409,12 +409,12 @@ await describe("the host ports of a worktree", async () => {
 			);
 			const values = await readEnvFile(envFile);
 			assert.equal(values.SERVER_PORT, "8090");
-			assert.equal(values.SANDBOX_API_PORT, "8091");
+			assert.equal(values.HEPHAESTUS_RUNTIME_PORT, "8091");
 		});
 	});
 
 	await test("an older main checkout keeps the defaults beside a worktree that the old guide set up, in either order", async () => {
-		const handSet = "SERVER_PORT=8090\nSANDBOX_API_PORT=8091\n";
+		const handSet = "SERVER_PORT=8090\nHEPHAESTUS_RUNTIME_PORT=8091\n";
 		// The hand-set worktree runs first, then the main checkout.
 		await checkout(async ({ envFile: worktree }) => {
 			await writeFile(worktree, handSet);
@@ -440,7 +440,7 @@ await describe("the host ports of a worktree", async () => {
 			assert.deepEqual(
 				await ensurePorts({
 					envFile: main,
-					others: [{ SERVER_PORT: "8090", SANDBOX_API_PORT: "8091" }],
+					others: [{ SERVER_PORT: "8090", HEPHAESTUS_RUNTIME_PORT: "8091" }],
 					created: false,
 					environment: {},
 				}),
