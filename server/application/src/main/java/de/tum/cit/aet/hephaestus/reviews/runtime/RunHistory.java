@@ -59,6 +59,7 @@ public class RunHistory {
     public OffsetPageDTO<RunSummaryDTO> list(long workspace, long account, @Nullable UUID review, int page, int size) {
         if (page < 0 || size < 1 || size > 100) throw new InvalidInputException("Choose a page of 1 to 100 runs.");
         return transactions.readOfWorkspace(workspace, () -> {
+            if (!memberships.hasAdminMembership(account, workspace)) throw missing();
             long count = history.countVisible(workspace, account, review);
             var rows = history.page(workspace, account, review, size, (long) page * size);
             return new OffsetPageDTO<>(rows, page, size, count, Math.toIntExact(Math.ceilDiv(count, size)));

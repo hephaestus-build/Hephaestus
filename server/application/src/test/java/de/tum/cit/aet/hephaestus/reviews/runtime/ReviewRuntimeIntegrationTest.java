@@ -65,9 +65,13 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
     private record Change(String base, String head, String title, Map<String, String> diffs) {}
 
     private static final String WORKFLOW = """
-        export default async ({targets, each, read}) => each("check", targets, async target => {
-          if (target.practice.key === "second-check") throw new Error("failed branch");
+        export default async ({targets, each, read, log}) => each("check", targets, async target => {
+          if (target.practice.key === "second-check") {
+            log("status", "The second check stopped before it could read the change.");
+            throw new Error("failed branch");
+          }
           const {pages} = await read("change", {op: "source", scope: "change"});
+          log("status", "Read the change to scripts/check-story-plays.ts and its test.");
           const cite = (path, line, count) => {
             const {source, revision, text} = pages.find(page => page.path === path);
             const lines = text.split("\\n");
@@ -313,7 +317,7 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     WITH published AS (
                         INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, runtime_package, created_at)
                         SELECT ?, 'default', COALESCE(MAX(version), 0) + 1, ?, jsonb_build_object('workflow.ts', ?::text),
-                            jsonb_build_object('source', ?::text, 'nodes', '["check","change"]'::jsonb,
+                            jsonb_build_object('source', ?::text, 'nodes', '["check","change","status"]'::jsonb,
                                 'roles', '[]'::jsonb, 'dependencies', '[]'::jsonb), now()
                         FROM workflow_version WHERE workspace_id=? AND workflow_key='default'
                         RETURNING workspace_id, workflow_key, id

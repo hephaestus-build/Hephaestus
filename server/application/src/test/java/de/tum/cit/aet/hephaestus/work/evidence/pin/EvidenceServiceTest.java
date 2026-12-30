@@ -248,6 +248,28 @@ class EvidenceServiceTest {
     }
 
     @Test
+    void shouldRequireTheOriginalSourceAndTheCurrentReaderAndReportLostCopies() {
+        var pin = capture();
+        var other = new PinnedSources.Access(7, 5, "run", run.toString(), 2, "PERSONAL");
+        when(index.hold(eq(7L), any())).thenReturn(true);
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(evidence.availability(reader, review, run, pin, 5)).isEqualTo("available");
+            when(sources.permits(other.authority(), "4", "a", List.of("origin")))
+                    .thenReturn(false);
+            assertThat(evidence.availability(reader, review, run, pin, 5)).isEqualTo("unavailable");
+            assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("available");
+            var row = stored.get().orElseThrow();
+            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "ready", row.version(), row.metadata())));
+            assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("expired");
+            stored.set(Optional.of(new ArtifactIndex.Stored(row.id(), now, "deleted", null, null)));
+            assertThat(evidence.availability(reader, review, run, pin, 3)).isEqualTo("deleted");
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    @Test
     void shouldRecheckSourceProofBeforeSavingAResult() {
         var pin = capture();
         when(index.hold(eq(7L), any())).thenReturn(true);

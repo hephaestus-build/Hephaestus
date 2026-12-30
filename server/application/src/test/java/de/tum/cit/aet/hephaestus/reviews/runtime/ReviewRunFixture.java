@@ -50,6 +50,11 @@ final class ReviewRunFixture {
             cursor = page.nextCursor();
         } while (cursor != null);
         assertThat(events.getLast().kind()).isEqualTo("end");
+        assertThat(steps.values())
+                .extracting(RunDetailDTO::value)
+                .contains(
+                        "Read the change to scripts/check-story-plays.ts and its test.",
+                        "The second check stopped before it could read the change.");
         for (var outcome : detail.outcomes()) {
             var found = history.evidence(reader, run, outcome.target());
             assertThat(found.state()).isEqualTo("available");
