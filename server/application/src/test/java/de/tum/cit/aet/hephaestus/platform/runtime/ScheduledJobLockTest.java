@@ -69,7 +69,6 @@ class ScheduledJobLockTest {
             Map.entry("AgentRunReaper#reap", "ROW"),
             Map.entry("ConversationTurnQueueSampler#sample", "LOCAL"),
             Map.entry("ConversationRetentionSweeper#sampleDeadlineMargin", "LOCAL"),
-            Map.entry("ConversationLiveHub#heartbeat", "LOCAL"),
             Map.entry("ReleaseCheckService#poll", "LOCAL"),
             Map.entry("GitHubAppSubscriptionMonitor#check", "LOCAL"),
             Map.entry("ReleaseHistory#report", "ROW"),

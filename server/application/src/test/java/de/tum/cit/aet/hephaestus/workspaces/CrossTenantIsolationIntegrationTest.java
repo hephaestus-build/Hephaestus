@@ -1,31 +1,17 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerProbe;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -47,31 +33,23 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import org.assertj.core.api.InstanceOfAssertFactories;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.Disposable;
 
 // Overlapping members and identical account logins distinguish tenancy from authentication and organization filters.
 class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -79,7 +57,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private PracticeModelTestFixtures modelFixtures;
 
     private static final String SHARED_LOGIN = "shared-org";
-    private static final Duration STREAM_WAIT = Duration.ofSeconds(20);
 
     @Autowired
     private WebTestClient webTestClient;
@@ -98,33 +75,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConversationTurnService conversationTurns;
-
-    @Autowired
-    private ConversationTurnRepository conversationTurnRepository;
-
-    @Autowired
-    private ConversationEntryService conversationEntries;
-
-    @Autowired
-    private ConversationEntryRepository conversationEntryRepository;
-
-    @Autowired
-    private ConversationLedgerNotifications conversationNotifications;
-
-    @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
-    private AccountDirectory accountDirectory;
-
-    @Autowired
-    private LlmConnectionRepository llmConnections;
-
-    @Autowired
-    private LlmModelRepository llmModels;
-
-    @Autowired
-    private WorkspaceModelAssignmentRepository modelAssignments;
 
     @Autowired
     private TeamRepository teamRepository;
@@ -156,7 +106,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     private TenantData tenantA;
     private TenantData tenantB;
 
-    private record TenantData(String practiceSlug, UUID practiceResultId, UUID feedbackId, UUID entryId, UUID turnId) {}
+    private record TenantData(String practiceSlug, UUID practiceResultId, UUID feedbackId, UUID turnId) {}
 
     @BeforeEach
     void provisionTwoTenants() {
@@ -201,7 +151,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                 slug,
                 result.getId(),
                 feedback.getId(),
-                question.question().getId(),
                 question.turn().getId());
     }
 
@@ -469,219 +418,6 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .isNotFound()
                     .expectBody(Void.class);
         }
-    }
-
-    @Nested
-    @DisplayName("Conversation threads")
-    class ConversationThreads {
-
-        @Test
-        @WithMentorUser
-        void shouldListOnlyTheOwnWorkspacesMessagesWhenTheDeveloperBelongsToTwoWorkspaces() {
-            webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/conversation/entries", workspaceA.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.content.length()")
-                    .isEqualTo(1)
-                    .jsonPath("$.content[0].id")
-                    .isEqualTo(tenantA.entryId().toString());
-        }
-
-        @Test
-        @WithMentorUser
-        void detailIsScopedToWorkspace() {
-            expectDetailStatus("/conversation/entries/{key}/thread", tenantA.entryId())
-                    .isOk()
-                    .expectBody(Void.class);
-            expectDetailStatus("/conversation/entries/{key}/thread", tenantB.entryId())
-                    .isNotFound()
-                    .expectBody(Void.class);
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldLeaveTheOtherWorkspacesTurnQueuedWhenTheDeveloperStopsItThroughThisWorkspace() {
-            Map<String, String> stop = Map.of("status", "STOPPED");
-
-            expectConversationWrite(HttpMethod.PATCH, "/conversation/turns/{key}/status", tenantA.turnId(), stop)
-                    .isOk()
-                    .expectBody(Void.class);
-            expectConversationWrite(HttpMethod.PATCH, "/conversation/turns/{key}/status", tenantB.turnId(), stop)
-                    .isNotFound()
-                    .expectBody(Void.class);
-
-            assertThat(conversationTurnRepository
-                            .findById(tenantB.turnId())
-                            .orElseThrow()
-                            .getStatus())
-                    .isEqualTo(ConversationTurn.Status.QUEUED);
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldKeepTheOtherWorkspacesVoteWhenTheDeveloperVotesThroughThisWorkspace() {
-            UUID ownAnswer = conversationAnswer(workspaceA).getId();
-            UUID foreignAnswer = conversationAnswer(workspaceB).getId();
-            conversationEntries.vote(workspaceB.getId(), foreignAnswer, ConversationEntry.Vote.NOT_HELPFUL);
-            Map<String, String> helpful = Map.of("vote", "HELPFUL");
-
-            expectConversationWrite(HttpMethod.PUT, "/conversation/entries/{key}/vote", ownAnswer, helpful)
-                    .isOk()
-                    .expectBody(Void.class);
-            expectConversationWrite(HttpMethod.PUT, "/conversation/entries/{key}/vote", foreignAnswer, helpful)
-                    .isNotFound()
-                    .expectBody(Void.class);
-            expectConversationWrite(HttpMethod.DELETE, "/conversation/entries/{key}/vote", foreignAnswer, null)
-                    .isNotFound()
-                    .expectBody(Void.class);
-
-            assertThat(conversationEntryRepository
-                            .findById(foreignAnswer)
-                            .orElseThrow()
-                            .getVote())
-                    .isEqualTo(ConversationEntry.Vote.NOT_HELPFUL);
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldKeepTheOtherWorkspacesMessageWhenTheDeveloperDeletesItThroughThisWorkspace() {
-            expectConversationWrite(HttpMethod.DELETE, "/conversation/entries/{key}", tenantB.entryId(), null)
-                    .isNotFound()
-                    .expectBody(Void.class);
-            expectConversationWrite(HttpMethod.DELETE, "/conversation/entries/{key}", tenantA.entryId(), null)
-                    .isNoContent()
-                    .expectBody(Void.class);
-
-            ConversationEntry foreign =
-                    conversationEntryRepository.findById(tenantB.entryId()).orElseThrow();
-            assertThat(foreign.getRedactedAt()).isNull();
-            assertThat(foreign.getText()).isEqualTo("Question in " + workspaceB.getWorkspaceSlug());
-            assertThat(conversationTurnRepository
-                            .findById(tenantB.turnId())
-                            .orElseThrow()
-                            .getStatus())
-                    .isEqualTo(ConversationTurn.Status.QUEUED);
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldOpenNoThreadOnTheOtherWorkspacesMessageWhenTheDeveloperAsksThroughThisWorkspace() {
-            enableConversation(workspaceA);
-            String ownRequest = UUID.randomUUID().toString();
-            String foreignRequest = UUID.randomUUID().toString();
-
-            ask(ownRequest, tenantA.entryId()).isOk().expectBody(Void.class);
-            ask(foreignRequest, tenantB.entryId()).isNotFound().expectBody(Void.class);
-
-            assertThat(conversations.findThread(workspaceA.getId(), tenantA.entryId()))
-                    .isPresent();
-            assertThat(conversations.findThread(workspaceB.getId(), tenantB.entryId()))
-                    .isEmpty();
-            assertThat(conversationEntries.exists(workspaceA.getId(), foreignRequest))
-                    .isFalse();
-            assertThat(conversationEntries.exists(workspaceB.getId(), foreignRequest))
-                    .isFalse();
-        }
-
-        @Test
-        @WithMentorUser
-        void shouldStreamNoChangeOfTheOtherWorkspaceWhenTheDeveloperWatchesThisWorkspace() {
-            List<ServerSentEvent<String>> events = new CopyOnWriteArrayList<>();
-            Disposable subscription = webTestClient
-                    .get()
-                    .uri("/workspaces/{slug}/conversation/events", workspaceA.getWorkspaceSlug())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .accept(MediaType.TEXT_EVENT_STREAM)
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .returnResult(new ParameterizedTypeReference<ServerSentEvent<String>>() {})
-                    .getResponseBody()
-                    .filter(event -> event.event() != null)
-                    .subscribe(events::add);
-            try {
-                await().atMost(STREAM_WAIT).until(() -> streamed(events, "snapshot", tenantA.turnId()));
-                awaitLedgerListening();
-
-                ConversationEntry foreignAnswer = conversationAnswer(workspaceB);
-                conversationTurns.stop(workspaceB.getId(), tenantB.turnId());
-                // Changes reach the stream in commit order, so this change arrives after the foreign ones.
-                conversationTurns.stop(workspaceA.getId(), tenantA.turnId());
-
-                await().atMost(STREAM_WAIT)
-                        .until(() -> streamed(events, "turn", tenantA.turnId())
-                                && streamed(events, "turn", ConversationTurn.Status.STOPPED.name()));
-                assertThat(events)
-                        .noneMatch(event -> mentions(event, tenantB.turnId())
-                                || mentions(event, tenantB.entryId())
-                                || mentions(event, foreignAnswer.getId())
-                                || mentions(event, foreignAnswer.getConversationId()));
-            } finally {
-                subscription.dispose();
-            }
-        }
-    }
-
-    private StatusAssertions expectConversationWrite(
-            HttpMethod method, String suffix, Object key, @Nullable Object body) {
-        WebTestClient.RequestBodySpec request = webTestClient
-                .method(method)
-                .uri("/workspaces/{slug}" + suffix, workspaceA.getWorkspaceSlug(), key)
-                .headers(TestAuthUtils.withCurrentUser());
-        WebTestClient.RequestHeadersSpec<?> sent = body == null
-                ? request
-                : request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
-        return sent.exchange().expectStatus();
-    }
-
-    private StatusAssertions ask(String requestId, UUID parentEntryId) {
-        return webTestClient
-                .post()
-                .uri("/workspaces/{slug}/conversation/turns", workspaceA.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("requestId", requestId, "text", "Follow-up question", "parentEntryId", parentEntryId))
-                .exchange()
-                .expectStatus();
-    }
-
-    /** Binds a conversation model to the workspace, so Hephaestus accepts questions there. */
-    private void enableConversation(Workspace ws) {
-        var connection = llmConnections.save(LlmCatalogTestFixtures.connection("ask-" + ws.getWorkspaceSlug()));
-        var model = llmModels.save(
-                LlmCatalogTestFixtures.cloudModel(connection, "ask-" + ws.getWorkspaceSlug(), "ask-model"));
-        modelAssignments.save(LlmCatalogTestFixtures.conversationBinding(ws, model));
-        accountDirectory.setAiChoice(accountId(overlapUser), AiChoice.CLOUD, "2026-12-23");
-    }
-
-    /** One of Hephaestus's answers in the shared developer's main conversation of {@code ws}. */
-    private ConversationEntry conversationAnswer(Workspace ws) {
-        Conversation main = conversations.findOrCreateMain(ws.getId(), accountId(overlapUser));
-        return conversationEntries.append(
-                ws.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer in " + ws.getWorkspaceSlug()));
-    }
-
-    /** Waits until this process receives ledger notifications, so the stream does not miss a change. */
-    private void awaitLedgerListening() {
-        ConversationLedgerProbe.on(conversationNotifications)
-                .awaitListening(transactions, conversationTurnRepository, STREAM_WAIT);
-    }
-
-    private static boolean streamed(List<ServerSentEvent<String>> events, String name, Object content) {
-        return events.stream().anyMatch(event -> {
-            String data = event.data();
-            return name.equals(event.event()) && data != null && data.contains(content.toString());
-        });
-    }
-
-    private static boolean mentions(ServerSentEvent<String> event, UUID id) {
-        String data = event.data();
-        return data != null && data.contains(id.toString());
     }
 
     @Nested

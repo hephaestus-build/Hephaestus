@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
@@ -68,7 +69,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
-import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationReplicaStreams;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -677,26 +677,19 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 ConversationLedgerEvents.ProgressChanged.class,
                 ConversationLedgerEvents.ProgressChanged::turnId,
                 active.getId());
-        // Both readers with a live stream signed in: fixture accounts start unclaimed, and the stream admits only an
-        // active account (MentorAuthorization.captureApp), as tokens issue only to one.
-        jdbc.update(
-                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?)", developerAccountId, other.getAccountId());
         for (var replica : replicas) {
-            assertThat(ConversationReplicaStreams.reconnect(beans, replica, workspaceId, developerAccountId))
+            assertThat(read(replica, workspaceId, developerAccountId))
                     .contains(secret);
         }
 
-        ConversationReplicaStreams.removeWhileSending(
-                beans, replicas.getFirst(), workspaceId, developerAccountId, () -> {
-                    if (retention) {
-                        jdbc.update(
-                                "UPDATE conversation_entry SET created_at = '2001-01-01' WHERE id = ?",
-                                removed.getId());
-                        beans.getBean(ConversationRetentionSweeper.class).sweepNow();
-                    } else {
-                        entries.deleteMessage(workspaceId, removed.getId());
-                    }
-                });
+        if (retention) {
+            jdbc.update(
+                    "UPDATE conversation_entry SET created_at = '2001-01-01' WHERE id = ?",
+                    removed.getId());
+            beans.getBean(ConversationRetentionSweeper.class).sweepNow();
+        } else {
+            entries.deleteMessage(workspaceId, removed.getId());
+        }
 
         assertThat(sandboxes.hasLive(workspaceId, activeRun.sandbox().subjectKey()))
                 .isFalse();
@@ -724,12 +717,12 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(delayed);
 
         for (var replica : replicas) {
-            // Neither replica has heard the removal. Both the replay and the reconnect use the database fence.
+            // Neither replica has heard the removal. Both the replay and a new read use the database fence.
             delayed.forEach(replica::deliver);
-            assertThat(ConversationReplicaStreams.reconnect(beans, replica, workspaceId, developerAccountId))
+            assertThat(read(replica, workspaceId, developerAccountId))
                     .contains("\"scopeEpoch\":1")
                     .doesNotContain(secret, active.getId().toString());
-            assertThat(ConversationReplicaStreams.reconnect(beans, replica, workspaceId, other.getAccountId()))
+            assertThat(read(replica, workspaceId, other.getAccountId()))
                     .contains("unrelated partial");
         }
         var ending = new ConversationTurnService.Ending(
@@ -775,10 +768,19 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                         frame.count(),
                         frame.data()));
             }
-            assertThat(ConversationReplicaStreams.reconnect(beans, replica, workspaceId, developerAccountId))
+            assertThat(read(replica, workspaceId, developerAccountId))
                     .contains("new partial")
                     .doesNotContain(secret);
         }
+    }
+
+    /** The conversation as the replica reads it for its owner. */
+    private String read(ConversationReplica replica, long workspace, long account) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            beans.getBean(OwnerScope.class).ofJob(account);
+            return beans.getBean(ObjectMapper.class)
+                    .writeValueAsString(replica.timeline().conversation(workspace, account));
+        }));
     }
 
     private static ObjectNode partialAnswer(ObjectMapper mapper, String text) {

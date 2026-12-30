@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationConcurrentWriteAdvice;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationControllerAdvice;
-import de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationController;
+import de.tum.cit.aet.hephaestus.mentor.conversation.web.MentorMessagesController;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewControllerAdvice;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
@@ -62,7 +62,7 @@ class AgentConflictScopeTest extends BaseUnitTest {
                 .contains(
                         AgentRunController.class,
                         LlmProxyController.class,
-                        ConversationController.class,
+                        MentorMessagesController.class,
                         PersonalAiController.class);
         assertThat(controllers)
                 .allSatisfy(controller -> assertThat(answering(controller, OptimisticLockingFailureException.class))

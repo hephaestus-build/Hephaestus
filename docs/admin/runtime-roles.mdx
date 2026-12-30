@@ -226,10 +226,8 @@ A queued turn does not spend its time limit.
 ### Live answers
 
 The server serves the live answer stream at `GET /api/workspaces/{slug}/conversation/events`.
-It sends a `ping` comment every 20 seconds.
 Every proxy between the browser and the server needs an idle timeout of at least 60 seconds ([Gateway routes](./helm-chart#gateway-routes)).
-A developer can have at most 10 open streams.
-When a server stops, it ends its live streams first. The browser connects to another server and gets the whole conversation again.
+When a server stops, the browser connects to another server and gets the whole conversation again.
 
 Slack receives one completed answer after the turn ends, and no live text.
 

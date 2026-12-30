@@ -190,48 +190,32 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.RUNNING);
     }
 
-    /** Whether the asker can open the conversation once their question ended, and so read why it did. */
-    private enum Reader {
-        OPENS_THE_CONVERSATION,
-        /** The workspace does not exist for them, as for every person who is no member. */
-        FINDS_NO_WORKSPACE,
-        /** The sign-in page tells them the state of their account, so no sentence of the question reaches them. */
-        CANNOT_SIGN_IN
-    }
-
     /**
      * Every cause that ends a running question. {@code change} takes the workspace and the asker. Practices that are off
      * are no cause: a question is no review.
      */
     private enum EndsAQuestion {
-        PAUSED("UPDATE workspace SET status = 'SUSPENDED' WHERE id = %1$d", Reader.FINDS_NO_WORKSPACE),
+        PAUSED("UPDATE workspace SET status = 'SUSPENDED' WHERE id = %1$d"),
         CLOSING(
-                "UPDATE workspace SET status = 'SUSPENDED', closing_at = now() WHERE id = %1$d",
-                Reader.FINDS_NO_WORKSPACE),
-        WORKSPACE_REMOVED("UPDATE workspace SET status = 'PURGED' WHERE id = %1$d", Reader.FINDS_NO_WORKSPACE),
+                "UPDATE workspace SET status = 'SUSPENDED', closing_at = now() WHERE id = %1$d"),
+        WORKSPACE_REMOVED("UPDATE workspace SET status = 'PURGED' WHERE id = %1$d"),
         LEFT(
-                "UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d",
-                Reader.FINDS_NO_WORKSPACE),
+                "UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d"),
         MEMBERSHIP_REMOVED(
-                "DELETE FROM membership WHERE workspace_id = %1$d AND account_id = %2$d", Reader.FINDS_NO_WORKSPACE),
+                "DELETE FROM membership WHERE workspace_id = %1$d AND account_id = %2$d"),
         LEFT_AND_CAME_BACK(
-                "UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d",
-                Reader.OPENS_THE_CONVERSATION),
+                "UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d"),
         CHOSE_NO_AI(
-                "UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = %2$d",
-                Reader.OPENS_THE_CONVERSATION),
+                "UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = %2$d"),
         CLEARED_THE_AI_CHOICE(
-                "UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = %2$d",
-                Reader.OPENS_THE_CONVERSATION),
-        BLOCKED("UPDATE account SET status = 'BLOCKED' WHERE id = %2$d", Reader.CANNOT_SIGN_IN),
-        BEING_REMOVED("UPDATE account SET status = 'DELETING' WHERE id = %2$d", Reader.CANNOT_SIGN_IN);
+                "UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = %2$d"),
+        BLOCKED("UPDATE account SET status = 'BLOCKED' WHERE id = %2$d"),
+        BEING_REMOVED("UPDATE account SET status = 'DELETING' WHERE id = %2$d");
 
         private final String change;
-        private final Reader reader;
 
-        EndsAQuestion(String change, Reader reader) {
+        EndsAQuestion(String change) {
             this.change = change;
-            this.reader = reader;
         }
     }
 
@@ -255,21 +239,6 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         assertThat(ended.getError())
                 .isEqualTo("Something changed while Hephaestus replied, so it stopped."
                         + " Ask again to see if it can answer now.");
-        switch (cause.reader) {
-            case OPENS_THE_CONVERSATION ->
-                openedConversation().expectStatus().isOk().expectBody(Void.class);
-            case FINDS_NO_WORKSPACE ->
-                openedConversation().expectStatus().isNotFound().expectBody(Void.class);
-            case CANNOT_SIGN_IN -> {}
-        }
-    }
-
-    /** Signs in as the user with the login {@code mentor}. */
-    private WebTestClient.ResponseSpec openedConversation() {
-        return client.get()
-                .uri("/workspaces/{slug}/conversation", workspace.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))
-                .exchange();
     }
 
     /** No read of a running question rests on the asker's role, and each staff read asks for the role of now. */

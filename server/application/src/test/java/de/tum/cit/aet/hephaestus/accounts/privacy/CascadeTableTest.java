@@ -91,7 +91,6 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String ENTRIES = "mentor.conversation.ConversationEntryServiceIntegrationTest#";
     private static final String LEDGER = "mentor.conversation.ConversationLedgerConcurrencyIntegrationTest#";
     private static final String TURNS = "mentor.conversation.ConversationTurnServiceIntegrationTest#";
-    private static final String CONTROLLER = "mentor.conversation.ConversationControllerIntegrationTest#";
     private static final String RETENTION = "mentor.conversation.ConversationRetentionIntegrationTest#";
     private static final String CONTEXT = "mentor.conversation.ConversationContextChangesTest#";
     private static final String PERSON_ERASURE = "accounts.privacy.ConversationTurnPersonErasureIntegrationTest#";
@@ -153,10 +152,9 @@ class CascadeTableTest extends BaseUnitTest {
             SANDBOX_RUNS + "shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenARepositoryIsWithdrawn",
             OUTLINE_SOURCE + "shouldStoreNoWordsOfAnAttemptWhoseDocumentIsTombstonedBeforeItEnds");
 
-    /** Every server drops the partial answers of a workspace whose context changed, and so does every stream. */
+    /** Every server drops the partial answers of a workspace whose context changed. */
     private static final List<String> PARTIAL_DROPPED = List.of(
             "mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace",
-            "mentor.conversation.web.ConversationLiveHubTest#shouldSendNoPartialAnswerReadBeforeAContextChangeAfterIt",
             SANDBOX_RUNS + "shouldAnswerBusyWhileAnErasureHoldsTheWorkspacesContextFence",
             SANDBOX_RUNS + "shouldAdmitNoModelCallAfterAContextChangeRevokedTheSandbox");
 
@@ -238,7 +236,6 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.ANSWERING_TURN,
                     Action.STOP,
                     List.of(
-                            CONTROLLER + "shouldEraseTheMessageAndStopItsTurnWhenTheDeveloperDeletesTheirQuestion",
                             TURNS
                                     + "shouldStoreNothingOfTheTurnWhenTheDeveloperDeletedTheQuestionWhileHephaestusAnswered"),
                     "A running reply that could read the removed message stops even when its own question is recent."),

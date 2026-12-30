@@ -566,38 +566,15 @@ After the turn, the results follow the rules of [Tool results](#tool-results).
 
 ## Live updates
 
-The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`ConversationLiveHub`).
+The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorMessagesController`).
 The browser authenticates the stream with its cookie, and a native client with `Authorization: Bearer`.
 
-- On each connect, the stream sends a `snapshot` of the conversation.
-- Then it sends `turn` and `entry` events. Each event carries the full DTO that the server reads after the notification.
-- The end of a turn sends one `entry` notification with the ids of the messages that it appended.
-  Tool results, summaries, and system entries are never shown, so the notification does not list them.
-- An erasure sends one notification for each conversation that shows a changed message.
-- A large end or erasure splits its notification, so that each payload stays below the 8000-byte limit of PostgreSQL.
-  The app does not show tool results and summaries, so their erasure sends no notification.
-- A comment `ping` keeps a quiet stream open through the proxy ([Server runtime](/admin/runtime-roles#live-answers)).
+- The server asks the runtime for the changes of the conversation once each second.
+- When the position of the session moved, the stream sends a `snapshot`, then `turn`, `entry` and `read` events.
+- Each `turn` and `entry` event carries the full DTO.
 - A stream belongs to the account that opened it.
-  When the stream opens, the server stamps the authority of the account (`MentorAuthorization.captureApp`).
-  If the account cannot read the conversation, the stream request gets 404.
-- The server admits each frame on its own: each snapshot, each event, and each `ping`.
-  In the transaction that sends the frame, it rechecks the stamp (`MentorAuthorization.recheck`).
-  The stamp needs an active account and a current membership in any role.
-  The server takes these guards after the history lock, and keeps them until the frame is sent.
-  Thus a revocation commits only after a frame that the server already admitted.
-- The server tries the account and workspace rows without a wait.
-  Any write to one of these rows holds it, for example an item event or a settings save.
-  While a writer holds a row, the frame waits and tries again, for about 2 seconds.
-  After that, the stream closes, and the client opens a new one.
-  A stream that opens while a writer holds a row gets `503` after the same wait, and the client tries again.
-- After a revocation, the server sends no frame and closes the stream.
-  A queued frame that the server read before the revocation is not sent.
-  Each server checks its own streams, so a removed member gets no more content on any server.
-- Each notification names the account whose conversation changed.
-  A server reads the change only when that account has a stream open on it.
-- Each snapshot and each read of a change runs in a read-only transaction.
-  That transaction binds the account of the stream with `OwnerScope.ofJob` ([Person-owned tables](/contributor/workspace-context#person-owned-tables)).
-  The read then returns only rows of that account.
+  The server checks the membership before and after each read (`MentorOperations.request`).
+  When the membership is gone, the server closes the stream.
 
 The stream has no replay log and ignores `Last-Event-ID`.
 The snapshot on each connect is the resume.
@@ -610,7 +587,6 @@ The snapshot carries `lastAnswerAt` and `lastReadAt`.
 The conversation has an unread answer when `lastAnswerAt` is later than `lastReadAt`.
 `PUT /workspaces/{slug}/conversation/read` moves `lastReadAt` of the main conversation forward.
 An earlier time changes nothing, so each device of the developer can send its own time.
-When the marker moves, the developer's other open streams get a `read` event with the new `lastReadAt` (`ConversationRead`).
 
 A message deletion or retention removal advances the main conversation's scope epoch in the transaction that removes the entries.
 A thread can search the whole tree, so the transaction cancels the tree's running attempts and revokes its sandbox credentials.
@@ -626,21 +602,13 @@ The server reads the epoch before the rows, in the same transaction.
 Thus a read never names a newer epoch than its rows.
 The client drops a read of an older epoch, so a late response cannot show withdrawn messages again.
 
-A live send shares the owner's history lock from its epoch check through one transport handoff.
-The removal transaction takes the exclusive form of that lock before it advances the epoch.
-A removal therefore commits before the check or after the writer releases the lock.
-
-The SSE writer holds the lock for one event or reconnect snapshot.
-It stops the connection if the socket write takes more than one second.
+The server stops the connection if a socket write takes more than one second.
 The client reconnects to get a new snapshot.
-If a live read fails, the server sends a retry time and closes the stream so the client reconnects after that delay.
 
 The model proxy hands one buffered request to the connected channel under the lock.
 The lock ends when the handoff returns, without waiting for the response.
 
 One `LISTEN` connection serves each server replica.
-`ConversationLiveHub` limits the streams of each account in a workspace ([Server runtime](/admin/runtime-roles#live-answers)).
-A stream whose queue of 256 events overflows gets a new snapshot.
 
 ## Context of a turn
 
@@ -1026,7 +994,7 @@ The model read the words when the claim returned them, so the receipt does not l
 ## Limits
 
 This table gives the fixed limits that only contributors change.
-[Server runtime § Turn limits](/admin/runtime-roles#turn-limits) gives the operator settings and their defaults, and [Live answers](/admin/runtime-roles#live-answers) the stream limits.
+[Server runtime § Turn limits](/admin/runtime-roles#turn-limits) gives the operator settings and their defaults.
 [Sandbox gateway](/admin/runtime-roles#sandbox-gateway) gives the request bound of the gateway (`SANDBOX_API_MAX_REQUEST_BYTES`).
 
 | Limit | Value | Where |
