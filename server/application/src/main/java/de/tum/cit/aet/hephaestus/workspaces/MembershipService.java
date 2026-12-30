@@ -22,7 +22,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -156,12 +155,6 @@ public class MembershipService {
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, before, snapshot(member)));
         return memberships.save(member);
-    }
-
-    /** Share-locks the account's current membership until the caller's transaction ends, and says whether it has one. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdStandingMembership(long workspaceId, long accountId) {
-        return !memberships.lockStandingMembership(workspaceId, accountId).isEmpty();
     }
 
     @Transactional(readOnly = true)
