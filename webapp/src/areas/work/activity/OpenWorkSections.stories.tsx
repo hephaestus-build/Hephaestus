@@ -57,9 +57,9 @@ export const Default = meta.story({
 		const asked = await canvas.findAllByText("Review requested");
 		await expect(asked.length).toBeGreaterThan(0);
 		// A reviewer's own verdict stands on the face, also where the decision of the whole differs.
-		await expect(
-			canvas.getAllByRole("img", { name: "Bob Brenner: Changes requested" }).length,
-		).toBeGreaterThan(0);
+		// The tool's row loads with its tool, so the faces come after the first paint.
+		const verdicts = await canvas.findAllByRole("img", { name: "Bob Brenner: Changes requested" });
+		await expect(verdicts.length).toBeGreaterThan(0);
 		// What waits on others is folded, with its count, until asked for.
 		const waiting = canvas.getByRole("button", { name: /Waiting on others/u });
 		await expect(waiting).toHaveAccessibleName("Waiting on others · 7");

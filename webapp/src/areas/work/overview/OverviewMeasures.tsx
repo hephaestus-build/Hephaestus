@@ -120,7 +120,11 @@ function Measure({
 					<span className="font-semibold">
 						<InlineLink
 							tone="inherit"
-							render={measure.total > 0 ? listLink?.(measure.query) : undefined}
+							render={
+								measure.total > 0 && measure.query !== undefined
+									? listLink?.(measure.query)
+									: undefined
+							}
 						>
 							{formatNumber(measure.total)}
 						</InlineLink>

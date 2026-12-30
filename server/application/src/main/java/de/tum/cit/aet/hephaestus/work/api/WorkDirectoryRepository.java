@@ -46,8 +46,13 @@ interface WorkDirectoryRepository extends Repository<Item, Long> {
           AND (i.connection_id IS NOT NULL OR sent.id IS NOT NULL)
         """;
 
-    @NativeQuery(CANDIDATES + " AND i.id<:before ORDER BY i.id DESC LIMIT :batch")
-    List<Candidate> page(long workspaceId, long accountId, long before, int batch);
+    /** @param tool the stored code of a tool, or null for every tool; a submission stores none and passes */
+    @NativeQuery(CANDIDATES + """
+        AND i.id<:before AND (CAST(:tool AS text) IS NULL OR i.source_tool IS NULL OR i.source_tool=:tool)
+        AND (CAST(:kind AS text) IS NULL OR i.kind=:kind) ORDER BY i.id DESC LIMIT :batch
+        """)
+    List<Candidate> page(
+            long workspaceId, long accountId, long before, @Nullable String tool, @Nullable String kind, int batch);
 
     @NativeQuery(CANDIDATES + " AND i.id=ANY(CAST(:ids AS bigint[]))")
     List<Candidate> current(long workspaceId, long accountId, Long[] ids);

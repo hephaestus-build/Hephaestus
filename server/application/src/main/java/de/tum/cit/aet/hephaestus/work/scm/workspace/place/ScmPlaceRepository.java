@@ -130,4 +130,11 @@ interface ScmPlaceRepository extends Repository<User, Long> {
         FROM actor JOIN "user" u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
         """, nativeQuery = true)
     List<Account> actors(long workspaceId, long connectionId, Long[] issues, Long[] changes);
+
+    /** These stored accounts. An account whose person was erased is left out. */
+    @Query(value = "SELECT" + " " + ACCOUNT + """
+        FROM "user" u WHERE u.id = ANY(CAST(:users AS bigint[])) AND u.type IN ('USER', 'BOT')
+          AND u.login IS NOT NULL AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
+        """, nativeQuery = true)
+    List<Account> accounts(long workspaceId, Long[] users);
 }

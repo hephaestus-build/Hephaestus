@@ -1,9 +1,11 @@
-import type { ActivityPeople, SourceActivitySummary } from "@/api/types.gen";
+import type { ActivityPeople, ActivitySourcePeople, SourceActivitySummary } from "@/api/types.gen";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type {
 	OverviewCoverage,
 	OverviewMeasure,
 	OverviewNewcomer,
+	OverviewOpenWork,
 	OverviewYear,
 	WorkOverviewData,
 } from "./work-overview";
@@ -22,6 +24,15 @@ export interface OverviewReads {
 	year?: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
+	/**
+	 * The read of the people of each code tool, `getActivityBySourceOptions`, or the one read of
+	 * the tool that the page is narrowed to. Its days give the requests opened and merged.
+	 */
+	sources?: readonly { provider: string; people: ActivityPeople }[];
+	/** The requests of a code tool in its own word: "Pull requests", "Merge requests". */
+	requestLabel?: (provider: string) => string | undefined;
+	/** The open requests of each code tool by lane, as `openWorkFromLanes` gives them from the counts of work. */
+	openWork?: readonly OverviewOpenWork[];
 }
 
 const DAY_MS = 24 * 3_600_000;
@@ -64,6 +75,74 @@ export function newcomersOf(people: ActivityPeople): OverviewNewcomer[] {
 		}
 	}
 	return rows.sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+/** The start of every UTC day of a period, oldest first. */
+function daysOf(from: Date, to: Date): number[] {
+	const starts: number[] = [];
+	for (
+		let start = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
+		start < to.getTime();
+		start += DAY_MS
+	) {
+		starts.push(start);
+	}
+	return starts;
+}
+
+const REQUEST_ACTIONS = [
+	{ action: "PULL_REQUEST_OPENED", verb: "opened" },
+	{ action: "PULL_REQUEST_MERGED", verb: "merged" },
+] as const;
+
+/** The reads of the people by source as the overview takes them. A source that the reader may not see has no part. */
+export function sourcesOf(
+	groups: readonly ActivitySourcePeople[],
+): NonNullable<OverviewReads["sources"]> {
+	return groups.flatMap(({ source, people }) =>
+		isVisibleReference(source) ? [{ provider: source.origin.provider, people }] : [],
+	);
+}
+
+/**
+ * The requests that each code tool opened and merged per day, in the tool's word for a request.
+ * A tool counts over all its sources: two organizations of one tool are one row. The read of the
+ * people has no count of the period before and no filter for a list, so these rows have neither.
+ * A tool that does not name its requests has no row.
+ */
+export function requestMeasuresOf(
+	sources: NonNullable<OverviewReads["sources"]>,
+	requestLabel: NonNullable<OverviewReads["requestLabel"]>,
+): OverviewMeasure[] {
+	const tools = [...new Set(sources.map(({ provider }) => provider))];
+	return tools.flatMap((provider) => {
+		const label = requestLabel(provider);
+		const reads = sources.filter((source) => source.provider === provider);
+		const [first] = reads;
+		if (label === undefined || first === undefined) {
+			return [];
+		}
+		const starts = daysOf(first.people.from, first.people.to);
+		return REQUEST_ACTIONS.map(({ action, verb }) => {
+			const byDay = new Map<number, number>();
+			for (const { people } of reads) {
+				for (const { start, actions } of people.actionSeries.days) {
+					const done = actions.find(({ kind }) => kind === action)?.count ?? 0;
+					byDay.set(start.getTime(), (byDay.get(start.getTime()) ?? 0) + done);
+				}
+			}
+			const buckets = starts.map((start) => ({ start, count: byDay.get(start) ?? 0 }));
+			return {
+				key: `${provider}:${action}`,
+				provider,
+				kind: "scm.pull_request",
+				label: `${label} ${verb}`,
+				total: buckets.reduce((sum, { count }) => sum + count, 0),
+				bucket: "DAY" as const,
+				buckets,
+			};
+		});
+	});
 }
 
 /** One row per count of one tool, with the same count of the previous period. Tools never add up. */
@@ -109,18 +188,7 @@ export function measuresOf(
 			measure.previous = (measure.previous ?? 0) + row.count;
 		}
 	}
-	const starts: number[] = [];
-	for (
-		let start = Date.UTC(
-			summary.current.from.getUTCFullYear(),
-			summary.current.from.getUTCMonth(),
-			summary.current.from.getUTCDate(),
-		);
-		start < summary.current.to.getTime();
-		start += DAY_MS
-	) {
-		starts.push(start);
-	}
+	const starts = daysOf(summary.current.from, summary.current.to);
 	// A day without a count is a day with none: the shape of the period needs its empty days.
 	return [...measures.values()].map((measure) => ({
 		...measure,
@@ -156,8 +224,8 @@ export function yearsOf(
 }
 
 /**
- * The overview that today's reads can fill: what needs the reader, how complete the history is,
- * new contributors, the counts per tool and the year of each tool. A block that no read gives is
+ * The overview that today's reads can fill: how complete the history is, new contributors, the
+ * counts per tool, the open requests by lane and the year of each tool. A block that no read gives is
  * left out, so the page shows nothing for it.
  */
 export function overviewFromReads({
@@ -166,9 +234,15 @@ export function overviewFromReads({
 	summary,
 	year,
 	activityLabel,
+	sources,
+	requestLabel,
+	openWork,
 }: OverviewReads): WorkOverviewData {
 	const newcomers = people === undefined ? [] : newcomersOf(people);
-	const measures = summary === undefined ? [] : measuresOf(summary, activityLabel);
+	const measures = [
+		...(requestLabel === undefined ? [] : requestMeasuresOf(sources ?? [], requestLabel)),
+		...(summary === undefined ? [] : measuresOf(summary, activityLabel)),
+	];
 	const years = year === undefined ? [] : yearsOf(year, activityLabel);
 	const counted = summary?.current ?? people;
 	return {
@@ -178,6 +252,7 @@ export function overviewFromReads({
 		},
 		coverage: people === undefined ? undefined : coverageOf(people),
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
+		openWork: openWork !== undefined && openWork.length > 0 ? openWork : undefined,
 		measures: measures.length > 0 ? measures : undefined,
 		years: years.length > 0 ? { tools: years } : undefined,
 	};

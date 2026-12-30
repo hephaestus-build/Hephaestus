@@ -1,5 +1,11 @@
-import { Link, linkOptions, useLocation, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import {
+	lazyRouteComponent,
+	Link,
+	linkOptions,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
+import { Suspense, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { listReviewedPracticesOptions } from "@/api/@tanstack/react-query.gen";
@@ -9,11 +15,17 @@ import type { ReviewPracticeFilters } from "@/areas/reviews/practice-trace/Revie
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
 import { useDetailLink } from "@/components/patterns/details/DetailBoundary";
 import { InlineLink } from "@/components/ui/inline-link";
+import { LevelLoading } from "@/integrations/levels/LevelStates";
 
 import { LiveReviewContent } from "./-LiveReviewContent";
 import { OwnObservationDetail } from "./-OwnObservationDetail";
 import type { ReviewPlace } from "./-review-search";
-import { ReviewLevelRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
+
+/** Only an admin opens the workspace view of a review. */
+const ReviewLevelRead = lazyRouteComponent(
+	async () => import("./admin/practices/reviews/-PracticeReviewDrawer"),
+	"ReviewLevelRead",
+);
 
 interface ReviewTarget {
 	workspaceSlug: string;
@@ -46,7 +58,9 @@ export function ReviewDetailContent({
 				// A review without workflow runs is a reading column, also on a wide page.
 				<div className="max-w-3xl">
 					{view === "workspace" ? (
-						<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+						<Suspense fallback={<LevelLoading label="Loading review…" />}>
+							<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+						</Suspense>
 					) : (
 						<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
 					)}

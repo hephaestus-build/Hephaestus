@@ -290,6 +290,8 @@ export { getStep } from "./sdk/getStep.gen.js";
 export { getStoppedGitLabProjects } from "./sdk/getStoppedGitLabProjects.gen.js";
 export { getUserSettings } from "./sdk/getUserSettings.gen.js";
 export { getUsersWithTeams } from "./sdk/getUsersWithTeams.gen.js";
+export { getWorkCounts } from "./sdk/getWorkCounts.gen.js";
+export { getWorkDurations } from "./sdk/getWorkDurations.gen.js";
 export { getWorkItem } from "./sdk/getWorkItem.gen.js";
 export { getWorkOptions } from "./sdk/getWorkOptions.gen.js";
 export { getWorkSources } from "./sdk/getWorkSources.gen.js";

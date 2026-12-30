@@ -112,7 +112,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var item = items.importRoot(new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null), connection);
         String id = Long.toString(item.itemId());
 
-        get(reader, ITEMS)
+        get(reader, ITEMS + "?tool=SLACK")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -124,7 +124,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo("SLACK")
                 .jsonPath("$.content[0].reference.place.title")
                 .isEqualTo("engineering")
-                .jsonPath("$.content[0].lastActivityKind")
+                .jsonPath("$.content[0].lastEventKind")
                 .isEqualTo("REPLY");
         get(reader, ITEMS + "/" + id)
                 .expectStatus()
@@ -142,7 +142,7 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(ANSWER)
                 .jsonPath("$.discussion.messages[1].reply")
                 .isEqualTo(true);
-        get(former, ITEMS)
+        get(former, ITEMS + "?tool=SLACK")
                 .expectStatus()
                 .isOk()
                 .expectBody()

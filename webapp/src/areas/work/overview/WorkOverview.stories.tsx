@@ -25,7 +25,8 @@ const links = {
 	placeLink: (key: string) => link(`place:${key}`),
 	personLink: (key: string) => link(`person:${key}`),
 	itemLink: (id: string, at?: string) => link(at === undefined ? `item:${id}` : `item:${id}@${at}`),
-	chartLink: (chart: string) => link(`chart:${chart}`),
+	chartLink: (chart: string, provider?: string) =>
+		link(provider === undefined ? `chart:${chart}` : `chart:${chart}:${provider}`),
 };
 
 // The story world with the amounts and the extremes of real work, on the story clock.
@@ -34,10 +35,10 @@ const WORLD = overviewWorld();
 const REPOSITORY = "gh:a/tidewater";
 
 /**
- * The Overview of the Work page, over its table: charts in a fixed order. The first two that the
- * connected tools supply stand open side by side, and "Show all charts" opens every other one in
- * place. Every number and mark opens the work that it counts. A chart with no data is absent: it
- * has no heading and no empty state. No number adds two tools.
+ * The Overview of the Work page, over its table: one card per connected tool, then the charts in a
+ * fixed order behind "Show all charts". Every number and mark opens the work that it counts. A
+ * card or chart with no data is absent: it has no heading and no empty state. No number adds two
+ * tools.
  *
  * Every story but the states reads the story world, so each chart shows amounts in the shape of
  * real work: five tools, 26 weeks, requests that are open for a day and for a year.
@@ -67,18 +68,25 @@ const slot = (text: string) => (
 );
 
 /**
- * The whole workspace, with tools that supply states: "Open work" with the pull requests and the
- * merge requests by status, and "Activity" beside it. The other charts are closed.
+ * The whole workspace: one card per connected tool with that tool's own counts, and every chart
+ * behind "Show all charts", each under the name of its tool.
  */
 export const Workspace = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: "Overview", level: 2 })).toBeVisible();
-		await expect(
-			canvas.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual(["Open work", "Activity"]);
+		await expect(canvas.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+		for (const tool of ["GitHub", "GitLab", "Slack", "Outline"]) {
+			await expect(canvas.getByRole("button", { name: tool })).toBeVisible();
+		}
+		// A card names the lane of its tool's requests that wait for a review.
+		await expect(canvas.getAllByText(/review requested/u).length).toBeGreaterThan(0);
+		opened.mockClear();
+		await userEvent.click(canvas.getByRole("button", { name: "GitHub" }));
+		await expect(opened).toHaveBeenLastCalledWith("chart:measures:GITHUB");
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		await expect(await canvas.findByRole("button", { name: "Show fewer charts" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: /^Pull requests/u, level: 4 })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: /^Merge requests/u, level: 4 })).toBeVisible();
-		opened.mockClear();
 		// The name of a lane opens its requests, and "Show all" every open request of the type.
 		const lanes = canvas.getByRole("list", { name: "Open pull requests" });
 		await userEvent.click(within(lanes).getByRole("button", { name: "Review requested" }));
@@ -115,8 +123,8 @@ const {
 } = worldOverview(WORLD);
 
 /**
- * A workspace with Slack and Outline and no code: no tool supplies states or steps, so "Activity"
- * and the channels and collections stand open, and no chart of requests is there.
+ * A workspace with Slack and Outline and no code: a card for each of the two, and among the charts
+ * no chart of requests, because no tool supplies states or steps.
  */
 export const SlackAndOutlineOnly = meta.story({
 	args: {
@@ -133,10 +141,12 @@ export const SlackAndOutlineOnly = meta.story({
 			},
 		},
 	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
-		).toStrictEqual(["Activity"]);
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: "Slack" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Outline" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "GitHub" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		await expect(await canvas.findByRole("heading", { name: "Activity" })).toBeVisible();
 		await expect(canvas.getByRole("tab", { name: /Channels/u })).toBeVisible();
 		await expect(canvas.getByRole("tab", { name: /Collections/u })).toBeVisible();
 		for (const absent of ["Open work", "Time to merge", "Code reviews"]) {
@@ -156,16 +166,22 @@ export const WorkspacePhone = meta.story({
 
 /** One repository: one tool. */
 export const Repository = meta.story({
-	args: { state: { status: "ready", overview: worldOverview(WORLD, { placeId: REPOSITORY }) } },
+	args: {
+		charts: { open: true, onOpenChange: fn() },
+		state: { status: "ready", overview: worldOverview(WORLD, { placeId: REPOSITORY }) },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: /^Merge requests/u, level: 4 })).toBeNull();
 		await expect(canvas.getByRole("heading", { name: /^Pull requests/u, level: 4 })).toBeVisible();
 	},
 });
 
-/** A Slack channel: no requests and no reviews. Its messages are its one count, so "Activity" stands alone. */
+/** A Slack channel: no requests and no reviews. Its messages are its one count. */
 export const Channel = meta.story({
-	args: { state: { status: "ready", overview: worldOverview(WORLD, { placeId: "sl:dev-core" }) } },
+	args: {
+		charts: { open: true, onOpenChange: fn() },
+		state: { status: "ready", overview: worldOverview(WORLD, { placeId: "sl:dev-core" }) },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: /^Pull requests/u, level: 4 })).toBeNull();
 		await expect(canvas.getByRole("heading", { name: "Activity" })).toBeVisible();

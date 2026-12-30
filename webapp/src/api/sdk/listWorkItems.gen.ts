@@ -11,7 +11,9 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List work you can read, newest additions first
+ * List the work that a query selects and that you can open in its tool
+ *
+ * Without a tool and a kind the list holds pull requests, merge requests and issues. Threads, documents and boards take only tool and kind. The counts of the same query give the number of the items.
  */
 export const listWorkItems = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkItemsData, ThrowOnError>,

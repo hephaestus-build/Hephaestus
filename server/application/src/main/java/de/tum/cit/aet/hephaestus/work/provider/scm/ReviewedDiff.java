@@ -26,13 +26,17 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.diff.HistogramDiff;
 import org.eclipse.jgit.diff.RawText;
@@ -45,6 +49,7 @@ import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.TreeFilter;
+import org.eclipse.jgit.util.io.DisabledOutputStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -59,7 +64,24 @@ public class ReviewedDiff {
     private final RepositoryReadAccess access;
     private final ScmLinks links;
 
-    public @Nullable WorkChangesDTO current(
+    /** One commit as Git holds it. Its author fields stay in the mirror: the tool's account names the author. */
+    public record CommitLine(String sha, String title, Instant authoredAt) {}
+
+    /**
+     * What the mirror holds between the target and the head.
+     *
+     * @param commits the newest {@link #COMMITS} of the range, oldest first
+     * @param totalCommits every commit of the range, or null beyond {@link #COUNTED_COMMITS}
+     */
+    public record Current(
+            @Nullable WorkChangesDTO changes,
+            List<CommitLine> commits,
+            @Nullable Integer totalCommits) {}
+
+    static final int COMMITS = 100;
+    static final int COUNTED_COMMITS = 1000;
+
+    public @Nullable Current current(
             ItemRef item,
             long accountId,
             ProviderReference.Visible work,
@@ -85,11 +107,44 @@ public class ReviewedDiff {
                         .isEmpty()
                 || !authors.partlyErased(List.of(item)).isEmpty()) return null;
         try {
-            return git.read(
-                    new RepositoryKey(item.workspaceId(), repositoryId),
-                    repo -> files(repo, work, ObjectId.fromString(target), ObjectId.fromString(head), links));
+            return git.read(new RepositoryKey(item.workspaceId(), repositoryId), repo -> {
+                var from = ObjectId.fromString(target);
+                var to = ObjectId.fromString(head);
+                var base = RepositoryDiff.reviewBase(repo, from, to);
+                if (base == null) return null;
+                return commits(repo, base, to, files(repo, work, from, to, links));
+            });
         } catch (GitRepositoryManager.GitOperationException missing) {
             return null;
+        }
+    }
+
+    static Current commits(Repository repo, ObjectId base, ObjectId head, @Nullable WorkChangesDTO changes)
+            throws IOException {
+        var shown = new ArrayList<RevCommit>();
+        Integer total = 0;
+        // No topological sort: it reads the whole range before the first commit, so no limit could stop it.
+        try (var walk = new RevWalk(repo)) {
+            walk.setRetainBody(false);
+            walk.markStart(walk.parseCommit(head));
+            walk.markUninteresting(walk.parseCommit(base));
+            for (var commit = walk.next(); commit != null; commit = walk.next()) {
+                if (total == COUNTED_COMMITS) {
+                    total = null;
+                    break;
+                }
+                total++;
+                if (shown.size() < COMMITS) shown.add(commit);
+            }
+            var commits = new ArrayList<CommitLine>();
+            for (var commit : shown.reversed()) {
+                walk.parseBody(commit);
+                commits.add(new CommitLine(
+                        commit.name(),
+                        plain(commit.getShortMessage()),
+                        commit.getAuthorIdent().getWhenAsInstant()));
+            }
+            return new Current(changes, commits, total);
         }
     }
 
@@ -101,32 +156,46 @@ public class ReviewedDiff {
         var files = new ArrayList<WorkChangesDTO.WorkFileDTO>();
         int remaining = 240;
         int characters = 64000;
+        int total = 0;
         try (var walk = new RevWalk(repo);
                 var trees = new TreeWalk(repo)) {
             walk.setRetainBody(false);
             var before = walk.parseCommit(base);
             var after = walk.parseCommit(head);
+            var renames = renames(repo, before, after);
+            var renamed = Set.copyOf(renames.values());
             trees.addTree(before.getTree());
             trees.addTree(after.getTree());
             trees.setRecursive(true);
             trees.setFilter(TreeFilter.ANY_DIFF);
             while (trees.next()) {
-                if (files.size() == 100) return new WorkChangesDTO(base.name(), head.name(), files, true);
                 var path = trees.getPathString();
+                boolean removed = trees.getFileMode(1).equals(FileMode.MISSING);
+                if (removed && renamed.contains(path)) continue;
+                total++;
+                if (files.size() == 100) continue;
                 if (path.length() > 1024 || !Arrays.equals(trees.getRawPath(), path.getBytes(StandardCharsets.UTF_8)))
                     return null;
-                boolean removed = trees.getFileMode(1).equals(FileMode.MISSING);
-                String status =
-                        removed ? "DELETED" : trees.getFileMode(0).equals(FileMode.MISSING) ? "ADDED" : "MODIFIED";
+                String previous = removed ? null : renames.get(path);
+                if (previous != null && previous.length() > 1024) return null;
+                String status = removed
+                        ? "DELETED"
+                        : previous != null
+                                ? "RENAMED"
+                                : trees.getFileMode(0).equals(FileMode.MISSING) ? "ADDED" : "MODIFIED";
                 String url = links.file(work, removed ? base.name() : head.name(), path);
-                var change = patch(blob(repo, before, path), blob(repo, after, path));
+                var old = blob(repo, before, previous == null ? path : previous);
+                var next = blob(repo, after, path);
+                var change = patch(old, next);
                 var shown = new ArrayList<EvidencePiece.Line>();
+                var hunks = new ArrayList<WorkChangesDTO.WorkHunkDTO>();
                 boolean partial = change == null;
                 if (change != null) {
                     var headers = HEADER.matcher(change.text());
                     boolean found = headers.find();
                     while (found) {
                         int start = headers.start();
+                        var hunkHeader = headers.toMatchResult();
                         found = headers.find();
                         String hunk = change.text()
                                 .substring(
@@ -145,6 +214,13 @@ public class ReviewedDiff {
                             break;
                         }
                         shown.addAll(lines);
+                        hunks.add(new WorkChangesDTO.WorkHunkDTO(
+                                hunkHeader.group(),
+                                Integer.parseInt(hunkHeader.group(1)),
+                                hunkHeader.group(2) == null ? 1 : Integer.parseInt(hunkHeader.group(2)),
+                                Integer.parseInt(hunkHeader.group(3)),
+                                hunkHeader.group(4) == null ? 1 : Integer.parseInt(hunkHeader.group(4)),
+                                lines.size()));
                         remaining -= lines.size();
                         characters -= hunk.length();
                     }
@@ -156,10 +232,26 @@ public class ReviewedDiff {
                         change == null ? null : change.deletions(),
                         url,
                         shown,
-                        partial));
+                        partial,
+                        previous == null ? null : plain(previous),
+                        (old == null || next == null) ? null : (RawText.isBinary(old) || RawText.isBinary(next)),
+                        hunks));
             }
         }
-        return new WorkChangesDTO(base.name(), head.name(), files, false);
+        return new WorkChangesDTO(base.name(), head.name(), files, total > files.size(), total);
+    }
+
+    /** The new path of each file that Git reads as a rename, with its path before. */
+    private static Map<String, String> renames(Repository repo, RevCommit before, RevCommit after) throws IOException {
+        var renames = new HashMap<String, String>();
+        try (var formatter = new DiffFormatter(DisabledOutputStream.INSTANCE)) {
+            formatter.setRepository(repo);
+            formatter.setDetectRenames(true);
+            for (var entry : formatter.scan(before.getTree(), after.getTree()))
+                if (entry.getChangeType() == DiffEntry.ChangeType.RENAME)
+                    renames.put(entry.getNewPath(), entry.getOldPath());
+        }
+        return renames;
     }
 
     record Location(
