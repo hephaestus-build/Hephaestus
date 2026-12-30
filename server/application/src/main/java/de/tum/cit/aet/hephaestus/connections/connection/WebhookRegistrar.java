@@ -293,12 +293,14 @@ public class WebhookRegistrar {
                 connection.getLifecycleGeneration(),
                 connection.getCredentialsGeneration(),
                 connection.getConfig(),
-                source
-                        ? accounts.providerAccount(ref.workspaceId())
-                                .map(WorkspaceProviderAccounts.ProviderAccount::accountLogin)
-                                .orElse(null)
-                        : null,
-                source ? repositories.followedIds(ref.workspaceId()) : Set.of(),
+                connection.getRoot() != null
+                        ? connection.getRoot().path()
+                        : source
+                                ? accounts.providerAccount(ref.workspaceId(), ref.connectionId())
+                                        .map(WorkspaceProviderAccounts.ProviderAccount::accountLogin)
+                                        .orElse(null)
+                                : null,
+                source ? repositories.followedIds(ref.workspaceId(), ref.connectionId()) : Set.of(),
                 registrations.hooks(ref.workspaceId(), ref.connectionId()));
     }
 

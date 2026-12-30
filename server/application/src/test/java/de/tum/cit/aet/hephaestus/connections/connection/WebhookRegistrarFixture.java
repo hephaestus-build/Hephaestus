@@ -120,9 +120,11 @@ public final class WebhookRegistrarFixture {
         connect();
         register();
         lenient()
-                .when(accounts.providerAccount(ref.workspaceId()))
+                .when(accounts.providerAccount(ref.workspaceId(), ref.connectionId()))
                 .thenAnswer(call -> Optional.ofNullable(accountLogin).map(ProviderAccount::new));
-        lenient().when(repositories.followedIds(ref.workspaceId())).thenAnswer(call -> Set.copyOf(monitored));
+        lenient()
+                .when(repositories.followedIds(ref.workspaceId(), ref.connectionId()))
+                .thenAnswer(call -> Set.copyOf(monitored));
         lenient().when(clock.instant()).thenAnswer(call -> time);
         recordProblems();
         lenient().doAnswer(call -> wait = call.getArgument(1)).when(webhooks).storeWait(any(), any());

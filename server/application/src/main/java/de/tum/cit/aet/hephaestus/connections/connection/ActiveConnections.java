@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -21,6 +22,9 @@ import org.springframework.modulith.NamedInterface;
 public interface ActiveConnections {
     /** All active repository sources with matching settings. No source is preferred. */
     List<ActiveConnection> activeSources(long workspaceId);
+
+    /** Confirmed source paths by connection ID for the repository proof gauges. */
+    Map<Long, String> activeSourcePaths();
 
     /** The sole active source. Empty when a choice is required. */
     Optional<ActiveConnection> findActive(long workspaceId);
@@ -61,7 +65,7 @@ public interface ActiveConnections {
      */
     boolean hasToken(long workspaceId, IntegrationKind kind);
 
-    /** Whether this active source has a stored token, also while the workspace is suspended. */
+    /** Whether this active connection has a stored token, also while the workspace is suspended. */
     boolean hasToken(long workspaceId, long connectionId);
 
     /** The number of the active connection of this tool. {@link ConnectionLocks#shareActive} asks again before a write. */

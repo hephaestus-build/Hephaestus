@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.GroupFa
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.ToolFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourcePath;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,12 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
         return sources(connections.findActiveOrNamed(workspaceId, null)).stream()
                 .flatMap(row -> access(row.kind(), row.config()).map(access -> active(row, access)).stream())
                 .toList();
+    }
+
+    @Override
+    public Map<Long, String> activeSourcePaths() {
+        return connections.findActiveSourcePaths(tools.sourceKinds()).stream()
+                .collect(Collectors.toUnmodifiableMap(SourcePath::connectionId, SourcePath::path));
     }
 
     @Override
@@ -95,8 +103,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
     public boolean hasToken(long workspaceId, long connectionId) {
         return hasToken(connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .filter(connection -> tools.sourceKinds().contains(connection.getKind())));
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE));
     }
 
     private boolean hasToken(Optional<Connection> active) {

@@ -37,6 +37,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
 
+    record SourcePath(long connectionId, String path) {}
+
+    @WorkspaceAgnostic("Operator gauges match waiting repository proofs to the configured account of each connection")
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourcePath(
+                c.id, c.root.path)
+            FROM Connection c WHERE c.state = ACTIVE AND c.kind IN :kinds AND c.root.path IS NOT NULL
+            """)
+    List<SourcePath> findActiveSourcePaths(Collection<IntegrationKind> kinds);
+
     record MonitorSource(String kind, String serverUrl) {}
 
     @NativeQuery("""

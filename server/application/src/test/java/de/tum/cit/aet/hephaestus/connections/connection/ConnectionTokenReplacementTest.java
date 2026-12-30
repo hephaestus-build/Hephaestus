@@ -213,7 +213,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     /** The monitors of a workspace belong to its source control, so another tool is not asked about them. */
     @Test
     void shouldHandOverTheAvailableRepositoriesOnlyToSourceControl() {
-        lenient().when(repositories.reachableIds(7L)).thenReturn(new LinkedHashSet<>(List.of(1L, 2L)));
+        lenient().when(repositories.reachableIds(7L, 11L)).thenReturn(new LinkedHashSet<>(List.of(1L, 2L)));
         connected();
         when(providerCheck.check(any())).thenReturn(new Answer.Refused("refused"));
 
