@@ -1,5 +1,6 @@
 // Scrape the supplied CI artifact, or build a local JAR when HEPHAESTUS_APPLICATION_JAR is unset.
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -77,6 +78,10 @@ const child = spawn(
 		// files carry none, so no shipped profile can start with a known key.
 		env: {
 			...process.env,
+			// Include the runtime-backed routes without contacting a worker or reusing its credential.
+			HEPHAESTUS_RUNTIME_URL: "http://127.0.0.1:1",
+			HEPHAESTUS_RUNTIME_PORT: "0",
+			HEPHAESTUS_RUNTIME_TOKEN: randomBytes(32).toString("hex"),
 			HEPHAESTUS_SECURITY_ENCRYPTION_KEY: "specsFixtureSystemKeyNotForUse01",
 			HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY: "specsFixtureCredentialKeyNotUse1",
 		},
