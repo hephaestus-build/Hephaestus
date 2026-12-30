@@ -91,7 +91,7 @@ export const ReconnectGitLab = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Access token" })).toBeVisible();
 		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Reconnect GitLab" })).toBeDisabled();
-		await expect(canvas.queryByText("The token expiry is not available yet.")).toBeNull();
+		await expect(canvas.queryByText("Token expiration date not yet available.")).toBeNull();
 	},
 });
 
@@ -160,14 +160,14 @@ export const UnreadableGitLabToken = meta.story({
 });
 
 const GITHUB_EXPIRY_UNKNOWN =
-	"The token expiry is not available for this connection. Check the token in GitHub and replace it if it has expired or been revoked.";
+	"Hephaestus can’t show this token’s expiration date. Check the token on GitHub and replace it if it has expired or been revoked.";
 
 /** A check time without an expiry date proves "no expiry" only for GitLab. */
 export const GitHubExpiryUnknown = meta.story({
 	args: { tokenExpiryCheckedAt: hoursBefore(2) },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(GITHUB_EXPIRY_UNKNOWN)).toBeVisible();
-		await expect(canvas.queryByText("The token has no expiry.")).toBeNull();
+		await expect(canvas.queryByText("This token doesn’t expire.")).toBeNull();
 	},
 });
 
@@ -182,7 +182,7 @@ export const GitHubExpiryDate = meta.story({
 export const GitHubExpiryError = meta.story({
 	args: { tokenMetadataError: new Error("Unavailable") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t load the token expiry.")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the token’s expiration date.")).toBeVisible();
 		await expect(canvas.queryByText(GITHUB_EXPIRY_UNKNOWN)).toBeNull();
 	},
 });
@@ -265,7 +265,7 @@ export const GitLabExpiryDate = meta.story({
 export const GitLabNoExpiry = meta.story({
 	args: { entry: gitlab, tokenExpiryCheckedAt: new Date(STORY_NOW) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The token has no expiry.")).toBeVisible();
+		await expect(canvas.getByText("This token doesn’t expire.")).toBeVisible();
 	},
 });
 
@@ -275,7 +275,7 @@ export const LoadingGitLabExpiry = meta.story({
 export const GitLabExpiryError = meta.story({
 	args: { entry: gitlab, tokenMetadataError: new Error("Unavailable") },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Couldn’t load the token expiry.")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the token’s expiration date.")).toBeVisible();
 	},
 });
 

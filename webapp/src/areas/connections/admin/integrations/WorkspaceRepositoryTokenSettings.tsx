@@ -80,16 +80,16 @@ export function WorkspaceRepositoryTokenSettings({
 	const expiresAt = asDate(tokenExpiresAt);
 	// Only GitLab records a checked expiry, so a missing date proves "no expiry" for GitLab alone.
 	let expiryDescription = checksExpiry
-		? "The token expiry is not available yet."
-		: `The token expiry is not available for this connection. Check the token in ${providerLabel} and replace it if it has expired or been revoked.`;
+		? "Token expiration date not yet available."
+		: `Hephaestus can’t show this token’s expiration date. Check the token on ${providerLabel} and replace it if it has expired or been revoked.`;
 	if (checksExpiry && tokenExpiryCheckedAt && tokenExpiresAt == null) {
-		expiryDescription = "The token has no expiry.";
+		expiryDescription = "This token doesn’t expire.";
 	}
 	if (expiresAt) {
 		expiryDescription = `The token expires on ${formatCalendarDate(expiresAt)}.`;
 	}
 	if (tokenMetadataError != null) {
-		expiryDescription = "Couldn’t load the token expiry.";
+		expiryDescription = "Couldn’t load the token’s expiration date.";
 	}
 
 	const handleSave = async () => {
@@ -102,7 +102,7 @@ export function WorkspaceRepositoryTokenSettings({
 		}
 	};
 	const open = required || asked;
-	let purpose = `Existing ${scope.many} and synced work are kept.`;
+	let purpose = `Replacing the token keeps your existing ${scope.many} and synced work.`;
 	if (!open) {
 		purpose = expiryDescription;
 	}
@@ -181,9 +181,9 @@ export function WorkspaceRepositoryTokenSettings({
 								<PasswordInputToggle aria-label="Show token" />
 							</PasswordInput>
 							<FieldDescription>
-								Use a token of the same {providerLabel} account that can reach the same {scope.many}{" "}
-								and has the permissions that your integration needs. With another account,
-								Hephaestus may not be able to change or remove comments that it already posted.
+								Use a token from the same {providerLabel} account if possible. It needs access to
+								the same {scope.many} and the permissions required by this integration. If you
+								change accounts, Hephaestus may be unable to edit or delete its earlier comments.
 								Hephaestus never shows the current token.
 							</FieldDescription>
 							{error != null && (

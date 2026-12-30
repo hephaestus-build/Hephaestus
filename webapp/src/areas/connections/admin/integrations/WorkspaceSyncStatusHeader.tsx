@@ -66,15 +66,15 @@ function rateLimitReading(rateLimit: RateLimitSnapshot, now: number): ReactNode 
 		const value = (
 			<span className={isLow ? "text-warning tabular-nums" : "tabular-nums"}>
 				{formatNumber(rateLimit.remaining)}
-				<span> / {formatNumber(rateLimit.limit)}</span>
+				<span> of {formatNumber(rateLimit.limit)} remaining</span>
 			</span>
 		);
 		if (!rateLimit.resetAt) {
-			return <>Rate limit {value}</>;
+			return <>Rate limit · {value}</>;
 		}
 		return (
 			<>
-				Rate limit{" "}
+				Rate limit ·{" "}
 				<Tooltip>
 					<TooltipTrigger className="cursor-help">{value}</TooltipTrigger>
 					<TooltipContent>Resets {relativeTime(rateLimit.resetAt, now)}</TooltipContent>
@@ -101,13 +101,13 @@ function ConnectionDiagnostics({ status }: { status: ConnectionSyncStatus }) {
 	// is silence, not a fault. A `false` registration is a measured fact, so it still shows.
 	const tracksWebhook = status.webhookRegistered != null || status.lastEventProcessedAt != null;
 	if (tracksWebhook) {
-		let webhookFact: ReactNode = "No webhook events yet";
+		let webhookFact: ReactNode = "No webhook events processed yet";
 		if (status.webhookRegistered === false) {
 			webhookFact = "Webhook not registered";
 		} else if (status.lastEventProcessedAt) {
 			webhookFact = (
 				<>
-					Last webhook <RelativeTime value={status.lastEventProcessedAt} />
+					Last webhook event processed <RelativeTime value={status.lastEventProcessedAt} />
 				</>
 			);
 		}
