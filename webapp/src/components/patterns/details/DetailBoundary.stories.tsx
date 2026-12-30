@@ -74,17 +74,41 @@ export const Open = meta.story({
 	play: async () => {
 		const item = await openItem();
 		item.getByRole("button", { name: "Close" });
+		await expect(item.queryByRole("button", { name: "Back" })).toBeNull();
 	},
 });
 export const History = meta.story({
+	args: {
+		resolve: (address) => {
+			const view = resolve(address);
+			return view && address.pathname === first
+				? {
+						...view,
+						content: (
+							<div>
+								<div className="h-screen" />
+								{view.content}
+							</div>
+						),
+					}
+				: view;
+		},
+	},
 	play: async ({ canvas }) => {
 		const item = await openItem();
+		const region = item.getByRole("region");
+		region.scrollTop = region.scrollHeight;
+		const position = region.scrollTop;
+		await expect(position).toBeGreaterThan(0);
 		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
 		const next = await screen.findByRole("dialog", { name: "Update the tests" });
 		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
 		canvas.getByText(second);
 		await userEvent.click(within(next).getByRole("button", { name: "Back" }));
 		const previous = await screen.findByRole("dialog", { name: "Fix the login form" });
+		await waitFor(async () =>
+			expect(within(previous).getByRole("region").scrollTop).toBe(position),
+		);
 		await userEvent.click(within(previous).getByRole("link", { name: "Update the tests" }));
 		await screen.findByRole("dialog", { name: "Update the tests" });
 		await userEvent.keyboard("{Escape}");
@@ -119,5 +143,54 @@ export const Phone = meta.story({
 		await userEvent.click(canvas.getByRole("link", { name: "Fix the login form" }));
 		await expect(await canvas.findByText(first)).toHaveAttribute("data-page", first);
 		await expect(screen.queryByRole("dialog")).toBeNull();
+	},
+});
+
+function resolveList(address: DetailAddress): DetailView | undefined {
+	const view = resolve(address);
+	if (!view) {
+		return;
+	}
+	return {
+		...view,
+		navigation: {
+			noun: "item",
+			previous: address.pathname === second ? { to: first } : undefined,
+			next: address.pathname === first ? { to: second } : undefined,
+		},
+	};
+}
+
+export const BesideList = meta.story({
+	args: { mode: "list", resolve: resolveList },
+	play: async ({ canvas }) => {
+		const item = await openItem();
+		await expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-modal", "true");
+		await expect(canvas.getByRole("link", { name: "Fix the login form" })).toBeVisible();
+		await userEvent.keyboard("{ArrowDown}");
+		await screen.findByRole("dialog", { name: "Update the tests" });
+		await expect(canvas.getByText(second)).toBeVisible();
+		await userEvent.keyboard("{ArrowUp}");
+		await screen.findByRole("dialog", { name: "Fix the login form" });
+		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
+		const next = await screen.findByRole("dialog", {
+			name: "Fix the login form › Update the tests",
+		});
+		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
+		await userEvent.click(within(next).getByRole("button", { name: "Back" }));
+		await screen.findByRole("dialog", { name: "Fix the login form" });
+		await userEvent.click(item.getByRole("button", { name: "Close" }));
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+		await expect(canvas.getByText(list)).toBeVisible();
+		await openItem();
+	},
+});
+export const ListPhone = meta.story({
+	args: { mode: "list", resolve: resolveList },
+	globals: { viewport: { value: "phone390", isRotated: false } },
+	play: async ({ canvas }) => {
+		await openItem();
+		await expect(canvas.getByText(first)).toHaveAttribute("data-page", "/w/acme/work");
+		await expect(screen.getByRole("dialog")).toHaveAttribute("aria-modal", "true");
 	},
 });
