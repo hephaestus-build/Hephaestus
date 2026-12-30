@@ -6,12 +6,7 @@ import { ActivityProvider, useActivityGrammar } from "./activity-grammar";
 import { requestNoun } from "./activity-kind-defs";
 import { repositoryOptions, repositoryNoun } from "./activity-options";
 
-import type {
-	ActivityCoverage,
-	ActivityRepository,
-	ProviderOrigin,
-	PublicActivity,
-} from "@/api/types.gen";
+import type { ActivityCoverage, ActivityRepository, ProviderOrigin } from "@/api/types.gen";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -24,7 +19,7 @@ import { byProvider } from "@/integrations/registry";
 import { settingsLink } from "@/lib/commands/settings-pages";
 
 import { coverageNote } from "./activity-coverage";
-import { contributionsNote, publicPeopleRows } from "./activity-people-rows";
+import { contributionsNote } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import { personLevel, type ActivityStackEntry } from "./activity-search";
 import {
@@ -35,11 +30,6 @@ import {
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { personLevelLink } from "./people-links";
 import { PublicPersonDrawer, type PublicPersonDrawerProps } from "./PublicPersonDrawer";
-
-export interface PublicActivityGroup {
-	origin: ProviderOrigin;
-	page: PublicActivity;
-}
 
 export interface PublicActivityPageProps {
 	toolFilter?: ReactNode;
@@ -58,7 +48,9 @@ export interface PublicActivityPageProps {
 	/** The public repositories to pick from. */
 	repositories: readonly Pick<ActivityRepository, "key" | "reference">[];
 	coverage: ActivityCoverage | undefined;
-	people: PeopleTableState | { status: "grouped"; groups: readonly PublicActivityGroup[] };
+	people: PeopleTableState;
+	groups?: readonly ProviderOrigin[];
+	personSource?: string;
 	/** Activity is updating, and the page still shows its last successful figures. */
 	updating: boolean;
 	/** A failed repeat of this same range, while its last successful figures remain visible. */
@@ -87,6 +79,8 @@ export function PublicActivityPage({
 	repositories,
 	coverage,
 	people,
+	groups,
+	personSource,
 	updating,
 	refreshError,
 	detail,
@@ -99,35 +93,40 @@ export function PublicActivityPage({
 
 	const matches =
 		people.status === "ready"
-			? people.people.people.filter(({ person }) =>
-					detail.stack.some(
-						({ target }) => target.kind === "person" && target.login === person.login,
-					),
+			? people.people.people.filter(
+					({ person }) =>
+						(personSource === undefined ||
+							(isAvailableReference(person.reference) &&
+								person.reference.origin.sourceKey === personSource)) &&
+						detail.stack.some(
+							({ target }) => target.kind === "person" && target.login === person.login,
+						),
 				)
 			: [];
 	const sections =
-		people.status === "grouped"
-			? people.groups.map(({ origin, page }) => {
+		people.status === "ready" && groups && groups.length > 1
+			? groups.map((origin) => {
 					const adapter = byProvider.get(origin.provider);
 					const name = adapter?.name ?? origin.provider;
-					const repeated = people.groups.some(
-						(group) =>
-							group.origin.provider === origin.provider &&
-							group.origin.sourceKey !== origin.sourceKey,
-					);
-					const places = page.repositories.filter(
-						({ reference }) =>
-							isAvailableReference(reference) && reference.origin.sourceKey === origin.sourceKey,
+					const peers = groups.filter((other) => other.provider === origin.provider);
+					const sameHost = peers.filter((other) => other.host === origin.host);
+					const ordinal = sameHost.indexOf(origin) + 1;
+					const tool = sameHost.length > 1 ? `${name} (${ordinal})` : name;
+					const rows = people.people.people.filter(
+						({ person }) =>
+							isAvailableReference(person.reference) &&
+							person.reference.origin.sourceKey === origin.sourceKey,
 					);
 					return {
 						origin,
-						title: repeated && origin.host !== undefined ? `${name} · ${origin.host}` : name,
+						title:
+							peers.length > 1 && origin.host !== undefined ? `${tool} · ${origin.host}` : tool,
 						state: {
 							status: "ready" as const,
-							people: publicPeopleRows({ ...page, repositories: places }),
+							people: { ...people.people, people: rows },
 							stale: updating,
 						},
-						note: coverageNote(page.coverage, repositoryNoun(places)),
+						note: undefined,
 						change: requestNoun({ adapter }),
 					};
 				})
@@ -190,6 +189,9 @@ export function PublicActivityPage({
 			{refreshError !== undefined && (
 				<QueryErrorAlert title="We could not refresh activity" {...refreshError} />
 			)}
+			{groups && groups.length > 1 && coverage && (
+				<p className="text-sm text-muted-foreground">{coverageNote(coverage, noun)}</p>
+			)}
 			{sections.map(({ origin, state, title, note, change }) => (
 				<ActivityProvider
 					key={origin?.sourceKey ?? "people"}
@@ -216,7 +218,7 @@ export function PublicActivityPage({
 									? ({ login }) => (
 											<DetailStackLink
 												entry={personLevel(login)}
-												levelSearch={{ repo: [`source:${origin.sourceKey}`] }}
+												levelSearch={{ personSource: origin.sourceKey }}
 											/>
 										)
 									: personLevelLink

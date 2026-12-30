@@ -229,11 +229,14 @@ function publish(page: Wire<PublicActivity> = publicActivity(), reads: URL[] = [
 	);
 }
 
+const githubAlias = `public:${"a".repeat(64)}`;
+const gitlabAlias = `public:${"b".repeat(64)}`;
+
 function publishTools() {
 	const reads: string[][] = [];
 	const tools = [
-		{ provider: "GITHUB", host: "github.com", sourceKey: "public:GITHUB:github.com" },
-		{ provider: "GITLAB", host: "gitlab.test", sourceKey: "public:GITLAB:gitlab.test" },
+		{ provider: "GITHUB", host: "github.com", sourceKey: githubAlias },
+		{ provider: "GITLAB", host: "gitlab.test", sourceKey: gitlabAlias },
 	];
 	const repositories = tools.map((origin) => ({
 		key: "acme/api",
@@ -249,20 +252,17 @@ function publishTools() {
 		http.get("*/public/workspaces/:slug/activity", ({ request }) => {
 			const repo = new URL(request.url).searchParams.getAll("repo");
 			reads.push(repo);
-			const origin = tools.find(({ sourceKey }) => repo.includes(`source:${sourceKey}`));
-			const people = origin
-				? [
-						{
-							...person("ada", "Ada Lovelace"),
-							reference: exampleWireReference({
-								...origin,
-								kind: "person",
-								id: "ada",
-								title: "Ada Lovelace",
-							}),
-						},
-					]
-				: [];
+			const people = tools
+				.filter(({ sourceKey }) => repo.length === 0 || repo.includes(`source:${sourceKey}`))
+				.map((origin) => ({
+					...person("ada", "Ada Lovelace"),
+					reference: exampleWireReference({
+						...origin,
+						kind: "person",
+						id: "ada",
+						title: "Ada Lovelace",
+					}),
+				}));
 			return HttpResponse.json(publicActivity({ repositories, people }));
 		}),
 	);
@@ -324,40 +324,46 @@ describe("the address of a workspace", () => {
 		const { router } = renderRouteAtWithRouter("/w/acme?range=30d");
 		const links = await screen.findAllByRole("link", { name: /Ada Lovelace/u }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.href).toBe("/w/acme?range=30d");
-		const github = "source:public:GITHUB:github.com";
-		const gitlab = "source:public:GITLAB:gitlab.test";
-		expect(reads).toStrictEqual([[], [github], [gitlab]]);
+		expect(reads).toStrictEqual([[]]);
 		expect(
 			links.map((link) => {
 				assert.instanceOf(link, HTMLAnchorElement);
-				return new URL(link.href).searchParams.getAll("repo");
+				return new URL(link.href).searchParams.get("personSource");
 			}),
-		).toStrictEqual([[github], [gitlab]]);
+		).toStrictEqual([githubAlias, gitlabAlias]);
 		const link = links[0];
 		assert.isDefined(link);
 		await userEvent.click(link);
 		await waitFor(() => expect(workReads).toHaveLength(1));
-		expect(detailReads[0]?.searchParams.getAll("repo")).toStrictEqual([github]);
-		expect(workReads[0]?.searchParams.getAll("repo")).toStrictEqual([github]);
+		expect(detailReads[0]?.searchParams.getAll("repo")).toStrictEqual([`source:${githubAlias}`]);
+		expect(workReads[0]?.searchParams.getAll("repo")).toStrictEqual([`source:${githubAlias}`]);
 	});
 
-	it.each(["detail=person:ada", "repo=acme/api&detail=person:ada"])(
-		"does not choose a tool for an ambiguous public link (%s)",
-		async (search) => {
-			publishTools();
-			const detailReads: URL[] = [];
-			const workReads: URL[] = [];
-			publishPerson(detailReads, workReads);
-			renderRouteAtWithRouter(`/w/acme?${search}`);
-			await screen.findByRole(
-				"heading",
-				{ name: "We could not find this page" },
-				ROUTE_RENDER_WAIT,
-			);
-			expect(detailReads).toHaveLength(0);
-			expect(workReads).toHaveLength(0);
-		},
-	);
+	it("resolves an old host link to the unique published alias without dropping the project", async () => {
+		const reads = publishTools();
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme?repo=source:public:GITLAB:gitlab.test&repo=acme/api",
+		);
+		await screen.findByRole("columnheader", { name: /merge requests/iu }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("columnheader", { name: /pull requests/iu })).toBeNull();
+		expect(router.state.location.search.repo).toStrictEqual([`source:${gitlabAlias}`, "acme/api"]);
+		expect(reads).toStrictEqual([[], [`source:${gitlabAlias}`, "acme/api"]]);
+	});
+
+	it.each([
+		"detail=person:ada",
+		"repo=acme/api&detail=person:ada",
+		"personSource=missing&detail=person:ada",
+	])("does not choose a tool for an ambiguous public link (%s)", async (search) => {
+		publishTools();
+		const detailReads: URL[] = [];
+		const workReads: URL[] = [];
+		publishPerson(detailReads, workReads);
+		renderRouteAtWithRouter(`/w/acme?${search}`);
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(detailReads).toHaveLength(0);
+		expect(workReads).toHaveLength(0);
+	});
 
 	it("never retries a removed source against a different public connection", async () => {
 		const reads: URL[] = [];
@@ -376,6 +382,44 @@ describe("the address of a workspace", () => {
 		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
 		expect(reads).toHaveLength(0);
 		expect(screen.queryByText("Ada Lovelace")).toBeNull();
+	});
+
+	it("keeps the exact source and its project on a shared host when a member opens the link", async () => {
+		const peerId = `public:${"b".repeat(64)}`;
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						activitySources: [
+							exampleReference({
+								provider: "GITLAB",
+								kind: "tool",
+								id: `public:${"a".repeat(64)}`,
+								sourceKey: "17",
+								host: "gitlab.test",
+							}),
+							exampleReference({
+								provider: "GITLAB",
+								kind: "tool",
+								id: peerId,
+								sourceKey: "18",
+								host: "gitlab.test",
+							}),
+						],
+					}),
+				]),
+			),
+		);
+		const { router } = renderRouteAtWithRouter(`/w/acme?repo=source:${peerId}&repo=acme/api`);
+		await waitFor(
+			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(router.state.location.search).toMatchObject({
+			source: "18",
+			view: "workspace",
+			repo: "acme/api",
+		});
 	});
 
 	it("keeps a public source and its project when a member opens the link", async () => {

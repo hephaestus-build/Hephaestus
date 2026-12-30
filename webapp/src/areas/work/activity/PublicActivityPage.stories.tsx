@@ -142,9 +142,6 @@ function PublicActivityStory({
 	const stack = parsePublicActivityStack(publicActivitySearchSchema.parse(search).detail);
 	const controls = useDetailStack();
 	const login = stack.find(({ target }) => target.kind === "person")?.id ?? "ada";
-	if (args.people.status === "grouped") {
-		return <PublicActivityPage {...args} />;
-	}
 	return (
 		<PublicActivityPage
 			{...args}
@@ -316,15 +313,14 @@ export const GitLab = meta.story({
 export const PublishedTools = meta.story({
 	args: {
 		repositories: [...activity.repositories, ...projectActivity.repositories],
-		people: {
-			status: "grouped",
-			groups: [activity, projectActivity].flatMap((page) =>
-				activitySources(page.repositories.map(({ reference }) => reference)).map((origin) => ({
-					origin,
-					page,
-				})),
-			),
-		},
+		groups: activitySources(
+			[...activity.repositories, ...projectActivity.repositories].map(({ reference }) => reference),
+		),
+		people: readyPublicPeople({
+			...activity,
+			people: [...activity.people, ...projectActivity.people],
+			highlights: { firstContributors: [] },
+		}),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "GitHub" })).toBeVisible();
