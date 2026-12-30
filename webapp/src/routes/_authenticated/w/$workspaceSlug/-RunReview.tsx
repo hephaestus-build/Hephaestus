@@ -16,7 +16,6 @@ import type { RunSummary, FollowedItemTrace, ReviewDetail } from "@/api/types.ge
 import { ObservationFeedback } from "@/areas/mentor/feedback/ObservationFeedback";
 import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
 import { SheetHistory } from "@/areas/reviews/admin/practice-reviews/RecordSheet";
-import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
 import { resultHistory } from "@/areas/reviews/admin/practice-reviews/ResultLevel";
 import { feedbackLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
 import { ReviewFindings } from "@/areas/reviews/admin/workflows/ReviewFindings";
@@ -32,6 +31,7 @@ import {
 import { useRunJournal } from "@/areas/reviews/hooks/use-run-journal";
 import { ReviewResultDetails } from "@/areas/reviews/profile/ReviewResultRow";
 import { deliveryOutcome, withdrawalMark } from "@/areas/reviews/vocabulary/delivery-state-defs";
+import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { feedbackSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";

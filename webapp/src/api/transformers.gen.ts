@@ -139,7 +139,6 @@ import type {
 	GetReviewOverviewResponse,
 	GetReviewProblemResponse,
 	GetReviewQueueResponse,
-	GetReviewReportResponse,
 	GetReviewResponse,
 	GetReviewResultResponse,
 	GetReviewTimingResponse,
@@ -151,13 +150,11 @@ import type {
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceResponse,
 	GrantSlackPersonalContextResponse,
-	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
 	ListConnectionProviderResourceCleanupsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
 	ListConversationEntriesResponse,
-	ListedScanReportItem,
 	ListFailedEventsResponse,
 	ListFeedbackDecisionsResponse,
 	ListGitHubInstallationsResponse,
@@ -194,8 +191,6 @@ import type {
 	ListReviewFeedbackResponse,
 	ListReviewItemsResponse,
 	ListReviewProblemsResponse,
-	ListReviewReportItemsResponse,
-	ListReviewReportProblemsResponse,
 	ListReviewResultsResponse,
 	ListReviewSchedulesResponse,
 	ListReviewsResponse,
@@ -213,7 +208,6 @@ import type {
 	MarkConversationReadResponse,
 	MovePracticeResponse,
 	NoCopyCard,
-	NotReviewedScanReportItem,
 	PostedCard,
 	PracticePageCopyOnly,
 	PracticePageFeedback,
@@ -230,6 +224,7 @@ import type {
 	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
+	RepeatMyCheckResponse,
 	ReplaceOwnFeedbackResponseResponse,
 	ReplaceWorkspaceJoinLinkResponse,
 	ReplayFailedEventResponse,
@@ -278,7 +273,6 @@ import type {
 	UpdateStatusResponse,
 	WithdrawnCard,
 	WithheldCard,
-	WithheldScanReportItem,
 	WorkspaceCreateLlmConnectionResponse,
 	WorkspaceCreateLlmModelResponse,
 	WorkspaceListLlmConnectionsResponse,
@@ -3531,6 +3525,23 @@ export const listMyRunEventsResponseTransformer = async (
 	return data;
 };
 
+const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
+	if (data.reasonLabel) {
+		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
+	}
+	if (data.statusLabel) {
+		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
+	}
+	return data;
+};
+
+export const repeatMyCheckResponseTransformer = async (
+	data: any,
+): Promise<RepeatMyCheckResponse> => {
+	data = reviewRequestOutcomeSchemaResponseTransformer(data);
+	return data;
+};
+
 const workspaceNoticeSchemaResponseTransformer = (data: any) => {
 	if (data.closedAt) {
 		data.closedAt = new Date(data.closedAt);
@@ -5225,15 +5236,11 @@ const reviewBatchSchemaResponseTransformer = (data: any) => {
 	if (data.finishedAt) {
 		data.finishedAt = new Date(data.finishedAt);
 	}
-	if (data.from) {
-		data.from = new Date(data.from);
-	}
+	data.from = new Date(data.from);
 	if (data.startedAt) {
 		data.startedAt = new Date(data.startedAt);
 	}
-	if (data.to) {
-		data.to = new Date(data.to);
-	}
+	data.to = new Date(data.to);
 	return data;
 };
 
@@ -5267,16 +5274,6 @@ export const resolveReviewContextResponseTransformer = async (
 	data: any,
 ): Promise<ResolveReviewContextResponse> => {
 	data = reviewContextSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewRequestOutcomeSchemaResponseTransformer = (data: any) => {
-	if (data.reasonLabel) {
-		data.reasonLabel = labelSchemaResponseTransformer(data.reasonLabel);
-	}
-	if (data.statusLabel) {
-		data.statusLabel = labelSchemaResponseTransformer(data.statusLabel);
-	}
 	return data;
 };
 
@@ -5782,487 +5779,6 @@ export const listReviewFeedbackChecksResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewFeedbackChecksResponse> => {
 	data = data.map((item: any) => feedbackCheckSchemaResponseTransformer(item));
-	return data;
-};
-
-const scanAvailabilitySchemaResponseTransformer = (data: any) => {
-	if (data.rawRetentionEndsAt) {
-		data.rawRetentionEndsAt = new Date(data.rawRetentionEndsAt);
-	}
-	return data;
-};
-
-const scanReportSchemaResponseTransformer = (data: any) => {
-	data.availability = scanAvailabilitySchemaResponseTransformer(data.availability);
-	return data;
-};
-
-export const getReviewReportResponseTransformer = async (
-	data: any,
-): Promise<GetReviewReportResponse> => {
-	data = scanReportSchemaResponseTransformer(data);
-	return data;
-};
-
-const scanReportItemSchemaResponseTransformer = (data: any) => {
-	data = ((
-		value:
-			| JudgedScanReportItem
-			| WithheldScanReportItem
-			| ListedScanReportItem
-			| NotReviewedScanReportItem,
-	) => {
-		if (value.status === "JUDGED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.recordedAt) {
-					value.recordedAt = new Date(value.recordedAt);
-				}
-			}
-		}
-		if (value.status === "WITHHELD") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-		}
-		if (value.status === "LISTED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("acceptedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.acceptedAt) {
-								value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("capturedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.capturedAt) {
-								value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("place" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.place) {
-												if ("state" in value.lastResult.item.reference.place) {
-													if (value.lastResult.item.reference.place) {
-														if (value.lastResult.item.reference.place.state) {
-															if (value.lastResult.item.reference.place.state.observedAt) {
-																value.lastResult.item.reference.place.state.observedAt = new Date(
-																	value.lastResult.item.reference.place.state.observedAt,
-																);
-															}
-														}
-													}
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("state" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.state) {
-												if (value.lastResult.item.reference.state.observedAt) {
-													value.lastResult.item.reference.state.observedAt = new Date(
-														value.lastResult.item.reference.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.removedAt) {
-									value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("markedIncorrectAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.markedIncorrectAt) {
-								value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("recordedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.recordedAt) {
-								value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
-							}
-						}
-					}
-				}
-			}
-		}
-		if (value.status === "NOT_REVIEWED") {
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("place" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.place) {
-									if ("state" in value.item.reference.place) {
-										if (value.item.reference.place) {
-											if (value.item.reference.place.state) {
-												if (value.item.reference.place.state.observedAt) {
-													value.item.reference.place.state.observedAt = new Date(
-														value.item.reference.place.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.reference) {
-						if ("state" in value.item.reference) {
-							if (value.item.reference) {
-								if (value.item.reference.state) {
-									if (value.item.reference.state.observedAt) {
-										value.item.reference.state.observedAt = new Date(
-											value.item.reference.state.observedAt,
-										);
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("acceptedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.acceptedAt) {
-								value.lastResult.acceptedAt = new Date(value.lastResult.acceptedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("capturedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.capturedAt) {
-								value.lastResult.capturedAt = new Date(value.lastResult.capturedAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("place" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.place) {
-												if ("state" in value.lastResult.item.reference.place) {
-													if (value.lastResult.item.reference.place) {
-														if (value.lastResult.item.reference.place.state) {
-															if (value.lastResult.item.reference.place.state.observedAt) {
-																value.lastResult.item.reference.place.state.observedAt = new Date(
-																	value.lastResult.item.reference.place.state.observedAt,
-																);
-															}
-														}
-													}
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.reference) {
-									if ("state" in value.lastResult.item.reference) {
-										if (value.lastResult.item.reference) {
-											if (value.lastResult.item.reference.state) {
-												if (value.lastResult.item.reference.state.observedAt) {
-													value.lastResult.item.reference.state.observedAt = new Date(
-														value.lastResult.item.reference.state.observedAt,
-													);
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("item" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.item) {
-								if (value.lastResult.item.removedAt) {
-									value.lastResult.item.removedAt = new Date(value.lastResult.item.removedAt);
-								}
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("markedIncorrectAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.markedIncorrectAt) {
-								value.lastResult.markedIncorrectAt = new Date(value.lastResult.markedIncorrectAt);
-							}
-						}
-					}
-				}
-			}
-			if (value) {
-				if (value.lastResult) {
-					if ("recordedAt" in value.lastResult) {
-						if (value.lastResult) {
-							if (value.lastResult.recordedAt) {
-								value.lastResult.recordedAt = new Date(value.lastResult.recordedAt);
-							}
-						}
-					}
-				}
-			}
-		}
-		return value;
-	})(data);
-	return data;
-};
-
-const cursorPageDtoScanReportItemSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => scanReportItemSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listReviewReportItemsResponseTransformer = async (
-	data: any,
-): Promise<ListReviewReportItemsResponse> => {
-	data = cursorPageDtoScanReportItemSchemaResponseTransformer(data);
-	return data;
-};
-
-const scanReportProblemSchemaResponseTransformer = (data: any) => {
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.problem = problemSchemaResponseTransformer(data.problem);
-	return data;
-};
-
-const cursorPageDtoScanReportProblemSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => scanReportProblemSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listReviewReportProblemsResponseTransformer = async (
-	data: any,
-): Promise<ListReviewReportProblemsResponse> => {
-	data = cursorPageDtoScanReportProblemSchemaResponseTransformer(data);
 	return data;
 };
 

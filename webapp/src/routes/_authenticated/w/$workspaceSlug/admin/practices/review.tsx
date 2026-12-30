@@ -627,10 +627,6 @@ function PastWorkSection({ workspaceSlug }: { workspaceSlug: string }) {
 						estimate.isError &&
 						previous?.path.workspaceSlug === workspaceSlug &&
 						previous.body.itemKind === request.itemKind &&
-						previous.body.from &&
-						previous.body.to &&
-						request.from &&
-						request.to &&
 						differenceInCalendarDays(previous.body.to, previous.body.from) ===
 							differenceInCalendarDays(request.to, request.from)
 					) {

@@ -236,6 +236,28 @@ async function awaitFirstWave() {
 		assert.ok(reservations.size >= firstBatch, "A waiting branch must not block a later one");
 	}
 }
+async function completion(raw: string, res: ServerResponse) {
+	calls.push("model");
+	await awaitFirstWave();
+	if (await interrupt("provider")) {
+		return;
+	}
+	if (overRate()) {
+		res.writeHead(429, { "retry-after": "1" }).end();
+		return;
+	}
+	res.end(
+		JSON.stringify({
+			choices: [
+				{
+					finish_reason: finishReason(),
+					message: { content: content(raw) },
+				},
+			],
+			usage: { prompt_tokens: 12, completion_tokens: 10 },
+		}),
+	);
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -244,26 +266,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 
 	res.setHeader("Content-Type", "application/json");
 	if (req.url === "/v1/chat/completions") {
-		calls.push("model");
-		await awaitFirstWave();
-		if (await interrupt("provider")) {
-			return;
-		}
-		if (overRate()) {
-			res.writeHead(429, { "retry-after": "1" }).end();
-			return;
-		}
-		res.end(
-			JSON.stringify({
-				choices: [
-					{
-						finish_reason: finishReason(),
-						message: { content: content(raw) },
-					},
-				],
-				usage: { prompt_tokens: 12, completion_tokens: 10 },
-			}),
-		);
+		await completion(raw, res);
 		return;
 	}
 	const { op, workspace, body } = parseRequest(raw);
@@ -402,6 +405,29 @@ async function admit(body: object) {
 	}
 	return true;
 }
+async function settle(
+	slot: string,
+	body: object,
+	prior: string | undefined,
+	ok: (value: unknown) => ServerResponse,
+) {
+	assert.ok("end" in body && typeof body.end === "string");
+	if (fault?.startsWith("throttled") === true && body.end === "failed") {
+		// A refused request did no work: the settlement carries the pause and no usage.
+		assert.ok("cooldownMs" in body && body.cooldownMs === 1000 && !("usage" in body));
+		paused.push(slot);
+	}
+	if (wide) {
+		assert.ok("call" in body && typeof body.call === "string" && active.delete(body.call));
+	}
+	if (prior === undefined) {
+		calls.push(body.end);
+	}
+	if (await interrupt("after-settle")) {
+		return;
+	}
+	return ok({ recorded: true });
+}
 async function payment(
 	op: string,
 	slot: string,
@@ -441,22 +467,7 @@ async function payment(
 			return ok({ state: prior === undefined ? "send" : "reconcile" });
 		}
 		case "settle": {
-			assert.ok("end" in body && typeof body.end === "string");
-			if (fault?.startsWith("throttled") === true && body.end === "failed") {
-				// A refused request did no work: the settlement carries the pause and no usage.
-				assert.ok("cooldownMs" in body && body.cooldownMs === 1000 && !("usage" in body));
-				paused.push(slot);
-			}
-			if (wide) {
-				assert.ok("call" in body && typeof body.call === "string" && active.delete(body.call));
-			}
-			if (prior === undefined) {
-				calls.push(body.end);
-			}
-			if (await interrupt("after-settle")) {
-				return;
-			}
-			return ok({ recorded: true });
+			return settle(slot, body, prior, ok);
 		}
 		case "close": {
 			const closure = accepted(body, prior);
@@ -760,6 +771,7 @@ async function exercise() {
 	assertCalls();
 }
 
+const paidCall = (end: string) => ["reserve", "dispatch", "model", end];
 function assertCalls() {
 	if (wide) {
 		if (fault === "overlap") {
@@ -789,12 +801,11 @@ function assertCalls() {
 	} else if (fault === "limit") {
 		assert.deepEqual(calls, ["b=WORKFLOW_FAILED", "a=RESOURCE_LIMIT"]);
 	} else if (fault === "throttled-correction") {
-		const paid = (end: string) => ["reserve", "dispatch", "model", end];
 		assert.deepEqual(calls, [
 			"b=WORKFLOW_FAILED",
-			...paid("usable"),
-			...paid("failed"),
-			...paid("usable"),
+			...paidCall("usable"),
+			...paidCall("failed"),
+			...paidCall("usable"),
 			"a=MET",
 		]);
 		assert.equal(paused.length, 1);

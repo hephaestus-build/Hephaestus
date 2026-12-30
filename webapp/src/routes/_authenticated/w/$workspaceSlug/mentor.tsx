@@ -29,6 +29,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { conversationSource } from "@/integrations/items/conversation";
 import { refText } from "@/integrations/items/ladder";
 import { formatDateTime } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
@@ -40,6 +41,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/mentor")(
 	component: Mentor,
 });
 const personal = { gcTime: 0, staleTime: 0, retry: false };
+const chatSource = conversationSource("SLACK")?.source.name;
 function Mentor() {
 	const path = Route.useParams();
 	const activity = useInfiniteQuery({
@@ -609,7 +611,9 @@ function Conversations() {
 										{formatDateTime(new Date(match.at))}
 									</InlineLink>
 								) : (
-									<>Slack · {formatDateTime(new Date(match.at))}</>
+									<>
+										{chatSource} · {formatDateTime(new Date(match.at))}
+									</>
 								)}
 							</p>
 						))}

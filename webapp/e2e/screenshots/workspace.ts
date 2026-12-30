@@ -374,6 +374,7 @@ const conversation: Conversation = {
 	lastAnswerAt: minutesAgo(3),
 	lastReadAt: minutesAgo(3),
 	latestSeq: 2,
+	position: 2,
 	scopeEpoch: 0,
 	threads: [],
 };

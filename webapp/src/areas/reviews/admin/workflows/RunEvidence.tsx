@@ -1,5 +1,5 @@
 import type { ReviewResultDetail } from "@/api/types.gen";
-import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
+import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { Collapsible, CollapsibleSummary, CollapsibleContent } from "@/components/ui/collapsible";
 import { questionText, type readCoverage } from "./run-evidence";
 

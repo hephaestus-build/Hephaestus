@@ -42,6 +42,7 @@ import { formatDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { ResultEvidence } from "@/areas/reviews/vocabulary/ResultEvidence";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { ItemReference } from "@/integrations/items/ItemReference";
@@ -57,7 +58,6 @@ import {
 	SheetTechnical,
 } from "./RecordSheet";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
-import { ResultEvidence } from "./ResultEvidence";
 import { feedbackLevel, practiceLevel, problemLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";

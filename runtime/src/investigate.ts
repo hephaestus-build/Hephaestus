@@ -344,22 +344,30 @@ export async function investigate(
 		}
 		// Go on while an answer improves. Then keep the parts that are right.
 		if (!better(step, best)) {
-			const kept = best?.kept ?? step.kept;
-			if (kept !== undefined) {
-				return { value: kept, observations };
-			}
-			const [first] = step.faults;
-			session.failure = {
-				reason: first?.reason ?? "INVALID_ANSWER",
-				field: first?.field,
-				answer: raw,
-			};
-			throw new WorkflowError(failureOf(step.faults));
+			return settle(step, best, raw, session);
 		}
 		best = step;
 		answerOnly ||= step.answered;
 		next = { correction: correction(step.faults, short !== undefined, options, answerOnly) };
 	}
+}
+function settle(
+	step: Attempt,
+	best: Attempt | undefined,
+	raw: string,
+	session: ReturnType<typeof conversation>,
+) {
+	const kept = best?.kept ?? step.kept;
+	if (kept !== undefined) {
+		return { value: kept, observations: session.observations };
+	}
+	const [first] = step.faults;
+	session.failure = {
+		reason: first?.reason ?? "INVALID_ANSWER",
+		field: first?.field,
+		answer: raw,
+	};
+	throw new WorkflowError(failureOf(step.faults));
 }
 function shortDecision(options: Options, initial: Read[], target?: Target) {
 	if (
@@ -446,67 +454,82 @@ function decode(
 		return { faults, kept, answered: true };
 	}
 	const answered = "judgment" in fields || ("query" in fields && typeof fields.query === "string");
-	const request = action.safeParse(value);
 	if ("query" in fields || "read" in fields || ("op" in fields && fields.op === "read")) {
-		const allowed =
-			request.success &&
-			!answerOnly &&
-			options.tools !== false &&
-			(limits.allow?.includes(request.data.query.op) ?? true);
-		return allowed
-			? { query: request.data.query }
+		const wanted = requested(value, options, answerOnly, limits);
+		return wanted
+			? { query: wanted }
 			: { faults: [{ field: "query", reason: "INVALID_READ" }], answered };
 	}
 	if (format === "answer") {
 		return { ...assess(value, reads), answered };
 	}
 	if (format === "quotes") {
-		const list = z.array(z.unknown()).safeParse(value);
-		const kept = [];
-		const faults: Fault[] = [];
-		for (const [i, entry] of (list.data ?? []).entries()) {
-			const item = quote.safeParse(entry);
-			if (item.success && verifyQuotes([item.data], reads)) {
-				kept.push(item.data);
-			} else {
-				faults.push({ field: String(i), reason: "BAD_QUOTE" });
-			}
-		}
-		if (!list.success) {
-			faults.push({ field: "root", reason: "BAD_QUOTE" });
-		}
-		return { faults, kept: kept.length > 0 || faults.length === 0 ? kept : undefined, answered };
+		return { ...quotes(value, reads), answered };
 	}
 	return value === null
 		? { faults: [{ field: "root", reason: "INVALID_ANSWER" }], answered }
 		: { faults: [], kept: value, answered };
 }
+function requested(value: unknown, options: Options, answerOnly: boolean, limits: Limits) {
+	const request = action.safeParse(value);
+	if (
+		request.success &&
+		!answerOnly &&
+		options.tools !== false &&
+		(limits.allow?.includes(request.data.query.op) ?? true)
+	) {
+		return request.data.query;
+	}
+}
+function quotes(value: unknown, reads: Read[]): Attempt {
+	const list = z.array(z.unknown()).safeParse(value);
+	const kept = [];
+	const faults: Fault[] = [];
+	for (const [i, entry] of (list.data ?? []).entries()) {
+		const item = quote.safeParse(entry);
+		if (item.success && verifyQuotes([item.data], reads)) {
+			kept.push(item.data);
+		} else {
+			faults.push({ field: String(i), reason: "BAD_QUOTE" });
+		}
+	}
+	if (!list.success) {
+		faults.push({ field: "root", reason: "BAD_QUOTE" });
+	}
+	return { faults, kept: kept.length > 0 || faults.length === 0 ? kept : undefined };
+}
+function advice(
+	{ field, reason: why, maximum, length }: Fault,
+	short: boolean,
+	options: Options,
+	answerOnly: boolean,
+) {
+	switch (why) {
+		case "BAD_QUOTE": {
+			return short
+				? `${field}: BAD_QUOTE. Copy a distinctive exact substring from one line of the selected page. It must occur exactly once. If this observation is redundant, omit it and its claim.`
+				: `${field}: BAD_QUOTE. Copy the page source and revision. Use the citation numbers for from and to. Join the original lines with newlines, preserving tabs and diff markers.`;
+		}
+		case "UNPROVEN_ABSENCE": {
+			return `${field}: UNPROVEN_ABSENCE. A missing claim requires a complete literal search receipt with zero matches in the claimed scope.`;
+		}
+		case "TOO_LONG": {
+			const size = length === undefined ? "" : ` It has ${length} characters.`;
+			return `${field}: at most ${String(maximum)} characters.${size} Keep the claim, page, quote and severity. Shorten the wording.`;
+		}
+		case "INVALID_READ": {
+			return answerOnly || options.tools === false
+				? "Return the answer only. Put kind and judgment at the top level and omit op and query."
+				: 'To request a read, set op to "read" and supply query matching the investigation schema. Use only the allowed operations. Otherwise submit the answer.';
+		}
+		case "INVALID_ANSWER": {
+			return `${field}: does not match the schema.`;
+		}
+	}
+}
 // A correction names fields and reasons. It never repeats model output.
 function correction(faults: Fault[], short: boolean, options: Options, answerOnly: boolean) {
-	const lines = faults.map(({ field, reason: why, maximum, length }) => {
-		switch (why) {
-			case "BAD_QUOTE": {
-				return short
-					? `${field}: BAD_QUOTE. Copy a distinctive exact substring from one line of the selected page. It must occur exactly once. If this observation is redundant, omit it and its claim.`
-					: `${field}: BAD_QUOTE. Copy the page source and revision. Use the citation numbers for from and to. Join the original lines with newlines, preserving tabs and diff markers.`;
-			}
-			case "UNPROVEN_ABSENCE": {
-				return `${field}: UNPROVEN_ABSENCE. A missing claim requires a complete literal search receipt with zero matches in the claimed scope.`;
-			}
-			case "TOO_LONG": {
-				const size = length === undefined ? "" : ` It has ${length} characters.`;
-				return `${field}: at most ${maximum} characters.${size} Keep the claim, page, quote and severity. Shorten the wording.`;
-			}
-			case "INVALID_READ": {
-				return answerOnly || options.tools === false
-					? "Return the answer only. Put kind and judgment at the top level and omit op and query."
-					: 'To request a read, set op to "read" and supply query matching the investigation schema. Use only the allowed operations. Otherwise submit the answer.';
-			}
-			default: {
-				return `${field}: does not match the schema.`;
-			}
-		}
-	});
+	const lines = faults.map((fault) => advice(fault, short, options, answerOnly));
 	let hint =
 		'A practice verdict needs kind "result" and a nested judgment with outcome and summary. Put claims in problems for NOT_MET and evidence for the other outcomes.';
 	if (short) {

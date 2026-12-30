@@ -17,6 +17,11 @@ const observation = z.object({
 		.describe("Required for each NOT_MET observation. Omit otherwise."),
 });
 
+interface Parsed {
+	faults: Fault[];
+	value?: z.infer<typeof answer>;
+}
+
 // Page labels are local to this request. A model never supplies a revision or a source ID.
 export function decision(target: Target, reads: Read[], prompt: string) {
 	const pages = reads.flatMap((r) => r.pages);
@@ -59,12 +64,12 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 	].join("\n\n");
 	// Each observation is checked by itself. `value` holds the observations that passed.
 	// It is absent if no observation passed or the decision itself is not valid.
-	function parse(raw: unknown): { faults: Fault[]; value?: z.infer<typeof answer> } {
+	function parse(raw: unknown): Parsed {
 		const top = head.safeParse(raw);
 		if (!top.success) {
 			return { faults: top.error.issues.map((issue) => faultOf(issue)) };
 		}
-		const { outcome, summary, observations, question, settledBy } = top.data;
+		const { outcome, observations } = top.data;
 		const faults: Fault[] = [];
 		const problems = outcome === "NOT_MET";
 		const claims = [];
@@ -120,30 +125,38 @@ export function decision(target: Target, reads: Read[], prompt: string) {
 				quotes: [{ source, revision, from: line, to: line, quote: parsed.data.quote }],
 			});
 		}
-		const open = outcome === "COULD_NOT_DETERMINE";
-		for (const [name, text] of Object.entries({ question, settledBy })) {
-			if (open && text === undefined) {
-				faults.push({ field: name, reason: "INVALID_ANSWER" });
-			}
-		}
-		if (claims.length === 0) {
-			return { faults };
-		}
-		const validated = answer.safeParse({
-			kind: "result",
-			judgment: {
-				outcome,
-				summary,
-				[problems ? "problems" : "evidence"]: claims,
-				...(open ? { question, settledBy } : {}),
-			},
-		});
-		if (!validated.success) {
-			return { faults: [...faults, ...validated.error.issues.map((issue) => faultOf(issue))] };
-		}
-		return { faults, value: validated.data };
+		return conclude(top.data, claims, faults);
 	}
 	return { content, parameters, parse };
+}
+
+function conclude(
+	{ outcome, summary, question, settledBy }: z.infer<typeof head>,
+	claims: unknown[],
+	faults: Fault[],
+): Parsed {
+	const open = outcome === "COULD_NOT_DETERMINE";
+	for (const [name, text] of Object.entries({ question, settledBy })) {
+		if (open && text === undefined) {
+			faults.push({ field: name, reason: "INVALID_ANSWER" });
+		}
+	}
+	if (claims.length === 0) {
+		return { faults };
+	}
+	const validated = answer.safeParse({
+		kind: "result",
+		judgment: {
+			outcome,
+			summary,
+			[outcome === "NOT_MET" ? "problems" : "evidence"]: claims,
+			...(open ? { question, settledBy } : {}),
+		},
+	});
+	if (!validated.success) {
+		return { faults: [...faults, ...validated.error.issues.map((issue) => faultOf(issue))] };
+	}
+	return { faults, value: validated.data };
 }
 
 function matchingLine(page: Read["pages"][number], quote: string) {

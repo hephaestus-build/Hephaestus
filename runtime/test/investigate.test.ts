@@ -940,10 +940,10 @@ void test("a problem statement of 168 characters and a summary of 200 characters
 	assert.equal(parsed.judgment.summary.length, 200);
 	assert.equal(parsed.judgment.problems[0].statement.length, 168);
 });
+const tooLongOnce = (index: number, short: string) => (index === 0 ? "x".repeat(300) : short);
 void test("a correction names the field, the limit and the actual length, then the shorter text is accepted", async () => {
 	for (const field of ["summary", "observations.0.statement"] as const) {
 		const session = conversation();
-		const text = (index: number, short: string) => (index === 0 ? "x".repeat(300) : short);
 		const result = await investigate(
 			{ ...options, tools: false },
 			[change],
@@ -956,13 +956,13 @@ void test("a correction names the field, the limit and the actual length, then t
 				}
 				return say({
 					outcome: "NOT_MET",
-					summary: field === "summary" ? text(index, "Fix it.") : "Fix it.",
+					summary: field === "summary" ? tooLongOnce(index, "Fix it.") : "Fix it.",
 					observations: [
 						{
 							page: 1,
 							quote: "two",
 							severity: "MINOR",
-							statement: field === "summary" ? "Too long." : text(index, "Too long."),
+							statement: field === "summary" ? "Too long." : tooLongOnce(index, "Too long."),
 						},
 					],
 				});
@@ -1019,7 +1019,7 @@ void test("a decision with keys of another outcome is accepted and the extra key
 		}));
 		const pages = pagesWith(19, Object.fromEntries(observations.map((o) => [o.page, o.quote])));
 		const extra = Object.fromEntries(
-			Object.entries(stored.extra).map(([key, length]) => [
+			Object.entries(stored.extra).map(([key, length]: [string, number]) => [
 				key,
 				fill("Which case applies? ", length),
 			]),
@@ -1046,7 +1046,7 @@ void test("a decision with keys of another outcome is accepted and the extra key
 		assert.ok(!("question" in parsed.judgment) && !("settledBy" in parsed.judgment));
 		assert.ok("evidence" in parsed.judgment);
 		assert.deepEqual(
-			parsed.judgment.evidence.map((claim) => claim.quotes[0]?.source),
+			parsed.judgment.evidence.map((claim) => claim.quotes[0].source),
 			stored.observations.map((o) => `source-${o.page}`),
 		);
 	}
