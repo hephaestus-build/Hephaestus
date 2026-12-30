@@ -1,11 +1,20 @@
-import type { ActivityWork, UserInfo } from "@/api/types.gen";
+import type { ActivityWork, UserInfo, VisibleReference } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import type { Glyph } from "@/integrations/define-integration";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
+import { hasText } from "@/lib/text";
 import { activityKind, type ActivityGrammar, type ActivityKind } from "./activity-kind-defs";
+
+/** An account ID alone does not give the reader a name for the author or actor. */
+export function hasActivityName(person?: VisibleReference): person is VisibleReference {
+	return (
+		isAvailableReference(person) &&
+		(hasText(person.title?.trim()) || hasText(person.nativeLabel?.trim()))
+	);
+}
 
 export interface TimelineEvent {
 	at: Date;

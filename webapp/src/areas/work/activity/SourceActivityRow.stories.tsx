@@ -143,3 +143,24 @@ export const ReviewedVersion = meta.story({
 		);
 	},
 });
+
+const unnamed = exampleReference({ provider: thread.origin.provider, kind: "person", id: "U1" });
+
+export const UnnamedParticipants = meta.story({
+	args: {
+		item: {
+			...discussion,
+			author: unnamed,
+			occurrences: [
+				{ kind: "REPLIED", occurredAt: recent, actor: { ...unnamed, id: "U2" } },
+				{ kind: "CREATED", occurredAt: earlier, actor: unnamed },
+			],
+		},
+	},
+	play: async ({ canvas, canvasElement, userEvent }) => {
+		const trigger = await canvas.findByRole("button", { name: /Replied/u });
+		await userEvent.click(trigger);
+		await expect(canvas.findByText("Posted first message")).resolves.toBeVisible();
+		await expect(canvasElement).not.toHaveTextContent(/Person|U1|U2|\bby\b/u);
+	},
+});

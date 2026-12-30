@@ -2,7 +2,7 @@ import { HistoryIcon } from "lucide-react";
 import type { SourceOccurrence } from "@/api/types.gen";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { ACTIVITY_KINDS } from "@/areas/work/activity/activity-kind-defs";
-import { activityEvent } from "@/areas/work/activity/timeline-events";
+import { activityEvent, hasActivityName } from "@/areas/work/activity/timeline-events";
 import {
 	Timeline,
 	TimelineItem,
@@ -15,7 +15,6 @@ import {
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { count } from "@/integrations/items/phrasing";
 import { formatDateTime } from "@/lib/dates";
-import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 export function WorkHistory({
@@ -31,7 +30,7 @@ export function WorkHistory({
 	if (events.length === 0) {
 		return null;
 	}
-	const actors = events.flatMap(({ actor }) => (isAvailableReference(actor) ? [actor] : []));
+	const actors = events.flatMap(({ actor }) => (hasActivityName(actor) ? [actor] : []));
 	return (
 		<div data-agent-hidden className="grid gap-3">
 			<ItemScope items={actors}>
@@ -51,7 +50,7 @@ export function WorkHistory({
 								<TimelineConnector />
 								<TimelineTitle>
 									{event?.label ?? "Activity"}
-									{isAvailableReference(actor) && (
+									{hasActivityName(actor) && (
 										<>
 											{" "}
 											· <ItemReference to={actor} level="named" quiet interactive={false} />

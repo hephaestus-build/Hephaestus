@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { thread, notes, board } from "@/stories/integrations/examples";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { minutesBefore } from "@/stories/story-clock";
 import { WorkHistory } from "./WorkHistory";
 
@@ -38,5 +39,34 @@ export const Empty = meta.story({
 	args: { events: [] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByLabelText("Work history")).toBeNull();
+	},
+});
+
+export const NamedAndUnnamed = meta.story({
+	args: {
+		provider: notes.origin.provider,
+		events: [
+			{
+				kind: "REVISED",
+				occurredAt: minutesBefore(1),
+				actor: exampleReference({ provider: notes.origin.provider, kind: "person", id: "42" }),
+			},
+			{
+				kind: "PUBLISHED",
+				occurredAt: minutesBefore(90),
+				actor: exampleReference({
+					provider: notes.origin.provider,
+					kind: "person",
+					id: "43",
+					nativeLabel: "jo",
+				}),
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const list = canvas.getByRole("list", { name: "Work history" });
+		await expect(canvas.findByText("Revised")).resolves.toBeVisible();
+		await expect(list).toHaveTextContent("jo");
+		await expect(list).not.toHaveTextContent("Person");
 	},
 });

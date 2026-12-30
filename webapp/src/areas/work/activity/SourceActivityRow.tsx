@@ -4,9 +4,8 @@ import { ItemContent } from "@/components/ui/item";
 import { placeName, refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
-import { isVisibleReference } from "@/lib/item-reference";
 import { ActivityTimelineFrame, type ActivityTimelineFrameProps } from "./ActivityTimeline";
-import { withReview, type TimelineEvent } from "./timeline-events";
+import { hasActivityName, withReview, type TimelineEvent } from "./timeline-events";
 import { WorkRowContent } from "./WorkRowContent";
 
 export type SourceActivity = StoredActivity & { lastOccurredAt: Date };
@@ -39,7 +38,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 			icon: activity?.icon ?? glyph,
 			label: activity?.label ?? "Activity",
 			decisive: activity?.decisive ?? false,
-			actor: isVisibleReference(actor) ? { reference: actor } : undefined,
+			actor: hasActivityName(actor) ? { reference: actor } : undefined,
 		};
 	});
 	return (
@@ -64,7 +63,10 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 					<ItemContent>
 						<WorkRowContent
 							latestEvent={events[0]?.label}
-							work={{ reference, author: item.author && { reference: item.author } }}
+							work={{
+								reference,
+								author: hasActivityName(item.author) ? { reference: item.author } : undefined,
+							}}
 							inPlace={inPlace || placeName(reference) === undefined}
 							captions={[]}
 						/>
