@@ -57,27 +57,16 @@ public class ReviewStepQuery {
         return steps.hasKeptAnswer(workspaceId, jobId, copyId);
     }
 
-    public interface Failure {
-        long getPracticeId();
-
-        long getItems();
-
-        long getTotal();
-
-        UUID getId();
-
-        UUID getJobId();
-
-        String getReason();
-
-        boolean getKept();
-
-        @Nullable
-        String getMessage();
-
-        @Nullable
-        String getPlace();
-    }
+    public record Failure(
+            long practiceId,
+            long items,
+            long total,
+            UUID id,
+            UUID jobId,
+            String reason,
+            boolean kept,
+            @Nullable String message,
+            @Nullable String place) {}
 
     public List<Failure> failures(long workspaceId, UUID reviewId) {
         owners.ofWorkspaceJob(workspaceId);

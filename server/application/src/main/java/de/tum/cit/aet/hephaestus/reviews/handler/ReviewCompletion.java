@@ -107,13 +107,14 @@ public class ReviewCompletion {
                         job.getReviewId(),
                         assignment.id().practiceId(),
                         assignment.id().itemId(),
-                        job.getId(),
-                        job.getRunId(),
-                        ReviewRunKind.epoch(job.getAttempt()),
-                        job.getAttempt(),
-                        job.getEvidenceCopyId(),
                         assignment.practiceSlug(),
-                        stepId)
+                        new ReviewItemRepository.FailedCall(
+                                job.getId(),
+                                job.getRunId(),
+                                ReviewRunKind.epoch(job.getAttempt()),
+                                job.getAttempt(),
+                                job.getEvidenceCopyId(),
+                                stepId))
                 .orElseThrow(() -> new JobDeliveryException("Choose a failed step of this practice."));
         return FailureReason.valueOf(failure);
     }

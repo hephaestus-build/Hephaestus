@@ -557,9 +557,9 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         }
         var shown = steps.failures(ws, scan.getId());
         assertThat(shown).hasSize(20);
-        assertThat(shown.getFirst().getTotal()).isEqualTo(21);
-        assertThat(shown.getFirst().getId()).isEqualTo(last);
-        assertThat(shown.getFirst().getItems()).isEqualTo(2);
+        assertThat(shown.getFirst().total()).isEqualTo(21);
+        assertThat(shown.getFirst().id()).isEqualTo(last);
+        assertThat(shown.getFirst().items()).isEqualTo(2);
     }
 
     @Test

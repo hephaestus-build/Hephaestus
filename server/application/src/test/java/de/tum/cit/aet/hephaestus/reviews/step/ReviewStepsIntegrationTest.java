@@ -195,12 +195,21 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
 
     @Test
     void shouldRefuseAStepOfAnotherJobInTheWorkspace() {
+        assertCannotLinkFailure(data.onOtherWork(pending.scenario()));
+    }
+
+    @Test
+    void shouldRefuseAStepOfAnotherWorkspace() {
+        assertCannotLinkFailure(data.scenario());
+    }
+
+    private void assertCannotLinkFailure(ReviewIntegrationData.Scenario otherWork) {
         var scenario = pending.scenario();
         var job = job();
-        var other = admissions.pending(
-                data.onOtherWork(scenario), Instant.now(), scenario.account().getId());
+        var other =
+                admissions.pending(otherWork, Instant.now(), otherWork.account().getId());
         var step = ReviewStepFixtures.store(
-                job.getWorkspaceId(), other.jobId(), "failed", ReviewStepView.State.FAILED, """
+                other.review().getWorkspaceId(), other.jobId(), "failed", ReviewStepView.State.FAILED, """
                 {"asked":{"practices":["%s"]},"failure":{"message":"The quote is absent."}}
                 """.formatted(
                                 scenario.practice().getSlug()));
@@ -226,13 +235,14 @@ class ReviewStepsIntegrationTest extends AbstractResultAdmissionIntegrationTest 
                             job.getReviewId(),
                             scenario.practice().getId(),
                             scenario.item().getId(),
-                            job.getId(),
-                            fence.runId(),
-                            fence.epoch(),
-                            job.getAttempt(),
-                            job.getEvidenceCopyId(),
                             scenario.practice().getSlug(),
-                            step))
+                            new ReviewItemRepository.FailedCall(
+                                    job.getId(),
+                                    fence.runId(),
+                                    fence.epoch(),
+                                    job.getAttempt(),
+                                    job.getEvidenceCopyId(),
+                                    step)))
                     .isEmpty();
         });
     }

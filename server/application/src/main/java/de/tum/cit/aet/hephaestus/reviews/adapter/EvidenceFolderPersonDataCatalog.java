@@ -397,6 +397,10 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     }
 
     private long eraseSteps(UUID jobId, long workspaceId) {
+        jdbc.update(
+                "UPDATE review_item SET failed_step_id=NULL WHERE workspace_id=? AND job_id=? AND failed_step_id IS NOT NULL",
+                workspaceId,
+                jobId);
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT public.erase_review_steps(?, CAST(? AS uuid[]))",
                 Long.class,

@@ -230,6 +230,8 @@ ReviewRepository#proofIds CHECKED_IN_JAVA ScanReportService counts open proofs o
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
+ReviewStepRepository#explainsItem ONE_REVIEW ReviewSteps checks whether a failed call already explains an item of the review it writes
+ReviewStepRepository#failures ONE_REVIEW ReviewStepsService checks the content state and trial access before ReviewRunDetails excludes personal reviews
 ScanReportRepository#affectedReviewCounts ALL_ROWS NEVER_SERVED retention and erasure count the reviews that hold results being erased
 ScanReportRepository#childCount CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader
 ScanReportRepository#counts CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader

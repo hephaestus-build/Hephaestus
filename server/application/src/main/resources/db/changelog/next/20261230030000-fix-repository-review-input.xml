@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798537202448-1" author="hephaestus">
+    <changeSet id="1798599600000-1" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists schemaName="public" tableName="review_item" columnName="detail"/>
         </preConditions>
@@ -15,7 +15,7 @@ WHERE jsonb_exists(detail, 'withholdingMessage');
             <stop>Restore the verified database backup from before the upgrade to recover the deleted messages.</stop>
         </rollback>
     </changeSet>
-    <changeSet id="1798537202448-2" author="hephaestus">
+    <changeSet id="1798599600000-2" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <tableExists schemaName="public" tableName="review_step"/>
             <tableExists schemaName="public" tableName="review_item"/>
@@ -23,17 +23,11 @@ WHERE jsonb_exists(detail, 'withholdingMessage');
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 
-ALTER TABLE review_step ADD CONSTRAINT uk_review_step_workspace UNIQUE (id, workspace_id);
-ALTER TABLE review_item ADD COLUMN failed_step_id uuid,
-    ADD CONSTRAINT sfk_review_item_failed_step FOREIGN KEY (failed_step_id, workspace_id)
-    REFERENCES review_step (id, workspace_id) ON DELETE SET NULL (failed_step_id);
-CREATE INDEX idx_review_item_failed_step ON review_item (failed_step_id, workspace_id)
-    WHERE failed_step_id IS NOT NULL;
+ALTER TABLE review_item ADD COLUMN failed_step_id uuid;
         ]]></sql>
         <rollback>
             <sql>
                 ALTER TABLE review_item DROP COLUMN failed_step_id;
-                ALTER TABLE review_step DROP CONSTRAINT uk_review_step_workspace;
             </sql>
         </rollback>
     </changeSet>

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
@@ -21,9 +20,11 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -54,7 +55,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -748,9 +748,18 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
         assertThat(cleared.path("contentState").asString()).isEqualTo("DELETED");
         assertThat(cleared.has("message")).isFalse();
         assertThat(cleared.has("at")).isFalse();
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .update("DELETE FROM review_step WHERE workspace_id=? AND id=?", workspace(scenario), step))
-                .isOne();
+        var store = context.getBean(EvidenceFolderPersonDataCatalog.class).contributors().stream()
+                .filter(contributor -> contributor.store().equals("review_step"))
+                .findFirst()
+                .orElseThrow();
+        var selection = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                Map.of("job_id", review.jobId().toString(), "workspace_id", Long.toString(workspace(scenario))))));
+        transactions.executeWithoutResult(status -> {
+            long account = Objects.requireNonNull(scenario.account().getId());
+            owners.ofJob(account);
+            assertThat(store.erase(selection, new PersonScope(account, List.of(), List.of())))
+                    .isOne();
+        });
         assertThat(failures(review).isMissingNode()).isTrue();
         assertThat(jdbc.sql(
                                 "SELECT failed_step_id IS NULL FROM review_item WHERE workspace_id=:ws AND review_id=:review")
@@ -762,28 +771,34 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseALinkAcrossWorkspacesAndClearTheLinkWhenTheJobGoes() {
+    void shouldClearTheLinkWhenTheJobGoes() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
-        var other = about(data.scenario(), ReviewAudience.OPERATIONAL);
-        var foreign = linkFailure(other);
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        assertThatThrownBy(() -> owner.update(
-                        "UPDATE review_item SET failed_step_id=? WHERE workspace_id=? AND review_id=?",
-                        foreign,
-                        workspace(scenario),
-                        review.review().getId()))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("sfk_review_item_failed_step");
         linkFailure(review);
-        assertThat(owner.update(
-                        "DELETE FROM review_job WHERE workspace_id=? AND id=?", workspace(scenario), review.jobId()))
-                .isOne();
-        assertThat(owner.queryForList(
-                        "SELECT failed_step_id FROM review_item WHERE workspace_id=? AND review_id=?",
-                        UUID.class,
-                        workspace(scenario),
-                        review.review().getId()))
-                .containsExactly((UUID) null);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(RuntimeJobTestData.updateJobs(owner, """
+                UPDATE review_job SET status='COMPLETED', processing_status='DONE', completed_at=now()-interval '2 days'
+                WHERE workspace_id=? AND id=?
+                """, workspace(scenario), review.jobId()))
+                .containsExactly(review.jobId());
+        var run = owner.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, review.jobId());
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            owners.ofWorkspaceJob(workspace(scenario));
+            assertThat(context.getBean(ReviewJobRepository.class)
+                            .deleteUnreferencedTerminalRowsOlderThan(
+                                    Instant.now().minusSeconds(86400), 500))
+                    .extracting(ReviewJobRepository.DeletedJob::getRunId)
+                    .contains(run);
+            assertThat(jdbc.sql("""
+                    SELECT failed_step_id IS NULL AND job_id IS NULL FROM review_item
+                    WHERE workspace_id=:ws AND review_id=:review
+                    """)
+                            .param("ws", workspace(scenario))
+                            .param("review", review.review().getId())
+                            .query(Boolean.class)
+                            .single())
+                    .isTrue();
+        });
     }
 
     private UUID linkFailure(ReviewAdmissionData.Pending review) {

@@ -127,13 +127,9 @@ class AnswerAdmissionTest extends BaseUnitTest {
                         job.getReviewId(),
                         assignment.id().practiceId(),
                         assignment.id().itemId(),
-                        job.getId(),
-                        job.getRunId(),
-                        1,
-                        0,
-                        job.getEvidenceCopyId(),
                         assignment.practiceSlug(),
-                        step))
+                        new ReviewItemRepository.FailedCall(
+                                job.getId(), job.getRunId(), 1, 0, job.getEvidenceCopyId(), step)))
                 .thenReturn(Optional.of("WORKFLOW_FAILED"));
         var checked = new AtomicInteger();
         var attempt = identity();

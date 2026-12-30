@@ -164,7 +164,7 @@ public class ReviewSummaryQueryService {
         return summary(review, Map.of());
     }
 
-    ReviewSummaryDTO summary(Review review, Map<Long, ReviewFailuresDTO> failures) {
+    public ReviewSummaryDTO summary(Review review, Map<Long, ReviewFailuresDTO> failures) {
         return Objects.requireNonNull(
                 summaries(review.getWorkspaceId(), List.of(review), failures).get(review.getId()));
     }

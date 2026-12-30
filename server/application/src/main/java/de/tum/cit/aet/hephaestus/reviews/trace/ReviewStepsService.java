@@ -83,28 +83,28 @@ public class ReviewStepsService {
                 ws,
                 review,
                 found.stream()
-                        .filter(ReviewStepQuery.Failure::getKept)
-                        .map(ReviewStepQuery.Failure::getJobId)
+                        .filter(ReviewStepQuery.Failure::kept)
+                        .map(ReviewStepQuery.Failure::jobId)
                         .collect(Collectors.toSet()));
-        var byPractice = found.stream().collect(Collectors.groupingBy(ReviewStepQuery.Failure::getPracticeId));
+        var byPractice = found.stream().collect(Collectors.groupingBy(ReviewStepQuery.Failure::practiceId));
         var failures = new HashMap<Long, ReviewFailuresDTO>();
         byPractice.forEach((practice, rows) -> failures.put(
                 practice,
                 new ReviewFailuresDTO(
-                        rows.getFirst().getTotal(),
+                        rows.getFirst().total(),
                         rows.stream().map(row -> failedStep(row, open)).toList())));
         return failures;
     }
 
     private static FailedStepDTO failedStep(ReviewStepQuery.Failure row, Set<UUID> open) {
-        var state = contents(row.getKept(), row.getJobId(), open);
+        var state = contents(row.kept(), row.jobId(), open);
         return new FailedStepDTO(
-                row.getId(),
-                ReviewStepView.FailureReason.valueOf(row.getReason()),
-                row.getItems(),
+                row.id(),
+                ReviewStepView.FailureReason.valueOf(row.reason()),
+                row.items(),
                 state,
-                state == ContentState.KEPT ? row.getMessage() : null,
-                state == ContentState.KEPT ? row.getPlace() : null);
+                state == ContentState.KEPT ? row.message() : null,
+                state == ContentState.KEPT ? row.place() : null);
     }
 
     /** Every step. A trial the reader cannot read appears as an unknown review. */

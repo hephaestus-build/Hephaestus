@@ -139,9 +139,10 @@ interface ReviewStepRepository extends Repository<ReviewStep, UUID> {
             @Param("key") String key);
 
     @NativeQuery("""
-        SELECT EXISTS(SELECT 1 FROM review_item WHERE workspace_id=:workspaceId AND failed_step_id=:id)
+        SELECT EXISTS(SELECT 1 FROM review_item WHERE review_id=:reviewId AND workspace_id=:workspaceId AND failed_step_id=:id)
         """)
-    boolean explainsItem(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+    boolean explainsItem(
+            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("id") UUID id);
 
     @NativeQuery(WRITING_ROW + " AND id=:id AND run_id=:runId AND lease_epoch=:epoch FOR UPDATE")
     Optional<CallRow> lockById(

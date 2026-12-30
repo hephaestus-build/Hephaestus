@@ -191,7 +191,8 @@ class ReviewSteps {
                 if (answer != null) return new Begun(id, answer);
                 if (fence.runId().equals(found.getRunId()) && fence.epoch() == found.getLeaseEpoch())
                     return new Begun(id, null);
-                if (State.FAILED.name().equals(found.getStatus()) && steps.explainsItem(workspace, id)) {
+                if (State.FAILED.name().equals(found.getStatus())
+                        && steps.explainsItem(workspace, job.getReviewId(), id)) {
                     // Keep the linked failure. Retries reuse its successor until an item links to that too.
                     key = CanonicalDigest.sha256Hex(key + ":" + id);
                     continue;

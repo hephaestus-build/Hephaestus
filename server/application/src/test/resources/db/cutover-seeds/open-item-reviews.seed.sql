@@ -54,7 +54,7 @@ BEGIN
     VALUES (queued, 978510, 978512, 978513, 'ITEM', CASE WHEN converted THEN 'WITHHELD' ELSE 'QUEUED' END,
             CASE WHEN converted THEN 'CANCELLED' END);
     detail := '{"developerId":42,"captureStatus":"READY"}'::jsonb;
-    IF converted AND NOT EXISTS (SELECT FROM databasechangelog WHERE id = '1798537202448-1') THEN
+    IF converted AND NOT EXISTS (SELECT FROM databasechangelog WHERE id = '1798599600000-1') THEN
         detail := detail || '{"withholdingMessage":"The review ended before this practice was measured."}'::jsonb;
     END IF;
     IF records_item_kind THEN
