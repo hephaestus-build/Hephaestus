@@ -20,8 +20,13 @@ import {
 	type Span,
 	type WorkflowRun,
 } from "./live-review";
-import { costText, COVERAGE_DEFS, STEP_KIND_DEFS, STEP_STATE_DEFS } from "./live-review-defs";
-import { StateIcon } from "./ReviewGlance";
+import {
+	costText,
+	COVERAGE_DEFS,
+	STEP_KIND_DEFS,
+	StateIcon,
+	STEP_STATE_DEFS,
+} from "./live-review-defs";
 import { checkDef } from "./ReviewResults";
 
 function Timing({ span, now }: { span: Span; now: number }) {

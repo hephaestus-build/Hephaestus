@@ -21,8 +21,7 @@ import {
 	type StepState,
 	type WorkflowRun,
 } from "./live-review";
-import { costText, STEP_STATE_DEFS } from "./live-review-defs";
-import { StateIcon } from "./ReviewGlance";
+import { costText, StateIcon, STEP_STATE_DEFS } from "./live-review-defs";
 
 const TONE: Partial<Record<StepState, WaterfallSpan["tone"]>> = { failed: "destructive" };
 

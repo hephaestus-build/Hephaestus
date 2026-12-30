@@ -11,13 +11,7 @@ import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { durationText, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import {
-	activeSteps,
-	tally,
-	type LiveReviewData,
-	type StepState,
-	type TallyKey,
-} from "./live-review";
+import { activeSteps, tally, type LiveReviewData, type TallyKey } from "./live-review";
 import { costText, NOT_REVIEWED_DEF, reviewStateDef, STEP_STATE_DEFS } from "./live-review-defs";
 
 const FILL: Record<BadgeVariant, string> = {
@@ -34,22 +28,6 @@ export function tallyDef(key: TallyKey): StatusDef {
 		return { ...STEP_STATE_DEFS.running, label: "In progress" };
 	}
 	return key === "unchecked" ? NOT_REVIEWED_DEF : definitionFor(OUTCOME_DEFS, key);
-}
-
-/** An icon that turns only while its step runs. */
-export function StateIcon({ state, className }: { state: StepState; className?: string }) {
-	const { icon: Icon, badgeVariant } = definitionFor(STEP_STATE_DEFS, state);
-	return (
-		<Icon
-			aria-hidden
-			className={cn(
-				"size-4 shrink-0",
-				statusToneClass(badgeVariant),
-				state === "running" && "motion-safe:animate-spin",
-				className,
-			)}
-		/>
-	);
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import {
 	BookOpenIcon,
 	CircleCheckIcon,
@@ -19,7 +20,12 @@ import {
 	SplitIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
-import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-def";
+import {
+	definitionFor,
+	statusToneClass,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	REVIEW_STATUS_DEFS,
@@ -152,4 +158,20 @@ export function costText(cost: number | null) {
 		return "Price unavailable";
 	}
 	return cost === 0 ? "Free" : formatCostUsd(cost);
+}
+
+/** An icon that turns only while its step runs. */
+export function StateIcon({ state, className }: { state: StepState; className?: string }) {
+	const { icon: Icon, badgeVariant } = definitionFor(STEP_STATE_DEFS, state);
+	return (
+		<Icon
+			aria-hidden
+			className={cn(
+				"size-4 shrink-0",
+				statusToneClass(badgeVariant),
+				state === "running" && "motion-safe:animate-spin",
+				className,
+			)}
+		/>
+	);
 }

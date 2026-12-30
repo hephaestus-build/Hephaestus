@@ -111,16 +111,12 @@ export const Running = meta.story({
 		await expect(canvas.getByRole("rowheader", { name: /Check practices 1 of 3/u })).toBeVisible();
 		await expect(canvas.getByRole("row", { name: /Check access/u })).not.toHaveTextContent("ms");
 		// A bar claims no time that the span does not have yet.
-		await expect(
-			within(canvas.getByRole("row", { name: /Check access/u })).getByRole("gridcell", {
-				name: "Not started",
-			}),
-		).toBeInTheDocument();
-		await expect(
-			within(canvas.getByRole("row", { name: /Check practices/u })).getByRole("gridcell", {
-				name: "Started at 4,000ms, still running after 9,000ms",
-			}),
-		).toBeInTheDocument();
+		within(canvas.getByRole("row", { name: /Check access/u })).getByRole("gridcell", {
+			name: "Not started",
+		});
+		within(canvas.getByRole("row", { name: /Check practices/u })).getByRole("gridcell", {
+			name: "Started at 4,000ms, still running after 9,000ms",
+		});
 	},
 });
 
