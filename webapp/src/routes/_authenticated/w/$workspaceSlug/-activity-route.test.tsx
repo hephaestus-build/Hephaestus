@@ -2318,6 +2318,38 @@ describe("Workspace activity", () => {
 		expect(readsOf("/beta/activity/people")).toHaveLength(1);
 	});
 
+	it("switches between the workspace's work and your own with one control and keeps the period", async () => {
+		const user = userEvent.setup();
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/activity/me", () => HttpResponse.json(personDetail)),
+			http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
+				HttpResponse.json(openWork),
+			),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&range=30d&team=core");
+		const scope = await screen.findByRole("radiogroup", { name: "Whose work" }, ROUTE_RENDER_WAIT);
+		expect(
+			within(scope).getByRole("radio", { name: "Workspace" }).getAttribute("aria-checked"),
+		).toBe("true");
+		expect(screen.getByRole("link", { name: "My reviews" }).getAttribute("href")).toBe(
+			"/w/acme/my-reviews",
+		);
+
+		await user.click(within(scope).getByRole("radio", { name: "Yours" }));
+
+		await waitFor(() => expect(router.state.location.search.view).toBe("yours"));
+		expect(router.state.location.search.range).toBe("30d");
+		expect(router.state.location.search.team).toBeUndefined();
+		await waitFor(() =>
+			expect(
+				within(screen.getByRole("radiogroup", { name: "Whose work" }))
+					.getByRole("radio", { name: "Yours" })
+					.getAttribute("aria-checked"),
+			).toBe("true"),
+		);
+		expect(window.localStorage.getItem("hephaestus:page-view:acme:activity")).toBe("yours");
+	});
+
 	describe("People read recovery", () => {
 		const recoveredPeople = {
 			...people,

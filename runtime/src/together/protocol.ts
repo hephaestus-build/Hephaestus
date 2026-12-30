@@ -501,6 +501,36 @@ export const unsaid = (item: Item) =>
 			key: `unsaid:${entry}:${String(item.problems[problem]?.version)}`,
 		}));
 
+/**
+ * Where a finding is and the names in it, read from its statement and its quotes. A name is what
+ * nobody writes by accident: code in backticks, a word such as `exportTrips`, `trip_id` or `nightly()`.
+ */
+export function placeOf(
+	statement: string,
+	quotes: readonly { path?: string; line?: number; quote: string }[] = [],
+): { where: Where[]; names: string[] } {
+	const where: Where[] = quotes.flatMap(({ path, line }) =>
+		path === undefined ? [] : [{ path, ...(line === undefined ? {} : { line }) }],
+	);
+	for (const { groups } of statement.matchAll(
+		/(?<path>[\w.@-]+(?:\/[\w.@-]+)+\.[a-z]\w*)(?:(?::|,? lines? )(?<line>\d+))?/giu,
+	)) {
+		const path = groups?.path ?? "";
+		const line = groups?.line === undefined ? undefined : Number(groups.line);
+		if (!where.some((one) => one.path === path && (line === undefined || one.line === line))) {
+			where.push({ path, ...(line === undefined ? {} : { line }) });
+		}
+	}
+	const compound = /[a-z][a-z0-9]*[A-Z]\w*|[A-Z][a-z0-9]+[A-Z]\w*|[A-Za-z0-9]+_\w+/gu;
+	const names = [
+		...[...statement.matchAll(/`(?<name>[^`\s]+)`|\b(?<call>\w+)\(\)/gu)].map(({ groups }) =>
+			(groups?.name ?? groups?.call ?? "").replace(/\(\)$/u, ""),
+		),
+		...[statement, ...quotes.map((one) => one.quote)].flatMap((text) => text.match(compound) ?? []),
+	];
+	return { where, names: [...new Set(names)].filter((name) => name !== "") };
+}
+
 const fileOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const marksOf = (problem: Problem) =>
 	new Set([...(problem.where ?? []).map((where) => fileOf(where.path)), ...(problem.names ?? [])]);

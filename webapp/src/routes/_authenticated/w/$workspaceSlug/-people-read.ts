@@ -12,7 +12,7 @@ export function peopleRead(workspaceSlug: string, place?: string, q?: string) {
 	return {
 		...listPeopleInfiniteOptions({
 			path,
-			query: { place, q: q?.trim() === "" ? undefined : q?.trim(), size: 40 },
+			query: { place, automated: false, q: q?.trim() === "" ? undefined : q?.trim(), size: 40 },
 		}),
 		initialPageParam: { path, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,

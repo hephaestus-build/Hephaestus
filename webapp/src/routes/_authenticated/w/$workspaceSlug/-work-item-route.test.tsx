@@ -135,9 +135,9 @@ it("reads only the missing merger before the reader opens the other item and fol
 	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
-	expect(level.getByRole("list", { name: "Observations in this review" }).textContent).toContain(
-		"1 not met",
-	);
+	expect(
+		level.getByRole("list", { name: "Practice results in this review" }).textContent,
+	).toContain("1 not met");
 	await user.click(level.getByRole("link", { name: /Closes.*#41/u }));
 	await screen.findByRole(
 		"heading",
@@ -371,7 +371,9 @@ it("removes a discussion when the reader can still open the item but no longer r
 	screen.getByText("860 bytes · png");
 	const discussion = screen.getByRole("region", { name: "Thread messages" });
 	expect(discussion.textContent).toContain("Ali");
-	expect(within(discussion).getByRole("link").getAttribute("href")).toBe(message.url);
+	expect(within(discussion).getByRole("link").getAttribute("href")).toBe(
+		`${page}#message:${message.ts}`,
+	);
 	expect(discussion.textContent).not.toContain("U123");
 	server.use(http.get(path, () => HttpResponse.json({ ...current, discussion: null })));
 	await act(async () => {
@@ -496,7 +498,7 @@ it("takes the state of a linked issue from its own admitted work", async () => {
 	);
 	renderRouteAt(page);
 	const link = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
-	await within(link).findByText("Closed");
+	await within(link).findByRole("img", { name: "Issue · Closed" });
 });
 
 it("names the merger only for an exact match in the item history", async () => {

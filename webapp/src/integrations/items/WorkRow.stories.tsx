@@ -5,7 +5,7 @@ import { pull, openPull, merge, sam, unavailable } from "@/integrations/items/to
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import type { WorkListItem } from "./work-list-item";
-import { WorkRow, WorkReference, WorkCard } from "./WorkRow";
+import { WorkRow, WorkReference } from "./WorkRow";
 
 const change = {
 	type: "PULL_REQUEST",
@@ -102,7 +102,6 @@ export const LongTitle = meta.story({
 			},
 		},
 	},
-	render: (args) => <WorkCard {...args} />,
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Review requested")).toBeVisible();
 		await expectNoPageOverflow();

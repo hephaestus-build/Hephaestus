@@ -21,6 +21,7 @@ export const people: PeopleAdapter = {
 			"TEAM",
 			{
 				name: "Team",
+				teamSetup: true,
 				icon: UsersRoundIcon,
 				children: "Child teams",
 				columns: [role],

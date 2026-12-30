@@ -187,8 +187,3 @@ export function WorkRow(props: WorkRowProps) {
 export function WorkReference(props: Omit<WorkRowProps, "aside">) {
 	return <Summary {...props} size="reference" />;
 }
-
-/** One piece of work that stands alone, with an edge of its own. */
-export function WorkCard(props: WorkRowProps) {
-	return <Summary {...props} size="card" />;
-}
