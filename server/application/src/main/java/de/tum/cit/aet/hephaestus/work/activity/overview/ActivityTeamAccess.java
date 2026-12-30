@@ -30,6 +30,6 @@ public class ActivityTeamAccess {
             if (member.account() != null) accounts.add(member.account());
             if (member.peer() != null) actors.add(member.peer());
         }
-        return new Team(accounts, actors);
+        return new Team(accounts, actors, teams);
     }
 }

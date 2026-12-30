@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -63,7 +64,8 @@ public class ActivityService {
     /** The combined page orders ties by admitted item id. The ledger orders them by mirror group. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<ActivityWorkDTO> sourceWork(SourceActivityReader.Query query) {
-        var imports = allReadable(query.workspaceId()).imports().stream()
+        var filters = people.filters(query.workspaceId());
+        var imports = filters.all().imports().stream()
                 .filter(row -> query.source() == null
                         || Long.toString(row.connectionId()).equals(query.source()))
                 .collect(Collectors.toSet());
@@ -71,10 +73,44 @@ public class ActivityService {
         var all = new ActivityScope(query.workspaceId(), Set.of(), Set.of(), imports);
         var actors = query.own() ? CurrentScmIdentityHolder.getAccountActorIds() : actors(all, query.range());
         var team = query.team();
-        var scope = all.of(
-                team == null
-                        ? actors
-                        : actors.stream().filter(team.actorIds()::contains).collect(Collectors.toSet()));
+        if (team == null) return sourcePage(query, all.of(actors));
+
+        // Repository and label settings apply on the team's own source. A linked account carries
+        // membership to other sources, where the reader's existing imports still bound the read.
+        var included = actors.stream().filter(team.actorIds()::contains).collect(Collectors.toSet());
+        if (included.isEmpty()) return List.of();
+        var local = filters.teams().stream()
+                .filter(entry -> team.teamIds().contains(entry.id()))
+                .map(entry -> entry.reference())
+                .filter(ProviderReference.Visible.class::isInstance)
+                .map(ProviderReference.Visible.class::cast)
+                .map(reference -> reference.origin().sourceKey())
+                .collect(Collectors.toSet());
+        if (local.isEmpty()) return List.of();
+        var scopes = imports.stream()
+                .collect(Collectors.partitioningBy(
+                        row -> local.contains(Long.toString(row.connectionId())), Collectors.toSet()));
+        return scopes.entrySet().stream()
+                .filter(part -> !part.getValue().isEmpty())
+                .flatMap(part -> sourcePage(
+                        query,
+                        new ActivityScope(
+                                query.workspaceId(),
+                                included,
+                                part.getKey() ? team.teamIds() : Set.of(),
+                                part.getValue()))
+                        .stream())
+                .sorted(SOURCE_ORDER)
+                .limit(query.limit())
+                .toList();
+    }
+
+    private static final Comparator<ActivityWorkDTO> SOURCE_ORDER = Comparator.comparing(
+                    ActivityWorkDTO::lastOccurredAt)
+            .thenComparingLong(row -> Long.parseLong(Objects.requireNonNull(row.itemId())))
+            .reversed();
+
+    private List<ActivityWorkDTO> sourcePage(SourceActivityReader.Query query, ActivityScope scope) {
         var before = query.before();
         // Revisit the full boundary timestamp, including ties on the other side of a ledger page.
         String cursor = before == null
@@ -84,9 +120,7 @@ public class ActivityService {
                                 before.at().truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS),
                                 "")
                         .encode();
-        var selected = new TreeSet<>(Comparator.comparing(ActivityWorkDTO::lastOccurredAt)
-                .thenComparingLong(row -> Long.parseLong(Objects.requireNonNull(row.itemId())))
-                .reversed());
+        var selected = new TreeSet<>(SOURCE_ORDER);
         do {
             var batch = work(
                     scope,

@@ -110,6 +110,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -318,6 +319,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private ActivityBySourceService grouped;
+
+    @Autowired
+    private ActivityService timeline;
+
+    @Autowired
+    private ActivityTeamAccess activityTeams;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -5354,6 +5361,41 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
                             .commentReviews())
                     .isEqualTo(1);
+        }
+
+        @Test
+        void shouldApplyTheTeamsRepositorySettingsToCombinedWork() {
+            long id = workspace.getId();
+            var pull = pullRequest(zoe, monitored, work -> work);
+            var root = items.importRoot(
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null, null),
+                    WorkspaceTestFixtures.sourceId(id));
+            var item = items.upsert(
+                    new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+            record(
+                    zoe,
+                    ActivityEventType.PULL_REQUEST_OPENED,
+                    ActivityTargetType.PULL_REQUEST,
+                    pull.getId(),
+                    DAY,
+                    monitored);
+            everyMemberReads();
+            var query = new SourceActivityReader.Query(
+                    id,
+                    workspaceMembershipService.accountIdForUser(zoe.getId()),
+                    new TimeRange(DAY.minusSeconds(1), DAY.plusSeconds(1)),
+                    false,
+                    null,
+                    null,
+                    10,
+                    false,
+                    Objects.requireNonNull(activityTeams.resolve(id, platform.getSlug())));
+            assertThat(timeline.sourceWork(query))
+                    .extracting(ActivityWorkDTO::itemId)
+                    .containsExactly(Long.toString(item.itemId()));
+            assertThat(teamSettingsService.updateRepositoryVisibility(id, web.getId(), monitored.getId(), true))
+                    .isPresent();
+            assertThat(timeline.sourceWork(query)).isEmpty();
         }
 
         @Test
