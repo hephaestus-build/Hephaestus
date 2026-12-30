@@ -75,7 +75,12 @@ export function EvidenceExcerpt({
 			</div>
 		);
 	}
-	const inlineNote = piece.kind === "DIFF" || piece.kind === "MESSAGE" || piece.kind === "THREAD";
+	const inlineNote =
+		piece.kind === "DIFF" ||
+		piece.kind === "MESSAGE" ||
+		piece.kind === "THREAD" ||
+		piece.kind === "PASSAGE" ||
+		piece.kind === "SECTION";
 	const observed = piece.kind !== "QUOTE" && asDate(piece.observedAt);
 	return (
 		<figure

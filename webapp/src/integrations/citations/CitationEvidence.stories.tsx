@@ -54,7 +54,12 @@ export const GitHub = meta.story({
 			"href",
 			fileUrl,
 		);
-		await expect(canvas.getByText(/Check the discount/u)).toBeVisible();
+		const note = canvas.getByText(/Check the discount/u);
+		await expect(note).toBeVisible();
+		await expect(selected).toAppearBefore(note);
+		for (const nextLine of canvas.getAllByText("44")) {
+			await expect(note).toAppearBefore(nextLine);
+		}
 	},
 });
 
@@ -81,12 +86,18 @@ export const GitLab = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("+43")).toBeVisible();
+		const selected = await canvas.findByRole("img", { name: "New line 43" });
+		await expect(selected).toHaveTextContent("+43");
 		await expect(canvas.getByRole("link", { name: /^43\b/u })).toHaveAttribute(
 			"href",
 			"https://forge.harbor.example/harbor/stations/-/merge_requests/28/diffs#file_0_43",
 		);
-		await expect(canvas.getByText(/Check the discount/u)).toBeVisible();
+		const note = canvas.getByText(/Check the discount/u);
+		await expect(note).toBeVisible();
+		await expect(selected).toAppearBefore(note);
+		for (const nextLine of canvas.getAllByText("44")) {
+			await expect(note).toAppearBefore(nextLine);
+		}
 		await expectNoPageOverflow();
 	},
 });
@@ -129,7 +140,7 @@ export const Document = meta.story({
 	play: async ({ canvas }) => {
 		const marked = await canvas.findByText(passage.quote);
 		await expect(marked.tagName).toBe("MARK");
-		await expect(marked.closest("figure")).toHaveTextContent(
+		await expect(marked.closest("p")?.parentElement).toHaveTextContent(
 			"The document specifies where to show the date.",
 		);
 	},
@@ -156,9 +167,7 @@ export const BoardSelection = meta.story({
 	play: async ({ canvas }) => {
 		const selected = await canvas.findByText("Cited element");
 		await expect(selected.closest("li")).toHaveTextContent("Arrive 00:04 on Saturday");
-		await expect(selected.closest("figure")).toHaveTextContent(
-			"The arrival note includes the day.",
-		);
+		await expect(selected.closest("li")).toHaveTextContent("The arrival note includes the day.");
 	},
 });
 
