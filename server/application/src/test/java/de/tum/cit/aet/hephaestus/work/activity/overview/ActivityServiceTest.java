@@ -73,11 +73,7 @@ class ActivityServiceTest extends BaseUnitTest {
         var links = mock(ScmLinkedWork.class);
         var outcomes = mock(ActivityOutcomes.class);
         var assembler = new ActivityWorkAssembler(
-                items,
-                mock(ActivityScmFacts.class),
-                references,
-                links,
-                new ScmLinks(ScmLabelFixtures.manifests()));
+                items, mock(ActivityScmFacts.class), references, links, new ScmLinks(ScmLabelFixtures.manifests()));
         var service = new ActivityService(
                 queries,
                 references,
