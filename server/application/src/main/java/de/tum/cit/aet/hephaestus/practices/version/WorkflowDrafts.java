@@ -48,7 +48,7 @@ public class WorkflowDrafts {
             @Nullable String draft) {}
 
     @NamedInterface(name = "version", propagate = false)
-    public record Version(String id, String digest, boolean runnable, Instant createdAt) {}
+    public record Version(String id, int version, String digest, boolean runnable, Instant createdAt) {}
 
     @NamedInterface(name = "version", propagate = false)
     public record State(
@@ -136,7 +136,7 @@ public class WorkflowDrafts {
         var compiled = chosen == null ? null : chosen.getRuntimePackage();
         var list = em.createQuery("""
             select new de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts$Version(
-            cast(v.id as String),v.digest,case when v.runtimePackage is null then false else true end,v.createdAt)
+            cast(v.id as String),v.version,v.digest,case when v.runtimePackage is null then false else true end,v.createdAt)
             from WorkflowVersion v where v.workspaceId=:ws and v.workflowKey=:key order by v.version desc
             """, Version.class)
                 .setParameter("ws", ws)
@@ -181,8 +181,15 @@ public class WorkflowDrafts {
                 || !state.practices().equals(bases)) return false;
         var digest = WorkflowFiles.digest(new TreeMap<>(files));
         var stored = versions.findByWorkspaceIdAndWorkflowKeyAndDigest(ws, key, digest)
-                .orElseGet(() -> versions.saveAndFlush(
-                        new WorkflowVersion(ws, key, state.versions().size() + 1, files, digest, compiled)));
+                .orElseGet(() -> versions.saveAndFlush(new WorkflowVersion(
+                        ws,
+                        key,
+                        state.versions().isEmpty()
+                                ? 1
+                                : state.versions().getFirst().version() + 1,
+                        files,
+                        digest,
+                        compiled)));
         if (!files.equals(stored.getFiles()) || stored.getRuntimePackage() == null) throw unknown();
         var head = em.find(WorkflowHead.class, new WorkflowHead.Id(ws, key));
         if (!Objects.equals(head.getDraftVersionId(), stored.getId())) head.draft(stored.getId());

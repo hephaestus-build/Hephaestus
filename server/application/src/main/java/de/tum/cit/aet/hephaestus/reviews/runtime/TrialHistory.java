@@ -52,6 +52,10 @@ public class TrialHistory {
             List<String> limits,
             @Nullable BigDecimal cost) {}
 
+    public List<UUID> recent(long ws, long account, UUID saved, String practiceVersion) {
+        return transactions.readOfWorkspace(ws, () -> runs.recent(ws, account, saved, practiceVersion));
+    }
+
     public List<Report> latest(
             long ws, long account, List<UUID> cases, String workflow, String version, long revision) {
         return runs.latest(ws, account, cases, workflow, version, Long.toString(revision)).stream()

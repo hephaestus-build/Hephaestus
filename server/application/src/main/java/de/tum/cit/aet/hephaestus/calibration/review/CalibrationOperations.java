@@ -210,6 +210,15 @@ public class CalibrationOperations {
                 .orElseThrow(CalibrationOperations::invalid);
     }
 
+    public List<TrialViewDTO> listCalibrationReports(long ws, long account, UUID caseId, String practiceVersion) {
+        authorize(ws, account);
+        if (!practiceVersion.matches("[1-9][0-9]{0,17}")) throw invalid();
+        trials.pin(ws, account, caseId);
+        return history.recent(ws, account, caseId, practiceVersion).stream()
+                .map(run -> inspect(ws, account, run, null, true))
+                .toList();
+    }
+
     public TrialViewDTO report(long ws, long account, CalibrationDTO.ReportDTO body) {
         authorize(ws, account, body, false);
         return inspect(ws, account, body.run(), body.path(), true);
@@ -289,7 +298,8 @@ public class CalibrationOperations {
                 finding,
                 r.caseId(),
                 expected,
-                pairs);
+                pairs,
+                spec.required("practiceVersion").asString());
     }
 
     public SessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {

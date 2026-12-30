@@ -94,7 +94,7 @@ class WorkflowAdoption {
             }
         }
         var versions = s.versions().stream()
-                .map(v -> new VersionDTO(v.id(), v.digest(), v.runnable(), v.createdAt()))
+                .map(v -> new VersionDTO(v.id(), v.version(), v.digest(), v.runnable(), v.createdAt()))
                 .toList();
         return new WorkflowViewDTO(
                 key,

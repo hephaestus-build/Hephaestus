@@ -100,7 +100,7 @@ public final class CalibrationDTO {
             @NotBlank @Size(max = 16384) String text,
             @NotNull UUID requestKey) {}
 
-    public record VersionDTO(String id, String digest, boolean runnable, Instant createdAt) {}
+    public record VersionDTO(String id, int version, String digest, boolean runnable, Instant createdAt) {}
 
     public record AdoptionDTO(
             @Nullable String from,
@@ -155,7 +155,8 @@ public final class CalibrationDTO {
             String finding,
             UUID caseId,
             @Nullable String expected,
-            List<PairDTO> pairs) {}
+            List<PairDTO> pairs,
+            String practiceVersion) {}
 
     public record MessageDTO(
             long position,
