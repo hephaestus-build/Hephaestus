@@ -344,7 +344,8 @@ export const CurrentState = meta.story({
 		await expect(await canvas.findByRole("img", { name: "pull request · Merged" })).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "issue · Closed" })).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "pull request · Draft" })).toBeVisible();
-		await expect(canvas.getByRole("img", { name: "Merge request · Merged" })).toBeVisible();
+		// GitLab's artwork loads apart from GitHub's.
+		await expect(await canvas.findByRole("img", { name: "Merge request · Merged" })).toBeVisible();
 		await expect(
 			canvas.getByRole("button", { name: /!42.*Commented.*Bob Brenner/u }),
 		).toBeVisible();
