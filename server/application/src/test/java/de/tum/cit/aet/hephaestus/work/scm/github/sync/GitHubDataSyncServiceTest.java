@@ -758,7 +758,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 pullRequestCommitSyncService,
                 commitAuthorEnrichmentService,
                 commitMetadataEnrichmentService);
-        order.verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
+        order.verify(pullRequestSyncService).rereadPullRequests(eq(SCOPE_ID), any());
         order.verify(pullRequestCommitSyncService)
                 .readCommits(eq(SCOPE_ID), any(), eq(target.lastPullRequestsSyncedAt()));
         order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any());
@@ -777,7 +777,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         // The sub-syncs still run rather than being skipped as "repoUnchanged".
         verify(issueSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), any(), any());
-        verify(pullRequestSyncService).readUnknownCounts(eq(SCOPE_ID), any());
+        verify(pullRequestSyncService).rereadPullRequests(eq(SCOPE_ID), any());
         assertThat(result).isTrue();
         verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }
@@ -945,7 +945,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         service.syncSyncTarget(target);
 
         verify(pullRequestSyncService).syncForRepository(eq(SCOPE_ID), eq(REPOSITORY_ID), eq("cursor-1"), any());
-        verify(pullRequestSyncService, never()).readUnknownCounts(any(), any());
+        verify(pullRequestSyncService, never()).rereadPullRequests(any(), any());
         verify(pullRequestCommitSyncService, never()).readCommits(any(), any(), any());
         verify(syncTargetProvider)
                 .updateRecentWindow(
