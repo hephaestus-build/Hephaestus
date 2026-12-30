@@ -6,7 +6,7 @@ const config :Workerd.Config = (
   (name="do-storage",disk=(writable=true,path="/state")),
   (name="java",external=(address="127.0.0.1:8098",http=())),
   (name="executor",external=(address="127.0.0.1:8790",http=())),
-  (name="provider",network=(allow=["public"],tlsOptions=(trustBrowserCas=true))),
+  (name="provider",network=(allow=import "model-networks.capnp".allowed,tlsOptions=(trustBrowserCas=true))),
   (name="app",worker=(modules=[(name="engine.js",esModule=embed "engine.js")],
    compatibilityDate="2026-12-01",compatibilityFlags=["experimental"],
    globalOutbound="java",

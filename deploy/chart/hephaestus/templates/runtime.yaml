@@ -2,6 +2,22 @@
 {{- $java := dict "root" . "component" "server" }}
 {{- $name := include "hephaestus.name" $app }}
 {{- $image := include "hephaestus.image" (dict "root" . "name" "runtime") }}
+{{- $networks := list "public" }}
+{{- range .Values.networkPolicy.modelEndpoints }}
+{{- $networks = append $networks .cidr }}
+{{- end }}
+{{- $rules := printf "const allowed :List(Text) = %s;" (toJson $networks) }}
+{{- if .Values.networkPolicy.modelEndpoints }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hephaestus.labels" $app | nindent 4 }}
+data:
+  model-networks.capnp: {{ $rules | quote }}
+---
+{{- end }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -31,6 +47,8 @@ spec:
       {{- include "hephaestus.selectorLabels" $app | nindent 6 }}
   template:
     metadata:
+      annotations:
+        checksum/model-networks: {{ $rules | sha256sum | quote }}
       labels:
         {{- include "hephaestus.podLabels" $app | nindent 8 }}
     spec:
@@ -70,6 +88,12 @@ spec:
           volumeMounts:
             - name: state
               mountPath: /state
+            {{- if .Values.networkPolicy.modelEndpoints }}
+            - name: model-networks
+              mountPath: /app/dist/model-networks.capnp
+              subPath: model-networks.capnp
+              readOnly: true
+            {{- end }}
         - name: executor
           image: {{ $image | quote }}
           command: ["node", "supervisor.ts"]
@@ -82,6 +106,11 @@ spec:
             - name: sockets
               mountPath: /tmp
       volumes:
+        {{- if .Values.networkPolicy.modelEndpoints }}
+        - name: model-networks
+          configMap:
+            name: {{ $name }}
+        {{- end }}
         - name: state
           emptyDir: { sizeLimit: 4Gi }
         - name: sockets
@@ -115,6 +144,7 @@ spec:
         - port: {{ $pair.out }}
     {{- if eq $pair.role.component "runtime" }}
     {{- include "hephaestus.policy.externalEgress" $ | nindent 4 }}
+    {{- include "hephaestus.policy.modelEgress" $ | nindent 4 }}
     {{- end }}
 ---
 {{- end }}

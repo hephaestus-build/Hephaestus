@@ -39,11 +39,11 @@ networkPolicy:
   gateway:
     namespace: ""
     podLabels: {}
-  # Optional. The container ports of the `gateway` Pods that the server may reach, for a model
+  # Optional. The container ports of the `gateway` Pods that the server and runtime may reach, for a model
   # endpoint that this cluster's own Gateway serves. Empty allows none.
   modelGatewayPorts: []
   # Optional. Model endpoints on a private network outside the cluster, such as a vLLM server on the
-  # LAN: each item opens `ports` on `cidr` for the server. The `cidr` must be private
+  # LAN: each item opens `ports` on `cidr` for the server and runtime. The `cidr` must be private
   # (10/8, 172.16/12, 192.168/16, 100.64/10 or fc00::/7). Also list the endpoint in
   # `config.llmPrivateHosts`. An endpoint in this cluster uses `modelGatewayPorts` instead.
   #   - cidr: 10.20.0.0/16

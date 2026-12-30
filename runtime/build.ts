@@ -27,7 +27,7 @@ const compiler = await build({
 	minify: true,
 	define: { process: "undefined" },
 });
-for (const name of ["engine", "loader"]) {
+for (const name of ["engine", "loader", "model-networks"]) {
 	await copyFile(`${name}.capnp`, `dist/${name}.capnp`);
 }
 await copyFile("node_modules/workerd/workerd.capnp", "dist/workerd.capnp");

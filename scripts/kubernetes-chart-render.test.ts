@@ -979,7 +979,7 @@ await test("a Git provider on a private network reaches the server", () => {
 	}
 });
 
-await test("a model endpoint on a private network reaches the server, never the metadata range", () => {
+await test("only configured model networks reach the runtime, never the SCM or metadata range", () => {
 	const endpoint = { cidr: "10.20.0.0/16", ports: [8000] };
 	const resources = rendered([
 		...layersFor("small"),
@@ -988,7 +988,11 @@ await test("a model endpoint on a private network reaches the server, never the 
 				llmPrivateHosts: ["vllm.lab.example", "10.20.0.0/16"],
 				llmPrivateHostsAllowHttp: true,
 			},
-			networkPolicy: { modelEndpoints: [endpoint] },
+			networkPolicy: {
+				modelEndpoints: [endpoint],
+				scmEndpoints: [{ cidr: "10.30.0.0/16", ports: [443] }],
+				modelGatewayPorts: [8443],
+			},
 		},
 	]);
 	const rule = {
@@ -1019,6 +1023,21 @@ await test("a model endpoint on a private network reaches the server, never the 
 			component,
 		);
 	}
+	const runtimePolicy = resources.find(
+		(r) => kindOf(r) === "NetworkPolicy" && componentOf(r) === "runtime",
+	);
+	const allowed = list(get(runtimePolicy, "spec", "egress"));
+	assert.ok(allowed.some((r) => isDeepStrictEqual(r, rule)));
+	assert.ok(allowed.some((r) => get(list(get(r, "ports"))[0], "port") === 8443));
+	assert.doesNotMatch(JSON.stringify(allowed), /10\.30\.0\.0/u);
+	const config = resources.find((r) => kindOf(r) === "ConfigMap" && componentOf(r) === "runtime");
+	assert.equal(
+		get(config, "data", "model-networks.capnp"),
+		'const allowed :List(Text) = ["public","10.20.0.0/16"];',
+	);
+	const [engine, executor] = containers(workload(resources, "runtime"));
+	assert.match(JSON.stringify(engine), /model-networks\.capnp/u);
+	assert.doesNotMatch(JSON.stringify(executor), /model-networks\.capnp/u);
 	for (const refused of [
 		{ cidr: "169.254.0.0/16", ports: [80] },
 		{ cidr: "0.0.0.0/0", ports: [443] },

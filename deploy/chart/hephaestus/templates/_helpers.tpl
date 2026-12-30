@@ -493,7 +493,22 @@ readinessProbe:
 
 {{/* Model endpoints and Git providers on a private network outside the cluster, which externalEgress leaves out. */}}
 {{- define "hephaestus.policy.modelEgress" -}}
-{{- range concat .Values.networkPolicy.modelEndpoints .Values.networkPolicy.scmEndpoints }}
+{{- include "hephaestus.policy.endpoints" .Values.networkPolicy.modelEndpoints }}
+{{- with .Values.networkPolicy.modelGatewayPorts }}
+# A model endpoint that this cluster's own Gateway serves: its public address translates to the
+# Gateway Pods, a private address that the external egress rule leaves out.
+- to:
+    {{- include "hephaestus.peer" $.Values.networkPolicy.gateway | nindent 8 }}
+  ports:
+    {{- range . }}
+    - port: {{ . }}
+      protocol: TCP
+    {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "hephaestus.policy.endpoints" -}}
+{{- range . }}
 - to:
     - ipBlock:
         cidr: {{ .cidr }}
