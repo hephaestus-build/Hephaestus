@@ -111,7 +111,7 @@ it("keeps the person address through a workspace outage and waits for access bef
 		http.get("*/workspaces/acme/people/member.7", personRead),
 	);
 	const { router } = renderRouteAtWithRouter(address);
-	await screen.findByText("We could not load workspace access", undefined, ROUTE_RENDER_WAIT);
+	await screen.findByText("Couldn’t check workspace access", undefined, ROUTE_RENDER_WAIT);
 	const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
 	expect(personRead).not.toHaveBeenCalled();
 	expect(router.state.location.pathname).toBe("/w/acme/people/member.7");

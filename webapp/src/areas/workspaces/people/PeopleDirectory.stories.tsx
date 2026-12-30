@@ -13,7 +13,12 @@ import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
 import { directoryData } from "./directory";
 import { workAddress } from "./people-address";
-import { PeopleDirectory, type DirectoryView } from "./PeopleDirectory";
+import {
+	PeopleDirectory,
+	PersonProfile,
+	PlaceContents,
+	type DirectoryView,
+} from "./PeopleDirectory";
 import { researchGroup } from "./research-group";
 
 const pageSize = 40;
@@ -58,7 +63,7 @@ function Example({
 	return (
 		<ShellExample
 			account={viewer ?? { name: "Amara Okafor", username: "amara" }}
-			reader={props.workspaceAccess ? "admin" : "member"}
+			reader={props.viewer}
 			workspaces={[
 				{ ...ORBIT, displayName: props.workspaceName, workspaceSlug: props.workspaceSlug },
 			]}
@@ -93,6 +98,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		data: researchGroup(),
+		viewer: "member",
 		view: {},
 		readerAccountId: "2",
 		workspaceName: "Atlas Research",
@@ -122,7 +128,7 @@ export const Everything = meta.story({
 	play: async ({ canvas }) => {
 		const page = within(canvas.getByRole("table", { name: "People" }));
 		const ada = within(page.getByRole("row", { name: /Ada Lindqvist/u }));
-		await userEvent.click(ada.getByRole("link", { name: /more places for Ada Lindqvist/u }));
+		await userEvent.click(ada.getByRole("link", { name: /more memberships for Ada Lindqvist/u }));
 		const drawer = within(await screen.findByRole("dialog", { name: "Ada Lindqvist" }));
 		await expect(drawer.getByRole("link", { name: "Lab handbook" })).toBeVisible();
 		await userEvent.click(drawer.getByRole("button", { name: "Close" }));
@@ -318,9 +324,14 @@ export const SinglePlace = meta.story({
 	},
 });
 export const OwnRow = meta.story({
-	args: { view: { person: "member-2" } },
+	args: {
+		viewer: "member",
+		view: { person: "member-2" },
+		workspaceAccess: () => ({ role: "ADMIN", roleSource: "PERSON", leftAt: null }),
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Link your GitLab account" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Connect your GitLab account" })).toBeVisible();
+		await expect(canvas.queryByText("Workspace access")).not.toBeInTheDocument();
 	},
 });
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
@@ -373,7 +384,7 @@ export const UnnamedMember = meta.story({
 		await expect(member).toHaveAttribute("href", expect.stringContaining("detail=person:member-9"));
 		await userEvent.click(member);
 		const drawer = within(await screen.findByRole("dialog", { name: "Unnamed member" }));
-		await expect(drawer.getByText("No accounts to show")).toBeVisible();
+		await expect(drawer.getByText("No connected accounts")).toBeVisible();
 		await expect(drawer.getByRole("link", { name: "Work by Unnamed member" })).toHaveAttribute(
 			"href",
 			"/w/atlas/work?view=workspace&list=people&who=member-9",
@@ -394,8 +405,63 @@ const workspaceAccess: NonNullable<ComponentProps<typeof PeopleDirectory>["works
 	}
 	return { role: "MEMBER", roleSource: "PROVIDER", leftAt: null, through: ["Atlas Lab"] };
 };
+export const PublishedProfile = meta.story({
+	render: ({ data }) => {
+		const [person] = data.people;
+		if (!person) {
+			throw new Error("Missing published person");
+		}
+		const published = {
+			id: person.id,
+			name: person.name,
+			accounts: person.accounts
+				.slice(0, 1)
+				.map(({ key, tool, login }) => ({ key, tool, login, places: [] })),
+		};
+		return (
+			<PersonProfile
+				viewer="visitor"
+				person={published}
+				places={[]}
+				offer={data.linkAccount}
+				workspaceAccess={workspaceAccess}
+			/>
+		);
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Accounts" })).toBeVisible();
+		await expect(canvas.getByText("GitHub")).toBeVisible();
+		await expect(canvas.queryByText("Workspace access")).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/Connect your/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByText("GitLab")).not.toBeInTheDocument();
+	},
+});
+export const PublishedGroup = meta.story({
+	render: ({ data }) => {
+		const place = data.places.find((root) => root.key === "21/1");
+		if (!place) {
+			throw new Error("Missing group");
+		}
+		return (
+			<PlaceContents
+				viewer="visitor"
+				place={place}
+				people={[]}
+				work={() => null}
+				placeRoster={() => {
+					throw new Error("A visitor cannot read the workspace roster");
+				}}
+			/>
+		);
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Subgroups" })).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: "People" })).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
+	},
+});
 export const Admin = meta.story({
-	args: { workspaceAccess },
+	args: { viewer: "admin", workspaceAccess },
 	play: async ({ canvas }) => {
 		const drawer = await openPerson("member-6");
 		await expect(drawer.getByRole("heading", { name: "Workspace access" })).toBeVisible();
@@ -505,7 +571,7 @@ export const MissingPlace = meta.story({
 		router: { initialUrl: "/w/atlas/people?detail=person:member-1&detail=place:gone" },
 	},
 	play: async () => {
-		const panel = await screen.findByRole("dialog", { name: "Place unavailable" });
+		const panel = await screen.findByRole("dialog", { name: "Unavailable" });
 		await expect(
 			within(panel).getByText("Ada Lindqvist").closest("[data-agent-hidden]"),
 		).not.toBeNull();
@@ -525,7 +591,7 @@ export const SharedAddress = meta.story({
 	},
 });
 export const FromPlace = meta.story({
-	args: { view: { where: "21/1" }, workspaceAccess },
+	args: { view: { where: "21/1" }, viewer: "admin", workspaceAccess },
 	play: async () => {
 		const drawer = await openPerson("member-1");
 		await expect(
@@ -556,7 +622,7 @@ export const ExpandPerson = meta.story({
 	},
 });
 export const UnlinkedAccount = meta.story({
-	args: { workspaceAccess },
+	args: { viewer: "admin", workspaceAccess },
 	play: async () => {
 		const drawer = await openPerson("member-102");
 		await expect(drawer.getByText("No linked workspace account")).toBeVisible();
@@ -565,6 +631,7 @@ export const UnlinkedAccount = meta.story({
 export const MemberWithoutRuleName = meta.story({
 	args: {
 		view: {},
+		viewer: "admin",
 		workspaceAccess: () => ({ role: "MEMBER", roleSource: "PROVIDER", leftAt: null }),
 	},
 	play: async () => {
@@ -575,7 +642,7 @@ export const MemberWithoutRuleName = meta.story({
 	},
 });
 export const UnknownRole = meta.story({
-	args: { workspaceAccess },
+	args: { viewer: "admin", workspaceAccess },
 	play: async () => {
 		const drawer = await openPerson("member-3");
 		await expect(drawer.getByText("Role unavailable")).toBeVisible();
@@ -637,7 +704,7 @@ function RuleExample(props: ComponentProps<typeof PeopleDirectory>) {
 	return <Example {...props} membershipRule={membershipRule} workspaceAccess={exampleAccess} />;
 }
 export const MembershipRule = meta.story({
-	args: { view: { where: "11/org-1" }, workspaceAccess },
+	args: { view: { where: "11/org-1" }, viewer: "admin", workspaceAccess },
 	render: (props) => <RuleExample {...props} />,
 	play: async ({ canvas }) => {
 		const rule = canvas.getByRole("switch", {
@@ -655,15 +722,16 @@ export const MembershipRule = meta.story({
 	},
 });
 export const TeamRule = meta.story({
-	args: { view: { where: "11/2" }, workspaceAccess },
+	args: { view: { where: "11/2" }, viewer: "admin", workspaceAccess },
 	render: (props) => <RuleExample {...props} />,
 });
 export const GroupRule = meta.story({
-	args: { view: { where: "21/1" }, workspaceAccess },
+	args: { view: { where: "21/1" }, viewer: "admin", workspaceAccess },
 	render: (props) => <RuleExample {...props} />,
 });
 export const NextSync = meta.story({
 	args: {
+		viewer: "admin",
 		workspaceAccess: (accountId) =>
 			accountId === "3"
 				? { role: "MEMBER", roleSource: "PROVIDER", leftAt: new Date("2026-03-01") }
@@ -674,7 +742,9 @@ export const NextSync = meta.story({
 		]),
 	},
 	play: async ({ canvas, args }) => {
-		const filter = canvas.getByRole("button", { name: "Next sync adds 1 person and removes 1" });
+		const filter = canvas.getByRole("button", {
+			name: "Next sync adds 1 person and removes 1 person",
+		});
 		const table = within(canvas.getByRole("table", { name: "People" }));
 		const size = table.getAllByRole("rowheader").length;
 		await expect(table.queryByText("No change")).not.toBeInTheDocument();
@@ -702,7 +772,7 @@ export const PhoneNavigation = meta.story({
 		const main = within(canvas.getByRole("main"));
 		await userEvent.click(main.getByRole("link", { name: "Atlas Lab" }));
 		const place = await openChild("Atlas Lab", "Platform");
-		await userEvent.click(place.getByRole("button", { name: "Show only this place" }));
+		await userEvent.click(place.getByRole("button", { name: "Show only this team" }));
 		await expect(await main.findByRole("heading", { name: "Platform" })).toBeVisible();
 	},
 });

@@ -16,6 +16,7 @@ import { PageHeaderSkeleton } from "@/components/patterns/page/PageSkeleton";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import type { WorkViewer } from "@/integrations/levels/work-viewer";
 import { allPlaces } from "@/integrations/places/people";
 import { queryLoadState, type LoadState } from "@/lib/panel-state";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
@@ -63,6 +64,7 @@ function Roster({
 }
 
 function Directory({
+	viewer,
 	retryRef,
 	workspaceSlug,
 	workspaceName,
@@ -70,6 +72,7 @@ function Directory({
 	person,
 	search,
 }: ScreenProps & {
+	viewer: Exclude<WorkViewer, "visitor">;
 	workspaceName: string;
 	places: Places;
 	retryRef: React.Ref<HTMLButtonElement>;
@@ -111,6 +114,7 @@ function Directory({
 	const visible = new Set(list.map((row) => row.key));
 	return (
 		<PeopleDirectory
+			viewer={viewer}
 			retryRef={retryRef}
 			data={data}
 			workspaceSlug={workspaceSlug}
@@ -148,6 +152,7 @@ export function PeopleScreen(props: ScreenProps) {
 	const {
 		chromeWorkspace: workspace,
 		role,
+		isAdmin,
 		error,
 		isLoading,
 		retryPending,
@@ -164,7 +169,7 @@ export function PeopleScreen(props: ScreenProps) {
 			<PageLayout>
 				<PageHeader title={person === undefined ? "People" : "Person"} headingId={headingId} />
 				<QueryErrorAlert
-					title="We could not load workspace access"
+					title="Couldn’t check workspace access"
 					error={error}
 					pending={retryPending}
 					onRetry={refetch}
@@ -187,13 +192,14 @@ export function PeopleScreen(props: ScreenProps) {
 	return (
 		<PageLayout>
 			{person === undefined && <PageHeader title="People" headingId={headingId} />}
-			{failure && <QueryErrorAlert title="We could not refresh places" {...failure} />}
+			{failure && <QueryErrorAlert title="Couldn’t refresh filters" {...failure} />}
 			{state.status === "loading" && <PageHeaderSkeleton />}
 			{state.status === "error" && (
-				<QueryErrorAlert retryRef={retryRef} title="We could not load places" {...state} />
+				<QueryErrorAlert retryRef={retryRef} title="Couldn’t load filters" {...state} />
 			)}
 			{data && (
 				<Directory
+					viewer={isAdmin ? "admin" : "member"}
 					retryRef={retryRef}
 					{...props}
 					key={workspaceSlug}
