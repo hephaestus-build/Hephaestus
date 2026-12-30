@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Pin } from "#src/contract/kit.ts";
-import { start, equal } from "./schema.ts";
+import { start, equal, type ReviewStart, type TextStart } from "./schema.ts";
 import { matches, type Signal, type Subscription } from "./signals.ts";
 import { sha, type Env, type Binding } from "./transport.ts";
 
@@ -22,6 +22,11 @@ function permits(binding: Binding, auth: Binding, op: string) {
 	}
 	return equal(binding, auth);
 }
+/** The evidence that a run reads. A text run reads none. */
+function pinOf(body: ReviewStart | TextStart): Pin | undefined {
+	return body.mode === "text" ? undefined : body.pin;
+}
+
 export class Run extends DurableObject<Env> {
 	async watch(type: string, w: Subscription) {
 		return this.ctx.blockConcurrencyWhile(async () => {
@@ -164,7 +169,7 @@ export class Run extends DurableObject<Env> {
 					return this.current(instance, existing);
 				}
 				const body = start.parse(JSON.parse(raw));
-				const pin = body.mode === "text" ? undefined : body.pin;
+				const pin = pinOf(body);
 				if (!existing) {
 					await storage.put("registration", {
 						binding: auth,

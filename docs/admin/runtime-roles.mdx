@@ -11,7 +11,7 @@ The [configuration reference](./configuration-reference) lists every setting. Th
 ## Server role
 
 The server serves the API, receives provider webhooks, syncs provider work, and delivers feedback.
-With `sandbox.enabled`, it also runs practice reviews, conversation turns and product feedback drafts in sandboxes, their gateway, and the LLM proxy.
+With `sandbox.enabled`, it also runs practice reviews and conversation turns in sandboxes, their gateway, and the LLM proxy.
 
 | Port | Listener | Who reaches it |
 | --- | --- | --- |
@@ -55,13 +55,12 @@ Each server generates the key that signs its sandbox tokens at start. The key ne
 
 ## Report drafts
 
-With `sandbox.enabled`, a sandbox drafts a product feedback report using the instance model.
-The server dispatches draft sandboxes separately from review work, using the review sandbox template.
-Each draft has ten minutes from enqueue.
-If the deadline or a model timeout ends the run, the server routes the report without a draft.
-With the sandbox runtime off, the server routes new reports without a draft.
+The runtime drafts a product feedback report with one call to the instance model.
+Each draft has ten minutes from the moment the report starts to wait.
+If the deadline passes or the model fails, the server routes the report without a draft.
+Without the runtime, the server routes new reports without a draft.
 
-To investigate a draft, find `agent.run.ended` with `run.kind=DRAFT_REPORT` and follow its run ID.
+To investigate failed drafts, read `product_feedback_steps_total{step="draft"}` by `outcome`.
 The [product feedback console](./product-feedback#troubleshooting) lists the checks for repeated failures.
 
 ## Sandbox gateway

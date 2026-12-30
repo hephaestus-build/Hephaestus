@@ -117,10 +117,7 @@ writeFileSync(
 workers.defer(() => unlinkSync(`dist/${config}.capnp`));
 const { port } = await workers.serve(
 	config,
-	[
-		`--external-addr=java=127.0.0.1:${address.port}`,
-		`--directory-path=do-storage=${disk.path}`,
-	],
+	[`--external-addr=java=127.0.0.1:${address.port}`, `--directory-path=do-storage=${disk.path}`],
 	{
 		HEPHAESTUS_RUNTIME_TOKEN: token,
 		MODEL_BINDINGS: JSON.stringify({

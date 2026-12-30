@@ -101,7 +101,6 @@ No claim takes it before `deferred_until`, 5 seconds later.
 
 The wait does not grow, so the runs that wait for one pool try it at the same rate.
 Reviews and conversations keep their age in the claim order while deferred.
-When a report draft returns its lease, the server releases its sandbox slot for another report.
 The draft's next attempt joins the queue in order of when that attempt became due.
 
 Each deferral writes `agent.run.deferred`.
@@ -685,7 +684,7 @@ No provider response body is stored.
 An open or unpriced row counts at its upper bound. Thus neither settlement nor missing reported usage makes a cap or a review unverifiable.
 
 For a run's call, `ck_llm_usage_event_open_call` requires its run and epoch.
-An instance report draft has both, with instance funding and no workspace.
+A report draft has instance funding and no workspace. Its open call has a settlement deadline and no run or epoch.
 
 A synthetic model capability probe has a settlement deadline and no run or epoch.
 An instance probe uses instance funding. A workspace probe keeps its workspace and workspace funding.
