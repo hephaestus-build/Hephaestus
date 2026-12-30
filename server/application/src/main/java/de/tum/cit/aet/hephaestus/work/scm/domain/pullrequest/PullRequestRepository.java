@@ -205,10 +205,20 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      * Choose live pull requests with unknown counts or open ones whose checks may have passed. A
      * read that fails leaves no trace in the row, so in a fixed order the rows that always fail would hide the others.
      */
-    @Query("SELECT p.number FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL"
-            + " AND ((p.readWholeAt IS NULL AND p.commits = 0)"
-            + " OR (p.state = OPEN AND p.headCheckState IN (PENDING, FAILURE, CANCELLED))) ORDER BY function('random')")
-    List<Integer> findNumbersToReread(@Param("repositoryId") long repositoryId, Limit limit);
+    @Query("""
+        SELECT p.number FROM PullRequest p
+        WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL
+          AND ((p.readWholeAt IS NULL AND p.commits = 0)
+            OR (p.state = OPEN AND p.headCheckState IN (PENDING, FAILURE, CANCELLED)))
+          AND EXISTS (
+              SELECT 1 FROM RepositoryToMonitor m
+              WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
+                AND monitor_covers_repository(m.workspaceId, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
+          )
+        ORDER BY function('random')
+        """)
+    List<Integer> findNumbersToReread(
+            @Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId, Limit limit);
 
     /**
      * SQL for the live pull requests of a repository whose commit list was not read for their present head and target.

@@ -698,7 +698,9 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE issue SET deleted_at = now() WHERE repository_id = ? AND number = 4", repository.getId());
 
         assertThat(numbersToReread()).containsExactlyInAnyOrder(1, 2, 3);
-        assertThat(pullRequests.findNumbersToReread(repository.getId(), Limit.of(2)))
+        assertThat(pullRequests.findNumbersToReread(-1L, repository.getId(), Limit.of(2)))
+                .isEmpty();
+        assertThat(pullRequests.findNumbersToReread(workspace.getId(), repository.getId(), Limit.of(2)))
                 .hasSize(2)
                 .isSubsetOf(1, 2, 3);
     }
@@ -950,7 +952,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<Integer> numbersToReread() {
-        return pullRequests.findNumbersToReread(repository.getId(), Limit.of(20));
+        return pullRequests.findNumbersToReread(workspace.getId(), repository.getId(), Limit.of(20));
     }
 
     private void sync(ObjectNode pullRequest) {

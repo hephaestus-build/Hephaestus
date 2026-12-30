@@ -721,8 +721,8 @@ public class GitHubPullRequestSyncService {
      */
     public void rereadPullRequests(Long scopeId, Repository repository) {
         int read = 0;
-        for (int number :
-                pullRequestRepository.findNumbersToReread(repository.getId(), Limit.of(MAX_PULL_REQUEST_REREADS))) {
+        for (int number : pullRequestRepository.findNumbersToReread(
+                scopeId, repository.getId(), Limit.of(MAX_PULL_REQUEST_REREADS))) {
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) break;
             try {
                 if (readByNumber(

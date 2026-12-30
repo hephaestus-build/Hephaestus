@@ -390,7 +390,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
     class UnknownCounts {
         @BeforeEach
         void twoPullRequestsHaveUnknownCounts() {
-            when(pullRequestRepository.findNumbersToReread(REPO_ID, Limit.of(20)))
+            when(pullRequestRepository.findNumbersToReread(SCOPE_ID, REPO_ID, Limit.of(20)))
                     .thenReturn(List.of(7, 9));
         }
 
