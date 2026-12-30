@@ -88,8 +88,9 @@ class GitHubSourceReaderTest extends BaseUnitTest {
                 new RepositoryReadAccess.Grant(Instant.MAX, "grant"),
                 "epoch",
                 Set.of(writer),
+                List.of(),
                 Set.of(),
-                false,
+                null,
                 null);
         when(activity.read(item, version, 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(Optional.of(current));
