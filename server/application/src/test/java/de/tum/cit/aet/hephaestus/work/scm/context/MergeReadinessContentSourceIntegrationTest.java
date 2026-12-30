@@ -1090,7 +1090,7 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
     private void monitor(Workspace target, Repository repository) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(target.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(target.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(target.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitorRepository.save(monitor);

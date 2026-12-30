@@ -153,7 +153,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         WorkspaceTestFixtures.linkOrganization(workspace, org.getId());
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitors.saveAndFlush(monitor);

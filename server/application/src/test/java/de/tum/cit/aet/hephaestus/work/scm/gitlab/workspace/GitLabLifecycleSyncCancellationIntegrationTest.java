@@ -1399,7 +1399,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private void follow(Repository repository) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(repository.getNativeId());
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitorRepository.saveAndFlush(monitor);

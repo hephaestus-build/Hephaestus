@@ -110,8 +110,8 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                            30000 + id, '{"mode":"GITHUB_APP"}'
                     FROM added RETURNING workspace_id,id
                 )
-                INSERT INTO repository_to_monitor (workspace_id, connection_id, native_id, name_with_owner, generated_paths)
-                SELECT workspace_id, id, 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
+                INSERT INTO repository_to_monitor (workspace_id, connection_id, provider_id, native_id, name_with_owner, generated_paths)
+                SELECT workspace_id, id, (SELECT id FROM identity_provider WHERE type='GITHUB' AND server_url='https://github.com'), 30000 + workspace_id, 'other-' || workspace_id || '/app', '[]'::jsonb FROM connected
                 """);
         jdbc.execute("ANALYZE workspace, connection, repository_to_monitor");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace", Long.class))
@@ -460,7 +460,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 installation);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(installation);
         monitor.setNameWithOwner(LOGIN + "/app");
         monitors.save(monitor);

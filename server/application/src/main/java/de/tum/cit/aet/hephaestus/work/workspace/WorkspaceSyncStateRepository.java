@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates.Times;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,31 +14,7 @@ import org.springframework.stereotype.Repository;
 
 /** The transaction must have bound the workspace, or row security hides the row and refuses each write. */
 @Repository
-public interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState, Long> {
-    @WorkspaceAgnostic("An installation needs the exclusive owner before it can lock its workspace")
-    @Query(value = "SELECT public.organization_workspace(:organizationId)", nativeQuery = true)
-    Optional<Long> workspaceOf(long organizationId);
-
-    record Link(long workspaceId, long organizationId) {}
-
-    @WorkspaceAgnostic("A sync asks for the organization IDs of the given workspace and connection pairs")
-    @Query(value = "SELECT * FROM public.workspace_organizations(:workspaceIds,:connectionIds)", nativeQuery = true)
-    List<Link> linked(Long[] workspaceIds, Long[] connectionIds);
-
-    @Modifying
-    @Query(value = """
-            INSERT INTO workspace_sync_state AS stored(workspace_id,connection_id,organization_id)
-            VALUES (:workspaceId,:connectionId,:organizationId)
-            ON CONFLICT (workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id
-            WHERE stored.organization_id IS NULL OR stored.organization_id=excluded.organization_id
-            """, nativeQuery = true)
-    int link(long workspaceId, long connectionId, long organizationId);
-
-    @Modifying
-    @Query(
-            "UPDATE WorkspaceSyncState s SET s.organizationId=NULL WHERE s.workspaceId=:workspaceId AND s.connectionId=:connectionId")
-    void unlink(long workspaceId, long connectionId);
-
+interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyncState, Long> {
     // An unassigned choice still restricts discovery until this connection gets an explicit choice.
     @Query(value = """
             SELECT repository_selection FROM workspace_sync_state
@@ -51,9 +26,11 @@ public interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyn
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
     @Query(value = """
-            SELECT s.organization_id, s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
-            FROM workspace_sync_state s JOIN workspace_source_provider src USING (workspace_id,connection_id)
-            WHERE s.workspace_id = :workspaceId AND s.connection_id = :connectionId
+            SELECT link.organization_id, s.issue_types_synced_at, s.issue_dependencies_synced_at, s.sub_issues_synced_at
+            FROM workspace_source_provider src
+            LEFT JOIN workspace_sync_state s USING (workspace_id, connection_id)
+            LEFT JOIN workspace_organization link USING (workspace_id, connection_id)
+            WHERE src.workspace_id = :workspaceId AND src.connection_id = :connectionId
             """, nativeQuery = true)
     Optional<Times> findTimes(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
@@ -91,16 +68,15 @@ public interface WorkspaceSyncStateRepository extends JpaRepository<WorkspaceSyn
             @Param("subIssues") @Nullable Instant subIssues);
 
     /** The function answers for workspaces that this transaction did not bind, and only with yes or no. */
-    @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it can"
-            + " claim it")
-    // The function checks all stored clocks. A predecessor can have the only row. Require a row for
-    // the active source too, proved by its organization link, before the clock can release this team.
+    @WorkspaceAgnostic("The erasure and the daily deletion keep a team while any workspace that has settings for it"
+            + " can claim it")
+    // A clock alone cannot prove that the active connection owns the organization of this team.
     @Query(value = """
             SELECT public.any_workspace_awaits_team_sync(:workspaceIds, :since) OR EXISTS (
                 SELECT FROM unnest(CAST(:workspaceIds AS bigint[])) asked(id)
                 WHERE NOT EXISTS (
                     SELECT FROM workspace_source_provider src
-                    CROSS JOIN LATERAL public.workspace_organizations(ARRAY[src.workspace_id], ARRAY[src.connection_id]) link
+                    JOIN workspace_organization link USING (workspace_id, connection_id)
                     JOIN organization org ON org.id = link.organization_id
                     WHERE src.workspace_id = asked.id AND src.provider_id = :providerId AND org.provider_id = :providerId
                       AND NOT EXISTS (SELECT FROM workspace_source_provider peer

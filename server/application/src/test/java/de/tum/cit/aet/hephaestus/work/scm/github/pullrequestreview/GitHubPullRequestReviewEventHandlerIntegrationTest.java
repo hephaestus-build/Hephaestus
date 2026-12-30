@@ -158,7 +158,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         monitor.setNativeId(testRepository.getNativeId());
         monitor.setNameWithOwner(testRepository.getNameWithOwner());
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
     }
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import java.util.Optional;
@@ -9,13 +10,20 @@ import org.springframework.modulith.NamedInterface;
 /**
  * Lets a caller write only while its connection stays as it is. Each method shares the row of the workspace, waits for
  * the row of the connection, compares what is stored then, and holds both rows until the caller's transaction ends. It needs
- * that transaction. Only {@link #shareActive} leaves the row of the workspace alone.
+ * that transaction. Repository answers, monitor registration and {@link #shareActive} lock only the connection.
  *
  * <p>A caller that changes the row of the workspace locks it for the change before it calls. Two callers that share the
  * row and then change it would deadlock.
  */
 @NamedInterface(name = "connection", propagate = false)
 public interface ConnectionLocks {
+    /** Locks the active source while its monitor records the provider that issued the native ID. */
+    Optional<Long> lockProviderId(long workspaceId, long connectionId);
+
+    /** Waits for the connection and checks the credential and its generation on the locked row. */
+    Optional<RepositorySources.Answer> lockRepositoryAnswer(
+            long workspaceId, long providerId, long connectionId, long credentialGeneration, long lifecycleGeneration);
+
     /** Stores the path reported for the group of the held grant. Returns its immutable provider ID. */
     Optional<Long> recordGroupPath(long workspaceId, ConnectionFencingToken grant, String path);
 

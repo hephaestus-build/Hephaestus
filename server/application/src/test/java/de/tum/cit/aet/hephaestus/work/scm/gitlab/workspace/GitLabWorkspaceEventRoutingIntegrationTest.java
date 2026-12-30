@@ -1436,14 +1436,14 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         held.setNameWithOwner(stoppedPath);
         held.setNativeId(stoppedId);
         held.setWorkspaceId(holder.getId());
-        held.setConnectionId(WorkspaceTestFixtures.sourceId(holder.getId()));
+        WorkspaceTestFixtures.bindMonitor(held, WorkspaceTestFixtures.sourceId(holder.getId()));
         held = repositoryToMonitorRepository.save(held);
         Repository stopped = foreignRepository(stoppedPath, stoppedId);
         RepositoryToMonitor stopping = new RepositoryToMonitor();
         stopping.setNameWithOwner(stoppedPath);
         stopping.setNativeId(stoppedId);
         stopping.setWorkspaceId(connected.getId());
-        stopping.setConnectionId(WorkspaceTestFixtures.sourceId(connected.getId()));
+        WorkspaceTestFixtures.bindMonitor(stopping, WorkspaceTestFixtures.sourceId(connected.getId()));
         repositoryToMonitorRepository.save(stopping);
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(connected.getWorkspaceSlug(), stoppedPath);
 

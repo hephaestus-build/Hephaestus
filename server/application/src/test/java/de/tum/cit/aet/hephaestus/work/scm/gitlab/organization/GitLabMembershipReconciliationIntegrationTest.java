@@ -976,7 +976,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNameWithOwner(path);
         monitor.setNativeId(7001L);
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
         answer("GetProjectMembers " + path, """
             {"data":{"project":{"id":"gid://gitlab/Project/7001","projectMembers":{"pageInfo":{"hasNextPage":false,
@@ -1014,7 +1014,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNameWithOwner(path);
         monitor.setNativeId(7001L);
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitors.save(monitor);
         User tutor = users.save(TestUserFactory.createUser(TUTOR, "tutor", gitLab));
         collaborators.save(new RepositoryCollaborator(project, tutor, RepositoryCollaborator.Permission.READ));
@@ -2294,7 +2294,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         monitor.setNameWithOwner(path);
         monitor.setNativeId(nativeId);
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         return monitors.save(monitor);
     }
 

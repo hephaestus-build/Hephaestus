@@ -155,7 +155,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         monitor.setNameWithOwner("acme/" + own.getId());
         monitor.setNativeId(own.getId() + 900_000L);
         monitor.setWorkspaceId(own.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(own.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(own.getId()));
         long monitorId = monitorRows.save(monitor).getId();
         var transaction = new TransactionTemplate(transactions);
 

@@ -31,9 +31,6 @@ class WorkspaceSyncState {
 
     private @Nullable Long connectionId;
 
-    @Column(unique = true)
-    private @Nullable Long organizationId;
-
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;
 

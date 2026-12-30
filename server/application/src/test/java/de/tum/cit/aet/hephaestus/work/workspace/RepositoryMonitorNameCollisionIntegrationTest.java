@@ -54,7 +54,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation + 1, null));
         connections.saveAndFlush(ended);
         var retained = WorkspaceTestFixtures.repositoryMonitor(workspace, "old/other", 3);
-        retained.setConnectionId(ended.getId());
+        WorkspaceTestFixtures.bindMonitor(retained, ended.getId());
         monitors.saveAndFlush(retained);
         var original = monitor(workspace, "old/shared", 1);
         var target = monitor(workspace, "new/shared", 2);
@@ -102,7 +102,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
     private RepositoryToMonitor monitor(Workspace workspace, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(nativeId);
         monitor.setNameWithOwner(name);
         return monitors.saveAndFlush(monitor);

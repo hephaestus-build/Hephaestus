@@ -90,8 +90,10 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 eventPublisher,
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
-                mock(RepositoryObservationStore.class));
-        // The provider locks a monitor through the entity manager; it answers with what the repository stub holds.
+                mock(RepositoryObservationStore.class),
+                mock());
+        // The provider locks a monitor through the entity manager; it answers with what the repository
+        // stub holds.
         EntityManager entityManager = mock(EntityManager.class);
         @SuppressWarnings("unchecked")
         TypedQuery<RepositoryToMonitor> locking = mock(TypedQuery.class, RETURNS_SELF);

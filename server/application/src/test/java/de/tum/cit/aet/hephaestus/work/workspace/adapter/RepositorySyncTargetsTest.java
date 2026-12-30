@@ -115,7 +115,8 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class),
                 meters,
                 mock(PrivacyJournal.class),
-                mock(RepositoryObservationStore.class));
+                mock(RepositoryObservationStore.class),
+                mock());
     }
 
     private static WorkspaceScopeFilter syncOnly(

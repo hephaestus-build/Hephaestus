@@ -214,7 +214,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         // A holds the repository on its own authority: the monitor and the event every admitted Add publishes.
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setWorkspaceId(authorized.getId());
-        held.setConnectionId(WorkspaceTestFixtures.sourceId(authorized.getId()));
+        WorkspaceTestFixtures.bindMonitor(held, WorkspaceTestFixtures.sourceId(authorized.getId()));
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
@@ -246,7 +246,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         pullRequest(shared);
         RepositoryToMonitor held = new RepositoryToMonitor();
         held.setWorkspaceId(holder.getId());
-        held.setConnectionId(WorkspaceTestFixtures.sourceId(holder.getId()));
+        WorkspaceTestFixtures.bindMonitor(held, WorkspaceTestFixtures.sourceId(holder.getId()));
         held.setNameWithOwner(path);
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);

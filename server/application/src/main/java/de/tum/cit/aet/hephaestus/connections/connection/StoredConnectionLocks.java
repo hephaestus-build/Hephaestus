@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
@@ -18,6 +19,28 @@ class StoredConnectionLocks implements ConnectionLocks {
     private final ConnectionRepository connections;
     private final WorkspaceLocks workspaces;
     private final ProviderMembers members;
+    private final RepositorySourceQuery repositorySources;
+
+    @Override
+    public Optional<Long> lockProviderId(long workspaceId, long connectionId) {
+        return connections.lockMonitorSource(workspaceId, connectionId).flatMap(repositorySources::providerId);
+    }
+
+    @Override
+    public Optional<RepositorySources.Answer> lockRepositoryAnswer(
+            long workspaceId, long providerId, long connectionId, long credentialGeneration, long lifecycleGeneration) {
+        return repositorySources
+                .registered(providerId)
+                .flatMap(provider -> connections
+                        .lockRepositoryAnswer(
+                                workspaceId,
+                                provider.kind().name(),
+                                provider.serverUrl(),
+                                connectionId,
+                                credentialGeneration,
+                                lifecycleGeneration)
+                        .map(access -> new RepositorySources.Answer(access, provider.publicRepositoryProvesAccess())));
+    }
 
     @Override
     public Optional<Long> recordGroupPath(long workspaceId, ConnectionFencingToken grant, String path) {

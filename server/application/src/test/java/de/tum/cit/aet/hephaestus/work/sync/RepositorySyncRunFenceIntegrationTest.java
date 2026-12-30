@@ -161,7 +161,7 @@ class RepositorySyncRunFenceIntegrationTest extends AbstractWorkspaceIntegration
     private long monitor(long workspaceId, ConnectionFencingToken source) {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspaceId);
-        monitor.setConnectionId(source.connectionId());
+        WorkspaceTestFixtures.bindMonitor(monitor, source.connectionId());
         monitor.setNativeId(901L);
         monitor.setNameWithOwner("sync-org/app");
         return Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());

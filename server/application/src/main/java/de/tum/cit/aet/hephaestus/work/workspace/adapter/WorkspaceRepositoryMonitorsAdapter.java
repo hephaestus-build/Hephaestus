@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
@@ -25,6 +26,7 @@ public class WorkspaceRepositoryMonitorsAdapter
         implements WorkspaceRepositoryMonitors, RepositoryMonitorSources, RepositoryMonitorCommands, PublicProofs {
     private final RepositoryToMonitorRepository monitors;
     private final SyncedWorkspaces workspaces;
+    private final ConnectionLocks locks;
 
     @Override
     public List<RepositoryToMonitor> monitors(long workspaceId) {
@@ -130,7 +132,11 @@ public class WorkspaceRepositoryMonitorsAdapter
         monitor.setNativeId(nativeId);
         if (workspaces.find(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
         monitor.setWorkspaceId(workspaceId);
+        long providerId = locks
+                .lockProviderId(workspaceId, connectionId)
+                .orElseThrow(() -> new EntityNotFoundException("Repository source", connectionId));
         monitor.setConnectionId(connectionId);
+        monitor.setProviderId(providerId);
         return monitors.saveAndFlush(monitor);
     }
 

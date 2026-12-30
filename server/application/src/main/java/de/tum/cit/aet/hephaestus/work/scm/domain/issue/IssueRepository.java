@@ -162,7 +162,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         i.deletedAt IS NULL AND EXISTS (
             SELECT 1 FROM Repository r, RepositoryToMonitor m
             WHERE r.id = i.repository.id AND m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
         """;
 
@@ -221,7 +221,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             AND EXISTS (
                 SELECT 1 FROM RepositoryToMonitor m
                 WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
-                    AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId,
+                    AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId,
                         i.repository.nativeId, i.repository.providerId) = true
             )
         """)

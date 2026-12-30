@@ -103,7 +103,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     void setUp() {
         var roots = new WorkspaceRootsAdapter(workspaceRepository, links, mock());
         var monitors = new WorkspaceRepositoryMonitorsAdapter(
-                repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository, links));
+                repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository, links), mock());
         eraser = new ScmWorkspaceContentEraser(
                 roots,
                 roots,

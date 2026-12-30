@@ -68,7 +68,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     String ACTIVE_MONITORS = """
         (SELECT m.id, m.workspace_id, m.connection_id, m.name_with_owner, m.native_id, s.provider_id
-         FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id, connection_id))
+         FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id, connection_id, provider_id))
         """;
 
     @Query(value = """

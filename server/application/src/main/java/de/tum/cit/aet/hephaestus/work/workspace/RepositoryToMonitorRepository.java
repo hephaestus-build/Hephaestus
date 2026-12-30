@@ -58,7 +58,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     List<RepositoryToMonitor> findByWorkspaceId(Long workspaceId);
 
     @Query(value = """
-            SELECT m.* FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id,connection_id)
+            SELECT m.* FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
             WHERE m.workspace_id=:workspaceId
             """, nativeQuery = true)
     List<RepositoryToMonitor> findActiveMonitors(@Param("workspaceId") long workspaceId);
@@ -117,7 +117,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @WorkspaceAgnostic("The receiver fans out a verified event to each workspace that monitors its repository")
     @NativeQuery("""
             SELECT DISTINCT m.workspace_id FROM repository_to_monitor m
-            JOIN workspace_source_provider s USING (workspace_id,connection_id)
+            JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
             WHERE m.name_with_owner=:nameWithOwner ORDER BY m.workspace_id
             """)
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
@@ -129,7 +129,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query(value = """
             SELECT rtm.* FROM repository_to_monitor rtm
             JOIN workspace_source_provider source ON rtm.workspace_id = source.workspace_id
-                AND rtm.connection_id = source.connection_id
+                AND rtm.connection_id = source.connection_id AND rtm.provider_id = source.provider_id
             WHERE source.provider_id = :providerId AND rtm.native_id IN (:nativeIds)
             """, nativeQuery = true)
     List<RepositoryToMonitor> findByNativeIdsOnSourceProvider(
@@ -141,6 +141,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             SELECT DISTINCT monitor.workspace_id FROM (
                 SELECT rtm.workspace_id, rtm.native_id, source.provider_id FROM repository_to_monitor rtm
                 JOIN workspace_source_provider source ON source.workspace_id = rtm.workspace_id AND source.connection_id = rtm.connection_id
+                    AND source.provider_id = rtm.provider_id
                 JOIN repository_proof proof ON proof.monitor_id = rtm.id
                 WHERE proof.public_observation_at IS NOT NULL) monitor
             WHERE monitor.native_id = :nativeId AND monitor.provider_id = :providerId
@@ -200,7 +201,7 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
     @Query(value = """
             SELECT DISTINCT m.workspace_id FROM repository_to_monitor m
-            WHERE m.id IN (SELECT * FROM public.monitors_of_repository(:providerId, :nativeId))
+            WHERE m.provider_id = :providerId AND m.native_id = :nativeId
             ORDER BY m.workspace_id
             """, nativeQuery = true)
     List<Long> findWorkspaceIdsByProviderIdAndNativeId(long providerId, long nativeId);

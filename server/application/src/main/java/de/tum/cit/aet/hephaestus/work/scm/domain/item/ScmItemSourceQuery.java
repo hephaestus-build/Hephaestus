@@ -34,9 +34,9 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         SELECT p.id AS sourceId, p.repository.id AS repositoryId
         FROM PullRequest p JOIN p.closingIssues i
         JOIN RepositoryToMonitor pm ON pm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(pm.workspaceId, pm.connectionId, pm.nativeId, p.repository.nativeId, p.repository.providerId) = true
+            AND monitor_covers_repository(pm.workspaceId, pm.connectionId, pm.nativeId, pm.providerId, p.repository.nativeId, p.repository.providerId) = true
         JOIN RepositoryToMonitor im ON im.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(im.workspaceId, im.connectionId, im.nativeId, i.repository.nativeId, i.repository.providerId) = true
+            AND monitor_covers_repository(im.workspaceId, im.connectionId, im.nativeId, im.providerId, i.repository.nativeId, i.repository.providerId) = true
         WHERE pm.workspaceId = :workspaceId AND im.workspaceId = :workspaceId
           AND i.id = :issueId AND p.deletedAt IS NULL AND i.deletedAt IS NULL
         ORDER BY p.repository.id, p.id
@@ -50,11 +50,11 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
      */
     @Query(value = """
         SELECT m.workspace_id FROM repository_to_monitor m
-        JOIN (SELECT s.workspace_id, s.connection_id, r.native_id, r.name_with_owner
+        JOIN (SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.name_with_owner
               FROM repository r JOIN workspace_source_provider s ON s.provider_id=r.provider_id
               WHERE r.id=:repositoryId AND s.sync_problem IS NULL) source
           ON m.workspace_id=source.workspace_id AND m.connection_id=source.connection_id
-          AND m.native_id=source.native_id AND m.name_with_owner=source.name_with_owner
+          AND m.provider_id=source.provider_id AND m.native_id=source.native_id AND m.name_with_owner=source.name_with_owner
         WHERE m.workspace_id=COALESCE(CAST(:workspaceId AS bigint), m.workspace_id)
         ORDER BY m.workspace_id, m.native_id, m.id FOR KEY SHARE OF m NOWAIT
         """, nativeQuery = true)

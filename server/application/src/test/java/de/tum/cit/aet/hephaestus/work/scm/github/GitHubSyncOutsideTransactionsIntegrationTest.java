@@ -360,10 +360,11 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String path = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId));
         jdbc.update(
-                "INSERT INTO repository_to_monitor(workspace_id, connection_id, generated_paths, name_with_owner, native_id)"
-                        + " VALUES (?, ?, '[]', ?, ?)",
+                "INSERT INTO repository_to_monitor(workspace_id, connection_id, provider_id,"
+                        + " generated_paths, name_with_owner, native_id) VALUES (?, ?, ?, '[]', ?, ?)",
                 workspaceId,
                 WorkspaceTestFixtures.sourceId(workspaceId),
+                providerId,
                 path,
                 repositoryNativeId);
         serve("""
@@ -838,14 +839,16 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
             boolean moreRepositories) {
         String memberEdges = members.entrySet().stream()
                 .map(member -> """
-                        {"role":"MEMBER","node":{"id":"U_%s","databaseId":%d,"login":"%s",
-                        "avatarUrl":"https://avatars.example.com/u","name":"A member","email":null,
-                        "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}""".formatted(member.getKey(), member.getValue(), member.getKey()))
+                    {"role":"MEMBER","node":{"id":"U_%s","databaseId":%d,"login":"%s",
+                    "avatarUrl":"https://avatars.example.com/u","name":"A member","email":null,
+                    "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}\
+                    """.formatted(member.getKey(), member.getValue(), member.getKey()))
                 .collect(Collectors.joining(","));
         String repositoryEdges = repositoryNativeIds.stream()
                 .map(nativeId -> """
-                        {"permission":"WRITE","node":{"__typename":"Repository","id":"R_%d","databaseId":%d,
-                        "name":"repo","nameWithOwner":"outside/repo"}}""".formatted(nativeId, nativeId))
+                    {"permission":"WRITE","node":{"__typename":"Repository","id":"R_%d","databaseId":%d,
+                    "name":"repo","nameWithOwner":"outside/repo"}}\
+                    """.formatted(nativeId, nativeId))
                 .collect(Collectors.joining(","));
         return """
                 {"data":{%s,"organization":{"databaseId":%d,"teams":{"pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":1,

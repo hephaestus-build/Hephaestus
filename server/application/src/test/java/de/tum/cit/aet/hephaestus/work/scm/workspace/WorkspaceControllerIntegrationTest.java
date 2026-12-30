@@ -478,7 +478,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/unsynced-repo");
         repository.setWorkspaceId(workspaceAlpha.getId());
-        repository.setConnectionId(WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()));
+        WorkspaceTestFixtures.bindMonitor(repository, WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()));
         repositoryToMonitorRepository.save(repository);
 
         String[] alphaRepositories = webTestClient
@@ -695,7 +695,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         repository.setNativeId(12345L);
         repository.setNameWithOwner("acme/test-repo");
         repository.setWorkspaceId(workspace.getId());
-        repository.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(repository, WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(repository);
 
         ProblemDetail problem = webTestClient
@@ -1255,7 +1255,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         monitor.setNameWithOwner(slug + "/kept-project");
         monitor.setNativeId(projectNativeId);
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
         workspaceRepository.save(workspace);
 

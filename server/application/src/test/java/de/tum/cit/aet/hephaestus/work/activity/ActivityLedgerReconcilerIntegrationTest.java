@@ -122,18 +122,18 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
             INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
             VALUES (1,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
             """, Long.class, providerId, "repair/" + unique));
-        monitorId = Objects.requireNonNull(
-                jdbc.queryForObject("""
-            WITH connected AS (
-                INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,gitlab_group_id,config)
-                SELECT ?,type,?::text,'ACTIVE',server_url,server_url,CASE WHEN type='GITHUB' THEN 1 END,
-                       CASE WHEN type='GITLAB' THEN 1 END,
-                       CASE WHEN type='GITHUB' THEN '{"mode":"GITHUB_APP"}'::jsonb ELSE '{"mode":"GITLAB"}'::jsonb END
-                FROM identity_provider_view WHERE id=? RETURNING workspace_id,id
-            )
-            INSERT INTO repository_to_monitor(workspace_id,connection_id,name_with_owner,native_id,generated_paths)
-            SELECT workspace_id,id,?,1,'[]' FROM connected RETURNING id
-            """, Long.class, workspaceId, workspaceId, providerId, "repair/" + unique));
+        monitorId = Objects.requireNonNull(jdbc.queryForObject(
+                """
+                WITH connected AS (
+                    INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,gitlab_group_id,config)
+                    SELECT ?,type,?::text,'ACTIVE',server_url,server_url,CASE WHEN type='GITHUB' THEN 1 END,
+                           CASE WHEN type='GITLAB' THEN 1 END,
+                           CASE WHEN type='GITHUB' THEN '{"mode":"GITHUB_APP"}'::jsonb ELSE '{"mode":"GITLAB"}'::jsonb END
+                    FROM identity_provider_view WHERE id=? RETURNING workspace_id,id
+                )
+                INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)
+                SELECT workspace_id,id,?,?,1,'[]' FROM connected RETURNING id
+                """, Long.class, workspaceId, workspaceId, providerId, providerId, "repair/" + unique));
         authorId = author(2, "author");
         actorSelector = mock(WorkspaceActorSelector.class);
         when(actorSelector.connectedProviderId(workspaceId)).thenReturn(Optional.of(providerId));

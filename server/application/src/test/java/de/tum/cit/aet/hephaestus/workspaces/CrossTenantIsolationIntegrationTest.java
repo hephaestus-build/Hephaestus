@@ -805,7 +805,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository = repositoryRepository.save(repository);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(ws.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(ws.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(ws.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         monitorRepository.save(monitor);

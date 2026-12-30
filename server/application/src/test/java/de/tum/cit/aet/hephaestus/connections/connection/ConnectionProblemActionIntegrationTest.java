@@ -187,7 +187,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
     private void monitor(Workspace owner, String name, long nativeId) {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(owner.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(owner.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(owner.getId()));
         monitor.setNameWithOwner(name);
         monitor.setNativeId(nativeId);
         monitors.saveAndFlush(monitor);

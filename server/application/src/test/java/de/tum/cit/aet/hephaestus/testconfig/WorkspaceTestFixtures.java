@@ -294,14 +294,14 @@ public final class WorkspaceTestFixtures {
         long connectionId = sources.isEmpty() ? retainedSource(workspace.getId()) : sources.getFirst();
         designate(workspace, connectionId);
         jdbc.update("""
-                INSERT INTO workspace_sync_state(workspace_id,connection_id,organization_id) VALUES (?,?,?)
+                INSERT INTO workspace_organization(workspace_id,connection_id,organization_id) VALUES (?,?,?)
                 ON CONFLICT(workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id
                 """, workspace.getId(), connectionId, organizationId);
     }
 
     public static @Nullable Long organizationOf(Workspace workspace) {
         return PostgreSQLTestContainer.ownerJdbc().queryForObject("""
-                SELECT s.organization_id FROM workspace w LEFT JOIN workspace_sync_state s
+                SELECT s.organization_id FROM workspace w LEFT JOIN workspace_organization s
                   ON s.workspace_id=w.id AND s.connection_id=w.membership_connection_id WHERE w.id=?
                 """, Long.class, workspace.getId());
     }
@@ -312,6 +312,16 @@ public final class WorkspaceTestFixtures {
                 SELECT id FROM connection WHERE workspace_id=? AND kind IN ('GITHUB','GITLAB')
                 ORDER BY state='ACTIVE' DESC, id DESC LIMIT 1
                 """, Long.class, workspaceId));
+    }
+
+    /** Binds both parts of a committed source, including for monitors that outlive a disconnect. */
+    public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
+        monitor.setConnectionId(connectionId);
+        monitor.setProviderId(Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("""
+                    SELECT p.id FROM connection c JOIN identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
+                    WHERE c.id=? AND c.workspace_id=?
+                    """, Long.class, connectionId, monitor.getWorkspaceId())));
     }
 
     /** Stores which repositories a committed workspace follows. */
@@ -353,7 +363,7 @@ public final class WorkspaceTestFixtures {
             Workspace workspace, long connectionId, String nameWithOwner, long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(connectionId);
+        bindMonitor(monitor, connectionId);
         monitor.setNameWithOwner(nameWithOwner);
         monitor.setNativeId(nativeId);
         return monitor;

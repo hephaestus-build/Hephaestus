@@ -151,7 +151,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         WHERE EXISTS (
             SELECT 1 FROM RepositoryToMonitor m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
         ORDER BY r.nameWithOwner
         """)
@@ -160,7 +160,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("""
         SELECT r FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
         WHERE m.workspaceId = :workspaceId AND m.connectionId = :connectionId
-            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         ORDER BY r.nameWithOwner
         """)
     List<Repository> findMonitoredOnConnection(long workspaceId, long connectionId);
@@ -211,7 +211,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
                 THEN true ELSE false END AS privateOnProvider,
             r.readersListedAt AS readersListedAt
         FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner = r.nameWithOwner
-            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         WHERE m.workspaceId = :workspaceId
         """)
     List<MonitoredRepositoryRow> findMonitoredRepositories(@Param("workspaceId") long workspaceId);
@@ -222,7 +222,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         WHERE EXISTS (
             SELECT 1 FROM RepositoryToMonitor m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
         """)
     Set<Long> findMonitoredRepositoryIds(@Param("workspaceId") long workspaceId);
@@ -240,7 +240,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         WHERE r.id = :repositoryId AND EXISTS (
             SELECT 1 FROM RepositoryToMonitor m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
         """)
     boolean isMonitored(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
@@ -278,7 +278,7 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
         AND EXISTS (
             SELECT 1 FROM RepositoryToMonitor m
             WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, r.nativeId, r.providerId) = true
+                AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
         )
         ORDER BY r.nameWithOwner
         """)

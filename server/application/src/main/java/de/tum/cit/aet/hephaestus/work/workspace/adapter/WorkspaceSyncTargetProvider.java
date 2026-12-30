@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoriesConfirmedEvent;
@@ -68,6 +69,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     private final ApplicationEventPublisher eventPublisher;
     private final PrivacyJournal journal;
     private final Observations observations;
+    private final ConnectionLocks connectionLocks;
 
     private final RepositoryMonitorReplacement replacement;
     private final MeterRegistry meterRegistry;
@@ -87,7 +89,9 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             ApplicationEventPublisher eventPublisher,
             MeterRegistry meterRegistry,
             PrivacyJournal journal,
-            Observations observations) {
+            Observations observations,
+            ConnectionLocks connectionLocks) {
+        this.connectionLocks = connectionLocks;
         this.observations = observations;
         this.meterRegistry = meterRegistry;
         this.journal = journal;
@@ -264,6 +268,18 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
             case ReaderListing.Stopped stopped -> stopped.reason().name();
             case ReaderListing.NotListable _ -> ProofReason.READERS_NOT_LISTABLE.name();
         };
+        var credential = read.credential();
+        if (credential == null) return;
+        if (listing instanceof ReaderListing.Listed
+                && connectionLocks
+                        .lockRepositoryAnswer(
+                                read.scopeId(),
+                                read.providerId(),
+                                credential.connectionId(),
+                                credential.generation(),
+                                credential.lifecycleGeneration())
+                        .filter(answer -> answer.access().permitsListing(credential.accessGeneration()))
+                        .isEmpty()) return;
         boolean applied =
                 resourceReaderRepository.storeReaders(read.scopeId(), read, outcome, admitted.toArray(Long[]::new));
         if (!applied) {

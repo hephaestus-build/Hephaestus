@@ -142,12 +142,13 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
     @Modifying
     @Query(value = """
-            INSERT INTO item(workspace_id, connection_id, kind, source_id, parent_id, path, created_at)
-            VALUES (:#{#registration.workspaceId()}, :connectionId, :#{#registration.kind().value()},
+            INSERT INTO item(workspace_id, connection_id, source_tool, kind, source_id, parent_id, path, created_at)
+            VALUES (:#{#registration.workspaceId()}, :connectionId, :sourceTool, :#{#registration.kind().value()},
                     :#{#registration.sourceId()}, :#{#registration.parentId()}, :#{#registration.path()}, :at)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int insertIfAbsent(ItemRegistration registration, @Nullable Long connectionId, Instant at);
+    int insertIfAbsent(
+            ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool, Instant at);
 
     /** Every child of one item, removed or not: a removed item can still have live items below it. */
     List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);

@@ -60,6 +60,11 @@ public class IntegrationCatalog implements Connections {
                 .toList();
     }
 
+    boolean publicRepositoryProvesAccess(IntegrationKind kind) {
+        var tool = connectable.get(kind);
+        return tool != null && tool.publicRepositoryProvesAccess();
+    }
+
     boolean turnedOn(IntegrationKind kind) {
         var tool = connectable.get(kind);
         return tool != null && tool.turnedOn();

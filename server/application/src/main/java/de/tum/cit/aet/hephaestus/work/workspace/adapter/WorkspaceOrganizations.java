@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceSyncStateRepository;
+import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Arrays;
 import java.util.Map;
@@ -16,13 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class WorkspaceOrganizations implements WorkspaceRoots.Organizations {
-    private final WorkspaceSyncStateRepository states;
+class WorkspaceOrganizations implements WorkspaceRoots.Organizations, WorkspaceBoundPurge {
+    private final WorkspaceOrganizationRepository links;
     private final OwnerScope owners;
 
     @Override
     public Optional<Long> workspaceOf(long organizationId) {
-        return states.workspaceOf(organizationId);
+        return links.workspaceOf(organizationId);
     }
 
     @Override
@@ -30,23 +31,30 @@ class WorkspaceOrganizations implements WorkspaceRoots.Organizations {
         if (connectionsByWorkspace.isEmpty()) return Map.of();
         Long[] ids = connectionsByWorkspace.keySet().toArray(Long[]::new);
         Long[] connections = Arrays.stream(ids).map(connectionsByWorkspace::get).toArray(Long[]::new);
-        return states.linked(ids, connections).stream()
+        return links.linked(ids, connections).stream()
                 .collect(Collectors.toMap(
-                        WorkspaceSyncStateRepository.Link::workspaceId,
-                        WorkspaceSyncStateRepository.Link::organizationId));
+                        WorkspaceOrganizationRepository.Link::workspaceId,
+                        WorkspaceOrganizationRepository.Link::organizationId));
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean link(long workspaceId, long connectionId, long organizationId) {
         owners.ofWorkspaceJob(workspaceId);
-        return states.link(workspaceId, connectionId, organizationId) == 1;
+        return links.link(workspaceId, connectionId, organizationId) == 1;
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void unlink(long workspaceId, long connectionId) {
         owners.ofWorkspaceJob(workspaceId);
-        states.unlink(workspaceId, connectionId);
+        links.unlink(workspaceId, connectionId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteBoundRows(long workspaceId) {
+        owners.ofWorkspaceJob(workspaceId);
+        links.deleteAllByWorkspaceId(workspaceId);
     }
 }

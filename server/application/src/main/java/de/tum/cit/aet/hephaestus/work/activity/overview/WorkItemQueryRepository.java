@@ -30,7 +30,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
                 SELECT 1 FROM RepositoryToMonitor rtm
                 WHERE rtm.workspaceId = :workspaceId
                 AND rtm.nameWithOwner = work.repository.nameWithOwner
-                    AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, work.repository.nativeId, work.repository.providerId) = true
+                    AND monitor_covers_repository(rtm.workspaceId, rtm.connectionId, rtm.nativeId, rtm.providerId, work.repository.nativeId, work.repository.providerId) = true
             )
             AND work.repository.id IN :repositoryIds
             AND work.repository.providerId = (SELECT u.providerId FROM User u WHERE u.id = :userId)

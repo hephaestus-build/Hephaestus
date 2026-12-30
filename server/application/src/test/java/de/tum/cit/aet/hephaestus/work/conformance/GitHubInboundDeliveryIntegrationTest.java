@@ -52,7 +52,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         long installation = Objects.requireNonNull(workspace.getId());
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNativeId(installation);
         monitor.setNameWithOwner(workspace.getAccountLogin() + "/app");
         monitors.saveAndFlush(monitor);

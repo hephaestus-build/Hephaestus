@@ -268,7 +268,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         monitor.setNativeId(1L);
         monitor.setNameWithOwner(slug + "-group/my-repo");
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         repositoryToMonitorRepository.save(monitor);
 
         // Add slug history entry
@@ -839,7 +839,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             monitor.setNativeId(1L);
             monitor.setNameWithOwner("cleanup-group/repo");
             monitor.setWorkspaceId(workspace.getId());
-            monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+            WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
             repositoryToMonitorRepository.save(monitor);
 
             // Add slug history

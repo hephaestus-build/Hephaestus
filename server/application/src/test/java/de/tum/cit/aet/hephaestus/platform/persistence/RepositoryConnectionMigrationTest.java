@@ -186,9 +186,11 @@ class RepositoryConnectionMigrationTest {
                 SELECT workspace_id::text FROM workspace_sync_state WHERE workspace_id IN (981001,981002)
                 """)).isEmpty();
         assertThat(PracticeMigrationFixture.column(app, """
-                SELECT workspace_id::text FROM workspace_organizations(ARRAY[981001,981002]::bigint[],ARRAY[981001,981001]::bigint[])
+                SELECT workspace_id::text FROM workspace_organization
+                WHERE (workspace_id,connection_id) IN ((981001,981001),(981002,981001))
                 """)).containsExactly("981001");
-        assertThat(PracticeMigrationFixture.column(app, "SELECT organization_workspace(981002)::text"))
+        assertThat(PracticeMigrationFixture.column(
+                        app, "SELECT workspace_id::text FROM workspace_organization WHERE organization_id=981002"))
                 .containsExactly("981002");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT base_branches->>0 FROM review_scope_repository WHERE workspace_id BETWEEN 981001 AND 981012 ORDER BY workspace_id
@@ -236,37 +238,49 @@ class RepositoryConnectionMigrationTest {
                 """))
                 .containsExactly("unassigned", "unassigned", "unassigned");
         PracticeMigrationFixture.execute(owner, """
-                INSERT INTO repository_to_monitor(id,workspace_id,connection_id,name_with_owner,native_id,generated_paths)
-                VALUES (981020,981001,981020,'lab/api',42,'[]');
-                INSERT INTO item(workspace_id,connection_id,kind,source_id) VALUES (981001,981020,'scm.repository',981001);
+                INSERT INTO repository_to_monitor(id,workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)
+                VALUES (981020,981001,981020,981002,'lab/api',42,'[]');
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id) VALUES (981001,981020,'GITLAB','scm.repository',981001);
                 """);
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT connection_id::text || '/' || source_tool FROM item
                     WHERE workspace_id=981001 AND kind='scm.repository' AND source_id=981001 ORDER BY connection_id
                 """)).containsExactly("981001/GITLAB", "981020/GITLAB");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT monitor_id::text FROM capture_repository_observations(981001,981001,NULL)
+                SELECT id::text FROM repository_to_monitor WHERE workspace_id=981001 AND connection_id=981001 AND provider_id=981001
                 """)).containsExactly("981001");
         for (var role : List.of(owner, app)) {
             assertThat(PracticeMigrationFixture.column(role, """
-                    SELECT m::text FROM monitors_of_repository(981002,42) m ORDER BY m
-                    """))
+                SELECT id::text FROM repository_to_monitor WHERE provider_id=981002 AND native_id=42 ORDER BY id
+                """))
                     .containsExactly("981002", "981013", "981014", "981020");
         }
+        assertThat(PracticeMigrationFixture.column(app, """
+            DELETE FROM workspace_organization WHERE workspace_id=981001 RETURNING organization_id::text
+            """)).isEmpty();
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT organization_id::text FROM workspace_organization WHERE workspace_id=981001
+                """)).containsExactly("981001");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
-                INSERT INTO item(workspace_id,connection_id,kind,parent_id,path) VALUES (981001,981020,'scm.file',981001,'other')
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id)
+                VALUES (981001,981020,'GITHUB','scm.repository',981002)
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("sfk_item_connection");
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,parent_id,path) VALUES (981001,981020,'GITLAB','scm.file',981001,'other')
                 """))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("item parent");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
-                INSERT INTO repository_to_monitor(workspace_id,connection_id,name_with_owner,native_id,generated_paths)
-                VALUES (981002,981001,'lab/other',99,'[]')
+                INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)
+                VALUES (981002,981001,981001,'lab/other',99,'[]')
                 """))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("sfk_monitor_connection");
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(owner, """
-                INSERT INTO repository_to_monitor(workspace_id,connection_id,name_with_owner,native_id,generated_paths)
-                VALUES (981001,981001,'LAB/API',99,'[]')
+                INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)
+                VALUES (981001,981001,981001,'LAB/API',99,'[]')
                 """))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uk_monitor_path");

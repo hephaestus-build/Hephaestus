@@ -12,56 +12,42 @@ import org.springframework.data.repository.query.Param;
 
 interface RepositoryObservationQueries extends org.springframework.data.repository.Repository<Repository, Long> {
 
-    interface Snapshot {
-        @Nullable
-        Long getConnectionId();
-
-        long getCredentialsGeneration();
-
-        long getLifecycleGeneration();
-
-        long getAccessGeneration();
-
-        @Nullable
-        Long getMonitorId();
-
-        @Nullable
-        Long getNativeId();
-
-        long getProofGeneration();
-
-        Instant getObservedAt();
-    }
+    record Snapshot(long monitorId, long nativeId, long proofGeneration) {}
 
     @Query(value = "SELECT statement_timestamp()", nativeQuery = true)
     Instant databaseTime();
 
     @Query(value = """
-            SELECT s.connection_id AS "connectionId", s.credentials_generation AS "credentialsGeneration",
-                s.lifecycle_generation AS "lifecycleGeneration", s.access_generation AS "accessGeneration",
-                s.monitor_id AS "monitorId",
-                s.native_id AS "nativeId", s.proof_generation AS "proofGeneration", s.observed_at AS "observedAt"
-            FROM public.capture_repository_observations(:workspaceId, :providerId, CAST(:monitor AS bigint)) AS s
-            """, nativeQuery = true)
-    List<Snapshot> capture(
-            @Param("workspaceId") long workspace,
-            @Param("providerId") long provider,
-            @Param("monitor") @Nullable Long monitor);
+        SELECT id, native_id, proof_generation FROM repository_to_monitor
+        WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND provider_id = :providerId
+            AND (CAST(:monitor AS bigint) IS NULL OR id = :monitor)
+        """, nativeQuery = true)
+    List<Snapshot> capture(long workspaceId, long connectionId, long providerId, @Nullable Long monitor);
 
     @Query(value = """
             SELECT public.store_repository_observation(
                 :#{#read.scopeId()}, CAST(:#{#read.credential()?.connectionId()} AS bigint),
-                CAST(:#{#read.credential()?.generation()} AS bigint),
-                CAST(:#{#read.credential()?.lifecycleGeneration()} AS bigint),
                 :#{#read.providerId()}, :#{#read.repositoryNativeId()}, CAST(:#{#read.syncTargetId()} AS bigint),
                 :#{#read.generation()}, CAST(:#{#read.requestedAt()} AS timestamptz), :observation, CAST(:visibility AS text),
-                CAST(:patch AS jsonb), CAST(:#{#read.credential()?.accessGeneration()} AS bigint))
+                CAST(:patch AS jsonb), :currentAccess, CAST(:changedAt AS timestamptz), :publicProvesAccess)
             """, nativeQuery = true)
     long applyObservation(
             @Param("read") ReadersRead read,
             @Param("observation") String observation,
             @Param("visibility") @Nullable String visibility,
-            @Param("patch") @Nullable String patch);
+            @Param("patch") @Nullable String patch,
+            @Param("currentAccess") boolean currentAccess,
+            @Param("changedAt") @Nullable Instant changedAt,
+            @Param("publicProvesAccess") boolean publicProvesAccess);
+
+    @WorkspaceAgnostic("A provider deletion names the shared repository by server and native ID")
+    @Query(value = """
+        SELECT id FROM repository
+        WHERE provider_id = :providerId AND native_id = :nativeId AND :receivedAt <= statement_timestamp()
+          AND (metadata_observed_at IS NULL OR metadata_observed_at < :receivedAt)
+        FOR UPDATE
+        """, nativeQuery = true)
+    Optional<Long> lockForDeletion(long providerId, long nativeId, Instant receivedAt);
 
     @Query("SELECT r.nativeId FROM Repository r WHERE r.id = :repositoryId")
     Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);

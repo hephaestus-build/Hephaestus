@@ -61,7 +61,7 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new ConnectedProviderAdapter(
-                sources, new RepositorySourceQuery(sources, identityProviders), connections, tools);
+                sources, new RepositorySourceQuery(sources, identityProviders, connections, tools), connections, tools);
         lenient().when(tools.readableKinds()).thenReturn(KINDS);
     }
 

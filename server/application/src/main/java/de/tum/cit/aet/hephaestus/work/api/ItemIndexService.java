@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ItemIndexService {
     private final ItemRepository repository;
+    private final SyncConnections connections;
     private final ItemEventService events;
     private final Clock clock;
 
@@ -176,24 +178,26 @@ public class ItemIndexService {
     /** Children inherit the connection from their parent, even if another connection now reads the same mirror. */
     public ItemRef upsert(ItemRegistration registration) {
         Long parentId = registration.parentId();
-        Long connectionId = parentId == null
-                ? null
-                : repository
-                        .findByIdAndWorkspaceId(parentId, registration.workspaceId())
-                        .orElseThrow(() -> new IllegalArgumentException("Parent item does not belong to the workspace"))
-                        .getConnectionId();
-        return register(registration, connectionId);
+        if (parentId == null) return register(registration, null, null);
+        var parent = repository
+                .findByIdAndWorkspaceId(parentId, registration.workspaceId())
+                .orElseThrow(() -> new IllegalArgumentException("Parent item does not belong to the workspace"));
+        return register(registration, parent.getConnectionId(), parent.getSourceTool());
     }
 
     /** Register the root on its original connection. */
     public ItemRef importRoot(ItemRegistration registration, long connectionId) {
         if (registration.parentId() != null) throw new IllegalArgumentException("An imported root has no parent");
-        return register(registration, connectionId);
+        // The caller checks the grant. An import can still name a closed connection during erasure.
+        var source = connections
+                .findForSync(registration.workspaceId(), connectionId)
+                .orElseThrow(() -> new IllegalArgumentException("Connection does not belong to the workspace"));
+        return register(registration, connectionId, source.kind().name());
     }
 
-    private ItemRef register(ItemRegistration registration, @Nullable Long connectionId) {
+    private ItemRef register(ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool) {
         Long parentId = registration.parentId();
-        repository.insertIfAbsent(registration, connectionId, clock.instant());
+        repository.insertIfAbsent(registration, connectionId, sourceTool, clock.instant());
         Long sourceId = registration.sourceId();
         Item item = sourceId != null
                 ? repository
@@ -207,6 +211,7 @@ public class ItemIndexService {
                                 Objects.requireNonNull(registration.path()))
                         .orElseThrow();
         if (!Objects.equals(item.getConnectionId(), connectionId)
+                || !Objects.equals(item.getSourceTool(), sourceTool)
                 || !item.getKind().equals(registration.kind())
                 || !Objects.equals(item.getParentId(), parentId))
             throw new IllegalArgumentException("Item identity and parent are immutable");

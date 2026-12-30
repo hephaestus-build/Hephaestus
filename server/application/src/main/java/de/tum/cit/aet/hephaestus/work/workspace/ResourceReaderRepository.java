@@ -25,10 +25,8 @@ public interface ResourceReaderRepository extends JpaRepository<ResourceReader, 
      */
     @Query(value = """
             SELECT public.store_repository_readers(:workspaceId, CAST(:#{#read.credential()?.connectionId()} AS bigint),
-                CAST(:#{#read.credential()?.generation()} AS bigint), CAST(:#{#read.credential()?.lifecycleGeneration()} AS bigint),
                 :#{#read.providerId()}, :#{#read.repositoryNativeId()}, :#{#read.syncTargetId()}, :#{#read.generation()},
-                CAST(:#{#read.requestedAt()} AS timestamptz), :outcome, CAST(:readers AS bigint[]),
-                CAST(:#{#read.credential()?.accessGeneration()} AS bigint))
+                CAST(:#{#read.requestedAt()} AS timestamptz), :outcome, CAST(:readers AS bigint[]))
             """, nativeQuery = true)
     boolean storeReaders(
             @Param("workspaceId") long workspaceId,

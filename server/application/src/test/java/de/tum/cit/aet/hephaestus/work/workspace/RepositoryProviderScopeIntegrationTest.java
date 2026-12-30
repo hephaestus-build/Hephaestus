@@ -650,7 +650,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         monitor(other, NATIVE_ID);
         var allowed = new RepositoryToMonitor();
         allowed.setWorkspaceId(own.getId());
-        allowed.setConnectionId(WorkspaceTestFixtures.sourceId(own.getId()));
+        WorkspaceTestFixtures.bindMonitor(allowed, WorkspaceTestFixtures.sourceId(own.getId()));
         allowed.setNameWithOwner(sibling.getNameWithOwner());
         allowed.setNativeId(sibling.getNativeId());
         monitors.saveAndFlush(allowed);
@@ -1474,7 +1474,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private RepositoryToMonitor monitorOf(Workspace workspace, Repository repository) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(repository.getNameWithOwner());
         monitor.setNativeId(repository.getNativeId());
         return monitors.saveAndFlush(monitor);
@@ -1535,7 +1535,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private RepositoryToMonitor monitor(Workspace workspace, Long nativeId) {
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(WorkspaceTestFixtures.sourceId(workspace.getId()));
+        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(workspace.getId()));
         monitor.setNameWithOwner(NAME);
         monitor.setNativeId(nativeId);
         return monitors.saveAndFlush(monitor);

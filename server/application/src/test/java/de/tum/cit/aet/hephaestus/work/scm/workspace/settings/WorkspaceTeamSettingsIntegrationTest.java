@@ -766,7 +766,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     private void monitor(Workspace owner, Repository monitored) {
         RepositoryToMonitor created = new RepositoryToMonitor();
         created.setWorkspaceId(owner.getId());
-        created.setConnectionId(WorkspaceTestFixtures.sourceId(owner.getId()));
+        WorkspaceTestFixtures.bindMonitor(created, WorkspaceTestFixtures.sourceId(owner.getId()));
         created.setNameWithOwner(monitored.getNameWithOwner());
         created.setNativeId(monitored.getNativeId());
         monitorRepository.save(created);

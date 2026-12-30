@@ -1,0 +1,46 @@
+package de.tum.cit.aet.hephaestus.work.workspace;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+
+/** The installation can resolve an organization before binding a workspace. Only its workspace can change it. */
+public interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrganization, Long> {
+    @WorkspaceAgnostic("An installation needs the exclusive owner before it can lock its workspace")
+    @Query(
+            value = "SELECT workspace_id FROM workspace_organization WHERE organization_id = :organizationId",
+            nativeQuery = true)
+    Optional<Long> workspaceOf(long organizationId);
+
+    record Link(long workspaceId, long organizationId) {}
+
+    @WorkspaceAgnostic("A sync asks for the organization IDs of the given workspace and connection pairs")
+    @Query(value = """
+        SELECT link.workspace_id, link.organization_id
+        FROM unnest(CAST(:workspaceIds AS bigint[]), CAST(:connectionIds AS bigint[])) requested(workspace_id, connection_id)
+        JOIN workspace_organization link USING (workspace_id, connection_id)
+        """, nativeQuery = true)
+    List<Link> linked(Long[] workspaceIds, Long[] connectionIds);
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO workspace_organization AS stored(workspace_id,connection_id,organization_id)
+        VALUES (:workspaceId,:connectionId,:organizationId)
+        ON CONFLICT (workspace_id,connection_id) DO UPDATE SET organization_id=excluded.organization_id
+        WHERE stored.organization_id=excluded.organization_id
+        """, nativeQuery = true)
+    int link(long workspaceId, long connectionId, long organizationId);
+
+    @Modifying
+    @Query(value = """
+        DELETE FROM workspace_organization WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+        """, nativeQuery = true)
+    void unlink(long workspaceId, long connectionId);
+
+    @Modifying
+    @Query("DELETE FROM WorkspaceOrganization link WHERE link.workspaceId = :workspaceId")
+    void deleteAllByWorkspaceId(long workspaceId);
+}

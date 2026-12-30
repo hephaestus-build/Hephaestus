@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProbl
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.rules.Upkeep.Waiting;
@@ -32,6 +33,37 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+    record MonitorSource(String kind, String serverUrl) {}
+
+    @NativeQuery("""
+            SELECT kind, server_url FROM connection
+            WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE' FOR SHARE
+            """)
+    Optional<MonitorSource> lockMonitorSource(long workspaceId, long connectionId);
+
+    String REPOSITORY_ACCESS = """
+        SELECT id, credentials_generation, lifecycle_generation, repository_access_generation,
+               repository_access_changed_at, problems -> 'CREDENTIAL_REFUSED' IS NOT NULL AS refused,
+               public.repository_sync_problem(kind, problems) IS NOT NULL AS blocked, statement_timestamp() AS observed_at
+        FROM connection
+        WHERE workspace_id = :workspaceId AND kind = :kind AND server_url = :serverUrl AND state = 'ACTIVE'
+        """;
+
+    @NativeQuery(REPOSITORY_ACCESS)
+    List<RepositorySources.Access> repositoryAccess(long workspaceId, String kind, String serverUrl);
+
+    @NativeQuery(REPOSITORY_ACCESS + """
+        AND id = :connectionId AND credentials_generation = :credentialGeneration
+        AND lifecycle_generation = :lifecycleGeneration FOR SHARE
+        """)
+    Optional<RepositorySources.Access> lockRepositoryAnswer(
+            long workspaceId,
+            String kind,
+            String serverUrl,
+            long connectionId,
+            long credentialGeneration,
+            long lifecycleGeneration);
+
     @NativeQuery("SELECT id FROM connection WHERE workspace_id = :workspaceId ORDER BY id FOR SHARE")
     List<Long> shareForNotices(long workspaceId);
 
