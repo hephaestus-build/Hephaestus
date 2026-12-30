@@ -75,7 +75,7 @@ class ChangeEvidenceTest {
             consent,
             json,
             new ScmLinks(ScmLabelFixtures.manifests()));
-    private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 7L, "GITHUB");
+    private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 7L, "GITHUB");
     private final EvidenceReader.Request header =
             new EvidenceReader.Request(item, 8, "earlier", null, Map.of(), null, false);
     private final ProviderReference.Origin origin = new ProviderReference.Origin("7", "GITHUB", "Tool", null);
