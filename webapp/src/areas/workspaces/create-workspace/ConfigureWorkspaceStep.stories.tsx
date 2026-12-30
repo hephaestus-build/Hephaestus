@@ -37,7 +37,7 @@ const meta = preview.meta({
 	component: ConfigureWorkspaceStep,
 	args: { projects: allProjects },
 	parameters: {
-		layout: "centered",
+		layout: "padded",
 		docs: {
 			description: {
 				component:
@@ -52,7 +52,7 @@ const meta = preview.meta({
 			tokenValidationResult: { username: "admin-user", userId: 42 },
 		}),
 		(Story) => (
-			<div className="w-96 max-w-full">
+			<div className="mx-auto w-full max-w-96">
 				<Story />
 			</div>
 		),
@@ -73,6 +73,7 @@ export const Default = meta.story({
  * Two projects chosen: the summary counts them, whichever page they were chosen on.
  */
 export const SelectedProjects = meta.story({
+	globals: { viewport: { value: "phone390" } },
 	args: {
 		projects: (
 			<ProjectScopeField
@@ -106,6 +107,7 @@ export const SelectedProjects = meta.story({
 		}),
 	],
 	play: async ({ canvas }) => {
+		await expectNoPageOverflow();
 		await expect(canvas.getByText("2 selected projects", { selector: "dd" })).toBeVisible();
 		await expect(canvas.getByRole("checkbox", { name: "API" })).toBeChecked();
 	},
@@ -335,7 +337,6 @@ export const ConfirmAccess = meta.story({
 
 export const ExistingWorkspace = meta.story({
 	args: { workspaceSlug: "harbor" },
-	parameters: { layout: "padded" },
 	globals: { viewport: { value: "reflow" } },
 	decorators: [
 		withWizardState({
