@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { byProvider, useArtwork } from "./registry";
+import { byProvider, useArtwork, workType } from "./registry";
 
 const loaded = vi.hoisted(() => new Set<string>());
 vi.mock(import("./github/artwork"), async (load) => {
@@ -39,4 +39,17 @@ it("names review requests and failed checks in each tool", () => {
 	expect(byProvider.get("GITHUB")?.reviewSections?.failed).toBe("Checks failing");
 	expect(byProvider.get("GITLAB")?.reviewSections?.failed).toBe("Failed pipelines");
 	expect(byProvider.get("SLACK")?.reviewSections).toBeUndefined();
+});
+
+it("keeps a native type and its states separate from the shared API kind", () => {
+	const merge = workType("GITLAB", "scm.pull_request");
+	expect(merge?.key).toBe("gitlab.merge_request");
+	expect(workType("GITLAB", "gitlab.merge_request")).toBe(merge);
+	expect(merge?.states).toContain("MERGED");
+	expect(workType("GITHUB", "gitlab.merge_request")).toBeUndefined();
+	expect(workType("GITHUB", "scm.pull_request")?.key).toBe("github.pull_request");
+	expect(workType("GITHUB", "scm.issue")?.states).not.toContain("MERGED");
+	expect(workType("SLACK", "slack.thread")?.states).toStrictEqual([]);
+	expect(workType("OUTLINE", "outline.document")?.states).toContain("ARCHIVED");
+	expect(workType("FIGMA", "figma.board")?.states).toStrictEqual([]);
 });

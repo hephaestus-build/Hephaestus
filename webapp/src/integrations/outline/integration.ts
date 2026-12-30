@@ -1,4 +1,5 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
+import { columns } from "@/integrations/items/work-columns";
 import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
 import { contents } from "./components/passages";
 import { people } from "./people";
@@ -18,13 +19,11 @@ export const adapter = {
 	},
 	activityMeasures: [
 		{
+			key: "outline.document",
 			kind: "docs.document",
+			states: ["ACTIVE", "ARCHIVED"],
 			label: "Documents",
-			columns: [
-				{ key: "title", label: "Document" },
-				{ key: "author", label: "Author" },
-				{ key: "updated", label: "Updated" },
-			],
+			columns: [columns.title("Document"), columns.author("Author"), columns.updated("Updated")],
 		},
 	],
 	activityNouns: new Map(Object.entries(activityNouns)),

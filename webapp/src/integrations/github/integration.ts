@@ -1,6 +1,7 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/github/components/Mark";
 import { filePartLabel } from "@/integrations/items/file-part";
+import { columns } from "@/integrations/items/work-columns";
 import { people } from "./people";
 import { pullRequest, repository, team } from "./vocabulary";
 
@@ -15,29 +16,36 @@ export const adapter = {
 		filePartLabel(anchor, github?.work.type === "PULL_REQUEST" ? github.changes : undefined),
 	activityMeasures: [
 		{
+			key: "github.pull_request",
 			kind: "scm.pull_request",
+			states: ["OPEN", "DRAFT", "CLOSED", "MERGED"],
 			label: "Pull requests",
 			columns: [
-				{ key: "title", label: "Pull request" },
-				{ key: "author", label: "Author" },
-				{ key: "reviewer", label: "Reviewers" },
-				{ key: "comments", label: "Comments" },
-				{ key: "updated", label: "Updated" },
+				columns.title("Pull request"),
+				columns.author("Author"),
+				columns.reviewer,
+				columns.comments,
+				columns.updated("Updated"),
 			],
-			state: "OPEN",
 		},
-		{ kind: "scm.pull_request_review", label: "Reviews" },
 		{
+			key: "github.pull_request_review",
+			kind: "scm.pull_request_review",
+			states: ["REQUESTED", "CHANGES_REQUESTED", "APPROVED", "COMMENTED", "PENDING", "DISMISSED"],
+			label: "Reviews",
+		},
+		{
+			key: "github.issue",
 			kind: "scm.issue",
+			states: ["OPEN", "CLOSED"],
 			label: "Issues",
 			columns: [
-				{ key: "title", label: "Issue" },
-				{ key: "assignee", label: "Assignees" },
-				{ key: "milestone", label: "Milestone" },
-				{ key: "comments", label: "Comments" },
-				{ key: "updated", label: "Updated" },
+				columns.title("Issue"),
+				columns.assignee,
+				columns.milestone,
+				columns.comments,
+				columns.updated("Updated"),
 			],
-			state: "OPEN",
 		},
 	],
 	provider: "GITHUB",

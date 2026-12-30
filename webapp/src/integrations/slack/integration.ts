@@ -1,4 +1,5 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
+import { columns } from "@/integrations/items/work-columns";
 import { Mark } from "@/integrations/slack/components/Mark";
 import { formatTime } from "@/lib/dates";
 import { people } from "./people";
@@ -18,13 +19,15 @@ export const adapter = {
 	},
 	activityMeasures: [
 		{
+			key: "slack.thread",
 			kind: "chat.thread",
+			states: [],
 			label: "Threads",
 			columns: [
-				{ key: "title", label: "Thread" },
-				{ key: "author", label: "Started by" },
-				{ key: "opened", label: "Started" },
-				{ key: "updated", label: "Last activity" },
+				columns.title("Thread"),
+				columns.author("Started by"),
+				columns.opened,
+				columns.updated("Last activity"),
 			],
 		},
 	],
