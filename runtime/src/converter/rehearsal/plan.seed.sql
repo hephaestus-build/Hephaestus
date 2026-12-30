@@ -69,4 +69,7 @@ SELECT (start || 'f' || id)::uuid, 9801, (start || 'd' || id)::uuid, CASE destin
     CASE destination WHEN 'CONVERSATION' THEN 'POSTED' END, CASE destination WHEN 'CONVERSATION' THEN now() END, CASE destination WHEN 'CONVERSATION' THEN now() END FROM more;
 INSERT INTO comment_placement (workspace_id, copy_id, owner_id, wanted, seen, state, external_ref, write_started_at, posted_at)
 SELECT 9801, (start || 'f' || id)::uuid, (start || 'd' || id)::uuid, 'PRESENT', 'PRESENT', 'POSTED', 'native-f' || id, now(), now() FROM more WHERE destination = 'ON_WORK';
+-- The triggers are off here. The last release kept the severity of a result at that of its worst problem.
+UPDATE result r SET severity = (SELECT p.severity FROM problem p WHERE p.result_id = r.id
+    ORDER BY array_position(ARRAY['CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL'], p.severity::text) LIMIT 1);
 RESET session_replication_role;
