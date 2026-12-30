@@ -27,6 +27,7 @@ export interface PeoplePlaceView {
 	name: string;
 	icon: Glyph;
 	children?: string;
+	teamSetup?: boolean;
 	columns: readonly PeopleColumn[];
 }
 

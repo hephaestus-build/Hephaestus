@@ -41,6 +41,7 @@ export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: 
 
 /** Shows the teams, subgroups or channels inside a membership and the people who belong to it. */
 export function PlaceDrawer({
+	setup,
 	place,
 	path,
 	nested,
@@ -48,6 +49,7 @@ export function PlaceDrawer({
 	places,
 	roster,
 }: {
+	setup?: ReactNode;
 	place?: PeoplePlace;
 	path: LevelPath;
 	nested: boolean;
@@ -92,7 +94,8 @@ export function PlaceDrawer({
 					/>
 				}
 			/>
-			<DrawerBody className="@container/drawer-body pt-2">
+			<DrawerBody className="@container/drawer-body space-y-4 pt-2">
+				{setup}
 				<PlaceContents place={place} roster={roster} />
 			</DrawerBody>
 		</div>

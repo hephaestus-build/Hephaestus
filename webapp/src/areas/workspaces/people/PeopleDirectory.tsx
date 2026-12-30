@@ -59,6 +59,8 @@ export interface DirectoryView {
 	q?: string;
 }
 interface Props {
+	memberAccess?: (accountId: string) => ReactNode;
+	teamSetup?: (place: PeoplePlace) => ReactNode;
 	retryRef?: React.Ref<HTMLButtonElement>;
 	personStates?: ReadonlyMap<string, LoadState>;
 	placeRoster: (placeKey: string) => ReactNode;
@@ -99,7 +101,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 							link={
 								<WorkLevelLink
 									level={placeLevel(place.key)}
-									aria-label={[place.tool.name, place.name, secondary].join(" ").trim()}
+									aria-label={`${place.tool.name} ${place.name}`}
 								/>
 							}
 							detail={secondary}
@@ -144,6 +146,8 @@ type PeopleEntry = ReturnType<typeof peopleStack>[number];
 
 /** Search for a person by name or account. Filter by membership and open a row to see the person's roles. */
 export function PeopleDirectory({
+	memberAccess,
+	teamSetup,
 	retryRef,
 	personStates,
 	placeRoster,
@@ -200,6 +204,9 @@ export function PeopleDirectory({
 					const place = placeByKey.get(entry.id);
 					return (
 						<PlaceDrawer
+							setup={
+								place?.tool.people?.places.get(place.kind)?.teamSetup === true && teamSetup?.(place)
+							}
 							{...at}
 							place={place}
 							onSelect={choose}
@@ -215,6 +222,7 @@ export function PeopleDirectory({
 					const index = at.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
 					return (
 						<PersonDrawer
+							access={person?.accountId !== undefined && memberAccess?.(person.accountId)}
 							{...at}
 							person={person}
 							state={personStates?.get(entry.id)}
@@ -234,6 +242,7 @@ export function PeopleDirectory({
 		return (
 			<>
 				<PersonPage
+					access={subject?.accountId !== undefined && memberAccess?.(subject.accountId)}
 					person={subject}
 					places={data.places}
 					selected={selected}

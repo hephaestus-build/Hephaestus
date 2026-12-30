@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ExpandIcon } from "lucide-react";
-import { useRef, type ReactElement } from "react";
+import { useRef, type ReactElement, type ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -16,6 +16,7 @@ import { PersonProfile, personIdentity, PersonState } from "./PersonPage";
 
 /** Opens a person's accounts and memberships over the list. Use the arrow keys to move between rows. */
 export function PersonDrawer({
+	access,
 	person,
 	path,
 	nested,
@@ -34,6 +35,7 @@ export function PersonDrawer({
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
 	state?: LoadState;
+	access?: ReactNode;
 	workLink?: ReactElement;
 	workspaceSlug: string;
 	query?: string;
@@ -95,7 +97,8 @@ export function PersonDrawer({
 					</>
 				}
 			/>
-			<DrawerBody className="pt-2">
+			<DrawerBody className="space-y-4 pt-2">
+				{access}
 				<PersonProfile person={person} places={places} selected={selected} />
 			</DrawerBody>
 		</div>

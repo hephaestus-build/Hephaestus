@@ -84,8 +84,8 @@ export const SeveralTools = meta.story({
 		const table = within(canvas.getByRole("table", { name: "People" }));
 		const reader = within(table.getByRole("row", { name: /Ilse Brandvold/u }));
 		await expect(
-			reader.getByRole("link", { name: /GitHub tidewater-project Owner/u }),
-		).toBeVisible();
+			reader.getByRole("link", { name: "GitHub tidewater-project" }),
+		).toHaveAccessibleDescription("Owner");
 		await expect(canvas.getByRole("button", { name: "Show more people" })).toBeVisible();
 	},
 });
@@ -95,7 +95,9 @@ export const SearchByHandle = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
 		const person = within(table.getByRole("rowheader", { name: /Ilse Brandvold.*Slack @ilse/u }));
-		await expect(person.getByRole("link", { name: /^Ilse Brandvold/u })).toBeVisible();
+		await expect(
+			person.getByRole("link", { name: /^Ilse Brandvold/u }),
+		).toHaveAccessibleDescription(/Slack @ilse/u);
 		const handle = person.getByText("@ilse");
 		await expect(handle).toBeVisible();
 		await expect(handle.scrollWidth).toBeLessThanOrEqual(handle.clientWidth);
