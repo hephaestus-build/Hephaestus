@@ -41,8 +41,9 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import { useNow } from "@/hooks/use-now";
 import type { ActivityMeasure, LibraryAdapter } from "@/integrations/define-integration";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { placeName, refKey, refText } from "@/integrations/items/ladder";
-import { useWorkGlyph } from "@/integrations/registry";
+import { describeRef, emptyScope, placeName, refKey, refText } from "@/integrations/items/ladder";
+import { usePresentation } from "@/integrations/items/presentation";
+import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { formatDate, formatUtcShortDay } from "@/lib/dates";
 
@@ -52,6 +53,7 @@ import { formatNumber } from "@/lib/numbers";
 import { useActivityGrammar } from "./activity-grammar";
 import { ACTIVITY_KINDS } from "./activity-kind-defs";
 import { ambiguousKeys } from "./activity-options";
+import { ACTIVITY_RANGE_DEFS, type ActivityRange } from "./activity-range";
 import type { WorkspaceActivityView } from "./activity-search";
 import { weekStarts } from "./activity-tally";
 import { ActivityTabs } from "./ActivityViews";
@@ -76,6 +78,7 @@ interface Person {
 	events: WorkEvent[];
 }
 export interface WorkspacePeople {
+	range: ActivityRange;
 	from: Date;
 	to: Date;
 	latest: (WorkEvent & { name: string })[];
@@ -94,18 +97,31 @@ const ShowPlaces = createContext(false);
 const OpenItem = createContext<((item: VisibleReference) => void) | undefined>(undefined);
 function NamedWork({ item }: { item: VisibleReference }) {
 	const tool = use(Tools).find((candidate) => candidate.provider === item.origin.provider);
-	const glyph = useWorkGlyph(item.kind, item.origin.provider, item.state?.code);
-	const Glyph =
-		tool?.activityMeasures?.find((measure) => measure.kind === item.kind)?.icon ?? glyph;
-	const title = refText(item, "named").replace(/ (?<number>[#!]\d+)$/u, "\u00A0$<number>");
+	const { icon, ink, label: state } = usePresentation(item);
+	const Glyph = tool?.activityMeasures?.find((measure) => measure.kind === item.kind)?.icon ?? icon;
+	const { label, suffix, note } = describeRef(item, "named", emptyScope);
 	return (
-		<span className="whitespace-normal">
-			<Glyph aria-hidden size={15} className="me-1 inline align-text-bottom" />
-			{title}
+		<span className="flex items-start gap-1 leading-5 whitespace-normal">
+			<span className="flex h-5 w-4 shrink-0 items-center justify-center" title={state}>
+				<Glyph aria-hidden size={16} className={ink} />
+			</span>
+			<span>
+				{label}
+				{suffix !== undefined && (
+					<span className="font-normal text-muted-foreground">&nbsp;{suffix}</span>
+				)}
+				{note && <span className="font-normal text-muted-foreground"> · {note}</span>}
+			</span>
 		</span>
 	);
 }
-function WorkTitle({ item }: { item: ProviderReference }) {
+function WorkTitle({
+	item,
+	includePlace = true,
+}: {
+	item: ProviderReference;
+	includePlace?: boolean;
+}) {
 	const open = use(OpenItem);
 	const showPlace = use(ShowPlaces);
 	if (!open || !isAvailableReference(item)) {
@@ -114,7 +130,7 @@ function WorkTitle({ item }: { item: ProviderReference }) {
 	return (
 		<InlineLink onClick={() => open(item)}>
 			<NamedWork item={item} />
-			{showPlace && placeName(item) !== undefined && (
+			{includePlace && showPlace && placeName(item) !== undefined && (
 				<span className="block ps-5 text-xs font-normal text-muted-foreground">
 					{placeName(item)}
 				</span>
@@ -247,9 +263,12 @@ function EventMark({
 }
 
 function CountIcon({ measure, tool }: { measure: ActivityMeasure; tool: LibraryAdapter }) {
+	const artwork = useArtwork(tool.provider);
+	const signal =
+		measure.state === undefined ? undefined : artwork?.state?.(measure.kind, measure.state);
 	const Icon = useWorkGlyph(measure.kind, tool.provider, measure.state);
 	const Glyph = measure.icon ?? Icon;
-	return <Glyph aria-hidden size={15} />;
+	return <Glyph aria-hidden size={15} className={signal?.ink} />;
 }
 
 function WorkCount({
@@ -393,7 +412,20 @@ function workColumns(tools: LibraryAdapter[]) {
 	});
 }
 
+function LastWork({ event }: { event: WorkEvent }) {
+	const place = use(ShowPlaces) ? placeName(event.reference) : undefined;
+	return (
+		<div className="whitespace-normal @min-6xl/people:min-w-44">
+			<WorkTitle item={event.reference} includePlace={false} />
+			<div className="ps-5 text-xs text-muted-foreground">
+				<EventMark event={event} textOnly /> · <RelativeTime value={event.occurredAt} />
+				{place !== undefined && <> · {place}</>}
+			</div>
+		</div>
+	);
+}
 function PeopleGrid({
+	range,
 	compact,
 	rows,
 	starts,
@@ -403,6 +435,7 @@ function PeopleGrid({
 	waiting,
 	onPerson,
 }: {
+	range: ActivityRange;
 	compact: boolean;
 	rows: Person[];
 	starts: Date[];
@@ -506,17 +539,12 @@ function PeopleGrid({
 								<CurrentWork items={current} />
 							</TableCell>
 							<TableCell className="py-1 @max-6xl/people:block @max-6xl/people:w-full">
-								<div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs whitespace-normal @min-6xl/people:min-w-44">
-									{lastWork && (
-										<>
-											<EventMark event={lastWork} showLabel />
-											<span className="text-muted-foreground">
-												<RelativeTime value={lastWork.occurredAt} />
-											</span>
-											<WorkTitle item={lastWork.reference} />
-										</>
-									)}
-								</div>
+								{lastWork && <LastWork event={lastWork} />}
+								{!lastWork && row.events.length === 0 && row.cells.length === 0 && (
+									<span className="text-xs whitespace-normal text-muted-foreground">
+										No activity in {ACTIVITY_RANGE_DEFS[range].inSentence}
+									</span>
+								)}
 							</TableCell>
 							{grouped ? (
 								<TableCell className="py-1 @max-6xl/people:block">
@@ -656,7 +684,7 @@ function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] })
 /** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
 export function WorkspacePeopleTable({
 	data,
-	compact = false,
+	compact = true,
 	view = "people",
 	onViewChange,
 }: {
@@ -698,6 +726,7 @@ export function WorkspacePeopleTable({
 		selected &&
 		data.connected.find((set) => set.items.some((other) => refKey(selected) === refKey(other)));
 	const grid = {
+		range: data.range,
 		compact,
 		onPerson: setPerson,
 		starts,

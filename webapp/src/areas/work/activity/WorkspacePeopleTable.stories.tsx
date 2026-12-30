@@ -20,6 +20,7 @@ import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import { ACTIVITY_RANGE_DEFS } from "./activity-range";
 import { weekStarts } from "./activity-tally";
 import { WorkspacePeopleTable, type WorkspacePeople } from "./WorkspacePeopleTable";
 
@@ -100,7 +101,8 @@ const issues = [
 	"Missing cycle paths",
 	"Zoom resets on rotation",
 ];
-const from = daysBefore(49);
+const range = "30d";
+const from = daysBefore(ACTIVITY_RANGE_DEFS[range].days);
 const to = minutesBefore(0);
 const tools = [pull, merge, thread, notes, board];
 const article = exampleReference({
@@ -194,7 +196,7 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 		if (linked) {
 			accounts.push(account(merge, "mchen"));
 		}
-		const occurredAt = minutesBefore(5 + index * index * 8);
+		const occurredAt = minutesBefore(5 + index * Math.min(index, 60) * 8);
 		const reviewOnly = code && index === 1;
 		const changesNow =
 			code && !reviewOnly
@@ -257,7 +259,7 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 		};
 		const history = cells.flatMap((cell, position) =>
 			cell.items.map((item, offset) => {
-				const days = 2 + ((index * 3 + position * 13 + offset * 7) % 41);
+				const days = 2 + ((index * 3 + position * 13 + offset * 7) % 28);
 				const action = cell.kind === ITEM_KIND.issue ? "ISSUE_OPENED" : "PULL_REQUEST_OPENED";
 				const review =
 					cell.provider === merge.origin.provider ? "REVIEW_APPROVED" : "REVIEW_COMMENTED";
@@ -387,6 +389,7 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 		),
 	);
 	return {
+		range,
 		from,
 		to,
 		tools: connectedTools,
@@ -413,6 +416,7 @@ const meta = preview.meta({
 	),
 });
 export const AllFiveTools = meta.story({
+	args: { compact: false },
 	play: async ({ canvas }) => {
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table).toBeVisible();
@@ -426,11 +430,16 @@ export const AllFiveTools = meta.story({
 	},
 });
 export const ActivityColumn = meta.story({
-	args: { compact: true },
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
 		await expect(table.getByRole("columnheader", { name: "Activity" })).toBeVisible();
 		await expect(table.getAllByRole("columnheader")).toHaveLength(5);
+		await expect(table.getByText("No activity in the last 30 days")).toBeVisible();
+		const last = table.getAllByRole("row")[2];
+		if (!last) {
+			throw new Error("Missing reviewer");
+		}
+		await expect(last).toHaveTextContent(/Preview the route.*Approved · .* · geo-lab\/tiles/u);
 	},
 });
 export const MoreOpenWork = meta.story({
