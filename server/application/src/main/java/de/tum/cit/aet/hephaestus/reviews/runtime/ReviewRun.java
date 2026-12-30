@@ -26,7 +26,10 @@ import tools.jackson.databind.JsonNode;
                     name = "uk_review_assignment_run",
                     columnNames = {"workspace_id", "run_id"})
         },
-        indexes = @Index(name = "idx_review_assignment_pending", columnList = "workspace_id,start_ack_at,queued_at"))
+        indexes = {
+            @Index(name = "idx_review_assignment_pending", columnList = "workspace_id,start_ack_at,queued_at"),
+            @Index(name = "idx_review_assignment_job", columnList = "workspace_id,job_id")
+        })
 @Getter
 @NoArgsConstructor
 class ReviewRun {
@@ -39,6 +42,8 @@ class ReviewRun {
 
     @Column(name = "review_id")
     private UUID reviewId;
+
+    private @Nullable UUID jobId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "workflow_version", columnDefinition = "jsonb")
