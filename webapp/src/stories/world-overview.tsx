@@ -66,6 +66,11 @@ import { DAY, WEEK } from "./world/world-types";
 export interface WorldOverviewOptions {
 	/** A place with everything below it. A team stands for the repositories that it reaches. */
 	placeId?: string;
+	/**
+	 * One person: what that person did, as the page of a reader counts it. Only the counts of each
+	 * tool and its calendar are a person's, so the overview has no other block.
+	 */
+	personId?: number;
 	days?: 7 | 30 | 90 | 365;
 }
 
@@ -113,6 +118,8 @@ interface Scope {
 	world: World;
 	/** The one place of the scope, for a query. The workspace has none. */
 	placeId?: string;
+	/** The one person whose work the scope counts: the events are this person's. */
+	personId?: number;
 	/** What a read of the world takes: the workspace, one place, or each repository of a team. */
 	reads: readonly WorldScope[];
 	/** Every place of the scope. */
@@ -146,7 +153,12 @@ function rootsOf(world: World, placeId: string | undefined): WorldPlace[] {
 	return world.places.filter((entry) => place.repositoryIds.includes(entry.id));
 }
 
-function scopeOf(world: World, placeId: string | undefined, days: number): Scope {
+function scopeOf(
+	world: World,
+	placeId: string | undefined,
+	days: number,
+	personId?: number,
+): Scope {
 	const roots = rootsOf(world, placeId);
 	const placeIds = new Set(roots.flatMap((root) => [...placeIdsUnder(world, root.id)]));
 	const items = world.items.filter((item) => placeIds.has(item.placeId));
@@ -155,7 +167,7 @@ function scopeOf(world: World, placeId: string | undefined, days: number): Scope
 	const eventsByPlace = new Map<string, WorldEvent[]>();
 	for (const event of world.events) {
 		const item = itemById.get(event.itemId);
-		if (item === undefined) {
+		if (item === undefined || (personId !== undefined && event.actorId !== personId)) {
 			continue;
 		}
 		events.push(event);
@@ -170,6 +182,7 @@ function scopeOf(world: World, placeId: string | undefined, days: number): Scope
 	return {
 		world,
 		placeId,
+		personId,
 		reads: placeId === undefined ? [{}] : roots.map((root) => ({ placeId: root.id })),
 		placeIds,
 		held: world.places.filter((place) => placeIds.has(place.id) && place.id !== placeId),
@@ -557,7 +570,10 @@ function changeMeasuresOf(scope: Scope, tool: ChangeTool): OverviewMeasure[] {
 	const request = workType(tool, ITEM_KIND.pullRequest);
 	const review = workType(tool, ITEM_KIND.pullRequestReview);
 	const requests = scope.items.filter(
-		(item) => item.tool === tool && item.kind === ITEM_KIND.pullRequest,
+		(item) =>
+			item.tool === tool &&
+			item.kind === ITEM_KIND.pullRequest &&
+			(scope.personId === undefined || item.authorId === scope.personId),
 	);
 	if (request === undefined || review === undefined || requests.length === 0) {
 		return [];
@@ -1015,12 +1031,8 @@ function yearsOf(
 
 /** Everything that the overview of the workspace, or of one place, shows to the reader of the world. */
 export function worldOverview(world: World, options: WorldOverviewOptions = {}): WorkOverviewData {
-	const { placeId, days = 30 } = options;
-	const scope = scopeOf(world, placeId, days);
-	const openWork = openWorkOf(scope);
-	const flows = CHANGE_TOOLS.map((tool) => flowOf(scope, tool)).filter(
-		(flow) => flow !== undefined,
-	);
+	const { placeId, personId, days = 30 } = options;
+	const scope = scopeOf(world, placeId, days, personId);
 	const counted = MEASURES.filter((measure) =>
 		scope.items.some((item) => item.tool === measure.tool && item.kind === measure.kind),
 	).map((measure) => measureOf(scope, measure));
@@ -1032,22 +1044,31 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 		]),
 		...counted.filter(({ provider }) => !CHANGE_TOOLS.some((tool) => tool === provider)),
 	];
-	const places = placeTablesOf(scope);
 	const contributions = contributionsOf(scope);
-	const releases = releasesOf(scope);
-	return {
+	const counts = {
 		period: {
 			label: `Last ${days} days`,
 			previous: `Previous ${days} days`,
 			span: { from: new Date(scope.from), to: world.now },
 		},
+		measures: measures.length > 0 ? measures : undefined,
+		years: yearsOf(scope, contributions, releasesOf(scope)),
+	};
+	if (personId !== undefined) {
+		return counts;
+	}
+	const openWork = openWorkOf(scope);
+	const flows = CHANGE_TOOLS.map((tool) => flowOf(scope, tool)).filter(
+		(flow) => flow !== undefined,
+	);
+	const places = placeTablesOf(scope);
+	return {
+		...counts,
 		coverage: coverageOf(scope),
 		openWork: openWork.length > 0 ? openWork : undefined,
 		flows: flows.length > 0 ? flows : undefined,
-		measures: measures.length > 0 ? measures : undefined,
 		reviewing: reviewingOf(scope),
 		newcomers: newcomersOf(scope, contributions),
-		years: yearsOf(scope, contributions, releases),
 		places: places.length > 0 ? places : undefined,
 	};
 }

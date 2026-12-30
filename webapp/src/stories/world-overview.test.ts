@@ -166,3 +166,58 @@ describe.each([
 		}
 	});
 });
+
+/** What one person did in GitHub in the period, counted here from the world, beside what the overview says. */
+function ownNumbers(personId: number) {
+	const own = worldOverview(world, { personId });
+	const workspace = new Map(
+		worldOverview(world).measures?.map((measure) => [measure.key, measure.total]),
+	);
+	const { from, to } = need(own.period.span, "span of the period");
+	const inPeriod = (at: Date | undefined) => at !== undefined && at >= from && at <= to;
+	const counted = (label: string) =>
+		own.measures?.find((measure) => measure.provider === "GITHUB" && measure.label === label)
+			?.total;
+	return {
+		blocks: Object.keys(own).sort(byText),
+		reviews: {
+			inCounts: counted("Reviews"),
+			inWorld: world.events.filter(
+				(event) =>
+					event.actorId === personId &&
+					event.kind.startsWith("REVIEW_") &&
+					itemById.get(event.itemId)?.tool === "GITHUB" &&
+					inPeriod(event.at),
+			).length,
+		},
+		merged: {
+			inCounts: counted("Pull requests merged"),
+			inWorld: world.items.filter(
+				(item) =>
+					item.tool === "GITHUB" &&
+					isRequest(item) &&
+					item.authorId === personId &&
+					item.state === "MERGED" &&
+					inPeriod(item.closedAt),
+			).length,
+		},
+		moreThanTheWorkspace: (own.measures ?? []).filter(
+			(measure) => measure.total > (workspace.get(measure.key) ?? 0),
+		),
+	};
+}
+
+describe("the overview of one person", () => {
+	const numbers = ownNumbers(world.viewer.personId);
+
+	it("counts what the person did, and nothing of another person", () => {
+		expect(numbers.reviews.inCounts).toBe(numbers.reviews.inWorld);
+		expect(numbers.merged.inCounts).toBe(numbers.merged.inWorld);
+		expect(numbers.reviews.inWorld + numbers.merged.inWorld).toBeGreaterThan(0);
+		expect(numbers.moreThanTheWorkspace).toStrictEqual([]);
+	});
+
+	it("has the counts and the calendars, and no block that is not a person's", () => {
+		expect(numbers.blocks).toStrictEqual(["measures", "period", "years"]);
+	});
+});
