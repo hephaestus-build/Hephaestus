@@ -1137,6 +1137,92 @@ END $$;
 ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="1798604671463-7" author="hephaestus">
+        <comment>A test case has one expected answer with its reason for each practice and each person the result is about.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.calibration_capture ADD CONSTRAINT uk_calibration_capture_workspace UNIQUE (id, workspace_id);
+CREATE TABLE public.case_expectation (
+    id uuid PRIMARY KEY,
+    workspace_id bigint NOT NULL CONSTRAINT sfk_case_expectation_workspace REFERENCES public.workspace(id) ON DELETE CASCADE,
+    case_id uuid NOT NULL,
+    practice_id bigint NOT NULL,
+    about_account_id bigint CONSTRAINT sfk_case_expectation_about REFERENCES public.account(id) ON DELETE CASCADE,
+    about_role varchar(64),
+    decided_at_version_id bigint NOT NULL,
+    expected varchar(32) CONSTRAINT ck_case_expectation_expected CHECK
+        (expected IN ('MET','NOT_MET','DOES_NOT_APPLY','COULD_NOT_DETERMINE')),
+    why varchar(4000) NOT NULL,
+    proven_by varchar(16) NOT NULL CONSTRAINT ck_case_expectation_proven_by CHECK (proven_by IN ('work','person','invented')),
+    wrong varchar(16) CONSTRAINT ck_case_expectation_wrong CHECK (wrong IN ('criteria','check','workflow','guidance','nothing')),
+    revision bigint NOT NULL CONSTRAINT ck_case_expectation_revision CHECK (revision > 0),
+    changed_by bigint CONSTRAINT sfk_case_expectation_changed_by REFERENCES public.account(id) ON DELETE SET NULL,
+    changed_at timestamptz NOT NULL,
+    CONSTRAINT uk_case_expectation_about UNIQUE NULLS NOT DISTINCT
+        (workspace_id, case_id, practice_id, about_account_id, about_role),
+    CONSTRAINT sfk_case_expectation_version FOREIGN KEY (decided_at_version_id, practice_id, workspace_id)
+        REFERENCES public.practice_version(id, practice_id, workspace_id) ON DELETE CASCADE
+);
+ALTER TABLE public.case_expectation
+    ADD CONSTRAINT sfk_case_expectation_case FOREIGN KEY (case_id, workspace_id)
+        REFERENCES public.calibration_capture(id, workspace_id) ON DELETE CASCADE;
+ALTER TABLE public.case_expectation ENABLE ROW LEVEL SECURITY;
+CREATE POLICY case_expectation_owner ON public.case_expectation TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace()) WITH CHECK (workspace_id = public.current_owner_workspace());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.case_expectation TO hephaestus_app;
+-- An expected answer about a person makes the case one of that person's cases: erasure removes it.
+CREATE OR REPLACE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)
+RETURNS TABLE(workspace_id bigint, id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT c.workspace_id,c.id FROM public.calibration_capture c
+    WHERE c.account_id=person_account OR EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
+            AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        JOIN jsonb_to_recordset(people)
+            AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
+        WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.dependencies->'roles') r
+               JOIN jsonb_array_elements(roles) i ON r.value=i.value)
+    OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
+               WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
+    OR EXISTS (SELECT 1 FROM public.case_expectation e
+               WHERE e.workspace_id=c.workspace_id AND e.case_id=c.id AND e.about_account_id=person_account)
+    ORDER BY c.workspace_id,c.id
+$$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.case_expectation IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.case_expectation) THEN
+        RAISE EXCEPTION 'Test cases have expected answers. Restore the verified pre-upgrade database backup.';
+    END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)
+RETURNS TABLE(workspace_id bigint, id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT c.workspace_id,c.id FROM public.calibration_capture c
+    WHERE c.account_id=person_account OR EXISTS (
+        SELECT 1 FROM jsonb_to_recordset(c.dependencies->'identities')
+            AS k("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        JOIN jsonb_to_recordset(people)
+            AS i("providerType" text,"providerOrigin" text,subject text,"teamId" text)
+        ON k."providerType"=i."providerType" AND k."providerOrigin"=i."providerOrigin" AND k.subject=i.subject
+        WHERE COALESCE(k."teamId",'')=COALESCE(i."teamId",'') OR (i."providerType"='OUTLINE' AND i."teamId" IS NULL))
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(c.dependencies->'roles') r
+               JOIN jsonb_array_elements(roles) i ON r.value=i.value)
+    OR EXISTS (SELECT 1 FROM unnest(repositories) AS r(id)
+               WHERE c.dependencies->'repositories' @> jsonb_build_array(r.id))
+    ORDER BY c.workspace_id,c.id
+$$;
+DROP TABLE public.case_expectation;
+ALTER TABLE public.calibration_capture DROP CONSTRAINT uk_calibration_capture_workspace;
+            ]]></sql>
+        </rollback>
+    </changeSet>
     <changeSet id="1798604671463-8" author="hephaestus">
         <comment>A practice describes one item and no whole repository. Remove that part from the stored definitions and from their comparison bases. PostgreSQL computes each review digest again.</comment>
         <sql splitStatements="false"><![CDATA[

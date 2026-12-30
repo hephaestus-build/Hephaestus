@@ -11,7 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.calibration.review.CalibrationController;
 import de.tum.cit.aet.hephaestus.calibration.review.CalibrationOperations;
+import de.tum.cit.aet.hephaestus.calibration.review.TestCaseOperations;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -20,7 +23,9 @@ import jakarta.validation.Validator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -34,6 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class CalibrationTools {
     private final CalibrationOperations operations;
+    private final TestCaseOperations testCases;
     private final McpWriteAccess grants;
     private final Validator validator;
     private final JsonMapper json;
@@ -65,11 +71,24 @@ class CalibrationTools {
     }
 
     private McpSchema.Tool describe(String name, String title, String schema, boolean read) {
+        return describe(name, title, schema, read ? null : McpTools.Effect.ADDS);
+    }
+
+    /** A tool without an effect only reads. */
+    private McpSchema.Tool describe(String name, String title, String schema, McpTools.@Nullable Effect effect) {
         String description = title + "." + McpTools.OUTSIDE_TEXT;
         String output = "{\"type\":\"object\"}";
-        if (read) return McpTools.readTool(json, name, title, description + McpTools.DETAIL_PAGING, schema, output);
-        return McpTools.writeTool(
-                json, new McpTools.Text(name, title, description), schema, output, McpTools.Effect.ADDS);
+        if (effect == null)
+            return McpTools.readTool(json, name, title, description + McpTools.DETAIL_PAGING, schema, output);
+        return McpTools.writeTool(json, new McpTools.Text(name, title, description), schema, output, effect);
+    }
+
+    private static UUID caseId(Map<String, Object> args) {
+        try {
+            return UUID.fromString(McpTools.requiredString(args, "caseId"));
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidInputException("Give the caseId of a test case.");
+        }
     }
 
     private static final String WORKFLOW = """
@@ -502,6 +521,218 @@ class CalibrationTools {
             var value = tools.operations.workflow(
                     workspace(), account(), tools.input(args, CalibrationDTO.WorkflowSelectionDTO.class));
             return tools.read(args, value, "workflow", "history");
+        }
+    }
+
+    private static final String CASES = """
+        {"type":"object","additionalProperties":false,"properties":{"size":{"type":"integer","minimum":1,"maximum":50},"cursor":{"type":"string"}}}
+        """;
+
+    private static final String SAVE_CASE = """
+        {"type":"object","additionalProperties":false,"required":["practiceSlug","practiceVersionId"],"properties":{"practiceSlug":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"practiceVersionId":{"type":"string","pattern":"^[1-9][0-9]*$"},"itemId":{"type":"string","pattern":"^[1-9][0-9]*$"},"itemUrl":{"type":"string","maxLength":2048}}}
+        """;
+
+    private static final String CASE = """
+        {"type":"object","additionalProperties":false,"required":["caseId"],"properties":{"caseId":{"type":"string","format":"uuid"}}}
+        """;
+
+    private static final String EXPECTATION = """
+        {"type":"object","additionalProperties":false,"required":["caseId","practiceVersion","why","revision"],"properties":{"caseId":{"type":"string","format":"uuid"},"practiceVersion":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"about":{"type":"object","additionalProperties":false,"required":["account","role"],"properties":{"account":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"role":{"type":"string","maxLength":64}}},"expected":{"type":"string","enum":["MET","NOT_MET","DOES_NOT_APPLY","COULD_NOT_DETERMINE"]},"why":{"type":"string","maxLength":4000},"revision":{"type":"integer","minimum":0}}}
+        """;
+
+    private static final String RUN_TESTS = """
+        {"type":"object","additionalProperties":false,"required":["workflow","version","cases","requestKey"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"cases":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","format":"uuid"}},"requestKey":{"type":"string","format":"uuid"}}}
+        """;
+
+    private static final String TEST_REPORT = """
+        {"type":"object","additionalProperties":false,"required":["workflow","version","cases"],"properties":{"workflow":{"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,63}$"},"version":{"type":"string","pattern":"^[1-9][0-9]{0,17}$"},"cases":{"type":"array","maxItems":64,"items":{"type":"string","format":"uuid"}},"cursor":{"type":"string"}}}
+        """;
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @ConditionalOnProperty("hephaestus.runtime.url")
+    @McpToolFor(
+            controller = CalibrationController.class,
+            method = "listTestCases",
+            scope = McpScope.PRACTICES_READ,
+            savesNothing = true)
+    @RequiredArgsConstructor
+    static class TestCases implements McpTool {
+        private final CalibrationTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.describe(
+                    "list_test_cases",
+                    "List the test cases of this workspace that you may open, with each expected answer and its revision",
+                    CASES,
+                    null);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        @RateLimited(RateLimit.START_WORK)
+        @AuditExempt(reason = "A read of test cases changes nothing")
+        public McpSchema.CallToolResult call(Map<String, Object> args) {
+            int size = args.get("size") instanceof Number n ? Math.clamp(n.intValue(), 1, 50) : 20;
+            var cursor = args.containsKey("cursor") ? McpTools.requiredString(args, "cursor") : null;
+            return McpTools.result(
+                    McpTools.fields(tools.json, tools.testCases.listTestCases(workspace(), account(), cursor, size)));
+        }
+    }
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @ConditionalOnProperty("hephaestus.runtime.url")
+    @McpToolFor(controller = CalibrationController.class, method = "saveTestCase", scope = McpScope.PRACTICES_WRITE)
+    @RequiredArgsConstructor
+    static class SaveTestCase implements McpTool {
+        private final CalibrationTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.describe(
+                    "save_test_case",
+                    "Save work as a test case of this workspace. Give the practice version that chooses its sources, and the item ID or its address. No test starts",
+                    SAVE_CASE,
+                    McpTools.Effect.ADDS);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        @RateLimited(RateLimit.START_WORK)
+        @AuditExempt(reason = "A test case changes no workspace settings and no review")
+        public McpSchema.CallToolResult call(Map<String, Object> args) {
+            var value =
+                    tools.testCases.saveTestCase(workspace(), account(), tools.input(args, StartTrialRequestDTO.class));
+            return tools.receipt(value, "id", "itemId", "itemVersion", "expiresAt", "expectations");
+        }
+    }
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @ConditionalOnProperty("hephaestus.runtime.url")
+    @McpToolFor(controller = CalibrationController.class, method = "deleteTestCase", scope = McpScope.PRACTICES_WRITE)
+    @RequiredArgsConstructor
+    static class DeleteTestCase implements McpTool {
+        private final CalibrationTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.describe(
+                    "delete_test_case",
+                    "Delete a test case with its saved work and expected answers",
+                    CASE,
+                    McpTools.Effect.REMOVES);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        @RateLimited(RateLimit.START_WORK)
+        @AuditExempt(reason = "A test case changes no workspace settings and no review")
+        public McpSchema.CallToolResult call(Map<String, Object> args) {
+            var id = caseId(args);
+            tools.testCases.deleteTestCase(workspace(), account(), id);
+            return McpTools.result(Map.of("deleted", true));
+        }
+    }
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @ConditionalOnProperty("hephaestus.runtime.url")
+    @McpToolFor(controller = CalibrationController.class, method = "setExpectation", scope = McpScope.PRACTICES_WRITE)
+    @RequiredArgsConstructor
+    static class SetExpectation implements McpTool {
+        private final CalibrationTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.describe(
+                    "set_expected_answer",
+                    "Set what a practice must find on a test case, and why. Send the revision that you read, or 0 if there was none. On a conflict nothing changed and the answer carries the other admin's expectation",
+                    EXPECTATION,
+                    McpTools.Effect.CHANGES);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        @RateLimited(RateLimit.START_WORK)
+        @AuditExempt(reason = "The expectation records who changed it and its revision")
+        public McpSchema.CallToolResult call(Map<String, Object> args) {
+            var id = caseId(args);
+            var fields = new LinkedHashMap<>(args);
+            fields.remove("caseId");
+            var value = tools.testCases.setExpectation(
+                    workspace(), account(), id, tools.input(fields, CalibrationDTO.ExpectationRequestDTO.class));
+            return McpTools.result(McpTools.fields(tools.json, value));
+        }
+    }
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @ConditionalOnProperty("hephaestus.runtime.url")
+    @McpToolFor(controller = CalibrationController.class, method = "runTests", scope = McpScope.PRACTICES_WRITE)
+    @RequiredArgsConstructor
+    static class RunTests implements McpTool {
+        private final CalibrationTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.describe(
+                    "run_workflow_tests",
+                    "Run a workflow version on test cases without posting. Each case is tested for each practice it has an expectation for. Read get_workflow_test_report until no test is queued or running",
+                    RUN_TESTS,
+                    McpTools.Effect.ADDS);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        @RateLimited(RateLimit.START_WORK)
+        @AuditExempt(reason = "A test posts nothing and records no review result")
+        public McpSchema.CallToolResult call(Map<String, Object> args) {
+            var value = tools.testCases.runTests(
+                    workspace(), account(), tools.input(args, CalibrationDTO.RunTestsDTO.class));
+            return McpTools.result(McpTools.fields(tools.json, value));
+        }
+    }
+
+    @Component
+    @ConditionalOnServerRole
+    @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
+    @ConditionalOnProperty("hephaestus.runtime.url")
+    @McpToolFor(
+            controller = CalibrationController.class,
+            method = "testReport",
+            scope = McpScope.PRACTICES_READ,
+            savesNothing = true)
+    @RequiredArgsConstructor
+    static class TestReport implements McpTool {
+        private final CalibrationTools tools;
+
+        @Override
+        public McpSchema.Tool definition() {
+            return tools.describe(
+                    "get_workflow_test_report",
+                    "Read what the newest tests of a workflow version found beside each expected answer: now right, now wrong, still right or still wrong",
+                    TEST_REPORT,
+                    null);
+        }
+
+        @Override
+        @RequireAtLeastWorkspaceAdmin
+        @RateLimited(RateLimit.START_WORK)
+        @AuditExempt(reason = "A read of tests changes nothing")
+        public McpSchema.CallToolResult call(Map<String, Object> args) {
+            var value = tools.testCases.testReport(
+                    workspace(), account(), tools.input(args, CalibrationDTO.TestReportRequestDTO.class));
+            tools.grants.requireCurrentAdmin(
+                    workspace(), WorkspaceContextHolder.getContext().slug(), account());
+            return tools.read(args, value);
         }
     }
 }
