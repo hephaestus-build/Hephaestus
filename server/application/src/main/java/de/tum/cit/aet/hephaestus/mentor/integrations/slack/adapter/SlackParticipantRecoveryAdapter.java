@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.actions.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
@@ -38,6 +39,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
     private final ApplicationEventPublisher events;
     private final SlackMessageRepository messages;
     private final SlackThreadRepository threads;
+    private final SlackChannelMembers members;
     private final ConversationFeedbackErasure feedback;
     private final AccountIdentityQuery accounts;
     private final GitProviderRegistry providers;
@@ -53,6 +55,8 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         consents.decide(workspaceId, slackTeamId, slackUserId, true, decidedAt);
         channelEvents.endWaiting(workspaceId, slackTeamId, List.of(slackUserId));
         Optional<Long> provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
+        provider.ifPresent(
+                id -> members.removePeople(workspaceId, List.of(new PersonIdentity(id, slackUserId, slackTeamId))));
         // As the live opt-out, but with the context fence first: no turn runs during a recovery.
         contextFence.exclude(List.of(workspaceId));
         messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(workspaceId, slackTeamId, slackUserId);

@@ -57,12 +57,15 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     @Mock
     private SlackChannelConsentService consentService;
 
+    @Mock
+    private SlackChannelMemberService members;
+
     private SlackChannelJoinNoticeHandler handler;
 
     @BeforeEach
     void setUp() {
-        handler =
-                new SlackChannelJoinNoticeHandler(consentGate, participantConsentGate, teams, replies, consentService);
+        handler = new SlackChannelJoinNoticeHandler(
+                consentGate, participantConsentGate, teams, replies, consentService, members);
     }
 
     private JsonNode joinEvent(String userId, String channelId) {

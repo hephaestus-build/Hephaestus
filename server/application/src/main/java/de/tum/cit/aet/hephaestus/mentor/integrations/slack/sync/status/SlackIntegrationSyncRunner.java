@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelHistorySyncService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelHistorySyncService.WorkspaceSyncSummary;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelMemberSync;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackChannelMetadataRefresher;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.sync.SlackSyncProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -29,6 +30,7 @@ public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
 
     private final SlackChannelHistorySyncService history;
     private final SlackChannelMetadataRefresher metadata;
+    private final SlackChannelMemberSync members;
     private final MessageTeams teams;
     private final SlackMonitoredChannelRepository channels;
     private final SlackSyncProperties properties;
@@ -81,6 +83,8 @@ public class SlackIntegrationSyncRunner implements IntegrationSyncRunner {
         if (cancelled.getAsBoolean()) return;
         if (!waiting && properties.metadataEnabled()) {
             metadata.refreshWorkspace(ref, handle.startedAt(), cancelled);
+            if (cancelled.getAsBoolean()) return;
+            members.readWorkspace(ref, cancelled);
             if (cancelled.getAsBoolean()) return;
         }
         WorkspaceSyncSummary summary = history.syncWorkspace(ref, cancelled, handle.startedAt(), waiting);

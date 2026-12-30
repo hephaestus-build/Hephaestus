@@ -183,7 +183,8 @@ public class SlackSubjectKeyDeriver {
                         event.path("user").asString(""),
                         event.path("message").path("user").asString(""),
                         event.path("channel").asString(""));
-            case "member_joined_channel" -> event.path("channel").asString("");
+            case "member_joined_channel", "member_left_channel" ->
+                event.path("channel").asString("");
             case "app_uninstalled", "tokens_revoked" -> "workspace";
             default ->
                 firstNonBlank(

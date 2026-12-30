@@ -34,10 +34,12 @@ class PersonDataScopeResolver {
      */
     PersonScope forErasure(PersonScope person) {
         PersonScope everywhere = identities.atEveryAddress(person);
+        // Resolving in groups leaves the last group bound, and the other addresses belong to the person too.
+        bind(everywhere);
         return everywhere.equals(person) ? person : modules.withSources(Owner.REVIEWS, everywhere);
     }
 
     void bind(PersonScope person) {
-        if (person.accountId() != null) owners.ofJob(person.accountId());
+        owners.ofPerson(person.accountId(), person.identities());
     }
 }

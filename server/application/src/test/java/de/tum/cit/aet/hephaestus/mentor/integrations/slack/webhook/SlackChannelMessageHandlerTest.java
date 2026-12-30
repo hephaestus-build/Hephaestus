@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackChannelMembers;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackThreadRepository;
@@ -110,6 +111,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),
                         messageRepository,
+                        mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         event -> {},
@@ -139,6 +141,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                         mock(SlackChannelConsentEventRepository.class),
                         List.of(erasure),
                         messageRepository,
+                        mock(SlackChannelMembers.class),
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
                         event -> {},

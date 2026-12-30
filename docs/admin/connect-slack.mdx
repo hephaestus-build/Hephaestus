@@ -38,6 +38,7 @@ The manifest sets these addresses:
 | `settings.interactivity.request_url` | `https://<host>/webhooks/slack/interactivity` | Slack sends the buttons that members press in the App Home tab. |
 
 If you already installed the app, add `group_deleted` to its bot event subscriptions to receive private channel deletions.
+Also add `member_left_channel`. Without it, the nightly sync of the workspace removes a person who left a channel from the member list.
 
 ## Set the Helm values and Secret keys
 
@@ -171,7 +172,7 @@ The manifest asks for these bot scopes, and Hephaestus uses no other scope:
 | `chat:write` | Answers in direct messages and channel announcements |
 | `im:history` | Direct messages with their edits and deletions |
 | `channels:history`, `groups:history` | Messages in the public and private channels that a workspace admin activates |
-| `channels:read`, `groups:read` | The channel list for the channel picker, and channel names |
+| `channels:read`, `groups:read` | The channel list for the channel picker, channel names, and the members of a channel |
 | `channels:join` | A workspace admin adds a public channel from the picker. |
 | `users:read` | A Slack user's display name and current membership in the Slack workspace |
 
