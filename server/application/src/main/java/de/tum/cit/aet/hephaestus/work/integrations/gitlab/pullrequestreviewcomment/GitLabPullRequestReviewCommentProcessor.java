@@ -293,12 +293,6 @@ public class GitLabPullRequestReviewCommentProcessor {
             eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentAuthorCorrected(
                     saved.getId(), Objects.requireNonNull(author).getId(), eventContext));
         }
-
-        eventPublisher.publishEvent(new ScmDomainEvent.ReviewCommentEdited(
-                ScmEventPayload.ReviewCommentData.from(saved),
-                pr.getId(),
-                changedFields,
-                createSyncContext(pr, scopeId)));
         return saved;
     }
 

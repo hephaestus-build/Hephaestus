@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -59,9 +57,6 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceRepository workspaceRepository;
 
-    @Autowired
-    private SharedEventRecorder eventListener;
-
     private Repository testRepository;
     private Workspace testWorkspace;
     private IdentityProvider gitProvider;
@@ -69,7 +64,6 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
@@ -141,8 +135,6 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(stored.getRepository().getId()).isEqualTo(testRepository.getId());
         assertThat(stored.getDescription()).isEqualTo("Needs triage");
-        assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
-                .hasSize(1);
     }
 
     // Process (Create/Update) Tests
@@ -151,7 +143,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
     class ProcessMethod {
 
         @Test
-        void shouldCreateNewLabelAndPublishEvent() {
+        void shouldCreateNewLabel() {
             Long labelId = 111222333L;
             GitHubLabelDTO dto = new GitHubLabelDTO(
                     labelId, "LA_node123", "new-feature", "A new feature label", "00ff00", null, null);
@@ -168,23 +160,10 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             // Verify persisted
             assertThat(labelRepository.findByNativeIdAndProviderId(labelId, gitProviderId()))
                     .isPresent();
-
-            // Verify LabelCreated event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.label().id()).isEqualTo(result.getId());
-                        assertThat(event.context().scopeId()).isEqualTo(testWorkspace.getId());
-                        assertNotNull(event.context().repository());
-                        assertThat(event.context().repository().id()).isEqualTo(testRepository.getId());
-                    });
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelUpdated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
-        void shouldUpdateExistingLabelAndPublishEvent() {
+        void shouldUpdateExistingLabel() {
             Long labelId = 444555666L;
             Label existing = new Label();
             existing.setNativeId(labelId);
@@ -195,8 +174,6 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setRepository(testRepository);
             labelRepository.save(existing);
 
-            eventListener.clear();
-
             GitHubLabelDTO dto = new GitHubLabelDTO(
                     labelId, "LA_node456", "updated-name", "Updated description", "ff0000", null, null);
 
@@ -206,16 +183,6 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getName()).isEqualTo("updated-name");
             assertThat(result.getColor()).isEqualTo("ff0000");
             assertThat(result.getDescription()).isEqualTo("Updated description");
-
-            // Verify LabelUpdated event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelUpdated.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.label().name()).isEqualTo("updated-name");
-                    });
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
@@ -223,10 +190,6 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Label result = processor.process(null, testRepository, createContext());
 
             assertThat(result).isNull();
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
-                    .isEmpty();
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelUpdated.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
@@ -247,8 +210,6 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getNativeId()).isNotNull();
             assertThat(result.getNativeId()).isNegative(); // Generated IDs are negative to avoid collision
             assertThat(result.getName()).isEqualTo("graphql-synced-label");
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
-                    .hasSize(1);
         }
 
         @Test
@@ -313,14 +274,9 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
                     new GitHubLabelDTO(labelId, "LA_idem", "idempotent-label", "Same every time", "112233", null, null);
 
             processor.process(dto, testRepository, createContext());
-            eventListener.clear();
             processor.process(dto, testRepository, createContext());
 
             assertThat(labelRepository.count()).isEqualTo(1);
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelUpdated.class, testRepository.getId()))
-                    .hasSize(1);
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
-                    .isEmpty();
         }
     }
 
@@ -330,7 +286,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
     class DeleteMethod {
 
         @Test
-        void shouldDeleteLabelAndPublishEvent() {
+        void shouldDeleteLabel() {
             Long labelId = 555666777L;
             Label label = new Label();
             label.setNativeId(labelId);
@@ -344,22 +300,10 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
                     .isPresent();
             Long savedLabelId = label.getId();
 
-            processor.delete(savedLabelId, createContext());
+            processor.delete(savedLabelId);
 
             assertThat(labelRepository.findByNativeIdAndProviderId(labelId, gitProviderId()))
                     .isEmpty();
-
-            // Verify event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelDeleted.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.labelId()).isEqualTo(savedLabelId);
-                        assertThat(event.labelName()).isEqualTo("to-delete");
-                        assertThat(event.context().scopeId()).isEqualTo(testWorkspace.getId());
-                        assertNotNull(event.context().repository());
-                        assertThat(event.context().repository().id()).isEqualTo(testRepository.getId());
-                    });
         }
 
         @Test
@@ -368,21 +312,12 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(labelRepository.findByNativeIdAndProviderId(nonExistentId, gitProviderId()))
                     .isEmpty();
 
-            assertThatCode(() -> processor.delete(nonExistentId, createContext()))
-                    .doesNotThrowAnyException();
-
-            // No event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelDeleted.class, testRepository.getId()))
-                    .isEmpty();
+            assertThatCode(() -> processor.delete(nonExistentId)).doesNotThrowAnyException();
         }
 
         @Test
         void shouldHandleNullLabelId() {
-            assertThatCode(() -> processor.delete(null, createContext())).doesNotThrowAnyException();
-
-            // No event published
-            assertThat(eventListener.inRepository(ScmDomainEvent.LabelDeleted.class, testRepository.getId()))
-                    .isEmpty();
+            assertThatCode(() -> processor.delete(null)).doesNotThrowAnyException();
         }
     }
 

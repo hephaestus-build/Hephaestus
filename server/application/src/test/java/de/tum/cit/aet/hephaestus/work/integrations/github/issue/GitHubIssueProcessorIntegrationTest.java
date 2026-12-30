@@ -1333,80 +1333,10 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Nested
-    class LabelEvents {
-
-        @Test
-        void processLabeledShouldPublishEvent() {
-            Long issueId = FIXTURE_ISSUE_ID;
-            GitHubIssueDTO issueDto = createBasicIssueDto(issueId, 20);
-            processor.process(issueDto, createContext());
-
-            eventListener.clear();
-
-            Long labelId = 9567656085L;
-            GitHubLabelDTO labelDto =
-                    new GitHubLabelDTO(labelId, "LA_node", "enhancement", "Enhancement", "84b6eb", null, null);
-
-            processor.processLabeled(issueDto, labelDto, createContext());
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueLabeled.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.label().name()).isEqualTo("enhancement");
-                    });
-        }
-
-        @Test
-        void processUnlabeledShouldPublishEvent() {
-            Long issueId = FIXTURE_ISSUE_ID;
-            Long labelId = 9567656085L;
-            GitHubLabelDTO labelDto = new GitHubLabelDTO(labelId, "LA_node", "bug", "Bug", "ff0000", null, null);
-            GitHubIssueDTO issueDto = new GitHubIssueDTO(
-                    issueId,
-                    null,
-                    "node",
-                    20,
-                    "Title",
-                    "Body",
-                    "open",
-                    null,
-                    "https://example.com",
-                    0,
-                    Instant.parse("2025-11-01T10:00:00Z"), // a provider date has second precision
-                    Instant.parse("2025-11-01T10:00:00Z"),
-                    null,
-                    false, // locked
-                    createAuthorDto(),
-                    null,
-                    List.of(labelDto),
-                    null,
-                    null,
-                    null,
-                    null // pullRequest
-                    ,
-                    null // subIssuesSummary
-                    );
-            processor.process(issueDto, createContext());
-
-            eventListener.clear();
-
-            processor.processUnlabeled(issueDto, labelDto, createContext());
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueUnlabeled.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.label().name()).isEqualTo("bug");
-                    });
-        }
-    }
-
-    @Nested
     class IssueTypeEvents {
 
         @Test
-        void processTypedShouldPublishEvent() {
+        void processTypedShouldStoreTheType() {
             Long issueId = FIXTURE_ISSUE_ID;
             GitHubIssueDTO issueDto = createBasicIssueDto(issueId, 20);
 
@@ -1418,14 +1348,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result.getIssueType()).isNotNull();
             assertThat(result.getIssueType().getName()).isEqualTo("Task");
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueTyped.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertThat(event.issueType().name()).isEqualTo("Task");
-                        assertThat(event.issue().id()).isEqualTo(result.getId());
-                    });
         }
 
         @Test
@@ -1471,7 +1393,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void processUntypedShouldPublishEvent() {
+        void processUntypedShouldRemoveTheType() {
             IssueType issueType = new IssueType();
             issueType.setNativeId("IT_node_123");
             issueType.setName("Bug");
@@ -1501,15 +1423,6 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             assertNotNull(result);
 
             assertThat(result.getIssueType()).isNull();
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueUntyped.class, testRepository.getId()))
-                    .hasSize(1)
-                    .first()
-                    .satisfies(event -> {
-                        assertNotNull(event.previousType());
-                        assertThat(event.previousType().name()).isEqualTo("Bug");
-                        assertThat(event.issue().id()).isEqualTo(result.getId());
-                    });
         }
     }
 

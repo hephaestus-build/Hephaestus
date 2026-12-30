@@ -743,8 +743,6 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentAuthorCorrected.class, repositoryId))
                     .isEmpty();
-            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentEdited.class, repositoryId))
-                    .isEmpty();
             assertThat(eventListener.inRepository(ScmDomainEvent.ReviewCommentAuthorCorrected.class, repositoryId))
                     .isEmpty();
         }

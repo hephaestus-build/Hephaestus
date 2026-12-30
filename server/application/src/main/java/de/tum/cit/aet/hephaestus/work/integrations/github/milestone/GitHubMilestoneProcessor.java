@@ -9,9 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Locale;
@@ -20,7 +17,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,17 +40,14 @@ public class GitHubMilestoneProcessor {
     private final MilestoneRepository milestoneRepository;
     private final IssueRepository issueRepository;
     private final GitHubUserProcessor gitHubUserProcessor;
-    private final ApplicationEventPublisher eventPublisher;
 
     public GitHubMilestoneProcessor(
             MilestoneRepository milestoneRepository,
             IssueRepository issueRepository,
-            GitHubUserProcessor gitHubUserProcessor,
-            ApplicationEventPublisher eventPublisher) {
+            GitHubUserProcessor gitHubUserProcessor) {
         this.milestoneRepository = milestoneRepository;
         this.issueRepository = issueRepository;
         this.gitHubUserProcessor = gitHubUserProcessor;
-        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -190,14 +183,9 @@ public class GitHubMilestoneProcessor {
 
         Milestone saved = milestoneRepository.save(milestone);
 
-        // Publish domain event with ScmEventPayload DTO
-        ScmEventPayload.MilestoneData milestoneData = ScmEventPayload.MilestoneData.from(saved);
-        EventContext eventContext = EventContext.from(context);
         if (isNew) {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneCreated(milestoneData, eventContext));
             log.debug("Created milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         } else {
-            eventPublisher.publishEvent(new ScmDomainEvent.MilestoneUpdated(milestoneData, eventContext));
             log.debug("Updated milestone: milestoneId={}, milestoneNumber={}", saved.getId(), saved.getNumber());
         }
 
@@ -249,8 +237,6 @@ public class GitHubMilestoneProcessor {
                     }
 
                     milestoneRepository.delete(milestone);
-                    eventPublisher.publishEvent(new ScmDomainEvent.MilestoneDeleted(
-                            milestoneId, milestone.getTitle(), EventContext.from(context)));
                     log.info(
                             "Deleted milestone: milestoneId={}, milestoneNumber={}",
                             milestoneId,

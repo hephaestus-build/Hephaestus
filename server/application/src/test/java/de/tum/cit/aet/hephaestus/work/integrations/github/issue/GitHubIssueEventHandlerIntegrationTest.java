@@ -476,14 +476,10 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Verify label was created in repository
             assertThat(labelRepository.findByNativeIdAndProviderId(9567656085L, gitProviderId()))
                     .isPresent();
-
-            // Verify Labeled event was published
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueLabeled.class, testRepository.getId()))
-                    .hasSize(1);
         }
 
         @Test
-        void shouldKeepTheStoredLabelsWithoutPublishingAnEqualVersionLabelEvent() throws Exception {
+        void shouldKeepTheStoredLabelsOnALabelEventOfAnEqualVersion() throws Exception {
             handleIn(workspaceId, handler, loadPayload("issues.opened"));
             eventListener.clear();
             ObjectNode payload = (ObjectNode) objectMapper.valueToTree(loadPayload("issues.labeled"));
@@ -497,8 +493,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(labelNames(issue)).containsExactly("etl-sample");
                 assertThat(issue.getUpdatedAt()).isEqualTo(FIXTURE_ISSUE_UPDATED_AT);
             });
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueLabeled.class, testRepository.getId()))
-                    .isEmpty();
         }
 
         @Test
@@ -511,8 +505,13 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             handleIn(workspaceId, handler, unlabeledEvent);
 
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueUnlabeled.class, testRepository.getId()))
-                    .hasSize(1);
+            transactionTemplate.executeWithoutResult(status -> {
+                Issue issue = issueRepository
+                        .findByRepositoryIdAndNumber(testRepository.getId(), 20)
+                        .orElseThrow();
+                assertThat(labelNames(issue)).containsExactly("etl-sample");
+                assertThat(issue.getUpdatedAt()).isEqualTo(Instant.parse("2025-11-01T21:43:34Z"));
+            });
         }
     }
 
@@ -621,10 +620,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(issue.getIssueType().getName()).isEqualTo("Task");
                 assertThat(issue.getIssueType().getColor()).isEqualTo(IssueType.Color.YELLOW);
             });
-
-            // Verify Typed event was published
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueTyped.class, testRepository.getId()))
-                    .hasSize(1);
         }
 
         @Test
@@ -643,10 +638,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertNotNull(issue);
                 assertThat(issue.getIssueType()).isNull();
             });
-
-            // Verify Untyped event was published
-            assertThat(eventListener.inRepository(ScmDomainEvent.IssueUntyped.class, testRepository.getId()))
-                    .hasSize(1);
         }
     }
 

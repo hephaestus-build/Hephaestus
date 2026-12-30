@@ -2533,9 +2533,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             label = labels.saveAndFlush(label);
             parent.getLabels().add(label);
             issues.saveAndFlush(parent);
-            publisher.publishEvent(new ScmDomainEvent.IssueLabeled(
+            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
                     ScmEventPayload.IssueData.from(parent),
-                    ScmEventPayload.LabelData.from(label),
+                    Set.of("relationships"),
                     progressContext(setup.fixture(), type)));
         });
         assertThat(sources.pin(item, null).version()).isNotEqualTo(before);

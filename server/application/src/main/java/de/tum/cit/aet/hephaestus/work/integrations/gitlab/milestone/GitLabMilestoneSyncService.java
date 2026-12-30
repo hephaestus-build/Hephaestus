@@ -121,7 +121,7 @@ public class GitLabMilestoneSyncService {
 
         int removed = stop == null
                 ? admission
-                        .write(read, () -> removeStaleMilestones(repository.getId(), syncedNumbers, context))
+                        .write(read, () -> removeStaleMilestones(repository.getId(), syncedNumbers))
                         .orElse(0)
                 : 0;
         log.info(
@@ -260,12 +260,12 @@ public class GitLabMilestoneSyncService {
         return GitLabListReader.resultOf(stop, totalWritten);
     }
 
-    private int removeStaleMilestones(Long repositoryId, Set<Integer> syncedNumbers, ProcessingContext context) {
+    private int removeStaleMilestones(Long repositoryId, Set<Integer> syncedNumbers) {
         List<Milestone> existing = milestoneRepository.findAllByRepository_Id(repositoryId);
         int removedCount = 0;
         for (Milestone milestone : existing) {
             if (!syncedNumbers.contains(milestone.getNumber())) {
-                milestoneProcessor.delete(milestone.getId(), context);
+                milestoneProcessor.delete(milestone.getId());
                 removedCount++;
             }
         }

@@ -119,8 +119,6 @@ class GitLabReplayStateIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         assertThat(eventListener.inRepository(ScmDomainEvent.IssueReopened.class, repository.getId()))
                 .isEmpty();
-        assertThat(eventListener.inRepository(ScmDomainEvent.IssueLabeled.class, repository.getId()))
-                .isEmpty();
     }
 
     @ParameterizedTest
