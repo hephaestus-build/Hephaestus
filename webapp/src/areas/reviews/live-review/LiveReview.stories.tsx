@@ -156,6 +156,14 @@ export const AllMet = meta.story({
 export const StepFailed = meta.story({
 	args: { state: ready(exampleReview({ failed: "default/personal/judge" })) },
 	play: async ({ canvas }) => {
+		const summary = within(canvas.getByRole("region", { name: "Summary" }));
+		// The review ran to its end, but it is not complete: one practice has no result.
+		await expect(summary.getByText("Partial")).toBeVisible();
+		await expect(summary.queryByText("Complete")).toBeNull();
+		await expect(summary.getByText("1 practice not reviewed")).toBeVisible();
+		// One workflow has a price, the other has none. The known price is not hidden.
+		await expect(summary.getByText("Price of 1 workflow unavailable")).toBeVisible();
+		await expect(summary.queryByText("Price unavailable")).toBeNull();
 		const results = within(canvas.getByRole("table", { name: "Review results" }));
 		await expect(
 			results.getByRole("button", { name: "Protect personal data · Default · Not reviewed" }),

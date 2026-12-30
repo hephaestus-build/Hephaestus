@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
-import { durationText } from "@/lib/dates";
+import { exactDurationText } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import {
 	findStep,
@@ -35,14 +35,14 @@ function Timing({ span, now }: { span: Span; now: number }) {
 	return (
 		<>
 			<DescriptionListRow label={span.end === undefined ? "Running for" : "Duration"}>
-				{durationText(total)}
+				{exactDurationText(total)}
 			</DescriptionListRow>
 			{model > 0 && (
-				<DescriptionListRow label="Model working">{durationText(model)}</DescriptionListRow>
+				<DescriptionListRow label="Model working">{exactDurationText(model)}</DescriptionListRow>
 			)}
 			{model > 0 && (
 				<DescriptionListRow label="Reading and waiting">
-					{durationText(Math.max(0, total - model))}
+					{exactDurationText(Math.max(0, total - model))}
 				</DescriptionListRow>
 			)}
 		</>

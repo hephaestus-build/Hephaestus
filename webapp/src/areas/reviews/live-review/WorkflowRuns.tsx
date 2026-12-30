@@ -10,7 +10,7 @@ import {
 	TableRow,
 } from "@/components/ui/table";
 import { Waterfall, type WaterfallSpan } from "@/components/ui/waterfall";
-import { durationText } from "@/lib/dates";
+import { exactDurationText } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import {
 	isOpen,
@@ -176,7 +176,7 @@ export function WorkflowRuns({
 								)}
 							</TableCell>
 							<TableCell numeric label="Duration">
-								{run.span ? durationText(spanSeconds(run.span, now)) : ""}
+								{run.span ? exactDurationText(spanSeconds(run.span, now)) : ""}
 							</TableCell>
 							{costs && (
 								<TableCell numeric label="Cost">
@@ -194,7 +194,7 @@ export function WorkflowRuns({
 						spanLabel="Step"
 						items={items}
 						range={[0, axis.end - axis.start]}
-						format={(value) => durationText(value / 1000)}
+						format={(value) => exactDurationText(value / 1000)}
 						defaultExpanded={review.runs.flatMap((run) => [run.id, ...opened(run, run.steps)])}
 						value={toValue(review, selected)}
 						onValueChange={(value) => onSelect(toSelection(review, value))}

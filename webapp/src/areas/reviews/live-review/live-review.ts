@@ -125,7 +125,10 @@ export interface LiveReviewData {
 	queuedAt: Date;
 	startedAt?: Date;
 	endedAt?: Date;
+	/** What the workflows with a price cost together. Null where none has a recorded price. */
 	cost?: number | null;
+	/** How many workflows made a call without a recorded price. `cost` leaves them out. */
+	unpriced?: number;
 	tokens?: number;
 	runs: readonly WorkflowRun[];
 	checks: readonly Check[];
@@ -153,6 +156,33 @@ export function hasEnded(state: ReviewState) {
 /** A check without a result that is no longer open: the review did not check the practice. */
 export function isUnchecked(check: Check) {
 	return check.outcome === undefined && !isOpen(check.state);
+}
+
+/**
+ * The status that the page shows. A review that ran to its end is complete only when each practice
+ * has a result. The same checks make the bar of the summary.
+ */
+export function shownState(review: Pick<LiveReviewData, "state" | "checks">): ReviewState {
+	return review.state === "finished" && review.checks.some(isUnchecked) ? "partial" : review.state;
+}
+
+/** The practices that the review did not check, each counted once. */
+export function uncheckedPractices(checks: readonly Check[]) {
+	return new Set(checks.filter(isUnchecked).map((check) => check.practice)).size;
+}
+
+/** The cost of a review from its workflow runs. A run without a price is counted, never read as zero. */
+export function reviewCost(
+	runs: readonly Pick<WorkflowRun, "cost">[],
+): Pick<LiveReviewData, "cost" | "unpriced"> {
+	const known = runs.flatMap((run) => (typeof run.cost === "number" ? [run.cost] : []));
+	const unpriced = runs.filter((run) => run.cost === null).length;
+	const sum = known.reduce((total, price) => total + price, 0);
+	// With a price missing, a sum of zero is not "Free": nothing is known to have cost anything.
+	if (unpriced > 0 && sum === 0) {
+		return { cost: null, unpriced };
+	}
+	return known.length > 0 ? { cost: sum, unpriced } : {};
 }
 
 export const TALLY_ORDER = [

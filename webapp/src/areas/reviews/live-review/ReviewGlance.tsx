@@ -9,9 +9,16 @@ import {
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { durationText, formatDateTime } from "@/lib/dates";
+import { durationText, exactDurationText, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
-import { activeSteps, tally, type LiveReviewData, type TallyKey } from "./live-review";
+import {
+	activeSteps,
+	shownState,
+	tally,
+	uncheckedPractices,
+	type LiveReviewData,
+	type TallyKey,
+} from "./live-review";
 import { costText, NOT_REVIEWED_DEF, reviewStateDef, STEP_STATE_DEFS } from "./live-review-defs";
 
 const FILL: Record<BadgeVariant, string> = {
@@ -53,6 +60,8 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 	const started = review.startedAt?.getTime();
 	const elapsed =
 		started === undefined ? undefined : ((review.endedAt?.getTime() ?? now) - started) / 1000;
+	const state = shownState(review);
+	const unchecked = uncheckedPractices(review.checks);
 	const active = review.runs.flatMap((run) =>
 		activeSteps(run.steps).map((step) => ({ run, step })),
 	);
@@ -64,7 +73,12 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 						<ItemReference to={review.work} level="rich" />
 					</div>
 					<p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-						<StatusBadge def={reviewStateDef(review.state, review.personal === true)} />
+						<StatusBadge def={reviewStateDef(state, review.personal === true)} />
+						{state === "partial" && unchecked > 0 && (
+							<span className="text-foreground">
+								{formatNumber(unchecked)} {unchecked === 1 ? "practice" : "practices"} not reviewed
+							</span>
+						)}
 						{review.version !== undefined && <span>{review.version}</span>}
 						{review.startedBy && (
 							<span className="inline-flex min-w-0 flex-wrap items-center gap-1">
@@ -144,9 +158,23 @@ export function ReviewGlance({ review, now, actions }: ReviewGlanceProps) {
 					{formatNumber(new Set(review.checks.map((check) => check.practice)).size)}
 				</Fact>
 				{elapsed !== undefined && (
-					<Fact label={review.endedAt ? "Duration" : "Running for"}>{durationText(elapsed)}</Fact>
+					<Fact label={review.endedAt ? "Duration" : "Running for"}>
+						{/* The clock of an open review moves in steps, so its time is said to the minute. */}
+						{review.endedAt ? exactDurationText(elapsed) : durationText(elapsed)}
+					</Fact>
 				)}
-				{review.cost !== undefined && <Fact label="Cost">{costText(review.cost)}</Fact>}
+				{review.cost !== undefined && (
+					<Fact label="Cost">
+						{costText(review.cost)}
+						{review.cost !== null && (review.unpriced ?? 0) > 0 && (
+							<span className="block text-xs font-normal text-muted-foreground">
+								{review.unpriced === 1
+									? "Price of 1 workflow unavailable"
+									: `Prices of ${formatNumber(review.unpriced ?? 0)} workflows unavailable`}
+							</span>
+						)}
+					</Fact>
+				)}
 				{review.tokens !== undefined && review.tokens > 0 && (
 					<Fact label="Tokens">{formatNumber(review.tokens)}</Fact>
 				)}

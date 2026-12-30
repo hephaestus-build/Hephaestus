@@ -2,17 +2,18 @@ import type { EvidencePiece } from "@/api/types.gen";
 import type { Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { minutesBefore, STORY_NOW } from "@/stories/story-clock";
-import type {
-	Check,
-	LiveReviewData,
-	Problem,
-	ReviewState,
-	RunStep,
-	Span,
-	StepKind,
-	StepState,
-	WorkflowRun,
-	WorkPart,
+import {
+	reviewCost,
+	type Check,
+	type LiveReviewData,
+	type Problem,
+	type ReviewState,
+	type RunStep,
+	type Span,
+	type StepKind,
+	type StepState,
+	type WorkflowRun,
+	type WorkPart,
 } from "./live-review";
 
 // Stories only: one invented review of one invented pull request, cut at a moment of its run.
@@ -501,7 +502,7 @@ export function exampleReview({
 		queuedAt: new Date(started - 21_000),
 		startedAt: state === "queued" ? undefined : new Date(started),
 		endedAt: ended && state !== "queued" ? new Date(time(Math.min(cut, length))) : undefined,
-		cost: priced ? null : undefined,
+		...(priced ? reviewCost(runs) : {}),
 		tokens: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
 		runs,
 		checks,

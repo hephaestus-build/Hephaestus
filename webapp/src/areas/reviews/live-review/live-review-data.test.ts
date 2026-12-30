@@ -1,7 +1,15 @@
 import { expect, it } from "vitest";
 import type { Problem, RunEvent, RunSummary } from "@/api/types.gen";
 import { reviewDetail } from "@/areas/reviews/admin/practice-reviews/fixtures";
-import { findStep, type Selection, type WorkflowRun } from "./live-review";
+import {
+	findStep,
+	reviewCost,
+	shownState,
+	uncheckedPractices,
+	type Check,
+	type Selection,
+	type WorkflowRun,
+} from "./live-review";
 import {
 	liveReview,
 	selectedEvents,
@@ -205,6 +213,37 @@ it("keeps a missing price apart from a price of zero, and hides cost from a read
 	expect(build(true, quiet).data.runs[0]?.cost).toBeUndefined();
 	expect(build(false, priced).data.cost).toBeUndefined();
 	expect(build().data.tokens).toBe(1000);
+});
+
+it("adds the known prices and counts the workflows without one", () => {
+	expect(reviewCost([{ cost: 0.31 }, { cost: null }])).toStrictEqual({ cost: 0.31, unpriced: 1 });
+	// Nothing is known to have cost anything, so the review is not "Free".
+	expect(reviewCost([{ cost: 0 }, { cost: null }])).toStrictEqual({ cost: null, unpriced: 1 });
+	expect(reviewCost([{ cost: 0 }])).toStrictEqual({ cost: 0, unpriced: 0 });
+	expect(reviewCost([{}, {}])).toStrictEqual({});
+});
+
+it("shows a review that ran to its end as partial when a practice has no result", () => {
+	const check = (practice: string, patch: Partial<Check>): Check => ({
+		id: `default/${practice}`,
+		run: "default",
+		practice,
+		practiceName: practice,
+		state: "finished",
+		problems: [],
+		...patch,
+	});
+	const met = check("tests", { outcome: "MET" });
+	const lost = check("privacy", { state: "failed" });
+	expect(shownState({ state: "finished", checks: [met] })).toBe("finished");
+	expect(shownState({ state: "finished", checks: [met, lost] })).toBe("partial");
+	// Two workflows that lose the same practice lose one practice.
+	expect(uncheckedPractices([met, lost, { ...lost, id: "tests/privacy", run: "tests" }])).toBe(1);
+	// A check that still runs is not lost, and a canceled review stays canceled.
+	expect(shownState({ state: "running", checks: [check("privacy", { state: "running" })] })).toBe(
+		"running",
+	);
+	expect(shownState({ state: "stopped", checks: [met, lost] })).toBe("stopped");
 });
 
 it("says that a review is being canceled only while it is open", () => {

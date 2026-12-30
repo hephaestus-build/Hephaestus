@@ -19,6 +19,7 @@ import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-orig
 import { reviewStopReasonSentence } from "@/components/practice-vocabulary/review-status-defs";
 import {
 	isOpen,
+	reviewCost,
 	type Check,
 	type LiveReviewData,
 	type Problem,
@@ -329,13 +330,6 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 			});
 	});
 	const record = own ? review.review : review;
-	const prices = runs.map((run) => run.cost);
-	let cost: LiveReviewData["cost"];
-	if (prices.includes(null)) {
-		cost = null;
-	} else if (prices.some((price) => price !== undefined)) {
-		cost = prices.reduce<number>((sum, price) => sum + (price ?? 0), 0);
-	}
 	const starts = feeds.flatMap(({ summary }) => (summary.startedAt ? [summary.startedAt] : []));
 	const version = shortVersion(record.itemVersion);
 	const feedback = [
@@ -356,7 +350,7 @@ export function liveReview({ review, feeds, results, costs }: LiveReviewInput) {
 		queuedAt: own ? review.review.createdAt : review.orderedAt,
 		startedAt: starts.length > 0 ? new Date(Math.min(...starts.map(Number))) : undefined,
 		endedAt: record.completedAt ?? undefined,
-		cost,
+		...reviewCost(runs),
 		tokens: runs.reduce((sum, run) => sum + (run.tokens ?? 0), 0),
 		runs,
 		checks,
