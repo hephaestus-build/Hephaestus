@@ -208,6 +208,10 @@ export interface Together {
 		),
 		{ n: number }
 	>;
+	/**
+	 * The writer of a place decides that a point is not told there, also a serious one. The reason is
+	 * recorded and shown in the plan. Without one the answer is `noReason`.
+	 */
 	leave: Pair<
 		{ item: Id; by: Address; entry: string; reason: string },
 		{ ok: true; n: number } | Refusal

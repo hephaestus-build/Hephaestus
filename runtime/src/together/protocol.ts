@@ -28,7 +28,7 @@ export interface Problem {
 	people: string[];
 	/** About a person's own reviews or comments: for this person only, so it has no entry on the work. */
 	personal?: true;
-	/** Severity MAJOR or CRITICAL. It is always told on the work: a wish decides how it is said there, never whether. */
+	/** Severity MAJOR or CRITICAL. A private talk does not close it on the work, and quiet does not delay it there. */
 	serious?: true;
 	/** Where it is, and the names in it: of a function, a column, a heading. They show whether a text is about it. */
 	where?: Where[];
@@ -105,7 +105,7 @@ export interface Refusal {
 		| "unknown"
 		| "told"
 		| "quiet"
-		| "serious"
+		| "noReason"
 		/** The text is not about an entry that it says it tells. Nothing was sent. */
 		| "notInText";
 	n: number;
@@ -231,7 +231,7 @@ function release(item: Item, intent: Intent) {
 }
 const otherPlace = (item: Item, entry: Entry) =>
 	item.entries[entryKey(entry.problem, entry.person, entry.place === "work" ? "private" : "work")];
-const mustBeOnTheWork = (item: Item, entry: Entry) =>
+const staysOnTheWork = (item: Item, entry: Entry) =>
 	entry.place === "work" && item.problems[entry.problem]?.serious === true;
 function closeElsewhere(entry: Entry) {
 	entry.state = "closed";
@@ -243,7 +243,7 @@ function claim(item: Item, entry: Entry) {
 	const other = otherPlace(item, entry);
 	delete entry.elsewhere;
 	delete entry.reason;
-	if (other?.state === "planned" && !mustBeOnTheWork(item, other)) {
+	if (other?.state === "planned" && !staysOnTheWork(item, other)) {
 		closeElsewhere(other);
 	}
 }
@@ -256,7 +256,7 @@ function reopen(item: Item, entry: Entry) {
 		entry.reason = state;
 	} else if (
 		(other?.state === "saying" || other?.state === "said") &&
-		!mustBeOnTheWork(item, entry)
+		!staysOnTheWork(item, entry)
 	) {
 		closeElsewhere(entry);
 	} else {
@@ -461,7 +461,7 @@ export function advise(
 	return { ok: true, n: item.n };
 }
 
-/** The writer of a place decides that a problem is not told there. The problem stays in the person's record. */
+/** The writer of a place decides that a problem is not told there, and says why, also for a serious one. The problem stays in the person's record. */
 export function leave(item: Item, by: string, key: string, reason: string): Ok<object> | Refusal {
 	const entry = item.entries[key];
 	if (entry === undefined) {
@@ -473,11 +473,11 @@ export function leave(item: Item, by: string, key: string, reason: string): Ok<o
 	if (entry.state !== "planned") {
 		return refuse(item, "held");
 	}
-	if (mustBeOnTheWork(item, entry)) {
-		return refuse(item, "serious");
+	if (reason.trim() === "") {
+		return refuse(item, "noReason");
 	}
 	entry.state = "closed";
-	entry.reason = reason === "" ? "not here" : reason;
+	entry.reason = reason;
 	arrive(item, {
 		id: `leave:${key}:${item.n}`,
 		what: "plan",

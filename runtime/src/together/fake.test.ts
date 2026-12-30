@@ -4,6 +4,7 @@ import test from "node:test";
 import type { Draft } from "./contract.ts";
 import { Database, type Facts } from "./fake.ts";
 import type { Address, Ref, Source } from "./forms.ts";
+import * as protocol from "./protocol.ts";
 import { personText, pictureText } from "./render.ts";
 
 // Invented people. Maya wrote pull request 7. Jonas reviews it. Lea reads the repository.
@@ -952,10 +953,6 @@ await test("not now: every session holds back until the day, and something serio
 	);
 	assert.match(picture, /They want quiet until 2027-01-04/u);
 	assert.partialDeepStrictEqual(tell(db, "w1", ["P1|maya|work"]), { ok: false, reason: "quiet" });
-	assert.partialDeepStrictEqual(
-		db.call("leave", { item: "pr-7", by: work7, entry: "P2|maya|work", reason: "she wants quiet" }),
-		{ ok: false, reason: "serious" },
-	);
 	assert.match(
 		pictureText(db.call("look", { session: work7, matter: pr7 })),
 		/P2\|maya\|work: for maya on the work, planned \(serious/u,
@@ -972,7 +969,25 @@ await test("not now: every session holds back until the day, and something serio
 	assert.partialDeepStrictEqual(taken({}), { ok: false, reason: "quiet" });
 	assert.equal(taken({ asked: true }).ok, true);
 	db.call("spoken", { item: "pr-7", mentor: mayas, token: "m1", outcome: "free" });
-	assert.equal(tell(db, "w2", ["P2|maya|work"]).ok, true);
+	// A talk in private leaves the serious point open on the work, and the work session decides.
+	db.call("take", { item: "pr-7", mentor: mayas, token: "m2", entries: ["P2|maya|private"] });
+	const p2 = "P2|maya|work";
+	assert.equal(db.items.get("pr-7")?.entries[p2]?.state, "planned");
+	const other = structuredClone(db.items.get("pr-7"));
+	assert.ok(other);
+	assert.partialDeepStrictEqual(protocol.leave(other, work7, p2, " "), {
+		ok: false,
+		reason: "noReason",
+	});
+	assert.equal(
+		protocol.leave(other, work7, p2, "The team knows it and repairs it today.").ok,
+		true,
+	);
+	assert.partialDeepStrictEqual(other.entries[p2], {
+		state: "closed",
+		reason: "The team knows it and repairs it today.",
+	});
+	assert.equal(tell(db, "w2", [p2]).ok, true);
 	db.takeWakes();
 	db.quietEnds("maya", "q1:ends");
 	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
