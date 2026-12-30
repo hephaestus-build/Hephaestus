@@ -8,13 +8,16 @@ import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
+import type { WorkListItem } from "./work-list-item";
+
 export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
-	item: WorkItem | SourceActivity | VisibleReference;
+	item: WorkListItem | WorkItem | SourceActivity | VisibleReference;
 	hidePlace?: boolean;
 	aside?: ReactNode;
 }
 
 function Summary({ item, itemLink, size, ...props }: WorkRowProps & Pick<NativeWorkProps, "size">) {
+	const listed = "tool" in item ? item : undefined;
 	const activity = "occurrences" in item ? item : undefined;
 	const work = "isDraft" in item ? item : activity?.scm?.work;
 	const original = "reference" in item ? item.reference : item;
@@ -29,7 +32,7 @@ function Summary({ item, itemLink, size, ...props }: WorkRowProps & Pick<NativeW
 	if (!isAvailableReference(reference)) {
 		return <ItemReference to={reference} interactive={false} />;
 	}
-	const id = activity?.itemId ?? reference.itemId;
+	const id = listed?.id ?? activity?.itemId ?? reference.itemId;
 	const link = hasText(id) ? itemLink?.(id) : undefined;
 	const fallback = (
 		<InlineLink render={link} tone="inherit">
@@ -38,10 +41,11 @@ function Summary({ item, itemLink, size, ...props }: WorkRowProps & Pick<NativeW
 	);
 	const shared = { ...props, reference, link, size };
 	let summary = fallback;
-	if (work && View) {
-		summary = <View {...shared} item={work} />;
+	const code = listed ?? work;
+	if (code && View) {
+		summary = <View {...shared} item={code} />;
 	} else if (Source) {
-		summary = <Source {...shared} activity={activity} />;
+		summary = <Source {...shared} activity={activity} listed={listed} />;
 	}
 	return <Suspense fallback={fallback}>{summary}</Suspense>;
 }

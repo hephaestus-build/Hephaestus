@@ -4,6 +4,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
 import type { NativeSourceProps } from "@/integrations/define-integration";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
+import { workListLinks } from "@/integrations/items/work-list-links";
 import { channelOf } from "@/integrations/slack/artwork";
 import { Thread } from "@/integrations/slack/foundations/glyphs";
 import { icon, portrait } from "@/integrations/slack/foundations/metrics";
@@ -28,14 +29,9 @@ function person(actor: VisibleReference): Person {
 }
 
 /** A thread in a list, on a card or in a sentence: its channel, how it starts, and who answered. */
-export function SourceSummary({
-	reference,
-	activity,
-	size,
-	link,
-	hidePlace,
-	aside,
-}: SourceSummaryProps) {
+export function SourceSummary(props: SourceSummaryProps) {
+	const { listed, reference, activity, size, link, hidePlace, aside } = props;
+	const links = workListLinks(listed, props);
 	const now = useNow();
 	const channel = hidePlace === true ? undefined : channelOf(reference.place);
 	const words = describeRef(reference, "named", emptyScope).label;
@@ -59,15 +55,20 @@ export function SourceSummary({
 	const people = (activity?.participants ?? []).map(person);
 	const known = people.filter((one) => one.unknown !== true);
 	const times = activity?.occurrences.map(({ occurredAt }) => occurredAt.getTime()) ?? [];
-	const last = times.length > 0 ? new Date(Math.max(...times)) : undefined;
+	const last = listed?.lastEventAt ?? (times.length > 0 ? new Date(Math.max(...times)) : undefined);
 	return (
 		<div className={cn(s.root, size === "card" && "rounded-lg border p-1")}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5">
 				<span className="inline-flex pt-0.5">{mark}</span>
 				<div className="grid min-w-0 gap-1">
-					{(channel ?? author) && (
+					{(channel ?? author ?? links.author) && (
 						<div className={s.meta}>
-							{channel && <ChannelName channel={channel} register="compact" />}
+							{channel && (
+								<InlineLink render={links.place} tone="inherit">
+									<ChannelName channel={channel} register="compact" />
+								</InlineLink>
+							)}
+							{links.author}
 							{author && <bdi>{author.name}</bdi>}
 						</div>
 					)}

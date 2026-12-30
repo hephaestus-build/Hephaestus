@@ -3,6 +3,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
 import type { NativeSourceProps } from "@/integrations/define-integration";
 import { describeRef, emptyScope } from "@/integrations/items/ladder";
+import { workListLinks } from "@/integrations/items/work-list-links";
 import { Document } from "@/integrations/outline/foundations/glyphs";
 import { iconSize } from "@/integrations/outline/foundations/tokens";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -15,14 +16,9 @@ import styles from "@/integrations/outline/foundations/Colors.module.css";
 export type SourceSummaryProps = Omit<NativeSourceProps, "viewer">;
 
 /** A document in a list, on a card or in a sentence: its title, its collection, and who edited it last. */
-export function SourceSummary({
-	reference,
-	activity,
-	size,
-	link,
-	hidePlace,
-	aside,
-}: SourceSummaryProps) {
+export function SourceSummary(props: SourceSummaryProps) {
+	const { listed, reference, activity, size, link, hidePlace, aside } = props;
+	const links = workListLinks(listed, props);
 	const now = useNow();
 	const { place, state } = reference;
 	const title = describeRef(reference, "named", emptyScope).label;
@@ -51,7 +47,7 @@ export function SourceSummary({
 			: undefined;
 	const editor = isAvailableReference(activity?.lastEditor) ? activity.lastEditor : undefined;
 	const times = activity?.occurrences.map(({ occurredAt }) => occurredAt.getTime()) ?? [];
-	const last = times.length > 0 ? new Date(Math.max(...times)) : undefined;
+	const last = listed?.lastEventAt ?? (times.length > 0 ? new Date(Math.max(...times)) : undefined);
 	return (
 		<div
 			data-register="compact"
@@ -69,7 +65,12 @@ export function SourceSummary({
 						{state?.code === "DRAFT" && <Badge>{state.name}</Badge>}
 					</div>
 					<div className={styles.meta}>
-						{collection !== undefined && <bdi>{collection}</bdi>}
+						{collection !== undefined && (
+							<InlineLink render={links.place} tone="inherit">
+								<bdi>{collection}</bdi>
+							</InlineLink>
+						)}
+						{links.author && <span>by {links.author}</span>}
 						{editor && (
 							<span className={styles.row}>
 								<span className="sr-only">Last edited by </span>

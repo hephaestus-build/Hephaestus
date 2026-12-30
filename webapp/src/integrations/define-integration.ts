@@ -9,6 +9,7 @@ import type {
 } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
+import type { WorkListItem } from "./items/work-list-item";
 import type { NativeProps } from "./native";
 import type { PeopleAdapter } from "./places/people";
 
@@ -124,7 +125,7 @@ export interface ItemParts extends ItemLinks {
 }
 
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
-	item: WorkItem;
+	item: WorkItem | WorkListItem;
 	reference: VisibleReference;
 	size: "reference" | "row" | "card";
 	link?: ReactElement;
@@ -134,6 +135,7 @@ export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLi
 
 export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
 	activity?: SourceActivity;
+	listed?: WorkListItem;
 }
 
 export interface Artwork {

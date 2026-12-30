@@ -1,17 +1,22 @@
 import { cn } from "cn";
+import type { WorkItem } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
 import type { NativeWorkProps } from "@/integrations/define-integration";
+import { adapter } from "@/integrations/github/artwork";
+import { workMetadata } from "@/integrations/items/work-list-links";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import { GitHubAvatars } from "./Identity";
+import { GitHubBranch } from "./Reference";
+import { RepositoryLabel } from "./RepositoryLabel";
 import { State } from "./State";
 import { checks, decisions, issues, pulls, reviewers, rollup } from "./states";
 import { Timestamp } from "./Timestamp";
 import { reviewersOf } from "./work-sidebar";
 import s from "@/integrations/github/foundations/Primer.module.css";
 
-function reviewState(item: NativeWorkProps["item"]) {
+function reviewState(item: WorkItem) {
 	if (item.reviewDecision === "CHANGES_REQUESTED") {
 		return reviewers.CHANGES_REQUESTED;
 	}
@@ -27,20 +32,51 @@ function reviewState(item: NativeWorkProps["item"]) {
 	return item.reviewDecision && decisions[item.reviewDecision];
 }
 
-export function WorkSummary({ item, reference, hidePlace, link, aside, size }: NativeWorkProps) {
+function reviewFacts(item: WorkItem | undefined, pull: boolean) {
+	const author = isAvailableReference(item?.author?.reference)
+		? firstNonBlank(
+				item.author.reference.nativeLabel,
+				item.author.login,
+				item.author.reference.title,
+			)
+		: undefined;
+	const decision = pull && item?.state === "OPEN" ? reviewState(item) : undefined;
+	let check;
+	if (pull && item?.checks && item.checks !== "NO_PIPELINE" && item.checks !== "NONE") {
+		check = item.checks === "SKIPPED" ? checks.SKIPPED : rollup[item.checks];
+	}
+	const actors = item ? reviewersOf(item).map(({ actor }) => actor) : [];
+	return { author, decision, check, actors };
+}
+
+function rowState({ item: data, reference }: NativeWorkProps) {
+	const listed = "tool" in data ? data : undefined;
+	const item = "isDraft" in data ? data : undefined;
+	const pull = reference.kind === "scm.pull_request";
+
+	const phase = listed?.state?.toUpperCase() ?? item?.state ?? reference.state?.code;
+	const draft = pull && phase === "OPEN" && (listed?.draft ?? item?.isDraft) === true;
+	const state =
+		phase === undefined ? undefined : adapter.state(reference.kind, draft ? "DRAFT" : phase);
+	const Icon = state?.icon ?? (pull ? pulls.OPEN.icon : issues.OPEN.icon);
+	return { state, Icon, pull };
+}
+
+export function WorkSummary(props: NativeWorkProps) {
+	const { item: data, reference, link, aside, size } = props;
+	const listed = "tool" in data ? data : undefined;
+	const item = "isDraft" in data ? data : undefined;
+
+	const updatedAt = listed?.lastEventAt ?? item?.updatedAt;
 	const now = new Date(useNow());
-	const pull = item.type === "PULL_REQUEST";
-	const state = pull
-		? pulls[item.state === "OPEN" && item.isDraft ? "DRAFT" : item.state]
-		: issues[item.state === "OPEN" ? "OPEN" : "CLOSED"];
-	const Icon = state.icon;
+	const { state, Icon, pull } = rowState(props);
 	const number = reference.nativeLabel;
 	const title = firstNonBlank(reference.title, number) ?? reference.noun.one;
 	const mark = (
 		<Icon
 			size={16}
-			aria-label={`${reference.noun.one} · ${state.label}`}
-			className={cn("shrink-0", state.ink)}
+			aria-label={state ? `${reference.noun.one} · ${state.label}` : reference.noun.one}
+			className={cn("shrink-0", state?.ink)}
 		/>
 	);
 	if (size === "reference") {
@@ -62,24 +98,13 @@ export function WorkSummary({ item, reference, hidePlace, link, aside, size }: N
 			</InlineLink>
 		);
 	}
-	const { place } = reference;
-	const repository =
-		hidePlace !== true && isAvailableReference(place)
-			? firstNonBlank(place.path, place.nativeLabel, place.title)
-			: undefined;
-	const author = isAvailableReference(item.author?.reference)
-		? firstNonBlank(
-				item.author.reference.nativeLabel,
-				item.author.login,
-				item.author.reference.title,
-			)
-		: undefined;
-	const decision = pull && item.state === "OPEN" ? reviewState(item) : undefined;
-	let check;
-	if (pull && item.checks && item.checks !== "NO_PIPELINE" && item.checks !== "NONE") {
-		check = item.checks === "SKIPPED" ? checks.SKIPPED : rollup[item.checks];
-	}
-	const actors = reviewersOf(item).map(({ actor }) => actor);
+	const { address, attribution, extra } = workMetadata(
+		props,
+		title,
+		(name) => <GitHubBranch name={name} />,
+		(when) => <Timestamp at={when} asOf={now} />,
+	);
+	const { author, decision, check, actors } = reviewFacts(item, pull);
 	return (
 		<div className={cn(s.base, "@container/work-row", size === "card" && "rounded-lg border p-1")}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5 @2xl/work-row:grid-cols-[auto_minmax(0,1fr)_auto]">
@@ -91,31 +116,22 @@ export function WorkSummary({ item, reference, hidePlace, link, aside, size }: N
 								<bdi>{title}</bdi>
 							</b>
 						</InlineLink>
+						{listed?.labels.map((label) => (
+							<RepositoryLabel
+								key={label.name}
+								label={{ name: label.name, color: label.color ?? "" }}
+							/>
+						))}
 						{check && <State register="compact" state={check} />}
 					</div>
 					<small className={cn(s.muted, "flex flex-wrap items-center gap-x-2 gap-y-1")}>
-						{(repository !== undefined || (number !== undefined && number !== title)) && (
-							<bdi dir="ltr">
-								{repository}
-								{title !== number && number}
-							</bdi>
-						)}
-						{item.createdAt && (
-							<span>
-								opened <Timestamp at={item.createdAt} asOf={now} />
-								{author !== undefined && (
-									<>
-										{" "}
-										by <bdi>{author}</bdi>
-									</>
-								)}
-							</span>
-						)}
-						{!item.createdAt && author !== undefined && <bdi>{author}</bdi>}
+						{address}
+						{attribution(author, "opened")}
+						{extra}
 						{decision && <State register="compact" state={decision} />}
 					</small>
 				</div>
-				{(actors.length > 0 || item.updatedAt) && (
+				{(actors.length > 0 || updatedAt) && (
 					<div
 						className={cn(
 							s.muted,
@@ -128,9 +144,9 @@ export function WorkSummary({ item, reference, hidePlace, link, aside, size }: N
 								<GitHubAvatars actors={actors.slice(0, 4)} register="compact" />
 							</span>
 						)}
-						{item.updatedAt && (
+						{updatedAt && (
 							<small>
-								Updated <Timestamp register="compact" at={item.updatedAt} asOf={now} />
+								Updated <Timestamp register="compact" at={updatedAt} asOf={now} />
 							</small>
 						)}
 					</div>
