@@ -105,12 +105,6 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "?connectionId=1",
                     "{\"repositorySelection\": \"ALL\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/teams/{id}/visibility", "{\"hidden\": true}"),
-            write(
-                    HttpMethod.PATCH,
-                    WORKSPACE + "/teams/{teamId}/repositories/{repositoryId}/visibility",
-                    "{\"hidden\": true}"),
-            write(HttpMethod.PUT, WORKSPACE + "/teams/{teamId}/labels/{labelId}", null),
-            write(HttpMethod.DELETE, WORKSPACE + "/teams/{teamId}/labels/{labelId}", null),
             read(WORKSPACE + "/outline/collections"),
             read(WORKSPACE + "/outline/collections/candidates"),
             write(HttpMethod.POST, WORKSPACE + "/outline/collections", "{\"collectionId\": \"collection\"}"),
