@@ -4,6 +4,7 @@ import type {
 	Person,
 	PersonAccount,
 	PersonPlace,
+	PlaceKind,
 	PlaceRole,
 	Places,
 	PlaceTool,
