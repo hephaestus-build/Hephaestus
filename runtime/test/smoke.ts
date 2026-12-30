@@ -96,7 +96,7 @@ const headers = {
 	authorization: `Bearer ${token}`,
 	"x-runtime-workspace": "17",
 	"x-runtime-generation": "1",
-	"x-runtime-principal": "system",
+	"x-runtime-principal": fault === "timeout" ? "account:7" : "system",
 	"x-runtime-owner": `run:${run}`,
 	"x-runtime-audience": "PERSONAL",
 };
@@ -437,10 +437,22 @@ async function signal(id: string, author: string, thread: string) {
 	});
 	return response.json();
 }
-async function control(op: string, id = run, generation = 1) {
+async function control(
+	op: string,
+	id = run,
+	generation = 1,
+	principal = "system",
+	audience = "PERSONAL",
+) {
 	const req = await fetch("http://127.0.0.1:18620/internal/runtime/control", {
 		method: "POST",
-		headers: { ...headers, "x-runtime-owner": `run:${id}` },
+		headers: {
+			...headers,
+			"x-runtime-principal": principal,
+			"x-runtime-owner": `run:${id}`,
+			"x-runtime-generation": String(generation),
+			"x-runtime-audience": audience,
+		},
 		body: JSON.stringify({
 			op: "control",
 			workspace: "17",
@@ -452,6 +464,13 @@ async function control(op: string, id = run, generation = 1) {
 }
 async function erasure() {
 	const absent = { ok: true, value: { state: "absent" } };
+	const denied = { ok: false, reason: "denied" };
+	for (const op of ["status", "stop", "revoke"]) {
+		assert.deepEqual(await control(op), denied);
+	}
+	assert.deepEqual(await post(assignment, { ...headers, "x-runtime-principal": "system" }), denied);
+	assert.deepEqual(await control("erase", run, 1, "account:8"), denied);
+	assert.deepEqual(await control("erase", run, 1, "system", "BOARD"), denied);
 	assert.deepEqual(await control("erase", run, 2), { ok: false, reason: "denied" });
 	assert.deepEqual(await control("erase"), absent);
 	assert.deepEqual(await control("erase"), absent);

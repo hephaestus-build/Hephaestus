@@ -14,6 +14,13 @@ interface Registration {
 	started: boolean;
 	terminal?: string;
 }
+function permits(binding: Binding, auth: Binding, op: string) {
+	// An erasure can reach the runtime after Java has removed the original account.
+	if (op === "erase" && auth.principal === "system") {
+		return equal({ ...binding, principal: "system" }, auth);
+	}
+	return equal(binding, auth);
+}
 export class Run extends DurableObject<Env> {
 	async detail(id: string, text: string) {
 		return this.ctx.blockConcurrencyWhile(async () => {
@@ -157,7 +164,7 @@ export class Run extends DurableObject<Env> {
 				return op === "start" ? refused("gone") : status("absent");
 			}
 			const existing = await storage.get<Registration>("registration");
-			if (existing && !equal(existing.binding, auth)) {
+			if (existing && !permits(existing.binding, auth, op)) {
 				return refused("denied");
 			}
 			if (op === "start") {
