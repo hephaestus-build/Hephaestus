@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -79,9 +78,14 @@ class RuntimeStarts {
             proposed = authority.held(workspace, run, held -> {
                 held.active();
                 var review = held.review();
-                if (held.run().getVersion().has("blocked"))
-                    throw new IllegalArgumentException(text(held.run().getVersion(), "blocked"));
-                require(!review.isSavedTrial(), "UNSUPPORTED");
+                if (held.run().getVersion().has("blocked")) {
+                    outcomes.fail(workspace, run, text(held.run().getVersion(), "blocked"));
+                    return Optional.empty();
+                }
+                if (review.isSavedTrial()) {
+                    outcomes.fail(workspace, run, "UNSUPPORTED");
+                    return Optional.empty();
+                }
                 if (starts.endIfUnwanted(workspace, review.getId()) != null) {
                     outcomes.fail(workspace, run, "SUPERSEDED");
                     return Optional.empty();
@@ -94,14 +98,7 @@ class RuntimeStarts {
                         review.getRuntimePin()));
             });
         } catch (IllegalArgumentException refused) {
-            var why = Objects.requireNonNullElse(refused.getMessage(), "WITHHELD");
-            fail(
-                    workspace,
-                    run,
-                    Set.of("READ_ONLY", "CONFLICT", "LEGACY_SCRIPT", "UNSUPPORTED")
-                                    .contains(why)
-                            ? why
-                            : "WITHHELD");
+            fail(workspace, run, "WITHHELD");
             return;
         }
         if (proposed.isEmpty()) return;
