@@ -222,10 +222,11 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 - **Who reads the details.** The admin who started the trial can read the result, including the problems, reasons and cited lines.
   For work in a repository, other workspace admins who can read that repository can also read the result.
   For a Slack thread, a document or a saved case, only the admin who started the trial can read the result.
-  For a live trial, Hephaestus does not check whether the admin who started it can open the original work.
-  The trial can cite lines from a private repository, a private Slack channel or a document that this admin cannot open.
+  To start a live trial or save a case, the admin must be able to open the work in Hephaestus.
+  Hephaestus checks this again each time the admin or a client reads the result.
+  A pull request or merge request can quote linked issues, so its details also need access to the issues of the repository.
   For a saved case from a repository, Hephaestus checks that the owner can still read the repository.
-- **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the source withholds access.
+- **Withheld detail.** For a live trial with an outcome, `detailWithheld` is `true` if the admin cannot open the work now or the source withholds access.
   For example, this happens while a Slack channel is paused or Slack refuses the token.
   An author can turn off the use of their Slack messages.
   After that choice or the start of person erasure, Hephaestus withholds details until it clears the affected report.
