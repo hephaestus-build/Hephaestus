@@ -197,6 +197,7 @@ export const LinkedAccounts = meta.story({
 			[
 				{
 					key: "member.17",
+					name: "Sam",
 					accounts: [
 						{ key: "one", automated: false, places: [], reference: sam },
 						{
