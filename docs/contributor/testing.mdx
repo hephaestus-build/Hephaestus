@@ -676,7 +676,7 @@ A project webhook sends the same project events to the same connection route.
 ### Kubernetes sandbox isolation
 
 The platform gate qualifies each actual SandboxTemplate on the installed cluster.
-It starts synthetic sandboxes and verifies Pod settings, the runtime boundary, and network isolation.
+It checks the installed release and its network policies.
 It reaches no model provider.
 
 Reserve the shared qualification release, start it with `vp run dev:kubernetes`, then run:
@@ -687,7 +687,6 @@ KUBECONFIG="$HOME/.hephaestus/kubernetes-cluster/kubeconfig" \
 ```
 
 The Kubernetes CI job runs `verify` after installation and upgrade.
-`scripts/sandbox-isolation.ts` owns the checks and accepts individual template and address arguments.
 The old Java tools-Pod live suite and its image overlay are removed.
 The provider live tests remain separate.
 

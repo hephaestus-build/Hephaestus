@@ -563,13 +563,6 @@ Without Git mirrors (`GIT_CHECKOUT_ENABLED`), INDEX.md has no `repos/` section.
 | Time of a load | The time left in the turn |
 | Size of a checkout | The checkout bound of a review (`GIT_MAX_SNAPSHOT_BYTES`) |
 
-#### Live qualification
-
-`scripts/sandbox-isolation.ts` qualifies each SandboxTemplate's container settings and network boundary.
-`context-folder.spec.ts` checks local staging, archives, item reads and replacement of loaded repositories.
-The gateway integration suite checks the sandbox credential, run fence and turn routes.
-Run the isolation gate through the [Kubernetes live suite](./testing#live-external-service-tests).
-
 The output of each tool is untrusted data from the workspace.
 After the turn, the results follow the rules of [Tool results](#tool-results).
 

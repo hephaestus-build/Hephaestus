@@ -635,7 +635,8 @@ const isHistorical = (file: string): boolean =>
 const isImageBuild = (file: string): boolean => file.endsWith("Dockerfile");
 // A bundled practice names the lockfiles of the projects that it reviews, not of this repository.
 const isBundledPractice = (file: string): boolean =>
-	file.startsWith("server/application/src/main/resources/workflows/bundled/");
+	file.startsWith("server/application/src/main/resources/workflows/bundled/") ||
+	file === "runtime/src/converter/workflows/changes-dependencies-deliberately.ts";
 const tracked = execFileSync("git", ["ls-files", "-z"], {
 	encoding: "utf8",
 	maxBuffer: CAPTURE_LIMIT_BYTES,

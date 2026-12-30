@@ -23,6 +23,47 @@
   ],
   "properties": [
     {
+      "name": "hephaestus.runtime.url",
+      "type": "java.lang.String",
+      "description": "Internal URL of the workflow runtime."
+    },
+    {
+      "name": "hephaestus.runtime.token",
+      "type": "java.lang.String",
+      "description": "Shared secret for calls between the server and the workflow runtime."
+    },
+    {
+      "name": "hephaestus.runtime.port",
+      "type": "java.lang.Integer",
+      "description": "Port for callbacks from the workflow runtime.",
+      "defaultValue": 8098
+    },
+    {
+      "name": "hephaestus.evidence.bucket",
+      "type": "java.lang.String",
+      "description": "Versioned bucket for copies of evidence."
+    },
+    {
+      "name": "hephaestus.evidence.endpoint",
+      "type": "java.net.URI",
+      "description": "S3 service URL for evidence storage."
+    },
+    {
+      "name": "hephaestus.evidence.region",
+      "type": "java.lang.String",
+      "description": "Region of the evidence bucket."
+    },
+    {
+      "name": "hephaestus.evidence.access-key",
+      "type": "java.lang.String",
+      "description": "Access key ID for the evidence bucket."
+    },
+    {
+      "name": "hephaestus.evidence.secret-key",
+      "type": "java.lang.String",
+      "description": "Secret access key for the evidence bucket."
+    },
+    {
       "name": "hephaestus.integration.github.sync.graphql-timeout",
       "type": "java.time.Duration",
       "description": "Timeout for standard GraphQL operations. Accepts duration format: 30s, 1m, PT30S."

@@ -117,7 +117,6 @@ The admins repeat step 3 for each release.
    `kubernetesApi` is an address from the EndpointSlice, not the address of the `kubernetes` Service ([Network policy](./helm-chart#network-policy)).
    A cluster with three server nodes has three addresses: set a CIDR that holds all of them. Use `/128` for one IPv6 address.
 
-
 3. Run the preflight in the directory of your values file:
 
    ```bash
@@ -135,7 +134,6 @@ The admins repeat step 3 for each release.
    Each `missing:` line names one item that the install needs. Forward it to the admins as it is.
    Each `unverified:` line names a fact that your access cannot read. Ask the admins to confirm it.
    The preflight fails while one `missing:` line remains.
-
 
 4. Install the verified chart with the cluster profile and your values:
 
@@ -163,7 +161,6 @@ The admins repeat step 3 for each release.
    It waits up to 10 minutes for each rollout of the server and runtime.
    The last line starts with `The preflight of hephaestus passed`.
    If a rollout fails, a `missing:` line gives the command that shows its log.
-
 
 2. Open the public host name, sign in, and request a review of one pull request.
 
