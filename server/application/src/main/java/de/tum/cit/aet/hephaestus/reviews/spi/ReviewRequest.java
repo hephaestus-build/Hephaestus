@@ -38,7 +38,7 @@ public record ReviewRequest(
         @Nullable ReviewAudience audience,
         @Nullable OccasionClaim claim) {
     /** The due occasion can be an older member of the window that starts this review. */
-    public record OccasionClaim(UUID id, UUID token, boolean observation) {}
+    public record OccasionClaim(UUID id, UUID token) {}
 
     /** The provider comment and, when available, the address for an immediate answer without a feedback send. */
     public record CommentAnswer(

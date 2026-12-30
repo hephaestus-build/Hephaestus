@@ -68,6 +68,7 @@ final class ErasureOrder {
             new Step(MENTOR, "feedback_decision_actor"),
             new Step(MENTOR, "result_mark_created_actor"),
             new Step(MENTOR, "result_mark_removed_actor"),
+            new Step(MENTOR, "evidence_author"),
             new Step(MENTOR, "review"),
             new Step(MENTOR, "review_batch"),
             new Step(MENTOR, "review_schedule"),
@@ -80,10 +81,12 @@ final class ErasureOrder {
             new Step(MENTOR, "review_item"),
             // Keep the people of a review until the trial report and review items that identify them are erased.
             new Step(REVIEWS, "review_person"),
-            new Step(MENTOR, "problem_lineage"),
-            // After review_item, whose rows tell whose words a result copied. A step cannot take the problems first:
-            // a result that is not met must have one.
+            // After review_item, whose rows tell whose words a result copied.
             new Step(MENTOR, "result"),
+            // The result step deletes the quotes and the sightings of its results. These two steps count them.
+            new Step(MENTOR, "evidence"),
+            new Step(MENTOR, "sighting"),
+            // After result, whose step deletes the sightings: a problem goes when it has no sighting any more.
             new Step(MENTOR, "problem"),
             // After result: a result must not stand without its mark.
             new Step(MENTOR, "result_mark"),

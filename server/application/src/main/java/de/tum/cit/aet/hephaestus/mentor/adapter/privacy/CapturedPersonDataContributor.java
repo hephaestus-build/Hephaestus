@@ -57,7 +57,8 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
         var rows = store.export(selection, frozenScope);
         if (store.store().equals("review_item")) return reviewItems(rows, selection, frozenScope);
         String ownerTable = switch (store.store()) {
-            case "result", "problem", "result_mark" -> "result";
+            case "result", "evidence", "sighting", "result_mark" -> "result";
+            case "problem" -> "problem";
             case "feedback",
                     "feedback_basis",
                     "feedback_response",
@@ -82,11 +83,11 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
                 .toList();
     }
 
-    /** A citation names who wrote the quoted words by their account. An export names only the person's own account. */
+    /** A quote names who wrote the quoted words by their account. An export names only the person's own account. */
     private static JsonNode withoutOtherWriters(JsonNode row, @Nullable Long accountId) {
-        for (var quoted : row.findParents("quote"))
-            if (quoted instanceof ObjectNode citation
-                    && !Objects.toString(accountId).equals(citation.path("by").asString(""))) citation.remove("by");
+        var author = row.path("author_account_id");
+        if (row instanceof ObjectNode quote && author.isNumber() && !Objects.equals(author.asLong(), accountId))
+            quote.remove("author_account_id");
         return row;
     }
 
@@ -105,7 +106,7 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
                         + " JOIN jsonb_populate_recordset(NULL::review_item,CAST(:rows AS jsonb)) t"
                         + " USING(workspace_id,review_id,practice_id,item_id)"
                         + " GROUP BY r.workspace_id,r.review_id,r.practice_id,r.item_id"
-                        + " HAVING bool_and(coalesce(r.person_account_id=:account,false)"
+                        + " HAVING bool_and(coalesce(r.about_account_id=:account,false)"
                         + " OR r.review_id=ANY(:boardReviews))",
                 Map.of(
                         "rows",
@@ -139,11 +140,18 @@ final class CapturedPersonDataContributor implements PersonDataCatalog.Store, Pe
                 .map(row -> UUID.fromString(row.asString()))
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) return Set.of();
-        // A result of a board review names no person and belongs to the requester.
-        String ofBoardReview = table.equals("result") ? " OR t.review_id=ANY(:boardReviews)" : "";
+        // A result of a board review names no person and belongs to the requester. A problem is the person's when a
+        // result of theirs says something about it.
+        String ofThePerson = "(t.about_account_id=:account OR t.review_id=ANY(:boardReviews))";
+        String owned = switch (table) {
+            case "result" -> "SELECT t.id FROM result t WHERE " + ofThePerson + " AND t.id=ANY(:ids)";
+            case "problem" ->
+                "SELECT DISTINCT s.problem_id AS id FROM sighting s JOIN result t ON t.id=s.result_id"
+                        + " AND t.workspace_id=s.workspace_id WHERE " + ofThePerson + " AND s.problem_id=ANY(:ids)";
+            default -> "SELECT t.id FROM " + table + " t WHERE t.person_account_id=:account AND t.id=ANY(:ids)";
+        };
         return Set.copyOf(jdbc.query(
-                "SELECT t.id FROM " + table + " t WHERE (t.person_account_id=:account" + ofBoardReview
-                        + ") AND t.id=ANY(:ids) AND t.workspace_id=ANY(:workspaces)",
+                owned + " AND t.workspace_id=ANY(:workspaces)",
                 Map.of(
                         "account",
                         accountId,

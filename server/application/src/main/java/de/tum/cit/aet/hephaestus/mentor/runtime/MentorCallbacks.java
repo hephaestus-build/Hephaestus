@@ -165,7 +165,7 @@ public class MentorCallbacks implements SessionCallbacks {
         if (!(results.hold(workspace, List.of(id)).get(id) instanceof Results.Held.Stands))
             throw new SecurityException();
         var row = rows.findByIdAndWorkspaceId(id, workspace).orElseThrow(SecurityException::new);
-        if (!Objects.equals(row.getDeveloperId(), b.account())
+        if (!Objects.equals(row.getAboutAccountId(), b.account())
                 || !row.getReviewId().equals(review)) throw new SecurityException();
         String work = Long.toString(row.getItemId());
         if (write) {
@@ -183,7 +183,7 @@ public class MentorCallbacks implements SessionCallbacks {
                 .put("run", receipt.runId().toString())
                 .put("result", id.toString())
                 .put("work", work)
-                .put("revision", row.getItemVersion())
+                .put("revision", row.getRevision())
                 .put("outcome", row.getOutcome().name())
                 .put("summary", row.getSummary())
                 .put("explanation", row.getExplanation());

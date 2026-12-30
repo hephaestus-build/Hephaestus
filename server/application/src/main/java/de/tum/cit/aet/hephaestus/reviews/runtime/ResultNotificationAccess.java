@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -127,9 +128,9 @@ class ResultNotificationAccess implements AcceptedResultAccess {
         var review = locked.review();
         var result = results.findByIdAndWorkspaceId(event.resultId(), ws).orElse(null);
         if (result == null
-                || result.getEndedAt() != null
+                || !results.findReplacedIds(ws, new UUID[] {event.resultId()}).isEmpty()
                 || !result.getReviewId().equals(review.getId())
-                || !Objects.equals(recipient(review, result.getDeveloperId()), event.accountId())
+                || !Objects.equals(recipient(review, result.getAboutAccountId()), event.accountId())
                 || marks.existsByWorkspaceIdAndResultIdAndKindAndRemovedAtIsNull(
                         ws, event.resultId(), ResultMarkKind.INCORRECT)
                 || modes.effectiveModes(ws, List.of(result.getPracticeId()))

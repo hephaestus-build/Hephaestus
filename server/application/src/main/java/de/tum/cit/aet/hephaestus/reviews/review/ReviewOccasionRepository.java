@@ -61,15 +61,6 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
             nativeQuery = true)
     long settled(long workspaceId, long itemId, UUID[] ids);
 
-    @Query(value = """
-        INSERT INTO review_occasion(id,workspace_id,item_id,state,decided_at,retry_at,waiting_since)
-        VALUES (:id,:workspaceId,:itemId,'OBSERVED',:now,:now,:now)
-        ON CONFLICT (workspace_id,item_id) WHERE event_id IS NULL
-        DO UPDATE SET retry_at=:now,claim_id=NULL,claim_until=NULL,source_unavailable=false
-        RETURNING id
-        """, nativeQuery = true)
-    UUID observe(long workspaceId, long itemId, UUID id, Instant now);
-
     @WorkspaceAgnostic("The migration lock applies to every workspace and reads no table.")
     @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
     boolean maintenanceBarrierLifted();
@@ -90,12 +81,6 @@ public interface ReviewOccasionRepository extends Repository<ReviewOccasion, UUI
         FOR UPDATE
         """, nativeQuery = true)
     Optional<UUID> lockClaim(long workspaceId, long itemId, UUID id, UUID claim, Instant now);
-
-    @Modifying
-    @Query(value = """
-        DELETE FROM review_occasion WHERE workspace_id=:workspaceId AND id=:id AND event_id IS NULL AND claim_id=:claim
-        """, nativeQuery = true)
-    void observed(long workspaceId, UUID id, UUID claim);
 
     @Modifying
     @Query(value = """

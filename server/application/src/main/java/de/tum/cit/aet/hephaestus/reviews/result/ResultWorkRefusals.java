@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
-import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -47,7 +46,8 @@ class ResultWorkRefusals {
 
     /** What tells which part of its work a result could read. */
     interface SourceReads {
-        List<Problem> problems(ResultFacts result);
+        /** Where the problems that the result saw are quoted. */
+        List<EvidenceRepository.ProblemQuote> problemQuotes(ResultFacts result);
 
         /** Empty when the result names no practice version, or its definition cannot be read. */
         Optional<Set<SourceKind>> declaredSources(ResultFacts result);
@@ -108,7 +108,7 @@ class ResultWorkRefusals {
      * subjects of the work, and the developer need not be one of them.
      */
     static boolean developerPermits(ResultFacts result, SourceReadAudience audience, Reads reads) {
-        var developerId = result.developerId();
+        var developerId = result.about().accountId();
         return developerId == null || accountPermits(developerId, audience, reads);
     }
 
@@ -119,7 +119,7 @@ class ResultWorkRefusals {
 
     /** The developer whom the result is about, if any. */
     static Set<Long> developers(ResultFacts result) {
-        var developerId = result.developerId();
+        var developerId = result.about().accountId();
         return developerId == null ? Set.of() : Set.of(developerId);
     }
 
@@ -221,13 +221,11 @@ class ResultWorkRefusals {
         try {
             if (kinds != null)
                 consulted = kinds.stream().map(SourceKind::new).collect(Collectors.toCollection(HashSet::new));
-            for (var problem : reads.problems(result))
-                for (var citation : problem.getCitations()) {
-                    var kind = citation.path("sourceKind");
-                    if (consulted != null && kind.isString()) consulted.add(new SourceKind(kind.asString()));
-                    var path = citation.path("path");
-                    if (path.isString()) cited.add(path.asString());
-                }
+            for (var quote : reads.problemQuotes(result)) {
+                if (consulted != null) consulted.add(new SourceKind(quote.source()));
+                var path = quote.path();
+                if (path != null) cited.add(path);
+            }
         } catch (IllegalArgumentException unreadable) {
             return Optional.empty();
         }

@@ -27,9 +27,9 @@ interface ReviewTargetRepository extends JpaRepository<ReviewTarget, UUID> {
         join Result x on x.workspaceId=t.workspaceId and x.reviewId=r.id and x.id=t.resultId
         where t.workspaceId=:workspaceId and t.resultId in :ids and t.closedAt is not null and t.closure is not null
           and r.runtimePin is not null and r.runtimeManifestId is not null
-          and t.itemId=r.itemId and t.itemId=x.itemId and x.itemVersion=r.itemVersion
+          and t.itemId=r.itemId and t.itemId=x.itemId and x.revision=r.itemVersion
           and t.practiceId=x.practiceId and t.practiceVersionId=x.practiceVersionId
-          and t.person is not distinct from x.developerId
+          and t.person is not distinct from x.aboutAccountId and t.role is not distinct from x.aboutRole
         order by r.runtimeManifestId,t.runId,t.resultId
         """)
     List<Receipt> receipts(long workspaceId, List<UUID> ids);

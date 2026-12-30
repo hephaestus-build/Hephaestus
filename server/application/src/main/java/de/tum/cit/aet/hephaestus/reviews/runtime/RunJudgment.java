@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -127,7 +128,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                 target.getPracticeVersionId(),
                 target.getItemId(),
                 assignment.version().value(),
-                target.getPerson(),
+                new About(target.getPerson(), target.getPerson() == null ? null : target.getRole()),
                 outcome,
                 summary,
                 explanation.toString(),

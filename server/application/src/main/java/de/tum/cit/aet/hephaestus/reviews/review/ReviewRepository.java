@@ -68,18 +68,19 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int pinBoardFeedback(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /**
-     * Writes the review's first seal once: its earliest result, or {@code at}. A review whose first results the
-     * previous release recorded thus keeps the earliest of them.
-     */
-    @Modifying
+    /** When each of the reviews recorded its first result. A review without a result is absent. Nothing stores it. */
     @Query(value = """
-        UPDATE review SET sealed_at = LEAST(:at, (SELECT min(s.recorded_at) FROM result s
-            WHERE s.workspace_id = review.workspace_id AND s.review_id = review.id))
-        WHERE workspace_id = :workspaceId AND id = :reviewId AND sealed_at IS NULL
+        SELECT r.review_id AS "reviewId", min(r.recorded_at) AS "at" FROM result r
+        WHERE r.workspace_id = :workspaceId AND r.review_id IN (:reviewIds) GROUP BY r.review_id
         """, nativeQuery = true)
-    int recordFirstSeal(
-            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId, @Param("at") Instant at);
+    List<FirstResult> firstResultTimes(
+            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
+
+    interface FirstResult {
+        UUID getReviewId();
+
+        Instant getAt();
+    }
 
     /**
      * Whether a later review of the item, not cancelled and not a trial, takes the practice over from this one: it
@@ -99,14 +100,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
     /**
-     * Whether newer reviews of the same item, not trials, have sealed complete or partial and judged every practice
-     * that this review judged (RV3 V6). A practice that no newer review measured keeps this review.
+     * Whether newer reviews of the same item, not trials, ended complete or partial with a result and judged every
+     * practice that this review judged (RV3 V6). A practice that no newer review measured keeps this review.
      */
     @Query(value = """
         WITH newer AS (
           SELECT r.id FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
           WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.id<>o.id
-            AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
+            AND r.ordered_at>o.ordered_at AND r.status IN ('COMPLETE','PARTIAL')
+            AND EXISTS(SELECT 1 FROM result first WHERE first.workspace_id=r.workspace_id AND first.review_id=r.id))
         SELECT EXISTS(SELECT 1 FROM newer) AND NOT EXISTS(
           SELECT 1 FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
             AND m.state='JUDGED' AND NOT EXISTS(

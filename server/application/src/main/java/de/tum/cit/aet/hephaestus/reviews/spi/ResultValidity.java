@@ -7,8 +7,8 @@ import org.jspecify.annotations.Nullable;
 public sealed interface ResultValidity {
     record Current() implements ResultValidity {}
 
-    /** A practice can change independently of the work or the end of a result. */
-    record Old(@Nullable ResultEndReason reason, boolean practiceChanged) implements ResultValidity {
+    /** A practice can change independently of the work and of a newer result. */
+    record Old(@Nullable NoLongerHolds reason, boolean practiceChanged) implements ResultValidity {
         public Old {
             if (reason == null && !practiceChanged) throw new IllegalArgumentException("An old result needs a reason");
         }

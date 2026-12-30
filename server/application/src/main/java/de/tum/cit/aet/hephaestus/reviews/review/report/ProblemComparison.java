@@ -1,25 +1,20 @@
 package de.tum.cit.aet.hephaestus.reviews.review.report;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public class ProblemComparison {
@@ -42,23 +37,35 @@ public class ProblemComparison {
                         ordinal)));
     }
 
-    public Map<String, AdmittedProblemSnapshot> itemIdentities(AdmittedResultSnapshot result) {
+    /**
+     * The key of each problem of an answer, by the problem's position: what makes it the same problem at the next
+     * revision. The workflow's own key comes first, then the first quote. A problem without either is known by its
+     * statement. Two problems with one quote or one statement differ by their order.
+     */
+    public Map<Integer, String> keys(ResultCandidate answer) {
         var ordinals = new HashMap<String, Integer>();
-        var keys = new LinkedHashMap<String, AdmittedProblemSnapshot>();
-        for (var problem : result.problems()) {
-            // Proof from before 1.0 can hold a problem without a citation: with no key either, it has no identity.
-            if (problem.candidate().citations().isEmpty()) {
-                if (problem.candidate().key() != null)
-                    keys.put("key:" + problem.candidate().key(), problem);
+        var keys = new LinkedHashMap<Integer, String>();
+        for (var problem : answer.problems().stream()
+                .sorted(Comparator.comparingInt(ProblemCandidate::position))
+                .toList()) {
+            if (problem.key() != null || !problem.citations().isEmpty()) {
+                int ordinal = problem.key() != null
+                        ? 0
+                        : ordinals.merge(
+                                        normalize(problem.citations().getFirst().quote()), 1, Integer::sum)
+                                - 1;
+                keys.put(problem.position(), identity(answer.practiceId(), answer.itemId(), problem, ordinal));
                 continue;
             }
-            var first = problem.candidate().citations().getFirst();
-            String quote = normalize(first.quote());
-            int ordinal = problem.candidate().key() == null ? ordinals.merge(quote, 1, Integer::sum) - 1 : 0;
+            var statement = normalize(problem.summary());
             keys.put(
-                    identity(
-                            result.candidate().practiceId(), result.candidate().itemId(), problem.candidate(), ordinal),
-                    problem);
+                    problem.position(),
+                    "statement-1:"
+                            + sha256(json.writeValueAsString(List.of(
+                                    Long.toString(answer.practiceId()),
+                                    Long.toString(answer.itemId()),
+                                    statement,
+                                    ordinals.merge("statement:" + statement, 1, Integer::sum) - 1))));
         }
         return keys;
     }
@@ -69,45 +76,6 @@ public class ProblemComparison {
                 .collect(Collectors.joining("\n"));
     }
 
-    public String itemContent(ProblemCandidate problem) {
-        var body = json.createObjectNode();
-        body.put("severity", problem.severity().name());
-        body.put("summary", problem.summary());
-        body.put("explanation", problem.explanation());
-        body.set("nextStep", json.valueToTree(problem.nextStep()));
-        body.set("basis", json.valueToTree(problem.basis()));
-        var citations = body.putArray("citations");
-        for (var c : problem.citations()) {
-            var citation = json.valueToTree(c).deepCopy();
-            if (citation instanceof ObjectNode object) {
-                object.remove("startLine");
-                object.remove("endLine");
-                object.remove("verification");
-                // The anchor names the version that the review read, which every later version changes.
-                object.remove("anchor");
-                object.remove("commit");
-            }
-            citations.add(citation);
-        }
-        return sha256(json.writeValueAsString(canonical(body)));
-    }
-
-    public JsonNode canonical(JsonNode value) {
-        if (value.isObject()) {
-            Map<String, JsonNode> fields = new TreeMap<>();
-            value.properties().forEach(e -> fields.put(e.getKey(), canonical(e.getValue())));
-            var object = json.createObjectNode();
-            fields.forEach(object::set);
-            return object;
-        }
-        if (value.isArray()) {
-            var array = json.createArrayNode();
-            value.forEach(v -> array.add(canonical(v)));
-            return array;
-        }
-        return value;
-    }
-
     public static String sha256(String text) {
         try {
             return HexFormat.of()
@@ -115,12 +83,5 @@ public class ProblemComparison {
         } catch (NoSuchAlgorithmException failure) {
             throw new IllegalStateException(failure);
         }
-    }
-
-    public static boolean provesAbsence(ResultCandidate previous, ResultCandidate current) {
-        return !previous.itemVersion().equals(current.itemVersion())
-                && previous.itemId() == current.itemId()
-                && previous.practiceId() == current.practiceId()
-                && (current.outcome() == ResultOutcome.MET || current.outcome() == ResultOutcome.NOT_MET);
     }
 }

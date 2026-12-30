@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.result.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -97,12 +96,6 @@ public record ResultDetailDTO(
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         WorkflowFacts facts,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Instant endedAt,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        ResultEndReason endReason,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<OwnFeedbackRefDTO> feedback) {
     public ResultDetailDTO {

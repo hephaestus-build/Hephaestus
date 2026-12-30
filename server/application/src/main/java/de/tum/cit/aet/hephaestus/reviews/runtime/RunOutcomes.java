@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmission;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
@@ -55,7 +55,7 @@ class RunOutcomes {
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final FeedbackModeQuery modes;
-    private final ResultClaimWriter claims;
+    private final ResultAdmission admission;
     private final ReviewClosure closure;
     private final JsonMapper json;
     private final ApplicationEventPublisher events;
@@ -153,10 +153,23 @@ class RunOutcomes {
         if (practice.getSealedFeedbackMode() == null)
             practice.setSealedFeedbackMode(modes.effectiveModes(ws, List.of(target.getPracticeId()))
                     .getOrDefault(target.getPracticeId(), FeedbackMode.OFF));
-        var result = claims.write(ws, review, candidate, now, CapturedTextProbe.NONE, null);
+        var workflow = locked.run().getVersion();
+        var admitted = admission.admit(
+                ws,
+                review,
+                new ResultAdmission.Closed(
+                        candidate,
+                        target.getId(),
+                        target.getRunId(),
+                        text(workflow, "workflow"),
+                        Long.parseLong(text(workflow, "id")),
+                        null,
+                        CapturedTextProbe.NONE),
+                now);
+        var result = admitted.result();
         if (item.getState() == ReviewItemState.LISTED) item.judge();
         var person = ResultNotificationAccess.recipient(review, target.getPerson());
-        if (person != null && result.getEndedAt() == null && practice.getSealedFeedbackMode() != FeedbackMode.OFF) {
+        if (person != null && admitted.lapsed() == null && practice.getSealedFeedbackMode() != FeedbackMode.OFF) {
             if (review.getAudience() == ReviewAudience.BOARD) {
                 var producer = reviews.findFeedbackProducer(ws, review.getId());
                 if (producer.isEmpty()) require(reviews.pinBoardFeedback(ws, review.getId()) == 1, "stale");

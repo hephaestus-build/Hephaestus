@@ -238,9 +238,7 @@ public class ReviewServiceImpl implements ReviewService {
         if (claim == null)
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.REQUEST_CONFLICT, "The review occasion has no claim.");
-        if (claim.observation()
-                || (!claim.id().equals(request.eventId())
-                        && !request.coalesced().contains(claim.id()))
+        if ((!claim.id().equals(request.eventId()) && !request.coalesced().contains(claim.id()))
                 || !events.owns(request.workspaceId(), request.itemId(), claim))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.PRACTICES_CHANGED, "The review occasion claim expired.");

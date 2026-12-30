@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import io.micrometer.core.instrument.Tags;
@@ -73,12 +72,10 @@ public class ReviewDue {
         var claim = transactions.write(() -> acquire(workspace, item, id, token, now, enabled, retired));
         if (claim == null) return;
         try {
-            if (claim.observation()) worker.on(new ItemSourceObserved(workspace, item), claim);
-            else worker.on(new ItemEventRecorded(workspace, id, item), claim);
+            worker.on(new ItemEventRecorded(workspace, id, item), claim);
             transactions.run(() -> {
-                if (!decisions.owns(workspace, item, claim)) return;
-                if (claim.observation()) occasions.observed(workspace, id, token);
-                else occasions.release(workspace, id, token, clock.instant().plus(properties.pendingRetryAfter()));
+                if (decisions.owns(workspace, item, claim))
+                    occasions.release(workspace, id, token, clock.instant().plus(properties.pendingRetryAfter()));
             });
         } catch (RuntimeException failure) {
             boolean unavailable = failure instanceof ItemCaptureException capture
@@ -88,7 +85,7 @@ public class ReviewDue {
                 owners.ofWorkspaceJob(workspace);
                 var failedAt = clock.instant();
                 var retryAt = failedAt.plus(Duration.ofMinutes(5));
-                if (occasions.failed(workspace, id, token, failedAt, retryAt, unavailable) == 1 && !claim.observation())
+                if (occasions.failed(workspace, id, token, failedAt, retryAt, unavailable) == 1)
                     kind.ifPresent(known -> decisions.postponeWindow(workspace, item, known, id, retryAt));
             });
             log.atWarn()
@@ -106,25 +103,21 @@ public class ReviewDue {
         if (items.lockIfPresent(workspace, item).isEmpty()) return null;
         var row = decisions.lockDue(workspace, item, id).orElse(null);
         if (row == null) return null;
-        boolean observation = row.getState().equals("OBSERVED");
-        if (!observation) {
-            var state = ItemEventState.valueOf(row.getState());
-            if (state.isTerminal() && row.getRetryAt() == null) {
-                occasions.retire(workspace, id, retired);
-                return null;
-            }
-            if (!state.isTerminal()
-                    && !Objects.requireNonNull(row.getOccurredAt())
-                            .isAfter(now.minus(properties.pendingLapseAfter()))) {
-                var reason = row.getReason() == null ? null : ReviewRequestReason.valueOf(row.getReason());
-                var decision = (OccasionSettlement.Next.Decide) OccasionSettlement.next(
-                                state, OccasionSettlement.Role.NEWEST, OccasionSettlement.Outcome.EXPIRED, reason)
-                        .orElseThrow();
-                decisions.decide(workspace, id, state, decision.state(), decision.reason());
-            }
+        var state = ItemEventState.valueOf(row.getState());
+        if (state.isTerminal() && row.getRetryAt() == null) {
+            occasions.retire(workspace, id, retired);
+            return null;
+        }
+        if (!state.isTerminal()
+                && !Objects.requireNonNull(row.getOccurredAt()).isAfter(now.minus(properties.pendingLapseAfter()))) {
+            var reason = row.getReason() == null ? null : ReviewRequestReason.valueOf(row.getReason());
+            var decision = (OccasionSettlement.Next.Decide) OccasionSettlement.next(
+                            state, OccasionSettlement.Role.NEWEST, OccasionSettlement.Outcome.EXPIRED, reason)
+                    .orElseThrow();
+            decisions.decide(workspace, id, state, decision.state(), decision.reason());
         }
         return occasions.claim(workspace, item, id, token, now, now.plus(Duration.ofMinutes(10)), enabled) == 1
-                ? new ReviewRequest.OccasionClaim(id, token, observation)
+                ? new ReviewRequest.OccasionClaim(id, token)
                 : null;
     }
 }

@@ -150,7 +150,7 @@ public class PracticeProfileReviewService {
         var review = reviews.require(ws.id(), id);
         if (!BoardAudience.shown(review)) throw new EntityNotFoundException("Review", id.toString());
         var rows = results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(ws.id(), id).stream()
-                .filter(r -> Objects.equals(r.getDeveloperId(), account))
+                .filter(r -> Objects.equals(r.getAboutAccountId(), account))
                 .toList();
         var facts = rows.stream().map(Result::facts).toList();
         var permitted = authorization.permitsAll(ws.id(), facts, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
