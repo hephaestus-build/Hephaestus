@@ -332,7 +332,6 @@ await test("an open question is in the picture until it ends, and a second send 
 		"Who can say why the retry has no limit?",
 		{
 			expects: "answer",
-			urgency: "now",
 		},
 	);
 	const first = sent(db, work7, onWork, question, "ask-1");
@@ -343,7 +342,6 @@ await test("an open question is in the picture until it ends, and a second send 
 	assert.deepEqual(
 		db
 			.takeWakes()
-			.filter((wake) => wake.urgency === "now")
 			.map((wake) => wake.session)
 			.toSorted(),
 		[jonas, mayas].toSorted(),
@@ -547,8 +545,8 @@ await test("the review of an item: what each session gets, and what stays with o
 	db.reply("pr-7", "reply-1", "t1", "P1|maya|work", "The test is in the next pull request.");
 	db.resultChanged("pr-7", "review-2", "P1", "withdrawn");
 	assert.deepEqual(
-		db.takeWakes().map((wake) => `${wake.session} ${wake.urgency}`),
-		[`${work7} next`, `${mayas} next`, `${work7} now`, `${mayas} now`],
+		db.takeWakes().map((wake) => wake.session),
+		[work7, mayas, work7, mayas],
 	);
 	// Jonas's Mentor still reads all of it with its next turn.
 	assert.equal(
@@ -858,7 +856,7 @@ await test("a comment that the tool refused, or that nobody can prove, is shown 
 		reason: "403, the app may not write here",
 	});
 	assert.equal(db.items.get("pr-7")?.intents.w1?.state, "failed");
-	assert.ok(db.takeWakes().some((wake) => wake.session === work7 && wake.urgency === "next"));
+	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
 	assert.match(picture(), /P1\|maya\|work: for maya on the work, planned \(403/u);
 
 	db.tool = "silent";
