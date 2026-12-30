@@ -389,7 +389,7 @@ class HostBoardReviewControllerIntegrationTest extends AbstractHostSessionIntegr
 
     /** A review that ended without the whole answer does not keep the member from asking again. */
     @ParameterizedTest
-    @CsvSource({"FAILED, EXECUTION_FAILED", "PARTIAL, EXECUTION_INCOMPLETE", "CANCELLED, MODEL_CHANGED"})
+    @CsvSource({"FAILED, EXECUTION_FAILED", "PARTIAL, EXECUTION_INCOMPLETE", "CANCELLED, CONTRACT_CHANGED"})
     void shouldStartANewReviewWhenTheEarlierOneEndedWithoutTheWholeAnswer(String status, String reason) {
         var stored =
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);

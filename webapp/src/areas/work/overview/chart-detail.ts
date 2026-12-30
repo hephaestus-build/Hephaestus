@@ -98,6 +98,8 @@ export interface ChartDetailTarget {
 	chart: OverviewBlock;
 	/** The filters of the drawer: empty for the card, one step further for a mark. */
 	query: WorkQuery;
+	/** The one tool whose part of the chart the detail shows: the card of a tool opens it. */
+	provider?: string;
 }
 
 const DAY_MS = 24 * 3_600_000;
@@ -260,7 +262,20 @@ export function chartDetailOf(
 	target: ChartDetailTarget,
 	typeKey: (provider: string, kind: string) => string | undefined,
 ): ChartDetailData | undefined {
-	const { providers, chart, breakdowns } = chartOf(target, overview, typeKey);
+	const ofTool = <Row extends { provider: string }>(rows: readonly Row[] | undefined) =>
+		rows?.filter((row) => target.provider === undefined || row.provider === target.provider);
+	const { providers, chart, breakdowns } = chartOf(
+		target,
+		{
+			...overview,
+			measures: ofTool(overview.measures),
+			openWork: ofTool(overview.openWork),
+			flows: ofTool(overview.flows),
+			places: ofTool(overview.places),
+			years: overview.years && { tools: ofTool(overview.years.tools) ?? [] },
+		},
+		typeKey,
+	);
 	if (chart === undefined && breakdowns === undefined) {
 		return undefined;
 	}

@@ -68,7 +68,7 @@ class GetReviewResultTool implements McpTool {
         long ws = WorkspaceContextHolder.getContext().id();
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
-        var result = service.get(ws, McpTools.requiredId(arguments, "resultId"));
+        var result = service.get(ws, McpTools.requiredId(arguments, "resultId"), account);
         var fields = McpTools.fields(mapper, result);
         // A result can also back private feedback. Follow only the links found by the shared feedback read.
         fields.keySet()

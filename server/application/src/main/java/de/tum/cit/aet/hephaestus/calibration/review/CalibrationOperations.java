@@ -44,13 +44,13 @@ public class CalibrationOperations {
     private final RuntimeClient client;
     private final JsonMapper json;
 
-    private void authorize(long ws, long account, Object input, boolean sensitive) {
+    void authorize(long ws, long account, Object input, boolean sensitive) {
         authorize(ws, account);
         validate(input);
         if (sensitive) assurance.require(true);
     }
 
-    private void authorize(long ws, long account) {
+    void authorize(long ws, long account) {
         if (PersonAct.fromPrincipal().requireSelf() != account || !access.mayAdminister(ws, account))
             throw new IllegalArgumentException("denied");
     }
@@ -66,7 +66,7 @@ public class CalibrationOperations {
         if (!validator.validate(input).isEmpty()) throw invalid();
     }
 
-    private static InvalidInputException invalid() {
+    static InvalidInputException invalid() {
         return new InvalidInputException("Check the workflow, version and inputs for this action.");
     }
 
@@ -158,6 +158,10 @@ public class CalibrationOperations {
     }
 
     TrialViewDTO experiment(long ws, long account, CalibrationDTO.TryVersionDTO body) {
+        return experiment(ws, account, body, null);
+    }
+
+    TrialViewDTO experiment(long ws, long account, CalibrationDTO.TryVersionDTO body, @Nullable UUID testRun) {
         validate(body);
         if (body.sessionId() != null) sessions.scope(ws, account, body.sessionId(), body.workflow(), body.caseId());
         var state = drafts.read(ws, account, body.workflow(), body.version(), false);
@@ -171,6 +175,7 @@ public class CalibrationOperations {
         if (state.active() != null) spec.put("base", state.active());
         spec.set("practices", json.valueToTree(state.practices()));
         if (body.sessionId() != null) spec.put("sessionId", body.sessionId().toString());
+        if (testRun != null) spec.put("testRun", testRun.toString());
         if (body.mode().equals("probe") != (body.source() != null)) throw invalid();
         if (body.source() != null) spec.set("probe", client.compile(ws, account, body.workflow(), body.source()));
         if (body.sourceRun() != null) {

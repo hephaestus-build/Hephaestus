@@ -286,6 +286,26 @@ it("opens the work of a query as a level, an item on top with the rows' order, a
 	expect(router.state.location.search.detail).toBeUndefined();
 });
 
+it("opens the detail of a chart in the list level and keeps its period in the level's own id", async () => {
+	server.use(http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })));
+	const { router } = renderRouteAtWithRouter(`${timeline}&detail=list:chart=measures`);
+	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	// The detail starts with the period of the page, and the page keeps its own.
+	const week = await level.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
+	expect(level.getByRole("radio", { name: "3 months" }).getAttribute("aria-checked")).toBe("true");
+	const entry = router.history.location.state.__TSR_index;
+
+	const user = userEvent.setup();
+	await user.click(week);
+	await waitFor(() =>
+		expect(router.state.location.search.detail).toBe("list:chart=measures&period=week"),
+	);
+	expect(router.history.location.state.__TSR_index).toBe(entry);
+	expect(router.state.location.search.range).toBe("90d");
+	const changed = await screen.findByRole("radio", { name: "Week" }, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(changed.getAttribute("aria-checked")).toBe("true"));
+});
+
 it("opens the exact heading of a document and returns to the full text", async () => {
 	const title = "Bus #3: 50% & rail";
 	const reference = exampleReference({

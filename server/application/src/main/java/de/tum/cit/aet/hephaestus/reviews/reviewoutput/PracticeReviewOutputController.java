@@ -82,7 +82,7 @@ public class PracticeReviewOutputController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewResult", summary = "Get a review result")
     public ReviewResultDetailDTO result(WorkspaceContext ws, @PathVariable UUID resultId) {
-        return query.get(ws.id(), resultId);
+        return query.get(ws.id(), resultId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @GetMapping("/problems")
@@ -112,7 +112,8 @@ public class PracticeReviewOutputController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewProblem", summary = "Get a review problem")
     public ReviewProblemDetailDTO problem(WorkspaceContext ws, @PathVariable UUID problemId) {
-        return query.problem(ws.id(), problemId);
+        return query.problem(
+                ws.id(), problemId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     @GetMapping("/results/{resultId}/marks")

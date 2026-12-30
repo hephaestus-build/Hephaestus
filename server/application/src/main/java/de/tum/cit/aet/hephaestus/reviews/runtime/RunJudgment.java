@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -29,9 +33,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-record RunJudgment(Map<String, PinnedSources.Entry> sources) {
+record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuery accounts) {
     static List<String> required(PinnedPractice practice) {
         return practice.reads().stream()
                 .filter(r -> r.need() != ReadNeed.OPTIONAL)
@@ -168,6 +173,24 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                 quote.path("to").intValue(),
                 value,
                 proof,
-                null);
+                null,
+                null,
+                null,
+                null,
+                null,
+                writers(entry.writers()));
+    }
+
+    /** The account that holds the link, also a disabled one: an unlinked person is still the writer. */
+    private @Nullable QuoteWriters writers(List<PersonIdentity> writers) {
+        if (writers.isEmpty()) return null;
+        return new QuoteWriters(
+                writers.stream().map(SourceDependencies::writer).toList(),
+                writers.stream()
+                        .flatMap(writer -> accounts
+                                .resolveHolderAccountId(writer.providerId(), writer.subject(), writer.providerTeamId())
+                                .stream())
+                        .distinct()
+                        .toList());
     }
 }

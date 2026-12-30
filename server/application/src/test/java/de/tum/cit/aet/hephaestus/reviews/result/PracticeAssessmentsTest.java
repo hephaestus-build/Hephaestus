@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
-import de.tum.cit.aet.hephaestus.reviews.spi.DeveloperPracticeStandings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
@@ -34,8 +33,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 class PracticeAssessmentsTest extends BaseUnitTest {
     private final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
-    private final PracticeAssessments port = new PracticeAssessments(
-            history, assignments, mock(RegisteredItemLabels.class), mock(DeveloperPracticeStandings.class));
+    private final PracticeAssessments port =
+            PracticeAssessmentsFixture.assessments(history, assignments, mock(RegisteredItemLabels.class));
 
     @Test
     void shouldReportMoreHistoryWhenUnreadableRowsAtTheLimitAreOmitted() {

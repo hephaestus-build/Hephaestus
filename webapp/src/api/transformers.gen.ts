@@ -145,6 +145,8 @@ import type {
 	GetSlackUserPreferencesResponse,
 	GetSourceActivityResponse,
 	GetSourceActivitySummaryResponse,
+	GetWorkCountsResponse,
+	GetWorkDurationsResponse,
 	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceMembershipResponse,
@@ -6222,23 +6224,87 @@ export const getSourceActivitySummaryResponseTransformer = async (
 	return data;
 };
 
-const admittedWorkItemSchemaResponseTransformer = (data: any) => {
-	if (data.lastActivityAt) {
-		data.lastActivityAt = new Date(data.lastActivityAt);
+const workCountGroupSchemaResponseTransformer = (data: any) => {
+	if (data.latest) {
+		data.latest = new Date(data.latest);
 	}
-	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	if (data.oldest) {
+		data.oldest = new Date(data.oldest);
+	}
 	return data;
 };
 
-const cursorPageDtoAdmittedWorkItemSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => admittedWorkItemSchemaResponseTransformer(item));
+const workCountsSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	if (data.from) {
+		data.from = new Date(data.from);
+	}
+	data.groups = data.groups.map((item: any) => workCountGroupSchemaResponseTransformer(item));
+	if (data.to) {
+		data.to = new Date(data.to);
+	}
+	return data;
+};
+
+export const getWorkCountsResponseTransformer = async (
+	data: any,
+): Promise<GetWorkCountsResponse> => {
+	data = workCountsSchemaResponseTransformer(data);
+	return data;
+};
+
+const workDurationsSchemaResponseTransformer = (data: any) => {
+	data.asOf = new Date(data.asOf);
+	return data;
+};
+
+export const getWorkDurationsResponseTransformer = async (
+	data: any,
+): Promise<GetWorkDurationsResponse> => {
+	data = workDurationsSchemaResponseTransformer(data);
+	return data;
+};
+
+const personRefSchemaResponseTransformer = (data: any) => {
+	data.account = visibleReferenceSchemaResponseTransformer(data.account);
+	return data;
+};
+
+const workPersonSchemaResponseTransformer = (data: any) => {
+	data.person = personRefSchemaResponseTransformer(data.person);
+	return data;
+};
+
+const workItemRowSchemaResponseTransformer = (data: any) => {
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	if (data.lastEventAt) {
+		data.lastEventAt = new Date(data.lastEventAt);
+	}
+	if (data.mergedAt) {
+		data.mergedAt = new Date(data.mergedAt);
+	}
+	if (data.openedAt) {
+		data.openedAt = new Date(data.openedAt);
+	}
+	data.people = data.people.map((item: any) => workPersonSchemaResponseTransformer(item));
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	if (data.reviewRequestedAt) {
+		data.reviewRequestedAt = new Date(data.reviewRequestedAt);
+	}
+	return data;
+};
+
+const cursorPageDtoWorkItemRowSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => workItemRowSchemaResponseTransformer(item));
 	return data;
 };
 
 export const listWorkItemsResponseTransformer = async (
 	data: any,
 ): Promise<ListWorkItemsResponse> => {
-	data = cursorPageDtoAdmittedWorkItemSchemaResponseTransformer(data);
+	data = cursorPageDtoWorkItemRowSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -6286,6 +6352,16 @@ const workCheckRunsSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const workCommitSchemaResponseTransformer = (data: any) => {
+	data.authoredAt = new Date(data.authoredAt);
+	return data;
+};
+
+const workCommitsSchemaResponseTransformer = (data: any) => {
+	data.commits = data.commits.map((item: any) => workCommitSchemaResponseTransformer(item));
+	return data;
+};
+
 const workReplySchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	return data;
@@ -6301,13 +6377,46 @@ const workDiscussionsSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const gitHubMergeSchemaResponseTransformer = (data: any) => {
+	if (data.mergedAt) {
+		data.mergedAt = new Date(data.mergedAt);
+	}
+	return data;
+};
+
+const workMilestoneSchemaResponseTransformer = (data: any) => {
+	if (data.dueOn) {
+		data.dueOn = new Date(data.dueOn);
+	}
+	return data;
+};
+
 const gitHubDetailSchemaResponseTransformer = (data: any) => {
 	if (data.checkRuns) {
 		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
 	}
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	if (data.commits) {
+		data.commits = workCommitsSchemaResponseTransformer(data.commits);
+	}
 	data.discussions = workDiscussionsSchemaResponseTransformer(data.discussions);
 	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	if (data.merge) {
+		data.merge = gitHubMergeSchemaResponseTransformer(data.merge);
+	}
+	if (data.milestone) {
+		data.milestone = workMilestoneSchemaResponseTransformer(data.milestone);
+	}
 	data.work = workItemSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const gitLabMergeSchemaResponseTransformer = (data: any) => {
+	if (data.mergedAt) {
+		data.mergedAt = new Date(data.mergedAt);
+	}
 	return data;
 };
 
@@ -6315,9 +6424,29 @@ const gitLabDetailSchemaResponseTransformer = (data: any) => {
 	if (data.checkRuns) {
 		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
 	}
+	if (data.closedAt) {
+		data.closedAt = new Date(data.closedAt);
+	}
+	if (data.commits) {
+		data.commits = workCommitsSchemaResponseTransformer(data.commits);
+	}
 	data.discussions = workDiscussionsSchemaResponseTransformer(data.discussions);
 	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	if (data.merge) {
+		data.merge = gitLabMergeSchemaResponseTransformer(data.merge);
+	}
+	if (data.milestone) {
+		data.milestone = workMilestoneSchemaResponseTransformer(data.milestone);
+	}
 	data.work = workItemSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const admittedWorkItemSchemaResponseTransformer = (data: any) => {
+	if (data.lastActivityAt) {
+		data.lastActivityAt = new Date(data.lastActivityAt);
+	}
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
 	return data;
 };
 

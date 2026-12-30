@@ -358,12 +358,12 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 result = ReviewRunFixture.export(
                         json, details, resultDetails, history, workspace, author, review, run, graph);
                 permitted.set(false);
-                var hidden = resultDetails.get(workspace, result);
+                var hidden = resultDetails.get(workspace, result, author);
                 assertThat(hidden.evidenceHidden()).isTrue();
                 assertThat(hidden.summary()).isNull();
                 assertThat(hidden.evidence()).isNull();
                 permitted.set(true);
-                assertThat(resultDetails.get(workspace, result).evidenceHidden())
+                assertThat(resultDetails.get(workspace, result, author).evidenceHidden())
                         .isFalse();
             } finally {
                 SecurityContextHolder.setContext(previous);
@@ -385,7 +385,8 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                     .isEmpty();
             assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
             assertThat(history.step(reader, run, step)).isEqualTo(new RunDetailDTO("deleted", null));
-            assertThatThrownBy(() -> resultDetails.get(workspace, result)).isInstanceOf(EntityNotFoundException.class);
+            assertThatThrownBy(() -> resultDetails.get(workspace, result, author))
+                    .isInstanceOf(EntityNotFoundException.class);
             assertThat(history.evidence(reader, run, target)).isEqualTo(new RunDetailDTO("deleted", null));
         } else {
             var detail = details.detailForRequester(workspace, review, author);
@@ -466,7 +467,8 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         null,
                         List.of(),
                         new SourceKind("scm.pull-request.diff"),
-                        CitationSide.NEW))
+                        CitationSide.NEW,
+                        List.of()))
                 .toList();
         when(sources.capture(eq(owner), eq(work), anyString())).thenAnswer(call -> {
             String revision = call.getArgument(2);

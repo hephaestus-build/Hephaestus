@@ -83,6 +83,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".delivery.spi",
                     BASE_PACKAGE + ".practices.spi",
                     BASE_PACKAGE + ".reviews.spi",
+                    BASE_PACKAGE + ".work.contract",
                     BASE_PACKAGE + ".workspaces.authority.spi",
                     BASE_PACKAGE + ".workspaces.contract",
                     BASE_PACKAGE + ".workspaces.spi",
@@ -99,6 +100,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.data.repository",
                     "org.springframework.data.repository.query",
                     // Component wiring, request mapping, scheduling and transactions.
+                    "net.javacrumbs.shedlock.spring.annotation",
                     "org.springframework.boot.context.properties",
                     "org.springframework.core.annotation",
                     "org.springframework.scheduling.annotation",

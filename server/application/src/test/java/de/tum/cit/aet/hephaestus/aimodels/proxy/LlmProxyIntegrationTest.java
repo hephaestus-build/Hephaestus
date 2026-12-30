@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
@@ -67,7 +66,6 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
-import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -257,12 +255,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmModelPriceRepository modelPrices;
-
-    @Autowired
-    private LlmUsageRepricingSweeper repricing;
-
-    @Autowired
-    private InstanceLlmSettingsRepository egressSettings;
 
     private JobTokenAuthenticationFilter filter;
     private Workspace workspace;

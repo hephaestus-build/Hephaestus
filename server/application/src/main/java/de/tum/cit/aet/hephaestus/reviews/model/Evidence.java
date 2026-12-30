@@ -15,15 +15,17 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
  * One quote that a result rests on. It names the quoted work by item, revision and part, so a reader is asked whether
- * they may open that work now, and an erasure finds each quote of an account.
+ * they may open that work now, and an erasure finds each quote of a person.
  *
  * <p>The quote's text has an end of its own. It goes when the quoted item or passage is deleted in the tool, when the
- * content of its connection is removed, and with the erasure of the account that wrote it. The row and its digest stay.
+ * content of its connection is removed, and with the erasure of a person who wrote it. The row and its digest stay.
  */
 @Entity
 @Immutable
@@ -40,7 +42,6 @@ import org.springframework.modulith.NamedInterface;
         },
         indexes = {
             @Index(name = "idx_evidence_item", columnList = "workspace_id,item_id,revision"),
-            @Index(name = "idx_evidence_author", columnList = "workspace_id,author_account_id"),
             @Index(name = "idx_evidence_problem", columnList = "workspace_id,problem_id,result_id")
         })
 @Getter
@@ -132,9 +133,18 @@ public class Evidence {
     @Column(name = "source_digest", length = 64, updatable = false)
     private @Nullable String sourceDigest;
 
-    /** The tool account that wrote the quoted part, when the read named one. An erasure finds the quote by it. */
-    @Column(name = "author_account_id")
-    private @Nullable Long authorAccountId;
+    /**
+     * The key of each person whose words the quote has, when the read named them. An erasure finds the quote by a key
+     * or by an account. Two GIN indexes serve it, which an entity cannot declare.
+     */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "writer_keys", columnDefinition = "text[]")
+    private String @Nullable [] writerKeys;
+
+    /** The account of each of these persons who had one when the review read the source. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "writer_account_ids", columnDefinition = "bigint[]")
+    private Long @Nullable [] writerAccountIds;
 
     /**
      * The call of the review that read the quoted source, when the workflow named one. The workflow chooses the value,

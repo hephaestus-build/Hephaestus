@@ -727,6 +727,8 @@ class CascadeTableTest extends BaseUnitTest {
             "workflow_decision",
             "privacy_journal",
             "problem",
+            "sighting",
+            "evidence",
             "evidence_author",
             "product_feedback",
             "product_feedback_consent",

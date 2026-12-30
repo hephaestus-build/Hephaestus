@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CopyingSourceRetention;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -10,8 +11,10 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -34,13 +37,17 @@ class SessionRetention {
     private final List<CopyingSourceRetention> copyingSources;
     private final Clock clock;
 
-    /** The copies of a workspace go at the shortest retention of a source that a tool result can have copied. */
+    /**
+     * The transcripts hold what a tool read. They go at the shortest retention of a source that a tool result can have
+     * copied, and never later than a copy of the work.
+     */
     JsonNode answer(long workspace) {
         var limit = properties.feedbackRetention();
-        var copies = copyingSources.stream()
+        var sources = copyingSources.stream()
                 .map(source -> source.retentionByWorkspace().get(workspace))
-                .filter(Objects::nonNull)
-                .reduce(limit, (a, b) -> a.compareTo(b) <= 0 ? a : b);
+                .filter(Objects::nonNull);
+        var copies = Collections.min(
+                Stream.concat(Stream.of(limit, PinnedEvidence.LONGEST), sources).toList());
         var week = week(clock.instant());
         return JsonNodeFactory.instance
                 .objectNode()

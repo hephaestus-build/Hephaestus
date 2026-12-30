@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
 import { activityPeople, storyWorld } from "@/stories/world/world-api";
 
-import { coverageOf, measuresOf, newcomersOf, overviewFromReads, yearsOf } from "./overview-reads";
+import {
+	coverageOf,
+	measuresOf,
+	newcomersOf,
+	overviewFromReads,
+	requestMeasuresOf,
+	yearsOf,
+} from "./overview-reads";
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 const count = (
@@ -114,9 +121,60 @@ describe("overviewFromReads", () => {
 			},
 			coverage: undefined,
 			newcomers: undefined,
+			openWork: undefined,
 			measures: undefined,
 			years: undefined,
 		});
+	});
+});
+
+const requestWords = (provider: string) => (provider === "GITLAB" ? "Merge requests" : undefined);
+
+describe("requestMeasuresOf", () => {
+	const people = {
+		...activityPeople(storyWorld()),
+		from: day("2026-12-01"),
+		to: day("2026-12-04"),
+		actionSeries: {
+			weeks: [],
+			days: [
+				{
+					start: day("2026-12-01"),
+					actions: [
+						{ kind: "PULL_REQUEST_OPENED" as const, count: 3 },
+						{ kind: "PULL_REQUEST_MERGED" as const, count: 1 },
+					],
+				},
+				{ start: day("2026-12-03"), actions: [{ kind: "PULL_REQUEST_OPENED" as const, count: 2 }] },
+			],
+		},
+	};
+	it("counts the requests opened and merged per day in the tool's word, with every day of the period", () => {
+		const measures = requestMeasuresOf([{ provider: "GITLAB", people }], requestWords);
+		expect(measures.map((measure) => [measure.label, measure.total])).toStrictEqual([
+			["Merge requests opened", 5],
+			["Merge requests merged", 1],
+		]);
+		expect(measures[0]?.buckets.map((bucket) => bucket.count)).toStrictEqual([3, 0, 2]);
+		expect(measures[0]?.query).toBeUndefined();
+	});
+
+	it("adds the sources of one tool into one row", () => {
+		const measures = requestMeasuresOf(
+			[
+				{ provider: "GITLAB", people },
+				{ provider: "GITLAB", people },
+			],
+			requestWords,
+		);
+		expect(measures.map((measure) => [measure.key, measure.total])).toStrictEqual([
+			["GITLAB:PULL_REQUEST_OPENED", 10],
+			["GITLAB:PULL_REQUEST_MERGED", 2],
+		]);
+	});
+
+	it("has no row for a tool that does not name its requests", () => {
+		expect(requestMeasuresOf([{ provider: "GITHUB", people }], requestWords)).toStrictEqual([]);
 	});
 });
 

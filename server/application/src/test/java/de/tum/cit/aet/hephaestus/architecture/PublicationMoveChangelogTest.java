@@ -47,7 +47,8 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
             ROOT + "mentor.job" + ".FeedbackRepairWake",
             ROOT + "delivery.spi" + ".FeedbackReadbackObservedEvent",
             ROOT + "work.activity" + ".ActivityFact",
-            ROOT + "work.activity" + ".ActivityFactDelivery");
+            ROOT + "work.activity" + ".ActivityFactDelivery",
+            ROOT + "reviews.result" + ".ProblemLineageRecorded");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */

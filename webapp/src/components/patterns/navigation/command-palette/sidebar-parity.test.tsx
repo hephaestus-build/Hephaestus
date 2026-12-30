@@ -176,6 +176,7 @@ const OPENED_ELSEWHERE = new Set([
 	"/workspaces/new/gitlab",
 	// Get started and the conversation.
 	"/w/$workspaceSlug/example",
+	"/w/$workspaceSlug/mentor",
 	"/w/$workspaceSlug/onboarding",
 	// It opens the settings.
 	"/w/$workspaceSlug/admin",

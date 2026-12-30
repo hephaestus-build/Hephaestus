@@ -75,10 +75,6 @@ public class Membership {
     @Column(name = "get_started_hidden_at")
     private @Nullable Instant getStartedHiddenAt;
 
-    /** When the member last looked at Work in this workspace; without a value they never did. */
-    @Column(name = "work_visited_at")
-    private @Nullable Instant workVisitedAt;
-
     /** Whether the member answered the public activity question. The pages are removed, so nothing reads it. */
     @ColumnDefault("false")
     @Column(name = "public_activity_seen", nullable = false)

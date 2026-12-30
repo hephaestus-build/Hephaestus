@@ -1,4 +1,4 @@
-import { FilterIcon, Maximize2Icon } from "lucide-react";
+import { FilterIcon, Maximize2Icon, TableIcon } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { WorkIcon } from "@/components/icons/concept-icons";
@@ -11,6 +11,8 @@ import { address } from "@/lib/external-address";
 export interface LevelActionsProps {
 	/** The Work page with this record as its filter: a link without content. */
 	work?: ReactElement;
+	/** The table of work with the filters of this level: a link without content. */
+	table?: ReactElement;
 	/** Shows only this record in the list under the level. */
 	only?: {
 		/** The tool's word for the record, in lower case: "team", "channel". */
@@ -25,17 +27,18 @@ export interface LevelActionsProps {
 
 /**
  * The actions of a level, at the end of its path row. Each level takes those that its record has,
- * and they stand in one order: Work, Show only this, Open in the tool, Open as page. A wide header
+ * and they stand in one order: Work, Show in table, Show only this, Open in the tool, Open as page. A wide header
  * shows each in words. A narrow header shows the icons, and each icon has its words as a label.
  *
  * The width is the header's: the nearest container, `drawer-heading` in a level and `page-header`
  * on a page.
  */
-export function LevelActions({ work, only, tool, page }: LevelActionsProps) {
+export function LevelActions({ work, table, only, tool, page }: LevelActionsProps) {
 	const href = address(tool?.href)?.href;
 	return (
 		<>
 			{work !== undefined && <Action label="Work" icon={WorkIcon} render={work} />}
+			{table !== undefined && <Action label="Show in table" icon={TableIcon} render={table} />}
 			{only !== undefined && (
 				<Action label={`Show only this ${only.kind}`} icon={FilterIcon} onSelect={only.onSelect} />
 			)}

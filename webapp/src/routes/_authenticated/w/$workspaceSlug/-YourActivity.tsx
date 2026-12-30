@@ -6,8 +6,22 @@ import {
 	getWorkspaceOptions,
 	resolveReviewContextOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { periodQuery, periodFromSearch, periodSearch } from "@/areas/work/activity/activity-period";
-import { panelState, combinePanelStates, queryLoadState, type LoadState } from "@/lib/panel-state";
+import type { OwnActivitySource } from "@/api/types.gen";
+import {
+	type ActivityPeriod,
+	periodLabel,
+	periodQuery,
+	periodFromSearch,
+	periodSearch,
+	previousPeriodName,
+} from "@/areas/work/activity/activity-period";
+import {
+	combineReadFailures,
+	panelState,
+	combinePanelStates,
+	queryLoadState,
+	type LoadState,
+} from "@/lib/panel-state";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 
@@ -30,7 +44,9 @@ import {
 	SELF_WORK_LEVEL_KINDS,
 	workStack,
 } from "@/areas/work/activity/activity-search";
-import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
+import type { activitySelection } from "@/areas/work/activity/activity-source";
+import type { GroupState } from "@/areas/work/activity/ActivityGroups";
+import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import {
 	useActivityPerson,
@@ -38,9 +54,24 @@ import {
 	useActivityWork,
 	useOpenWork,
 } from "@/areas/work/hooks/use-activity";
+import {
+	openWorkIsCut,
+	openWorkTableState,
+	type OpenWorkReads,
+} from "@/areas/work/open-work-table";
+import {
+	type ActivityAccount,
+	ActivityPage,
+	type YourWorkView,
+} from "@/areas/work/overview/ActivityPage";
+import { overviewFromReads } from "@/areas/work/overview/overview-reads";
+import { groupLink } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
+import { itemLevel, listLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+import { useArtworks } from "@/integrations/registry";
 
 import { buttonVariants } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
@@ -48,7 +79,7 @@ import { pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
-import { hasText } from "@/lib/text";
+import { capitalise, hasText } from "@/lib/text";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
@@ -69,6 +100,8 @@ function notRequestable(reason?: string): Error {
 	return Object.assign(new Error(detail), { detail });
 }
 
+const HEADING_ID = "your-work-heading";
+
 /** What the reader did, and what waits for them. */
 export function YourActivity() {
 	const { workspaceSlug } = Route.useParams();
@@ -77,7 +110,8 @@ export function YourActivity() {
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const detailStack = workStack(search.detail, SELF_WORK_LEVEL_KINDS);
-	const view = search.list === "people" ? "timeline" : (search.list ?? "timeline");
+	// The page starts with the charts and the table. An address that names a list shows that list.
+	const view = search.list === "people" ? "timeline" : (search.list ?? "overview");
 	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
@@ -111,18 +145,11 @@ export function YourActivity() {
 		enabled: grouped,
 		gcTime: 0,
 	});
-	const summaryRead = useQuery({
-		...getSourceActivitySummaryOptions({
-			path: { workspaceSlug },
-			query: { ...periodQuery(period), own: true, source: selection.sourceKey },
-		}),
-		enabled:
-			selection.readOther &&
-			view === "trends" &&
-			account.status !== "loading" &&
-			account.status !== "error",
-		gcTime: 0,
-	});
+	const charts = useOwnCharts({ workspaceSlug, period, selection, view, account });
+	const groups = grouped
+		? panelState(groupedRead, (sources) => ({ status: "ready" as const, groups: sources }))
+		: undefined;
+	const openReads = openReadsOf(groups, singleAccount ? openWork : undefined);
 	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
@@ -212,18 +239,30 @@ export function YourActivity() {
 		<ActivityProvider value={provider}>
 			<ActivityPage
 				view={view}
+				headingId={HEADING_ID}
+				charts={charts.overview}
+				chartsError={charts.failure}
+				table={openReads && openWorkTableState(openReads)}
+				tableCut={openReads?.status === "ready" && openWorkIsCut(openReads.openWork)}
+				groupings={[
+					{
+						key: "type",
+						label: "Type",
+						link: <Link {...groupLink(workspaceSlug, search, "type")} />,
+					},
+				]}
+				rowItemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
+				listLink={(query) => <WorkLevelLink level={listLevel(query)} />}
+				placeLink={(key) => <WorkLevelLink level={placeLevel(key)} />}
+				itemLink={(id, at) => <WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />}
 				onViewChange={(list) => {
 					void setSearch((previous) => ({ ...previous, list }), { state: true, replace: true });
 				}}
 				toolFilter={toolFilter}
-				groups={
-					grouped
-						? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
-						: undefined
-				}
+				groups={groups}
 				summary={
 					selection.readOther && view === "trends"
-						? panelState(summaryRead, (summary) => ({ status: "ready" as const, summary }))
+						? panelState(charts.summary, (summary) => ({ status: "ready" as const, summary }))
 						: undefined
 				}
 				itemsOnly={selection.readOther && (!selection.readCode || account.status === "none")}
@@ -274,6 +313,78 @@ export function YourActivity() {
 			/>
 		</ActivityProvider>
 	);
+}
+
+interface OwnChartsRequest {
+	workspaceSlug: string;
+	period: ActivityPeriod;
+	selection: Pick<ReturnType<typeof activitySelection>, "readOther" | "sourceKey" | "choices">;
+	view: YourWorkView;
+	account: ActivityAccount;
+}
+
+/**
+ * The reads of the reader's own counts outside code: the period, for the charts and the trends,
+ * and the last year, for the calendars of the charts.
+ */
+function useOwnCharts({ workspaceSlug, period, selection, view, account }: OwnChartsRequest) {
+	const wanted = selection.readOther && account.status !== "loading" && account.status !== "error";
+	const summary = useQuery({
+		...getSourceActivitySummaryOptions({
+			path: { workspaceSlug },
+			query: { ...periodQuery(period), own: true, source: selection.sourceKey },
+		}),
+		enabled: wanted && (view === "trends" || view === "overview"),
+		gcTime: 0,
+	});
+	const onCharts = wanted && view === "overview";
+	// The calendar of each tool counts the last year, whatever period the page counts.
+	const year = useQuery({
+		...getSourceActivitySummaryOptions({
+			path: { workspaceSlug },
+			query: { range: "1y", own: true, source: selection.sourceKey },
+		}),
+		enabled: onCharts,
+		gcTime: 0,
+	});
+	// Each tool names its own counts, so the charts take the words from the tools.
+	const artwork = useArtworks(selection.choices.map((choice) => choice.provider));
+	return {
+		summary,
+		overview: overviewFromReads({
+			period: {
+				label: periodLabel(period),
+				previous: capitalise(previousPeriodName(period) ?? ""),
+			},
+			// A read that is off keeps its last answer, so a tool that left the workspace would stay on the page.
+			summary: onCharts ? summary.data : undefined,
+			year: onCharts ? year.data : undefined,
+			activityLabel: (tool, kind) => {
+				const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
+				return noun === undefined ? undefined : capitalise(noun);
+			},
+		}),
+		failure: onCharts ? combineReadFailures([summary, year]) : undefined,
+	};
+}
+
+/** The open work that the page read: one read per connection, or the one read of a single account. */
+function openReadsOf(
+	grouped: GroupState<OwnActivitySource> | undefined,
+	single: OpenWorkState | undefined,
+): OpenWorkReads | undefined {
+	if (grouped?.status === "ready") {
+		return {
+			status: "ready",
+			openWork: grouped.groups.flatMap(({ source, openWork }) =>
+				isAvailableReference(source) ? [openWork] : [],
+			),
+		};
+	}
+	if (single?.status === "ready") {
+		return { status: "ready", openWork: [single.openWork] };
+	}
+	return grouped ?? single;
 }
 
 function accountOf(state: LoadState, hasScmIdentity: boolean, hasCode: boolean): ActivityAccount {

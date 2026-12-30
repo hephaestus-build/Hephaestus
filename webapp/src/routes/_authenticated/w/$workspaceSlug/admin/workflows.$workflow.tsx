@@ -297,7 +297,10 @@ function WorkspaceWorkflow({
 						}
 					}}
 				>
-					<SelectTrigger aria-label="Expected answer">
+					<SelectTrigger
+						aria-label="Expected answer"
+						data-agent-confirm="Saves the expected answer of this case."
+					>
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent aria-label="Expected answer" />

@@ -739,6 +739,11 @@ export {
 	getUsersWithTeamsOptions,
 	getUsersWithTeamsQueryKey,
 } from "./react-query/getUsersWithTeams.gen.js";
+export { getWorkCountsOptions, getWorkCountsQueryKey } from "./react-query/getWorkCounts.gen.js";
+export {
+	getWorkDurationsOptions,
+	getWorkDurationsQueryKey,
+} from "./react-query/getWorkDurations.gen.js";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
 export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";

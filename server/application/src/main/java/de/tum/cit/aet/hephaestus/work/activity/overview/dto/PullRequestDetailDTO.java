@@ -1,14 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview.dto;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * @param commits null on an issue
+ * @param closedBy who closed work that is closed now; null when the tool named nobody
+ * @param merge null on an issue
+ */
 @Schema(name = "GitHubDetail")
 public record PullRequestDetailDTO(
         @NonNull WorkItemDTO work,
@@ -23,4 +32,10 @@ public record PullRequestDetailDTO(
         @Nullable String headSha,
         @Nullable String commitUrl,
         @NonNull WorkDiscussionsDTO discussions,
-        @Nullable WorkChangesDTO changes) {}
+        @Nullable WorkChangesDTO changes,
+        @Nullable WorkCommitsDTO commits,
+        @Nullable List<UserInfoDTO> assignees,
+        @Nullable Instant closedAt,
+        @Nullable UserInfoDTO closedBy,
+        @Nullable GitHubMergeDTO merge,
+        @Nullable WorkMilestoneDTO milestone) {}

@@ -15,6 +15,7 @@ import {
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
 	PAIRING_REQUEST,
+	RUN_ADDRESS,
 	WORK_ITEM_DETAIL,
 } from "@/test/confirm-sweep-fixtures";
 import { testQueryClient } from "@/test/router-harness";
@@ -319,6 +320,31 @@ export const MEMBER_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
+/** The workflow runs and the workflows of the workspace, and the reader's own run and mentor activity. */
+export const RUNTIME_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/admin/runs/": { url: "/w/acme/admin/runs", heading: "Runs" },
+	"/_authenticated/w/$workspaceSlug/admin/runs/$reviewId/$run": {
+		url: `/w/acme/admin/runs/${RUN_ADDRESS.review}/${RUN_ADDRESS.run}`,
+		heading: "Run",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/workflows/": {
+		url: "/w/acme/admin/workflows",
+		heading: "Workflows",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/workflows/$workflow": {
+		url: `/w/acme/admin/workflows/${RUN_ADDRESS.workflow}`,
+		heading: "Record the outcome of a closed issue",
+	},
+	"/_authenticated/w/$workspaceSlug/my-reviews_/$review/runs/$run": {
+		url: `/w/acme/my-reviews/${RUN_ADDRESS.review}/runs/${RUN_ADDRESS.run}`,
+		heading: "Run",
+	},
+	"/_authenticated/w/$workspaceSlug/mentor": {
+		url: "/w/acme/mentor",
+		heading: "Mentor activity",
+	},
+} satisfies Partial<Record<RouteId, SweptRoute>>;
+
 /** Every swept route, for the check that no signed-in page is left out. */
 export const SWEPT_ROUTE_IDS: readonly string[] = [
 	ACCOUNT_ROUTES,
@@ -328,6 +354,7 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	RUNTIME_ROUTES,
 ].flatMap((group) => Object.keys(group));
 
 /** The ids of the routes under `route` that render a page, not a layout around other routes. */
@@ -360,6 +387,7 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
+	RUNTIME_ROUTES,
 ].flatMap((group) => Object.values<SweptRoute>(group));
 
 /** A page that `open_page` opens, at the link that its command produces. */

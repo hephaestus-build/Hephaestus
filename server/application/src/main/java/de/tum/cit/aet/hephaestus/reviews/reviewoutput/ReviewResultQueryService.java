@@ -14,9 +14,11 @@ import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultReaders;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultView;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
@@ -24,7 +26,9 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ProblemSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewAvailability;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOrder;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewBoundResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewProblemDetailDTO;
@@ -54,6 +58,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -62,6 +67,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ReviewResultQueryService {
     private final ResultRepository results;
+    private final ResultReaders readers;
     private final SightingRepository sightings;
     private final ProblemRecords problemRecords;
     private final EvidenceRepository evidence;
@@ -215,7 +221,13 @@ public class ReviewResultQueryService {
         return quote.getRevision() != null && quote.getRevision().equals(revision) ? element : null;
     }
 
-    public ReviewResultDetailDTO get(long ws, UUID id) {
+    /** One result for an admin: its quotes only from work that this admin may open in its tool now. */
+    @Transactional(propagation = Propagation.NEVER)
+    public ReviewResultDetailDTO get(long ws, UUID id, long readerAccountId) {
+        return readers.withQuotes(ws, readerAccountId, access -> get(ws, id, access));
+    }
+
+    private ReviewResultDetailDTO get(long ws, UUID id, QuoteAccess access) {
         var r = results.findForStaff(id, ws).orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
         var v = views.operatorViews(ws, List.of(r.facts())).getFirst();
         boolean permitted = authorization.permits(ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
@@ -242,12 +254,12 @@ public class ReviewResultQueryService {
                 v.version() == null ? null : v.version().number(),
                 r.getRevision(),
                 permitted ? r.getExplanation() : null,
-                presentation.evidence(r, permitted),
+                presentation.evidence(r, permitted, access),
                 permitted ? presentation.notRead(ws, List.of(r)).get(r.getId()) : null,
                 presentation.problems(r).stream()
-                        .map(p -> presentation.problem(p, permitted))
+                        .map(p -> presentation.problem(p, permitted, access))
                         .toList(),
-                presentation.example(r, permitted),
+                presentation.example(r, permitted, access),
                 presentation.facts(r, permitted),
                 r.getEvidenceVersion(),
                 !permitted,
@@ -273,7 +285,9 @@ public class ReviewResultQueryService {
                 parents.values().stream()
                         .filter(Parent::permitted)
                         .map(parent -> parent.result().getId())
-                        .collect(Collectors.toSet()));
+                        .collect(Collectors.toSet()),
+                // A row shows the place of the first quote and no quote.
+                QuoteAccess.CLOSED);
         return rows.map(p -> problemRow(
                 Objects.requireNonNull(shown.get(new Sighting.Key(p.getResultId(), p.getProblemId()))),
                 Objects.requireNonNull(parents.get(p.getResultId()))));
@@ -290,21 +304,35 @@ public class ReviewResultQueryService {
     }
 
     /**
-     * A problem has one id in each result that saw it. The detail shows it as the newest of those results that Practice
-     * reviews show saw it.
+     * A problem has one id in each result that saw it. The detail shows it as the last of those results that Practice
+     * reviews show saw it, by the order of the reviews. Its quotes are only from work that this admin may open in its tool now.
      */
-    public ReviewProblemDetailDTO problem(long ws, UUID id) {
+    @Transactional(propagation = Propagation.NEVER)
+    public ReviewProblemDetailDTO problem(long ws, UUID id, long readerAccountId) {
+        return readers.withQuotes(ws, readerAccountId, access -> problem(ws, id, access));
+    }
+
+    private ReviewProblemDetailDTO problem(long ws, UUID id, QuoteAccess access) {
         var seen = sightings.findByWorkspaceIdAndProblemIdIn(ws, List.of(id)).stream()
                 .filter(Sighting::isSeen)
                 .collect(Collectors.toMap(Sighting::getResultId, Function.identity()));
         var shown = results.findIdsForStaff(ws, seen.keySet().toArray(UUID[]::new));
-        var p = results.findByWorkspaceIdAndIdIn(ws, shown).stream()
-                .max(Comparator.comparing(Result::getRecordedAt).thenComparing(Result::getId))
+        var saw = results.findByWorkspaceIdAndIdIn(ws, shown);
+        var orderedAt = reviews
+                .findByWorkspaceIdAndIdIn(
+                        ws, saw.stream().map(Result::getReviewId).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Review::getId, Review::getOrderedAt));
+        var p = saw.stream()
+                .max(Comparator.comparing(result -> new ReviewOrder(
+                        Objects.requireNonNull(orderedAt.get(result.getReviewId())),
+                        result.getRecordedAt(),
+                        result.getReviewId())))
                 .map(newest -> Objects.requireNonNull(seen.get(newest.getId())))
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));
         var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
                 .get(p.getResultId()));
-        var dto = presentation.problem(p, parent.permitted());
+        var dto = presentation.problem(p, parent.permitted(), access);
         var row = problemRow(dto, parent);
         var v = parent.view();
         return new ReviewProblemDetailDTO(

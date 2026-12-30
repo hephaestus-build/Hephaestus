@@ -9,6 +9,7 @@
 		"copy-deadline",
 		"work-copy-delivery-keys",
 		"operator-statement",
-		"refactor-remove-repository-review"
+		"refactor-remove-repository-review",
+		"feedback-thread-replies"
 	]
 }

@@ -41,9 +41,32 @@ public record EvidenceCitationDTO(
         @JsonProperty(access = JsonProperty.Access.READ_ONLY)
         @Nullable
         @With
-        EvidencePiece piece) {
+        EvidencePiece piece,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Set when the quote comes from work that the reader cannot open in its tool now")
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        @Nullable
+        HiddenQuoteDTO hidden) {
     /** The stored quote stays exact, because it is compared with the work. Outside the server, it shows no key. */
     public EvidenceCitationDTO {
         quote = quote == null ? null : CredentialForm.withoutValues(quote);
+    }
+
+    /** The place of a quote without its words, for a reader who cannot open the quoted work. */
+    public EvidenceCitationDTO withoutQuote(@Nullable String link) {
+        return new EvidenceCitationDTO(
+                sourceKind,
+                sourcePath,
+                path,
+                side,
+                commit,
+                startLine,
+                endLine,
+                null,
+                null,
+                null,
+                new HiddenQuoteDTO(link));
     }
 }

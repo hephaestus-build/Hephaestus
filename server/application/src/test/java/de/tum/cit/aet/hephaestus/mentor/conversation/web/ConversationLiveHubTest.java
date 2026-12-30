@@ -27,16 +27,19 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnPartialDTO;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationWorkLinks;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WebServerDrainProbe;
+import de.tum.cit.aet.hephaestus.work.contract.OpenableItems;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
@@ -78,6 +81,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private static final Duration WAIT = Duration.ofSeconds(5);
 
     private final ConversationTimeline timeline = mock(ConversationTimeline.class);
+    private final OpenableItems tools = mock(OpenableItems.class);
     private final ConversationScopeFence scopeFence = mock(ConversationScopeFence.class);
     private final MentorAuthorization authorization = mock(MentorAuthorization.class);
     private final OwnerScope owners = mock(OwnerScope.class);
@@ -98,6 +102,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final ConversationLiveHub hub = new ConversationLiveHub(
             mock(ConversationLedgerNotifications.class),
             timeline,
+            new ConversationWorkLinks(tools),
             scopeFence,
             authorization,
             owners,
@@ -148,7 +153,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.shutdown();
     }
 
-    private static ConversationEntryDTO entry(UUID id) {
+    private static ConversationEntryDTO entry(UUID id, ConversationLinkDTO... links) {
         return new ConversationEntryDTO(
                 id,
                 UUID.randomUUID(),
@@ -166,10 +171,41 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 null,
                 false,
                 null,
-                List.of(),
+                List.of(links),
                 null,
                 null,
                 0);
+    }
+
+    private static ConversationLinkDTO aboutItem(long item) {
+        return new ConversationLinkDTO(
+                ConversationLinkDTO.Kind.RESULT, UUID.randomUUID(), true, "Your words.", null, item, false);
+    }
+
+    @Test
+    void shouldNameOnlyTheWorkThatTheToolShowsNowWhenAMessageArrives() {
+        var id = UUID.randomUUID();
+        when(timeline.liveEntry(WORKSPACE, ACCOUNT, id))
+                .thenReturn(Optional.of(entry(id, aboutItem(4210), aboutItem(4330))));
+        when(tools.open(WORKSPACE, ACCOUNT, Set.of(4210L, 4330L)))
+                .thenReturn(new OpenableItems.Opening(Set.of(4210L), Set::of));
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.entryChanged(new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(id)));
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
+        assertThat(String.join("", emitter.frames()))
+                .contains("4210", "Your words.", "\"itemUnavailable\":true")
+                .doesNotContain("4330");
+    }
+
+    @Test
+    void shouldNameNoWorkOfALiveMessageWhenTheToolCannotAnswer() {
+        var id = UUID.randomUUID();
+        when(timeline.liveEntry(WORKSPACE, ACCOUNT, id)).thenReturn(Optional.of(entry(id, aboutItem(4210))));
+        when(tools.open(anyLong(), anyLong(), any())).thenThrow(new IllegalStateException("The tool is gone."));
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        hub.entryChanged(new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(id)));
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
+        assertThat(String.join("", emitter.frames())).contains("Your words.").doesNotContain("4210");
     }
 
     @Test
