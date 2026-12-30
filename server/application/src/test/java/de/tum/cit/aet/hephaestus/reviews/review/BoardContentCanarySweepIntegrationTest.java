@@ -1068,11 +1068,14 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
 
     private UUID runOf(long workspace, UUID review) {
         UUID run = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
-                    queued_at,ended_at,last_position)
-                VALUES (?,?,?,'{}','[]',now(),now(),0)
-                """, workspace, review, run);
+        transactions.executeWithoutResult(status -> {
+            ownerScope.ofWorkspaceJob(workspace);
+            jdbc.update("""
+                    INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
+                        queued_at,ended_at,last_position)
+                    VALUES (?,?,?,'{}','[]',now(),now(),0)
+                    """, workspace, review, run);
+        });
         return run;
     }
 

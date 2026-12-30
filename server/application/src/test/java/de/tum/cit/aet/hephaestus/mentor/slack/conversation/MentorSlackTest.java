@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.runtime;
+package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,9 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;

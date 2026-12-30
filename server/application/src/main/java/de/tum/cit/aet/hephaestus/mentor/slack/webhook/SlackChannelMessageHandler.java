@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSlack;
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Set;

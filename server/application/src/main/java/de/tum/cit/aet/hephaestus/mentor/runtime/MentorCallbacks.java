@@ -42,8 +42,12 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 public class MentorCallbacks implements SessionCallbacks {
+    public interface Messaging {
+        JsonNode handle(Binding binding, JsonNode action, boolean write);
+    }
+
     private final MentorAbsorption absorption;
-    private final ObjectProvider<MentorSlack> slack;
+    private final ObjectProvider<Messaging> messaging;
     private final BoardSession boards;
     private final Members members;
     private final RunModelRoutes routes;
@@ -125,7 +129,7 @@ public class MentorCallbacks implements SessionCallbacks {
                         yield app;
                     }
                     if ("thread".equals(body.path("op").asString()))
-                        yield slack.getObject().handle(b, body, false);
+                        yield messaging.getObject().handle(b, body, false);
                     if (!"result".equals(body.path("op").asString())) throw new SecurityException();
                     yield result(b, body, false);
                 }
@@ -204,7 +208,8 @@ public class MentorCallbacks implements SessionCallbacks {
     private JsonNode deliver(Binding b, JsonNode action) {
         words(action, "text");
         String kind = action.required("destination").required("kind").asString();
-        if ("dm".equals(kind) || "shared".equals(kind)) return slack.getObject().handle(b, action, true);
+        if ("dm".equals(kind) || "shared".equals(kind))
+            return messaging.getObject().handle(b, action, true);
         if (!"app".equals(kind)) throw new SecurityException();
         if (action.has("result")) return result(b, action, true);
         if (action.has("workComment")

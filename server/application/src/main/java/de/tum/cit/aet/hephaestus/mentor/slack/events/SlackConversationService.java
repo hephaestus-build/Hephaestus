@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSlack;
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.MentorSlack;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;

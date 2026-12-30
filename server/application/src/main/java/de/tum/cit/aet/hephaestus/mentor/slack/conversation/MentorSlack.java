@@ -1,13 +1,12 @@
-package de.tum.cit.aet.hephaestus.mentor.runtime;
+package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
-import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCallbacks;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -34,7 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = {"hephaestus.runtime.url", "hephaestus.integration.slack.enabled"})
 @RequiredArgsConstructor
-public class MentorSlack {
+public class MentorSlack implements MentorCallbacks.Messaging {
     private final MessageTeams teams;
     private final ConnectionLocks locks;
     private final SlackConversationIdentityResolver identities;
@@ -255,7 +254,8 @@ public class MentorSlack {
         return false;
     }
 
-    JsonNode handle(Binding b, JsonNode action, boolean write) {
+    @Override
+    public JsonNode handle(Binding b, JsonNode action, boolean write) {
         var route = action.required("destination");
         var cause = action.required("cause");
         boolean shared = "shared".equals(route.required("kind").asString());
