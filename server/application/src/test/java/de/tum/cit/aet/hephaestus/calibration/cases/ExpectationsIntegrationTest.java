@@ -178,4 +178,22 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
 
         assertThat(stored()).isZero();
     }
+
+    private List<UUID> casesToEraseFor(long account) {
+        return owner.queryForList(
+                "SELECT id FROM public.person_calibration_captures(?,'[]'::jsonb,'{}'::bigint[],'[]'::jsonb)",
+                UUID.class,
+                account);
+    }
+
+    @Test
+    void shouldSelectTheTestCaseForErasureWhenAnExpectedAnswerIsAboutThePerson() {
+        assertThat(casesToEraseFor(second)).isEmpty();
+
+        var aboutSecond = new Key(work.caseId(), work.practiceId(), second, "AUTHOR");
+        expectations.write(workspace, first, aboutSecond, version, ResultOutcome.NOT_MET, "No reason given.", 0);
+
+        assertThat(casesToEraseFor(second)).containsExactly(work.caseId());
+        assertThat(casesToEraseFor(first)).containsExactly(work.caseId());
+    }
 }
