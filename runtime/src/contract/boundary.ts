@@ -112,7 +112,7 @@ export interface Java {
 	profile: Pair<{ owner: Mentor }, Profile>;
 	trial: Pair<{ owner: Session; trial: Trial }, { review: string; run: string }>;
 	reserve: Pair<
-		Attempt & { role: string; maxInput: number; maxOutput: number },
+		Attempt & { version?: string; role: string; maxInput: number; maxOutput: number },
 		| { state: "granted"; lease: string; expires: string; binding: Ref }
 		| { state: "waiting"; retryAt: string }
 	>;
