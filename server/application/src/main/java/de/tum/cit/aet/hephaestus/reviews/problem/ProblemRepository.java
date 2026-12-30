@@ -35,13 +35,6 @@ public interface ProblemRepository extends JpaRepository<Problem, UUID> {
             @Param("aboutAccountId") @Nullable Long aboutAccountId,
             @Param("aboutRole") @Nullable String aboutRole);
 
-    /** The problems that these results sighted, seen or not. */
-    @Query(value = """
-        SELECT DISTINCT p.* FROM problem p JOIN sighting s ON s.problem_id = p.id AND s.workspace_id = p.workspace_id
-        WHERE p.workspace_id = :workspaceId AND s.result_id IN (:resultIds)
-        """, nativeQuery = true)
-    List<Problem> findSightedBy(@Param("workspaceId") long workspaceId, @Param("resultIds") Collection<UUID> resultIds);
-
     /** The ids of the problems that these results sighted, seen or not: read before the results are deleted. */
     @Query(value = """
         SELECT DISTINCT s.problem_id FROM sighting s

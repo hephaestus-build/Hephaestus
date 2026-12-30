@@ -37,8 +37,8 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportPerson
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPersonalSources;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.result.MigratedProofText;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
+import de.tum.cit.aet.hephaestus.reviews.spi.MigratedProofText;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.SourceItemsAdapter;
 import de.tum.cit.aet.hephaestus.work.outline.adapter.OutlineDocumentImportsAdapter;

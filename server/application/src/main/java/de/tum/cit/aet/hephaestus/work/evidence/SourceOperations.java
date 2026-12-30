@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.evidence;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -54,7 +55,10 @@ public interface SourceOperations {
         }
     }
 
-    /** Source identifies this occurrence, including the side of a diff. Line numbers refer to the unchanged text. */
+    /**
+     * Source identifies this occurrence, including the side of a diff. Line numbers refer to the unchanged text.
+     * The writers are for erasure: neither the runtime nor the model receives them.
+     */
     record Entry(
             String source,
             String revision,
@@ -65,9 +69,11 @@ public interface SourceOperations {
             @Nullable String index,
             List<String> symbols,
             SourceKind kind,
-            @Nullable CitationSide side) {
+            @Nullable CitationSide side,
+            List<PersonIdentity> writers) {
         public Entry {
             symbols = List.copyOf(symbols);
+            writers = List.copyOf(writers);
         }
     }
 }

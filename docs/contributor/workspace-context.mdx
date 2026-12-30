@@ -78,6 +78,15 @@ only when all three conditions hold.
 - The row contains no words and names no person.
 - The strict policy would require a function for each access.
 
+`problem`, `sighting` and `evidence` are the one exception, because they are parts of `result`.
+They contain words, and a quote can name its writers.
+Each reader joins them with `result`, which has no owner policy: it is on the list of older tables.
+Under the strict policy, a reader without a bound workspace would see a result without its problems and quotes.
+That result would look like one without a problem.
+
+The erasure of a person ends their quotes in every workspace while the account is bound.
+When `result` gets its strict policy, these three tables get it in the same change.
+
 A bound workspace still limits access to its own rows.
 Without a bound workspace, each statement must select the workspace explicitly.
 A missing binding under the strict policy can hide an existing comment and cause a second post.

@@ -10,7 +10,10 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
@@ -18,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultViewQuery;
@@ -89,6 +93,10 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             ResultRepository.class,
             ResultMarkRepository.class,
             ProblemRepository.class,
+            ProblemRecords.class,
+            SightingRepository.class,
+            EvidenceRepository.class,
+            ResultProofMapper.class,
             EvidenceAuthorization.class,
             ResultSourceAuthorization.class,
             WorkItems.class,

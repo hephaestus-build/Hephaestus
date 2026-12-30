@@ -466,7 +466,8 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         null,
                         List.of(),
                         new SourceKind("scm.pull-request.diff"),
-                        CitationSide.NEW))
+                        CitationSide.NEW,
+                        List.of()))
                 .toList();
         when(sources.capture(eq(owner), eq(work), anyString())).thenAnswer(call -> {
             String revision = call.getArgument(2);

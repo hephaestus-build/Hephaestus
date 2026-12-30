@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
@@ -67,6 +68,14 @@ public interface SightingRepository extends JpaRepository<Sighting, Sighting.Key
         ORDER BY s.problem_id, v.ordered_at, r.recorded_at, v.id::text
         """, nativeQuery = true)
     List<FollowUp> findFollowUps(@Param("workspaceId") long workspaceId, @Param("prior") UUID prior);
+
+    /** Clears the words of every sighting of these results. The database refuses it for a result that no upgrade migrated. */
+    @Modifying
+    @Query(value = """
+        UPDATE sighting SET statement = NULL, explanation = NULL, basis = NULL, next_step = NULL
+        WHERE workspace_id = :workspaceId AND result_id = ANY(CAST(:resultIds AS uuid[]))
+        """, nativeQuery = true)
+    void clearWords(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
 
     interface FollowUp {
         UUID getProblemId();

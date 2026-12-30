@@ -118,6 +118,6 @@ final class GitHubChange {
                         side.name(),
                         text)
                 .value();
-        return new Entry(source, revision, path, text, null, base, null, List.of(), DIFF, side);
+        return new Entry(source, revision, path, text, null, base, null, List.of(), DIFF, side, List.of());
     }
 }

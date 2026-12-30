@@ -43,10 +43,7 @@ public class ResultFactsQuery implements StoredResults {
         return results.findIdsWithWords(workspaceId, ids.toArray(UUID[]::new));
     }
 
-    /**
-     * The IDs of every problem that each of the results saw, in the order of the result. A result that saw none is
-     * absent. A problem has the same ID in each result that saw it.
-     */
+    @Override
     public Map<UUID, List<UUID>> problemIds(long workspaceId, Collection<UUID> resultIds) {
         if (resultIds.isEmpty()) return Map.of();
         return sightings.findSeen(workspaceId, resultIds).stream()

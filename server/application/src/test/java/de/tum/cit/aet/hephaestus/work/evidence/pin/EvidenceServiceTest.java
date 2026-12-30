@@ -68,7 +68,8 @@ class EvidenceServiceTest {
                 null,
                 List.of(),
                 new SourceKind("scm.record"),
-                null);
+                null,
+                List.of());
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
@@ -241,7 +242,8 @@ class EvidenceServiceTest {
                 null,
                 List.of(),
                 new SourceKind("design.work.elements"),
-                null);
+                null,
+                List.of());
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
@@ -332,7 +334,8 @@ class EvidenceServiceTest {
                 null,
                 List.of(),
                 new SourceKind("tool.document"),
-                null);
+                null,
+                List.of());
         var snapshot = new SourceOperations.Snapshot(
                 "a",
                 now,
@@ -379,7 +382,8 @@ class EvidenceServiceTest {
                         null,
                         List.of(),
                         new SourceKind("scm.record"),
-                        null);
+                        null,
+                        List.of());
                 var work = new PinnedRead(
                         pin,
                         "binding",

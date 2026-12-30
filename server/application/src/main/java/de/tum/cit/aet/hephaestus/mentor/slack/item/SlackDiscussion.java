@@ -311,7 +311,8 @@ class SlackDiscussion implements ThreadDiscussion {
                             null,
                             List.of(),
                             ThreadItemDescriptor.RECORD_SOURCE,
-                            null);
+                            null,
+                            List.of());
                 })
                 .toList();
         return List.of(new SourceOperations.Section(

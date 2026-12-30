@@ -456,7 +456,7 @@ public class PracticeStandingService {
             Detail detail = details.of(newer);
             String workflow = detail.workflowKey();
             String replaced = details.of(older).workflowKey();
-            return order(newer).compareTo(order(older)) > 0
+            return later(newer, older)
                     && (workflow == null || replaced == null || workflow.equals(replaced))
                     && !detail.markedIncorrect();
         }
@@ -470,6 +470,14 @@ public class PracticeStandingService {
                     .noneMatch(newer ->
                             !newer.result().recordedAt().isAfter(view.result().recordedAt()) && replaces(newer, view));
         }
+    }
+
+    /** One review can hold two results about one person after an account claim, so the ids decide last. */
+    private static boolean later(ResultView newer, ResultView older) {
+        int byReview = order(newer).compareTo(order(older));
+        return byReview != 0
+                ? byReview > 0
+                : newer.result().id().toString().compareTo(older.result().id().toString()) > 0;
     }
 
     private static ReviewOrder order(ResultView view) {

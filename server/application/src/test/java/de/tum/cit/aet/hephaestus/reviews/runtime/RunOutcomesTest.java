@@ -11,7 +11,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
@@ -25,7 +27,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
@@ -34,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -97,10 +102,23 @@ class RunOutcomesTest {
             Clock.systemUTC(),
             controls,
             payments);
-    private final RunJudgment evidence = new RunJudgment(Map.of(
-            "a",
-            new PinnedSources.Entry(
-                    "a", "r1", "text", "exact", null, null, null, List.of(), new SourceKind("scm.issue.core"), null)));
+    private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
+    private final RunJudgment evidence = new RunJudgment(
+            Map.of(
+                    "a",
+                    new PinnedSources.Entry(
+                            "a",
+                            "r1",
+                            "text",
+                            "exact",
+                            null,
+                            null,
+                            null,
+                            List.of(),
+                            new SourceKind("scm.issue.core"),
+                            null,
+                            List.of())),
+            accounts);
 
     private RunAuthority.Locked selected() {
         var practice = mock(PinnedPractice.class);
@@ -230,23 +248,57 @@ class RunOutcomesTest {
 
     @Test
     void shouldStoreTheExactSourceWhenTheModelReindentsAQuote() {
-        var proof = new RunJudgment(Map.of(
-                "a",
-                new PinnedSources.Entry(
+        var proof = new RunJudgment(
+                Map.of(
                         "a",
-                        "r1",
-                        "text",
-                        "one\n    two",
-                        null,
-                        null,
-                        null,
-                        List.of(),
-                        new SourceKind("scm.issue.core"),
-                        null)));
+                        new PinnedSources.Entry(
+                                "a",
+                                "r1",
+                                "text",
+                                "one\n    two",
+                                null,
+                                null,
+                                null,
+                                List.of(),
+                                new SourceKind("scm.issue.core"),
+                                null,
+                                List.of())),
+                accounts);
         var judgment = answer().required("judgment");
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var result = proof.candidate(target, selected().assignment(target), judgment);
         assertThat(result.evidence().citations().getFirst().quote()).isEqualTo("one\n    two");
+    }
+
+    /** An erasure finds the quote by either: a writer can have no account, and can unlink one later. */
+    @Test
+    void shouldNameEachWriterOfAQuoteByKeyAndTheAccountOfOneWhoHasIt() {
+        var linked = new PersonIdentity(3, "ada", null);
+        var unlinked = new PersonIdentity(4, "U1", "T1");
+        when(accounts.resolveHolderAccountId(3L, "ada", "")).thenReturn(Optional.of(77L));
+        when(accounts.resolveHolderAccountId(4L, "U1", "T1")).thenReturn(Optional.empty());
+        var proof = new RunJudgment(
+                Map.of(
+                        "a",
+                        new PinnedSources.Entry(
+                                "a",
+                                "r1",
+                                "text",
+                                "exact",
+                                "Ada",
+                                null,
+                                null,
+                                List.of(),
+                                new SourceKind("scm.issue.core"),
+                                null,
+                                List.of(linked, unlinked))),
+                accounts);
+        var result = proof.candidate(target, selected().assignment(target), answer().required("judgment"));
+        assertThat(result.evidence().citations())
+                .singleElement()
+                .extracting(EvidenceCitation::writers)
+                .isEqualTo(new QuoteWriters(
+                        List.of(SourceDependencies.writer(linked), SourceDependencies.writer(unlinked)), List.of(77L)));
     }
 
     @Test

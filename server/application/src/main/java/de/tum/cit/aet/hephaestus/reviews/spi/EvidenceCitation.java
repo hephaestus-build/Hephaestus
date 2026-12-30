@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * A cited place. Only the server sets {@code verification} and {@code anchor}, when it admits the citation.
  *
  * @param itemId the quoted item when it is not the item of the result; only the server sets it
- * @param authorAccountId the tool account that wrote the quoted part, when the read names one; only the server sets it
+ * @param writers whose words the quote has, when the read names them; only the server sets it
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record EvidenceCitation(
@@ -30,7 +30,7 @@ public record EvidenceCitation(
         @Nullable String by,
         @Nullable String call,
         @JsonIgnore @Nullable Long itemId,
-        @JsonIgnore @Nullable Long authorAccountId) {
+        @JsonIgnore @Nullable QuoteWriters writers) {
 
     public EvidenceCitation(
             SourceKind sourceKind,
@@ -77,7 +77,7 @@ public record EvidenceCitation(
                 by,
                 call,
                 itemId,
-                authorAccountId);
+                writers);
     }
 
     public EvidenceCitation withAnchor(ElementAnchor anchor) {
@@ -96,7 +96,7 @@ public record EvidenceCitation(
                 by,
                 call,
                 itemId,
-                authorAccountId);
+                writers);
     }
 
     /**

@@ -85,7 +85,8 @@ class StepDetailTest {
                 null,
                 List.of(),
                 new SourceKind("scm.record"),
-                null);
+                null,
+                List.of());
         when(sources.capture(any(), eq("4"), eq("a")))
                 .thenReturn(Optional.of(new SourceOperations.Snapshot(
                         "a",

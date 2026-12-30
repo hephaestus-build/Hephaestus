@@ -38,7 +38,8 @@ class PinnedReadTest {
                         "head",
                         List.of("repeat"),
                         new SourceKind("scm.repository.tree"),
-                        null))
+                        null,
+                        List.of()))
                 .toList();
         return new PinnedRead(
                 PIN,
@@ -238,7 +239,8 @@ class PinnedReadTest {
                 null,
                 List.of(),
                 new SourceKind("scm.record"),
-                null);
+                null,
+                List.of());
         assertThat(entry.original(1, 2, "It's fixed.\nSee here.")).isEqualTo("It’s fixed.\n    See here.");
         assertThatThrownBy(() -> entry.original(3, 3, "again")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> entry.original(1, 2, "It's fixed.")).isInstanceOf(IllegalArgumentException.class);
@@ -257,9 +259,20 @@ class PinnedReadTest {
                 null,
                 List.of(),
                 new SourceKind("scm.repository.tree"),
-                null);
+                null,
+                List.of());
         var commit = new SourceOperations.Entry(
-                "h", "older", "src/Q", "history", null, null, null, List.of(), new SourceKind("scm.commit"), null);
+                "h",
+                "older",
+                "src/Q",
+                "history",
+                null,
+                null,
+                null,
+                List.of(),
+                new SourceKind("scm.commit"),
+                null,
+                List.of());
         var work = new PinnedRead(
                 PIN,
                 "binding",
