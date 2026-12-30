@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeFilters.MAX_CANDIDATE_PINS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
@@ -27,15 +26,15 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmSourceFingerprints;
+import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +47,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.SqlParameterValue;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -79,9 +77,11 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
-    /** A result is current only when its work can be read again, so the work of this test answers the same each time. */
-    @MockitoBean
-    ScmSourceFingerprints sourceFingerprints;
+    @Autowired
+    ReviewLookupData lookup;
+
+    @Autowired
+    ItemRepository items;
 
     QueryPlans plans;
     ReviewIntegrationData.Scenario scenario;
@@ -92,16 +92,31 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void seedReview(@Autowired Environment environment) {
-        when(sourceFingerprints.supports(any())).thenReturn(true);
-        when(sourceFingerprints.fingerprints(any(), any(), any(), any()))
-                .thenReturn(Map.of(new SourceKind("scm.pull-request.core"), "a".repeat(64)));
         plans = new QueryPlans(environment);
-        scenario = reviews.scenario();
+        var seeded = reviews.scenario();
+        // Only work that can be read again has a current result.
+        var work = lookup.work(seeded.workspace(), IdentityProviderType.GITHUB, true);
+        scenario = new ReviewIntegrationData.Scenario(
+                seeded.workspace(),
+                seeded.account(),
+                seeded.practice(),
+                items.findById(work.itemId()).orElseThrow());
         ws = scenario.workspace().getId();
         account = Objects.requireNonNull(scenario.account().getId());
         slug = scenario.practice().getSlug();
-        result = reviews.operationalResult(
-                scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        result = capturedResult(scenario, Instant.now().minusSeconds(60));
+    }
+
+    /** A result whose review captured the pull request as it is stored now. */
+    private Result capturedResult(ReviewIntegrationData.Scenario target, Instant at) {
+        var recorded = reviews.operationalResult(target, ResultOutcome.NOT_MET, at);
+        jdbc.update(
+                "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",
+                reviews.capturedSources(target, Set.of(new SourceKind("scm.pull-request.core")))
+                        .toString(),
+                ws,
+                recorded.getReviewId());
+        return recorded;
     }
 
     private void anotherResult() {
@@ -115,7 +130,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 account));
         var target =
                 new ReviewIntegrationData.Scenario(scenario.workspace(), reviews.member(ws), practice, scenario.item());
-        reviews.operationalResult(target, ResultOutcome.NOT_MET, Instant.now());
+        capturedResult(target, Instant.now());
     }
 
     /** The filter of the staff pages, which alone take a currentness filter. */

@@ -227,7 +227,7 @@ public class ReviewIntegrationData {
         return capturedSources(scenario, kinds);
     }
 
-    private JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
+    public JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
         var item = productItems.require(
                 scenario.workspace().getId(), scenario.item().getId());
         var sources = productItems.read(item, kinds, null, null).fingerprints();
