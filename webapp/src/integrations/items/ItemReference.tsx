@@ -477,18 +477,19 @@ export function ItemReference({
 		isPerson(visible) &&
 		!description.needsOrigin &&
 		scope.byName.get(description.label)?.size === 1;
-	const words = omitSymbol
-		? {
-				...description,
-				label: visible.path ?? description.label,
-				suffix: visible.path ? undefined : description.suffix,
-				path: undefined,
-				tool: undefined,
-				server: undefined,
-			}
-		: nameAlone
-			? { ...description, suffix: undefined }
-			: description;
+	let words = description;
+	if (omitSymbol) {
+		words = {
+			...description,
+			label: visible.path ?? description.label,
+			suffix: hasText(visible.path) ? undefined : description.suffix,
+			path: undefined,
+			tool: undefined,
+			server: undefined,
+		};
+	} else if (nameAlone) {
+		words = { ...description, suffix: undefined };
+	}
 	const spelling = (
 		<Spelling
 			textOnly={omitSymbol || beside}

@@ -53,7 +53,11 @@ export const Default = meta.story({
 			"href",
 			"#4101",
 		);
-		await expect(canvas.getByRole("heading", { name: "Linked work" })).toBeVisible();
+		const linked = canvas.getByRole("heading", { name: "Linked work" });
+		await expect(linked).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Your latest review" })).toAppearBefore(
+			linked,
+		);
 		const results = within(canvas.getByRole("list", { name: "Observations in this review" }));
 		await expect(results.getAllByRole("listitem")).toHaveLength(4);
 		await expect(results.getByText("not met")).toHaveTextContent("1 not met");

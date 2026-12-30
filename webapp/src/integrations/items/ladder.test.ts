@@ -24,7 +24,19 @@ import {
 	unavailable,
 } from "./token-examples";
 
+const pullLabel = (host: string) =>
+	refText({ ...pull, origin: { ...pull.origin, host } }, "placed");
+
 describe("reference levels", () => {
+	it("keeps a self-hosted site and omits the public host only for its own tool", () => {
+		expect(pullLabel("github.com")).toBe("Save the last stop #18 · atlas/web · GitHub");
+		expect(pullLabel("gitlab.com")).toContain("GitHub · gitlab.com");
+		expect(pullLabel("git.example.org")).toContain("GitHub · git.example.org");
+		expect(pullLabel("github.com:8043")).toContain("github.com:8043");
+		expect(refText({ ...merge, origin: { ...merge.origin, host: "gitlab.com" } }, "placed")).toBe(
+			"Keep the route after a reload !18 · atlas/web · GitLab",
+		);
+	});
 	it("names the tool only once when it is also the connection title", () => {
 		const to = {
 			availability: "AVAILABLE",

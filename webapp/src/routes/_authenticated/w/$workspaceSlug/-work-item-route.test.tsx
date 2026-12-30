@@ -33,7 +33,10 @@ const detail = {
 	},
 	item: request,
 	asOf: new Date("2026-10-19T13:40:00Z"),
-	relations: [{ kind: "CLOSES", item: bug }],
+	relations: [
+		{ kind: "PARENT", item: { id: "1001", kind: pull.place.kind, reference: pull.place } },
+		{ kind: "CLOSES", item: bug },
+	],
 } satisfies GetWorkItemResponse;
 
 function readItems(reads: string[]) {
@@ -93,6 +96,7 @@ it("reads the admitted item on demand and follows its peer in the same workspace
 		await screen.findByRole("dialog", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT),
 	);
 	expect(panel.getByRole("link", { name: "Open as page" }).getAttribute("href")).toBe(page);
+	expect(panel.queryByRole("link", { name: /Part of repository/u })).toBeNull();
 	const review = new URL(panel.getByRole<HTMLAnchorElement>("link", { name: "Open review" }).href);
 	expect(review.pathname).toBe("/w/acme/practices");
 	expect(review.searchParams.get("view")).toBe("yours");

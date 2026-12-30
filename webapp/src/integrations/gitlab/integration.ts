@@ -4,6 +4,7 @@ import { mergeRequest, project } from "./vocabulary";
 
 export const adapter = {
 	provider: "GITLAB",
+	publicHost: "gitlab.com",
 	scopeKind: "scm.project",
 	name: "GitLab",
 	mark: Mark,

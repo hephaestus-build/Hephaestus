@@ -6,6 +6,7 @@ import { detailSearch } from "@/components/patterns/details/drawer/detail-stack"
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { PageBack } from "@/components/patterns/details/PageBack";
 import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
+import { refKey } from "@/integrations/items/ladder";
 import { isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
@@ -56,6 +57,15 @@ export function WorkItem({
 					}
 				: undefined,
 			links: relations.flatMap(({ kind, item: peer }) => {
+				const { place } = item.reference;
+				if (
+					kind === "PARENT" &&
+					peer.kind === "scm.repository" &&
+					isVisibleReference(place) &&
+					refKey(place) === refKey(peer.reference)
+				) {
+					return [];
+				}
 				const label = relationLabels.get(kind);
 				return label !== undefined && isVisibleReference(peer.reference)
 					? [{ label, reference: peer.reference, link: pageLink(peer.id) }]

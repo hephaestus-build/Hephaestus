@@ -1,3 +1,4 @@
+import { displayHost } from "@/integrations/registry";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {
@@ -117,7 +118,7 @@ function names(to: VisibleRef) {
 	const short = numbered ? `${place?.split("/").at(-1) ?? ""}${local}` : brief;
 	const qualified = numbered ? `${place ?? ""}${local}` : join(local, place);
 	const source = to.origin.name;
-	const { host } = to.origin;
+	const host = displayHost(to.origin.provider, to.origin.host);
 	const placed = join(named, place, source === named ? undefined : source, host);
 	return { local, title, place, named, short, qualified, source, host, placed, anonymous };
 }

@@ -269,7 +269,7 @@ function PlaceGroup({
 			<div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-0.5 border-b bg-muted/50 px-3 py-1">
 				<SectionLabel
 					id={labelId}
-					className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-normal text-foreground"
+					className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-normal text-foreground"
 				>
 					{source ? (
 						<SourceLabel

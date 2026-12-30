@@ -4,6 +4,7 @@ import { pullRequest, repository } from "./vocabulary";
 
 export const adapter = {
 	provider: "GITHUB",
+	publicHost: "github.com",
 	scopeKind: "scm.repository",
 	name: "GitHub",
 	mark: Mark,

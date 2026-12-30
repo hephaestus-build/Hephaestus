@@ -111,7 +111,13 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 			const { review, discussion } = state;
 			body = (
 				<>
-					<LinkedWork links={state.links} level={level} />
+					{Discussion && discussion && discussion.messages.length > 0 && (
+						<Suspense fallback={null}>
+							<Section title="Current discussion" level={level} data-agent-hidden>
+								<Discussion discussion={discussion} />
+							</Section>
+						</Suspense>
+					)}
 					{review && (
 						<Section
 							title="Your latest review"
@@ -138,13 +144,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 							/>
 						</Section>
 					)}
-					{Discussion && discussion && discussion.messages.length > 0 && (
-						<Suspense fallback={null}>
-							<Section title="Current discussion" level={level} data-agent-hidden>
-								<Discussion discussion={discussion} />
-							</Section>
-						</Suspense>
-					)}
+					<LinkedWork links={state.links} level={level} />
 				</>
 			);
 		}

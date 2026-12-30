@@ -684,6 +684,10 @@ export const AtlasWeek = meta.story({
 		await expect(project.queryByText("maya")).toBeNull();
 		await expect(project.queryAllByText(/Merge request · Merged/u)).toHaveLength(0);
 		await expect(groups[0]).toHaveAccessibleName(/atlas\/routing/u);
+		const label = canvas.getByText("atlas/routing");
+		await expect(getComputedStyle(label).fontSize).toBe(
+			getComputedStyle(canvas.getByText("GitLab")).fontSize,
+		);
 		await expect(groups[1]).toHaveAccessibleName(/atlas\/maps/u);
 		await expect(groups[2]).toHaveAccessibleName(/#field-tests/u);
 		await expect(groups[3]).toHaveAccessibleName(/Field manual/u);

@@ -57,6 +57,8 @@ export interface LibraryAdapter {
 	/** Public pages have no workspace options. These labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
+	/** This site is implicit when the tool is named. Keep the host for every other installation. */
+	publicHost?: string;
 	/** Tools configured in General instead of the workspace connection catalog. */
 	generalSettings?: readonly string[];
 	artwork?: () => Promise<Artwork>;
