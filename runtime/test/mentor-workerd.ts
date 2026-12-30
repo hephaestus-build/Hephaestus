@@ -529,7 +529,93 @@ assert.match(
 	/"ok":false/u,
 );
 const third = receipt.parse(await transfer(removed, 2, second.value.digest));
-assert.deepEqual(receipt.parse(await transfer(null, 3, third.value.digest)), third);
+{
+	const request = randomUUID();
+	const turnId = randomUUID();
+	const stimulus = {
+		...archived,
+		id: randomUUID(),
+		kind: "USER",
+		turn: turnId,
+		request,
+		words: "Original question",
+		vote: null,
+		seq: "3",
+	};
+	const fourth = receipt.parse(await transfer(stimulus, 3, third.value.digest));
+	const completed = {
+		type: "turn",
+		workspace: "18",
+		person: "7",
+		at,
+		id: turnId,
+		conversation: roomId,
+		surface: "APP",
+		request,
+		basis: null,
+		status: "DONE",
+		run: randomUUID(),
+		started: at,
+		finished: at,
+		error: null,
+		details: { attempt: 2 },
+	};
+	const last = receipt.parse(await transfer(completed, 4, fourth.value.digest));
+	assert.deepEqual(receipt.parse(await transfer(null, 5, last.value.digest)), last);
+	const retryQuestion = async (text: string, room = "main") =>
+		post(
+			"event",
+			request,
+			{
+				to: owner,
+				cause: { source: "app", id: request, at },
+				event: {
+					kind: "message",
+					message: {
+						...question.event.message,
+						conversation: { kind: "app", id: room },
+						nativeId: request,
+						text,
+					},
+				},
+			},
+			"18",
+		);
+	const originalSubmission = async () =>
+		post(
+			"inspect",
+			"submission",
+			{ owner, query: { op: "timeline", section: "submission", id: request } },
+			"18",
+		);
+	const beforeRetry = await originalSubmission();
+	assert.match(JSON.stringify(await retryQuestion(stimulus.words)), /"ok":true/u);
+	assert.deepEqual(
+		await originalSubmission(),
+		beforeRetry,
+		"Retrying a transferred question started a new turn",
+	);
+	assert.match(JSON.stringify(beforeRetry), new RegExp(turnId, "u"));
+	assert.match(JSON.stringify(beforeRetry), /"attempt":2/u);
+	assert.match(JSON.stringify(await retryQuestion("Another question")), /"reason":"conflict"/u);
+	assert.match(
+		JSON.stringify(await retryQuestion(stimulus.words, "elsewhere")),
+		/"reason":"conflict"/u,
+	);
+	const erased = await post(
+		"event",
+		"remove-old",
+		{
+			to: owner,
+			cause: { source: "app", id: "remove-old", at },
+			event: { kind: "mark", conversation: "main", message: stimulus.id, op: "erase" },
+		},
+		"18",
+	);
+	assert.match(JSON.stringify(erased), /"ok":true/u);
+	assert.deepEqual(await retryQuestion(stimulus.words), { ok: false, reason: "conflict" });
+	assert.doesNotMatch(JSON.stringify(await inspect("18")), /Original question/u);
+}
 assert.ok(
 	!JSON.stringify(await inspect("18")).includes(removed.id),
 	"A cleared entry returned after transfer",

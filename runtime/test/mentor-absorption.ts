@@ -148,6 +148,7 @@ const accepted = (wire: unknown) =>
 async function seed(person: string, read: string, vote: string, slack?: string) {
 	const conversation = randomUUID();
 	const turn = slack === undefined ? null : randomUUID();
+	const request = slack === undefined ? null : `slack:T1:D1:${slack}`;
 	let previous = "";
 	const rows = [
 		{
@@ -174,7 +175,7 @@ async function seed(person: string, read: string, vote: string, slack?: string) 
 			at,
 			conversation,
 			surface: slack === undefined ? "APP" : "SLACK",
-			request: null,
+			request: kind === "USER" ? request : null,
 			basis: null,
 			kind,
 			seq: kind === "USER" ? "1" : "2",
@@ -190,6 +191,27 @@ async function seed(person: string, read: string, vote: string, slack?: string) 
 			words: `${kind} ${person}`,
 			payload: null,
 		})),
+		...(turn === null
+			? []
+			: [
+					{
+						type: "turn",
+						workspace: "17",
+						person,
+						at,
+						id: turn,
+						conversation,
+						surface: "SLACK",
+						request,
+						basis: null,
+						status: "DONE",
+						run: randomUUID(),
+						started: at,
+						finished: at,
+						error: null,
+						details: { attempt: 1 },
+					},
+				]),
 		null,
 	];
 	for (const [ordinal, row] of rows.entries()) {
@@ -431,6 +453,29 @@ const [original] = await page("11");
 assert.ok(original);
 await complete("11", "12");
 await restart();
+const retrySlack = async (text: string) => {
+	const id = `slack:T1:D1:${ts}`;
+	return post("12", "event", id, {
+		to: owner("12"),
+		cause: { source: "slack", id, at },
+		event: {
+			kind: "message",
+			message: {
+				conversation: { kind: "dm", id: "dm:T1:D1", connection: "T1", channel: "D1" },
+				sender: "12",
+				nativeId: ts,
+				revision: ts,
+				at,
+				text,
+				attachments: [],
+			},
+		},
+	});
+};
+const priorPage = await page("12");
+accepted(await retrySlack("USER 11"));
+assert.deepEqual(await page("12"), priorPage);
+assert.deepEqual(await retrySlack("Changed question"), { ok: false, reason: "conflict" });
 const revise = async (
 	person: string,
 	sender: string,

@@ -15,6 +15,7 @@ import { Timeline, type Posted } from "./timeline.ts";
 import type { Inspection, Notice } from "./wire.ts";
 
 interface HistoricTurn {
+	decision: string;
 	kind: "turn";
 	state: "DONE" | "FAILED" | "STOPPED";
 	cause: Cause;

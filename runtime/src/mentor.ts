@@ -5,7 +5,7 @@ import type { Instruction, Message } from "./contract/mentor.ts";
 import { append, interrupt, transferPage, type Incoming, type Receipt } from "./mentor/absorb.ts";
 import { Journal, rejected, type Turn } from "./mentor/journal.ts";
 import { Access, capabilities, instructions } from "./mentor/tools.ts";
-import { restore, transfer } from "./mentor/transfer.ts";
+import { causeKey, repeatedQuestion, restore, transfer } from "./mentor/transfer.ts";
 import {
 	absorption,
 	control,
@@ -239,7 +239,7 @@ export class Mentor extends DurableObject<Env> {
 			return;
 		}
 		const cause = { source: "integration", id: key, at: event.at };
-		const index = `cause:${await sha(JSON.stringify([cause.source, key]))}`;
+		const index = await causeKey(cause.source, key);
 		if (kv.get(index) !== undefined) {
 			return;
 		}
@@ -452,7 +452,7 @@ export class Mentor extends DurableObject<Env> {
 	}
 	async accept(entry: Entry) {
 		const { cause, event, to } = entry.body;
-		const index = `cause:${await sha(JSON.stringify([cause.source, cause.id]))}`;
+		const index = await causeKey(cause.source, cause.id);
 		const digest = await eventDigest(entry);
 		if (this.fenced) {
 			return refused("conflict");
@@ -468,6 +468,11 @@ export class Mentor extends DurableObject<Env> {
 			}
 			const previous = storage.kv.get<Receipt>(index);
 			if (previous) {
+				if ("importedTurn" in previous) {
+					return repeatedQuestion(this.journal, previous.importedTurn, entry.body)
+						? acknowledged(previous.position)
+						: refused("conflict");
+				}
 				const original = previous.person;
 				let expected = digest;
 				if (original !== undefined) {

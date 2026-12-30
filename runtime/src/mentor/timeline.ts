@@ -28,6 +28,7 @@ export interface State {
 	status: string;
 	surface: string;
 	attempt: number;
+	maxAttempts?: number;
 	change: number;
 	finishedAt?: string;
 	error?: string;
@@ -202,7 +203,7 @@ export class Timeline {
 			scopeEpoch: this.epoch,
 			surface: state.surface,
 			phase: running ? "WORKING" : undefined,
-			maxAttempts: 1,
+			maxAttempts: state.maxAttempts ?? 1,
 			partial: running
 				? {
 						activity,
@@ -266,7 +267,7 @@ export class Timeline {
 			latestSeq,
 			scopeEpoch: this.epoch,
 			activeTurns: [...states.values()]
-				.filter((s) => s.finishedAt === undefined)
+				.filter((s) => s.status === "QUEUED" || s.status === "RUNNING")
 				.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
 				.map((s) => this.turn(s)),
 			threads: [...summaries.values()].toSorted((a, b) => b.latestSeq - a.latestSeq).slice(0, 50),

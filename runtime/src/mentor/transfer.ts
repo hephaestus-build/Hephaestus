@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { sha } from "#src/transport.ts";
+import type { Receipt } from "./absorb.ts";
 import type { Journal } from "./journal.ts";
+import type { Posted, State } from "./timeline.ts";
+import type { Notice } from "./wire.ts";
 
 const uuid = z.uuid();
 const text = z.string().nullable();
@@ -36,7 +39,8 @@ export const record = z.discriminatedUnion("type", [
 		started: text,
 		finished: text,
 		error: text,
-		details: z.json(),
+		request: z.string(),
+		details: z.looseObject({ attempt: z.int().nonnegative() }),
 	}),
 	stored
 		.extend({
@@ -102,7 +106,7 @@ function restoreMessage(
 		turnId: row.turn ?? undefined,
 		surface: row.surface,
 		edited: row.edited ?? undefined,
-		request: row.request ?? undefined,
+		request: row.surface === "APP" ? (row.request ?? undefined) : undefined,
 		position,
 		conversation: { kind: "app", id },
 		sender: row.kind === "ANSWER" ? "mentor" : row.person,
@@ -118,6 +122,74 @@ function restoreMessage(
 	kv.put(`message:${String(position).padStart(16, "0")}`, message);
 	kv.put(`basis:${row.id}`, { ...metadata, payload: row.redacted === null ? payload : null });
 	rememberSlackQuestion(kv, row);
+}
+export async function causeKey(sourceName: string, request: string) {
+	return `cause:${await sha(JSON.stringify([sourceName, request]))}`;
+}
+// The old submission key bound the question to the same words and conversation.
+// After erasure only the key remains. It must still prevent a second dispatch.
+export function repeatedQuestion(journal: Journal, turn: string, { event, cause, to }: Notice) {
+	if (event.kind !== "message" || event.message.sender !== to.person) {
+		return false;
+	}
+	const original = journal
+		.rows<Posted>("message:")
+		.find((m) => m.turnId === turn && m.sender !== "mentor");
+	if (!original || original.deleted === true || original.text !== event.message.text) {
+		return false;
+	}
+	const room = event.message.conversation;
+	if (cause.source === "slack") {
+		return (
+			room.kind === "dm" &&
+			cause.id === `slack:${room.connection}:${room.channel}:${event.message.nativeId}`
+		);
+	}
+	return (
+		room.kind === "app" &&
+		original.request === cause.id &&
+		original.conversation.id === room.id &&
+		event.message.nativeId === cause.id
+	);
+}
+
+function restoreTurn(
+	kv: SyncKvStorage,
+	journal: Journal,
+	row: Extract<RecordRow, { type: "turn" }>,
+	id: string,
+	position: number,
+	key: string | undefined,
+) {
+	if (key !== undefined) {
+		kv.put(key, { importedTurn: row.id, position } satisfies Receipt);
+	}
+	if (row.surface === "APP") {
+		kv.put(`status:${row.id}`, {
+			id: row.id,
+			conversation: id,
+			requestId: row.request,
+			createdAt: row.at,
+			status: row.status,
+			surface: row.surface,
+			attempt: row.details.attempt,
+			// The source allowed a second attempt after a lost holder.
+			maxAttempts: 2,
+			change: position,
+			finishedAt: row.finished ?? undefined,
+			error: row.error ?? undefined,
+			read: [],
+			missing: [],
+		} satisfies State);
+	}
+	journal.log({
+		cause: { source: "history", id: row.id, at: row.at },
+		conversation: id,
+		decision: row.id,
+		run: row.run,
+		kind: "turn",
+		state: row.status,
+	});
 }
 export async function restore(
 	storage: DurableObjectStorage,
@@ -153,6 +225,10 @@ export async function restore(
 		kv.put("import", { ...progress, closed: true });
 		return progress;
 	}
+	const key =
+		row.type === "turn" && row.surface !== "SYSTEM"
+			? await causeKey(row.surface.toLowerCase(), row.request)
+			: undefined;
 	return storage.transactionSync(() => {
 		const position = journal.next();
 		const roomKey = `original:${row.type === "room" ? row.id : row.conversation}`;
@@ -183,13 +259,7 @@ export async function restore(
 			} else {
 				kv.put(`archive:${id}:${row.id}`, row);
 				if (row.type === "turn") {
-					const common = {
-						cause: { source: "history", id: row.id, at: row.at },
-						conversation: id,
-						decision: row.id,
-						run: row.run,
-					};
-					journal.log({ ...common, kind: "turn", state: row.status });
+					restoreTurn(kv, journal, row, id, position, key);
 				}
 			}
 		}

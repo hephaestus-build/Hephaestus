@@ -11,11 +11,10 @@ export interface Incoming {
 	aliases?: [string, string][];
 }
 
-export interface Receipt {
-	digest: string;
-	position: number;
-	person?: string;
-}
+export type Receipt = { position: number; person?: string } & (
+	| { digest: string }
+	| { importedTurn: string }
+);
 
 const positionKey = (prefix: string, n: number) => prefix + String(n).padStart(16, "0");
 
