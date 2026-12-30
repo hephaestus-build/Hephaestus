@@ -97,7 +97,7 @@ export function tools(desk: Desk) {
 				decided(desk, turn, item, said);
 				if (said.reason === "notInText") {
 					return report(
-						"Not sent (notInText). The text is not about each entry in covers. Do one of three things: place the comment at the lines of the finding, name its file and line or a name of it in the text, or take the entry out of covers.",
+						"Not sent (notInText). The text is not about each entry in covers. Do one of four things: place the comment at the lines of the finding, name its file and line or a name of it in the text, copy into words the exact words of the text that tell the entry, or take the entry out of covers.",
 					);
 				}
 				return report(

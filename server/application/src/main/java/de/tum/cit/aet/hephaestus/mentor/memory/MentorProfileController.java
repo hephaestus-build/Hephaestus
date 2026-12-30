@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.memory;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveFeedbackPreferenceDTO;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveLearningGoalDTO;
-import de.tum.cit.aet.hephaestus.mentor.memory.SaveMentorProfileDTO.SaveOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddOwnNoteDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveFeedbackPreferenceDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveLearningGoalDTO;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.SaveOwnNoteDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +19,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,6 +42,15 @@ public class MentorProfileController {
         return profiles.read();
     }
 
+    @PostMapping("/goals")
+    @Operation(
+            summary = "Add a learning goal",
+            description = "The same words again add no second active goal.",
+            operationId = "addLearningGoal")
+    public MentorProfileDTO addGoal(@Valid @RequestBody AddLearningGoalDTO goal) {
+        return profiles.saveNewGoal(goal);
+    }
+
     @PutMapping("/goals/{id}")
     @Operation(summary = "Save a learning goal", operationId = "saveLearningGoal")
     public MentorProfileDTO saveGoal(@PathVariable UUID id, @Valid @RequestBody SaveLearningGoalDTO goal) {
@@ -53,11 +65,13 @@ public class MentorProfileController {
         return profiles.removeGoal(id, revision);
     }
 
-    @PutMapping("/preferences/{id}")
-    @Operation(summary = "Save how you want feedback", operationId = "saveFeedbackPreference")
-    public MentorProfileDTO savePreference(
-            @PathVariable UUID id, @Valid @RequestBody SaveFeedbackPreferenceDTO preference) {
-        return profiles.savePreference(id, preference);
+    @PutMapping("/preferences")
+    @Operation(
+            summary = "Save how you want feedback",
+            description = "There is one preference for each practice or place, and one that always applies.",
+            operationId = "saveFeedbackPreference")
+    public MentorProfileDTO savePreference(@Valid @RequestBody SaveFeedbackPreferenceDTO preference) {
+        return profiles.savePreference(preference);
     }
 
     @DeleteMapping("/preferences/{id}")
@@ -66,6 +80,15 @@ public class MentorProfileController {
     @RequiresRecentSignIn
     public MentorProfileDTO removePreference(@PathVariable UUID id) {
         return profiles.removePreference(id);
+    }
+
+    @PostMapping("/notes")
+    @Operation(
+            summary = "Write about yourself",
+            description = "You have one note. The same text again changes nothing.",
+            operationId = "addOwnNote")
+    public MentorProfileDTO addNote(@Valid @RequestBody AddOwnNoteDTO note) {
+        return profiles.saveNewNote(note);
     }
 
     @PutMapping("/notes/{id}")

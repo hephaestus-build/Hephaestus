@@ -942,10 +942,11 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertComplete(request);
         assertThat(deleted).containsExactlyInAnyOrder(postedReply(CHANNEL, first), postedReply(CHANNEL, second));
-        assertThat(jdbc.queryForList(
-                        "SELECT locator FROM feedback_copy_location WHERE workspace_id=?",
-                        String.class,
-                        workspace.getId()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT locator FROM feedback_copy_location WHERE workspace_id=?",
+                                String.class,
+                                workspace.getId()))
                 .hasSize(1)
                 .allMatch(locator -> locator.startsWith("slack:" + TEAM + "/D0UNRELATED/"));
     }
@@ -1239,11 +1240,15 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertComplete(request);
     }
 
-    /** Once the reply step has passed, the reply store freezes no new line, so a Resume does not stop for one again. */
+    /** No page has shown the place of an answer that ended since, so a Resume stops once for it, whichever step passed. */
     @Test
-    void shouldNotStopAResumeForALineAfterTheReplyStepPassed() {
+    void shouldStopAResumeOnceForALineAfterTheReplyStepPassed() {
         var stopped = stoppedAfterItSelectedAgain(false);
         settledReplies(stopped.request());
+
+        assertThatThrownBy(() -> personData.requestErasure(stopped.request(), administrator, false, true))
+                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+        assertListsOnly(stopped);
 
         personData.requestErasure(stopped.request(), administrator, false, true);
         personData.run(stopped.request());
@@ -1684,7 +1689,8 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace.getId(),
                 owner,
                 asked.question(),
-                new FeedbackCopyLocations.SlackAnswer(TEAM, channel, asked.slackTs(), asked.replyTs())));
+                SlackReplyDeletion.locator(
+                        TEAM, channel, asked.replyTs(), asked.question().toString())));
         return asked;
     }
 

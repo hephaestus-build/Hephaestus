@@ -56,7 +56,7 @@ const wake = (journal: Journal) => {
 	journal.apply(
 		{
 			at: new Date().toISOString(),
-			cause: { source: "event", id: "n", root: "n" },
+			cause: { source: "event", id: "n", at: "2026-12-30T00:00:00Z" },
 			body: { kind: "wake" },
 		},
 		"n",

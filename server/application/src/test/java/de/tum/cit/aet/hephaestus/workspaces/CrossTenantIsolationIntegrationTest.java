@@ -276,17 +276,17 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                     .jsonPath("$.content[1].run")
                     .isEqualTo(a.id().toString());
 
-            // The assignment outlived its pin. Only a reader of the run can learn that.
+            // The run has steps, but its copy of the work is gone. Only a reader of the run can learn that.
             expectDetailStatus("/runs/{key}/steps/" + a.step(), a.id())
                     .isOk()
                     .expectBody()
                     .jsonPath("$.state")
-                    .isEqualTo("unavailable");
+                    .isEqualTo("deleted");
             expectDetailStatus("/runs/{key}/evidence/" + a.target(), a.id())
                     .isOk()
                     .expectBody()
                     .jsonPath("$.state")
-                    .isEqualTo("unavailable");
+                    .isEqualTo("deleted");
             expectDetailStatus("/runs/{key}/events", b.id()).isNotFound();
             expectDetailStatus("/runs/{key}/steps/" + b.step(), b.id()).isNotFound();
             expectDetailStatus("/runs/{key}/steps/" + b.step(), a.id()).isNotFound();

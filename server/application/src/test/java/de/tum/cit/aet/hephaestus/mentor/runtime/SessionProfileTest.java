@@ -48,13 +48,18 @@ class SessionProfileTest {
     void shouldChangeOnlyWhatTheMentorMayWrite() {
         when(profiles.forSession(7)).thenReturn(new MentorProfileDTO(List.of(), List.of(), null));
         profile.change(7, "key", json.readTree("""
-                {"op":"goal","goal":{"id":"tests","words":"Write smaller tests","startedBy":"mentor","state":"active"}}
+                {"op":"goal","goal":{"words":"Write smaller tests","state":"active"}}
                 """));
-        verify(profiles).mentorSetsGoal(7, "tests", "key", "Write smaller tests", "active");
+        verify(profiles).mentorSetsGoal(7, null, "key", "Write smaller tests", "active");
+        var goal = UUID.randomUUID();
+        profile.change(7, "key", json.readTree("""
+                {"op":"goal","goal":{"id":"%s","words":"Write smaller tests","state":"reached"}}
+                """.formatted(goal)));
+        verify(profiles).mentorSetsGoal(7, goal, "key", "Write smaller tests", "reached");
         profile.change(7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"Short","on":"always"}}
                 """));
-        verify(profiles).mentorSetsPreference(7, null, null, "Short");
+        verify(profiles).mentorSetsPreference(7, null, null, "key", "Short");
         profile.change(7, "key", json.readTree("""
                 {"op":"preference","preference":{"words":"","on":{"kind":"practice","id":"3"}},"remove":true}
                 """));
@@ -66,8 +71,9 @@ class SessionProfileTest {
             strings = {
                 "{}",
                 "{\"op\":\"note\",\"note\":{\"text\":\"Not the Mentor's to write\"}}",
-                "{\"op\":\"goal\",\"goal\":{\"id\":\"a\",\"words\":\" \",\"state\":\"active\"}}",
-                "{\"op\":\"goal\",\"goal\":{\"id\":\"a\",\"words\":\"\\u0000\",\"state\":\"active\"}}",
+                "{\"op\":\"goal\",\"goal\":{\"id\":\"tests\",\"words\":\"No ID\",\"state\":\"active\"}}",
+                "{\"op\":\"goal\",\"goal\":{\"words\":\" \",\"state\":\"active\"}}",
+                "{\"op\":\"goal\",\"goal\":{\"words\":\"\\u0000\",\"state\":\"active\"}}",
                 "{\"op\":\"preference\",\"preference\":{\"words\":\"Short\"}}",
                 "{\"op\":\"preference\",\"preference\":{\"words\":\"Short\",\"on\":\"sometimes\"}}"
             })
@@ -75,6 +81,6 @@ class SessionProfileTest {
         assertThatThrownBy(() -> profile.change(7, "key", json.readTree(change)))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(profiles, never()).mentorSetsGoal(anyLong(), any(), any(), any(), any());
-        verify(profiles, never()).mentorSetsPreference(anyLong(), any(), any(), any());
+        verify(profiles, never()).mentorSetsPreference(anyLong(), any(), any(), any(), any());
     }
 }

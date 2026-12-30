@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import java.util.UUID;
 
 /**
@@ -10,7 +11,8 @@ import java.util.UUID;
  * @param id names this wake. The runtime takes a repeated delivery once.
  * @param session {@code mentor:<workspace>/<account>} or {@code work:<item>}
  */
-public record SessionWoken(UUID id, long workspaceId, String session) {
+public record SessionWoken(
+        UUID id, long workspaceId, @ContentFree String session) {
     public SessionWoken(long workspaceId, String session) {
         this(UUID.randomUUID(), workspaceId, session);
     }

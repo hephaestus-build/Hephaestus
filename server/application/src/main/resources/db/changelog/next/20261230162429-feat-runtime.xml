@@ -405,7 +405,12 @@ BEGIN
         UPDATE public.learning_goal SET account_id = other_id WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
-        -- For the same target, what the claiming account says is the newer wish.
+        -- For the same target, what the claiming account says is the newer wish. A row that takes in another one keeps
+        -- its id: a later deletion names both, so a backup from before this merge does not bring one back.
+        UPDATE public.feedback_preference k SET joined_ids = k.joined_ids || p.id || p.joined_ids
+        FROM public.feedback_preference p
+        WHERE p.account_id = subject_id AND k.account_id = other_id
+          AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
         DELETE FROM public.feedback_preference p USING public.feedback_preference k
         WHERE p.account_id = subject_id AND k.account_id = other_id
           AND p.on_kind IS NOT DISTINCT FROM k.on_kind AND p.on_id IS NOT DISTINCT FROM k.on_id;
@@ -415,17 +420,14 @@ BEGIN
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
         -- Both notes are the same person's words, so neither is lost.
-        UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1
+        UPDATE public.own_note k SET text = k.text || E'\n\n' || p.text, revision = k.revision + 1,
+            joined_ids = k.joined_ids || p.id || p.joined_ids
         FROM public.own_note p WHERE k.account_id = other_id AND p.account_id = subject_id;
         DELETE FROM public.own_note p WHERE p.account_id = subject_id
             AND EXISTS (SELECT FROM public.own_note k WHERE k.account_id = other_id);
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
         UPDATE public.own_note SET account_id = other_id WHERE account_id = subject_id;
-        GET DIAGNOSTICS counted = ROW_COUNT;
-        changed := changed + counted;
-        -- The publication of MentorAbsorption.Transfer, stored in this transaction, names the store from now on.
-        DELETE FROM public.session WHERE account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
     ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
@@ -2237,10 +2239,10 @@ END $$;
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 -- One row for each durable session. The store holds everything else. This row is the only record that a store
--- exists, so no cascade removes it. Java deletes it after the store has confirmed that it is erased.
--- The purge of a workspace and the erasure of an account keep their own row, so RESTRICT does not stop them.
--- A merge deletes the absorbed account. A2 removes its session rows in the transaction that also stores the
--- publication of `MentorAbsorption.Transfer`, which names both stores and repeats until the move is confirmed.
+-- exists, so no cascade removes it. Whoever removes it stores a publication for the store in the same transaction.
+-- RESTRICT refuses the deletion of a workspace or an account while a store still has its row here.
+-- take_sessions removes the rows of a purge and of a merge in the transaction that also stores a publication for each
+-- store. That publication repeats until the runtime has confirmed.
 CREATE TABLE public.session (
     address text PRIMARY KEY,
     workspace_id bigint NOT NULL CONSTRAINT sfk_session_workspace REFERENCES public.workspace(id) ON DELETE RESTRICT,
@@ -2264,6 +2266,41 @@ CREATE POLICY session_owner ON public.session TO hephaestus_app
         OR account_id = public.current_owner_account());
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.session TO hephaestus_app;
 
+-- Takes the session rows of a workspace that is purged, or of an account that another one absorbs, and returns them.
+-- The caller stores a publication for each row in the same transaction, so no store is without a name in between. It is
+-- an owner function because a purge can run while an account is bound, and a claim moves the rows of two accounts.
+CREATE FUNCTION public.take_sessions(rule text, subject_id bigint, other_id bigint) RETURNS SETOF public.session
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF rule IS NULL OR rule NOT IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') OR subject_id IS NULL
+        OR (rule = 'ACCOUNT_ABSORB') <> (other_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'take_sessions: unknown request' USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    IF NOT EXISTS (SELECT FROM lifecycle_private.sweep_key k
+        WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+            concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                      pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+            'UTF8'))), 'hex'), 'UTF8'))
+            = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))) THEN
+        RAISE EXCEPTION 'take_sessions: lifecycle admission required'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- A new row takes the key of its workspace, so none can appear after the rows are taken.
+        PERFORM FROM public.workspace w WHERE w.id = subject_id FOR UPDATE;
+        RETURN QUERY DELETE FROM public.session s WHERE s.workspace_id = subject_id RETURNING s.*;
+        RETURN;
+    END IF;
+    -- The Mentor that stays gets a row before its store takes the words in, so an erasure reaches it.
+    INSERT INTO public.session (address, workspace_id, account_id, state, created_at)
+    SELECT 'mentor:' || s.workspace_id::text || '/' || other_id::text, s.workspace_id, other_id, s.state, s.created_at
+    FROM public.session s WHERE s.account_id = subject_id
+    ON CONFLICT (address) DO NOTHING;
+    RETURN QUERY DELETE FROM public.session s WHERE s.account_id = subject_id RETURNING s.*;
+END $$;
+REVOKE ALL ON FUNCTION public.take_sessions(text, bigint, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.take_sessions(text, bigint, bigint) TO hephaestus_app;
+
 -- The profile. It belongs to the person and goes with them to every workspace.
 CREATE TABLE public.learning_goal (
     id uuid PRIMARY KEY,
@@ -2284,6 +2321,8 @@ CREATE TABLE public.feedback_preference (
     on_kind text,
     on_id text,
     words text NOT NULL CONSTRAINT ck_feedback_preference_words CHECK (words ~ '[^[:space:]]'),
+    -- The ids of the rows that this one took in when two accounts of the person became one.
+    joined_ids uuid[] NOT NULL DEFAULT '{}',
     CONSTRAINT ck_feedback_preference_on CHECK ((on_kind IS NULL) = (on_id IS NULL)),
     CONSTRAINT uq_feedback_preference_on UNIQUE NULLS NOT DISTINCT (account_id, on_kind, on_id)
 );
@@ -2293,7 +2332,9 @@ CREATE TABLE public.own_note (
     id uuid PRIMARY KEY,
     account_id bigint NOT NULL CONSTRAINT uq_own_note_account UNIQUE CONSTRAINT sfk_own_note_account REFERENCES public.account(id) ON DELETE CASCADE,
     text text NOT NULL CONSTRAINT ck_own_note_text CHECK (text ~ '[^[:space:]]'),
-    revision bigint NOT NULL CONSTRAINT ck_own_note_revision CHECK (revision > 0)
+    revision bigint NOT NULL CONSTRAINT ck_own_note_revision CHECK (revision > 0),
+    -- As in feedback_preference.
+    joined_ids uuid[] NOT NULL DEFAULT '{}'
 );
 
 CREATE FUNCTION public.profile_export_changed() RETURNS trigger

@@ -6,6 +6,7 @@ import {
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Conversation } from "#src/contract/session.ts";
+import { numbered } from "#src/investigate.ts";
 import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
 import type { Source } from "#src/together/forms.ts";
@@ -284,7 +285,7 @@ export function shared(desk: Desk) {
 					.read(a.work, a.revision ?? null, JSON.parse(a.request))
 					.catch(() => undefined);
 				journal.timeline.used(turn, "FILES", data !== undefined && data.pages.length > 0);
-				return report(data ? JSON.stringify(data) : "This cannot be read now.");
+				return report(data ? JSON.stringify(numbered(data)) : "This cannot be read now.");
 			},
 		}),
 	];

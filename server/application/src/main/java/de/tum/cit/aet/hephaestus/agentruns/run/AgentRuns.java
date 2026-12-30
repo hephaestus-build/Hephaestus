@@ -99,16 +99,6 @@ public class AgentRuns {
                 .collect(Collectors.toUnmodifiableMap(AgentRunFacts::runId, Function.identity()));
     }
 
-    /**
-     * Of these runs, the first {@code count} by the time from which a claim was offered them, and every run that has the
-     * same time as the last one. The caller orders the runs of one time and cuts.
-     */
-    @Transactional(readOnly = true)
-    public List<AgentRunFacts> earliestAvailable(long workspaceId, Collection<UUID> runIds, int count) {
-        if (runIds.isEmpty()) return List.of();
-        return facts(runs.findEarliestAvailable(workspaceId, runIds.toArray(UUID[]::new), count));
-    }
-
     private static List<AgentRunFacts> facts(List<AgentRunRepository.FactsRow> rows) {
         return rows.stream().map(AgentRunRepository.FactsRow::facts).toList();
     }
@@ -120,7 +110,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean cancel(AgentRunRef run) {
-        return cancel(run.workspaceId(), List.of(run.id())) == 1;
+        return cancelled(run.workspaceId(), List.of(run.id())) == 1;
     }
 
     /**
@@ -131,6 +121,10 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int cancel(long workspaceId, List<UUID> runIds) {
+        return cancelled(workspaceId, runIds);
+    }
+
+    private int cancelled(long workspaceId, List<UUID> runIds) {
         List<UUID> cancelled =
                 runIds.stream().filter(id -> runs.cancel(id, workspaceId) == 1).toList();
         if (cancelled.isEmpty()) return 0;

@@ -4,7 +4,7 @@ import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
+import { LazyEvidenceExcerpt } from "@/integrations/citations/evidence-scope";
 import { exactDurationText } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import {
@@ -63,7 +63,7 @@ function ProblemBlock({
 			{practice !== undefined && <p className="text-xs text-muted-foreground">{practice}</p>}
 			<p className="font-medium">{problem.summary}</p>
 			{problem.evidence ? (
-				<EvidenceExcerpt state={{ status: "ready", piece: problem.evidence }} />
+				<LazyEvidenceExcerpt state={{ status: "ready", piece: problem.evidence }} />
 			) : (
 				problem.place !== undefined && (
 					<p className="text-sm text-muted-foreground">

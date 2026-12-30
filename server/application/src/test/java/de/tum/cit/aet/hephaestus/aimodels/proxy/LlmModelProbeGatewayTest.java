@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -68,7 +69,7 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
     void setUp() {
         doReturn(DefaultAddressResolverGroup.INSTANCE).when(egress).resolverGroup();
         var transactions = mock(PlatformTransactionManager.class);
-        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         gateway = new LlmModelProbeGateway(
                 resolver,
                 egress,

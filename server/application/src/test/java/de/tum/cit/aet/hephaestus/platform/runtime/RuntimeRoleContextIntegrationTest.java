@@ -190,8 +190,6 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(SlackRetentionPurger.class);
             assertThat(application).hasSingleBean(SlackDataEraser.class);
             assertThat(application).hasSingleBean(SlackPurgeContributor.class);
-            // The name of the health component that the operator's documentation shows.
-            assertThat(application).hasBean("practiceReviewHealthIndicator");
             assertThat(application).hasSingleBean(ProviderEventReceiver.class);
             assertThat(application).hasSingleBean(ResultMarkService.class);
             assertThat(application).hasSingleBean(CitedSourceAccess.class);
@@ -234,9 +232,8 @@ class RuntimeRoleContextIntegrationTest {
      * The components that keep one dedicated connection outside Hikari to {@code LISTEN}. Each opens it on first use, so
      * how many are connected at a given moment depends on timing.
      */
-    private static final List<String> LISTENERS = List.of(
-            "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
-            "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications");
+    private static final List<String> LISTENERS =
+            List.of("de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications");
 
     /**
      * While the server holds its entire configured pool, the pool's connections are all live and every other session

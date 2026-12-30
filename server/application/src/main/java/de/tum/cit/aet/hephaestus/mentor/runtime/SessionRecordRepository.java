@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,11 +14,43 @@ interface SessionRecordRepository extends JpaRepository<SessionRecord, String> {
     @Modifying
     @Query(value = """
             INSERT INTO session (address, workspace_id, account_id, state, created_at)
-            VALUES (:address, :workspaceId, :accountId, 'OPEN', now())
+            VALUES (:address, :workspaceId, :accountId, 'OPEN', :createdAt)
             ON CONFLICT (address) DO NOTHING
             """, nativeQuery = true)
     int record(
             @Param("address") String address,
             @Param("workspaceId") long workspaceId,
-            @Param("accountId") @Nullable Long accountId);
+            @Param("accountId") @Nullable Long accountId,
+            @Param("createdAt") Instant createdAt);
+
+    @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")
+    List<SessionRecord> findByAccountIdOrderByAddress(long accountId);
+
+    @Modifying
+    @WorkspaceAgnostic("The owner row policy scopes the sessions to their person, in every workspace")
+    @Query("DELETE FROM SessionRecord s WHERE s.accountId = :accountId")
+    void deleteByAccountId(@Param("accountId") long accountId);
+
+    /** The addresses of the Mentors, also of the people who left. */
+    @Query("SELECT s.address FROM SessionRecord s WHERE s.workspaceId = :workspaceId AND s.accountId IS NOT NULL"
+            + " ORDER BY s.address")
+    List<String> findMentors(@Param("workspaceId") long workspaceId);
+
+    /** Removes the rows of a workspace that is purged, and names each store that they stood for. */
+    @Query(
+            value = "SELECT address FROM public.take_sessions('WORKSPACE_PURGE', :workspaceId, CAST(NULL AS bigint))"
+                    + " ORDER BY address",
+            nativeQuery = true)
+    List<String> takeOfWorkspace(@Param("workspaceId") long workspaceId);
+
+    /**
+     * Removes the rows of the absorbed account, and names the workspace of each. The account that stays then has a row
+     * for each of these workspaces, also when only the absorbed account had a session there.
+     */
+    @WorkspaceAgnostic("A verified account claim moves the sessions of that person across all their workspaces")
+    @Query(
+            value = "SELECT workspace_id FROM public.take_sessions('ACCOUNT_ABSORB', :absorbed, :claimed)"
+                    + " ORDER BY workspace_id",
+            nativeQuery = true)
+    List<Long> takeOfAbsorbed(@Param("absorbed") long absorbed, @Param("claimed") long claimed);
 }

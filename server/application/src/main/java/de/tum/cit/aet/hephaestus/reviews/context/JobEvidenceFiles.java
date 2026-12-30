@@ -1,12 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
-import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.directory;
-
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -17,45 +12,26 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
-import java.time.Clock;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import org.springframework.modulith.NamedInterface;
-import org.springframework.stereotype.Component;
 
-@Component
+/** The digests of captured checkouts. */
 @NamedInterface(name = "evidence", propagate = false)
-public class JobEvidenceFiles {
-    /** The most bytes of a checkout that a search proof reads: {@code PROOF_BYTES} in {@code pi-verified-search.ts}. */
+public final class JobEvidenceFiles {
+    /** The most bytes of a checkout that gets a digest. */
     static final long SEARCH_PROOF_BYTES = 512L * 1024 * 1024;
 
-    /** The capture's checkout digest of each staged directory, by its target ({@link #checkoutDigests}). */
-    public static final String CHECKOUTS = "checkouts";
-
-    /** How long an attempt's debug transcript stays for next-day investigation. */
-    public static final Duration TRACE_RETENTION = Duration.ofHours(24);
-
-    /** How long after its capture a later attempt may start from a copy, when no occasion record ends it earlier. */
-    static final Duration COPY_RETENTION = Duration.ofHours(24);
-
-    private final AttemptFolderSweep sweep;
-
-    public JobEvidenceFiles(
-            FabricLayout layout, ReviewJobRepository jobs, Clock clock, EvidenceFolderPersonDataCatalog personCopies) {
-        this.sweep = new AttemptFolderSweep(layout, jobs, clock, personCopies);
-    }
+    private JobEvidenceFiles() {}
 
     /**
-     * The checkout digest of each staged directory, by its target, for the capture to record before the sandbox
-     * starts. It is the digest that the agent's search server computes over the bytes it searched ({@code
-     * checkoutDigest} in {@code pi-search-worker.ts}): the SHA-256 of one line {@code <path>\0<SHA-256 of the
-     * file>\n} for each regular file outside {@code .git}, in the byte order of the paths. A later copy of the checkout
-     * is accepted only when its digest equals the recorded one. A directory with more bytes than a search proof reads
-     * gets none.
+     * The checkout digest of each staged directory, by its target, for the capture to record. It is the SHA-256 of one
+     * line {@code <path>\0<SHA-256 of the file>\n} for each regular file outside {@code .git}, in the byte order of
+     * the paths. A later copy of the checkout is accepted only when its digest equals the recorded one. A directory
+     * over {@link #SEARCH_PROOF_BYTES} gets none.
      */
     public static Map<String, String> checkoutDigests(List<EvidenceDirectory> directories) {
         var digests = new TreeMap<String, String>();
@@ -104,14 +80,5 @@ public class JobEvidenceFiles {
             digest.update((byte) '\n');
         });
         return Optional.of(ProvenanceDigest.hex(digest));
-    }
-
-    public void cleanAfterRestart() {
-        cleanEndedAttempts();
-    }
-
-    /** See {@link AttemptFolderSweep#cleanEndedAttempts}. */
-    public int cleanEndedAttempts() {
-        return sweep.cleanEndedAttempts();
     }
 }

@@ -366,18 +366,9 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var receipt = new ExternalDelivery(workspace, "slack:T1/D1/101.1?question=" + question);
         var possible = new ExternalDelivery(workspace, "slack:T1/D1?after=100.1&answers=1");
         transactions.executeWithoutResult(_ -> {
-            locations.keepSlackAnswer(
-                    workspace,
-                    developer,
-                    question,
-                    new FeedbackCopyLocations.SlackAnswer("T1", "D1", "100.1", "101.1"));
-            locations.keepSlackAnswer(
-                    workspace,
-                    developer,
-                    question,
-                    new FeedbackCopyLocations.SlackAnswer("T1", "D1", "100.1", "101.1"));
-            locations.keepSlackAnswer(
-                    workspace, developer, question, new FeedbackCopyLocations.SlackAnswer("T1", "D1", "100.1", null));
+            locations.keepSlackAnswer(workspace, developer, question, receipt.locator());
+            locations.keepSlackAnswer(workspace, developer, question, receipt.locator());
+            locations.keepSlackAnswer(workspace, developer, question, possible.locator());
         });
         assertThat(listed(account(claiming))).isEmpty();
         assertThat(listed(developer())).containsExactlyInAnyOrder(receipt, possible);

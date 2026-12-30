@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.actions.action.ActionEnded;
@@ -595,11 +596,13 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                         workspace,
                         owner.orElseThrow(),
                         ended.id(),
-                        new FeedbackCopyLocations.SlackAnswer(
-                                key[2],
-                                receipt == null ? key[3] : receipt.channelId(),
-                                key[4],
-                                receipt == null ? null : receipt.ts()));
+                        receipt == null
+                                ? SlackReplyDeletion.possible(key[2], key[3], key[4])
+                                : SlackReplyDeletion.locator(
+                                        key[2],
+                                        receipt.channelId(),
+                                        receipt.ts(),
+                                        ended.id().toString()));
             }
         }
         if (mentor != null) mentor.ended(ended, key[7], receipt != null);

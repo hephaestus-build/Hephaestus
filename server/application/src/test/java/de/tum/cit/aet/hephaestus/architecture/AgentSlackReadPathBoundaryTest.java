@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
  * read-path off agent's raw-JDBC tunnel").
  *
  * <p>The {@code agent} module consumes settled Slack conversation threads only through the
- * {@code work.chat.item} SPIs ({@code ThreadProjection} / {@code ThreadSourceLiveness} /
+ * {@code work.chat.item} SPIs ({@code ThreadProjection} and
  * {@code ThreadCandidateSource}), which {@code mentor.integrations.slack} implements. The agent never imports an {@code mentor.integrations.slack} type
  * ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
  *

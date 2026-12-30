@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
@@ -49,7 +48,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ChangeDiscussion {
     private final PullRequestReviewRepository reviews;
-    private final ErasedGitLabReviews erased;
     private final PullRequestReviewCommentRepository comments;
     private final IssueCommentRepository generalComments;
     private final DeliveredPullRequestCommentLookup deliveries;
@@ -158,6 +156,7 @@ public class ChangeDiscussion {
             IntegrationKind kind,
             SourceUsePurpose purpose) {
         var posted = deliveries.findForPullRequest(item.workspaceId(), pull.getId(), ScmItemEvents.PULL_REQUEST);
+        boolean submitted = provider.type().submitsReviews();
         Set<Long> related = new LinkedHashSet<>();
         List<Decision> decisions = new ArrayList<>();
         List<String> decisionGaps = new ArrayList<>();
@@ -166,17 +165,17 @@ public class ChangeDiscussion {
         var limitation =
                 ScmDiscussionSource.limitation(kind, pull.getDiscussionReadWhole(), pull.getDiscussionUnstoredNotes());
         if (limitation != null) {
-            decisionGaps.add(unread(kind, limitation));
-            discussionGaps.add(unread(kind, limitation));
+            decisionGaps.add(unread(provider, limitation));
+            discussionGaps.add(unread(provider, limitation));
         }
         if (catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) {
             var recent = reviews.findRecentByPullRequestIdWithAuthor(
-                    pull.getId(),
-                    IntegrationKind.GITLAB.equals(kind),
-                    Set.of(PullRequestReview.State.PENDING),
-                    Pageable.unpaged());
-            // GitLab reuses the row of an erased reviewer, so nobody can say whose decision it was.
-            recent = erased.without(recent);
+                    pull.getId(), !submitted, Set.of(PullRequestReview.State.PENDING), Pageable.unpaged());
+            // The row of an erased reviewer is used again there, so nobody can say whose decision it was.
+            if (!submitted)
+                recent = recent.stream()
+                        .filter(review -> review.getAuthor() != null)
+                        .toList();
             var admitted = admitted(
                     item,
                     ScmItemEvents.PULL_REQUEST_REVIEW,
@@ -189,7 +188,7 @@ public class ChangeDiscussion {
                 if (posted.reviews().contains(review.getNativeId()) || ReviewCommand.matches(review.getBody()))
                     continue;
                 var target = admitted.get(review.getId());
-                Decision value = target == null ? null : decision(review, provider, kind);
+                Decision value = target == null ? null : decision(review, provider);
                 if (target != null && value != null) {
                     decisions.add(value);
                     related.add(target.itemId());
@@ -207,7 +206,7 @@ public class ChangeDiscussion {
         if (catalog.isSourceUsePermitted(PullRequestContentSource.COMMENTS, purpose)) {
             int leftOut = 0;
             for (var comment : comments.findRecentWithContextByPullRequestId(
-                            pull.getId(), IntegrationKind.GITLAB.equals(kind), Pageable.unpaged())
+                            pull.getId(), !submitted, Pageable.unpaged())
                     .reversed()) {
                 if (posted.inline().contains(comment.getNativeId()) || ReviewCommand.matches(comment.getBody()))
                     continue;
@@ -275,13 +274,13 @@ public class ChangeDiscussion {
         return count + " " + noun + (count == 1 ? "" : "s");
     }
 
-    private static String unread(IntegrationKind kind, String limitation) {
+    private static String unread(IdentityProviderLookup.Provider provider, String limitation) {
         if (limitation.equals(ScmDiscussionSource.Outcome.INTERNAL_NOTE.name()))
             return "Internal notes that Hephaestus may not read";
         if (limitation.equals(ScmDiscussionSource.Outcome.NOTE_NOT_STORED.name()))
             return "Comments that Hephaestus could not store";
         return "Comments, reviews or review threads that "
-                + (IntegrationKind.GITLAB.equals(kind) ? "GitLab" : "GitHub")
+                + provider.type().displayName()
                 + " has not yet returned to Hephaestus";
     }
 
@@ -317,15 +316,14 @@ public class ChangeDiscussion {
     }
 
     /** Null for a review that may not be read. */
-    public @Nullable Decision decision(
-            PullRequestReview review, IdentityProviderLookup.Provider provider, IntegrationKind kind) {
+    public @Nullable Decision decision(PullRequestReview review, IdentityProviderLookup.Provider provider) {
+        boolean keepsCommit = provider.type().submitsReviews();
         var submitted = review.getSubmittedAt();
         var commit = review.getCommitId();
         var author = review.getAuthor();
         var writer = admit(author, provider);
         if (submitted == null
-                // GitLab does not name the commit of an approval.
-                || (IntegrationKind.GITHUB.equals(kind) && (commit == null || commit.isBlank()))
+                || (keepsCommit && (commit == null || commit.isBlank()))
                 || author == null
                 || review.isAuthoredTextErased()
                 || review.getState() == PullRequestReview.State.PENDING
@@ -337,8 +335,8 @@ public class ChangeDiscussion {
                 author.getNativeId(),
                 submitted,
                 commit,
-                // GitLab withdraws an approval in place.
-                IntegrationKind.GITLAB.equals(kind) && review.getState() == PullRequestReview.State.DISMISSED
+                // An approval that changes in place is withdrawn there.
+                !keepsCommit && review.getState() == PullRequestReview.State.DISMISSED
                         ? PullRequestReview.State.APPROVED
                         : review.getState(),
                 review.isDismissed() || review.getState() == PullRequestReview.State.DISMISSED,

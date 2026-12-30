@@ -1,4 +1,4 @@
-import { expect, fn, screen, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ReviewControls } from "./ReviewControls";
 
@@ -43,13 +43,22 @@ export const Failed = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Run again" }));
 		await expect(args.repeat.run).toHaveBeenCalledOnce();
 		await expect(args.repeat.run).toHaveBeenLastCalledWith();
-		await userEvent.click(canvas.getByRole("button", { name: "Run again with a question" }));
+		const opener = canvas.getByRole("button", { name: "Run again with a question" });
+		await userEvent.click(opener);
 		const dialog = within(await screen.findByRole("dialog", { name: "Run again with a question" }));
 		const field = dialog.getByRole("textbox", { name: "Question for the new review" });
 		await expect(field).toHaveAttribute("maxlength", "4000");
+		// The form loads after the press and has no trigger part: it takes focus and gives it back itself.
+		await waitFor(async () => expect(field).toHaveFocus());
 		await userEvent.type(field, "Is the arrival date tested?");
 		await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
 		await expect(args.repeat.run).toHaveBeenLastCalledWith("Is the arrival date tested?");
+		await waitFor(async () => expect(opener).toHaveFocus());
+		// A request that fails leaves the reader on this page, where the form still holds the question.
+		await userEvent.click(opener);
+		await expect(
+			await screen.findByRole("textbox", { name: "Question for the new review" }),
+		).toHaveValue("Is the arrival date tested?");
 	},
 });
 

@@ -425,6 +425,13 @@ export default definePreview({
 			await loadMarkdownRenderer();
 			return {};
 		},
+		// A story shows a level as a page does after its first one. The story of `LevelPending` shows
+		// what stands in during the load of that code.
+		async () => {
+			const { loadLevelParts } = await import("@/components/patterns/details/drawer/level-parts");
+			await loadLevelParts();
+			return {};
+		},
 	],
 	decorators: [withQueryClient, withRouter, withToastHost, withTheme],
 	addons: [addonDocs(), addonA11y(), addonThemes()],

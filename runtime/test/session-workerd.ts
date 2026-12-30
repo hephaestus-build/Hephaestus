@@ -137,6 +137,22 @@ function onWake(view: View, person: string): Call {
 		text: `${quoted(results[1])}${earlier === undefined ? "" : ` You met this before: ${earlier}`}`,
 	});
 }
+function onGoal(asked: string, { results, now }: View): Call {
+	const id = /- (?<id>\S+): "Write smaller pull requests"/u.exec(now)?.groups?.id;
+	const change = asked.includes("make it")
+		? { state: "active" }
+		: { id: asked.includes("removed") ? "gone" : id, state: "reached" };
+	// Java makes the goal, and its answer is lost. The model does the same call again.
+	if (results[0] === undefined && asked.includes("make it")) {
+		world.lose("profile");
+	}
+	const last = results.at(-1);
+	return last === undefined || last.includes("[error]")
+		? call("profile", {
+				change: JSON.stringify({ op: "goal", words: "Write smaller pull requests", ...change }),
+			})
+		: call("reply", { text: last });
+}
 function mentorScript(view: View, person: string): Call {
 	const { asked } = view;
 	if (asked === undefined) {
@@ -144,6 +160,9 @@ function mentorScript(view: View, person: string): Call {
 	}
 	if (asked.includes("one question")) {
 		return onPreference(view);
+	}
+	if (asked.includes("my goal")) {
+		return onGoal(asked, view);
 	}
 	return onProblem(asked, view, person) ?? onRequest(asked, view);
 }
@@ -232,7 +251,7 @@ function workScript(view: View): Call {
 	}
 	const open = plan().find(([key, one]) => key === "p5|7|work" && one.state === "planned");
 	if (open) {
-		return results.at(-1)?.startsWith("Your turn is not over yet") === true
+		return results.at(-1)?.includes("serious findings are neither said") === true
 			? call("leave", {
 					entry: open[0],
 					reason: "It is repaired in the next commit",
@@ -551,7 +570,7 @@ await step("a person corrects a note, and the note holds their words from then o
 		{
 			to: maya,
 			at: new Date().toISOString(),
-			cause: { source: "person", id: "7", root: "correct-1" },
+			cause: { source: "person", id: "7", at: new Date().toISOString(), root: "correct-1" },
 			body: {
 				kind: "note",
 				id: "retry",
@@ -587,12 +606,39 @@ await step("a person corrects a note, and the note holds their words from then o
 	assert.match(input.split("\n").find((line) => old.test(line)) ?? "", /^- \S+ You: "/u);
 });
 
+await step("the model is not asked while the rows of now cannot be read", async () => {
+	const before = world.prompts.length;
+	// The fake answers this read, and the answer is lost. The script checks each request for the rows.
+	world.lose("profile");
+	assert.equal(await ask("Are you there?"), "You said: Are you there?");
+	assert.equal(world.prompts.length, before + 1);
+});
+
+await step("the Mentor makes a goal once and changes it by the ID that it reads", async () => {
+	assert.equal(await ask("Smaller pull requests: make it my goal"), "Saved in the profile.");
+	assert.deepEqual(
+		world.goals.map((one) => one.state),
+		["active"],
+	);
+	assert.equal(await ask("I reached my goal"), "Saved in the profile.");
+	assert.deepEqual(
+		world.goals.map((one) => one.state),
+		["reached"],
+	);
+	world.goals.pop();
+	assert.equal(
+		await ask("I reached my goal, and I removed it"),
+		"Not saved. The person has removed this goal.",
+	);
+	assert.deepEqual(world.goals, []);
+});
+
 await step("erasure of a person ends what a session holds about them, with a receipt", async () => {
 	const erase = async () =>
 		world.post(work, "event", "erase-8", {
 			to: work,
 			at: new Date().toISOString(),
-			cause: { source: "event", id: "erase-8", root: "erase-8" },
+			cause: { source: "event", id: "erase-8", at: new Date().toISOString() },
 			body: { kind: "erase", subject: "8" },
 		});
 	const first = await erase();

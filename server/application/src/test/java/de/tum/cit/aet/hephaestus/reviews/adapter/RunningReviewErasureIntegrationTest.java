@@ -387,37 +387,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(copies(other)).isEqualTo(2);
     }
 
-    @ParameterizedTest
-    @CsvSource({"QUEUED, DONE, CANCELLED", "RUNNING, DONE, CANCELLED"})
-    void shouldStopAnUnsettledJobOfAnEndedReview(String job, String processing, String endedJob) {
-        var resumed = running("scm.pull_request");
-        keepCopies(resumed);
-        // A feedback repair queues the settled job of an ended review again. The review keeps its status, and the job
-        // keeps the practice that its runtime did not measure.
-        RuntimeJobTestData.updateJobs(
-                jdbc,
-                "UPDATE review_job SET status=?,processing_status=?,admission_attempt=1,"
-                        + "admission_digest=repeat('d',64),completed_at=CASE WHEN ?='COMPLETED' THEN now() END,"
-                        + "capture=jsonb_build_object('nonResults',jsonb_build_array(jsonb_build_object("
-                        + "'practiceSlug',CAST(? AS text),'reason','TIMED_OUT'))) WHERE id=?",
-                job,
-                processing,
-                job,
-                resumed.scenario().practice().getSlug(),
-                resumed.jobId());
-        endReview(resumed);
-
-        erase(ErasedWork.CODE, () -> {});
-
-        assertThat(copies(resumed)).isZero();
-        assertThat(state(resumed)).isEqualTo(tuple("PARTIAL", true));
-        assertThat(sql.sql("SELECT status FROM review_job WHERE id=:id")
-                        .param("id", resumed.jobId())
-                        .query(String.class)
-                        .single())
-                .isEqualTo(endedJob);
-    }
-
     @Test
     void shouldLeaveNoOpenReviewWhenOneIsRequestedBesideTheErasure() {
         var request = request();

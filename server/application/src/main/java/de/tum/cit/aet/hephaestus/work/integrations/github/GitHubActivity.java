@@ -170,7 +170,7 @@ public class GitHubActivity {
                 if (!catalog.isSourceUsePermitted(ReviewThreadContentSource.KIND, purpose)) return Optional.empty();
                 var review = reviews.findById(id).orElse(null);
                 if (review == null) return Optional.empty();
-                var decision = discussions.decision(review, provider, IntegrationKind.GITHUB);
+                var decision = discussions.decision(review, provider);
                 if (decision == null) return Optional.empty();
                 writers.add(decision.writer());
                 detail = new Submitted(decision);

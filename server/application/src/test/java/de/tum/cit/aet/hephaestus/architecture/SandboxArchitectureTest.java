@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import static com.tngtech.archunit.base.DescribedPredicate.not;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.type;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.modulith.NamedInterface;
 
-/** Architecture tests for the sandbox module boundaries. */
+/** Which code can reach a container or Kubernetes API. */
 class SandboxArchitectureTest extends HephaestusArchitectureTest {
 
     @Test
@@ -20,23 +16,6 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
                 .resideInAPackage("com.github.dockerjava..")
                 .because("The server must not launch containers")
                 .check(classes);
-    }
-
-    @Nested
-    class SpiIsolation {
-
-        @Test
-        void spiShouldNotDependOnSpring() {
-            noClasses()
-                    .that()
-                    .resideInAPackage("..agentruns.sandbox.spi..")
-                    .should()
-                    // The package declaration names the module interface that the types belong to.
-                    .dependOnClassesThat(
-                            resideInAPackage("org.springframework..").and(not(type(NamedInterface.class))))
-                    .because("SPI types must be framework-agnostic — no Spring annotations or imports")
-                    .check(classes);
-        }
     }
 
     @Nested

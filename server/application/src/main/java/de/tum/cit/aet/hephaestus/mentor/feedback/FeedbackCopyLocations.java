@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
@@ -15,7 +14,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,28 +35,14 @@ public class FeedbackCopyLocations {
     private final Clock clock;
 
     /**
-     * Where an answer is in Slack.
+     * The subject of the locked action owns its answer, also after a verified account claim.
      *
-     * @param after the timestamp of the message that it answers
-     * @param ts its own timestamp, or null when Slack did not confirm the post
+     * @param locator one message, or the possible post of a write that Slack did not confirm
      */
-    public record SlackAnswer(
-            String team,
-            String channel,
-            String after,
-            @Nullable String ts) {
-        String locator(UUID question) {
-            return ts == null
-                    ? SlackReplyDeletion.possible(team, channel, after)
-                    : SlackReplyDeletion.locator(team, channel, ts, question.toString());
-        }
-    }
-
-    /** The subject of the locked action owns its answer, also after a verified account claim. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void keepSlackAnswer(long workspaceId, long accountId, UUID question, SlackAnswer answer) {
+    public void keepSlackAnswer(long workspaceId, long accountId, UUID question, String locator) {
         owners.ofWorkspaceJob(workspaceId);
-        rows.keepSlackAnswer(workspaceId, accountId, question, answer.locator(question));
+        rows.keepSlackAnswer(workspaceId, accountId, question, locator);
     }
 
     /** A settled answer can have both a receipt and an earlier post that Slack did not confirm. */

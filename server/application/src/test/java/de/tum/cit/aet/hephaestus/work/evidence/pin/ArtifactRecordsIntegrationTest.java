@@ -8,9 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -212,6 +214,54 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", workspace, "proof-" + workspace);
             }
         }
+    }
+
+    @Test
+    void shouldProveOnlyACopyThatStillNamesItsSourcesAndNoneOfTheItems() {
+        long workspace = positiveId();
+        long issue = positiveId();
+        long change = positiveId();
+        String slug = "proof-" + workspace;
+        UUID linked = UUID.randomUUID();
+        UUID alone = UUID.randomUUID();
+        UUID withdrawn = UUID.randomUUID();
+        var copies = Set.of(linked, alone, withdrawn, UUID.randomUUID());
+        try {
+            jdbc.update("""
+                    INSERT INTO workspace(id,account_login,account_type,display_name,slug,status)
+                    VALUES (?,?,'ORG',?,?,'ACTIVE')
+                    """, workspace, slug, slug, slug);
+            copy(
+                    workspace,
+                    linked,
+                    SourceDependencies.item(workspace, change),
+                    SourceDependencies.item(workspace, issue));
+            copy(workspace, alone, SourceDependencies.item(workspace, change));
+            copy(workspace, withdrawn, "withdrawn");
+            transactions.executeWithoutResult(_ -> erasure.erased(new SourceErased(workspace, "withdrawn")));
+
+            // A reader's request is bound to the account of the reader.
+            transactions.executeWithoutResult(_ -> {
+                owners.ofJob(positiveId());
+                assertThat(records.without(workspace, copies, List.of(issue))).containsExactly(alone);
+            });
+            assertThat(records.without(workspace, copies, List.of(change))).isEmpty();
+            assertThat(records.without(positiveId(), copies, List.of(issue))).isEmpty();
+        } finally {
+            transactions.executeWithoutResult(_ -> {
+                owners.ofWorkspaceJob(workspace);
+                jdbc.update("DELETE FROM artifact WHERE workspace_id=?", workspace);
+            });
+            jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", workspace, slug);
+        }
+    }
+
+    private void copy(long workspace, UUID id, String... sources) {
+        var pin = JsonNodeFactory.instance.objectNode().put("revision", "private");
+        var metadata = new ArtifactIndex.Metadata("input", "authority", pin, 42, List.of(), List.of(sources), null);
+        assertThat(records.begin(workspace, id.toString(), id, Instant.now().plusSeconds(1200), metadata))
+                .isTrue();
+        assertThat(records.publish(workspace, id, "version")).isTrue();
     }
 
     private static long positiveId() {
