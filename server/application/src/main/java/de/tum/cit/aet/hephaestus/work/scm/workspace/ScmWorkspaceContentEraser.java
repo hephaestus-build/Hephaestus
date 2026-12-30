@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -105,14 +105,14 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void hold(WorkspaceConnectionRef ref) {
-        unusedRepositories.lockForRemoval(sources.of(ref));
+        unusedRepositories.lockForRemoval(sources.repositoryIds(ref.workspaceId(), ref.connectionId()));
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ErasureProgress erase(WorkspaceConnectionRef ref) {
         context.requireExcluded(ref.workspaceId());
-        eraseMirror(ref.workspaceId(), () -> sources.of(ref));
+        eraseMirror(ref.workspaceId(), ref.connectionId());
         return ErasureProgress.DONE;
     }
 
@@ -124,10 +124,10 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
      */
     @Transactional
     public void eraseWorkspaceScmMirror(long workspaceId) {
-        eraseMirror(workspaceId, () -> sources.of(workspaceId));
+        eraseMirror(workspaceId, null);
     }
 
-    private void eraseMirror(long workspaceId, Supplier<List<Long>> repositories) {
+    private void eraseMirror(long workspaceId, @Nullable Long connectionId) {
         // Locked first: a withdrawal of this workspace holds the row while it waits for a removal lock, and the
         // organization link below needs the row.
         SyncedWorkspace workspace =
@@ -137,7 +137,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             return;
         }
 
-        List<Long> repositoryIds = repositories.get();
+        List<Long> repositoryIds = sources.repositoryIds(workspaceId, connectionId);
         Organization organization =
                 organizations.find(workspace.organizationId()).orElse(null);
         // Read while the repositories still show which of these teams belong here.
@@ -153,7 +153,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId));
 
         // Flush monitor removals before checking whether their repositories became orphaned.
-        monitorCommands.clear(workspaceId);
+        monitorCommands.clear(workspaceId, connectionId);
         // Unindexes this workspace's repository items; an item it kept would otherwise keep its source.
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds));
 

@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -70,6 +71,9 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
     private ScmWorkspaceContentEraser eraser;
 
     @Autowired
+    private WorkspaceMirrorSources sources;
+
+    @Autowired
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
@@ -121,6 +125,36 @@ class SharedRepositoryRemovalIntegrationTest extends BaseIntegrationTest {
         RepositoryRemoval removal() {
             return new RepositoryRemoval(repository.getNativeId(), repository.getNameWithOwner());
         }
+    }
+
+    @Test
+    void erasureKeepsReusedNativeIdsAndStoppedProjectsOnTheirOwnConnection() {
+        var current = mirror();
+        var stopped = mirror();
+        long workspaceId = tenantMonitoring(current).workspaceId();
+        long active = WorkspaceTestFixtures.sourceId(workspaceId);
+        String url = "https://retired-" + UUID.randomUUID() + ".example.test";
+        var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, url));
+        long ended = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,config,server_url,origin)
+                VALUES (?,'GITHUB',gen_random_uuid()::text,'DISCONNECTED','{"mode":"GITHUB_PAT"}',?,?) RETURNING id
+                """, Long.class, workspaceId, url, url));
+        long retired = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO repository(provider_id,native_id,name,name_with_owner,html_url,is_private,is_archived,is_disabled,visibility)
+                VALUES (?,?,'retired','old/retired',?,true,false,false,'PRIVATE') RETURNING id
+                """, Long.class, provider.getId(), current.repository().getNativeId(), url + "/old/retired"));
+        jdbc.update("""
+                INSERT INTO repository_to_monitor(workspace_id,connection_id,provider_id,native_id,name_with_owner,generated_paths)
+                VALUES (?,?,?,?,'before/rename','[]')
+                """, workspaceId, ended, provider.getId(), current.repository().getNativeId());
+        jdbc.update("""
+                INSERT INTO item(workspace_id,connection_id,source_tool,kind,source_id) VALUES (?,?,'GITHUB','scm.repository',?)
+                """, workspaceId, active, stopped.id());
+
+        assertThat(sources.repositoryIds(workspaceId, ended)).containsExactly(retired);
+        assertThat(sources.repositoryIds(workspaceId, active)).containsExactlyInAnyOrder(current.id(), stopped.id());
+        assertThat(sources.repositoryIds(workspaceId, null))
+                .containsExactlyInAnyOrder(current.id(), stopped.id(), retired);
     }
 
     @Test

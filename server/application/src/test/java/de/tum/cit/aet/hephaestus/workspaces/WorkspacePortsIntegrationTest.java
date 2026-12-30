@@ -190,7 +190,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
         assertThat(monitors.monitors(own))
                 .extracting(RepositoryToMonitor::getNameWithOwner)
                 .containsExactly("acme/second-" + own);
-        transaction.executeWithoutResult(status -> monitorCommands.clear(own));
+        transaction.executeWithoutResult(status -> monitorCommands.clear(own, null));
 
         assertThat(monitors.monitors(own)).isEmpty();
         assertThat(monitors.monitors(other))

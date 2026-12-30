@@ -316,12 +316,18 @@ public final class WorkspaceTestFixtures {
 
     /** Binds both parts of a committed source, including for monitors that outlive a disconnect. */
     public static void bindMonitor(RepositoryToMonitor monitor, long connectionId) {
+        var jdbc = PostgreSQLTestContainer.ownerJdbc();
+        // Fixtures that save a connection directly skip the namespace registration at activation.
+        jdbc.update("""
+                INSERT INTO identity_provider(type,server_url)
+                SELECT kind,server_url FROM connection WHERE id=? AND workspace_id=?
+                ON CONFLICT (type,server_url) DO NOTHING
+                """, connectionId, monitor.getWorkspaceId());
         monitor.setConnectionId(connectionId);
-        monitor.setProviderId(Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
-                .queryForObject("""
-                    SELECT p.id FROM connection c JOIN identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
-                    WHERE c.id=? AND c.workspace_id=?
-                    """, Long.class, connectionId, monitor.getWorkspaceId())));
+        monitor.setProviderId(Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT p.id FROM connection c JOIN identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
+                WHERE c.id=? AND c.workspace_id=?
+                """, Long.class, connectionId, monitor.getWorkspaceId())));
     }
 
     /** Stores which repositories a committed workspace follows. */

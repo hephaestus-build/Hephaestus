@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -162,8 +163,10 @@ public class WorkspaceRepositoryMonitorsAdapter
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void clear(long workspaceId) {
-        monitors.deleteAll(monitors.findByWorkspaceId(workspaceId));
+    public void clear(long workspaceId, @Nullable Long connectionId) {
+        monitors.deleteAll(connectionId == null
+                ? monitors.findByWorkspaceId(workspaceId)
+                : monitors.findByWorkspaceIdAndConnectionId(workspaceId, connectionId));
         monitors.flush();
     }
 

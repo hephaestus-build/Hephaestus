@@ -256,7 +256,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void clearMonitors(long workspaceId) {
-        transactions.executeWithoutResult(status -> monitorCommands.clear(workspaceId));
+        transactions.executeWithoutResult(status -> monitorCommands.clear(workspaceId, null));
     }
 
     private GitMirrorRetention retention(Path root) {

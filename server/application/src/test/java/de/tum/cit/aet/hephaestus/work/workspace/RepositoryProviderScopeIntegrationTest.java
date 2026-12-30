@@ -248,11 +248,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldDiscardHeldIssueResponseAfterStopWithoutBlockingAllowedSibling(boolean reinclude) throws Exception {
         User owner = persistUser("held-owner");
         Workspace own = workspace("held-project", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace other = workspace("held-shared", owner);
         IdentityProvider source = provider("https://held.example.test");
         long sourceProviderId = Objects.requireNonNull(source.getId());
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(other, source);
         Repository stopped = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
@@ -339,10 +339,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldDiscardHeldBackfillResponseAfterReincludeWithoutAdvancingReplacement() throws Exception {
         User owner = persistUser("held-backfill-owner");
         Workspace own = workspace("held-backfill", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace other = workspace("held-backfill-shared", owner);
         IdentityProvider source = provider("https://backfill-held.example.test");
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(other, source);
         Repository stopped = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/healthy-sibling");
@@ -392,13 +392,13 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepTheNativeStopBeforeProjectPersistenceAndPermitUnrelatedPathReuse() {
         Workspace own = workspace("unresolved-stop", persistUser("unresolved-owner"));
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
         long sourceProviderId = Objects.requireNonNull(source.getId());
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         monitor(own, NATIVE_ID);
         monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
         assertThat(repositories.findByNameWithOwnerAndProviderId(NAME, sourceProviderId))
@@ -955,10 +955,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldKeepAnExplicitlyStoppedGitLabProjectExcludedWhenAllDiscoveryReconcilesAgain() {
         User owner = persistUser("exclusion-owner");
         Workspace own = workspace("excluded-project", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace shared = workspace("shared-project", owner);
         IdentityProvider source = provider("https://exclusion.example.test");
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(shared, source);
         Repository excluded = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/allowed-sibling");
@@ -1010,10 +1010,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldRestoreAStoppedGitLabProjectWhenItIsExplicitlyAddedAgain() {
         User owner = persistUser("include-owner");
         Workspace own = workspace("included-project", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         Workspace shared = workspace("retained-project", owner);
         IdentityProvider source = provider("https://include.example.test");
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
         connect(shared, source);
         Repository included = repository(source, NATIVE_ID, NAME);
         Repository sibling = repository(source, NATIVE_ID + 1, "shared-org/allowed-sibling");
@@ -1289,7 +1289,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace unknown = workspace("unknown-erase", persistUser("unknown-erase-owner"));
         Repository first = repository(provider("https://unknown-erase-a.example.test"), NATIVE_ID, NAME);
         Repository second = repository(provider("https://unknown-erase-b.example.test"), NATIVE_ID, NAME);
-        RepositoryToMonitor monitor = monitor(unknown, NATIVE_ID);
+        RepositoryToMonitor monitor = monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                unknown, WorkspaceTestFixtures.retainedSource(unknown.getId()), NAME, NATIVE_ID));
         eraser.eraseWorkspaceScmMirror(unknown.getId());
         assertThat(monitors.findById(monitor.getId())).isEmpty();
         assertThat(repositories.findById(first.getId())).isPresent();
@@ -1302,10 +1303,10 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             RepositorySelection selection, boolean monitorsLinkedProject) {
         User owner = persistUser("links-owner");
         Workspace own = workspace("links-own", owner);
-        WorkspaceTestFixtures.selectRepositories(own, selection);
         Workspace holder = workspace("links-holder", owner);
         IdentityProvider source = provider("https://links.example.test");
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, selection);
         connect(holder, source);
         Repository ownRepository = repository(source, 8101L, "shared-org/links-own");
         Repository linkedRepository = repository(source, 8102L, "shared-org/links-linked");
@@ -1372,12 +1373,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             RepositorySelection selection, String answer) {
         User owner = persistUser("edges-owner");
         Workspace own = workspace("edges-own", owner);
-        WorkspaceTestFixtures.selectRepositories(own, selection);
         Workspace holder = workspace("edges-holder", owner);
-        WorkspaceTestFixtures.selectRepositories(holder, RepositorySelection.ALL);
         IdentityProvider source = provider("https://edges.example.test");
         connect(own, source);
+        WorkspaceTestFixtures.selectRepositories(own, selection);
         connect(holder, source);
+        WorkspaceTestFixtures.selectRepositories(holder, RepositorySelection.ALL);
         Repository sourceA = repository(source, 8201L, "shared-org/edges-a");
         Repository sourceB = repository(source, 8202L, "shared-org/edges-b");
         monitorOf(own, sourceA);

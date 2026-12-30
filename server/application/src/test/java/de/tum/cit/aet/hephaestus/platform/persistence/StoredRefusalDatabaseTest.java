@@ -171,7 +171,7 @@ class StoredRefusalDatabaseTest {
                     MONITORED_REPOSITORY,
                     """
                     UPDATE repository_to_monitor
-                    SET visibility_class='WORKSPACE',proof_connection_id=1,proof_access_generation=1 WHERE id=978120""",
+                    SET visibility_class='WORKSPACE',proof_connection_id=978120,proof_access_generation=1 WHERE id=978120""",
                     "ck_repository_to_monitor_readers_proof"),
             new Refusal(
                     "a repository with a collection's team access proof",
@@ -179,7 +179,7 @@ class StoredRefusalDatabaseTest {
                     """
                     UPDATE repository_to_monitor
                     SET visibility_class='PROVIDER_TEAM',proof_state='PROVEN',proof_reason='OPEN_TO_TEAM',
-                        readers_synced_at=now(),proof_connection_id=1,proof_access_generation=1
+                        readers_synced_at=now(),proof_connection_id=978120,proof_access_generation=1
                     WHERE id=978120""",
                     "ck_repository_to_monitor_readers_proof"),
             new Refusal(

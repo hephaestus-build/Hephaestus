@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /** Changes to repository monitors. Every command joins the caller's transaction. */
 public interface RepositoryMonitorCommands {
@@ -20,8 +21,8 @@ public interface RepositoryMonitorCommands {
     /** Removes the monitor and writes it at once. Joins the caller's transaction. */
     void remove(long workspaceId, long monitorId);
 
-    /** Removes every monitor of the workspace and writes it at once. Joins the caller's transaction. */
-    void clear(long workspaceId);
+    /** Removes the monitors of this connection, or of the whole workspace for a purge. Flushes before return. */
+    void clear(long workspaceId, @Nullable Long connectionId);
 
     /**
      * Replaces the paths that count as generated for these monitors. A monitor of another workspace is left as it is.

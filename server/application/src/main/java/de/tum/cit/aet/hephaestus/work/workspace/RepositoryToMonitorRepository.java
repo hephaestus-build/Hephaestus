@@ -57,6 +57,8 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
 
     List<RepositoryToMonitor> findByWorkspaceId(Long workspaceId);
 
+    List<RepositoryToMonitor> findByWorkspaceIdAndConnectionId(long workspaceId, long connectionId);
+
     @Query(value = """
             SELECT m.* FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id,connection_id,provider_id)
             WHERE m.workspace_id=:workspaceId
