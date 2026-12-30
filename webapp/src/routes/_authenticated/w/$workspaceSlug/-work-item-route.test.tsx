@@ -230,6 +230,62 @@ it("steps to the row after and back in the place of the level, off the trail", a
 	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
 });
 
+it("opens the work of a query as a level, an item on top with the rows' order, and closes back", async () => {
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([
+				workspaceListItem("acme", {
+					activitySources: [
+						exampleReference({
+							provider: "GITHUB",
+							kind: "site",
+							id: "1",
+							host: "github.com",
+							sourceKey: "17",
+						}),
+					],
+				}),
+			]),
+		),
+		http.get("*/workspaces/acme/activity/work", () =>
+			HttpResponse.json({
+				content: [
+					{
+						...WORK_LOG[0],
+						work: { ...WORK_LOG[0]?.work, reference: pull },
+						itemId: request.id,
+						hasLinkedWork: false,
+					},
+					{ ...WORK_LOG[1], itemId: bug.id, hasLinkedWork: false },
+				],
+			}),
+		),
+		readItems([]),
+	);
+	const list = "list:type=github.pull_request";
+	const { router } = renderRouteAtWithRouter(`${timeline}&detail=${list}`);
+	const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	await level.findByRole("heading", { level: 2, name: "Pull requests" }, ROUTE_RENDER_WAIT);
+	const row = await level.findByRole("link", { name: /Save the last stop/u }, ROUTE_RENDER_WAIT);
+
+	const user = userEvent.setup();
+	await user.click(row);
+	await waitFor(() =>
+		expect(router.state.location.search.detail).toStrictEqual([list, `item:${request.id}`]),
+	);
+	// The item is the first row of the list behind it.
+	await screen.findByRole("link", { name: "Next work" }, ROUTE_RENDER_WAIT);
+	expect(screen.getByRole("button", { name: "Previous work" }).hasAttribute("disabled")).toBe(true);
+
+	// The item is over the list, so its way out is the way back to the list.
+	await user.click(screen.getByRole("button", { name: "Back" }));
+	await waitFor(() => expect(router.state.location.search.detail).toBe(list));
+	await screen.findByRole("heading", { level: 2, name: "Pull requests" });
+	await user.click(screen.getByRole("button", { name: "Close" }));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(router.state.location.search.detail).toBeUndefined();
+});
+
 it("opens the exact heading of a document and returns to the full text", async () => {
 	const title = "Bus #3: 50% & rail";
 	const reference = exampleReference({

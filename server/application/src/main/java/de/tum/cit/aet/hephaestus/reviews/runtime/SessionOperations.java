@@ -12,13 +12,14 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -31,27 +32,16 @@ class SessionOperations {
 
     JsonNode invoke(Binding binding, String op, JsonNode body) {
         var owner = body.path("owner");
-        String kind = text(owner, "kind");
-        if (kind.equals("mentor")) {
-            require(binding.audience().equals("PERSONAL") || binding.audience().equals("BOARD"), "denied");
-            fields(owner, "kind person");
-            require(text(owner, "person").equals(Long.toString(binding.account())), "denied");
-            require(binding.owner().equals("mentor:" + binding.account()), "denied");
-        } else {
-            require(binding.audience().equals("OPERATIONAL"), "denied");
-            fields(owner, "kind id");
-            require(
-                    kind.equals("calibration")
-                            && binding.owner().equals("calibration:" + UUID.fromString(text(owner, "id")))
-                            && binding.owner().equals("calibration:" + text(owner, "id")),
-                    "denied");
-        }
+        String kind = kind(binding, owner);
         if ("settle".equals(op)) {
-            var attempt = attempt(binding, body);
-            RuntimeProtocol.settlement(body);
+            var bill = body.deepCopy();
+            // The cause is stored with the grant.
+            if (bill instanceof ObjectNode fields) fields.remove("cause");
+            RuntimeProtocol.settlement(bill);
+            var attempt = attempt(binding, bill);
             // The grant still identifies a bill after account removal. Do not reopen the session.
             return transactions.writeOfWorkspace(
-                    binding.workspace(), () -> payments.settle(attempt, body, RuntimeProtocol.digest(body)));
+                    binding.workspace(), () -> payments.settle(attempt, bill, RuntimeProtocol.digest(bill)));
         }
         var session = callbacks.stream()
                 .filter(s -> s.kind().equals(kind))
@@ -62,13 +52,52 @@ class SessionOperations {
         return session.pay(binding, op, route -> {
             require(route.workspaceId() == binding.workspace(), "denied");
             if (op.equals("dispatch")) {
-                fields(body, "owner call attempt inputDigest lease");
+                fields(body, "owner call attempt inputDigest lease cause");
                 return payments.dispatch(attempt, route, text(body, "lease"));
             }
-            fields(body, "owner call attempt inputDigest role maxInput");
+            fields(body, "owner call attempt inputDigest role maxInput cause");
             require(kind.equals(text(body, "role")), "denied");
-            return payments.reserve(attempt, route, kind, kind, positive(body, "maxInput"), false, false);
+            return payments.reserve(attempt, route, kind, kind, positive(body, "maxInput"), false, false, cause(body));
         });
+    }
+
+    /** The kind of the session. The address in the body, the header and the principal must name one session. */
+    private static String kind(Binding binding, JsonNode owner) {
+        if (text(owner, "kind").equals("calibration")) {
+            fields(owner, "kind id");
+            require(
+                    binding.audience().equals("OPERATIONAL")
+                            && binding.account() > 0
+                            && binding.owner().equals("calibration:" + UUID.fromString(text(owner, "id")))
+                            && binding.owner().equals("calibration:" + text(owner, "id")),
+                    "denied");
+            return "calibration";
+        }
+        fields(owner, "kind address");
+        var address = text(owner, "address");
+        require(
+                text(owner, "kind").equals("session")
+                        && binding.generation() == 1
+                        && binding.owner().equals("session:" + address),
+                "denied");
+        if (binding.account() > 0) {
+            require(
+                    binding.audience().equals("PERSONAL")
+                            && address.equals("mentor:" + binding.workspace() + "/" + binding.account()),
+                    "denied");
+            return "mentor";
+        }
+        require(binding.audience().equals("OPERATIONAL") && address.matches("work:[1-9][0-9]{0,18}"), "denied");
+        return "work";
+    }
+
+    /** What started the turn of this call. A person's id stays out of the row: the root names the act. */
+    private static @Nullable JsonNode cause(JsonNode body) {
+        if (!body.has("cause")) return null;
+        var cause = body.path("cause");
+        fields(cause, "source id root");
+        text(cause, "id");
+        return RuntimeProtocol.object().put("source", text(cause, "source")).put("root", text(cause, "root"));
     }
 
     static RuntimePayments.Attempt attempt(Binding binding, JsonNode body) {
@@ -80,8 +109,6 @@ class SessionOperations {
                 .add(Long.toString(binding.account()))
                 .add(Long.toString(binding.generation()))
                 .add(binding.audience())
-                .addNullable(Objects.toString(binding.review(), null))
-                .addNullable(Objects.toString(binding.result(), null))
                 .add(call)
                 .hex();
         var id = new UUID(Long.parseUnsignedLong(key, 0, 16, 16), Long.parseUnsignedLong(key, 16, 32, 16));

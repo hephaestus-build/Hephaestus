@@ -25,12 +25,14 @@ const meta = preview.meta({
 });
 export const Person = meta.story({
 	play: async ({ canvas }) => {
-		const table = within(canvas.getByRole("table", { name: "Memberships" }));
-		await expect(table.getAllByRole("rowheader")).toHaveLength(7);
-		await expect(table.getByRole("columnheader", { name: "Name" })).toBeVisible();
+		const table = within(canvas.getByRole("table", { name: "GitHub memberships" }));
+		await expect(table.getAllByRole("rowheader")).toHaveLength(3);
+		await expect(table.getByRole("columnheader", { name: "Organization" })).toBeVisible();
 		await expect(table.getByRole("columnheader", { name: "Role" })).toBeVisible();
-		await expect(table.getByRole("columnheader", { name: "Source" })).toBeVisible();
-		await expect(table.queryByRole("columnheader", { name: "Expires" })).not.toBeInTheDocument();
+		await expect(table.queryByRole("columnheader", { name: "Source" })).toBeNull();
+		const gitlab = within(canvas.getByRole("table", { name: "GitLab memberships" }));
+		await expect(gitlab.getByRole("columnheader", { name: "Source" })).toBeVisible();
+		await expect(gitlab.queryByRole("columnheader", { name: "Expires" })).not.toBeInTheDocument();
 		await expect(table.getAllByRole("cell", { name: "Owner" })).toHaveLength(3);
 		await expect(canvas.getByRole("button", { name: "1 more account" })).toBeVisible();
 		await expect(canvas.getByText("Maintainer in 3 teams")).toBeVisible();

@@ -69,8 +69,10 @@ public class WorkspaceScopedTables {
             // GDPR Art. 20 self-service export — account-scoped, spans a principal's data
             // across workspaces.
             "account_export",
-            // Account-owned personal goal. Its access boundary is the PostgreSQL owner policy.
-            "mentor_profile",
+            // The profile of a person and their personal goal. The access boundary is the PostgreSQL owner policy.
+            "learning_goal",
+            "feedback_preference",
+            "own_note",
             "personal_goal",
             // A person's agreed check-ins: account-owned, with no workspace.
             "mentor_check_in",

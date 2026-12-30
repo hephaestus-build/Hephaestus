@@ -1,9 +1,11 @@
 import { z } from "zod";
+import type { Envelope } from "#src/contract/session.ts";
+import { self, type Journal } from "#src/session/journal.ts";
+import type { Posted, State } from "#src/session/timeline.ts";
+import { owner } from "#src/session/wire.ts";
 import { sha } from "#src/transport.ts";
+
 import type { Receipt } from "./absorb.ts";
-import type { Journal } from "./journal.ts";
-import type { Posted, State } from "./timeline.ts";
-import type { Notice } from "./wire.ts";
 
 const uuid = z.uuid();
 const text = z.string().nullable();
@@ -63,7 +65,7 @@ export const record = z.discriminatedUnion("type", [
 ]);
 export type RecordRow = z.infer<typeof record>;
 export const transfer = z.strictObject({
-	owner: z.strictObject({ kind: z.literal("mentor"), person: z.string() }),
+	owner,
 	generation: z.literal(1),
 	op: z.literal("import"),
 	ordinal: z.int().nonnegative(),
@@ -104,12 +106,12 @@ function restoreMessage(
 		id: row.id,
 		imported: true,
 		turnId: row.turn ?? undefined,
-		surface: row.surface,
+		surface: { kind: "app" },
 		edited: row.edited ?? undefined,
 		request: row.surface === "APP" ? (row.request ?? undefined) : undefined,
 		position,
-		conversation: { kind: "app", id },
-		sender: row.kind === "ANSWER" ? "mentor" : row.person,
+		conversation: id,
+		sender: row.kind === "ANSWER" ? self : row.person,
 		nativeId: row.id,
 		revision: row.revision,
 		at: row.at,
@@ -118,38 +120,30 @@ function restoreMessage(
 		vote:
 			row.vote === null ? undefined : ({ HELPFUL: "up", NOT_HELPFUL: "down" } as const)[row.vote],
 		deleted: Boolean(row.redacted),
-	};
+	} satisfies Posted;
 	kv.put(`message:${String(position).padStart(16, "0")}`, message);
 	kv.put(`basis:${row.id}`, { ...metadata, payload: row.redacted === null ? payload : null });
 	rememberSlackQuestion(kv, row);
 }
-export async function causeKey(sourceName: string, request: string) {
-	return `cause:${await sha(JSON.stringify([sourceName, request]))}`;
+// Where the answer to an accepted input is kept, by the key that Java sent it with.
+export async function receiptKey(key: string) {
+	return `cause:${await sha(key)}`;
 }
 // The old submission key bound the question to the same words and conversation.
 // After erasure only the key remains. It must still prevent a second dispatch.
-export function repeatedQuestion(journal: Journal, turn: string, { event, cause, to }: Notice) {
-	if (event.kind !== "message" || event.message.sender !== to.person) {
+export function repeatedQuestion(journal: Journal, turn: string, { body }: Envelope) {
+	if (body.kind !== "said") {
 		return false;
 	}
 	const original = journal
 		.rows<Posted>("message:")
-		.find((m) => m.turnId === turn && m.sender !== "mentor");
-	if (!original || original.deleted === true || original.text !== event.message.text) {
-		return false;
-	}
-	const room = event.message.conversation;
-	if (cause.source === "slack") {
-		return (
-			room.kind === "dm" &&
-			cause.id === `slack:${room.connection}:${room.channel}:${event.message.nativeId}`
-		);
-	}
+		.find((m) => m.turnId === turn && m.sender !== self);
 	return (
-		room.kind === "app" &&
-		original.request === cause.id &&
-		original.conversation.id === room.id &&
-		event.message.nativeId === cause.id
+		original !== undefined &&
+		original.deleted !== true &&
+		original.text === body.message.text &&
+		original.sender === body.message.sender &&
+		(body.message.surface.kind === "tool" || original.conversation === body.message.conversation)
 	);
 }
 
@@ -182,14 +176,19 @@ function restoreTurn(
 			missing: [],
 		} satisfies State);
 	}
-	journal.log({
-		cause: { source: "history", id: row.id, at: row.at },
-		conversation: id,
-		decision: row.id,
-		run: row.run,
-		kind: "turn",
-		state: row.status,
-	});
+	journal.record(
+		{ source: "version", id: row.id, root: row.id },
+		row.status === "DONE"
+			? { kind: "act", act: "said", conversation: id, turn: row.id, message: row.id }
+			: {
+					kind: "act",
+					act: row.status === "STOPPED" ? "stopped" : "failed",
+					conversation: id,
+					turn: row.id,
+					reason: row.error ?? row.status,
+				},
+		row.at,
+	);
 }
 export async function restore(
 	storage: DurableObjectStorage,
@@ -197,11 +196,12 @@ export async function restore(
 	workspace: string,
 	request: z.infer<typeof transfer>,
 ) {
-	const { row, ordinal, previous, owner } = request;
+	const { row, ordinal, previous } = request;
 	const { kv } = storage;
 	if (
 		kv.get<boolean>("revoked") === true ||
-		(row && (row.workspace !== workspace || row.person !== owner.person))
+		(row && request.owner.address !== `mentor:${row.workspace}/${row.person}`) ||
+		(row && row.workspace !== workspace)
 	) {
 		throw new Error("Wrong owner");
 	}
@@ -226,9 +226,7 @@ export async function restore(
 		return progress;
 	}
 	const key =
-		row.type === "turn" && row.surface !== "SYSTEM"
-			? await causeKey(row.surface.toLowerCase(), row.request)
-			: undefined;
+		row.type === "turn" && row.surface !== "SYSTEM" ? await receiptKey(row.request) : undefined;
 	return storage.transactionSync(() => {
 		const position = journal.next();
 		const roomKey = `original:${row.type === "room" ? row.id : row.conversation}`;
@@ -238,13 +236,12 @@ export async function restore(
 				throw new Error("Duplicate room");
 			}
 			journal.timeline.open(id, row.id);
-			journal.ensure({ kind: "app", id });
+			journal.open(id);
 			if (row.parent === null) {
 				kv.put("epoch", Number(row.epoch));
 			} else {
 				kv.put(`parent:${id}`, "main");
 			}
-			kv.put(roomKey, id);
 			kv.put(`metadata:${id}`, row);
 			if (row.read !== null) {
 				kv.put(`read:${id}`, row.read);

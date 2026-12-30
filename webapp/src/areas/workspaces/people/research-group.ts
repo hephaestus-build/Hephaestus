@@ -70,6 +70,7 @@ function place(
 		key,
 		name,
 		kind,
+		membersVisible: true,
 		tool: adapter,
 		icon: info?.icon ?? adapter.mark,
 		children,

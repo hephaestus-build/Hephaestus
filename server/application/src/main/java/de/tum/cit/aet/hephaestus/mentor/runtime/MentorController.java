@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCallbacks.ConnectedToolDTO;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ConnectedTools.ConnectedToolDTO;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations.MentorPositionDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.Storable;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -13,10 +13,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.StreamSupport;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -32,6 +30,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -43,164 +42,97 @@ import tools.jackson.databind.node.ObjectNode;
 @PreAuthorize("@workspaceSecure.isMemberWithoutElevation()")
 @RequiredArgsConstructor
 public class MentorController {
+    private static final int PAGE = 50;
+
     private final MentorOperations operations;
-    private final MentorCallbacks callbacks;
+    private final ConnectedTools tools;
     private final ObjectMapper json;
 
-    public record MentorRoomDTO(
-            @NonNull String kind,
+    public record MentorConversationDTO(
             @NonNull String id,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             boolean archived) {}
 
-    public record MentorCauseDTO(
-            @NonNull String source,
-            @NonNull String id,
-            @NonNull String at) {}
-
-    public record MentorInstructionDTO(
-            @NonNull String message, @NonNull String text) {}
-
-    public record MentorTaskDTO(
-            @NonNull String task,
-
+    public record MentorConversationChangeDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            long generation,
+            boolean archived) {}
 
-            @NonNull String source,
-            @NonNull String revision,
-            @NonNull String state,
-            @NonNull MentorInstructionDTO latestInstruction,
-            @NonNull MentorCauseDTO cause,
-            @NonNull String conversation,
-            @Nullable String summary,
-            @Nullable String reason) {}
-
-    public record MentorRepeatDTO(
-            @NonNull String rule, @NonNull String zone) {}
-
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record MentorTriggerDTO(
-            @Nullable String at,
-            @Nullable MentorRepeatDTO repeat,
-            @Nullable String work,
-            @Nullable String event) {}
-
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record MentorStopDTO(
-            @NonNull String kind, @Nullable String at) {}
-
-    public record MentorAutomationDTO(
-            @NonNull String id,
-
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            long version,
-
-            @NonNull String instruction,
-            @NonNull String conversation,
-            @NonNull MentorTriggerDTO trigger,
-            @NonNull MentorStopDTO stop,
-            @NonNull String state) {}
-
+    @Schema(description = "One thing that happened with your Mentor, or that it did")
     public record MentorActivityDTO(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             long position,
 
-            @NonNull String conversation,
+            @NonNull String at,
+
+            @Schema(description = "What started it, such as you, an event or a message") @NonNull
+            String source,
+
             @NonNull String kind,
-            @NonNull String state,
-            @Nullable String reason,
-            @Nullable String run,
-            @Nullable String review,
-            @NonNull MentorCauseDTO cause,
-            @Nullable MentorTaskDTO task,
-            @Nullable MentorAutomationDTO automation,
-            @Nullable String decision,
-            @Nullable String copy) {}
+
+            @Schema(description = "What the Mentor did, or what you changed") @Nullable
+            String action,
+
+            @Nullable String conversation,
+            @Nullable String reason) {}
 
     public record MentorNoteDTO(
             @NonNull String id,
-            @NonNull String revision,
-            @NonNull String text) {}
 
-    public record MentorMatchDTO(
-            @NonNull MentorRoomDTO conversation,
-            @NonNull String nativeId,
-            @NonNull String revision,
-            @NonNull String at,
-            @Nullable UUID entryId,
-            @Nullable UUID parentEntryId,
-            @Nullable String roomId) {}
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            long revision,
 
-    private record Search(
-            @NonNull List<MentorMatchDTO> matches,
-            @NonNull List<String> omitted,
+            @NonNull String text,
 
-            @Nullable String cursor) {}
+            @Schema(description = "Whether you wrote the note", requiredMode = Schema.RequiredMode.REQUIRED)
+            boolean own) {}
 
     public record MentorNoteChangeDTO(
-            @Nullable String expectedRevision,
-            @NonNull @NotBlank String text) {}
+            @Schema(description = "The revision that you change. Absent for a new note") @Nullable
+            Long expectedRevision,
 
-    public record MentorTaskStartDTO(
-            @NonNull @NotNull UUID requestId,
-            @NonNull @NotBlank String source,
-            @NonNull @NotBlank String revision,
-            @NonNull @NotBlank String conversation,
-            @NonNull @NotBlank String text) {}
+            @NonNull @NotBlank @Storable String text) {}
 
-    public record MentorTaskChangeDTO(
-            @NonNull @NotNull UUID requestId,
-
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            long generation,
-
-            @NonNull @NotBlank String conversation,
-            @NonNull @NotBlank String text,
-
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean cancel) {}
-
-    public record MentorRoomChangeDTO(
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean archived) {}
+    public record MentorMatchDTO(
+            @NonNull String conversation,
+            @NonNull String at,
+            @NonNull UUID entryId,
+            @Nullable UUID parentEntryId,
+            @Nullable String roomId) {}
 
     private ObjectNode query(String op) {
         return json.createObjectNode().put("op", op);
     }
 
-    private ObjectNode event(String kind) {
-        return json.createObjectNode().put("kind", kind);
-    }
-
-    private <T> List<T> list(WorkspaceContext workspace, String op, Class<T> type) {
-        var rows = operations.inspect(workspace.id(), query(op).put("after", 0));
-        return StreamSupport.stream(rows.spliterator(), false)
-                .map(value -> json.treeToValue(value, type))
+    @GetMapping("/conversations")
+    public List<MentorConversationDTO> listConversations(WorkspaceContext workspace) {
+        var rows = operations.inspect(workspace.id(), query("conversations").put("after", 0));
+        return rows.valueStream()
+                // A thread belongs to a message of another conversation, which lists it.
+                .filter(row -> !row.required("id").asString().startsWith("thread:"))
+                .map(row -> new MentorConversationDTO(
+                        row.required("id").asString(),
+                        "closed".equals(row.required("state").asString())))
                 .toList();
     }
 
-    @GetMapping("/conversations")
-    public List<MentorRoomDTO> listConversations(WorkspaceContext workspace) {
-        return list(workspace, "conversations", MentorRoomDTO.class);
-    }
-
     @PostMapping("/conversations")
-    public MentorRoomDTO openConversation(WorkspaceContext workspace, @RequestParam UUID requestId) {
-        String id = requestId.toString();
-        var action = event("conversation").put("op", "open");
-        action.set("conversation", event("app").put("id", id));
-        operations.change(workspace.id(), operations.cause(id), action);
-        return new MentorRoomDTO("app", id, false);
+    public MentorConversationDTO openConversation(WorkspaceContext workspace, @RequestParam UUID requestId) {
+        change(workspace, requestId.toString(), "open");
+        return new MentorConversationDTO(requestId.toString(), false);
     }
 
     @PatchMapping("/conversations/{id}")
-    public MentorPositionDTO archiveOrReopen(
-            WorkspaceContext workspace, @PathVariable String id, @RequestBody MentorRoomChangeDTO change) {
-        var action = event("conversation").put("op", change.archived() ? "archive" : "reopen");
-        action.set("conversation", event("app").put("id", id));
-        return operations.change(workspace.id(), action);
+    public MentorConversationDTO archiveOrReopen(
+            WorkspaceContext workspace, @PathVariable String id, @RequestBody MentorConversationChangeDTO change) {
+        change(workspace, id, change.archived() ? "archive" : "reopen");
+        return new MentorConversationDTO(id, change.archived());
+    }
+
+    private void change(WorkspaceContext workspace, String conversation, String op) {
+        operations.change(
+                workspace.id(),
+                operations.input("conversation").put("id", conversation).put("op", op));
     }
 
     @GetMapping("/conversations/search")
@@ -212,37 +144,60 @@ public class MentorController {
         var search = query("search").put("query", query);
         if (conversation != null) search.putArray("conversations").add(conversation);
         if (cursor != null) search.put("cursor", cursor);
-        var result = json.treeToValue(operations.inspect(workspace.id(), search), Search.class);
-        if (!result.omitted().isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        return new CursorPageDTO<>(result.matches(), result.cursor());
+        var page = operations.inspect(workspace.id(), search);
+        if (!page.required("omitted").isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return new CursorPageDTO<>(
+                page.required("matches")
+                        .valueStream()
+                        .map(row -> new MentorMatchDTO(
+                                row.required("conversation").asString(),
+                                row.required("at").asString(),
+                                UUID.fromString(row.required("entryId").asString()),
+                                row.has("parentEntryId")
+                                        ? UUID.fromString(
+                                                row.required("parentEntryId").asString())
+                                        : null,
+                                row.path("roomId").asString(null)))
+                        .toList(),
+                page.path("cursor").asString(null));
     }
 
     @GetMapping("/mentor/activity")
     public CursorPageDTO<MentorActivityDTO> getMentorActivity(
             WorkspaceContext workspace, @RequestParam @Nullable String cursor) {
         var rows = operations.inspect(
-                workspace.id(), query("activity").put("after", cursor == null ? 0 : MentorOperations.position(cursor)));
-        var entries = StreamSupport.stream(rows.spliterator(), false)
-                .limit(50)
-                .map(row -> {
-                    var value = (ObjectNode) row.deepCopy();
-                    for (String field : List.of("status", "task", "automation")) {
-                        var nested = row.path(field);
-                        if (nested.has("state"))
-                            value.put("state", nested.required("state").asString());
-                        if (nested.has("reason"))
-                            value.put("reason", nested.required("reason").asString());
-                    }
-                    return json.treeToValue(value, MentorActivityDTO.class);
-                })
-                .toList();
+                workspace.id(), query("journal").put("after", cursor == null ? 0 : MentorOperations.position(cursor)));
+        var entries =
+                rows.valueStream().limit(PAGE).map(MentorController::activity).toList();
         return new CursorPageDTO<>(
-                entries, rows.size() > 50 ? Long.toString(entries.getLast().position()) : null);
+                entries, rows.size() > PAGE ? Long.toString(entries.getLast().position()) : null);
+    }
+
+    private static MentorActivityDTO activity(JsonNode row) {
+        var body = row.required("body");
+        boolean act = "act".equals(body.required("kind").asString());
+        String kind = body.required(act ? "act" : "kind").asString();
+        return new MentorActivityDTO(
+                row.required("n").longValue(),
+                row.required("at").asString(),
+                row.required("cause").required("source").asString(),
+                kind,
+                body.path("op").asString(null),
+                body.path("conversation").asString(null),
+                body.path("reason").asString(null));
     }
 
     @GetMapping("/mentor/notes")
     public List<MentorNoteDTO> listNotes(WorkspaceContext workspace) {
-        return list(workspace, "notes", MentorNoteDTO.class);
+        return operations
+                .inspect(workspace.id(), query("notes").put("after", 0))
+                .valueStream()
+                .map(row -> new MentorNoteDTO(
+                        row.required("id").asString(),
+                        row.required("revision").longValue(),
+                        row.required("text").asString(),
+                        !"session".equals(row.required("by").asString())))
+                .toList();
     }
 
     @PutMapping("/mentor/notes/{id}")
@@ -250,7 +205,8 @@ public class MentorController {
             WorkspaceContext workspace, @PathVariable String id, @Valid @RequestBody MentorNoteChangeDTO note) {
         return operations.change(
                 workspace.id(),
-                event("note")
+                operations
+                        .input("note")
                         .put("id", id)
                         .put("expectedRevision", note.expectedRevision())
                         .put("text", note.text()));
@@ -259,60 +215,18 @@ public class MentorController {
     @DeleteMapping("/mentor/notes/{id}")
     @RecentSignInExempt(reason = "Removes a personal note without changing access")
     public MentorPositionDTO removeNote(
-            WorkspaceContext workspace, @PathVariable String id, @RequestParam String expectedRevision) {
+            WorkspaceContext workspace, @PathVariable String id, @RequestParam long expectedRevision) {
         return operations.change(
                 workspace.id(),
-                event("note")
+                operations
+                        .input("note")
                         .put("id", id)
                         .put("expectedRevision", expectedRevision)
                         .putNull("text"));
     }
 
-    @PostMapping("/mentor/tasks")
-    public MentorPositionDTO startTask(WorkspaceContext workspace, @Valid @RequestBody MentorTaskStartDTO task) {
-        String id = task.requestId().toString();
-        var cause = operations.cause(id);
-        var action = event("startTask");
-        var instruction = action.putObject("instruction")
-                .put("task", id)
-                .put("generation", 1)
-                .put("source", task.source())
-                .put("revision", task.revision())
-                .put("conversation", task.conversation());
-        instruction.set("cause", cause);
-        instruction.putObject("latestInstruction").put("message", id).put("text", task.text());
-        return operations.change(workspace.id(), cause, action);
-    }
-
-    @PatchMapping("/mentor/tasks/{id}")
-    public MentorPositionDTO steerOrCancelTask(
-            WorkspaceContext workspace, @PathVariable String id, @Valid @RequestBody MentorTaskChangeDTO command) {
-        var cause = operations.cause(command.requestId().toString());
-        var action = event(command.cancel() ? "stop" : "correct");
-        action.putObject("target").put("task", id).put("generation", command.generation());
-        action.set("message", operations.message(cause, command.conversation(), command.text()));
-        return operations.change(workspace.id(), cause, action);
-    }
-
-    @GetMapping("/mentor/automations")
-    public List<MentorAutomationDTO> listAutomations(WorkspaceContext workspace) {
-        return list(workspace, "automations", MentorAutomationDTO.class);
-    }
-
-    @PutMapping("/mentor/automations/{id}")
-    public MentorPositionDTO saveOrChangeAutomation(
-            WorkspaceContext workspace, @PathVariable String id, @RequestBody MentorAutomationDTO automation) {
-        var action = event("editAutomation");
-        if (automation.version() == 1) action.putNull("expectedVersion");
-        else action.put("expectedVersion", automation.version() - 1);
-        ObjectNode value = json.valueToTree(automation);
-        value.put("id", id);
-        action.set("value", value);
-        return operations.change(workspace.id(), action);
-    }
-
     @GetMapping("/mentor/tools")
     public List<ConnectedToolDTO> listConnectedTools(WorkspaceContext workspace) {
-        return callbacks.tools(workspace.id());
+        return tools.of(workspace.id());
     }
 }

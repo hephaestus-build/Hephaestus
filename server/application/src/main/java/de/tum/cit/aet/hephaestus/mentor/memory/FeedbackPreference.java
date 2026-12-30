@@ -1,0 +1,47 @@
+package de.tum.cit.aet.hephaestus.mentor.memory;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
+
+/** How a person wants feedback, always or on one practice or place. */
+@Entity
+@PersonOwned
+@Table(name = "feedback_preference")
+@Getter(AccessLevel.PACKAGE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+class FeedbackPreference {
+    @Id
+    private UUID id;
+
+    private long accountId;
+
+    /** The kind and the ID of a practice or a place. Both are empty when the preference applies always. */
+    @Column(columnDefinition = "text")
+    private @Nullable String onKind;
+
+    @Column(columnDefinition = "text")
+    private @Nullable String onId;
+
+    @Column(columnDefinition = "text")
+    private String words;
+
+    FeedbackPreference(UUID id, long accountId, @Nullable String onKind, @Nullable String onId, String words) {
+        this.id = id;
+        this.accountId = accountId;
+        this.onKind = onKind;
+        this.onId = onId;
+        this.words = words;
+    }
+
+    void change(String newWords) {
+        words = newWords;
+    }
+}

@@ -188,12 +188,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private LlmUsageEventRepository usageEvents;
 
     @Autowired
-    private LlmUsageRepricingSweeper repricing;
-
-    @Autowired
-    private InstanceLlmSettingsRepository egressSettings;
-
-    @Autowired
     private WorkspaceLlmConnectionRepository workspaceConnections;
 
     @Autowired
@@ -263,6 +257,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmModelPriceRepository modelPrices;
+
+    @Autowired
+    private LlmUsageRepricingSweeper repricing;
+
+    @Autowired
+    private InstanceLlmSettingsRepository egressSettings;
 
     private JobTokenAuthenticationFilter filter;
     private Workspace workspace;

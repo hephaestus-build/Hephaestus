@@ -59,3 +59,15 @@ it("reads what a link points at inside the work, and nothing from a value that n
 	expect(arrivalOf("COMMENT: ")).toBeUndefined();
 	expect(arrivalOf("FILE:src/a.ts")).toBeUndefined();
 });
+
+it("opens the work of a query first or over a person, an item over it, and no category over it", () => {
+	const list = "list:type=github.pull_request&status=open";
+	expect(keys(workStack([list, "item:12"], SELF_WORK_LEVEL_KINDS))).toStrictEqual([
+		list,
+		"item:12",
+	]);
+	expect(
+		keys(workStack(["person:ada", list, "item:12"], WORKSPACE_WORK_LEVEL_KINDS)),
+	).toStrictEqual(["person:ada", list, "item:12"]);
+	expect(keys(workStack([list, "activity:reviews"], SELF_WORK_LEVEL_KINDS))).toStrictEqual([list]);
+});

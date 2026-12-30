@@ -28,15 +28,33 @@ export async function preloadPeople(
 	const tools = listToolsOptions({ path: { workspaceSlug } });
 	const places = listPlacesOptions({ path: { workspaceSlug } });
 	const people = peopleRead(workspaceSlug, place, q);
+	async function loadPlaces() {
+		try {
+			return await queryClient.query(places);
+		} catch (error) {
+			clearRefusedRead(queryClient, places.queryKey, error);
+			return [];
+		}
+	}
+	const visible = loadPlaces();
+	async function loadPeople() {
+		if (place !== undefined) {
+			const nodes = await visible;
+			if (!nodes.some((node) => node.key === place && node.membersVisible)) {
+				return;
+			}
+		}
+		try {
+			await queryClient.infiniteQuery(people);
+		} catch (error) {
+			clearRefusedRead(queryClient, people.queryKey, error);
+		}
+	}
 	await Promise.all([
 		queryClient
 			.query(tools)
 			.catch((error: unknown) => clearRefusedRead(queryClient, tools.queryKey, error)),
-		queryClient
-			.query(places)
-			.catch((error: unknown) => clearRefusedRead(queryClient, places.queryKey, error)),
-		queryClient
-			.infiniteQuery(people)
-			.catch((error: unknown) => clearRefusedRead(queryClient, people.queryKey, error)),
+		visible,
+		loadPeople(),
 	]);
 }
