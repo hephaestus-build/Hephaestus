@@ -1,0 +1,344 @@
+package de.tum.cit.aet.hephaestus.work.evidence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Access;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Entry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations.Section;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest.ReviewContribution;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
+import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
+import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedContents;
+import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
+import de.tum.cit.aet.hephaestus.work.submission.document.NumberedElement;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+
+@Tag("unit")
+class AdmittedSourceOperationsTest {
+    private static final Instant NOW = Instant.parse("2026-12-30T00:00:00Z");
+    private static final Access REVIEW = new Access(1, 7, "review", "review-id", 1, "PERSONAL");
+    private static final Access RUN = new Access(1, 7, "run", "run-id", 1, "PERSONAL");
+    private static final Proof PROOF = new Proof(NOW.plusSeconds(60), List.of("epoch", "selection"), List.of(8L));
+    private static final ServingAnswer.Go ALLOWED = new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE));
+    private static final IntegrationKind TOOL =
+            new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
+    private static final DocumentItemDescriptor DOCUMENT = new DocumentItemDescriptor();
+    private static final ItemRef ITEM = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null, 31L, TOOL.name());
+    private static final Entry PAGE = new Entry(
+            "occurrence",
+            "v2",
+            "item/document.md",
+            "  exact\ntext",
+            null,
+            null,
+            null,
+            List.of(),
+            DOCUMENT.evidence().recordSource(),
+            null);
+    private static final Section TEXT = new Section("document", "complete", List.of(PAGE), List.of());
+
+    private final JsonMapper mapper = new JsonMapper();
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final ItemIndexService items = mock(ItemIndexService.class);
+    private final Members members = mock(Members.class);
+    private final Connections connections = mock(Connections.class);
+    private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
+    private final SourceOperationManifest.Reader reader = mock(SourceOperationManifest.Reader.class);
+    private final ItemSource source = mock(ItemSource.class);
+    private final ItemSourceAccess policy = mock(ItemSourceAccess.class);
+
+    @Test
+    void shouldReadOnlyTheExactSubmittedVersionAndLoseItWhenTheSenderWithdraws() {
+        var access = new Access(1, 7, "review", "review-id", 1, "BOARD");
+        var board = new ItemRef(1, 9, CapturedBoardDescriptor.BOARD, 101L, null, null);
+        var version = UUID.randomUUID();
+        var fact = new CapturedVersionFacts.Fact(101, board.kind().value(), 7, version, 1, true);
+        var facts = mock(CapturedVersionFacts.class);
+        var contents = mock(CapturedContents.class);
+        var stored = new CapturedWorkSource(facts, contents, mapper, clock);
+        var note = new SnapshotIndex.Element("node", "note", "Note", null, List.of("  first", "second"));
+        when(facts.ofWorks(1, List.of(101L))).thenReturn(List.of(fact));
+        when(facts.ofVersions(1, List.of(version), CapturedVersionFacts.Lock.NONE))
+                .thenReturn(List.of(fact));
+        when(contents.read(1, fact))
+                .thenReturn(Optional.of(new CapturedContents.Content(
+                        NumberedElement.of(List.of(note)),
+                        List.of(),
+                        CapturedExtent.WHOLE_PAGE,
+                        Optional.empty(),
+                        NOW)));
+        when(members.mayServe(new Members.Work(1, new Members.Board(7), ServingUse.STARTED_REVIEW, NOW)))
+                .thenReturn(ALLOWED);
+        when(manifest.kind()).thenReturn(IntegrationKind.FIGMA);
+        when(manifest.submittedKinds()).thenReturn(Set.of(board.kind()));
+        when(manifest.reader(board.kind())).thenReturn(Optional.of(reader));
+        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(board, false, null)));
+        var grant = new Proof(NOW.plusSeconds(30), List.of("version"), List.of(fact.accountId()));
+        when(reader.authorize(access, board, version.toString())).thenReturn(Optional.of(grant));
+        when(reader.read(any(), any())).thenAnswer(call -> {
+            ItemSnapshot pin = call.getArgument(1);
+            var capture = stored.capture(pin, ItemSource.recordRequest(CapturedWorkSource.ELEMENTS, null));
+            var text = capture.citableTexts().getFirst();
+            byte[] bytes = Objects.requireNonNull(capture.files().get(text.stagedPath()));
+            var entry = new Entry(
+                    "selection",
+                    pin.version().value(),
+                    text.path(),
+                    new String(bytes, StandardCharsets.UTF_8),
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    CapturedWorkSource.ELEMENTS,
+                    null);
+            return List.of(new Section("record", "complete", List.of(entry), List.of()));
+        });
+        var operations = service(new CapturedBoardDescriptor(), stored, stored, List.of(manifest));
+        assertThat(operations.capture(REVIEW, "9", version.toString())).isEmpty();
+        assertThat(operations.capture(access, "9", null)).isEmpty();
+        assertThat(operations.capture(access, "9", UUID.randomUUID().toString()))
+                .isEmpty();
+        verifyNoInteractions(contents);
+
+        var snapshot = operations.capture(access, "9", version.toString()).orElseThrow();
+        assertThat(snapshot.accounts()).containsExactly(7L);
+        assertThat(snapshot.sections().getFirst().entries().getFirst().text()).isEqualTo("  first\nsecond\n");
+        assertThat(operations.permits(access, "9", snapshot.revision(), snapshot.dependencies()))
+                .isTrue();
+        when(reader.authorize(access, board, version.toString()))
+                .thenReturn(Optional.of(new Proof(NOW.plusSeconds(30), List.of("version"), List.of(8L))));
+        assertThat(operations.permits(access, "9", snapshot.revision(), snapshot.dependencies()))
+                .isFalse();
+        assertThat(operations.capture(access, "9", version.toString())).isEmpty();
+    }
+
+    @Test
+    void shouldRecheckProofsWithoutRepinningOrReplayingAnotherGrant() {
+        var operations = documents();
+        var snapshot = operations.capture(REVIEW, "9", null).orElseThrow();
+        assertThat(snapshot.revision()).isEqualTo("v2");
+        assertThat(snapshot.accounts()).containsExactly(7L, 8L);
+        assertThat(snapshot.receipt()).isNotBlank().doesNotContain("exact");
+        var keys = snapshot.dependencies();
+        assertThat(keys).contains("epoch", "selection");
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isTrue();
+        assertThat(operations.permits(RUN, "9", "v2", keys.subList(1, keys.size())))
+                .isFalse();
+        assertThat(operations.permits(RUN, "9", "v2", List.of())).isFalse();
+        assertThat(operations.permits(RUN, "9", "other", keys)).isFalse();
+        assertThat(operations.permits(new Access(1, 7, "run", "r", 2, "PERSONAL"), "9", "v2", keys))
+                .isFalse();
+        assertThat(operations.permits(new Access(1, 7, "run", "r", 1, "OPERATIONAL"), "9", "v2", keys))
+                .isFalse();
+        when(reader.authorize(RUN, ITEM, "v2"))
+                .thenReturn(
+                        Optional.of(new Proof(PROOF.expiresAt(), List.of("new-epoch", "selection"), PROOF.accounts())));
+        assertThat(operations.permits(RUN, "9", "v2", keys)).isFalse();
+        verify(source).pin(ITEM, null);
+        verify(reader).read(REVIEW, pinned(31));
+    }
+
+    @Test
+    void shouldBindMentorReadsToTheAskingMemberAndRefuseAReviewGrant() {
+        var operations = documents();
+        var review = operations.capture(REVIEW, "9", null).orElseThrow();
+        var mentor = new Access(1, 7, "mentor", "conversation", 1, "PERSONAL");
+        when(policy.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING)).thenReturn(true);
+        when(reader.read(mentor, pinned(31))).thenReturn(List.of(TEXT));
+        var answer = operations.capture(mentor, "9", null).orElseThrow();
+        verify(members, times(2))
+                .mayServe(new Members.Work(1, new Members.People(Set.of(7L)), ServingUse.PERSONAL_QUESTION, NOW));
+        assertThat(operations.permits(mentor, "9", "v2", review.dependencies())).isFalse();
+        assertThat(operations.permits(mentor, "9", "v2", answer.dependencies())).isTrue();
+        var peer = new Access(1, 8, "mentor", "conversation", 1, "PERSONAL");
+        assertThat(operations.permits(peer, "9", "v2", answer.dependencies())).isFalse();
+        var system = new Access(1, 0, "mentor", "conversation", 1, "PERSONAL");
+        assertThat(operations.capture(system, "9", null)).isEmpty();
+    }
+
+    @Test
+    void shouldNeverRedirectAnUnboundOrRemovedDocumentToASiblingTool() {
+        var operations = documents();
+        var snapshot = operations.capture(REVIEW, "9", null).orElseThrow();
+        var other = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null, 32L, IntegrationKind.OUTLINE.name());
+        var unbound = new ItemRef(1, 9, DOCUMENT.kind(), 101L, null, null);
+        var foreign = new ItemRef(2, 9, DOCUMENT.kind(), 101L, null, null, 31L, TOOL.name());
+        when(items.find(1, 9))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(other, false, 32L)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(unbound, false, null)))
+                .thenReturn(Optional.of(new ItemIndexService.IndexedItem(foreign, false, 31L)));
+        for (int attempt = 0; attempt < 3; attempt++)
+            assertThat(operations.permits(RUN, "9", "v2", snapshot.dependencies()))
+                    .isFalse();
+        verify(reader, never()).authorize(any(), eq(other), any());
+    }
+
+    @Test
+    void shouldRejectWrongVersionsAndConnectionSubstitutionBeforeReading() {
+        var operations = documents();
+        when(source.pin(ITEM, new ItemVersion("old", null))).thenReturn(pinned(31));
+        assertThat(operations.capture(REVIEW, "9", "old")).isEmpty();
+        when(source.pin(ITEM, null)).thenReturn(pinned(32));
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(ITEM, true, 31L)));
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        verify(reader, never()).read(any(), any());
+    }
+
+    @Test
+    void shouldDiscardAReadWhenPermissionEndsDuringCaptureAndRetryWithTheEarlierExpiry() {
+        var operations = documents();
+        var shorter = new Proof(NOW.plusSeconds(1), PROOF.dependencies(), PROOF.accounts());
+        when(reader.authorize(REVIEW, ITEM, "v2"))
+                .thenReturn(Optional.of(PROOF))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(shorter))
+                .thenReturn(Optional.of(PROOF));
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        assertThat(operations.capture(REVIEW, "9", null).orElseThrow().expiresAt())
+                .isEqualTo(shorter.expiresAt());
+        when(reader.authorize(REVIEW, ITEM, "v2"))
+                .thenReturn(Optional.of(new Proof(NOW, PROOF.dependencies(), PROOF.accounts())));
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+    }
+
+    @Test
+    void shouldWithholdAllMetadataForAnUnavailableSourceAndPreservePartialText() {
+        var operations = documents();
+        var stale = new Section("record", "stale", List.of(PAGE), List.of("private title"));
+        var partial = new Section("document", "partial", List.of(PAGE), List.of("INCOMPLETE"));
+        when(reader.read(REVIEW, pinned(31))).thenReturn(List.of(stale)).thenReturn(List.of(stale, partial));
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        assertThat(operations.capture(REVIEW, "9", null).orElseThrow().sections())
+                .containsExactly(new Section("record", "unavailable", List.of(), List.of()), partial);
+    }
+
+    @Test
+    void shouldRefuseDuplicateOccurrencesAndUndeclaredFields() {
+        var operations = documents();
+        var foreign = new Entry(
+                "other", "v2", "notes", "private", null, null, null, List.of(), CapturedWorkSource.ELEMENTS, null);
+        when(reader.read(REVIEW, pinned(31)))
+                .thenReturn(List.of(TEXT, TEXT))
+                .thenReturn(List.of(new Section("document", "complete", List.of(PAGE, PAGE), List.of())))
+                .thenReturn(List.of(new Section("document", "complete", List.of(foreign), List.of())))
+                .thenReturn(List.of(new Section("document", "complete", List.of(PAGE), List.of("INCOMPLETE"))));
+        for (int attempt = 0; attempt < 4; attempt++)
+            assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseDisabledToolsMissingProofsAndAiWithdrawal() {
+        var operations = documents();
+        when(connections.tools()).thenReturn(Map.of());
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        when(connections.tools()).thenReturn(Map.of(TOOL, true));
+        when(policy.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(false);
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        when(policy.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
+        when(reader.authorize(REVIEW, ITEM, "v2")).thenReturn(Optional.empty());
+        assertThat(operations.capture(REVIEW, "9", "v2")).isEmpty();
+        when(members.mayServe(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.NOT_A_MEMBER));
+        assertThat(operations.capture(REVIEW, "9", null)).isEmpty();
+        verify(source, never()).pin(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "09", "-9", " 9", "+9", "9223372036854775808", "10000000000000000000"})
+    void shouldRequireCanonicalWorkKeys(String work) {
+        assertThat(documents().capture(REVIEW, work, null)).isEmpty();
+        verifyNoInteractions(items);
+    }
+
+    private SourceOperations documents() {
+        when(members.mayServe(any())).thenReturn(ALLOWED);
+        when(items.find(1, 9)).thenReturn(Optional.of(new ItemIndexService.IndexedItem(ITEM, false, 31L)));
+        when(connections.tools()).thenReturn(Map.of(TOOL, true));
+        when(manifest.kind()).thenReturn(TOOL);
+        when(manifest.reviewContribution()).thenReturn(new ReviewContribution(Set.of(ITEM.kind()), Map.of(), Map.of()));
+        when(manifest.reader(ITEM.kind())).thenReturn(Optional.of(reader));
+        when(policy.kinds()).thenReturn(Set.of(ITEM.kind()));
+        when(policy.permits(ITEM, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW)).thenReturn(true);
+        when(source.supports(ITEM)).thenReturn(true);
+        when(source.pin(ITEM, null)).thenReturn(pinned(31));
+        when(reader.authorize(any(), any(), any())).thenReturn(Optional.of(PROOF));
+        when(reader.read(REVIEW, pinned(31))).thenReturn(List.of(TEXT));
+        return service(DOCUMENT, source, policy, List.of(manifest));
+    }
+
+    private ItemSnapshot pinned(long connectionId) {
+        return new ItemSnapshot(
+                ITEM,
+                new ItemVersion("v2", null),
+                new WorkspaceConnectionRef(TOOL, 1, null, connectionId),
+                Map.of(),
+                List.of(),
+                new ItemLabel(9, "Draft", "Draft", "document", null, null, null, TOOL));
+    }
+
+    private SourceOperations service(
+            ItemDescriptor descriptor,
+            ItemSource itemSource,
+            ItemSourceAccess access,
+            List<SourceOperationManifest> tools) {
+        var manifests = new IntegrationManifestRegistry(List.copyOf(tools));
+        var descriptors = new ItemDescriptorRegistry(List.of(descriptor));
+        return new AdmittedSourceOperations(
+                items,
+                new WorkReferences(manifests, descriptors),
+                manifests,
+                connections,
+                descriptors,
+                new ItemSourceRegistry(List.of(itemSource)),
+                List.of(access),
+                new ClasspathSourceCatalogRegistry(mapper),
+                members,
+                clock);
+    }
+}

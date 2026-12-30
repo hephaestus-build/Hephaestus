@@ -1,0 +1,232 @@
+package de.tum.cit.aet.hephaestus.work.evidence;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest.Proof;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class AdmittedSourceOperations implements SourceOperations {
+    private final ItemIndexService items;
+    private final ItemOrigins.References origins;
+    private final IntegrationManifestRegistry manifests;
+    private final Connections connections;
+    private final ItemDescriptorRegistry descriptors;
+    private final ItemSourceRegistry sources;
+    private final List<ItemSourceAccess> permissions;
+    private final ClasspathSourceCatalogRegistry catalog;
+    private final Members members;
+    private final Clock clock;
+
+    @Override
+    public Optional<Snapshot> capture(Access access, String work, @Nullable String revision) {
+        if (revision != null && !validRevision(revision)) return Optional.empty();
+        try {
+            var asOf = clock.instant();
+            var target = resolve(access, work, asOf);
+            if (target.isEmpty()) return Optional.empty();
+            var read = target.get();
+            if (read.item().kind().isCapturedWork()
+                    && (revision == null || !access.ownerKind().equals("review"))) return Optional.empty();
+            var requested = revision == null ? null : new ItemVersion(revision, null);
+            Optional<Proof> prior = revision == null ? Optional.empty() : authorize(access, read, revision);
+            if (revision != null && prior.isEmpty()) return Optional.empty();
+            var pin = read.source().pin(read.item(), requested);
+            String exact = pin.version().value();
+            if (!read.matches(pin) || (revision != null && !revision.equals(exact))) return Optional.empty();
+            var before = prior.or(() -> authorize(access, read, exact));
+            if (before.isEmpty()) return Optional.empty();
+
+            var operation = read.operation();
+            var sections = operation.admit(operation.reader().read(access, pin));
+            if (sections.isEmpty()) return Optional.empty();
+
+            // The adapter can do I/O. Re-read the workspace, item and all grants after that window.
+            var after = resolve(access, work, asOf).flatMap(current -> authorize(access, current, exact));
+            if (after.isEmpty()
+                    || !before.get().dependencies().equals(after.get().dependencies())) return Optional.empty();
+            var grant = before.get();
+            var limit = after.get().expiresAt();
+            var expiry = grant.expiresAt().isBefore(limit) ? grant.expiresAt() : limit;
+            if (!expiry.isAfter(clock.instant())) return Optional.empty();
+            return Optional.of(new Snapshot(
+                    exact,
+                    asOf,
+                    expiry,
+                    grant.dependencies(),
+                    grant.accounts(),
+                    sections.get(),
+                    UUID.randomUUID().toString()));
+        } catch (ItemCaptureException | IllegalArgumentException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public boolean permits(Access access, String work, String revision, List<String> dependencies) {
+        if (!validRevision(revision) || dependencies.isEmpty()) return false;
+        try {
+            return resolve(access, work, clock.instant())
+                    .flatMap(read -> authorize(access, read, revision))
+                    .filter(grant -> grant.dependencies().equals(dependencies))
+                    .isPresent();
+        } catch (ItemCaptureException | IllegalArgumentException unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean validRevision(String value) {
+        return value.length() <= 1024 && !value.isBlank();
+    }
+
+    private Optional<Read> resolve(Access access, String work, Instant requestedAt) {
+        if (work.length() > 19) return Optional.empty();
+        long id = Long.parseLong(work);
+        if (id <= 0 || !Long.toString(id).equals(work)) return Optional.empty();
+        var audience = ReviewAudience.valueOf(access.audience());
+        if (!mayServe(access, audience, requestedAt)) return Optional.empty();
+        var indexed = items.find(access.workspaceId(), id);
+        if (indexed.isEmpty() || indexed.get().removed()) return Optional.empty();
+        var item = indexed.get().ref();
+        if (item.workspaceId() != access.workspaceId()
+                || item.itemId() != id
+                || !Objects.equals(indexed.get().connectionId(), item.connectionId())
+                || item.kind().isCapturedWork() != (audience == ReviewAudience.BOARD)) return Optional.empty();
+
+        var tool = item.sourceTool();
+        var origin = tool == null
+                ? origins.submission(item.kind().value()).map(ItemOrigins.Submission::tool)
+                : Optional.of(tool);
+        var manifest = origin.map(IntegrationKind::fromName).flatMap(manifests::manifestFor);
+        if (manifest.isEmpty()
+                || (tool != null
+                        && !connections.tools().getOrDefault(manifest.get().kind(), false))) return Optional.empty();
+        var purpose = access.ownerKind().equals("mentor")
+                ? SourceUsePurpose.CONVERSATIONAL_MENTORING
+                : SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
+        var operation = descriptors
+                .descriptorFor(item.kind())
+                .flatMap(descriptor ->
+                        SourceOperation.declare(manifest.get(), descriptor, tool == null, purpose, catalog.current()));
+        if (operation.isEmpty()) return Optional.empty();
+        var source = sources.findSource(item);
+        if (source.isEmpty()) return Optional.empty();
+        // Some sources own their AI check. Others share one check across a family of item kinds.
+        var checks = permissions.stream()
+                .filter(check -> check.kinds().contains(item.kind()))
+                .filter(check -> !(check instanceof ItemSource owner) || owner.supports(item))
+                .toList();
+        if (checks.size() != 1 || !checks.getFirst().permits(item, purpose)) return Optional.empty();
+        return Optional.of(new Read(item, source.get(), operation.get()));
+    }
+
+    private boolean mayServe(Access access, ReviewAudience audience, Instant requestedAt) {
+        boolean mentor = access.ownerKind().equals("mentor");
+        if (mentor && audience != ReviewAudience.PERSONAL) return false;
+        if (audience == ReviewAudience.BOARD
+                && !access.ownerKind().equals("review")
+                && !access.ownerKind().equals("run")) return false;
+        Members.Audience request;
+        if (access.accountId() == 0) {
+            if (audience == ReviewAudience.BOARD || mentor || access.ownerKind().equals("calibration")) return false;
+            request = new Members.Nobody();
+        } else if (audience == ReviewAudience.BOARD) {
+            request = new Members.Board(access.accountId());
+        } else {
+            request = new Members.People(Set.of(access.accountId()));
+        }
+        var use = mentor ? ServingUse.PERSONAL_QUESTION : ServingUse.STARTED_REVIEW;
+        return members.mayServe(new Members.Work(access.workspaceId(), request, use, requestedAt))
+                instanceof ServingAnswer.Go;
+    }
+
+    private Optional<Proof> authorize(Access access, Read read, String revision) {
+        var proof = read.operation().reader().authorize(access, read.item(), revision);
+        if (proof.isEmpty()) return Optional.empty();
+        var grant = proof.get();
+        if (!grant.expiresAt().isAfter(clock.instant())
+                || grant.dependencies().isEmpty()
+                || grant.dependencies().stream().anyMatch(String::isBlank)
+                || new HashSet<>(grant.dependencies()).size()
+                        != grant.dependencies().size()
+                || grant.accounts().stream().anyMatch(id -> id <= 0)
+                || (read.item().kind().isCapturedWork() && !grant.accounts().contains(access.accountId())))
+            return Optional.empty();
+        var accounts = new TreeSet<>(grant.accounts());
+        if (access.accountId() > 0) accounts.add(access.accountId());
+        if (accounts.isEmpty() && access.audience().equals(ReviewAudience.PERSONAL.name())) return Optional.empty();
+
+        // Preserve the adapter keys for erasure. Bind the entire set to this item and reader independently
+        // of the invocation owner: a review pins it and its authenticated run reads it.
+        var item = read.item();
+        var binding = new CanonicalDigest()
+                .add(catalog.catalogDigest())
+                .add(read.operation().key())
+                .add(read.operation().version().value())
+                .add(read.operation().purpose().name())
+                .add(Long.toString(item.workspaceId()))
+                .add(Long.toString(item.itemId()))
+                .add(Objects.toString(item.connectionId()))
+                .add(Objects.toString(item.sourceId()))
+                .add(Objects.toString(item.parentId()))
+                .addNullable(item.path())
+                .add(revision)
+                .add(Long.toString(access.accountId()))
+                .add(Long.toString(access.generation()))
+                .add(access.audience())
+                .add(
+                        switch (access.ownerKind()) {
+                            case "review", "run" -> "review";
+                            default -> access.ownerKind();
+                        })
+                .addInt(accounts.size());
+        for (long account : accounts) binding.add(Long.toString(account));
+        var dependencies = new ArrayList<>(grant.dependencies());
+        dependencies.sort(null);
+        dependencies.forEach(binding::add);
+        dependencies.add(binding.hex());
+        return Optional.of(new Proof(grant.expiresAt(), dependencies, List.copyOf(accounts)));
+    }
+
+    private record Read(ItemRef item, ItemSource source, SourceOperation operation) {
+        boolean matches(ItemSnapshot pin) {
+            if (!item.equals(pin.item())) return false;
+            var connection = pin.integration();
+            if (connection == null) return item.connectionId() == null;
+            return connection.workspaceId() == item.workspaceId()
+                    && Objects.equals(item.connectionId(), connection.connectionId())
+                    && operation.tool().equals(connection.kind());
+        }
+    }
+}
