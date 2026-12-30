@@ -2823,6 +2823,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         "NO_SANDBOX_ROOM, 1",
         "OUTSIDE_REVIEW_SCOPE, 0",
         "PERSON_DATA_ERASED, 0",
+        "ERASED_WITH_CANCELLED_ITEM, 0",
+        "ADMIN_STOP_WITH_CANCELLED_ITEM, 0",
         "JUDGED, 0"
     })
     void shouldOweAReplacedPracticeItsFollowUpWhenTheRequestedReviewThatTookItOverDoesNotMeasureIt(
@@ -2857,6 +2859,20 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
             case "FAILED" -> endWith(requested, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
             case "EXECUTION_FAILED" -> endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED);
             case "NO_SANDBOX_ROOM" -> endWith(requested, ReviewStatus.CANCELLED, ReviewStopReason.NO_SANDBOX_ROOM);
+            case "ERASED_WITH_CANCELLED_ITEM", "ADMIN_STOP_WITH_CANCELLED_ITEM" -> {
+                // Older items can record only the cancellation. The review keeps its cause.
+                withholdEveryPractice(requested, "CANCELLED");
+                endWith(
+                        requested,
+                        ReviewStatus.CANCELLED,
+                        ending.equals("ERASED_WITH_CANCELLED_ITEM")
+                                ? ReviewStopReason.PERSON_DATA_ERASED
+                                : ReviewStopReason.CANCELLED_BY_ADMIN);
+                assertThat(memberRows.owedAtVersion(
+                                workspace, scenario.item().getId(), version, ReviewWithholdings.FOLLOW_UP))
+                        .extracting(ReviewItemRepository.OwedPractice::getPracticeId)
+                        .doesNotContain(practice);
+            }
             case "PERSON_DATA_ERASED" ->
                 endWith(requested, ReviewStatus.CANCELLED, ReviewStopReason.PERSON_DATA_ERASED);
             case "OUTSIDE_REVIEW_SCOPE" -> {
