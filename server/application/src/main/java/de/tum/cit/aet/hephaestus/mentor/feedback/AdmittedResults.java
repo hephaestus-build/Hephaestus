@@ -160,7 +160,8 @@ class AdmittedResults {
                 .collect(Collectors.groupingBy(
                         Evidence::getProblemId,
                         Collectors.mapping(
-                                quote -> new Where(quote.getPath(), quote.getFrom(), quote.getTo()),
+                                quote -> new Where(
+                                        Objects.requireNonNull(quote.getPath()), quote.getFrom(), quote.getTo()),
                                 Collectors.toList())));
     }
 
