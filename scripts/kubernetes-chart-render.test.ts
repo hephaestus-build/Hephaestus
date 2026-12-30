@@ -69,10 +69,46 @@ import {
 	runsReviews,
 	sandboxOwned,
 	secretName,
+	secretKeysOf,
 } from "./kubernetes-chart-render-support.ts";
 import { isRecord } from "./lib/json.ts";
 import { renamedVariables } from "./lib/renamed-settings.ts";
 import { packageReleaseChart } from "./release-chart.ts";
+
+await test("the private runtime separates the executor, model bindings and evidence credentials", () => {
+	const base = layersFor("dev");
+	const enabled = { runtime: { enabled: true } };
+	assert.ok(!rendered(base).some((r) => componentOf(r) === "runtime"));
+	assert.match(render([...base, enabled]).stderr, /images.runtime/u);
+	const image = `ghcr.io/test/runtime@${digest("b")}`;
+	const resources = rendered([...base, enabled, { images: { runtime: image } }]);
+	const runtime = workload(resources, "runtime");
+	const [engine, executor] = containers(runtime);
+	assert.equal(get(engine, "image"), image);
+	assert.equal(get(executor, "name"), "executor");
+	assert.equal(get(podSpec(runtime), "automountServiceAccountToken"), false);
+	assert.deepEqual(secretKeysOf(executor), []);
+	assert.ok(secretKeysOf(engine).includes("HEPHAESTUS_RUNTIME_MODEL_BINDINGS"));
+	assert.ok(!secretKeysOf(engine).some((key) => key.startsWith("HEPHAESTUS_EVIDENCE")));
+	const server = workload(resources, "server");
+	assert.equal(envValue(server, "HEPHAESTUS_RUNTIME_URL"), `http://${nameOf(runtime)}:8787`);
+	assert.ok(secretKeysOf(container(server)).includes("HEPHAESTUS_EVIDENCE_SECRET_KEY"));
+	assert.ok(!secretKeysOf(container(server)).includes("HEPHAESTUS_RUNTIME_MODEL_BINDINGS"));
+	const policy = resources.find(
+		(r) => kindOf(r) === "NetworkPolicy" && componentOf(r) === "runtime",
+	);
+	const ingress = list(get(policy, "spec", "ingress"));
+	assert.equal(ingress.length, 1);
+	assert.equal(get(list(get(ingress[0], "ports"))[0], "port"), 8787);
+	const peers = list(get(ingress[0], "from"));
+	assert.equal(peers.length, 1);
+	assert.ok(
+		selects(
+			get(peers[0], "podSelector", "matchLabels"),
+			get(server, "spec", "template", "metadata", "labels"),
+		),
+	);
+});
 
 await test("a release package runs the release's images with the operator's values alone", async (t) => {
 	const directory = await mkdtemp(path.join(tmpdir(), "hephaestus-release-chart-"));

@@ -9,6 +9,9 @@ release:
   commit: ""
 images: {}
 
+runtime:
+  enabled: false
+
 # The public hostname. The SPA, the API, the auth issuer and the OAuth callbacks all use it.
 host: ""
 # Lowercase letters, digits, ".", "_" or "-". The server refuses to start with another value.

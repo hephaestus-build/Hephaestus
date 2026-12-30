@@ -263,6 +263,17 @@
 				}
 			}
 		},
+		"runtime": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["enabled"],
+			"properties": {
+				"enabled": {
+					"description": "Start the private workflow runtime. Supply its image digest, model bindings and separate state and evidence buckets.",
+					"type": "boolean"
+				}
+			}
+		},
 		"images": {
 			"type": "object",
 			"additionalProperties": false,
@@ -276,6 +287,9 @@
 				"vmalert"
 			],
 			"properties": {
+				"runtime": {
+					"$ref": "#/definitions/image"
+				},
 				"agent": {
 					"$ref": "#/definitions/image"
 				},

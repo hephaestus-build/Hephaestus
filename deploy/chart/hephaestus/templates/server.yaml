@@ -68,6 +68,11 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    {{- if .Values.runtime.enabled }}
+    - name: runtime
+      port: 8098
+      targetPort: runtime
+    {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -123,6 +128,13 @@ spec:
           image: {{ include "hephaestus.image" (dict "root" . "name" "server") | quote }}
           imagePullPolicy: IfNotPresent
           env:
+            {{- if .Values.runtime.enabled }}
+            - name: HEPHAESTUS_RUNTIME_URL
+              value: http://{{ include "hephaestus.name" (dict "root" . "component" "runtime") }}:8787
+            {{- range list "HEPHAESTUS_RUNTIME_TOKEN" "HEPHAESTUS_EVIDENCE_BUCKET" "HEPHAESTUS_EVIDENCE_ENDPOINT" "HEPHAESTUS_EVIDENCE_REGION" "HEPHAESTUS_EVIDENCE_ACCESS_KEY" "HEPHAESTUS_EVIDENCE_SECRET_KEY" }}
+            {{- include "hephaestus.secretEnv" (dict "root" $ "env" .) | nindent 12 }}
+            {{- end }}
+            {{- end }}
             {{- include "hephaestus.env.databasePool" (dict "maximumPoolSize" $connections.serverPool "minimumIdle" .Values.server.databasePool.minimumIdle) | nindent 12 }}
             - name: HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY
               value: {{ .Values.server.inboxClaimers | quote }}
@@ -377,6 +389,10 @@ spec:
             - name: HEPHAESTUS_COMMIT_IDENTITY_RESOLUTION_ENABLED
               value: {{ $config.commitIdentityResolutionEnabled | quote }}
           ports:
+            {{- if .Values.runtime.enabled }}
+            - name: runtime
+              containerPort: 8098
+            {{- end }}
             - name: http
               containerPort: 8080
             {{- if $sandbox.enabled }}
