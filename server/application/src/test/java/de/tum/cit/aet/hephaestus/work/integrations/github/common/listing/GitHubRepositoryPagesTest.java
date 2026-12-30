@@ -139,7 +139,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
     /** Each of these answers could hide a page, so none may let a caller remove what it does not name. */
     @ParameterizedTest
     @CsvSource({
-        "newOwner,UNREADABLE",
+        "newOwner,OTHER_RESOURCE",
+        "newOwnerWithoutList,OTHER_RESOURCE",
         "noList,UNREADABLE",
         "noEnd,UNREADABLE",
         "noCursor,UNREADABLE",
@@ -158,6 +159,8 @@ class GitHubRepositoryPagesTest extends BaseUnitTest {
         answers.add(
                 switch (answer) {
                     case "newOwner" -> page(4321L, "", "{\"hasNextPage\":false}");
+                    case "newOwnerWithoutList" ->
+                        new Data("{\"repository\":{\"databaseId\":4321,\"labels\":null}}", List.of());
                     case "noList" -> new Data("{\"repository\":{\"databaseId\":1234,\"labels\":null}}", List.of());
                     case "noEnd" -> page(1234L, "", "{}");
                     case "noCursor" -> page(1234L, "", "{\"hasNextPage\":true}");

@@ -651,8 +651,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "name":"repo","nameWithOwner":"outside/repo"}}]}}}}}
                 """.formatted(RATE_LIMIT, repositoryPageId, repositoryNativeId, repositoryNativeId));
 
+        int before = requests.size();
         assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
                 .isEqualTo(sameTeam ? OptionalInt.of(1) : OptionalInt.empty());
+        assertThat(requests.size() - before)
+                .as("the read stops at the page of the other team")
+                .isEqualTo("members".equals(changedPage) ? 2 : 3);
 
         long stored = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
@@ -893,6 +897,52 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         repositoryNativeIds.size() + (moreRepositories ? 1 : 0),
                         moreRepositories,
                         repositoryEdges);
+    }
+
+    /** The next list ends before it reaches the parent, or another team that GitHub now names as the parent. */
+    @ParameterizedTest
+    @CsvSource({"parent,parent", "other,other", "unknown,parent", "none,none"})
+    void shouldChangeAParentThatAnIncompleteTeamListDidNotReachOnlyWhenItIsKnown(String named, String expected) {
+        Organization organization = organization();
+        Map<String, Long> nativeIds = Map.of(
+                "parent", 7_600_000L + gitHubId, "other", 7_700_000L + gitHubId, "unknown", 7_800_000L + gitHubId);
+        serve(teamPage(organization, "parent", nativeIds.get("parent"), null, true));
+        serve(teamPage(organization, "other", nativeIds.get("other"), null, true));
+        serve(teamPage(organization, "child", 7_500_000L + gitHubId, nativeIds.get("parent"), false));
+        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                .hasValue(3);
+        assertThat(parentOf(organization, "child")).isEqualTo("parent");
+
+        serve(teamPage(organization, "child", 7_500_000L + gitHubId, nativeIds.get(named), true));
+        serve("{\"errors\":[{\"message\":\"Something went wrong\"}],\"data\":null}");
+
+        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                .isEmpty();
+        assertThat(parentOf(organization, "child")).isEqualTo(expected);
+    }
+
+    /** One page with one team, of a list of three. */
+    private String teamPage(
+            Organization organization, String slug, @Nullable Long nativeId, @Nullable Long parent, boolean more) {
+        String page = teamListing(
+                        organization, slug, Objects.requireNonNull(nativeId), Map.of(), false, List.of(), false)
+                .replace("\"totalCount\":1,", "\"totalCount\":3,");
+        if (more)
+            page = page.replace(
+                    "\"teams\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}",
+                    "\"teams\":{\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"" + slug + "\"}");
+        return parent == null
+                ? page
+                : page.replace(
+                        "\"parentTeam\":null",
+                        "\"parentTeam\":{\"__typename\":\"Team\",\"databaseId\":" + parent + "}");
+    }
+
+    private String parentOf(Organization organization, String slug) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT coalesce(p.slug, 'none') FROM team t LEFT JOIN team p ON p.id = t.parent_id
+                WHERE t.organization_id = ? AND t.slug = ?
+                """, String.class, organization.getId(), slug));
     }
 
     /** GitHub gives a free name to another organization, and both can have a team with the same slug. */
@@ -1905,6 +1955,26 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
         organizations.syncOrganization(workspaceId, login);
 
+        assertThat(memberships(organizationId)).hasSize(2);
+    }
+
+    @Test
+    void shouldKeepTheMembersOfAnOrganizationWhenItsFirstPageComesWithAnErrorOnTheList() {
+        String login = "error-org-" + repositoryId;
+        long listed = 9_600_000L + gitHubId;
+        var organizations = organizationSync(context.getBean(ErasedScmPeople.class));
+        serve(organizationListing(login, listed, 9_700_000L + gitHubId));
+        Organization organization = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login))
+                .organization();
+        long organizationId = Objects.requireNonNull(organization.getId());
+        String page = organizationListing(login, listed).strip();
+        serve(
+                page.substring(0, page.length() - 1)
+                        + ",\"errors\":[{\"message\":\"Something went wrong\",\"path\":[\"organization\",\"membersWithRole\"]}]}");
+
+        var synced = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
+
+        assertThat(synced.rosterComplete()).isFalse();
         assertThat(memberships(organizationId)).hasSize(2);
     }
 
