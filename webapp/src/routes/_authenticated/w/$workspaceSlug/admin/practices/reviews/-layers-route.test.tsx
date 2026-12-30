@@ -183,6 +183,10 @@ async function frontSheet(levels: number) {
 
 /** Read both the workspace review address and the list’s detail stack. */
 function linkedLevels(url: URL): string[] {
+	const itemPath = "/w/acme/work/items/";
+	if (url.pathname.startsWith(itemPath) && url.hash === "#reviews") {
+		return [`item:${url.pathname.slice(itemPath.length)}`];
+	}
 	const prefix = "/w/acme/reviews/";
 	if (url.pathname.startsWith(prefix) && url.searchParams.get("view") === "workspace") {
 		return [`review:${url.pathname.slice(prefix.length)}`];
@@ -546,6 +550,7 @@ describe("the trace and a record over it", () => {
 function sheetMarkup(sheet: HTMLElement): string {
 	return (
 		[
+			sheet.id === "reviews" ? sheet.innerHTML : "",
 			// The title: a practice sheet's introduction has headings of its own.
 			sheet.querySelector('[data-slot="drawer-title"]')?.textContent ?? "",
 			sheet.querySelector('[data-slot="drawer-body"]')?.outerHTML ?? "",
@@ -570,7 +575,7 @@ describe("a record's sheet", () => {
 			await act(async () =>
 				router.history.push(`${REVIEWS}?detail=${encodeURIComponent(JSON.stringify(detail))}`),
 			);
-			const sheet = await frontSheet(detail.length);
+			const sheet = await openedRecord(detail);
 			const settled = () => {
 				expect(sheet.querySelector('[data-slot="skeleton"]')).toBeNull();
 				expect(queryClient.isFetching()).toBe(0);
@@ -657,15 +662,30 @@ describe("a trace without a chain", () => {
 	});
 });
 
+async function openedRecord(detail: string[]) {
+	return detail.at(-1) === ITEM ? workHistory() : frontSheet(detail.length);
+}
+async function workHistory() {
+	const toggle = await screen.findByRole(
+		"button",
+		{ name: "Review history and requests", expanded: true },
+		ROUTE_RENDER_WAIT,
+	);
+	const section = toggle.closest<HTMLElement>("#reviews");
+	assert(section);
+	return section;
+}
 describe("the reviews of a piece of work", () => {
 	it("lists them on the sheet of the work, and each opens its review", async () => {
 		server.use(http.get("*/workspaces/:workspaceSlug/practices/reviews", () => page([itemReview])));
-		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
-		const list = await within(await frontSheet(1)).findByRole(
+		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
+		const list = await within(await workHistory()).findByRole(
 			"list",
 			{ name: "Reviews of this work" },
 			ROUTE_RENDER_WAIT,
 		);
+		expect(router.state.location.pathname).toBe(`/w/acme/work/items/${reviewItem.id}`);
+		expect(router.state.location.hash).toBe("reviews");
 		const [link] = within(list).getAllByRole("link");
 		assert(link);
 		expect(link.getAttribute("href")).toBe(`/w/acme/reviews/${itemReview.id}?view=workspace`);
@@ -681,7 +701,7 @@ describe("the reviews of a piece of work", () => {
 			http.get("*/workspaces/:workspaceSlug/practices/items/:itemId/facts", unknownItem),
 		);
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
-		const sheet = await frontSheet(1);
+		const sheet = await workHistory();
 		await within(sheet).findByRole("list", { name: "Reviews of this work" }, ROUTE_RENDER_WAIT);
 		expect(within(sheet).queryByRole("alert")).toBeNull();
 		expect(within(sheet).queryByRole("heading", { name: "State and history" })).toBeNull();
@@ -715,7 +735,7 @@ describe("the reviews of a piece of work", () => {
 			),
 		);
 		renderRouteAtWithRouter(`${REVIEWS}?detail=${ITEM}`);
-		await within(await frontSheet(1)).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
+		await within(await workHistory()).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("list", { name: "Reviews of this work" })).toBeNull();
 	});
 

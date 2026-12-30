@@ -295,6 +295,14 @@ export function reviewHandlers({
 				workspaceListItem("other", { id: 2, practicesEnabled: true }),
 			]),
 		),
+		http.get("*/workspaces/:workspaceSlug/work/items/:itemId", ({ params }) =>
+			HttpResponse.json({
+				item: itemNamed(String(params.itemId)),
+				asOf: new Date("2026-10-19T13:40:00Z"),
+				history: [],
+				relations: [],
+			}),
+		),
 		// One fixed range whatever `from` asked for: the overview's counts are the server's
 		// arithmetic, and a story reads them rather than proving them.
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", () =>

@@ -50,7 +50,7 @@ const NO_REVIEWS: readonly ReviewRef[] = [];
 export interface WorkLevelProps {
 	workspaceSlug: string;
 	nested?: boolean;
-	path: LevelPath;
+	path?: LevelPath;
 	item: PanelState<{ item: ItemRef }>;
 	/** Absent where the reader cannot read the work's events: the sheet then has no history. */
 	events?: PanelState<{ events: ItemEvent[] }>;
@@ -89,9 +89,11 @@ export function WorkLevel({
 	const events = eventsState?.status === "ready" ? eventsState.events : [];
 	const latest = latestEvent(events);
 	const latestReview = reviews[0];
-	const factsFailed = factsState?.status === "error";
+
 	const eventsFailed = eventsState?.status === "error";
-	const header = (
+	const Body = path === undefined ? "div" : DrawerBody;
+	const Footer = path === undefined ? "div" : DrawerFooter;
+	const header = path !== undefined && (
 		<ReviewLevelHeader
 			nested={nested}
 			path={path}
@@ -148,7 +150,7 @@ export function WorkLevel({
 		return (
 			<>
 				{header}
-				<DrawerBody className="flex flex-col gap-8 pt-2">
+				<Body className="flex flex-col gap-8 pt-2">
 					{state.status === "error" ? (
 						<>
 							{/* A read that fails after an ask still leaves its answer, and the way to its review. */}
@@ -163,7 +165,7 @@ export function WorkLevel({
 					) : (
 						<LevelBodySkeleton />
 					)}
-				</DrawerBody>
+				</Body>
 			</>
 		);
 	}
@@ -178,38 +180,10 @@ export function WorkLevel({
 	return (
 		<>
 			{header}
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<Body className="flex flex-col gap-8 pt-2">
 				{requestOutcome}
 				<SectionStack>
-					<SheetSection
-						part="what"
-						foldKey={factsFailed ? undefined : levelFoldKey("work", "what")}
-					>
-						<DescriptionList variant="grid">
-							<WorkLocation reference={reference} />
-							{hasText(item.parentId) && (
-								<DescriptionListRow label="Part of">
-									<InlineLink render={<DetailStackLink entry={itemLevel(item.parentId)} single />}>
-										Open the work it belongs to
-									</InlineLink>
-								</DescriptionListRow>
-							)}
-							{factsState?.status === "ready" &&
-								factsState.facts.map((fact) => (
-									<DescriptionListRow key={fact.name} label={fact.name}>
-										<FactValue fact={fact} />
-									</DescriptionListRow>
-								))}
-						</DescriptionList>
-						{factsFailed && (
-							<QueryErrorAlert
-								error={factsState.error}
-								title="We could not load what the provider reports about this work"
-								pending={factsState.pending}
-								onRetry={factsState.onRetry}
-							/>
-						)}
-					</SheetSection>
+					<WorkFacts standalone={path !== undefined} item={item} factsState={factsState} />
 					<SheetSection
 						part="details"
 						title="Reviews"
@@ -261,9 +235,9 @@ export function WorkLevel({
 						]}
 					/>
 				</SectionStack>
-			</DrawerBody>
+			</Body>
 			{onRequestReview !== undefined && (
-				<DrawerFooter>
+				<Footer>
 					<RequestReviewAction
 						label="Request review"
 						request={{
@@ -273,7 +247,7 @@ export function WorkLevel({
 							blocked: isAvailableReference(reference) ? requestBlocked : REQUEST_BLOCKED.noWork,
 						}}
 					/>
-				</DrawerFooter>
+				</Footer>
 			)}
 		</>
 	);
@@ -390,5 +364,53 @@ function WorkLocation({ reference }: { reference: ItemRef["reference"] }) {
 					</DescriptionListRow>
 				)}
 		</>
+	);
+}
+
+function WorkFacts({
+	standalone,
+	item,
+	factsState,
+}: {
+	standalone: boolean;
+	item: ItemRef;
+	factsState: WorkLevelProps["facts"];
+}) {
+	const factsFailed = factsState?.status === "error";
+	if (
+		!standalone &&
+		!factsFailed &&
+		(factsState?.status !== "ready" || factsState.facts.length === 0)
+	) {
+		return null;
+	}
+	const { reference } = item;
+	return (
+		<SheetSection part="what" foldKey={factsFailed ? undefined : levelFoldKey("work", "what")}>
+			<DescriptionList variant="grid">
+				{standalone && <WorkLocation reference={reference} />}
+				{standalone && hasText(item.parentId) && (
+					<DescriptionListRow label="Part of">
+						<InlineLink render={<DetailStackLink entry={itemLevel(item.parentId)} single />}>
+							Open the work it belongs to
+						</InlineLink>
+					</DescriptionListRow>
+				)}
+				{factsState?.status === "ready" &&
+					factsState.facts.map((fact) => (
+						<DescriptionListRow key={fact.name} label={fact.name}>
+							<FactValue fact={fact} />
+						</DescriptionListRow>
+					))}
+			</DescriptionList>
+			{factsFailed && (
+				<QueryErrorAlert
+					error={factsState.error}
+					title="We could not load what the provider reports about this work"
+					pending={factsState.pending}
+					onRetry={factsState.onRetry}
+				/>
+			)}
+		</SheetSection>
 	);
 }

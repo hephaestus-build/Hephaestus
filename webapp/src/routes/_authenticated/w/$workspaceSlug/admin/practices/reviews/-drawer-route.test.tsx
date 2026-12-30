@@ -1105,11 +1105,11 @@ describe("the way to a review an accepted ask created", () => {
 		);
 		const bodies = answerAsks(() => HttpResponse.json(accepted));
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=item:${base.item.id}`);
-		const sheet = await screen.findByRole("dialog", { name: sheetName }, ROUTE_RENDER_WAIT);
+		const sheet = await screen.findByRole("main", {}, ROUTE_RENDER_WAIT);
 		await askFrom(sheet, "Request review");
 
 		await screen.findByText("We could not load this work", undefined, ROUTE_RENDER_WAIT);
-		expect(front(router)).toStrictEqual([`item:${base.item.id}`]);
+		expect(router.state.location.pathname).toBe(`/w/acme/work/items/${base.item.id}`);
 		await userEvent.click(
 			within(screen.getByRole("note")).getByRole("link", { name: "View requested review" }),
 		);

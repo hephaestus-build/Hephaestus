@@ -10,6 +10,7 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { refKey } from "@/integrations/items/ladder";
 import { useArtwork } from "@/integrations/registry";
@@ -19,6 +20,7 @@ import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 import { PersonalFeedback } from "./-PersonalFeedback";
+import { WorkReviewRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
 
 const relationLabels = new Map([
 	["PARENT", "Part of"],
@@ -36,9 +38,11 @@ export function WorkItem({
 	itemId: string;
 	panel?: boolean;
 }) {
-	const feedback = useLocation({
-		select: (location) => (location.maskedLocation ?? location).hash === "feedback",
+	const hash = useLocation({
+		select: (location) => (location.maskedLocation ?? location).hash,
 	});
+	const feedback = hash === "feedback";
+	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
 	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
 	// Each visit checks access to the discussion and the reader’s own review again.
 	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
@@ -117,6 +121,26 @@ export function WorkItem({
 					/>
 				) : undefined,
 			status: "ready",
+			reviews:
+				isAdmin &&
+				!error &&
+				chromeWorkspace?.workspaceSlug === workspaceSlug &&
+				chromeWorkspace.practicesEnabled &&
+				isAvailableReference(item.reference) &&
+				item.id === itemId ? (
+					<Collapsible
+						id="reviews"
+						key={hash === "reviews" ? "linked" : "closed"}
+						defaultOpen={hash === "reviews"}
+					>
+						<h2>
+							<CollapsibleSummary>Review history and requests</CollapsibleSummary>
+						</h2>
+						<CollapsibleContent>
+							<WorkReviewRead workspaceSlug={workspaceSlug} itemId={itemId} />
+						</CollapsibleContent>
+					</Collapsible>
+				) : undefined,
 			feedback:
 				feedback || (outcome && !outcome.reviewedPerson) ? (
 					<Collapsible id="feedback" key={feedback ? "linked" : "closed"} defaultOpen={feedback}>

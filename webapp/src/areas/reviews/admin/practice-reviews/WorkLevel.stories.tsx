@@ -61,6 +61,7 @@ const withheldEvents = reviewItemEvents.slice(0, 1).map((event) => ({
 	reviewId: null,
 }));
 
+const path = { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() };
 const meta = preview.meta({
 	component: WorkLevel,
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
@@ -68,7 +69,7 @@ const meta = preview.meta({
 	tags: ["drawer-level"],
 	args: {
 		workspaceSlug: "demo",
-		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
+		path,
 		item: { status: "ready", item: reviewItem },
 		events: { status: "ready", events: reviewItemEvents },
 		facts: { status: "ready", facts: mergedPullRequestFacts.facts },
@@ -78,7 +79,7 @@ const meta = preview.meta({
 	},
 	argTypes: { path: { control: false }, eventLabel: { control: false } },
 	render: (args) => (
-		<InLevelStack entry={itemLevel(reviewItem.id)} path={args.path}>
+		<InLevelStack entry={itemLevel(reviewItem.id)} path={path}>
 			{(level) => <WorkLevel {...args} {...level} />}
 		</InLevelStack>
 	),
@@ -202,7 +203,7 @@ export const FoldedFactsFail = meta.story({
 		);
 		const retry = fn();
 		await mount(
-			<InLevelStack entry={itemLevel(reviewItem.id)} path={args.path}>
+			<InLevelStack entry={itemLevel(reviewItem.id)} path={path}>
 				{(level) => (
 					<WorkLevel
 						{...args}
@@ -224,7 +225,7 @@ export const FoldedFactsFail = meta.story({
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(
-			<InLevelStack entry={itemLevel(reviewItem.id)} path={args.path}>
+			<InLevelStack entry={itemLevel(reviewItem.id)} path={path}>
 				{(level) => <WorkLevel {...args} {...level} />}
 			</InLevelStack>,
 		);
@@ -248,7 +249,7 @@ export const FoldedEventsFail = meta.story({
 		);
 		const retry = fn();
 		await mount(
-			<InLevelStack entry={itemLevel(reviewItem.id)} path={args.path}>
+			<InLevelStack entry={itemLevel(reviewItem.id)} path={path}>
 				{(level) => (
 					<WorkLevel
 						{...args}
@@ -268,7 +269,7 @@ export const FoldedEventsFail = meta.story({
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(panel.getByRole("button", { name: "Retry" })).toBeEnabled();
 		await mount(
-			<InLevelStack entry={itemLevel(reviewItem.id)} path={args.path}>
+			<InLevelStack entry={itemLevel(reviewItem.id)} path={path}>
 				{(level) => <WorkLevel {...args} {...level} />}
 			</InLevelStack>,
 		);
@@ -515,5 +516,18 @@ export const FeedbackNotWritten = meta.story({
 			total: 1,
 			reviews: [{ ...reviewDetailCompleted, feedbackAfterReview: { work: "NOT_WRITTEN" } }],
 		},
+	},
+});
+
+export const OnWorkPage = meta.story({
+	render: (args) => (
+		<div className="mx-auto max-w-xl p-4">
+			<h2>Review history and requests</h2>
+			<WorkLevel {...args} path={undefined} />
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: "Reviews of this work" })).toBeVisible();
+		await expect(canvas.queryByRole("dialog")).toBeNull();
 	},
 });

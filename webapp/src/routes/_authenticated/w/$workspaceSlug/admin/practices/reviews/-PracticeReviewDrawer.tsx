@@ -126,7 +126,7 @@ export function PracticeReviewDrawer({
 						return <FeedbackLevelRead {...shared} feedbackId={record.id} />;
 					}
 					case "item": {
-						return <ItemLevelRead {...shared} itemId={record.id} />;
+						return <WorkReviewRead {...shared} itemId={record.id} />;
 					}
 					case "practice": {
 						return <PracticeLevelRead {...shared} practiceSlug={record.id} />;
@@ -608,7 +608,11 @@ function FeedbackLevelRead({
 /** How many reviews the sheet of a piece of work lists; the Reviews tab has all of them. */
 const WORK_REVIEWS = 20;
 
-function ItemLevelRead({ workspaceSlug, itemId, ...props }: LevelReadProps & { itemId: string }) {
+export function WorkReviewRead({
+	workspaceSlug,
+	itemId,
+	...props
+}: Partial<Pick<LevelReadProps, "path" | "nested">> & { workspaceSlug: string; itemId: string }) {
 	const labelEvent = useEventLabel(workspaceSlug);
 	const traceQuery = useQuery({
 		...getItemTraceOptions({ path: { workspaceSlug, itemId } }),
