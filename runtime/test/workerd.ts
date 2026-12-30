@@ -23,6 +23,7 @@ for (const scenario of [
 	"truncated",
 	"limit",
 	"reject",
+	"conflict",
 	"before-reserve",
 	"after-reserve",
 	"before-dispatch",

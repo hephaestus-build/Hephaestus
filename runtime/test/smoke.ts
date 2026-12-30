@@ -180,8 +180,19 @@ function packageFor(body: object) {
 		roles: ["judge"],
 	};
 }
-function rejection(op: string, body: object) {
-	return fault === "reject" && op === "close" && "judgment" in body;
+function refuseClose(slot: string, body: object, res: ServerResponse) {
+	if (fault === "reject" && "judgment" in body) {
+		calls.push("rejected");
+		res.end(JSON.stringify({ ok: false, reason: "invalid" }));
+		return true;
+	}
+	if (fault === "conflict" && slot === "b") {
+		calls.push("conflict");
+		res.writeHead(409);
+		res.end();
+		return true;
+	}
+	return false;
 }
 function finishReason() {
 	if (!failFirstCall || calls.filter((c) => c === "model").length !== 1) {
@@ -226,11 +237,10 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	assert.equal(req.headers["x-runtime-owner"], headers["x-runtime-owner"]);
 	assert.equal(workspace, "17");
 	assert.equal(req.url, `/internal/runtime/${op}`);
-	if (rejection(op, body)) {
-		calls.push("rejected");
-		return res.end(JSON.stringify({ ok: false, reason: "invalid" }));
-	}
 	const slot = op === "close" && "target" in body ? String(body.target) : op;
+	if (refuseClose(slot, body, res)) {
+		return;
+	}
 	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
 	const receipt =
 		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
@@ -710,6 +720,9 @@ function assertCalls() {
 			calls.filter((c) => c.endsWith("=MET")).toSorted(),
 			ids.map((id) => `${id}=MET`).toSorted(),
 		);
+	} else if (fault === "conflict") {
+		assert.deepEqual(calls, ["conflict", "reserve", "dispatch", "model", "usable", "a=MET"]);
+		assert.match(records.at(-1) ?? "", /"reason":"WORKFLOW_FAILED"/u);
 	} else if (fault === "isolated") {
 		assert.deepEqual(calls.toSorted(), ["a=WITHHELD", "b=WITHHELD"]);
 	} else if (fault === "sibling") {

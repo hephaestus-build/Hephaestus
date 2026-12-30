@@ -78,8 +78,8 @@ export class Author extends WorkerEntrypoint {
 				const selected = context.root && Object.is(items, context.targets);
 				await call("expected", { ids, selected });
 				const prefix = path.getStore() ?? [];
-				// A slow sibling must not hold back the next request. The model pool admits each call.
-				const result = await Promise.all(
+				// Keep the bridge open for other checks even if one publication fails.
+				const settled = await Promise.allSettled(
 					items.map(async (item) =>
 						path.run([...prefix, item.id], async (): Promise<Branch<T>> => {
 							let branch: Branch<T>;
@@ -95,6 +95,12 @@ export class Author extends WorkerEntrypoint {
 						}),
 					),
 				);
+				const result = settled.map((entry) => {
+					if (entry.status === "rejected") {
+						throw new Error(failure(entry.reason));
+					}
+					return entry.value;
+				});
 				await call("group", {
 					finished: result.filter((r) => r.ok).length,
 					failed: result.filter((r) => !r.ok).length,

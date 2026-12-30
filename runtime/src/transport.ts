@@ -109,6 +109,9 @@ export async function javaRequest(
 	if (r.status >= 500 || r.status === 429) {
 		throw new Error("unavailable");
 	}
+	if (r.status === 409) {
+		return { ok: false, reason: "conflict" } as const;
+	}
 	if (!r.ok) {
 		return { ok: false, reason: "denied" } as const;
 	}
@@ -169,6 +172,7 @@ export class Host {
 						["budget", "BUDGET_REACHED"],
 						["unbound", "MODEL_UNBOUND"],
 						["denied", "WITHHELD"],
+						["conflict", "WORKFLOW_FAILED"],
 						["stale", "SUPERSEDED"],
 					] as const);
 					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER", { cause: r.reason });
