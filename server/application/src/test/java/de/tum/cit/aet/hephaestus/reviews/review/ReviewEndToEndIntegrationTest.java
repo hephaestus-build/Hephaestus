@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -95,7 +96,6 @@ import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -227,8 +227,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     /** What the practice reads: the work and its discussion, or sources that leave the work record out. */
     enum Reads {
         THE_WORK,
-        /** The same sources, saved before the current source contract. */
-        THE_WORK_ON_CONTRACT_3_0_0,
         NOT_THE_RECORD
     }
 
@@ -548,30 +546,15 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldStillMeasureAPracticePinnedToContract300() {
-        assertMeasured(review(
-                IdentityProviderType.GITHUB, Asked.BY_REQUEST, Between.NOTHING, Reads.THE_WORK_ON_CONTRACT_3_0_0));
-    }
-
-    /** The practice as an earlier release saved it: a version never changes, so only this fixture sets its pin. */
-    private void pin(long practice, String contract) {
-        transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            assertThat(jdbc.update(
-                            "UPDATE practice_version SET definition = jsonb_set(definition, '{reads,contract}',"
-                                    + " to_jsonb(CAST(? AS text))) WHERE practice_id = ?",
-                            contract,
-                            practice))
-                    .isOne();
-        });
-    }
-
-    @Test
     void shouldEvaluateTheRequestedBoardVersionAndKeepItCurrentAfterTheNextCapture() {
         var board = capturedBoard();
         var first = send(board, "Return cups at the counter");
         var firstReview = request(board, first);
         var firstResultId = measure(board, firstReview, first);
+        assertThat(sandbox.calls).anySatisfy(call -> {
+            assertThat(call.path()).isEqualTo("evidence");
+            assertThat(call.status()).isEqualTo(200);
+        });
 
         var second = send(board, "Return cups at the entrance");
         assertThat(reviewFreshness.capturedCurrentness(board.workspace(), firstReview))
@@ -579,6 +562,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var firstResult =
                 results.findByIdAndWorkspaceId(firstResultId, board.workspace()).orElseThrow();
+        assertThat(firstResult.citations())
+                .extracting(citation -> citation.path("quote").asString())
+                .containsExactly("Sticky note: Return cups at the counter");
         assertThat(freshness.states(board.workspace(), List.of(firstResult)))
                 .containsEntry(firstResultId, Currentness.CURRENT);
 
@@ -679,31 +665,25 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .orElseThrow();
             var identity = new AdmissionIdentity(job.getId(), board.workspace(), job.getAttempt(), job.getRunId());
 
-            assertThat(admission.readAnswer(identity, snapshot -> () -> {
-                        var text = Objects.requireNonNull(snapshot.getCapture())
-                                .path("manifest")
-                                .path("citableTexts")
-                                .valueStream()
-                                .filter(file -> file.path("source").asString().equals("design.work.elements"))
-                                .findFirst()
-                                .orElseThrow();
-                        var captured = files.readText(
-                                        snapshot,
-                                        text.path("stagedPath").asString(),
-                                        text.path("sha256").asString(),
-                                        true)
-                                .orElseThrow();
-                        assertThat(captured).contains(note);
+            assertThat(admission.readAnswer(identity, snapshot -> {
+                        var index = files.prepareManifest(snapshot, Set.of("context/snapshot/main.txt"), null);
+                        return () -> {
+                            var text = index.get().index().citableTexts().getFirst();
+                            var captured = files.readText(snapshot, text.stagedPath(), text.sha256(), true)
+                                    .orElseThrow();
+                            assertThat(captured).contains(note);
 
-                        // The independent writer commits after the read and before admission checks the version again.
-                        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                                        .update(
-                                                "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
-                                                board.workspace(),
-                                                version))
-                                .isOne();
-                        withdrawn.set(true);
-                        return captured;
+                            // The independent writer commits after the read and before admission checks the version
+                            // again.
+                            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                                            .update(
+                                                    "DELETE FROM captured_version WHERE workspace_id = ? AND id = ?",
+                                                    board.workspace(),
+                                                    version))
+                                    .isOne();
+                            withdrawn.set(true);
+                            return captured;
+                        };
                     }))
                     .isEmpty();
         });
@@ -1884,6 +1864,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
             assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE");
             assertThat(sandbox.calls)
+                    .contains(new ReviewSandboxStub.Call("feedback/evidence", 409, ""))
                     .as("calls of the measuring and feedback sandboxes")
                     .filteredOn(call -> call.path().startsWith("retired/"))
                     .hasSize(2)
@@ -1922,7 +1903,8 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * sandbox. The attempt completes without a feedback call.
      */
     @Test
-    void shouldCompleteWithoutFeedbackWhenCaptureFindsEveryPracticeInapplicable() {
+    void shouldCompleteWithoutFeedbackWhenCaptureFindsEveryPracticeInapplicable(
+            @Autowired HistoryCustodyQuery history) {
         var work = work(IdentityProviderType.GITHUB);
         var merged = practice(
                 work.workspace(),
@@ -1948,6 +1930,54 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbc.queryForMap("SELECT status, error_message FROM review_job WHERE review_id = ?", reviewId))
                 .containsEntry("status", "COMPLETED")
                 .containsEntry("error_message", null);
+
+        var job = jdbc.queryForMap("""
+            SELECT id, capture #>> '{sourceSummary,capturedAt}' AS captured
+            FROM review_job WHERE review_id=? AND workspace_id=? AND admission_digest IS NOT NULL
+            """, reviewId, work.workspace().getId());
+        var receipt = new HistoryCustodyQuery.Receipt(reviewId, (UUID) Objects.requireNonNull(job.get("id")));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_attempt_input WHERE job_id=? AND workspace_id=?",
+                        Long.class,
+                        receipt.producingJobId(),
+                        work.workspace().getId()))
+                .isZero();
+        assertThat(history.capturedAt(work.workspace().getId(), List.of(receipt)))
+                .containsEntry(
+                        receipt,
+                        Instant.parse(
+                                Objects.requireNonNull(job.get("captured")).toString()));
+    }
+
+    @Test
+    void shouldKeepTheSavedEvidenceWhenTheLostAttemptHasADamagedIndex() {
+        var work = work(IdentityProviderType.GITHUB);
+        var first = practice(work.workspace(), Reads.THE_WORK);
+        var second = practice(
+                work.workspace(), "another-practice", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+        sandbox.prepare(() -> {});
+        UUID review = requested(work, first, second);
+        String evidence =
+                "SELECT id, evidence_copy_id, evidence::text AS evidence FROM result WHERE review_id=? AND workspace_id=?";
+        var saved = new AtomicReference<Map<String, @Nullable Object>>();
+        sandbox.crashAfterNextStage(run -> {
+            saved.set(jdbc.queryForMap(evidence, review, work.workspace().getId()));
+            assertThat(jdbc.update("""
+                UPDATE review_attempt_input SET sha256=repeat('0',64)
+                WHERE workspace_id=? AND copy_id=? AND path='INDEX.json'
+                """, work.workspace().getId(), saved.get().get("evidence_copy_id")))
+                    .isOne();
+            expireLease(run);
+        });
+        int before = runtime.modelRequests();
+        runtime.settle(review);
+        assertThat(saved.get().get("evidence")).isNotNull();
+        assertThat(jdbc.queryForList(evidence, review, work.workspace().getId()))
+                .hasSize(2)
+                .contains(saved.get())
+                .extracting(row -> row.get("evidence_copy_id"))
+                .doesNotHaveDuplicates();
+        assertThat(runtime.modelRequests() - before).isEqualTo(2);
     }
 
     /**
@@ -2996,7 +3026,6 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         PullRequest pull = work.pull();
         User developer = work.developer();
         Practice practice = practice(workspace, reads);
-        if (reads == Reads.THE_WORK_ON_CONTRACT_3_0_0) pin(practice.getId(), "3.0.0");
         // A review can start while the discussion sync still runs: the mirror has not read the whole discussion yet.
         if (between == Between.THE_DISCUSSION_SYNC_FINISHES)
             jdbc.update("UPDATE issue SET discussion_read_whole=FALSE WHERE id=?", pull.getId());
@@ -3276,7 +3305,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 base.reviewOn(),
                 appliesWhen,
                 about,
-                new PracticeReads(ClasspathSourceCatalogRegistry.CURRENT_VERSION.value(), reads),
+                new PracticeReads(reads),
                 base.reviewedBy(),
                 base.criteria(),
                 base.script(),

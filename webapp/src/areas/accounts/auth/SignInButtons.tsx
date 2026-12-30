@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { IdentityProviderView } from "@/api/types.gen";
 import { DevSignInForm } from "@/areas/accounts/auth/DevSignInForm";
@@ -39,17 +40,20 @@ export function SignInButtons({ options, passkey, onSignIn, onDevSignIn }: SignI
 		() => buttons.current?.querySelector<HTMLElement>("button") ?? null,
 	);
 	if (options.status === "loading") {
-		// `aria-label` on a plain container is a prohibited attribute; the name has to be real text.
+		// Keep the focus target outside the hidden placeholders.
 		return (
 			<div
+				data-sign-in-loading=""
 				ref={passFocusOn}
 				tabIndex={-1}
-				className="flex flex-col gap-2 focus-visible:outline-hidden"
-				aria-busy="true"
+				className="focus-visible:outline-hidden"
 			>
-				<span className="sr-only">Loading sign-in options…</span>
-				<Skeleton className="h-10 w-full" />
-				<Skeleton className="h-10 w-full" />
+				<LoadingRegion label="Loading sign-in options…">
+					<div className="flex flex-col gap-2">
+						<Skeleton className="h-10 w-full" />
+						<Skeleton className="h-10 w-full" />
+					</div>
+				</LoadingRegion>
 			</div>
 		);
 	}

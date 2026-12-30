@@ -40,7 +40,7 @@ export interface PasskeySectionProps {
 	pendingCredentialId?: string;
 	recoveryCodes?: string[];
 	supported: boolean;
-	look?: SettingsGroupProps["look"];
+	level?: SettingsGroupProps["level"];
 	onRegister: (label: string) => void;
 	onVerify: () => void;
 	onProtection: (enabled: boolean) => void;
@@ -151,7 +151,7 @@ export function PasskeySection({
 	pendingCredentialId,
 	recoveryCodes,
 	supported,
-	look,
+	level,
 	onRegister,
 	onVerify,
 	onProtection,
@@ -429,8 +429,8 @@ export function PasskeySection({
 			<SettingsGroup
 				id="passkeys"
 				title={SETTINGS.passkeys.label}
-				look={look}
-				busy={state.status === "loading" || pending}
+				level={level}
+				aria-busy={state.status === "loading" || pending}
 				description={description}
 				notice={notice}
 				actions={

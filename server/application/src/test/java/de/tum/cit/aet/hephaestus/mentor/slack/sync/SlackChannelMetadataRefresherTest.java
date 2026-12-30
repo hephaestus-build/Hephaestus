@@ -1,15 +1,21 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -18,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.ConversationLookup;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.SlackConversationInfo;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -36,6 +43,11 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
     private static final long WS = 42L;
     private static final String CHANNEL = "C1";
 
+    private static final WorkspaceConnectionRef REF = new WorkspaceConnectionRef(IntegrationKind.SLACK, WS, "T1", 17L);
+
+    @Mock
+    private SlackSyncWrites writes;
+
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
 
@@ -49,7 +61,16 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        refresher = new SlackChannelMetadataRefresher(monitoredChannelRepository, slackMessageService, consentService);
+        lenient().when(writes.stillActive(any())).thenReturn(true);
+        lenient()
+                .doAnswer(call -> {
+                    call.getArgument(1, Runnable.class).run();
+                    return null;
+                })
+                .when(writes)
+                .write(any(), any());
+        refresher = new SlackChannelMetadataRefresher(
+                writes, monitoredChannelRepository, slackMessageService, consentService);
     }
 
     private SlackMonitoredChannel channel(ConsentState state, String name) {
@@ -73,10 +94,22 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStopTheMetadataPassWhenTheJobIsLostBeforeTheWrite() {
+        var channel = channel(ConsentState.ACTIVE, "original");
+        stub(channel, found("new-name", true, false));
+        var lost = mock(SyncRunLostException.class);
+        doThrow(lost).when(writes).write(eq(channel), any());
+
+        assertThatThrownBy(() -> refresher.refreshWorkspace(REF, null, () -> false))
+                .isSameAs(lost);
+        verify(consentService, never()).renameChannel(anyLong(), any(), any(), any());
+    }
+
+    @Test
     void healthyChannel_healsAStaleName_only() {
         stub(channel(ConsentState.ACTIVE, "old-name"), found("new-name", true, false));
 
-        refresher.refreshWorkspace(WS, "T1", () -> false);
+        refresher.refreshWorkspace(REF, null, () -> false);
 
         verify(consentService).renameChannel(eq(WS), eq(CHANNEL), eq("new-name"), any());
         verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
@@ -86,7 +119,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
     void archivedChannel_pausesActive() {
         stub(channel(ConsentState.ACTIVE, "general"), found("general", true, true));
 
-        refresher.refreshWorkspace(WS, "T1", () -> false);
+        refresher.refreshWorkspace(REF, null, () -> false);
 
         verify(consentService)
                 .pauseForPlatformEvent(
@@ -101,7 +134,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
     void botNoLongerMember_pausesActive() {
         stub(channel(ConsentState.ACTIVE, "general"), found("general", false, false));
 
-        refresher.refreshWorkspace(WS, "T1", () -> false);
+        refresher.refreshWorkspace(REF, null, () -> false);
 
         verify(consentService)
                 .pauseForPlatformEvent(
@@ -116,7 +149,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
     void channelNotFound_pausesActive() {
         stub(channel(ConsentState.ACTIVE, "general"), new ConversationLookup.NotFound("channel_not_found"));
 
-        refresher.refreshWorkspace(WS, "T1", () -> false);
+        refresher.refreshWorkspace(REF, null, () -> false);
 
         verify(consentService)
                 .pauseForPlatformEvent(
@@ -131,17 +164,33 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
     void transportFailure_neverTransitionsConsent() {
         stub(channel(ConsentState.ACTIVE, "general"), new ConversationLookup.Unavailable("transport_failure"));
 
-        refresher.refreshWorkspace(WS, "T1", () -> false);
+        refresher.refreshWorkspace(REF, null, () -> false);
 
         verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
         verify(consentService, never()).renameChannel(anyLong(), any(), any(), any());
     }
 
     @Test
-    void archivedButAlreadyPaused_isNotPausedAgain() {
-        stub(channel(ConsentState.PAUSED, "general"), found("general", true, true));
+    void shouldRenameAPausedChannelWithoutPausingItAgain() {
+        var paused = channel(ConsentState.PAUSED, "old-name");
+        stub(paused, found("new-name", true, true));
 
-        refresher.refreshWorkspace(WS, "T1", () -> false);
+        refresher.refreshWorkspace(REF, null, () -> false);
+
+        verify(writes, never()).stillActive(paused);
+        verify(consentService).renameChannel(eq(WS), eq(CHANNEL), eq("new-name"), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldNotReadMetadataWhenConsentEndedAfterTheListing() {
+        var listed = channel(ConsentState.ACTIVE, "general");
+        when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
+                .thenReturn(List.of(listed));
+        when(writes.stillActive(listed)).thenReturn(false);
+
+        refresher.refreshWorkspace(REF, null, () -> false);
+        verify(slackMessageService, never()).lookupConversationDetailed(anyLong(), any());
 
         verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
     }
@@ -156,7 +205,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
         when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
                 .thenReturn(List.of(namedChannel("C1"), namedChannel("C2"), namedChannel("C3")));
 
-        int checked = refresher.refreshWorkspace(WS, "T1", () -> true);
+        int checked = refresher.refreshWorkspace(REF, null, () -> true);
 
         assertThat(checked).isZero();
         verify(slackMessageService, never()).lookupConversationDetailed(anyLong(), any());
@@ -171,7 +220,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
                 .thenReturn(new ConversationLookup.Unavailable("transport_failure"));
         AtomicInteger polls = new AtomicInteger();
 
-        int checked = refresher.refreshWorkspace(WS, "T1", () -> polls.getAndIncrement() > 0);
+        int checked = refresher.refreshWorkspace(REF, null, () -> polls.getAndIncrement() > 0);
 
         assertThat(checked).isEqualTo(1);
         verify(slackMessageService, times(1)).lookupConversationDetailed(anyLong(), any());
@@ -181,7 +230,9 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
     void shouldNotUseTheActiveTeamsTokenToLookUpAnotherTeamsChannel() {
         when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
                 .thenReturn(List.of(namedChannel("C1")));
-        assertThat(refresher.refreshWorkspace(WS, "T2", () -> false)).isZero();
+        assertThat(refresher.refreshWorkspace(
+                        new WorkspaceConnectionRef(IntegrationKind.SLACK, WS, "T2", 17L), null, () -> false))
+                .isZero();
         verify(slackMessageService, never()).lookupConversationDetailed(anyLong(), any());
     }
 
@@ -192,7 +243,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
         when(slackMessageService.lookupConversationDetailed(eq(WS), anyString()))
                 .thenReturn(new ConversationLookup.Unavailable("transport_failure"));
 
-        assertThat(refresher.refreshWorkspace(WS, "T1", () -> false)).isEqualTo(2);
+        assertThat(refresher.refreshWorkspace(REF, null, () -> false)).isEqualTo(2);
         verify(slackMessageService, times(2)).lookupConversationDetailed(anyLong(), any());
     }
 

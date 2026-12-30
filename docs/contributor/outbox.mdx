@@ -259,7 +259,7 @@ So a change of the domain that holds its row can cancel, repeat or delete an act
 | `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
 | `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
-| `WORK_COMMENT`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
+| `WORK_COMMENT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `WORK_THREAD` | the Mentor permits this change and Delivery still wants this generation. The actor and the write marker commit together |
 | `SLACK_POST` that removes the reply to a deleted question | the Slack connection did not become active after the question was erased, because a disconnect also erases questions |
 | `SLACK_POST` that removes a reply for a person's erasure, `FILE_ISSUE` that removes an issue or moves it to private | no check: nothing takes the erasure or the move to private back |
@@ -564,7 +564,6 @@ The history window can start earlier to include a previous notice or to allow fo
   **Retry activation** puts the current text in the channel.
 
 The existing channel join check reads the app's Slack membership.
-The restore checks for mentor posts are in [PR #6304](https://github.com/hephaestus-build/Hephaestus/pull/6304).
 
 ### Issues of a report
 
@@ -609,7 +608,7 @@ It deletes only a removal that ended because a complete search showed that nothi
 ### Removal of the issues of a report
 
 The erasure of a reporter or a workspace turns each action that can have an issue into its removal, in one transaction.
-It locks the reports first and then the actions, both in the order of their ids ([Lock in one order](./transactions.mdx#lock-in-one-order)).
+It locks the filings first and then the actions, both in the order of their IDs ([Lock in one order](./transactions.mdx#lock-in-one-order)).
 The removal has no account and no text. It keeps the place, and it starts at once.
 If an attempt still holds the action, the removal starts one minute after the lease, so that a request on its way can arrive.
 If the action already waits longer, for example after a move took the lease from an attempt, the removal keeps that wait.

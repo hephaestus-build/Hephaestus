@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.io.IOException;
@@ -160,6 +159,18 @@ public class JobEvidenceFiles {
         return receipts.hasAttemptCapture(job) ? Preparation.INTERRUPTED : Preparation.NEW;
     }
 
+    List<AttemptInputs.RecordedFile> runningFiles(ReviewJob job) {
+        var files = attemptInputs.list(job);
+        if (!files.isEmpty()) return files;
+        if (receipts.currentCopy(job)
+                .filter(copy -> !copy.contents().expiresAt().isAfter(clock.instant()))
+                .isPresent())
+            throw new CheckoutUnverifiedException(
+                    CheckoutUnverifiedException.Reason.COPY_EXPIRED, "The recorded copy expired");
+        throw new CheckoutUnverifiedException(
+                CheckoutUnverifiedException.Reason.UNAVAILABLE, "The running attempt has no recorded files");
+    }
+
     private boolean recorded(ReviewJob job) {
         try {
             return !attemptInputs.list(job).isEmpty();
@@ -224,7 +235,9 @@ public class JobEvidenceFiles {
                             CHECKOUT_KEY_READER.treeToValue(
                                     capture.path(CHECKOUT_KEYS).path(name), CheckoutKey.class)));
                 }
-                var manifest = CHECKOUT_KEY_READER.treeToValue(capture.path("manifest"), JobFolderIndex.class);
+                if (!paths.containsKey(SandboxLayout.MANIFEST_PATH))
+                    throw new CheckoutUnverifiedException(
+                            CheckoutUnverifiedException.Reason.UNAVAILABLE, "The frozen manifest is unavailable");
                 var readiness = capture.path("readiness").isObject()
                         ? CHECKOUT_KEY_READER.treeToValue(
                                 capture.path("readiness"), AutomatedReviewReadinessReport.class)
@@ -240,7 +253,7 @@ public class JobEvidenceFiles {
                         paths,
                         directories,
                         List.of(() -> sweep.retire(root), lease),
-                        manifest,
+                        null,
                         readiness,
                         expiry,
                         attemptInputs
@@ -386,7 +399,7 @@ public class JobEvidenceFiles {
                     staged,
                     directories,
                     cleanups,
-                    inputs.manifest(),
+                    inputs.manifest() == null ? null : inputs.manifest().withTexts(List.of()),
                     report,
                     expiresAt,
                     captured == null ? null : captured.inputs().unreadIssues());
@@ -464,8 +477,12 @@ public class JobEvidenceFiles {
                             safePath(root, target.substring(0, target.length() - 1)),
                             contents.checkoutKeys().get(target)))
                     .toList();
-            var manifest = CHECKOUT_KEY_READER.readValue(
-                    Files.readAllBytes(safePath(root, SandboxLayout.MANIFEST_PATH)), JobFolderIndex.class);
+            var manifest = EvidenceFolders.readManifest(
+                            safePath(root, SandboxLayout.MANIFEST_PATH),
+                            RecordedManifest.manifestDigest(recorded),
+                            Set.of(),
+                            null)
+                    .index();
             lease.shareWithRemovals();
             return Optional.of(new PreparedJobInputs(
                     paths,
@@ -483,9 +500,6 @@ public class JobEvidenceFiles {
                     job.getAttempt(),
                     failure.reason().tag());
             return Optional.empty();
-        } catch (IOException failure) {
-            lease.close();
-            throw new UncheckedIOException(failure);
         } catch (RuntimeException | Error failure) {
             lease.close();
             throw failure;
@@ -497,8 +511,8 @@ public class JobEvidenceFiles {
      * attempt's recorded files ({@link AttemptInputs}) and its checkouts, which this server builds from the recorded
      * commit and tree and checks against the recorded checkout digest. A folder that exists stays as it is. One rebuild
      * runs for each folder in this JVM; the others wait for it. An attempt whose copy is erased, or that ended, gets
-     * no folder, also when an erasure commits while the folder is rebuilt. The readers of the folder never rebuild it:
-     * they run in admission's transaction.
+     * no folder, also when an erasure commits while the folder is rebuilt. Admission requests the rebuild before
+     * it checks the answer or locks the job.
      *
      * @param publication runs the step that moves the built folder into place, or does not, and then it is deleted
      *
@@ -518,11 +532,7 @@ public class JobEvidenceFiles {
         rebuild.lock();
         try {
             if (Files.exists(root, LinkOption.NOFOLLOW_LINKS) || !live(job)) return;
-            var files = attemptInputs.list(job);
-            if (files.isEmpty()) {
-                throw new CheckoutUnverifiedException(
-                        CheckoutUnverifiedException.Reason.UNAVAILABLE, "The running attempt has no recorded files");
-            }
+            var files = runningFiles(job);
             var lease = acquireForRebuild(job);
             try (lease) {
                 beforeRebuild.run();
@@ -560,14 +570,6 @@ public class JobEvidenceFiles {
     static void requireNoTransaction() {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("An evidence folder is rebuilt before any transaction starts");
-    }
-
-    /** A feedback-only attempt can read its retained change without rebuilding a checkout. */
-    Optional<byte[]> retainedFile(ReviewJob job, String path, long maxBytes) {
-        return attemptInputs.list(job).stream()
-                .filter(file -> file.path().equals(path))
-                .findFirst()
-                .map(file -> attemptInputs.content(job, file.path(), maxBytes));
     }
 
     private boolean live(ReviewJob job) {

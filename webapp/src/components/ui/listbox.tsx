@@ -7,7 +7,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "cn";
 
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
-import { highlightedItem } from "@/components/ui/part-class";
+import { listRow } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -52,16 +52,7 @@ function ListboxItem<Value extends string>({
 	className,
 	...props
 }: Styled<ComponentProps<typeof ListboxItemPrimitive<Value>>> & { children?: ReactNode }) {
-	return (
-		<ListboxItemPrimitive<Value>
-			className={cn(
-				"relative flex w-full cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus-visible:bg-accent focus-visible:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				highlightedItem,
-				className,
-			)}
-			{...props}
-		/>
-	);
+	return <ListboxItemPrimitive<Value> className={cn(listRow, "w-full", className)} {...props} />;
 }
 
 export { Listbox, ListboxItem };

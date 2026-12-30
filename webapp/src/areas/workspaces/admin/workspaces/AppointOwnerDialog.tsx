@@ -1,5 +1,6 @@
 import { AlertCircle, UserRoundX } from "lucide-react";
 import { useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import type { LoadState } from "@/lib/panel-state";
 
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -168,14 +169,13 @@ function CandidateList({
 	}
 	if (state.status === "loading") {
 		return (
-			<div className="grid gap-2" aria-busy="true">
-				<p role="status" className="sr-only">
-					Loading members
-				</p>
-				<Skeleton className="h-12 w-full" />
-				<Skeleton className="h-12 w-full" />
-				<Skeleton className="h-12 w-full" />
-			</div>
+			<LoadingRegion label="Loading members">
+				<div className="grid gap-2">
+					<Skeleton className="h-12 w-full" />
+					<Skeleton className="h-12 w-full" />
+					<Skeleton className="h-12 w-full" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	if (candidates.length === 0) {

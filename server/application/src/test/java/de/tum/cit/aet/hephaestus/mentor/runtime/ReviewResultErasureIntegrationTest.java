@@ -579,7 +579,7 @@ class ReviewResultErasureIntegrationTest extends BaseIntegrationTest {
         capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
         admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
-        job.setCapture(captured);
+        job.setCapture(EvidenceSnapshotFixtures.jobCapture(captured));
         job.setConfigSnapshot(new ConfigSnapshot(
                         ConfigSnapshot.SCHEMA_VERSION,
                         new FrozenModel(

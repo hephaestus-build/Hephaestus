@@ -60,7 +60,7 @@ final class NativePracticeFixture {
     }
 
     // A conversion test also uses this fixture on the schema before the sources moved.
-    private static void seedFeedback(TestDatabase database) {
+    static void seedFeedback(TestDatabase database) {
         var jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         var fixture = new ClassPathResource("db/practice-native/feedback-parent.sql");

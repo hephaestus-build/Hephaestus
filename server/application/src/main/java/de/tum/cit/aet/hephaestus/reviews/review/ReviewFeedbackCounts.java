@@ -18,14 +18,14 @@ public interface ReviewFeedbackCounts {
     Withheld withheldAfterMerge(long workspaceId, Instant from, Instant to);
 
     @NamedInterface(name = "review", propagate = false)
-    record Overview(List<StateCount> states, List<PracticeReview> practices, List<BucketReview> buckets) {}
+    record Overview(List<StateCount> states, Map<Long, Integer> reviewsByPractice, List<BucketReview> buckets) {}
 
     /** A null practice is the whole range. A null state counts distinct reviews across all states. */
     @NamedInterface(name = "review", propagate = false)
     record StateCount(@Nullable Long practiceId, @Nullable String state, int pieces, int reviews) {}
 
     @NamedInterface(name = "review", propagate = false)
-    record PracticeReview(long practiceId, UUID reviewId) {}
+    record PracticeCount(long practiceId, int reviews) {}
 
     /** One row per review with readable feedback in this bucket. The IDs are for distinct counts only. */
     @NamedInterface(name = "review", propagate = false)

@@ -15,7 +15,7 @@ public enum PracticeChange {
     /** What a review reads and judges. The name and why it matters belong to it, because a review reads both. */
     CHECK;
 
-    /** What a version holds. Its definition is compared after {@link SourceContractPins#comparable}. */
+    /** What a version holds. */
     public record Content(
             PracticeDefinition definition, @Nullable WorkflowPin workflow) {}
 

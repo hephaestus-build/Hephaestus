@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.io.IOException;
@@ -92,23 +93,6 @@ record PreparationFailure(
         return diagnosis.toString();
     }
 
-    /**
-     * The failure as a log line or a span names it. A consent that is not in place is private (ADR 0125 decision 1), so
-     * it reads as work that this server may not read. The place and the types of the exception would tell the two apart,
-     * so neither names them.
-     */
-    PreparationFailure shownToStaff() {
-        if ((captureCode == null || captureCode.shownToStaff() != ItemCaptureCode.ITEM_NOT_VISIBLE)
-                && reason != JobPreparationException.Reason.CONSENT_WITHHELD) return this;
-        return new PreparationFailure(
-                stage,
-                Kind.SOURCE_CAPTURE,
-                JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE,
-                List.of(ItemCaptureException.class.getName()),
-                ItemCaptureCode.ITEM_NOT_VISIBLE,
-                null);
-    }
-
     static PreparationFailure of(Stage stage, Throwable failure) {
         Kind kind = failure instanceof JobPreparationException ? Kind.INPUT_PREPARATION : Kind.UNKNOWN;
         var reason = JobPreparationException.Reason.UNCLASSIFIED;
@@ -119,7 +103,10 @@ record PreparationFailure(
                     && reason == JobPreparationException.Reason.UNCLASSIFIED) reason = preparation.reason();
             if (current instanceof ItemCaptureException capture) {
                 kind = Kind.SOURCE_CAPTURE;
-                if (reason == JobPreparationException.Reason.UNCLASSIFIED)
+                if (capture instanceof CheckoutUnverifiedException checkout
+                        && checkout.reason() == CheckoutUnverifiedException.Reason.COPY_EXPIRED)
+                    reason = JobPreparationException.Reason.COPY_EXPIRED;
+                else if (reason == JobPreparationException.Reason.UNCLASSIFIED)
                     reason = switch (capture.code()) {
                         case ITEM_REMOVED -> JobPreparationException.Reason.REVIEWED_WORK_UNAVAILABLE;
                         case ITEM_NOT_VISIBLE -> JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE;
@@ -203,6 +190,8 @@ record PreparationFailure(
 
     /** What the job row records as its error message. */
     String message() {
+        if (reason == JobPreparationException.Reason.COPY_EXPIRED)
+            return "The recorded copy of the review inputs expired.";
         return "The job failed before execution " + stage.phrase + ": " + kind.phrase + ".";
     }
 

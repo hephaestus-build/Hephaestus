@@ -6,33 +6,42 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.RecentRepositoryReads;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-/**
- * GitLab {@link IntegrationSyncRunner}: the manual "Sync now" / "Backfill now" job bodies invoked by
- * {@code SyncJobService.run}.
- */
+/** Runs stored GitLab jobs for a connection or its newly followed projects. */
 @Component
-@ConditionalOnBean(GitLabScopeSync.class)
+@ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabIntegrationSyncRunner.class);
 
+    private final SyncSchedulerProperties schedule;
     private final GitLabInitializationService firstRead;
     private final GitLabScopeSync scopeSync;
+    private final RecentRepositoryReads recentReads;
     private final GitLabHistoricalBackfillService backfillService;
 
     public GitLabIntegrationSyncRunner(
             GitLabInitializationService firstRead,
             GitLabScopeSync scopeSync,
-            GitLabHistoricalBackfillService backfillService) {
+            RecentRepositoryReads recentReads,
+            GitLabHistoricalBackfillService backfillService,
+            SyncSchedulerProperties schedule) {
+        this.schedule = schedule;
         this.firstRead = firstRead;
         this.scopeSync = scopeSync;
+        this.recentReads = recentReads;
         this.backfillService = backfillService;
     }
 
@@ -41,21 +50,39 @@ public class GitLabIntegrationSyncRunner implements IntegrationSyncRunner {
         return IntegrationKind.GITLAB;
     }
 
-    /**
-     * The same warning-aware body the daily scheduler uses, threaded with the job handle.
-     *
-     * <p>{@code type} is forwarded rather than dropped: it is what decides whether the body ends with a
-     * deletion sweep ({@code GitLabDeletionSweepService}). A {@code RECONCILIATION} run set-differences
-     * the full upstream issue/merge-request IID set against the local mirror and tombstones what
-     * upstream no longer has (fail-closed); an {@code INITIAL} run does not, because a mirror still
-     * being populated has nothing stale in it. {@link GitLabScopeSync#syncWorkspaceNow} lists every difference.
-     */
     @Override
-    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
+    public String schedule() {
+        return schedule.cron();
+    }
+
+    @Override
+    public boolean sourcesWait(long workspaceId, long connectionId) {
+        return !waitingProjects(workspaceId, connectionId, null).isEmpty();
+    }
+
+    @Override
+    public void readWaiting(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        scopeSync.readWaiting(
+                ref.workspaceId(), waitingProjects(ref.workspaceId(), ref.connectionId(), handle), handle);
+    }
+
+    private Set<Long> waitingProjects(long workspaceId, long connectionId, @Nullable SyncExecutionHandle handle) {
+        var startedAt = handle == null ? null : handle.startedAt();
+        return recentReads.waitingRepositories(workspaceId, connectionId, kind(), startedAt).stream()
+                .filter(target -> target.lastIssuesSyncedAt() == null
+                        || target.lastPullRequestsSyncedAt() == null
+                        || (handle != null && target.lastFullSyncAt() == null)
+                        || target.readSince(startedAt))
+                .map(SyncTarget::id)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Override
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         // The scope sync reports a cancel where a checkpoint consumed it; one that arrived after the last stopped
         // nothing.
-        if (type == SyncJobType.INITIAL) firstRead.syncNewConnection(ref.workspaceId(), handle);
-        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
+        if (handle.firstRead()) firstRead.syncNewConnection(ref.workspaceId(), handle);
+        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, SyncJobType.RECONCILIATION);
     }
 
     /**

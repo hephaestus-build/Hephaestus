@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestored
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -64,6 +65,9 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
+            // No release had this listener or its event.
+            Identity.of("workspaces.WorkspaceActivationService.onResumed", "workspaces.contract.WorkspaceResumedEvent")
+                    .listener(),
             Identity.of(
                             "mentor.conversation.turn.ConversationTurnCompletion.settle",
                             "mentor.conversation.turn.ConversationReceiptsDue")
@@ -262,10 +266,13 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldDeliverAWaitingAnswerToACommentToTheMentor(boolean later) throws Exception {
+        var database = TestDatabaseCleanup.createDatabase(
+                later ? "publication_command_answer_later" : "publication_command_answer");
+        PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-one-inbox-for-questions.xml");
         verifyListener(
                 "refactor-command-answer-listener",
                 "1798118100000-1",
-                later ? "publication_command_answer_later" : "publication_command_answer",
+                database,
                 later ? COMMAND_ANSWER_LATER : COMMAND_ANSWER,
                 Identity.of("reviews.review.ReviewCommandListener.on", "reviews.events.BotCommandReceivedEvent"));
     }
@@ -297,8 +304,12 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
 
     private void verifyListener(String file, String id, String databaseName, Change change, Identity other)
             throws Exception {
+        verifyListener(file, id, TestDatabaseCleanup.createMigratedDatabase(databaseName), change, other);
+    }
+
+    private void verifyListener(String file, String id, TestDatabase database, Change change, Identity other)
+            throws Exception {
         String path = changelog(file);
-        var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
         try (var connection =
                         DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = new Liquibase(

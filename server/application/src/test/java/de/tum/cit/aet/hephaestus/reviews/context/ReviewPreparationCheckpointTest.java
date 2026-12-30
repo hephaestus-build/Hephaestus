@@ -74,15 +74,16 @@ class ReviewPreparationCheckpointTest extends BaseUnitTest {
     }
 
     private ObjectNode publish(ReviewJob job) {
-        var manifest = new JobFolderIndexBuilder(
-                        new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC())
+        var manifest = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC())
                 .build(
                         new ItemKind("scm.pull_request"),
                         Map.of(new SourceKind("scm.repository.tree"), CaptureContribution.empty()));
         var capture = mapper.createObjectNode()
                 .put("attempt", job.getAttempt())
                 .put("runId", job.getRunId().toString());
-        capture.set("manifest", mapper.valueToTree(Objects.requireNonNull(manifest.manifest())));
+        capture.set(
+                "sourceSummary",
+                mapper.valueToTree(Objects.requireNonNull(manifest.manifest()).retained()));
         capture.putArray("directories");
         job.setCapture(capture);
         when(inputs.list(job))

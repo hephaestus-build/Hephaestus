@@ -461,8 +461,8 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 mock(RepositoryObservationStore.class),
                 mock(OrganizationRepository.class));
 
-        assertThat(service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
-                .isEmpty();
+        assertThatThrownBy(() -> service.syncRepository(7L, "course/project", 100L, null, unmonitoredRead()))
+                .isInstanceOf(InstallationSuspendedException.class);
     }
 
     @Test

@@ -225,9 +225,6 @@ final class PersonDataRecovery implements SmartLifecycle {
                             "person_data.recovery.erasures.waiting_for_administrator",
                             people.waitingForAdministrator().size())
                     .addKeyValue(
-                            "person_data.recovery.erasures.waiting_for_removal",
-                            people.waitingForRemoval().size())
-                    .addKeyValue(
                             "person_data.recovery.erasures.unfinished",
                             people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
@@ -385,19 +382,17 @@ final class PersonDataRecovery implements SmartLifecycle {
      * The requests that recovery left with their hold. Two facts can name one person, so the sets count each request
      * once.
      */
-    private record Erasures(Set<UUID> waitingForAdministrator, Set<UUID> waitingForRemoval, Set<UUID> unfinished) {
-        static final Erasures NONE = new Erasures(Set.of(), Set.of(), Set.of());
+    private record Erasures(Set<UUID> waitingForAdministrator, Set<UUID> unfinished) {
+        static final Erasures NONE = new Erasures(Set.of(), Set.of());
 
         Erasures plus(Erasures other) {
             return new Erasures(
-                    union(waitingForAdministrator, other.waitingForAdministrator),
-                    union(waitingForRemoval, other.waitingForRemoval),
-                    union(unfinished, other.unfinished));
+                    union(waitingForAdministrator, other.waitingForAdministrator), union(unfinished, other.unfinished));
         }
 
         /** Whether the request still holds the person's identities after recovery, so no second request takes them. */
         boolean waiting() {
-            return !waitingForAdministrator.isEmpty() || !waitingForRemoval.isEmpty();
+            return !waitingForAdministrator.isEmpty();
         }
 
         private static Set<UUID> union(Set<UUID> one, Set<UUID> other) {
@@ -410,7 +405,7 @@ final class PersonDataRecovery implements SmartLifecycle {
     /**
      * Finishes each erasure that the restored database left unfinished, then erases each person again, before the first
      * read: the admission hold restricts the person's processing, not every read of their data. An erasure that waits
-     * for an administrator to remove a delivered copy, or for the mentor's retract of a post, does not stop startup, and
+     * for an administrator to remove a delivered copy does not stop startup and
      * keeps its hold. A restored erasure that
      * no fact names and that still does not finish is counted and keeps its hold too.
      */
@@ -471,21 +466,15 @@ final class PersonDataRecovery implements SmartLifecycle {
         if (request.getState() == PersonDataRequest.State.COMPLETE) return Erasures.NONE;
         if (request.getState() == PersonDataRequest.State.FAILED
                 && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-            return new Erasures(Set.of(id), Set.of(), Set.of());
-        // The mentor's retract of a post runs only after start, as an action that recovery kept. The erasure keeps its
-        // hold and finishes once the retract ends. A failed pass clears the wait, so a retry code of an earlier pass
-        // does not stop a request that waits now.
-        if (request.getState() == PersonDataRequest.State.ERASING
-                && request.getWaitingFor() == PersonDataRequest.WaitingFor.MENTOR_RETRACT)
-            return new Erasures(Set.of(), Set.of(id), Set.of());
+            return new Erasures(Set.of(id), Set.of());
         // A temporary store failure or a lock timeout leaves a request erasing, and a restart finishes it.
         if (named) throw new IllegalStateException("Erasure recovery has an unfinished request");
-        return new Erasures(Set.of(), Set.of(), Set.of(id));
+        return new Erasures(Set.of(), Set.of(id));
     }
 
     /**
      * Recovery uses the same frozen requests and receipts, including an interrupted request restored from WAL. A request
-     * that waits for an administrator or for a removal keeps the identities it holds, so no second request starts for them. It can hold
+     * that waits for an administrator keeps the identities it holds, so no second request starts for them. It can hold
      * fewer than the fact names, for example after a second erasure added an identity: a new request erases the rest.
      */
     private Erasures reapplyErasure(

@@ -53,17 +53,15 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.settings.PublicUsagePolicyService",
             "operations.configuration.ConfigurationReadinessEvaluator",
             "operations.release.RunningRelease",
-            "operations.usage.PublicUsageService",
-            "operations.usage.PublicUsageWithdrawals",
             // Product feedback ports for erasure, purge and the workspace and issue adapters.
             "operations.productfeedback.DestinationSettings",
-            "operations.productfeedback.FeedbackAccountErasureAdapter",
             "operations.productfeedback.FeedbackRefs",
             "operations.productfeedback.FeedbackWorkspacePurgeAdapter",
             "operations.productfeedback.FileIssueQueue",
             "operations.productfeedback.GitHubLogins",
             "operations.productfeedback.IssueErasure",
             "operations.productfeedback.ProductFeedbackMeters",
+            "operations.productfeedback.adapter.ReportDeletion",
             "operations.productfeedback.ReportIssues",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "accounts.auditlog.internal.ConfigAuditRecorder",
@@ -74,7 +72,6 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "accounts.privacy.IdentityRestrictionService",
             "accounts.privacy.PersonRemovals",
             "accounts.privacy.PostgresPersonDataCopyFence",
-            "accounts.privacy.PrivacyAccountErasureAdapter",
             "accounts.privacy.PrivacyJournalShipping",
             "accounts.privacy.spi.OwnerScope",
             // The evaluation harness. Its own condition keeps it out of every deployment.

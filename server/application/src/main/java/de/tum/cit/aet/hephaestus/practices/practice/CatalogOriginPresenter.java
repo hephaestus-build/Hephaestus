@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
@@ -50,7 +49,6 @@ public class CatalogOriginPresenter {
     private final CatalogService catalog;
     private final PracticeReviewDigest digest;
     private final PracticeVersionService versions;
-    private final SourceContractPins pins;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final PracticeVersionRepository versionRepository;
     private final AccountReferenceService accountReferences;
@@ -314,8 +312,8 @@ public class CatalogOriginPresenter {
         String source = practice.getCatalogSlug();
         CatalogPracticeDocument base = practice.getCatalogBase();
         if (source == null) return new CatalogOriginDTO(null, CatalogEntryState.YOURS, List.of(), null);
-        var current = pins.comparable(versions.definitionOf(practice.getCurrentVersion()));
-        var comparableBase = base == null ? null : pins.comparable(base.definition());
+        var current = versions.definitionOf(practice.getCurrentVersion());
+        var comparableBase = base == null ? null : base.definition();
         var edits = Arrays.stream(PracticeDefinitionField.values())
                 .filter(field -> comparableBase == null
                         || !Objects.equals(
@@ -332,10 +330,9 @@ public class CatalogOriginPresenter {
                                                 practice.getCurrentVersion().getWorkflow(),
                                                 offer.effective().workflow())
                                         == null
-                                && current.equals(
-                                        pins.comparable(offer.effective().definition()))
+                                && current.equals(offer.effective().definition())
                         ? CatalogEntryState.FROM_HEPHAESTUS
-                        : pins.same(base, offer.effective())
+                        : Objects.equals(base, offer.effective())
                                 ? CatalogEntryState.EDITED_HERE
                                 : CatalogEntryState.UPDATE_WAITING;
         return new CatalogOriginDTO(

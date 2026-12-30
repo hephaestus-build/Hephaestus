@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -114,7 +114,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
 
     private ConnectedRepositoriesAdapter repositories(Set<String> organizations, Set<String> names) {
         var filter = new FilterProperties(organizations, names);
-        var properties = new SyncSchedulerProperties(false, 7, "0 0 3 * * *", 15, null, filter);
+        var properties = new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, filter);
         return new ConnectedRepositoriesAdapter(
                 sources,
                 monitors,

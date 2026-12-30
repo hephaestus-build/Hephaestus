@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.io.Serial;
 import java.time.Duration;
@@ -43,13 +42,13 @@ class MentorReviewRunner {
 
     MentorReviewRunner(
             MentorReviewProperties properties,
-            MeterRegistry meters,
+            MentorCounts counts,
             MentorBoardAttempts boardAttempts,
             BoardReviewWork boardWork) {
         this.properties = properties;
         this.boardAttempts = boardAttempts;
         this.boardWork = boardWork;
-        this.counts = new MentorCounts(meters);
+        this.counts = counts;
     }
 
     @Scheduled(fixedDelay = 15, initialDelay = 45, timeUnit = TimeUnit.SECONDS)

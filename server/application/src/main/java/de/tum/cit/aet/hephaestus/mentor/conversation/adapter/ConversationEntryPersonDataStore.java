@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -31,9 +32,8 @@ class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
             String store,
             String predicate,
             String columns,
-            int order,
             AgentActions actions) {
-        super(jdbc, mapper, store, "conversation_entry", predicate, columns, "id", "", order);
+        super(jdbc, mapper, store, "conversation_entry", predicate, columns, "id", "");
         this.actions = actions;
         this.projection = Stream.of(columns.split(","))
                         .map(column -> "'" + column + "',e." + column)

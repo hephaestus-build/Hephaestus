@@ -12,6 +12,7 @@ import { Alert, AlertRegion, AlertDescription, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { durationText, formatDateTime } from "@/lib/dates";
 import { formatCostUsd } from "@/lib/money";
@@ -69,16 +70,17 @@ export function WorkspaceCalibrationLevel({
 			<DrawerBody>
 				<div className="space-y-5 text-sm wrap-anywhere" data-agent-hidden="">
 					<AlertRegion>
-						{state.status === "loading" && <span className="sr-only">Loading the test…</span>}
 						{expired && <p>This saved work is unavailable. Choose work you can still read.</p>}
 					</AlertRegion>
 					{state.status === "loading" && (
-						<div className="space-y-3" aria-hidden>
-							<Skeleton className="h-6 w-40" />
-							<Skeleton className="h-20 w-full" />
-							<Skeleton className="h-6 w-48" />
-							<Skeleton className="h-20 w-full" />
-						</div>
+						<LoadingRegion label="Loading the test…">
+							<div className="space-y-3">
+								<Skeleton className="h-6 w-40" />
+								<Skeleton className="h-20 w-full" />
+								<Skeleton className="h-6 w-48" />
+								<Skeleton className="h-20 w-full" />
+							</div>
+						</LoadingRegion>
 					)}
 					{state.status === "error" && (
 						<QueryErrorAlert title="We could not load the test" {...state} />

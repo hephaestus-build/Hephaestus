@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -27,7 +27,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.outline.collection.OutlineCollectionAdminService;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -35,9 +37,10 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorTransactions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -48,11 +51,14 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** An Outline disconnect ends the access first. Then each owner erases its rows in its own transaction. */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
@@ -85,19 +91,25 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private List<ConnectionStrategy> strategies;
 
     @Autowired
-    private DocumentRequests access;
+    private Outline access;
 
     @Autowired
     private OutlineMirrorTransactions mirror;
 
     @Autowired
-    private SyncJobService jobs;
+    private SyncRequests requests;
 
     @Autowired
     private OutlineDocumentRepository documents;
 
     @Autowired
     private OutlineCollectionRepository collections;
+
+    @Autowired
+    private OutlineCollectionAdminService admin;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -135,6 +147,22 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         schemaOwner.execute("DROP FUNCTION IF EXISTS " + BLOCK + "()");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldFinishDisconnectWhenAnAdminPausesOrRemovesTheCollectionFirst(boolean remove) throws Exception {
+        var edit = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            if (remove) admin.delete(workspaceId, COLLECTION);
+            else admin.updateState(workspaceId, COLLECTION, OutlineCollection.MirrorState.PAUSED);
+            collections.flush();
+        });
+        var ending = CompletableFuture.runAsync(this::disconnect);
+        edit.commitAfter(ending, () -> assertThat(ending).isNotDone());
+        ending.get(30, TimeUnit.SECONDS);
+
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(rows("outline_collection")).isZero();
+    }
+
     @Test
     void shouldEraseTheDocumentsAndTheirResultsAndKeepTheResultsOfOtherWork() {
         long failed = StoredEventHandling.leased(inbox, jdbc, workspaceId, "outline.subscription.documents~update");
@@ -167,6 +195,11 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheErasureOfTheResultsAndEraseTheRestLaterWhenTheLastErasureFails() {
+        var collection = collections
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connection.getId(), COLLECTION)
+                .orElseThrow();
+        collection.recordTeamAccess(collection.selection(), collections.databaseNow(), "read");
+        collections.saveAndFlush(collection);
         Result onDocument = resultOn(document("handbook"));
         schemaOwner.execute("CREATE FUNCTION " + BLOCK
                 + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disconnect blocked'; END $$");
@@ -179,7 +212,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(reloaded().getEraseAfter()).isBeforeOrEqualTo(Instant.now());
         assertThat(exists(onDocument)).isFalse();
         assertThat(rows("outline_document")).isOne();
-        assertThat(rows("outline_collection")).isOne();
+        assertThat(collections.findByWorkspaceIdAndConnectionId(workspaceId, connection.getId()))
+                .singleElement()
+                .satisfies(kept -> {
+                    assertThat(kept.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+                    assertThat(kept.getReaders().getReadersSyncedAt()).isNull();
+                });
         assertThat(facts()).containsExactly("CONNECTION_REMOVED");
         assertThatThrownBy(() -> ConnectionFixtures.connect(connectionLifecycle, reloaded()))
                 .isInstanceOf(ConnectionDataKeptException.class);
@@ -209,14 +247,17 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** A sync read the document from Outline before the disconnect and writes it after the disconnect committed. */
     @Test
     void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
-        var grant = access.require(workspaceId);
-        var sync = jobs.beginJob(new SyncJobRequest(
-                workspaceId,
-                connection.getId(),
-                IntegrationKind.OUTLINE,
-                SyncJobType.RECONCILIATION,
-                SyncJobTrigger.SCHEDULED,
-                null));
+        var grant = access.access(workspaceId).orElseThrow();
+        var sync = requests.request(
+                        new SyncJobRequest(
+                                workspaceId,
+                                connection.getId(),
+                                IntegrationKind.OUTLINE,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.SCHEDULED,
+                                null),
+                        null)
+                .orElseThrow();
 
         assertThatThrownBy(() -> mirror.upsertDocument(
                         grant,
@@ -241,7 +282,7 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",
                         String.class,
                         workspaceId,
-                        sync.job().getId()))
+                        sync.getId()))
                 .isEqualTo("CANCELLED");
     }
 

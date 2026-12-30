@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.Outli
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineTeam;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineUser;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
@@ -132,16 +131,6 @@ public final class OutlineClientModels {
                 .last4(last4)
                 .expiresAt(expiresAt)
                 .lastActiveAt(lastActiveAt);
-    }
-
-    public static OutlineWebhookSubscription webhookSubscription(
-            String id, String name, String url, Boolean enabled, List<String> events) {
-        return new OutlineWebhookSubscription()
-                .id(id)
-                .name(name)
-                .url(url)
-                .enabled(enabled)
-                .events(events);
     }
 
     public static OutlineAuth auth(OutlineUser user, OutlineTeam team) {

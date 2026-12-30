@@ -1,5 +1,6 @@
 import type { ChangeDetails } from "@ui-sdk/core";
 import { type ReactNode, useId } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
@@ -78,21 +79,19 @@ export function AiChoiceField({
 			disabled={disabled || loading}
 			className="flex min-w-0 flex-col gap-3"
 		>
-			<p
-				id={labelId}
-				className="flex items-center gap-3 text-base leading-snug font-medium text-pretty"
-			>
+			<p id={labelId} className="flex items-center gap-3 text-base font-medium text-pretty">
 				{marker}
 				Which AI can answer your questions and review your work?
 			</p>
 			{appliesAtOnce && note}
 			{loading ? (
-				<div className="grid gap-2" aria-busy="true">
-					<span className="sr-only">Loading your AI choice…</span>
-					{choices.map((value) => (
-						<Skeleton key={value} className="h-18" />
-					))}
-				</div>
+				<LoadingRegion label="Loading your AI choice…">
+					<div className="grid gap-2">
+						{choices.map((value) => (
+							<Skeleton key={value} className="h-18" />
+						))}
+					</div>
+				</LoadingRegion>
 			) : (
 				// Only the member can make this choice (ADR 0170, decision 4).
 				<RadioGroup

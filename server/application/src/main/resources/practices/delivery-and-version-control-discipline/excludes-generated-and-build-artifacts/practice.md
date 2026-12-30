@@ -11,7 +11,6 @@ reviewOn:
   state: {}
 about: AUTHOR
 reads:
-  contract: 3.0.0
   sources:
     - source: scm.pull-request.core
       need: COMPLETE
@@ -31,7 +30,6 @@ scan:
   context:
     - "**/*"
   reads:
-    contract: 3.0.0
     sources:
       - source: scm.repository.tree
         need: COMPLETE

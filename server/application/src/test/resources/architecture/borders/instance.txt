@@ -1,3 +1,0 @@
-# debt: shrink-only
-AI agent_run database-writes
-AI llm_usage_event database-writes

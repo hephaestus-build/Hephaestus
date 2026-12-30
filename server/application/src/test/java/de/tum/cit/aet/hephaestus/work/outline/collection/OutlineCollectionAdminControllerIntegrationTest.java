@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.outline.collection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -16,11 +16,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entries;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Failed;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Part;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Text;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
@@ -43,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +58,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * End-to-end tests for {@link OutlineCollectionAdminController} and
@@ -87,7 +91,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private CredentialBundleConverter credentialConverter;
 
     @Autowired
-    private OutlineContentClient outlineApiClient;
+    private OutlineContent outlineApiClient;
 
     @Autowired
     private OutlineWebhookClient outlineWebhookClient;
@@ -117,17 +121,19 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // thread; benign empty stubs keep that background pass a harmless no-op. The candidates path
         // uses the bounded (maxPages) overload, register and sync the one that reads each page. Stub both.
         lenient()
-                .when(outlineApiClient.listCollections(any(), any(PageReader.class)))
-                .thenReturn(List.of(OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)));
+                .when(outlineApiClient.catalog(any(), any(OutlineContent.CatalogMode.class)))
+                .thenReturn(new Entries(List.of(
+                        new Entry(COLLECTION_ID, SERVER_URL, "Design", "col1", null, null, null, null, null, null))));
         lenient()
-                .when(outlineApiClient.listCollections(any(), anyInt()))
-                .thenReturn(List.of(OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null)));
+                .when(outlineApiClient.catalog(any(), eq(OutlineContent.Person.PICKER)))
+                .thenReturn(new Entries(List.of(
+                        new Entry(COLLECTION_ID, SERVER_URL, "Design", "col1", null, null, null, null, null, null))));
         lenient()
-                .when(outlineApiClient.listDocuments(any(), anyString(), any()))
-                .thenReturn(List.of());
+                .when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), anyString(), any()))
+                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
         lenient()
-                .when(outlineApiClient.listCollectionDocuments(any(), anyString()))
-                .thenReturn(List.of());
+                .when(outlineApiClient.text(any(), eq(Part.TREE), anyString(), any()))
+                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
     }
 
     @Test
@@ -308,7 +314,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @DisplayName("PATCH pauses and resumes; resume resets the sync status to PENDING")
     void patchState_pauseAndResume() {
         ensureAdminMembership(workspace);
-        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        seedOpenCollection();
 
         OutlineCollectionDTO paused = patchState(COLLECTION_ID, MirrorState.PAUSED)
                 .expectStatus()
@@ -319,6 +325,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(paused).isNotNull();
         assertThat(paused.state()).isEqualTo(MirrorState.PAUSED);
         assertThat(paused.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
 
         OutlineCollectionDTO resumed = patchState(COLLECTION_ID, MirrorState.ENABLED)
                 .expectStatus()
@@ -333,9 +340,8 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // have run yet when the DTO is built.
         assertThat(resumed.syncStatus()).isEqualTo(SyncStatus.PENDING);
 
-        OutlineCollection stored = collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
-                .orElseThrow();
+        OutlineCollection stored = registeredCollection();
+        assertThat(stored.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
         assertThat(stored.getState()).isEqualTo(MirrorState.ENABLED);
         // After commit the kicked sync runs (empty catalog in this test) and reconverges the collection
         // to COMPLETE — proving the after-commit kick actually observes the ENABLED+PENDING row it is
@@ -375,7 +381,8 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @DisplayName("DELETE removes the registry row and hard-deletes the collection's mirrored documents")
     void deleteErasesMirroredDocuments() {
         ensureAdminMembership(workspace);
-        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        seedOpenCollection();
+        var original = registeredCollection().selection();
         seedDocument("doc-1");
         seedDocument("doc-2");
 
@@ -403,6 +410,11 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // Erase is the point: the mirrored bodies left the database, no tombstones remain.
         assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
                 .isEmpty();
+
+        registerRequest(COLLECTION_ID).expectStatus().isCreated().expectBody(Void.class);
+        var selectedAgain = registeredCollection();
+        assertThat(selectedAgain.getId()).isNotEqualTo(original.registrationId());
+        assertThat(selectedAgain.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
     }
 
     @Test
@@ -428,8 +440,8 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(candidates).hasSize(1);
         assertThat(candidates.get(0).alreadyMirrored()).isTrue();
 
-        when(outlineApiClient.listCollections(any(), anyInt()))
-                .thenThrow(new OutlineApiException("Could not reach the Outline server"));
+        when(outlineApiClient.catalog(any(), eq(OutlineContent.Person.PICKER)))
+                .thenReturn(new Failed("Could not reach the Outline server", true));
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/outline/collections/candidates", workspace.getWorkspaceSlug())
@@ -581,6 +593,20 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connectionRepository.save(connection).getId();
+    }
+
+    private OutlineCollection registeredCollection() {
+        return collectionRepository
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
+                .orElseThrow();
+    }
+
+    private void seedOpenCollection() {
+        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        var registered = registeredCollection();
+        registered.recordTeamAccess(registered.selection(), collectionRepository.databaseNow(), "read");
+        collectionRepository.saveAndFlush(registered);
+        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
     }
 
     private void seedCollection(MirrorState state, SyncStatus syncStatus) {

@@ -88,7 +88,7 @@ export const LinkBelowTheFold = meta.story({
 	render: (args) => (
 		<div className="mx-auto max-w-sm rounded-xl border bg-card text-sm">
 			<ScrollArea {...args}>
-				<ol className="space-y-4 p-4 leading-relaxed">
+				<ol className="space-y-4 p-4">
 					<li>Keep each action close to the work it changes.</li>
 					<li>Give the main action a solid fill and use a quiet color for nearby actions.</li>
 					<li>Keep focus visible when menus and dialogs close.</li>

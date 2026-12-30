@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import * as concepts from "@/components/icons/concept-icons";
 import { sectionTitleVariants } from "@/components/patterns/page/Section";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,7 +68,7 @@ const corners = [
 const typeSamples = [
 	["Page title", "type-display text-2xl"],
 	["Narrow page", "type-display text-xl"],
-	["Narrow drawer", "type-display text-lg leading-snug"],
+	["Narrow drawer", "type-display text-lg"],
 	["Large section", sectionTitleVariants({ size: "lg" })],
 	["Section", sectionTitleVariants()],
 	["Prose", "text-base"],
@@ -109,7 +110,7 @@ function DesignGuide() {
 			<section className="space-y-4">
 				<div className="space-y-1">
 					<h2 className="text-xl type-display">Where Ember belongs</h2>
-					<p className="max-w-2xl leading-relaxed text-pretty text-muted-foreground">
+					<p className="max-w-2xl text-pretty text-muted-foreground">
 						Use ember for the main action, a selection or keyboard focus. Keep nearby actions
 						neutral. Pair each status with an icon and words.
 					</p>
@@ -118,7 +119,7 @@ function DesignGuide() {
 					<div className="space-y-2">
 						<p className="text-xs font-medium text-highlight">Personal practice</p>
 						<h3 className="text-lg font-semibold">Explain a design decision</h3>
-						<p className="max-w-sm leading-relaxed text-pretty text-muted-foreground">
+						<p className="max-w-sm text-pretty text-muted-foreground">
 							Describe the trade-off in your next pull request. Give the reader one example.
 						</p>
 					</div>
@@ -228,6 +229,22 @@ function DesignGuide() {
 				</section>
 			</div>
 			<FormStates />
+			<section className="space-y-3">
+				<h2 className="text-xl type-display">Concept icons</h2>
+				<p className="text-muted-foreground">
+					Import these names from{" "}
+					<code className="wrap-anywhere">@/components/icons/concept-icons</code>. Use the same icon
+					for a concept in navigation, tables and settings.
+				</p>
+				<ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+					{Object.entries(concepts).map(([name, Icon]) => (
+						<li key={name} className="flex items-center gap-3">
+							<Icon aria-hidden className="size-4 shrink-0" />
+							<code className="text-sm">{name}</code>
+						</li>
+					))}
+				</ul>
+			</section>
 			<section className="space-y-3">
 				<h2 className="text-xl type-display">Motion and focus</h2>
 				<Tabs>

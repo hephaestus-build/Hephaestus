@@ -14,7 +14,7 @@ import {
 
 /** The documents that Hephaestus prepares about the person's work, in the person's terms. */
 const DOCUMENT_LABELS: Readonly<Record<string, string>> = {
-	USER: "Counts of your work this week and last week",
+	USER: "Counts of your recent and open work",
 	WORKSPACE: "Issues assigned to you and reviews you owe",
 	RECENT_AUTHORED_WORK: "Your recent pull requests and issues",
 	ACTIVITY: "What you did in the last 14 days",

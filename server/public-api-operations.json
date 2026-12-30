@@ -152,6 +152,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -470,13 +474,6 @@
 		"access": "public",
 		"callers": [
 			"webapp",
-			"operator"
-		]
-	},
-	{
-		"operation": "GET /public/usage/{period}",
-		"access": "public",
-		"callers": [
 			"operator"
 		]
 	},
@@ -1182,6 +1179,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/opt-outs",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
 		"access": "internal"
 	},
@@ -1528,13 +1529,6 @@
 	{
 		"operation": "POST /admin/settings/public-address/hold",
 		"access": "internal"
-	},
-	{
-		"operation": "POST /admin/settings/public-usage/withdrawals",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
 	},
 	{
 		"operation": "POST /auth/client/logout",
@@ -2139,6 +2133,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
 		"access": "internal"
 	},
 	{

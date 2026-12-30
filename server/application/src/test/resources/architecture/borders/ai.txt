@@ -1,15 +1,8 @@
 # debt: shrink-only
-Instance product_feedback reads
-Mentor conversation reads
 Mentor conversation_entry reads
 Mentor conversation_turn database-reads
 Mentor conversation_turn reads
-Mentor feedback reads
-Mentor mentor_attempt database-reads
-Reviews result reads
 Reviews review key
-Reviews review reads
-Reviews review_item reads
 Reviews review_job database-reads
 Reviews review_job reads
 Reviews review_job writes

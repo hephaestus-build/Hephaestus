@@ -135,7 +135,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             new RepositoryItemDescriptor()));
     private final JsonMapper mapper = new JsonMapper();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-    private final ClasspathSourceCatalogRegistry sourceCatalog = new ClasspathSourceCatalogRegistry(mapper, clock);
+    private final ClasspathSourceCatalogRegistry sourceCatalog = new ClasspathSourceCatalogRegistry(mapper);
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
     private final DefaultReviewExecutionHandler handler = new DefaultReviewExecutionHandler(
             assignments,
@@ -170,8 +170,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.item(),
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads(
-                        "3.3.0", List.of(new PracticeReadSource(new SourceKind("docs.document.core"), need))));
+                new PracticeReads(List.of(new PracticeReadSource(new SourceKind("docs.document.core"), need))));
     }
 
     private ReviewJob prepare(ReadNeed need, @Nullable SourceCaptureState state) {
@@ -184,12 +183,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         PULL_REQUEST,
                         original.practice().practiceId(),
                         original.practiceSlug(),
-                        new PracticeReads(
-                                "3.3.0",
-                                List.of(
-                                        new PracticeReadSource(primary, ReadNeed.REQUIRED),
-                                        new PracticeReadSource(
-                                                new SourceKind("scm.pull-request.comments"), ReadNeed.OPTIONAL))))
+                        new PracticeReads(List.of(
+                                new PracticeReadSource(primary, ReadNeed.REQUIRED),
+                                new PracticeReadSource(
+                                        new SourceKind("scm.pull-request.comments"), ReadNeed.OPTIONAL))))
                 : documentPractice(need);
         var review = RuntimeReviewTestData.review(ReviewKind.ITEM, assignment);
         when(assignments.review(job)).thenReturn(review);
@@ -226,7 +223,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                                 ? List.of(new CapturedSource("context/body.txt", "text/plain", "a".repeat(64), 1))
                                 : List.of()));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 NOW,
@@ -605,12 +602,10 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 63L,
                 "read-both",
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                read("scm.pull-request.core", ReadNeed.REQUIRED),
-                                read("scm.pull-request.comments", ReadNeed.OPTIONAL),
-                                read("scm.pull-request.diff", ReadNeed.OPTIONAL))));
+                new PracticeReads(List.of(
+                        read("scm.pull-request.core", ReadNeed.REQUIRED),
+                        read("scm.pull-request.comments", ReadNeed.OPTIONAL),
+                        read("scm.pull-request.diff", ReadNeed.OPTIONAL))));
         when(assignments.load(job)).thenReturn(List.of(both));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, both));
         var strict = strictHandler(job, PULL_REQUEST);
@@ -883,7 +878,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         "The change touches no Swift file."),
                 d.about(),
                 new PracticeReads(
-                        "3.3.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.pull-request.diff"), ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
@@ -915,7 +909,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         new SourceCaptureFacts(NOW, null, null, "base:head"))
                 : new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER);
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 NOW,
@@ -1027,13 +1021,13 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
         var withheld = practice(
                 original,
                 PULL_REQUEST,
                 41L,
                 "repository-practice",
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(tree, ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(new PracticeReadSource(tree, ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(available, withheld));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, available));
         when(source.supports(available.item())).thenReturn(true);
@@ -1042,7 +1036,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured work"));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 available.item().kind().value(),
                 NOW,
@@ -1111,13 +1105,13 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
         var readsThreads = practice(
                 original,
                 PULL_REQUEST,
                 41L,
                 "discussion-practice",
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(threads, ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(new PracticeReadSource(threads, ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(readsCore, readsThreads));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, readsCore));
         when(source.supports(readsCore.item())).thenReturn(true);
@@ -1126,7 +1120,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured work"));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 readsCore.item().kind().value(),
                 NOW,
@@ -1210,11 +1204,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         var original = RuntimeReviewTestData.assignment(5L, null);
         var core = new SourceKind("scm.pull-request.core");
         var diff = new SourceKind("scm.pull-request.diff");
-        var reads = new PracticeReads(
-                "3.3.0",
-                List.of(
-                        new PracticeReadSource(core, ReadNeed.REQUIRED),
-                        new PracticeReadSource(diff, ReadNeed.REQUIRED)));
+        var reads = new PracticeReads(List.of(
+                new PracticeReadSource(core, ReadNeed.REQUIRED), new PracticeReadSource(diff, ReadNeed.REQUIRED)));
         var confirmsOutcome =
                 practice(original, PULL_REQUEST, original.practice().practiceId(), original.practiceSlug(), reads);
         var defersAsks = practice(original, PULL_REQUEST, 42L, "defers-review-asks-into-tracked-work", reads);
@@ -1223,7 +1214,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 43L,
                 "merges-only-after-approval",
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(new PracticeReadSource(core, ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(confirmsOutcome, defersAsks, onlyAfterApproval));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, confirmsOutcome));
         when(source.supports(confirmsOutcome.item())).thenReturn(true);
@@ -1232,7 +1223,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(source.record(eq(snapshot), any()))
                 .thenReturn(mapper.createObjectNode().put("title", "Captured work"));
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 confirmsOutcome.item().kind().value(),
                 NOW,
@@ -1412,7 +1403,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 original.item(),
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.3.0", List.of(read("docs.document.core", ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(read("docs.document.core", ReadNeed.REQUIRED))));
         when(assignments.load(job)).thenReturn(List.of(assignment));
         when(assignments.review(job))
                 .thenReturn(new ReviewSnapshot(
@@ -1485,24 +1476,22 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         return new PracticeReadSource(new SourceKind(source), need);
     }
 
-    /** The retained legacy practice: one optional read is absent from the 3.0.0 catalog. */
+    /** The retained legacy practice: one optional read is absent from the current catalog. */
     private static ReviewAssignmentSnapshot legacyWikiPractice(ReviewAssignmentSnapshot original) {
         return practice(
                 original,
                 PULL_REQUEST,
                 41L,
                 "keep-linked-wiki-docs-consistent",
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                read("scm.pull-request.core", ReadNeed.COMPLETE),
-                                read("scm.pull-request.diff", ReadNeed.COMPLETE),
-                                read("scm.linked-work-items", ReadNeed.OPTIONAL),
-                                read("scm.repository.tree", ReadNeed.OPTIONAL),
-                                read("outline.documents", ReadNeed.OPTIONAL))));
+                new PracticeReads(List.of(
+                        read("scm.pull-request.core", ReadNeed.COMPLETE),
+                        read("scm.pull-request.diff", ReadNeed.COMPLETE),
+                        read("scm.linked-work-items", ReadNeed.OPTIONAL),
+                        read("scm.repository.tree", ReadNeed.OPTIONAL),
+                        read("outline.documents", ReadNeed.OPTIONAL))));
     }
 
-    /** A handler behind the real capture boundary and the real 3.0.0 source catalog. */
+    /** A handler behind the real capture boundary and the current source catalog. */
     private DefaultReviewExecutionHandler strictHandler(ReviewJob job, ItemRef item) {
         when(source.supports(item)).thenReturn(true);
         var snapshot = ItemFixtures.snapshot(item, Map.of()).build();
@@ -1539,7 +1528,6 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 practiceId,
                 slug,
                 new PracticeReads(
-                        "3.3.0",
                         List.of(read("scm.pull-request.core", ReadNeed.REQUIRED), read(source, ReadNeed.OPTIONAL))));
     }
 
@@ -1617,7 +1605,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.3.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
         var legacy = legacyWikiPractice(original);
         when(assignments.load(job)).thenReturn(List.of(valid, legacy));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, valid));
@@ -1654,7 +1642,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWithholdPracticesPinnedToAnotherSourceContractOrItemKind() {
+    void shouldWithholdAPracticeWhenItsSourceIsNotOfferedForTheItemKind() {
         var job = RuntimeReviewTestData.job();
         var original = RuntimeReviewTestData.assignment(5L, null);
         var valid = practice(
@@ -1662,20 +1650,14 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 PULL_REQUEST,
                 original.practice().practiceId(),
                 original.practiceSlug(),
-                new PracticeReads("3.3.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
-        var olderContract = practice(
-                original,
-                PULL_REQUEST,
-                51L,
-                "older-contract",
-                new PracticeReads("1.3.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
         var otherItemKind = practice(
                 original,
                 PULL_REQUEST,
                 61L,
                 "issue-practice",
-                new PracticeReads("3.3.0", List.of(read("scm.issue.core", ReadNeed.REQUIRED))));
-        when(assignments.load(job)).thenReturn(List.of(valid, olderContract, otherItemKind));
+                new PracticeReads(List.of(read("scm.issue.core", ReadNeed.REQUIRED))));
+        when(assignments.load(job)).thenReturn(List.of(valid, otherItemKind));
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, valid));
 
         try (var prepared = strictHandler(job, PULL_REQUEST).prepareInputs(job)) {
@@ -1685,18 +1667,14 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                     .containsExactly(valid.practiceSlug());
         }
         var decisions = recordedDecisions(job);
-        var older = decisions.stream()
-                .filter(d -> d.practiceId() == 51L)
-                .findFirst()
-                .orElseThrow();
-        assertThat(older.reason()).isEqualTo(ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED);
-        assertThat(older.facts().path("sourceContract").asString()).isEqualTo("1.3.0");
-        assertThat(older.facts().path("currentSourceContract").asString()).isEqualTo("3.3.0");
         var issue = decisions.stream()
                 .filter(d -> d.practiceId() == 61L)
                 .findFirst()
                 .orElseThrow();
         assertThat(issue.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+        assertThat(issue.reason()).isEqualTo(ReviewWithholdings.SOURCE_CONTRACT_UNSUPPORTED);
+        assertThat(issue.facts().path("currentSourceContract").asString()).isEqualTo("3.4.0");
+        assertThat(issue.facts().has("sourceContract")).isFalse();
         assertThat(issue.facts()
                         .path("unsupportedSources")
                         .get(0)
@@ -1745,7 +1723,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         scan.include(),
                         scan.exclude(),
                         scan.context(),
-                        new PracticeReads("3.3.0", List.of(read("outline.documents", ReadNeed.OPTIONAL)))),
+                        new PracticeReads(List.of(read("outline.documents", ReadNeed.OPTIONAL)))),
                 d.lineNotes(),
                 d.guidance());
         var p = original.practice();
@@ -1785,7 +1763,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 item,
                 practiceId,
                 slug,
-                new PracticeReads("3.3.0", List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
+                new PracticeReads(List.of(read("scm.pull-request.core", ReadNeed.REQUIRED))));
         var p = original.practice();
         var definition = DefinitionTestFixtures.withAbout(
                 DefinitionTestFixtures.withReviewOn(

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -36,7 +38,9 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
@@ -54,11 +58,13 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -71,9 +77,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * An admin tests a practice on work that no pull request holds: first on the live work, then two versions on one saved
@@ -147,6 +156,183 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
 
     @Autowired
     private ReviewPermission permission;
+
+    private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
+
+    private WebTestClient.ResponseSpec putExpected(Tried tried, UUID id, long admin, Map<String, String> body) {
+        return client.put()
+                .uri(EXPECTED, tried.slug(), id)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + admin))
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private SavedCaseDTO setExpected(Tried tried, UUID id, ResultOutcome outcome) {
+        return Objects.requireNonNull(putExpected(tried, id, tried.admin(), Map.of("outcome", outcome.name()))
+                .expectStatus()
+                .isOk()
+                .expectBody(SavedCaseDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    @Test
+    void shouldKeepTheOriginalTimeUntilTheOwnerChangesOrClearsTheAnswer() throws Exception {
+        var tried = tried(Kind.DOCUMENT);
+        var saved = save(tried);
+        assertThat(saved.expected()).isNull();
+        var id = saved.caseRef();
+        var first =
+                Objects.requireNonNull(setExpected(tried, id, ResultOutcome.MET).expected());
+        assertThat(first.outcome()).isEqualTo(ResultOutcome.MET);
+        assertThat(first.setByAccountId()).isEqualTo(tried.admin());
+        assertThat(first.setAt()).isAfterOrEqualTo(saved.capturedAt());
+        assertThat(setExpected(tried, id, ResultOutcome.MET).expected()).isEqualTo(first);
+        var changed = Objects.requireNonNull(
+                setExpected(tried, id, ResultOutcome.NOT_MET).expected());
+        assertThat(changed.outcome()).isEqualTo(ResultOutcome.NOT_MET);
+        assertThat(changed.setAt()).isAfter(first.setAt());
+        var act = PersonActFixture.self(tried.admin());
+        assertThat(cases.list(act, tried.workspace(), null, 10).content())
+                .extracting(SavedCaseDTO::expected)
+                .containsExactly(changed);
+        client.delete()
+                .uri(EXPECTED, tried.slug(), id)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.expected")
+                .hasJsonPath()
+                .jsonPath("$.expected")
+                .isEmpty();
+        assertThat(cases.list(act, tried.workspace(), null, 10)
+                        .content()
+                        .getFirst()
+                        .expected())
+                .isNull();
+    }
+
+    @Test
+    void shouldRefuseInvalidAnswersAndIncompleteRows() throws Exception {
+        var tried = tried(Kind.DOCUMENT);
+        var id = save(tried).caseRef();
+        for (var body :
+                List.of(Map.<String, String>of(), Map.of("outcome", "UNKNOWN"), Map.of("outcome", "A".repeat(4096)))) {
+            putExpected(tried, id, tried.admin(), body)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThatThrownBy(() -> owner.update("UPDATE calibration_capture SET expected_outcome='MET' WHERE id=?", id))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_calibration_capture_expected");
+        assertThatThrownBy(() -> owner.update("UPDATE calibration_capture SET expected_at=now() WHERE id=?", id))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_calibration_capture_expected");
+        setExpected(tried, id, ResultOutcome.DOES_NOT_APPLY);
+        var expected =
+                Objects.requireNonNull(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
+                        .content()
+                        .getFirst()
+                        .expected());
+        assertThat(expected.setByAccountId()).isEqualTo(tried.admin());
+        assertThat(expected.outcome()).isEqualTo(ResultOutcome.DOES_NOT_APPLY);
+    }
+
+    @Test
+    void shouldRefuseAnotherAdminAndRemoveTheAnswerAtExpiry(@Autowired WorkspaceRepository workspaces)
+            throws Exception {
+        var tried = tried(Kind.DOCUMENT);
+        var id = save(tried).caseRef();
+        var other = persistUser("other-" + System.nanoTime());
+        ensureMembership(workspaces.findById(tried.workspace()).orElseThrow(), other, Membership.WorkspaceRole.ADMIN);
+        long admin = claimed(accountId(other));
+        var answer = Map.of("outcome", "MET");
+        putExpected(tried, id, admin, answer).expectStatus().isNotFound().expectBody(Void.class);
+        setExpected(tried, id, ResultOutcome.COULD_NOT_DETERMINE);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.update("""
+                UPDATE calibration_capture SET captured_at=now()-interval '31 days',expires_at=now()-interval '1 day'
+                WHERE id=?
+                """, id);
+        putExpected(tried, id, tried.admin(), answer)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        client.delete()
+                .uri(EXPECTED, tried.slug(), id)
+                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(storedCases(tried)).isOne();
+        purge();
+        assertThat(storedCases(tried)).isZero();
+    }
+
+    @Test
+    void shouldExportAndEraseTheAnswerWithItsOwner(
+            @Autowired EvidenceFolderPersonDataCatalog captures, @Autowired OwnerScope owners) throws Exception {
+        var tried = tried(Kind.DOCUMENT);
+        var id = save(tried).caseRef();
+        setExpected(tried, id, ResultOutcome.NOT_MET);
+        var person = new PersonScope(tried.admin(), List.of(), List.of());
+        var store = store(captures, "calibration_capture");
+        transactions.run(() -> {
+            owners.fromPrincipal(PersonActFixture.self(tried.admin()));
+            var selection = store.select(person);
+            assertThat(store.export(selection, person)).singleElement().satisfies(row -> {
+                assertThat(row.path("expected_outcome").asString()).isEqualTo("NOT_MET");
+                assertThat(row.path("expected_at").isString()).isTrue();
+            });
+            assertThat(store.erase(selection, person)).isOne();
+        });
+        assertThat(storedCases(tried)).isZero();
+    }
+
+    @Test
+    void shouldSendTheSameInputsWithAndWithoutAnExpectedAnswer(@Autowired JsonMapper mapper) throws Exception {
+        var tried = tried(Kind.DOCUMENT);
+        var id = save(tried).caseRef();
+        var act = PersonActFixture.self(tried.admin());
+        String version = Objects.requireNonNull(
+                        tried.practice().getCurrentVersion().getId())
+                .toString();
+        var request = new ComparisonRequestDTO(id, List.of(version));
+        var before = comparisons.start(act, tried.workspace(), UUID.randomUUID(), request);
+        var original = inputsOf(before.reviewIds().getFirst(), mapper);
+        var answer = setExpected(tried, id, ResultOutcome.NOT_MET);
+        var after = comparisons.start(act, tried.workspace(), UUID.randomUUID(), request);
+        var repeated = inputsOf(after.reviewIds().getFirst(), mapper);
+        assertThat(repeated.keySet()).isEqualTo(original.keySet());
+        original.forEach(
+                (path, bytes) -> assertThat(repeated.get(path)).as(path).isEqualTo(bytes));
+        assertThat(comparisons
+                        .report(act, tried.workspace(), after.comparisonId())
+                        .saved()
+                        .expected())
+                .isEqualTo(Objects.requireNonNull(answer.expected()));
+    }
+
+    private Map<String, byte[]> inputsOf(UUID trial, JsonMapper mapper) {
+        var received = new AtomicReference<Map<String, byte[]>>();
+        sandbox.observeWorkspace(received::set);
+        assertTried(trial);
+        var inputs = new TreeMap<>(Objects.requireNonNull(received.get()));
+        var review = mapper.readValue(Objects.requireNonNull(inputs.get(ReviewInputFiles.FILE)), ObjectNode.class);
+        assertThat(review.path("trial").asBoolean()).isTrue();
+        assertThat(review.path("practices").size()).isOne();
+        assertThat(review.path("workflows").isEmpty()).isFalse();
+        // Each attempt gets its own deadline.
+        assertThat(review.path("deadline").isIntegralNumber()).isTrue();
+        review.remove("deadline");
+        inputs.put(ReviewInputFiles.FILE, mapper.writeValueAsBytes(review));
+        return inputs;
+    }
 
     private UUID start(Tried tried) {
         return Objects.requireNonNull(client.post()

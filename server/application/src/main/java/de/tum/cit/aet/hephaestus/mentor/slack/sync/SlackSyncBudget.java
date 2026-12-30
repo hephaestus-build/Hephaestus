@@ -13,7 +13,8 @@ final class SlackSyncBudget {
     private final int maxRequests;
     private final long intervalMillis;
     private int used;
-    private long lastRequestAt;
+    // A previous holder can have sent its last request just before this one took the job.
+    private long lastRequestAt = System.currentTimeMillis();
 
     SlackSyncBudget(int maxRequests, Duration interval) {
         this.maxRequests = maxRequests;
@@ -38,7 +39,7 @@ final class SlackSyncBudget {
             return false;
         }
         long now = System.currentTimeMillis();
-        long waitMs = used == 0 ? 0 : lastRequestAt + intervalMillis - now;
+        long waitMs = lastRequestAt + intervalMillis - now;
         while (waitMs > 0) {
             if (cancelled.getAsBoolean()) {
                 return false;

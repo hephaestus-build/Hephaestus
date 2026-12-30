@@ -96,7 +96,7 @@ public class FeedbackBasisRead {
         return snapshots;
     }
 
-    /** The bindings numbered in their order, so that a gap does not tell of one that staff may not read. */
+    /** The bindings with their results, in their order. */
     public List<FeedbackBasisDTO> bound(long workspaceId, Snapshot snapshot) {
         var edges = snapshot.edges();
         var results = views.bound(
@@ -106,7 +106,10 @@ public class FeedbackBasisRead {
                 edges.stream().map(FeedbackBasisRepository.ReadRow::resultId).toList());
         return IntStream.range(0, edges.size())
                 .mapToObj(index -> new FeedbackBasisDTO(
-                        edges.get(index).resultId(), edges.get(index).problemId(), index, results.get(index)))
+                        edges.get(index).resultId(),
+                        edges.get(index).problemId(),
+                        edges.get(index).ordinal(),
+                        results.get(index)))
                 .toList();
     }
 }

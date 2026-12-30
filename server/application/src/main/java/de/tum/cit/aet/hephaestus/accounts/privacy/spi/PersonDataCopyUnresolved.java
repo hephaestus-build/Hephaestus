@@ -16,15 +16,15 @@ public final class PersonDataCopyUnresolved extends ResponseStatusException {
     private static final long serialVersionUID = 1L;
 
     /** The store's copies outside Hephaestus. The locator of an unresolved copy names the copy and its check. */
-    private final transient List<PersonDataContributor.ExternalDelivery> copies;
+    private final transient List<ExternalDelivery> copies;
 
-    private final transient List<PersonDataContributor.ExternalDelivery> withoutAnswer;
+    private final transient List<ExternalDelivery> withoutAnswer;
 
     private final boolean settles;
 
     private final transient Runnable checks;
 
-    public PersonDataCopyUnresolved(String reason, List<PersonDataContributor.ExternalDelivery> copies) {
+    public PersonDataCopyUnresolved(String reason, List<ExternalDelivery> copies) {
         this(reason, copies, List.of(), true, () -> {});
     }
 
@@ -35,8 +35,8 @@ public final class PersonDataCopyUnresolved extends ResponseStatusException {
      */
     public PersonDataCopyUnresolved(
             String reason,
-            List<PersonDataContributor.ExternalDelivery> copies,
-            List<PersonDataContributor.ExternalDelivery> withoutAnswer,
+            List<ExternalDelivery> copies,
+            List<ExternalDelivery> withoutAnswer,
             boolean settles,
             Runnable checks) {
         super(HttpStatus.CONFLICT, reason);
@@ -46,7 +46,7 @@ public final class PersonDataCopyUnresolved extends ResponseStatusException {
         this.checks = checks;
     }
 
-    public List<PersonDataContributor.ExternalDelivery> copies() {
+    public List<ExternalDelivery> copies() {
         return copies;
     }
 
@@ -54,7 +54,7 @@ public final class PersonDataCopyUnresolved extends ResponseStatusException {
      * Those of {@link #copies()} in an answer that a receipt settled and that was deleted since, for example by another
      * person's erasure. Nothing writes such a copy any more, and nothing can name its Slack reply again.
      */
-    public List<PersonDataContributor.ExternalDelivery> withoutAnswer() {
+    public List<ExternalDelivery> withoutAnswer() {
         return withoutAnswer;
     }
 

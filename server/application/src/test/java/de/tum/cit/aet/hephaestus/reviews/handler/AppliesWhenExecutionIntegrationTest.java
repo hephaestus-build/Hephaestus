@@ -280,7 +280,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 new AppliesWhen(List.of(new AppliesWhenClause(List.of("**/*.swift"), null, null, null)), OTHERWISE),
                 d.about(),
-                new PracticeReads("3.3.0", List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(DIFF, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -330,7 +330,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         new SourceCaptureFacts(Instant.now(), null, null, "base:head"))
                 : new SourceCaptureState.Unavailable(SourceAbsenceReason.NO_PROVIDER);
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.3.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 assignment.item().kind().value(),
                 Instant.now(),
@@ -476,7 +476,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         when(files.prepare(eq(job), any(), any(), any(), any())).thenAnswer(call -> {
             PreparedEvidence evidence = call.getArgument(1);
             var capture = mapper.createObjectNode();
-            capture.set("manifest", mapper.valueToTree(evidence.manifest()));
+            if (evidence.manifest() != null)
+                capture.set(
+                        "sourceSummary", mapper.valueToTree(evidence.manifest().retained()));
             capture.set("readiness", mapper.valueToTree(call.getArgument(2)));
             capture.set("index", mapper.readTree(evidence.files().get(SandboxLayout.PRACTICES_PREFIX + "index.json")));
             job.setCapture(capture);
@@ -633,8 +635,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         int all = sources.size();
         sources.removeIf(read -> read.path("source").asString().equals(PullRequestContentSource.DIFF.value()));
         assertThat(sources).hasSize(all - 1);
-        ((ObjectNode) definition.path("reads"))
-                .put("contract", catalogs.current().version().value());
         return mapper.treeToValue(definition, PracticeDefinition.class);
     }
 
@@ -667,7 +667,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(practice.getStatus()).isEqualTo(ReviewPracticeStatus.WITHHELD);
         assertThat(practice.getReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED.name());
         var manifest = Objects.requireNonNull(mapper.treeToValue(
-                Objects.requireNonNull(job.getCapture()).path("manifest"), JobFolderIndex.Retained.class));
+                Objects.requireNonNull(job.getCapture()).path("sourceSummary"), JobFolderIndex.Retained.class));
         var kinds = Set.of(
                 ReviewThreadContentSource.KIND,
                 PullRequestContentSource.COMMENTS,
@@ -861,7 +861,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         .isEmpty())
                 .isTrue();
         assertThat(Objects.requireNonNull(job.getCapture())
-                        .path("manifest")
+                        .path("sourceSummary")
                         .path("sources")
                         .get(0)
                         .path("state")
@@ -889,11 +889,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -979,11 +977,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
-                                new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.COMPLETE),
+                        new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),
@@ -1083,11 +1079,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 d.reviewOn(),
                 null,
                 d.about(),
-                new PracticeReads(
-                        "3.3.0",
-                        List.of(
-                                new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
-                                new PracticeReadSource(source, need))),
+                new PracticeReads(List.of(
+                        new PracticeReadSource(PullRequestContentSource.CORE, ReadNeed.REQUIRED),
+                        new PracticeReadSource(source, need))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),

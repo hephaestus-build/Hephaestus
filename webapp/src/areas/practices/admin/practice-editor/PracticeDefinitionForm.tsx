@@ -225,9 +225,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 			focusFormError(first);
 			return;
 		}
-		const submission = props.onSubmit(
-			definitionOfDraft(toSave, itemType, definitionOptions.sourceContract),
-		);
+		const submission = props.onSubmit(definitionOfDraft(toSave, itemType));
 		unsavedChanges.track(submission);
 	};
 

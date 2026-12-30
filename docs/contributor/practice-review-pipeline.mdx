@@ -323,10 +323,9 @@ A pause or a deferral leaves the cursor at the last target that the batch proces
 If the provider suspended the connection that a target needs, the batch defers the target and offers it again later.
 The batch starts from that cursor after a restart.
 
-A person's AI choice is private, so it skips no target.
+A person's AI choice skips no target.
 The batch offers the work, and the review [withholds the practices](#a-model-for-the-people-of-a-review).
 A row from an earlier release counted such a skip as `NO_ACTIVE_PRACTICE`.
-See [What staff read of a private reason](#what-staff-read-of-a-private-reason).
 
 Batches from earlier releases keep their totals.
 Those totals can include skips with no recorded reason.
@@ -403,7 +402,7 @@ An event review's practice start reads its sources again under the occasion's ow
 An assignee added after the work opened changes no version, so it changes no source.
 
 Submitted reviews use the same source comparison and retain normal claim ordering.
-Repository and file scans keep their frozen source contract.
+Repository and file scans keep the evidence that the server captured for the scan.
 
 Git freshness is the pull request's own commit pair.
 A pull request's checkout holds the reviewed commit, the review base and their history, and no branch or tag.
@@ -468,14 +467,12 @@ Such a choice has these results:
   The answer is the status `REFUSED` with the reason `MEMBER_AI_DECLINED`.
 - The pin of a document or a thread can fail for the choice of a person who wrote it.
   Thus, only an admin reads the cause of a failed pin. Any other person gets the 403, also the person who wrote the work.
-- A trial of another person's work answers with `withheldReason` `ROLE_UNAVAILABLE`.
+- A trial of another person's work gives the stored reason in `withheldReason`.
 - A person who changes their AI choice after the event is reviewed on the next event of that item.
 - A comment request that is refused gets a public reply on the work.
-  A person's AI choice is private.
-  Thus, each choice gives the same reply and the same log line as a missing model.
-  The reply is "an AI review is not available for this pull request now".
-  Staff do not read the real reason on any screen.
-  [What staff read of a private reason](#what-staff-read-of-a-private-reason) gives the mapping.
+  The reply is "an AI review is not available for this pull request now", as for a missing model.
+  Readers outside the workspace can see that reply.
+  The log line gives the real reason.
 - A retry can pass when the person changes their choice.
   For In-house, it can also pass when an admin assigns an In-house model.
 
@@ -510,24 +507,23 @@ If a writer refuses AI, the model gateway sends nothing:
 
 `INPUTS_GONE` and `AUTHORIZATION_CHANGED` have other causes too, and they name no person and no choice.
 
-### What staff read of a private reason
+### Who reads the reason
 
-[ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 gives admins the exact reason. The code does not follow it yet.
-The rows keep the exact reason, and the person reads it on their own pages.
-Today a staff read replaces it with a reason that also has other causes:
+An admin of the workspace reads the stored reason, as [ADR 0202](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 1 says.
+A person on their own page and a research dataset read `ROLE_UNAVAILABLE` for a practice with `CONSENT_WITHHELD`.
+The missing consent can be another person's.
+The answer to a review request with a missing consent says that the work cannot be read, because each member can ask for a review.
 
-| Stored | Staff read | Where |
+Six reads do not follow rule 1 yet:
+
+| Stored | An admin reads | Where |
 | --- | --- | --- |
 | The feedback reasons in `FeedbackStopReason.READ_AS_NOT_SENT_AGAIN` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
-| `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
-| A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage, item traces and `get_review` in AI clients |
+| `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail (`ReviewRuntimeRepository.jobRows`) |
 | The usage and the jobs of a personal review: its calls, tokens, attempts, their times, exit codes and errors | No usage and no jobs. The cost of the whole review stays, and its `progress`: a retry after a technical failure says nothing about the work | Review detail (`ReviewRunDetails`) |
 | The calls of a personal review | None of them. The calls can disclose what the review checked | The calls of a review, over HTTP and MCP (`ReviewRunDetails`) |
-| `MEMBER_AI_DECLINED` of an event from an earlier release | `NO_ACTIVE_PRACTICE` | Item traces and review events |
-| `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
-| `ITEM_NOT_VISIBLE` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
-| `CONSENT_WITHHELD` of a capture | `ITEM_NOT_VISIBLE` | The answer to a review request, and log records |
-| `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
+| The content of a board review | Only who asked for it, the status, the cost, the coverage and the UTC day | The shared pages for reviews |
+| A figure that comes from 1 to 4 reviews | No figure | Overview and review timing (`ReviewFloor`) |
 
 The facts of a document or a Slack thread come from the stored work. They do not change with a person's AI choice.
 
@@ -537,9 +533,8 @@ The person whose work a personal review reads can follow its visible calls on My
 The server gives access only to calls for practices that the person can see on that page.
 The [call journal](./practice-script-runner.mdx#access-and-retention) gives the journal's access and retention rules.
 
-A research dataset uses the first two rows too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
+A research dataset uses the first row too ([ADR 0141](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0141-research-datasets-build-on-the-research-module.md#amendment-of-2026-12-19-a-dataset-shows-no-disagreement)).
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
-Add a new private reason to the mapping in the change that adds the reason.
 
 ### The trace of a review
 
@@ -712,6 +707,8 @@ A new attempt uses the current copy again only when each of these is true (`Kept
 - The copy is complete, and no erasure took it.
 - The copy expires only after the work time of an attempt that starts its work now, and its last upload.
   Until then, another server can need the files to build the attempt's folder.
+  Even the server that holds the folder needs the recorded digest to verify its index.
+  When the copy expires and the server removes those records, it can no longer verify an answer.
   The preparation before the work has no limit of its own, and the check does not count it.
 - Every open practice of the job is checked on this copy.
 - The review may still read the work, and no writer in the copy chose No AI for reviews.
@@ -759,8 +756,8 @@ The person who asked sees only that Hephaestus could not read the work.
 A practice of an item review stays Queued until capture records it as Ready or Withheld.
 The request does not make it Ready.
 
-Before capture, the server compares each practice's pinned reads with the current source catalog.
-A practice that pins another source contract, or reads a source that the catalog does not have or does not apply to the item, records `source_contract_unsupported`.
+Before capture, the server checks each source that the practice reads against the current source catalog.
+If the catalog does not offer a source for the item kind, the server records `source_contract_unsupported`, even for an optional source.
 That practice is withheld, and its sources are not captured.
 The other practices are captured and run.
 

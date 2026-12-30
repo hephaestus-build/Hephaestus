@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -15,15 +16,12 @@ import tools.jackson.databind.ObjectMapper;
  * its own stores. Erasure ends the space with everything in it, as the erasure of the account does.
  */
 final class PersonalSpacePersonDataStore implements PersonDataCatalog.Store {
-    /** After the stores whose rows may live inside the space, and before the account store. */
-    static final int ORDER = 990;
-
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final PersonalSpaceErasureAdapter spaces;
+    private final WorkspaceLifecycleService spaces;
 
     PersonalSpacePersonDataStore(
-            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, PersonalSpaceErasureAdapter spaces) {
+            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, WorkspaceLifecycleService spaces) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.spaces = spaces;
@@ -61,18 +59,14 @@ final class PersonalSpacePersonDataStore implements PersonDataCatalog.Store {
     public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
         selection
                 .rows()
-                .forEach(row -> spaces.suspend(Long.parseLong(row.columns().get("id"))));
+                .forEach(row -> spaces.suspendPersonalSpaceForErasure(
+                        Long.parseLong(row.columns().get("id"))));
     }
 
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         if (selection.rows().isEmpty() || frozenScope.accountId() == null) return 0;
-        spaces.eraseAccount(frozenScope.accountId());
+        spaces.erasePersonalSpace(frozenScope.accountId());
         return selection.rows().size();
-    }
-
-    @Override
-    public int getOrder() {
-        return ORDER;
     }
 }

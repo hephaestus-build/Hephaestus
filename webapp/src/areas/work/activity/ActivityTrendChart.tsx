@@ -6,6 +6,7 @@ import {
 	utcStartLabel,
 } from "@/components/patterns/metrics/time-buckets";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -66,11 +67,12 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 	}
 	if (state.status === "loading") {
 		return (
-			<div aria-busy="true" className="space-y-4">
-				<span className="sr-only">Loading the chart…</span>
-				<Skeleton aria-hidden className="h-12 w-full" />
-				<Skeleton aria-hidden className="h-48 w-full" />
-			</div>
+			<LoadingRegion label="Loading the chart…">
+				<div className="space-y-4">
+					<Skeleton className="h-12 w-full" />
+					<Skeleton className="h-48 w-full" />
+				</div>
+			</LoadingRegion>
 		);
 	}
 	const { chart } = state;
@@ -151,7 +153,7 @@ function Figure({ term, value, note }: { term: string; value: string; note?: str
 	return (
 		<div className="min-w-0 space-y-0.5">
 			<dt className="text-xs text-muted-foreground">{term}</dt>
-			<dd className="text-lg leading-tight font-semibold text-foreground">
+			<dd className="text-lg font-semibold text-foreground">
 				{value}
 				{note !== undefined && (
 					<span className="ml-1.5 text-xs font-normal text-muted-foreground">
@@ -286,7 +288,7 @@ function BucketTable({
 				<Table bordered aria-label={`${def.label(providerType)} by week`}>
 					<TableHeader>
 						<TableRow variant="static">
-							<TableHead className="sticky left-0 z-20 bg-card">
+							<TableHead pinned>
 								<span className="block min-w-28 wrap-anywhere whitespace-normal">Week</span>
 							</TableHead>
 							{chart.kinds.map(({ kind }) => (
@@ -300,7 +302,7 @@ function BucketTable({
 					<TableBody>
 						{chart.weeks.map((week) => (
 							<TableRow key={week.start.getTime()} variant="static">
-								<TableCell className="sticky left-0 z-20 bg-card">
+								<TableCell pinned>
 									<span className="block min-w-28 wrap-anywhere whitespace-normal">
 										{capitalise(utcBucketLabel(week.start, "WEEK", span))}
 									</span>

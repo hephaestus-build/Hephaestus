@@ -66,6 +66,17 @@ class PlainCodeArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldOnlyCarryValuesFromTheSameContractOrItsDirectParent() {
+        String root = Event.class.getPackageName();
+        String tool = root + ".outline";
+        assertThat(PlainCode.carries(tool, root)).isTrue();
+        assertThat(PlainCode.carries(root, tool)).isFalse();
+        assertThat(PlainCode.carries(tool, root + ".slack")).isFalse();
+        assertThat(PlainCode.carries(tool, Practices.class.getPackageName())).isFalse();
+        assertThat(PlainCode.carries(tool + ".other", root)).isFalse();
+    }
+
+    @Test
     void shouldKeepTheProvedConnectionOpaque() {
         assertThat(Event.Connection.class.getMethods()).isEmpty();
         var reference = new Event.Connection() {

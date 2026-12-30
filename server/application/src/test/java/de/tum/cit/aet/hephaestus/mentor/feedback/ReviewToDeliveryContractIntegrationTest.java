@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
+import de.tum.cit.aet.hephaestus.reviews.context.RecordedManifest;
 import de.tum.cit.aet.hephaestus.reviews.handler.AnswerAdmission;
 import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
@@ -145,6 +146,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -403,9 +405,23 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(writer))) {
             UUID jobId = review.identity().jobId();
             var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
-            var answers = answersWith(copyReads);
+
+            var files = spy(context.getBean(EvidenceFileReads.class));
+            var answers = answersWith(copyReads, files);
+            var opened = new AtomicInteger();
+            doAnswer(plan -> {
+                        var index = (Supplier<?>) plan.callRealMethod();
+                        return (Supplier<RecordedManifest>) () -> {
+                            opened.incrementAndGet();
+                            return (RecordedManifest) index.get();
+                        };
+                    })
+                    .when(files)
+                    .prepareManifest(any(), any(), any());
             doAnswer(read -> {
+                        assertThat(opened).as("before the live-copy fence").hasValue(0);
                         Object checked = read.callRealMethod();
+                        assertThat(opened).as("inside the live-copy fence").hasValue(1);
                         refusesAi(writer);
                         return checked;
                     })
@@ -432,7 +448,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var sibling = sibling(review, "parallel-practice", DefinitionTestFixtures.definition());
             UUID jobId = review.identity().jobId();
             var copyReads = spy(context.getBean(AttemptCopyReceipts.class));
-            var answers = answersWith(copyReads);
+            var answers = answersWith(copyReads, context.getBean(EvidenceFileReads.class));
             var bothReading = new CyclicBarrier(2);
             doAnswer(read -> {
                         bothReading.await(15, TimeUnit.SECONDS);
@@ -1241,7 +1257,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         capturedFiles.put(SandboxLayout.MANIFEST_PATH, mapper.writeValueAsBytes(captured.path("manifest")));
         admissions.captured(job, copy);
         var inputs = files.prepare(job, new PreparedEvidence(capturedFiles, null), null);
-        job.setCapture(captured);
+        job.setCapture(EvidenceSnapshotFixtures.jobCapture(captured));
         return inputs;
     }
 
@@ -1411,7 +1427,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private ReviewAnswers answersWith(AttemptCopyReceipts copyReads) {
+    private ReviewAnswers answersWith(AttemptCopyReceipts copyReads, EvidenceFileReads files) {
         var saving = new AnswerAdmission(
                 jobs,
                 assignments,
@@ -1428,7 +1444,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 saving,
                 admission,
                 assignments,
-                context.getBean(EvidenceFileReads.class),
+                files,
                 context.getBean(Validator.class),
                 context.getBean(ItemDescriptorRegistry.class));
     }

@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -55,15 +56,6 @@ public interface RecordedConnections {
     record EndedConnection(
             long lifecycleGeneration, @Nullable Instant eraseAfter) {}
 
-    /** An ended connection still identifies the people and documents in a mirror. */
-    @NamedInterface(name = "connection", propagate = false)
-    interface DocumentHistory {
-        Optional<DocumentServer> find(long workspaceId, long connectionId);
-
-        /** Search all workspaces for the export or erasure of a person. */
-        List<DocumentServer> findAt(Collection<String> origins);
-    }
-
     /**
      * The messages that stay stored after the provider removed the connection, until their erasure or a reconnect. It
      * serves the erasure, the retention, the export, the changes of stored messages, the Slack settings of a person, and
@@ -89,6 +81,9 @@ public interface RecordedConnections {
 
         /** For each team, the workspaces that ever had a connection to it, also after the erasure. Others are absent. */
         Map<String, List<Long>> findWorkspaceIdsByTeam(Collection<String> teamIds);
+
+        /** The teams that the workspace ever had a connection to, also after the erasure. */
+        Set<String> findTeamIds(long workspaceId);
 
         /**
          * When the provider removed the connection whose messages are still stored, or began to refuse its token. Until the

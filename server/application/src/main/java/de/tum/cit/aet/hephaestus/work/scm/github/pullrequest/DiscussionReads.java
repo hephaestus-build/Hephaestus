@@ -30,6 +30,10 @@ public final class DiscussionReads {
     /** A read of this work item ended before its list did, in a way that no follow-up settles. */
     public void stop(long pullRequestId, SyncResult.Status status) {
         stopped.add(pullRequestId);
+        stop(status);
+    }
+
+    void stop(SyncResult.Status status) {
         if (status.isWorseThan(worst)) worst = status;
         rateLimited |= status == SyncResult.Status.ABORTED_RATE_LIMIT;
     }

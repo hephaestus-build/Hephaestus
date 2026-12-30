@@ -68,7 +68,7 @@ await test("fails when a published contract file is edited", (t) => {
 	assert.throws(() => runChecker(repo), /1\.0\.0 is immutable/u);
 });
 
-await test("fails when the newest published contract version is deleted", (t) => {
+await test("fails when the newest published contract version is deleted without a replacement", (t) => {
 	const { repo, git } = repoWithPublishedContract();
 	t.after(() => rmSync(repo, { recursive: true, force: true }));
 	git("rm", "--quiet", "-r", path.join(CONTRACTS, "1.0.0"));
@@ -100,7 +100,7 @@ await test("an older published version may leave the tree whole, but not in part
 	);
 });
 
-await test("adding a new version alongside a published one is allowed", (t) => {
+await test("a new version can replace the newest published version only as a whole", (t) => {
 	const { repo, git } = repoWithPublishedContract();
 	t.after(() => rmSync(repo, { recursive: true, force: true }));
 	mkdirSync(path.join(repo, CONTRACTS, "1.1.0"), { recursive: true });
@@ -109,6 +109,13 @@ await test("adding a new version alongside a published one is allowed", (t) => {
 	git("commit", "--quiet", "-m", "publish 1.1.0");
 
 	assert.match(runChecker(repo), /1 published version\(s\) unchanged/u);
+
+	writeFileSync(path.join(repo, CONTRACTS, "1.0.0", "catalog.json"), '{"changed":true}\n');
+	assert.throws(() => runChecker(repo), /1\.0\.0 is immutable/u);
+
+	git("rm", "--quiet", "-rf", path.join(CONTRACTS, "1.0.0"));
+	git("commit", "--quiet", "-m", "retire 1.0.0");
+	assert.match(runChecker(repo), /retired whole: 1\.0\.0/u);
 });
 
 await test("a retired version cannot return, and a new version must be above the newest", (t) => {

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,8 +61,8 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public Optional<String> schedule() {
-        return Optional.of(syncSchedulerProperties.cron());
+    public String schedule() {
+        return syncSchedulerProperties.cron();
     }
 
     @Override
@@ -78,8 +77,10 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
         try {
             for (var target : recentReads.waitingRepositories(
                     ref.workspaceId(), ref.connectionId(), kind(), handle.startedAt())) {
+                boolean completed = target.readSince(handle.startedAt());
+                if (completed && target.recentSyncError() == null) continue;
                 if (handle.stopsHere()) return;
-                if (target.readSince(handle.startedAt()) || !dataSync.syncAddedTarget(target)) {
+                if (completed || !dataSync.syncAddedTarget(target)) {
                     if (Thread.interrupted()) {
                         handle.reportCancelled();
                         return;
@@ -98,9 +99,9 @@ public class GitHubIntegrationSyncRunner implements IntegrationSyncRunner {
     }
 
     @Override
-    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        if (type == SyncJobType.INITIAL) scopeSync.syncNewConnection(ref.workspaceId(), handle);
-        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, type);
+    public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
+        if (handle.firstRead()) scopeSync.syncNewConnection(ref.workspaceId(), handle);
+        else scopeSync.syncWorkspaceNow(ref.workspaceId(), handle, SyncJobType.RECONCILIATION);
     }
 
     /**

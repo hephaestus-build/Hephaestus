@@ -8,8 +8,8 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -835,6 +835,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         Long.class,
                         request))
                 .isZero();
+
+        assertThat(replyDeletions.stillDeleting(request)).isTrue();
+        assertThat(jdbc.update(
+                        "UPDATE person_data_reply_deletion SET locator=split_part(locator,'?',1) WHERE request_id=?",
+                        request))
+                .isOne();
+        assertThat(replyDeletions.stillDeleting(request)).isFalse();
     }
 
     /**
@@ -1803,7 +1810,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /** The service of a server with Slack off, where the reply store selects nothing. */
     private PersonDataService withoutSlack() {
         var registry = new PersonDataRegistry(
-                List.copyOf(context.getBeansOfType(PersonDataCatalog.class).values())) {
+                List.copyOf(context.getBeansOfType(DataOwner.class).values())) {
             @Override
             public Map<String, PersonDataSelection> select(PersonScope scope) {
                 var selected = new HashMap<>(super.select(scope));

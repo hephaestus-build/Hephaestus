@@ -3,95 +3,72 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
 @ExtendWith(OutputCaptureExtension.class)
 class WorkspaceSyncStarterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
-    private static final WorkspaceContext CONTEXT =
-            new WorkspaceContext(WORKSPACE, "team", "Team", AccountType.ORG, null, Set.of());
+    private static final WorkspaceResumedEvent RESUME = new WorkspaceResumedEvent(WORKSPACE);
 
-    /** Each start as the tool, whether it is a full sync, and the installation that the log lines name. */
-    private final List<String> started = new ArrayList<>();
+    @Mock
+    private WorkspaceEventScope scope;
 
     @Mock
     private ActiveConnections sources;
+
+    @Mock
+    private SyncRuns runs;
 
     private WorkspaceSyncStarter starter;
 
     @BeforeEach
     void setUp() {
-        starter = new WorkspaceSyncStarter(
-                sources, List.of(trigger(IntegrationKind.GITHUB), trigger(IntegrationKind.GITLAB)), mock());
-    }
-
-    private WorkspaceDataSyncTrigger trigger(IntegrationKind kind) {
-        return new WorkspaceDataSyncTrigger() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public void syncOnStartup(long workspaceId, boolean fullSync) {
-                var context = Objects.requireNonNull(WorkspaceContextHolder.getContext());
-                started.add(kind + " " + workspaceId + " " + fullSync + " " + context.installationId());
-            }
-
-            @Override
-            public void syncAllRepositories(long workspaceId) {
-                throw new AssertionError("The tool decides what a start syncs");
-            }
-
-            @Override
-            public void syncSingleSyncTarget(long syncTargetId) {
-                throw new AssertionError("A start names no repository");
-            }
-        };
+        starter = new WorkspaceSyncStarter(scope, sources, runs);
+        when(scope.admitted(WORKSPACE)).thenReturn(Optional.of(new WorkspaceEventScope.Admitted(WORKSPACE, "team")));
     }
 
     @Test
-    void shouldLeaveAStoredJobToItsServerAndAskForAnInitialGitHubReadOnResume() {
-        var runs = mock(SyncRuns.class);
-        var beans = new StaticListableBeanFactory(Map.of("runs", runs));
-        var stored = new WorkspaceSyncStarter(sources, List.of(), beans.getBeanProvider(SyncRuns.class));
+    void shouldSkipAWorkspaceThatPausedAgainOrLeftTheScope() {
+        when(scope.admitted(WORKSPACE)).thenReturn(Optional.empty());
+        starter.onResumed(RESUME);
+        verifyNoInteractions(sources, runs);
+    }
+
+    @Test
+    void shouldRequestAnInitialReadForAnAppInstallationWithoutAStoredToken() {
         var app = gitHubApp(1L, 7L);
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(app));
-        assertThat(stored.hasSource(WORKSPACE)).isFalse();
-        verifyNoInteractions(runs);
-
         when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
         when(runs.resumeType(IntegrationKind.GITHUB)).thenReturn(SyncJobType.INITIAL);
-        stored.start(CONTEXT, true);
+
+        starter.onResumed(RESUME);
 
         verify(runs)
                 .request(
@@ -105,69 +82,58 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
                         null);
     }
 
-    /** An app installation has no stored token to read. A second context would warn about a leak that is none. */
     @Test
-    void shouldStartAnAppInstallationWithoutAStoredToken(CapturedOutput output) {
+    void shouldEndTheResumeWhenTheWorkspaceDisappearsOrPausesBeforeAdmission(CapturedOutput output) {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
+        when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
+        when(runs.resumeType(IntegrationKind.GITHUB)).thenReturn(SyncJobType.INITIAL);
+        when(runs.request(any(), isNull()))
+                .thenThrow(new EntityNotFoundException("Workspace", WORKSPACE))
+                .thenThrow(new SyncStateConflictException("Paused"));
 
-        starter.start(CONTEXT, false);
+        starter.onResumed(RESUME);
+        starter.onResumed(RESUME);
 
-        assertThat(started).containsExactly("GITHUB 5 false 7");
-        assertThat(WorkspaceContextHolder.getContext()).isNull();
-        assertThat(output).contains("Completed monitoring").doesNotContain("Detected context overwrite");
+        verify(runs, times(2)).request(any(), isNull());
+        assertThat(output).doesNotContain("Failed to request sync on resume");
     }
 
     @Test
-    void shouldLogAFailedStartAndLeaveNoContext(CapturedOutput output) {
-        when(sources.findActive(WORKSPACE))
-                .thenThrow(new IllegalStateException("two active source connections"))
-                .thenReturn(Optional.of(gitHubApp(1L, 7L)));
-        var failing = new WorkspaceSyncStarter(sources, List.of(failingTrigger()), mock());
+    void shouldLogAFailedRequest(CapturedOutput output) {
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
+        when(runs.continues(IntegrationKind.GITHUB)).thenThrow(new IllegalStateException("fixture"));
 
-        failing.start(CONTEXT, true);
-        failing.start(CONTEXT, true);
+        starter.onResumed(RESUME);
 
-        assertThat(output)
-                .contains(
-                        "errorType=java.lang.IllegalStateException",
-                        "errorType=java.lang.UnsupportedOperationException");
-        assertThat(WorkspaceContextHolder.getContext()).isNull();
-    }
-
-    private WorkspaceDataSyncTrigger failingTrigger() {
-        return new WorkspaceDataSyncTrigger() {
-            @Override
-            public IntegrationKind kind() {
-                return IntegrationKind.GITHUB;
-            }
-
-            @Override
-            public void syncOnStartup(long workspaceId, boolean fullSync) {
-                throw new UnsupportedOperationException("The sync failed");
-            }
-
-            @Override
-            public void syncAllRepositories(long workspaceId) {}
-
-            @Override
-            public void syncSingleSyncTarget(long syncTargetId) {}
-        };
+        assertThat(output).contains("errorType=java.lang.IllegalStateException");
     }
 
     @Test
     void shouldStartATokenConnectionOnlyWhileItsTokenIsPresentAndReadable() {
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitLab(1L, 3L, "https://gitlab.example.org")));
+        var connection = gitLab(1L, 3L, "https://gitlab.example.org");
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(connection));
         when(sources.hasToken(WORKSPACE, IntegrationKind.GITLAB))
                 .thenReturn(false)
                 .thenThrow(new CredentialUnreadableException(1L, IntegrationKind.GITLAB, new IllegalStateException()))
                 .thenReturn(true);
 
-        starter.start(CONTEXT, true);
-        assertThat(started).as("missing").isEmpty();
-        starter.start(CONTEXT, true);
-        assertThat(started).as("unreadable").isEmpty();
-        starter.start(CONTEXT, true);
-        assertThat(started).containsExactly("GITLAB 5 true null");
+        starter.onResumed(RESUME);
+        starter.onResumed(RESUME);
+        verifyNoInteractions(runs);
+
+        when(runs.continues(IntegrationKind.GITLAB)).thenReturn(true);
+        when(runs.resumeType(IntegrationKind.GITLAB)).thenReturn(SyncJobType.RECONCILIATION);
+        starter.onResumed(RESUME);
+        verify(runs)
+                .request(
+                        new SyncJobRequest(
+                                WORKSPACE,
+                                connection.connectionId(),
+                                IntegrationKind.GITLAB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.LIFECYCLE,
+                                null),
+                        null);
     }
 
     /** An administrator can disconnect the source after the start found the workspace connected. */
@@ -175,22 +141,20 @@ class WorkspaceSyncStarterTest extends BaseUnitTest {
     void shouldStartNothingWithoutASource() {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
-        starter.start(CONTEXT, true);
+        starter.onResumed(RESUME);
 
-        assertThat(started).isEmpty();
-        assertThat(starter.hasSource(WORKSPACE)).isFalse();
+        verifyNoInteractions(runs);
     }
 
-    /** The end of a suspension starts a sync of its own. A refused credential does not end by itself. */
     @Test
-    void shouldLeaveOutOnlyASourceThatItsProviderSuspends() {
+    void shouldWaitForTheProviderToEndASuspension() {
         when(sources.findActive(WORKSPACE))
-                .thenReturn(Optional.of(gitHubApp(1L, 7L, ConnectionProblemType.PROVIDER_SUSPENDED)))
-                .thenReturn(Optional.of(gitHubApp(1L, 7L, ConnectionProblemType.CREDENTIAL_REFUSED)))
-                .thenReturn(Optional.of(gitHubApp(1L, 7L)));
+                .thenReturn(Optional.of(gitHubApp(1L, 7L, ConnectionProblemType.PROVIDER_SUSPENDED)));
+        when(runs.continues(IntegrationKind.GITHUB)).thenReturn(true);
 
-        assertThat(starter.hasSource(WORKSPACE)).as("suspended").isFalse();
-        assertThat(starter.hasSource(WORKSPACE)).as("refused").isTrue();
-        assertThat(starter.hasSource(WORKSPACE)).isTrue();
+        starter.onResumed(RESUME);
+
+        verify(runs).continues(IntegrationKind.GITHUB);
+        verifyNoMoreInteractions(runs);
     }
 }

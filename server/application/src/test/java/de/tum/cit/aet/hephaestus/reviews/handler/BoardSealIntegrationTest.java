@@ -137,12 +137,10 @@ class BoardSealIntegrationTest extends BaseIntegrationTest {
 
         assertThat(pin(sealing)).isEqualTo("BOARD");
         assertThat(owner.queryForMap(
-                        "SELECT owner_kind, board_id, account_id, disposition, job_id, admission_digest FROM mentor_event"
+                        "SELECT board_id, disposition, job_id, admission_digest FROM mentor_event"
                                 + " WHERE review_id = ? AND kind = 'REVIEW_SEALED'",
                         sealing.review()))
-                .containsEntry("owner_kind", "BOARD")
                 .containsEntry("board_id", board)
-                .containsEntry("account_id", null)
                 .containsEntry("disposition", "PENDING")
                 .containsEntry("job_id", sealing.job())
                 .containsEntry("admission_digest", DIGEST);

@@ -18,7 +18,7 @@ The model supplies structured data but has no tools and no authority to publish.
 The `operations.productfeedback` package owns the lifecycle and trust decisions.
 It owns input stripping, redaction, the prompt, output validation, routing, rendering, and the durable filing state.
 
-The `aimodels` module supplies the `DRAFT_REPORT` run kind in `aimodels.agent.productfeedback`.
+The `aimodels` module supplies the `DRAFT_REPORT` run kind in `aimodels.productfeedback`.
 It defines `ProductFeedbackDrafts` for the run and `ProductFeedbackDraftCalls` for the LLM proxy.
 The report service implements both interfaces. It owns the draft and decides whether to file the report.
 
@@ -380,8 +380,18 @@ A command whose report is already public still finishes.
 It leaves follow-up, **Make private**, withdrawal, and erasure cleanup active.
 An in-flight write finishes or reconciles under the normal rules.
 
-Erasure integrates with `PersonDataCatalog`, `AccountErasureContributor`, and `WorkspacePurgeContributor`.
-Before source rows are deleted, the same transaction turns the outbox action of each issue into its removal.
+`ReportDeletion` deletes reports for account erasure, workspace purge and the merge of an unclaimed account.
+The person data store passes the report IDs from its frozen selection to the same code.
+It counts the rows that the step deletes, so a replay counts a missing report as zero.
+
+Instance locks the filings first, then the reports, each in ID order.
+A report can have no filing because the person request erased it in an earlier step.
+Instance calls `ReportDraftCleanup.forgetDrafts` with the locked report IDs.
+AI removes the report IDs from the cost records and deletes the draft runs of those reports.
+Instance then deletes those same reports in the same transaction.
+The database refuses to delete an account or workspace while a report still refers to it as its owner.
+
+Before the filings go, `IssueErasure` turns the outbox action of each issue into its removal.
 The removal has no report text and no account identity.
 It keeps the report's ID, the marker, the repository, the issue number and node ID, and the time from which a search reads.
 [Removal of the issues of a report](./outbox.mdx#removal-of-the-issues-of-a-report) has the rules.

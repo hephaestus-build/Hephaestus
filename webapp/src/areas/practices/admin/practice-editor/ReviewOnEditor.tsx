@@ -228,7 +228,7 @@ function EventNode({
 			</span>
 			<span
 				className={cn(
-					"text-xs leading-tight",
+					"text-xs",
 					chosen ? "font-medium text-foreground" : "text-muted-foreground",
 					disabled && "opacity-70",
 				)}

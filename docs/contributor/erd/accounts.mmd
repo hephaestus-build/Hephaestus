@@ -232,7 +232,6 @@ erDiagram
         BIGINT id PK
         VARCHAR(200) name
         VARCHAR(2000) statement_url
-        BOOLEAN not_employer "NOT NULL"
         VARCHAR(4000) support_resources
         UUID revision "NOT NULL"
     }
@@ -255,21 +254,6 @@ erDiagram
     PasskeyRecoveryCode {
         VARCHAR(64) hash PK
         BIGINT account_id FK "NOT NULL"
-    }
-
-    PersonDataExternalRemoval {
-        UUID id PK
-        UUID action_id
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ enqueued_at "NOT NULL"
-        VARCHAR(48) last_code
-        VARCHAR(512) locator "NOT NULL"
-        VARCHAR(32) outcome
-        UUID removal_id UK "NOT NULL"
-        UUID request_id FK,UK "NOT NULL"
-        TIMESTAMPTZ resolved_at
-        VARCHAR(64) store "NOT NULL"
-        BIGINT workspace_id "NOT NULL"
     }
 
     PersonDataReplyDeletion {
@@ -360,7 +344,6 @@ erDiagram
     Account ||--o{ PasskeyChallenge : has
     Account ||--o{ PasskeyCredential : has
     Account ||--o{ PasskeyRecoveryCode : has
-    PersonDataRequest ||--o{ PersonDataExternalRemoval : has
     PersonDataRequest ||--o{ PersonDataReplyDeletion : has
     Account ||--o{ PersonDataRequest : has
 

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
-public record PracticeDefinitionOptionsDTO(List<PracticeItemTypeOptionDTO> itemTypes, String sourceContract) {
+public record PracticeDefinitionOptionsDTO(List<PracticeItemTypeOptionDTO> itemTypes) {
     public PracticeDefinitionOptionsDTO {
         itemTypes = List.copyOf(itemTypes);
     }

@@ -32,8 +32,7 @@ public class ActivityPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "t.user_id = ANY(:users)",
                         "workspace_id,user_id",
                         "workspace_id,user_id",
-                        "",
-                        -60),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -53,8 +52,7 @@ public class ActivityPersonDataCatalog implements PersonDataCatalog.WorkStores {
                 """,
                         "id,event_key,event_type,occurred_at,actor_id,workspace_id,repository_id,target_type,target_id,ingested_at",
                         "id",
-                        "",
-                        -50) {
+                        "") {
                     // While an erasure waits, a comment author correction can give a selected event to another person.
                     // That event stays. An event whose actor was only cleared can still be the erased person's.
                     @Override

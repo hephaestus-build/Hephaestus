@@ -46,10 +46,6 @@ public class WorkspaceSlugHistory {
     @NotBlank(message = "Old slug is required")
     private String oldSlug;
 
-    @Column(name = "new_slug", nullable = false, length = 64)
-    @NotBlank(message = "New slug is required")
-    private String newSlug;
-
     @Column(name = "changed_at", nullable = false)
     @NotNull(message = "Changed at timestamp is required")
     private Instant changedAt;

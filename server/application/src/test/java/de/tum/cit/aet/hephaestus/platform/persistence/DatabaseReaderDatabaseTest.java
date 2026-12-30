@@ -365,7 +365,7 @@ class DatabaseReaderDatabaseTest {
                 "SELECT body FROM public.feedback",
                 "SELECT count(*) FROM public.personal_goal",
                 "SELECT count(*) FROM public.account_export",
-                "SELECT count(*) FROM public.mentor_owner",
+                "SELECT count(*) FROM public.mentor_board_owner",
                 "SELECT count(*) FROM public.account",
             })
     void shouldRefuseTheReaderWhenItReadsAColumnOutsideTheAllowlist(String statement) throws SQLException {

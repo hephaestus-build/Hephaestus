@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,12 +39,8 @@ export function ConversationTimelineSkeleton({
 		return null;
 	}
 	return (
-		<div aria-busy="true">
-			<span className="sr-only">{label}</span>
-			<div
-				className="mx-auto flex w-full max-w-3xl flex-col gap-6 overflow-hidden px-4 py-6"
-				aria-hidden
-			>
+		<LoadingRegion label={label}>
+			<div className="mx-auto flex w-full max-w-3xl flex-col gap-6 overflow-hidden px-4 py-6">
 				{Array.from({ length: rows }, (_, index) => LINES[index % LINES.length] ?? LINES[0]).map(
 					(lines, index) => (
 						<Message key={index}>
@@ -62,6 +59,6 @@ export function ConversationTimelineSkeleton({
 					),
 				)}
 			</div>
-		</div>
+		</LoadingRegion>
 	);
 }

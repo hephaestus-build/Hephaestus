@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcess
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -131,6 +132,8 @@ public class GitLabProjectSyncService {
                                     .orElse(null)));
         } catch (GitLabSyncException e) {
             return Optional.empty();
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error(
                     "Failed to sync project: scopeId={}, projectPath={}", scopeId, sanitizeForLog(projectFullPath), e);

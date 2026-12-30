@@ -7,12 +7,12 @@ import static org.mockito.Mockito.mock;
 
 import com.jayway.jsonpath.JsonPath;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.client.reactive.MockClientHttpRequest;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -102,7 +103,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
 
     private static void assertStopsAfterFirstAttempt(OutlineApiClient client, AtomicInteger calls) {
         var access = mock(OutlineKeys.class);
-        var grant = new DocumentGrant(
+        var grant = OutlineClientFixture.access(
                 42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
         doAnswer(_ -> {
                     if (calls.get() > 0) throw new ConnectionEndedException(42L);
@@ -140,6 +141,72 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         assertThat(client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID, Supplier::get))
                 .isEmpty();
         assertThat(calls).hasValue(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"data\":null}", "{\"data\":[{}]}", "{\"data\":[{\"id\":\" \"}]}"})
+    void shouldRejectAnIncompleteCollectionPage(String second) {
+        var client = clientAnswering(page -> page == 0 ? fullPage(0) : second, new AtomicInteger());
+        assertThatThrownBy(() -> client.listCollections(SERVER_URL, TOKEN, Person.REGISTRATION))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"data\":null}"})
+    void shouldRejectAMissingDocumentTree(String body) {
+        var client = clientAnswering(page -> body, new AtomicInteger());
+        assertThatThrownBy(() -> client.listCollectionDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
+                .isInstanceOf(OutlineApiException.class);
+    }
+
+    @Test
+    void shouldAcceptAnEmptyDocumentTree() {
+        var client = clientAnswering(page -> "{\"data\":[]}", new AtomicInteger());
+        assertThat(client.listCollectionDocuments(SERVER_URL, TOKEN, COLLECTION_ID))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldShareOneDeadlineAcrossRegistrationPages() {
+        var clock = MutableClock.atFixedInstant();
+        var calls = new AtomicInteger();
+        var client = OutlineClientFixture.client(
+                request -> {
+                    clock.advance(Duration.ofSeconds(5));
+                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                            .header("Content-Type", "application/json")
+                            .body(fullPage(calls.getAndIncrement()))
+                            .build());
+                },
+                clock,
+                SERVER_URL);
+
+        assertThatThrownBy(() -> client.listCollections(SERVER_URL, TOKEN, Person.REGISTRATION))
+                .isInstanceOf(OutlineApiException.class)
+                .hasMessageContaining("timed out");
+        assertThat(calls).hasValue(3);
+    }
+
+    @Test
+    void shouldKeepTheLastAnswerForACollectionThatMovesToTheNextPage() {
+        var client = clientAnswering(
+                page -> page == 0 ? fullPage(0) : "{\"data\":[{\"id\":\"doc-0-99\",\"name\":\"updated\"}]}",
+                new AtomicInteger());
+        var rows = client.listCollections(SERVER_URL, TOKEN, Supplier::get);
+        assertThat(rows).hasSize(PAGE_LIMIT);
+        assertThat(rows.getLast().getName()).isEqualTo("updated");
+    }
+
+    @Test
+    void shouldStopAtThePageCapOnlyForThePicker() {
+        var calls = new AtomicInteger();
+        var full = fullPage(0);
+        var client = clientAnswering(page -> full, calls);
+        assertThat(client.listCollections(SERVER_URL, TOKEN, Person.PICKER)).hasSize(PAGE_LIMIT);
+        assertThat(calls).hasValue(5);
+        assertThatThrownBy(() -> client.listCollections(SERVER_URL, TOKEN, Supplier::get))
+                .isInstanceOf(OutlineApiException.class)
+                .hasMessageContaining("page limit");
     }
 
     @Test

@@ -124,6 +124,13 @@ class ProviderCouplingArchTest {
     @Test
     void shouldTreatOnlyTheFoldersOfOneToolAsAdaptersInConnections() {
         var connections = ROOT.resolve(CONNECTIONS);
+        var contract = connections.resolve("contract");
+        var outline = contract.resolve("outline").resolve("Probe.java");
+        assertThat(ownContract(outline, "OUTLINE")).isTrue();
+        assertThat(ownContract(outline, "GITHUB")).isFalse();
+        assertThat(ownContract(contract.resolve("Probe.java"), "OUTLINE")).isFalse();
+        assertThat(ownContract(connections.resolve("connection").resolve("Probe.java"), "OUTLINE"))
+                .isFalse();
         assertThat(inSharedConnections(connections.resolve("Probe.java"))).isTrue();
         assertThat(inSharedConnections(connections.resolve("connection").resolve("Probe.java")))
                 .isTrue();
@@ -240,7 +247,9 @@ class ProviderCouplingArchTest {
                 String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
                         .toString()
                         .replace('\\', '/');
-                names(unit, provider).forEach(name -> entries.add(file + " " + name));
+                names(unit, provider).stream()
+                        .filter(name -> !ownContract(Path.of(file), name))
+                        .forEach(name -> entries.add(file + " " + name));
             }
         }
         return entries;
@@ -255,7 +264,15 @@ class ProviderCouplingArchTest {
         }
     }
 
-    /** The folder of a tool lies directly in Connections, or in its folder for source control. */
+    /** A contract may name only the tool of its own folder. The parent contract belongs to the core. */
+    private static boolean ownContract(Path file, String name) {
+        return PROVIDERS.contains(name)
+                && ROOT.resolve(CONNECTIONS)
+                        .resolve("contract")
+                        .resolve(name.toLowerCase(Locale.ROOT))
+                        .equals(file.getParent());
+    }
+
     private static boolean inSharedConnections(Path source) {
         Path connections = ROOT.resolve(CONNECTIONS);
         if (!source.startsWith(connections)) return false;

@@ -85,7 +85,7 @@ function DescriptionListRow({
 				)}
 				{label}
 			</dt>
-			<dd className={cn("min-w-0", icon && "col-start-2 leading-relaxed")}>{children}</dd>
+			<dd className={cn("min-w-0", icon && "col-start-2")}>{children}</dd>
 		</div>
 	);
 }

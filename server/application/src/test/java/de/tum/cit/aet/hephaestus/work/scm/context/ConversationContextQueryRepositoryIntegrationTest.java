@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -43,6 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
@@ -278,10 +280,12 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
                     .singleElement()
                     .extracting(ConversationWorkQuery.RequestedReview::repository)
                     .isEqualTo(gitLab.repository().getNameWithOwner());
-            assertThat(work.findPendingReviewRequestPrs(gitLab.scope().getId(), unlinkedId))
-                    .isEmpty();
-            assertThat(work.findPendingReviewRequestPrs(gitHub.scope().getId(), accountId))
-                    .isEmpty();
+            assertThatThrownBy(() ->
+                            work.findPendingReviewRequestPrs(gitLab.scope().getId(), unlinkedId))
+                    .isInstanceOf(NoSuchElementException.class);
+            assertThatThrownBy(() ->
+                            work.findPendingReviewRequestPrs(gitHub.scope().getId(), accountId))
+                    .isInstanceOf(NoSuchElementException.class);
             var now = Instant.now();
             assertThat(work.reach(gitLab.scope().getId(), unlinkedId))
                     .isEqualTo(ConversationWorkQuery.Reach.NOT_LINKED);
@@ -326,8 +330,8 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             assertThat(row.createdAt()).isEqualTo(opened);
             assertThat(row.updatedAt()).isEqualTo(opened.plus(Duration.ofDays(2)));
             assertThat(row.labels()).isEmpty();
-            assertThat(work.findAssignedOpenIssues(gitHub.scope().getId(), accountId))
-                    .isEmpty();
+            assertThatThrownBy(() -> work.findAssignedOpenIssues(gitHub.scope().getId(), accountId))
+                    .isInstanceOf(NoSuchElementException.class);
         }
 
         @Test

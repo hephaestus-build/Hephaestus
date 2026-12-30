@@ -274,7 +274,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
         slugHistory.setWorkspace(workspace);
         slugHistory.setOldSlug("old-" + slug);
-        slugHistory.setNewSlug(slug);
         slugHistory.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(slugHistory);
 
@@ -357,12 +356,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO auth_event(workspace_id, account_id, event_type, result)
                 VALUES (?, ?, 'MCP_CLIENT_APPROVED', 'SUCCESS')
                 """, ws, accountId);
-        UUID share = UUID.randomUUID();
         UUID usage = UUID.randomUUID();
-        jdbcTemplate.update("""
-                INSERT INTO support_share(id, account_id, recipient_account_id, workspace_id, turn_id, created_at, expires_at)
-                VALUES (?, ?, ?, ?, ?, now(), now() + interval '1 day')
-                """, share, accountId, persistAccount("Recipient").getId(), ws, UUID.randomUUID());
         jdbcTemplate.update("""
                 INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, model_kind, started_at, occurred_at)
                 VALUES (?, ?, 'PRACTICE_REVIEW', 'REVIEW_JOB', ?, 'CHAT', now(), now())
@@ -406,12 +400,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_call_permit", // A closed call still counts against its pool's rate limit.
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
-                        "person_data_external_removal", // The same applies to a mentor post.
                         "review_settings", // The scope modes stay with the workspace and name no person.
                         "feedback_settings", // It stays with the row of the workspace and names no person.
                         "practice_settings", // It stays with the row of the workspace and names no person.
-                        "restore_target_read", // A restore records which provider targets it checked.
-                        "support_share"); // The recipient record stays until the share expires.
+                        "restore_target_read"); // A restore records which provider targets it checked.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT bool_and(state = 'DISCONNECTED') FROM connection WHERE workspace_id = ?",
@@ -428,9 +420,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(jdbcTemplate.queryForList(
                         "SELECT id FROM llm_usage_event WHERE workspace_id = ? AND id = ?", UUID.class, ws, usage))
                 .containsExactly(usage);
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT id FROM support_share WHERE workspace_id = ? AND id = ?", UUID.class, ws, share))
-                .containsExactly(share);
         assertThat(jdbcTemplate.queryForList(
                         "SELECT id FROM agent_action WHERE id = ? AND workspace_id IS NULL",
                         UUID.class,
@@ -648,11 +637,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 VALUES (?, ?, ?, 'reply', now())
                 """, UUID.randomUUID(), workspaceId, request);
         jdbcTemplate.update("""
-                INSERT INTO person_data_external_removal(id, workspace_id, request_id, locator, created_at,
-                    enqueued_at, store, removal_id)
-                VALUES (?, ?, ?, 'post', now(), now(), 'mentor_effect', ?)
-                """, UUID.randomUUID(), workspaceId, request, UUID.randomUUID());
-        jdbcTemplate.update("""
                 INSERT INTO restore_target_read(workspace_id, provider_target, barrier_held_since, read_at)
                 VALUES (?, 'gitlab:77!42', now(), now())
                 """, workspaceId);
@@ -856,7 +840,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
             slugHistory.setWorkspace(workspace);
             slugHistory.setOldSlug("old-cleanup");
-            slugHistory.setNewSlug("cleanup-ws");
             slugHistory.setChangedAt(Instant.now());
             workspaceSlugHistoryRepository.save(slugHistory);
 

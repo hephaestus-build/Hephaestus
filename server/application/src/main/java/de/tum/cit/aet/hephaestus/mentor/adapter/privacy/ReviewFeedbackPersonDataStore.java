@@ -22,12 +22,6 @@ record ReviewFeedbackPersonDataStore(NamedParameterJdbcTemplate jdbc, ObjectMapp
         return "review_feedback";
     }
 
-    @Override
-    public int getOrder() {
-        // After the feedback (-180), whose writers lock it before this record.
-        return -179;
-    }
-
     /** Live: a review that ends or a text that is written after the admission changes the records. */
     @Override
     public boolean selectionMustStayUnchanged() {

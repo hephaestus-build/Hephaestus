@@ -91,10 +91,7 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Loading preview").parentElement).toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
+		await expect(await canvas.findByText("Loading preview")).toHaveAttribute("role", "status");
 		await expect(canvas.getByRole("button", { name: "Preview data" })).toBeDisabled();
 	},
 });
@@ -373,32 +370,6 @@ export const WaitingForSlack = meta.story({
 			}),
 		).toBeVisible();
 		await expect(canvas.getByText(/up to 24 hours/u)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
-	},
-});
-
-/** The erasure waits for the mentor to remove the person's own Slack posts. */
-export const WaitingForMentorPosts = meta.story({
-	args: {
-		state: {
-			...ready,
-			request: {
-				...request,
-				state: "ERASING",
-				waitingFor: "MENTOR_RETRACT",
-				stores: stores("NOT_DONE", ["practice_result"]),
-				externalDeliveries: [
-					{ workspaceId: 7, locator: "slack:T1/D1/1700000001.000200", handler: "HEPHAESTUS" },
-				],
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Waiting for Slack to confirm deletion", {
-				selector: "[data-slot=card-title]",
-			}),
-		).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
 	},
 });

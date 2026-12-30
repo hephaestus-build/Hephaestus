@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -131,7 +132,7 @@ public class GitLabIssueTypeSyncService {
         } catch (ConnectionEndedException e) {
             log.info("Stopped issue type sync: reason=connectionEnded, scopeId={}", scopeId);
             return 0;
-        } catch (DataAccessException | TransactionException e) {
+        } catch (SyncRunLostException | DataAccessException | TransactionException e) {
             // A failed write is not a GitLab error: the caller sees it, as it did when the sync ran in one transaction.
             throw e;
         } catch (Exception e) {

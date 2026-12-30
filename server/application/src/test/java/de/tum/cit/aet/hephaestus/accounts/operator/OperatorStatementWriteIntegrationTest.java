@@ -71,12 +71,12 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                 workspace.getId(),
                 ownerId);
 
-        put(null, "\"none\"", statement("Example University", null, true, null))
+        put(null, "\"none\"", statement("Example University", null, null))
                 .expectStatus()
                 .isUnauthorized()
                 .expectBody(Void.class);
         for (long accountId : new long[] {memberId, ownerId}) {
-            put("mock-jwt-member-" + accountId, "\"none\"", statement("Example University", null, true, null))
+            put("mock-jwt-member-" + accountId, "\"none\"", statement("Example University", null, null))
                     .expectStatus()
                     .isForbidden()
                     .expectBody(Void.class);
@@ -89,14 +89,13 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldInsertTheRowOnTheFirstSaveAndLeaveTheOtherSettingsAlone() {
         OperatorStatementSettingsDTO initial = get();
-        assertThat(initial).isEqualTo(new OperatorStatementSettingsDTO(null, null, false, null, "\"none\""));
+        assertThat(initial).isEqualTo(new OperatorStatementSettingsDTO(null, null, null, "\"none\""));
 
         OperatorStatementSettingsDTO saved = save(
                 initial.etag(),
-                statement(" Example University ", "https://example.org/operator", true, "Ask the counselling service"));
+                statement(" Example University ", "https://example.org/operator", "Ask the counselling service"));
 
         assertThat(saved.name()).isEqualTo("Example University");
-        assertThat(saved.notEmployer()).isTrue();
         assertThat(saved.etag()).isNotEqualTo(initial.etag());
         assertThat(SilentModeRows.exists(jdbc)).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public_usage_policy WHERE id = 1", Long.class))
@@ -104,29 +103,24 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldRecordOneEventWithTheOldAndNewDeclarationAndNoneForAnUnchangedSave() {
-        OperatorStatementSettingsDTO declared = save(get().etag(), statement("Example University", null, true, null));
+    void shouldRecordOneEventForAChangeAndNoneForAnUnchangedSave() {
+        OperatorStatementSettingsDTO saved = save(get().etag(), statement("Example University", null, null));
 
-        OperatorStatementSettingsDTO withdrawn =
-                save(declared.etag(), statement("Example University", null, false, null));
-        save(withdrawn.etag(), statement("Example University", null, false, null));
+        save(saved.etag(), statement("Example University", null, null));
         AuditedRequestCheck.acceptUnchanged(OperatorStatementAdminController.class, "update");
 
-        assertThat(events())
-                .containsExactly(
-                        "{\"previousNotEmployer\":false,\"notEmployer\":true}",
-                        "{\"previousNotEmployer\":true,\"notEmployer\":false}");
-        assertThat(get().etag()).isEqualTo(withdrawn.etag());
+        assertThat(events()).hasSize(1);
+        assertThat(get().etag()).isEqualTo(saved.etag());
     }
 
     @Test
     void shouldClearATextThatIsNullOrBlank() {
         OperatorStatementSettingsDTO saved =
-                save(get().etag(), statement("Example University", "https://example.org/operator", false, "Help text"));
+                save(get().etag(), statement("Example University", "https://example.org/operator", "Help text"));
 
-        OperatorStatementSettingsDTO cleared = save(saved.etag(), statement("  ", null, false, "\n"));
+        OperatorStatementSettingsDTO cleared = save(saved.etag(), statement("  ", null, "\n"));
 
-        assertThat(cleared).isEqualTo(new OperatorStatementSettingsDTO(null, null, false, null, cleared.etag()));
+        assertThat(cleared).isEqualTo(new OperatorStatementSettingsDTO(null, null, null, cleared.etag()));
     }
 
     @ParameterizedTest
@@ -140,7 +134,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
                 "https://exa mple.org",
             })
     void shouldRefuseAStatementUrlThatIsNotAWebAddress(String url) {
-        put(admin(), get().etag(), statement("Example University", url, false, null))
+        put(admin(), get().etag(), statement("Example University", url, null))
                 .expectStatus()
                 .isBadRequest()
                 .expectBody()
@@ -150,63 +144,43 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(get().statementUrl()).isNull();
     }
 
-    @Test
-    void shouldRefuseTheDeclarationWithoutANameAfterTrimmingIt() {
-        put(admin(), get().etag(), statement("   ", null, true, null))
-                .expectStatus()
-                .isBadRequest()
-                .expectBody()
-                .jsonPath("$.detail")
-                .value(detail -> assertThat((String) detail).contains("who runs this server"));
-
-        assertThat(get().notEmployer()).isFalse();
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"name", "statementUrl", "notEmployer", "supportResources"})
+    @ValueSource(strings = {"name", "statementUrl", "supportResources"})
     void shouldRefuseABodyWithoutEveryKey(String missing) {
-        ObjectNode body = statement("Example University", null, false, null);
+        ObjectNode body = statement("Example University", null, null);
         body.remove(missing);
 
         put(admin(), get().etag(), body).expectStatus().isBadRequest().expectBody(Void.class);
     }
 
     @Test
-    void shouldRefuseANullDeclaration() {
-        put(admin(), get().etag(), statement("Example University", null, null, null))
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
-    }
-
-    @Test
     void shouldRequireTheCurrentRevision() {
         OperatorStatementSettingsDTO initial = get();
-        save(initial.etag(), statement("Example University", null, true, null));
+        save(initial.etag(), statement("Example University", null, null));
 
-        put(admin(), null, statement("Example University", null, false, null))
+        put(admin(), null, statement("Other University", null, null))
                 .expectStatus()
                 .isEqualTo(428)
                 .expectBody(Void.class);
-        put(admin(), initial.etag(), statement("Example University", null, false, null))
+        put(admin(), initial.etag(), statement("Other University", null, null))
                 .expectStatus()
                 .isEqualTo(412)
                 .expectBody(Void.class);
 
-        assertThat(get().notEmployer()).isTrue();
+        assertThat(get().name()).isEqualTo("Example University");
     }
 
     /** A counter would give the first change after a restore the tag of the change that the restore took away. */
     @Test
     void shouldRefuseAFormLoadedFromAChangeThatARestoreTookAway() {
-        OperatorStatementSettingsDTO inBackup = save(get().etag(), statement("Example University", null, true, null));
+        OperatorStatementSettingsDTO inBackup = save(get().etag(), statement("Example University", null, null));
         UUID revision = jdbc.queryForObject("SELECT revision FROM operator_statement WHERE id = 1", UUID.class);
-        OperatorStatementSettingsDTO lost = save(inBackup.etag(), statement("Lost University", null, true, null));
+        OperatorStatementSettingsDTO lost = save(inBackup.etag(), statement("Lost University", null, null));
 
         jdbc.update("UPDATE operator_statement SET name = 'Example University', revision = ? WHERE id = 1", revision);
-        save(inBackup.etag(), statement("New University", null, true, null));
+        save(inBackup.etag(), statement("New University", null, null));
 
-        put(admin(), lost.etag(), statement("Lost University", null, false, null))
+        put(admin(), lost.etag(), statement("Lost University", null, null))
                 .expectStatus()
                 .isEqualTo(412)
                 .expectBody(Void.class);
@@ -217,7 +191,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseTheSecondOfTwoSavesAtTheSameTime(boolean rowExists) throws Exception {
-        if (rowExists) save(get().etag(), statement("Example University", null, false, null));
+        if (rowExists) save(get().etag(), statement("Example University", null, null));
         String read = get().etag();
         int eventsBefore = events().size();
         long otherId =
@@ -225,12 +199,12 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
         var first = HeldTransaction.holdIn(transactions, jdbc, () -> {
             actAs(adminId);
             service.update(
-                    new OperatorStatementService.Change("First University", null, true, null),
+                    new OperatorStatementService.Change("First University", null, null),
                     EntityTagPrecondition.parse(read));
         });
 
         var second = CompletableFuture.supplyAsync(
-                () -> put("mock-jwt-admin-" + otherId, read, statement("Second University", null, true, null))
+                () -> put("mock-jwt-admin-" + otherId, read, statement("Second University", null, null))
                         .expectBody(Void.class)
                         .returnResult()
                         .getStatus()
@@ -245,10 +219,10 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldSaveAFormLoadedBeforeAnotherAdminChangedThePublicUsagePage() {
-        OperatorStatementSettingsDTO loaded = save(get().etag(), statement("Example University", null, false, null));
+        OperatorStatementSettingsDTO loaded = save(get().etag(), statement("Example University", null, null));
         jdbc.update("INSERT INTO public_usage_policy (id, public_usage_allowed, version) VALUES (1, TRUE, 3)");
 
-        save(loaded.etag(), statement("Example University", null, true, null));
+        save(loaded.etag(), statement("Other University", null, null));
 
         assertThat(jdbc.queryForObject(
                         "SELECT public_usage_allowed AND version = 3 FROM public_usage_policy", Boolean.class))
@@ -278,15 +252,11 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
 
     /** A JSON object that keeps its null keys, which the application's own mapper would leave out. */
     private static ObjectNode statement(
-            @Nullable String name,
-            @Nullable String statementUrl,
-            @Nullable Boolean notEmployer,
-            @Nullable String supportResources) {
+            @Nullable String name, @Nullable String statementUrl, @Nullable String supportResources) {
         return JsonMapper.shared()
                 .createObjectNode()
                 .put("name", name)
                 .put("statementUrl", statementUrl)
-                .put("notEmployer", notEmployer)
                 .put("supportResources", supportResources);
     }
 

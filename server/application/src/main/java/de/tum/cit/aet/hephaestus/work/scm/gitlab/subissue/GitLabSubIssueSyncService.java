@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -219,6 +220,8 @@ public class GitLabSubIssueSyncService {
             return unknownHierarchyIssueIds.isEmpty()
                     ? SyncResult.completed(totalLinked)
                     : SyncResult.abortedError(totalLinked);
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.warn("Failed sub-issue sync: project={}", safeProjectPath, e);
             return SyncResult.abortedError(totalLinked);

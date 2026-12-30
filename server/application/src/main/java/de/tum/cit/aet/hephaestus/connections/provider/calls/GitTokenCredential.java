@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import java.net.URI;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -15,8 +16,8 @@ public final class GitTokenCredential implements GitCredential {
     private final String token;
     private final String cloneUrl;
     private final Consumer<String> apiRead;
-    private final GitCredentialSource source;
-    private final long workspaceId;
+    private final Supplier<GitAccess> reload;
+    private final Consumer<RuntimeException> checkFailure;
 
     /**
      * @param apiRead reads the repository at this path with the credential that the connection has then
@@ -24,11 +25,20 @@ public final class GitTokenCredential implements GitCredential {
      */
     public GitTokenCredential(
             String token, String cloneUrl, Consumer<String> apiRead, GitCredentialSource source, long workspaceId) {
+        this(token, cloneUrl, apiRead, () -> source.find(workspaceId, cloneUrl), _ -> {});
+    }
+
+    public GitTokenCredential(
+            String token,
+            String cloneUrl,
+            Consumer<String> apiRead,
+            Supplier<GitAccess> reload,
+            Consumer<RuntimeException> checkFailure) {
         this.token = token;
         this.cloneUrl = cloneUrl;
         this.apiRead = apiRead;
-        this.source = source;
-        this.workspaceId = workspaceId;
+        this.reload = reload;
+        this.checkFailure = checkFailure;
     }
 
     @Override
@@ -40,7 +50,7 @@ public final class GitTokenCredential implements GitCredential {
     public GitRefusal afterRefusal() {
         var reason = reason();
         // After the read, because the read also drops an installation token that GitHub ended.
-        return switch (source.find(workspaceId, cloneUrl)) {
+        return switch (reload.get()) {
             case GitAccess.Granted(GitTokenCredential now) when now.token.equals(token) -> reason;
             case GitAccess.Granted(GitCredential now) -> new GitRefusal.Renewed(now);
             case GitAccess.None _, GitAccess.Unavailable _ -> GitRefusal.Reason.UNKNOWN;
@@ -57,6 +67,7 @@ public final class GitTokenCredential implements GitCredential {
         } catch (WebClientResponseException.Forbidden | WebClientResponseException.NotFound e) {
             return GitRefusal.Reason.REPOSITORY;
         } catch (RuntimeException e) {
+            checkFailure.accept(e);
             return GitRefusal.Reason.UNKNOWN;
         }
     }

@@ -1206,14 +1206,16 @@ export const zFeedbackCardCopyState = z.enum([
 ]);
 
 /**
- * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
+ * The facts of a check that a workspace admin reads.
  */
 export const zFeedbackCheckFacts = z.object({
 	approvalCurrent: z.boolean(),
 	currentVersion: z.boolean(),
+	deliveryEnabled: z.boolean(),
 	evidenceAllowed: z.boolean(),
 	inScope: z.boolean(),
 	incorrectBasis: z.boolean(),
+	modelAllowed: z.boolean(),
 	writeStarted: z.boolean(),
 });
 
@@ -2823,6 +2825,7 @@ export const zMcpConsentRequestMcpConsentRefusal = z.enum([
 export const zMcpConsentRequest = z.object({
 	clientHost: z.string(),
 	clientName: z.string(),
+	currentScopes: z.array(z.string()),
 	id: z.uuid(),
 	loopbackRedirect: z.boolean(),
 	passkeyRequired: z.boolean(),
@@ -3000,12 +3003,11 @@ export const zOpenQuestion = z.object({
 });
 
 /**
- * What the operator of this server says about itself, for every person who uses it (ADR 0125 decision 10). A null value
+ * What the operator of this server says about itself, for every person who uses it. A null value
  * is one the operator has not set.
  */
 export const zOperatorStatement = z.object({
 	name: z.string().optional(),
-	notEmployer: z.boolean(),
 	statementUrl: z.string().optional(),
 	supportResources: z.string().optional(),
 });
@@ -3016,7 +3018,6 @@ export const zOperatorStatement = z.object({
 export const zOperatorStatementSettings = z.object({
 	etag: z.string(),
 	name: z.string().optional(),
-	notEmployer: z.boolean(),
 	statementUrl: z.string().optional(),
 	supportResources: z.string().optional(),
 });
@@ -3265,11 +3266,7 @@ export const zPersonDataStore = z.object({
 	state: zPersonDataAdminPersonDataStoreState,
 });
 
-export const zPersonDataWaitingFor = z.enum([
-	"SLACK_REPLY_DELETION",
-	"MENTOR_RETRACT",
-	"OPEN_WRITES",
-]);
+export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION", "OPEN_WRITES"]);
 
 export const zPersonalAiScopeRequest = z.object({
 	aiChoice: zAiChoice,
@@ -4274,6 +4271,8 @@ export const zOffsetPageDtoProviderResourceCleanup = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zPublicActivityAnswer = z.enum(["NOT_ANSWERED", "SHOWN", "HIDDEN"]);
+
 export const zPublicActivityChoice = z.object({
 	visible: z.boolean(),
 });
@@ -4397,39 +4396,26 @@ export const zPublicAddress = z.object({
 });
 
 /**
- * The figures of one released half-year. Each is rounded down, and null when it is not published. No figure counts
- * one workspace or one person.
+ * The three totals of the public usage page. Trials count nowhere.
  */
 export const zPublicUsageFigures = z.object({
-	feedbackDelivered: z.int().optional(),
-	practiceReviews: z.int().optional(),
-	reviewedPeople: z.int().optional(),
-	reviewedWork: z.int().optional(),
-	workspaces: z.int().optional(),
+	reviewedPeople: z.int(),
+	reviewedWork: z.int(),
+	workspaces: z.int(),
 });
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zPublicUsageStatus = z.string();
-
-/**
- * One released half-year of the public usage page.
- */
-export const zPublicUsagePeriod = z.object({
-	figures: zPublicUsageFigures,
-	firstDay: z.iso.date().pipe(z.coerce.date()),
-	lastDay: z.iso.date().pipe(z.coerce.date()),
-	period: z.string(),
-	releasedOn: z.iso.date().pipe(z.coerce.date()),
-	status: zPublicUsageStatus,
-});
-
-/**
- * Every released half-year of the public usage page, newest first (ADR 0153).
+ * The totals of this instance today. <code>figures</code> is absent while fewer than 5 developers had work reviewed.
  */
 export const zPublicUsage = z.object({
-	periods: z.array(zPublicUsagePeriod),
+	figures: zPublicUsageFigures.optional(),
+});
+
+/**
+ * The instance admin's view of the public usage page: whether it is on.
+ */
+export const zPublicUsagePolicy = z.object({
+	allowed: z.boolean(),
 });
 
 /**
@@ -4517,7 +4503,6 @@ export const zPracticeReadSource = z.object({
 });
 
 export const zPracticeReads = z.object({
-	contract: z.string(),
 	sources: z.array(zPracticeReadSource),
 });
 
@@ -5053,6 +5038,16 @@ export const zResultMark = z.object({
 });
 
 export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]);
+
+export const zExpectedAnswer = z.object({
+	outcome: zResultOutcome,
+	setAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	setByAccountId: z.int().nullable(),
+});
+
+export const zExpectedAnswerRequest = z.object({
+	outcome: zResultOutcome,
+});
 
 export const zResultSort = z.enum(["NEWEST", "OLDEST", "ACTIONABILITY"]);
 
@@ -6289,6 +6284,7 @@ export const zSavePersonalGoal = z.object({
 export const zSavedCase = z.object({
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	caseRef: z.uuid(),
+	expected: zExpectedAnswer.nullable(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	itemId: z.string(),
 	itemVersion: z.string(),
@@ -6764,6 +6760,15 @@ export const zSlackMonitoredChannel = z.object({
 	id: z.string().regex(/^[1-9][0-9]*$/),
 	slackChannelId: z.string(),
 	slackTeamId: z.string(),
+});
+
+/**
+ * A person whose Slack messages Hephaestus does not read, because they opted out
+ */
+export const zSlackOptOut = z.object({
+	name: z.string().nullable(),
+	optedOutAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	slackUserId: z.string(),
 });
 
 /**
@@ -7803,11 +7808,10 @@ export const zUpdateNotificationPreferences = z.object({
 
 /**
  * The whole statement. Every key is required, also as null: a form that leaves one out is refused, and never clears
- * or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.
+ * or keeps a value by accident.
  */
 export const zUpdateOperatorStatementRequest = z.object({
 	name: z.string().min(0).max(200).nullable(),
-	notEmployer: z.boolean(),
 	statementUrl: z.string().min(0).max(2000).nullable(),
 	supportResources: z.string().min(0).max(4000).nullable(),
 });
@@ -8004,28 +8008,6 @@ export const zUpdateWorkspacePublicActivityRequest = z.object({
 export const zUpdatedLaterCard = z.object({
 	copyState: z.enum(["UPDATED_LATER"]),
 	item: zItemRef,
-});
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zUsageFigure = z.string();
-
-/**
- * A withdrawn period, or one withdrawn figure of it.
- */
-export const zPublicUsageWithdrawal = z.object({
-	figure: zUsageFigure.optional(),
-	period: z.string().regex(/\d{4}-(04|10)/),
-});
-
-/**
- * The instance admin's view of the public usage page: whether it is on, and each withdrawal.
- */
-export const zPublicUsagePolicy = z.object({
-	allowed: z.boolean(),
-	withdrawals: z.array(zPublicUsageWithdrawal),
-	withdrawalsUnreadable: z.boolean(),
 });
 
 /**
@@ -8247,7 +8229,6 @@ export const zPracticeItemTypeOption = z.object({
 
 export const zPracticeDefinitionOptions = z.object({
 	itemTypes: z.array(zPracticeItemTypeOption),
-	sourceContract: z.string(),
 });
 
 export const zVerifyPasskeyRequest = z.object({
@@ -8404,16 +8385,6 @@ export const zOwnMentoringPlan = z.object({
 export const zSaveMentoringPlanDraftRequest = z.object({
 	draft: zMentoringPlanDocument,
 	revision: z.int(),
-});
-
-/**
- * A withdrawal request: one figure of a period, or the whole period, said explicitly. A body that names neither, such
- * as one with a misspelled field, is refused, so a typo can never withdraw a whole period for good.
- */
-export const zWithdrawPublicUsage = z.object({
-	figure: zUsageFigure.optional(),
-	period: z.string().regex(/\d{4}-(04|10)/),
-	wholePeriod: z.boolean().optional(),
 });
 
 /**
@@ -9019,7 +8990,7 @@ export const zWorkspaceMembership = z.object({
 	inReviewScope: z.boolean(),
 	joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	leftAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	publicActivityAnswered: z.boolean().nullable(),
+	publicActivity: zPublicActivityAnswer.nullable(),
 	role: zMembershipWorkspaceRole,
 	roleSource: zMembershipRoleSource,
 });

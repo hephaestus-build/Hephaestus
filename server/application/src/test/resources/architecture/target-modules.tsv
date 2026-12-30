@@ -19,7 +19,6 @@ accounts	Accounts
 accounts.identity.spi.CapabilityImplementation	Workspaces
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
-accounts.privacy.spi.RestoredPersonalContextGrants	Mentor
 agentruns	AI
 aimodels	AI
 calibration	Reviews
@@ -36,7 +35,6 @@ connections.connection.ConnectionProblemChangedEvent	Connections	published
 connections.connection.ConnectionProblemQuery	Connections	published
 connections.connection.ConnectionProblemType	Connections	published
 connections.connection.CredentialUnreadableException	Connections	published
-connections.connection.DocumentServer	Connections	published
 connections.connection.ErasureProgress	Connections	published
 connections.inbox.EventTypeKey	Connections	published
 connections.inbox.StoredEvents	Connections	published
@@ -53,11 +51,6 @@ connections.provider.github.GitHubCalls	Connections	published
 connections.provider.github.GitHubGraphQlModel	Connections	published
 connections.provider.gitlab.GitLabCalls	Connections	published
 connections.provider.gitlab.GitLabGraphQlModel	Connections	published
-connections.provider.outline.OutlineContentClient	Connections	published
-connections.provider.outline.client.model.OutlineCollectionModel	Connections	published
-connections.provider.outline.client.model.OutlineDocumentModel	Connections	published
-connections.provider.outline.client.model.OutlineNavigationNode	Connections	published
-connections.provider.outline.client.model.OutlineUser	Connections	published
 connections.provider.slack.SlackCalls	Connections	published
 delivery	Delivery
 delivery.scm.feedback	Delivery

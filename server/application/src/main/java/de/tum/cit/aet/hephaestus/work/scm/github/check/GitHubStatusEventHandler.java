@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.dto.GitHubStatusEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -25,20 +25,23 @@ public class GitHubStatusEventHandler extends WorkEventHandling<GitHubStatusEven
 
     private final ProcessingContextFactory contextFactory;
     private final GitHubHeadCheckProcessor headCheckProcessor;
+    private final GitHubPullRequestSyncService syncService;
     private final PullRequestRepository pullRequestRepository;
     private final GitHubCommitCheckRuns checkRuns;
     private final HeadCheckRunsRecorder checkRunsRecorder;
     private final TransactionTemplate transactionTemplate;
 
-    GitHubStatusEventHandler(
+    public GitHubStatusEventHandler(
             ProcessingContextFactory contextFactory,
             GitHubHeadCheckProcessor headCheckProcessor,
+            GitHubPullRequestSyncService syncService,
             PullRequestRepository pullRequestRepository,
             GitHubCommitCheckRuns checkRuns,
             HeadCheckRunsRecorder checkRunsRecorder,
             TransactionTemplate transactionTemplate) {
         this.contextFactory = contextFactory;
         this.headCheckProcessor = headCheckProcessor;
+        this.syncService = syncService;
         this.pullRequestRepository = pullRequestRepository;
         this.checkRuns = checkRuns;
         this.checkRunsRecorder = checkRunsRecorder;
@@ -62,48 +65,39 @@ public class GitHubStatusEventHandler extends WorkEventHandling<GitHubStatusEven
 
     /**
      * The status is recorded in the short transaction. A status that ended has the commit's single runs read outside
-     * it, when a pull request has that commit as its head: a commit status has no suite that completes.
+     * it, when a pull request has that commit as its head. A commit status has no suite that completes,
+     * so a success also needs a read of each pull request to confirm that all checks passed.
      */
     @Override
     protected void handlePayload(Event delivery, GitHubStatusEventDTO event, EventSteps attempt) {
-        ProcessingContext context =
-                transactionTemplate.execute(status -> handleEventAndReturnContext(delivery, event, attempt));
         String sha = event.sha();
-        if (context == null || sha == null || headCheckState(event) == CheckState.PENDING) {
+        CheckState state = GitHubHeadCheckProcessor.fromStatus(event.state());
+        if (sha == null || state == null) {
+            log.warn("Received status event with missing data: state={}", event.state());
             return;
         }
+        ProcessingContext context = transactionTemplate.execute(status -> {
+            ProcessingContext resolved =
+                    contextFactory.forWebhookEvent(delivery, event).orElse(null);
+            if (resolved == null || resolved.repository() == null) return null;
+            if (attempt.claim("github.status.event")) headCheckProcessor.observe(sha, state, resolved);
+            return resolved;
+        });
+        if (context == null || state == CheckState.PENDING) return;
         Repository repository = Objects.requireNonNull(context.repository());
         Long scopeId = context.scopeId();
-        if (scopeId == null
-                || pullRequestRepository
-                        .findAllByRepository_IdAndHeadRefOid(repository.getId(), sha)
-                        .isEmpty()) {
-            return;
+        if (scopeId == null) return;
+        var pulls = pullRequestRepository.findAllByRepository_IdAndHeadRefOid(repository.getId(), sha);
+        if (pulls.isEmpty()) return;
+        if (state == CheckState.SUCCESS) {
+            for (var pull : pulls) {
+                syncService.refreshPullRequest(scopeId, repository, pull.getNumber(), attempt);
+            }
         }
         checkRuns.read(
                 scopeId,
                 repository.getNameWithOwner(),
                 sha,
                 runs -> checkRunsRecorder.observe(repository.getId(), runs, context, attempt));
-    }
-
-    private @Nullable ProcessingContext handleEventAndReturnContext(
-            Event delivery, GitHubStatusEventDTO event, EventSteps attempt) {
-        CheckState state = headCheckState(event);
-        if (event.sha() == null || state == null) {
-            log.warn("Received status event with missing data: state={}", event.state());
-            return null;
-        }
-        ProcessingContext context =
-                contextFactory.forWebhookEvent(delivery, event).orElse(null);
-        if (context == null || context.repository() == null) {
-            return null;
-        }
-        if (attempt.claim("github.status.event")) headCheckProcessor.observe(event.sha(), state, context);
-        return context;
-    }
-
-    private static @Nullable CheckState headCheckState(GitHubStatusEventDTO event) {
-        return GitHubHeadCheckProcessor.fromStatus(event.state());
     }
 }

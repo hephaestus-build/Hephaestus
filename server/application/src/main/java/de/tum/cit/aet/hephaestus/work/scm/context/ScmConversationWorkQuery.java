@@ -109,7 +109,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                                 .stream()
                                 .map(ScmConversationWorkQuery::assigned)
                                 .toList())
-                .orElse(List.of());
+                .orElseThrow();
     }
 
     @Override
@@ -122,7 +122,7 @@ public class ScmConversationWorkQuery implements ConversationWorkQuery {
                         Objects.requireNonNull(actors.kind()) == IntegrationKind.GITLAB,
                         actors.userIds(),
                         actors.confirmed()))
-                .orElse(List.of());
+                .orElseThrow();
     }
 
     private static AssignedIssue assigned(Issue issue) {

@@ -64,7 +64,7 @@ class ServingRequestTest extends BaseUnitTest {
             }
             assertThat(new ServingRequest(space, audience(audience, people), use, REQUESTED).answer())
                     .as(part)
-                    .isEqualTo(expected(answer, reason, models, people));
+                    .isEqualTo(expected(answer, reason, models));
             // The rule asks for No AI before it asks the scope. Others ask the scope alone.
             if ("NO_AI".equals(reason))
                 assertThat(use.scope(kind).models(AiChoice.NO_AI)).as(part).isEmpty();
@@ -96,8 +96,7 @@ class ServingRequestTest extends BaseUnitTest {
                 facts.get(2).equals("no_choice") ? null : AiChoice.valueOf(facts.get(2)));
     }
 
-    private static ServingAnswer expected(
-            String answer, @Nullable String reason, @Nullable String models, @Nullable String people) {
+    private static ServingAnswer expected(String answer, @Nullable String reason, @Nullable String models) {
         if (answer.equals("GO")) {
             if (models == null) throw new IllegalArgumentException("A case that goes on names its models");
             var kinds = models.equals("any") ? DataHandlingTier.values() : tiers(models);
@@ -105,10 +104,7 @@ class ServingRequestTest extends BaseUnitTest {
         }
         if (reason == null) throw new IllegalArgumentException("A case that does not go on has a reason");
         if (answer.equals("WAIT")) return new ServingAnswer.Wait(ServingAnswer.WaitReason.valueOf(reason));
-        if (!answer.equals("PRIVATE_END")) return new ServingAnswer.Ended(ServingAnswer.EndReason.valueOf(reason));
-        // Of two people, the reason is about the second.
-        return new ServingAnswer.PrivateEnd(
-                ServingAnswer.PrivateReason.valueOf(reason), Set.of(people != null && people.contains("; ") ? 2L : 1L));
+        return new ServingAnswer.Ended(ServingAnswer.EndReason.valueOf(reason));
     }
 
     private static DataHandlingTier[] tiers(String names) {
@@ -125,8 +121,7 @@ class ServingRequestTest extends BaseUnitTest {
                     var request = new ServingRequest(space, audience, use, REQUESTED);
                     if (request.answer() instanceof ServingAnswer.Go(var models)) {
                         var people = named(audience);
-                        var shown = request + " for "
-                                + people.stream().map(ServingRequestTest::facts).toList();
+                        var shown = request.toString();
                         assertThat(space.state()).as(shown).isEqualTo(SpaceState.ACTIVE);
                         assertThat(people)
                                 .as(shown)
@@ -176,8 +171,8 @@ class ServingRequestTest extends BaseUnitTest {
                     for (var second : added) {
                         var after = new ServingRequest(space, new People(List.of(first, second)), use, REQUESTED);
                         if (!atLeastAsStrict(after.answer(), before))
-                            throw new AssertionError("%s, then %s: %s after %s"
-                                    .formatted(facts(first), facts(second), after.answer(), before));
+                            throw new AssertionError(
+                                    "%s, then %s: %s after %s".formatted(first, second, after.answer(), before));
                     }
                 }
             }
@@ -186,7 +181,7 @@ class ServingRequestTest extends BaseUnitTest {
 
     private static boolean atLeastAsStrict(ServingAnswer after, ServingAnswer before) {
         return switch (before) {
-            case ServingAnswer.End _ -> after instanceof ServingAnswer.End;
+            case ServingAnswer.Ended _ -> after instanceof ServingAnswer.Ended;
             case ServingAnswer.Wait _ -> !(after instanceof ServingAnswer.Go);
             case ServingAnswer.Go(var models) ->
                 !(after instanceof ServingAnswer.Go(var fewer)) || models.containsAll(fewer);
@@ -206,18 +201,6 @@ class ServingRequestTest extends BaseUnitTest {
 
     private static void assertRefused(Space space, Audience audience, ServingUse use) {
         assertThatIllegalArgumentException().isThrownBy(() -> new ServingRequest(space, audience, use, REQUESTED));
-    }
-
-    @Test
-    void shouldKeepNoAiOutOfEveryLineThatPrintsTheRequestOrTheAnswer() {
-        var person = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.NO_AI);
-        var space = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true);
-        var request = new ServingRequest(space, new People(List.of(person)), ServingUse.REVIEW, REQUESTED);
-
-        assertThat(request.answer())
-                .isInstanceOf(ServingAnswer.PrivateEnd.class)
-                .hasToString("PrivateEnd");
-        assertThat(request.toString()).doesNotContain("NO_AI", "accountId");
     }
 
     private static List<Space> spaces() {
@@ -271,9 +254,5 @@ class ServingRequestTest extends BaseUnitTest {
                         person.aiChoice() != PLAIN.aiChoice())
                 .filter(unlike -> unlike)
                 .count();
-    }
-
-    private static List<@Nullable Object> facts(Person person) {
-        return Arrays.asList(person.account(), person.workspace(), person.hidden(), person.aiChoice());
     }
 }

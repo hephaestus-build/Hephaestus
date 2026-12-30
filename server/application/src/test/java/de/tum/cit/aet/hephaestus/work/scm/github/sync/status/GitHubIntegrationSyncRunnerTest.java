@@ -67,7 +67,6 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         SyncSchedulerProperties properties = new SyncSchedulerProperties(
-                true,
                 7,
                 "0 0 3 * * *",
                 15,
@@ -94,15 +93,16 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void leavesTheCancelToTheCheckpointsOfTheScopeSync() {
             // A cancel that arrives after the last checkpoint skipped nothing, so the runner never infers one.
-            runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
+            runner.reconcile(ref, handle);
 
             verify(scopeSync).syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-            verifyNoInteractions(handle);
+            verify(handle).firstRead();
         }
 
         @Test
         void shouldDiscoverTheInstallationOnTheFirstRead() {
-            runner.reconcile(ref, handle, SyncJobType.INITIAL);
+            when(handle.firstRead()).thenReturn(true);
+            runner.reconcile(ref, handle);
             verify(scopeSync).syncNewConnection(WORKSPACE_ID, handle);
         }
     }
@@ -116,7 +116,7 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
                 .thenReturn(List.of(added));
         when(dataSync.syncAddedTarget(added)).thenReturn(true);
 
-        assertThat(runner.schedule()).contains("0 0 3 * * *");
+        assertThat(runner.schedule()).isEqualTo("0 0 3 * * *");
         assertThat(runner.sourcesWait(WORKSPACE_ID, ref.connectionId())).isTrue();
         runner.readWaiting(ref, handle);
 
@@ -131,7 +131,6 @@ class GitHubIntegrationSyncRunnerTest extends BaseUnitTest {
         @Test
         void supportsBackfill_isStillOfferedWhenTheScheduledCycleIsDisabled() {
             SyncSchedulerProperties cycleDisabled = new SyncSchedulerProperties(
-                    true,
                     7,
                     "0 0 3 * * *",
                     15,

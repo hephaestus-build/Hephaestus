@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextReques
 import de.tum.cit.aet.hephaestus.work.spi.ConversationUserCounts;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ConversationWorkQuery.Reach;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 // Read personal context for each turn; a formatted cache could retain stale personal data.
@@ -28,12 +27,10 @@ public class UserContentSource implements ContentSource {
     /** Workspace-relative output key. Whitelisted in {@code ConversationContextKeys#ALLOWED_OUTPUT_KEYS}. */
     public static final String OUTPUT_KEY = OUTPUT_PREFIX + "user.json";
 
-    /** Open-PR threshold above which we surface "you have a lot of open PRs" advice. */
-    private static final int OPEN_PR_WARNING_THRESHOLD = 3;
-
     private final AccountSummaryQuery accounts;
     private final ConversationWorkQuery queryRepository;
     private final ObjectMapper objectMapper;
+    private final Clock clock;
 
     @Override
     public boolean supports(ConversationContextRequest request) {
@@ -42,8 +39,6 @@ public class UserContentSource implements ContentSource {
 
     @Override
     public boolean required() {
-        // Content sources are best-effort. If user data is unavailable, the agent should
-        // still be able to chat — it just loses week-over-week framing.
         return false;
     }
 
@@ -51,8 +46,7 @@ public class UserContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        ConversationContextRequest req = request;
-        ObjectNode payload = buildPayload(req.workspaceId(), req.developerId());
+        ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
         try {
             files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
@@ -66,113 +60,49 @@ public class UserContentSource implements ContentSource {
         var account = accounts.findAllByIds(List.of(developerId)).get(developerId);
         if (account == null) throw new EntityNotFoundException("Account", developerId.toString());
 
-        Instant now = Instant.now();
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Instant weekAgo = now.minus(7, ChronoUnit.DAYS);
         Instant twoWeeksAgo = now.minus(14, ChronoUnit.DAYS);
 
-        // Work that Hephaestus cannot read is unknown: the payload then has no counts, never zero ones.
+        ObjectNode root = objectMapper.createObjectNode();
+        root.putObject("user").put("name", account.displayName());
+
         Reach reach = queryRepository.reach(workspaceId, developerId);
-        ConversationUserCounts c = reach == Reach.READABLE
+        ConversationUserCounts counts = reach == Reach.READABLE
                 ? queryRepository
                         .fetchUserCounts(workspaceId, developerId, twoWeeksAgo, weekAgo, now)
                         .orElse(null)
                 : null;
-        if (c == null) {
-            ObjectNode root = objectMapper.createObjectNode();
-            root.putObject("user").put("name", account.displayName());
+        if (counts == null) {
             root.put("status", "UNAVAILABLE");
-            // The link can go between the two reads; the counts are then unknown for the same reason.
-            root.put("reason", (reach == Reach.READABLE ? Reach.NOT_LINKED : reach).unknownReason());
+            root.put(
+                    "reason",
+                    reach == Reach.READABLE ? "Hephaestus could not read the work counts." : reach.unknownReason());
             return root;
         }
-        long openPRs = c.openPRs();
-        long mergedThisWeek = c.mergedThisWeek();
-        long mergedLastWeek = c.mergedLastWeek();
-        long openIssues = c.openIssues();
-        long reviewsGivenThisWeek = c.reviewsGivenThisWeek();
-        long reviewsGivenLastWeek = c.reviewsGivenLastWeek();
-        long reviewsReceivedThisWeek = c.reviewsReceivedThisWeek();
-        long pendingReviewRequests = c.pendingReviewRequests();
-        long unresolvedThreads = c.unresolvedThreads();
 
-        ObjectNode root = objectMapper.createObjectNode();
-
-        ObjectNode userNode = root.putObject("user");
-        userNode.put("name", account.displayName());
-
+        root.put("source", "Stored copy of the workspace's monitored repositories.");
         root.put("coverage", ConversationWorkQuery.CONFIRMED_ONLY);
 
-        ObjectNode thisWeek = root.putObject("thisWeek");
-        thisWeek.put("prsMerged", mergedThisWeek);
-        thisWeek.put("prsOpen", openPRs);
-        thisWeek.put("issuesOpen", openIssues);
-        thisWeek.put("reviewsGiven", reviewsGivenThisWeek);
-        thisWeek.put("reviewsReceived", reviewsReceivedThisWeek);
-        thisWeek.put("pendingReviewRequests", pendingReviewRequests);
-        thisWeek.put("unresolvedThreads", unresolvedThreads);
+        addPeriod(root, "recentPeriod", weekAgo, now, counts.mergedThisWeek(), counts.reviewsGivenThisWeek())
+                .put("reviewsOnYourPullRequests", counts.reviewsReceivedThisWeek());
+        addPeriod(root, "previousPeriod", twoWeeksAgo, weekAgo, counts.mergedLastWeek(), counts.reviewsGivenLastWeek());
 
-        ObjectNode lastWeek = root.putObject("lastWeek");
-        lastWeek.put("prsMerged", mergedLastWeek);
-        lastWeek.put("reviewsGiven", reviewsGivenLastWeek);
-
-        ActivityInsights insights =
-                generateInsights(openPRs, mergedThisWeek, mergedLastWeek, pendingReviewRequests, unresolvedThreads);
-        ArrayNode insightsArray = root.putArray("insights");
-        insights.insights().forEach(insightsArray::add);
-        ArrayNode reflectionArray = root.putArray("suggestedReflectionTopics");
-        insights.reflectionTopics().forEach(reflectionArray::add);
-
+        ObjectNode openWork = root.putObject("openWork");
+        openWork.put("openAuthoredPullRequests", counts.openPRs());
+        openWork.put("openAuthoredIssues", counts.openIssues());
+        openWork.put("openPullRequestsAwaitingYourReview", counts.pendingReviewRequests());
+        openWork.put("unresolvedReviewThreadsOnYourOpenPullRequests", counts.unresolvedThreads());
         return root;
     }
 
-    /**
-     * Pure function turning the raw counts into a small set of hand-crafted nudges. Heuristics live
-     * here (not in the agent) so the wire payload is identical across deployments. No nudge reads a zero of other
-     * people's work: it can mean that the access is not confirmed ({@link ConversationWorkQuery#CONFIRMED_ONLY}).
-     */
-    static ActivityInsights generateInsights(
-            long openPRs,
-            long mergedThisWeek,
-            long mergedLastWeek,
-            long pendingReviewRequests,
-            long unresolvedThreads) {
-        List<String> insights = new ArrayList<>();
-        List<String> reflection = new ArrayList<>();
-
-        if (mergedThisWeek > mergedLastWeek && mergedLastWeek > 0) {
-            insights.add("Shipping velocity increased: " + mergedThisWeek
-                    + " PRs merged this week vs "
-                    + mergedLastWeek
-                    + " last week.");
-        } else if (mergedThisWeek < mergedLastWeek && mergedLastWeek > 0) {
-            insights.add("Shipping slowed: " + mergedThisWeek + " PRs merged this week vs " + mergedLastWeek
-                    + " last week.");
-            reflection.add("What affected your shipping pace this week?");
-        }
-
-        if (openPRs > OPEN_PR_WARNING_THRESHOLD) {
-            insights.add("You have " + openPRs
-                    + " open PRs. Consider focusing on getting these merged before starting new work.");
-            reflection.add("Which open PR is closest to being merge-ready?");
-        }
-
-        if (pendingReviewRequests > 0) {
-            insights.add(pendingReviewRequests + " teammates are waiting for your review.");
-            reflection.add("Could unblocking a teammate be today's quick win?");
-        }
-
-        if (unresolvedThreads > 0) {
-            insights.add(unresolvedThreads + " review threads on your open PRs need attention.");
-        }
-
-        return new ActivityInsights(insights, reflection);
-    }
-
-    /** Pair of generated nudges; freed for unit testing the insight heuristics in isolation. */
-    public record ActivityInsights(List<String> insights, List<String> reflectionTopics) {
-        public ActivityInsights {
-            insights = List.copyOf(insights);
-            reflectionTopics = List.copyOf(reflectionTopics);
-        }
+    private static ObjectNode addPeriod(
+            ObjectNode root, String name, Instant start, Instant end, long merged, long reviews) {
+        ObjectNode period = root.putObject(name);
+        period.put("periodStartAt", start.toString());
+        period.put("periodEndAt", end.toString());
+        period.put("mergedAuthoredPullRequests", merged);
+        period.put("reviewsByYou", reviews);
+        return period;
     }
 }

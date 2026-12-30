@@ -1,0 +1,4 @@
+@import "../src/styles.css";
+
+/* The light sample on a dark review board also needs to opt out of dark utilities. */
+@custom-variant dark (&:is(.dark *):not(:where(.dark .light *)));

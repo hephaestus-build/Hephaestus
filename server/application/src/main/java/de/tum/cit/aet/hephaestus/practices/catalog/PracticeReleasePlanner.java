@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.Publication.TestState;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
 import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
@@ -56,7 +55,6 @@ class PracticeReleasePlanner {
     private final PracticeReviewDigest digest;
     private final PracticeRepository practices;
     private final PracticeVersionService versions;
-    private final SourceContractPins pins;
     private final JsonMapper mapper;
     private final StoredWorkflows workflows;
     private final PracticeChanges changes;
@@ -72,7 +70,7 @@ class PracticeReleasePlanner {
             var offer =
                     catalogNow.practice(source).filter(CatalogOffer::offered).orElse(null);
             if (offer == null || !row.getKind().equals(offer.effective().kind())) continue;
-            if (!includeDeclined && pins.same(row.getCatalogBase(), offer.effective())) continue;
+            if (!includeDeclined && Objects.equals(row.getCatalogBase(), offer.effective())) continue;
             if (sameAsOffer(row, offer.effective(), data)) continue;
             result.add(plan(row, data, null, null, false).proposal());
         }
@@ -82,7 +80,8 @@ class PracticeReleasePlanner {
     PracticeReleaseProposalDTO get(WorkspaceContext ctx, String slug, boolean includeDeclined) {
         var data = data(ctx);
         var row = data.practice(slug);
-        if (!includeDeclined && pins.same(row.getCatalogBase(), data.offer(row).effective()))
+        if (!includeDeclined
+                && Objects.equals(row.getCatalogBase(), data.offer(row).effective()))
             throw new EntityNotFoundException("Practice release", slug);
         return plan(row, data, null, null, false).proposal();
     }
@@ -145,7 +144,7 @@ class PracticeReleasePlanner {
     }
 
     private boolean sameAsOffer(Practice row, CatalogPracticeDocument offer, Data data) {
-        return pins.same(versions.definitionOf(row.getCurrentVersion()), offer.definition())
+        return Objects.equals(versions.definitionOf(row.getCurrentVersion()), offer.definition())
                 && data.files().offered(row.getCurrentVersion().getWorkflow(), offer.workflow()) == null;
     }
 
@@ -172,8 +171,8 @@ class PracticeReleasePlanner {
                     Reason.INCOMPATIBLE_WORKFLOW, row.getSlug(), "The catalog practice checks another kind of work.");
         var base = row.getCatalogBase();
         var current = versions.definitionOf(row.getCurrentVersion());
-        var offered = pins.forCatalog(current, document.definition());
-        var fields = pins.changes(base == null ? null : base.definition(), current, offered);
+        var offered = document.definition();
+        var fields = PracticeDefinitionMerge.changes(base == null ? null : base.definition(), current, offered);
         var selected = request == null ? List.of(target(row)) : request.targets();
         var seen = selection(row, data, selected);
         boolean reset = request != null && request.reset();
@@ -254,7 +253,7 @@ class PracticeReleasePlanner {
                 digest.of(offered),
                 tag,
                 fields.stream().map(PracticeReleaseFieldDTO::of).toList(),
-                !pins.same(base, document),
+                !Objects.equals(base, document),
                 base == null
                         ? null
                         : PracticeVersionStatuses.workflow(row, base.definition(), workflows.describe(base.workflow())),
@@ -293,11 +292,9 @@ class PracticeReleasePlanner {
                 && (keep
                         ? data.files().offered(pin, offer.workflow()) == null
                         : Objects.equals(offer.workflow(), folder));
-        boolean changed = !samePackage || pins.comparable(merged).changesCriteriaOf(pins.comparable(before));
-        boolean offeredCheck = offer != null
-                && offeredPackage
-                && !pins.comparable(merged).changesCriteriaOf(pins.comparable(offer.definition()));
-        boolean exact = offer != null && offeredPackage && pins.same(offer.definition(), merged);
+        boolean changed = !samePackage || merged.changesCriteriaOf(before);
+        boolean offeredCheck = offer != null && offeredPackage && !merged.changesCriteriaOf(offer.definition());
+        boolean exact = offer != null && offeredPackage && Objects.equals(offer.definition(), merged);
         String blocked = null;
         if (keep && folder == null && !selected) blocked = "This offer does not change the shared package.";
         try {

@@ -554,8 +554,6 @@ An account that you create after the restore sees no banner.
    Do steps 4 to 6 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
 10. Remove the limit of step 1 from the public address.
     Keep silent mode on.
-    Recover the released statistics before you turn on the Statistics page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
-    Its page stays off from step 6 until then.
     Then [open the public pages again](#open-the-public-pages-again).
 11. Follow [Reconcile provider writes after a restore](./reconcile-after-restore) to check held sends and recover provider deliveries.
     Wait for the restore barrier to lift.
@@ -565,7 +563,7 @@ An account that you create after the restore sees no banner.
     Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
     Then follow up the withheld sends with step 6 of [Check the restore barrier](./reconcile-after-restore#check-the-restore-barrier).
 13. Resume each erasure that waits for an administrator.
-    It waits for a Slack reply, a mentor post, or a feedback copy with an unresolved provider write.
+    It waits for a Slack reply or a feedback copy with an unresolved provider write.
     It can also wait for another copy whose removal no administrator confirmed.
     Do this only after step 12, because a delete during silent mode cannot reach Slack.
     Run this query as in step 5. It lists the erasures that wait.
@@ -678,7 +676,7 @@ Then nothing was sent or erased after the backup, and there is nothing to check 
 Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
 In step 6, leave out closing the public pages: no choice of an admin or a person can be lost.
 Skip steps 7 and 11.
-In step 10, skip the recovery of the Statistics page and the opening of the public pages.
+In step 10, skip the opening of the public pages.
 
 In step 8, no restore barrier is up. Keep the address limit and silent mode in place, and open egress as the step describes.
 In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.

@@ -1,24 +1,17 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
-import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
@@ -35,7 +28,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
-import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
@@ -46,15 +38,12 @@ import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.ObjectMapper;
 
@@ -156,49 +145,6 @@ public final class MentorModelProxy {
                 MentorCallFixtures.reviewCalls(
                         new RunModelCallsAdapter(service, routes, context.getBean(ObjectMapper.class))),
                 budgets::spent);
-    }
-
-    /**
-     * A person's own questions on the real model gateway: the lease check over {@code leases}, the context's dispatch
-     * grant, ledger and catalog, and {@code provider} in place of the model's host. The pool admits a call while {@code
-     * poolHasRoom} holds; otherwise the call's wait ends without a permit, as at its deadline. A throttled answer pauses
-     * the pool in {@code pools} as long as {@code provider} asks, and a call that may ask again absorbs a short pause.
-     */
-    public static PersonalModelCalls personal(
-            ApplicationContext context,
-            ObjectProvider<PersonalAttemptLeases> leases,
-            BooleanSupplier poolHasRoom,
-            LlmCallPoolRepository pools,
-            ExchangeFilterFunction provider) {
-        var requestPolicy = mock(ProxyRequestPolicy.class);
-        when(requestPolicy.refusal(any())).thenAnswer(call -> {
-            ProxyRouting routing = call.getArgument(0);
-            // The policy leaves a person's own call to its grant; its own test holds that rule.
-            return routing.attempt().personal() == null ? ProxyRefusal.AI_CHOICE : null;
-        });
-        var checks = new PersonalCallChecks(
-                leases,
-                context.getBean(Removals.class),
-                context.getBean(PersonalModelAdmission.class),
-                context.getBean(LlmModelPriceRepository.class),
-                context.getBean(PlatformTransactionManager.class));
-        var permits = LlmCallPermitsTestFixtures.admittingUntilRefused(pools);
-        doAnswer(call -> poolHasRoom.getAsBoolean() ? LlmCallPermitsTestFixtures.permit() : null)
-                .when(permits)
-                .acquire(anyLong(), any(), any(), any(), any());
-        var service = service(
-                context,
-                permits,
-                requestPolicy,
-                CallOwnerFixtures.owners(context),
-                new ProxyBudgetGate(context.getBean(LlmBudgetService.class)),
-                checks,
-                context.getBean(WebClient.Builder.class)
-                        .clone()
-                        .filter(provider)
-                        .build());
-        return MentorCallFixtures.personalCalls(new RunModelCallsAdapter(
-                service, context.getBean(RunModelRouteReader.class), context.getBean(ObjectMapper.class)));
     }
 
     private static LlmProxyService service(

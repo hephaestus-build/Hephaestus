@@ -53,6 +53,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 class GitHubScopeSyncTest extends BaseUnitTest {
 
@@ -339,6 +341,23 @@ class GitHubScopeSyncTest extends BaseUnitTest {
             verify(dataSyncService, never()).syncSyncTarget(second);
             verify(deletionSweepService, never()).sweepScope(anyLong(), any());
             verify(handle, atLeastOnce()).reportCancelled();
+        }
+
+        @Test
+        void shouldContinueWithRepositoriesWhenGitHubDeniesOnlyTheIssueTypeQuery() {
+            SyncTarget repository = target(1L, "acme/web");
+            stubSession("acme", List.of(repository));
+            when(issueTypeSyncService.syncIssueTypesForScope(WORKSPACE_ID))
+                    .thenThrow(
+                            WebClientResponseException.create(403, "Forbidden", HttpHeaders.EMPTY, new byte[0], null));
+            when(dataSyncService.syncSyncTarget(repository)).thenReturn(true);
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.INITIAL);
+
+            verify(handle).reportWarnings();
+            verify(dataSyncService).syncSyncTarget(repository);
+            verify(teamSyncService).syncTeamsForOrganization(WORKSPACE_ID, "acme");
+            verify(handle, never()).reportCancelled();
         }
 
         /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */

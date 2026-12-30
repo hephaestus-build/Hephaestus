@@ -153,9 +153,7 @@ function FeedbackCreated({ right }: { right: Joint }) {
 				<JointLine kind={right} side="after" />
 			</span>
 			{/* One word a line, so the mark stays as narrow as a piece of work. */}
-			<span className="w-min px-1 text-xs leading-tight text-muted-foreground">
-				Feedback created
-			</span>
+			<span className="w-min px-1 text-xs text-muted-foreground">Feedback created</span>
 		</div>
 	);
 }
@@ -288,7 +286,7 @@ export function FeedbackWorkTimeline({
 										)
 									}
 								/>
-								<span className="flex flex-col leading-tight">
+								<span className="flex flex-col">
 									{/* The title is the text inside the link: the link's "(opens in a new tab)" is not part of the event's name. */}
 									<InlineLink
 										href={piece.ref.url ?? undefined}

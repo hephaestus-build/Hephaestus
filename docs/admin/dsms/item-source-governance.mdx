@@ -44,38 +44,28 @@ defines the governance decision that permits collection, retention, processing, 
 | Retention and erasure | Data owner and integration maintainer | Expiry trigger, deletion owner, derived-data graph, export and erasure tests |
 | Runtime contract | Agent/runtime maintainer | Schema, authority, identity anchoring, required capture quality, completeness, absence states, and contract tests |
 
-A material change reopens the affected reviews. There is no deployment-level allowlist: the shipped, versioned
-source-use decisions are the only gate, and no runtime configuration waives them. A source with no decision for
-the purpose is never read, whatever the deployment sets. Revoking its per-source engineering permission requires a
-contract version in which that decision no longer permits it. For an immediate legal or security stop, use one of these actions:
+A material change reopens the affected reviews. The shipped catalog names the permitted uses for each source.
+The runtime refuses a use that the catalog does not name, and no configuration waives this.
+Git keeps the history of those permissions. To remove an engineering permission, remove the use in the next contract version.
+For an immediate legal or security stop, pause the affected feature or disconnect its source.
 
-1. Pause the affected feature.
-2. Alternatively, disconnect its source.
+Automated practice review and conversational mentoring send content to the model that the workspace configured.
 
-Existing registry permission is not an operator instruction to keep processing.
+Hephaestus maintainers recorded the engineering decisions below. None of them is an approval by a controller or a DPO.
+The catalog establishes no legal basis and replaces neither a DPIA nor the controller's record.
 
-The runtime registry is
-[`source-use-decisions.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.3.0/source-use-decisions.json).
-It is an engineering gate and contains only releasable decision summaries. Each record governs exactly one source-use purpose. A source references separate records for automated review, feedback delivery, Hephaestus context, and operator evidence review:
+| Sources | Uses | Maintainer record | Date (UTC) |
+| --- | --- | --- | --- |
+| Each source except `design.work.elements` | Automated practice review | [Issue #1732](https://github.com/hephaestus-build/Hephaestus/issues/1732) | 2026-10-01 |
+| `docs.document.core` | Feedback delivery, mentoring, operator evidence review | [PR #1430](https://github.com/hephaestus-build/Hephaestus/pull/1430) | 2026-08-07 |
+| `scm.pull-request.core`, `scm.pull-request.diff`, `scm.pull-request.comments`, `scm.issue.core`, `scm.issue.comments`, `slack.conversation.thread`, `scm.linked-work-items`, `scm.review-threads`, `scm.general-review-comments`, `scm.pull-request.checks` | Feedback delivery, mentoring, operator evidence review | [PR #1444](https://github.com/hephaestus-build/Hephaestus/pull/1444) | 2026-08-03 |
+| `scm.repository.tree` | Feedback delivery, mentoring, operator evidence review | [PR #1950](https://github.com/hephaestus-build/Hephaestus/pull/1950) | 2026-09-11 |
+| `design.work.elements` | Automated practice review, feedback delivery | [PR #7808](https://github.com/hephaestus-build/Hephaestus/pull/7808) | 2026-12-24 |
 
-- `ENGINEERING_BASELINE` with `ENGINEERING_APPROVED` records maintainer approval of the shipped, permitted product scope.
-  This includes scope expansions that the maintainer explicitly approves in a new version.
-  It is not controller or DPO approval.
-  It is the only basis the contract can express.
-  A use with no maintainer approval has no record, rather than a refusal record.
-  The controller must record its decision separately.
+### Captured work for a private review
 
-### A board that a member sent for a review
-
-The source `design.work.elements` is the board that a member sent for a review.
-It has two use decisions: the automated review and the delivery of its feedback.
-It does not have the other two uses, and the contract states this:
-
-- A conversation does not read the board or its results.
-- No admin page shows the board or its results as evidence.
-
-The runtime refuses these two uses.
-The server does not start if a source has a use that is neither decided nor listed as unused.
+The catalog permits automated practice review and feedback delivery for `design.work.elements`.
+The runtime refuses conversational mentoring and operator evidence review for this source.
 
 - **Purpose.** A member asks for a review of a board. The review reads the one copy that was sent.
 - **Subjects.** The member. The board can also hold notes that other people wrote, and the server cannot know who wrote them.
@@ -117,14 +107,10 @@ present No AI as removal from every model input.
 The operator's privacy notice must cover the wider Slack-thread and person-scoped history scope.
 Engineering approval does not replace that review.
 
-Every record carries a reviewer and a decision time. The server refuses to start if a product purpose of a source has no decision and the contract does not list it as unused. It also refuses to start if a decision's retention or erasure policy disagrees with its source.
-
-Neither the registry nor CI can establish a legal basis, certify a DPIA, or replace the controller's record. Every
-use requires its own decision for exactly that source and purpose.
-
-`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. Diagnostic job output uses
-`hephaestus.agent.payload-retention` (14 days by default). The job row and its manifest/readiness snapshot use
-`hephaestus.agent.row-retention` (90 days). Attempt input lifetime and deletion are defined by
+`AGENT_EVIDENCE_RETENTION` separates persisted results from temporary review inputs. For settled jobs, the server removes
+the diagnostic output and the capture, including its source summary and readiness report, after
+`hephaestus.agent.payload-retention` (14 days by default).
+The job row has a separate retention period, `hephaestus.agent.row-retention` (90 days by default). Attempt input lifetime and deletion are defined by
 [ADR 0090, decision 9](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md). Verification results do
 not authorize retaining complete inputs or replaying a review.
 
@@ -138,9 +124,7 @@ derived copy blocks approval. The runtime and schemas use closed policy identifi
 Store the complete record in the controller's approved governance system. The repository may contain a releasable
 summary and stable reference, but never participant data, private review notes, credentials, or sensitive samples.
 
-The statuses in this template belong to the controller's governance system and are not the runtime registry's
-vocabulary. The shipped registry expresses exactly one basis and one outcome — `ENGINEERING_BASELINE` with
-`ENGINEERING_APPROVED` — so a controller's refusal is recorded in the controller's system. Operators must stop the affected use or integration while a release removes its engineering permission. The existing registry does not automatically ingest a legal refusal.
+Record refusals in the controller's governance system. Stop the affected use or disconnect the integration while a release removes its engineering permission.
 
 ```yaml
 decisionId: SRC-YYYY-NNN
@@ -239,15 +223,10 @@ source/workspace/person erasure paths are implemented and tested.
 
 ## Governance review
 
-A shipped decision does not expire. It permits its use from its decision time until a release changes it.
-The server does not read the `expiresAt` date that contracts 3.0.0 and 3.1.0 record on each decision.
+The controller's record holds the review date.
+The instance privacy or governance owner reviews the source scopes, processors, retention, erasure coverage, and DPIA record.
 
-The controller reviews the decisions on its own schedule, and the controller's record holds the review date.
-The instance privacy/governance owner reviews the source scopes, processors, retention, erasure coverage, and DPIA record.
-
-A review changes no decision by itself. Only a release changes the decisions.
-A changed decision ships as a new contract version, and the practice declarations migrate to that version.
-Published contract versions are immutable.
+A new release changes the catalog's permissions. Published contract versions are immutable.
 
 If a review denies a use that a release permits, stop it with the actions in [Required decision](#required-decision).
 
@@ -267,10 +246,12 @@ If a review denies a use that a release permits, stop it with the actions in [Re
 10. [ ] Test every supported state, including valid empty evidence and applicable truncation or redaction.
 11. [ ] Use low-cardinality health metrics without workspace, repository, person, URL, or digest labels.
 12. [ ] Document the kill switch and operator remediation.
-13. [ ] Confirm that the affected practices' review-rule fingerprints change.
-      Their earlier claims then derive as stale, rather than continuing to read as current.
-      Nothing marks a claim stale by hand.
-14. [ ] Link the approved decision from the source descriptor.
+13. [ ] If the meaning of the evidence changes, revise the criteria of each practice that reads the source.
+      When you publish the new version, choose **No** for **Is the expectation the same?**
+      Give a reason.
+      Select **Use this version**.
+      A catalog release alone does not make earlier observations historical.
+14. [ ] List each permitted use on the source.
 
 Each deployment records its own Art. 35 status and expansion restrictions in its DPIA.
 A source-use registry entry does not override those restrictions.

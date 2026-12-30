@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
+import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -15,7 +18,12 @@ class UnresolvedCopyPurgeGuard implements WorkspacePurgeGuard {
     private final FeedbackCopyCleanupCustody custody;
 
     @Override
-    public void verifyQuiescent(Long workspaceId) {
-        custody.requireSettled(workspaceId);
+    public Optional<String> reasonToWait(long workspaceId) {
+        try {
+            custody.requireSettled(workspaceId);
+            return Optional.empty();
+        } catch (PersonDataCopyUnresolved refusal) {
+            return Optional.of(Objects.requireNonNull(refusal.getReason()));
+        }
     }
 }

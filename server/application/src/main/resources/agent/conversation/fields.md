@@ -16,12 +16,25 @@ Never compare such counts between weeks. Their own pull requests, issues and com
 
 ## inputs/context/user.json
 
-Week-over-week activity summary with insights and suggested reflection topics.
+`recentPeriod` and `previousPeriod` each cover seven days. The counts exclude `periodStartAt` and include `periodEndAt`.
+Each period counts their pull requests that merged.
+
+`reviewsByYou` counts review records by the developer in confirmed repositories.
+`reviewsOnYourPullRequests` counts review records on their pull requests in the recent period.
+Both counts use the stored review date. GitLab discussions can supply review records with estimated dates.
+Reviews without a date do not count.
+
+`openWork` counts open pull requests and issues they authored. It also counts open pull requests that ask them directly for
+a review and unresolved threads with comments on their open pull requests.
 
 ## inputs/context/workspace.json
 
-Workspace name and slug. In the app, also open issues assigned to them, each with the `resource` of its detail, and the review requests they still owe
-others. `prOpenDays` is how long that pull request is open, not when the review was requested.
+Workspace name and slug. In the app, `assignedIssues` gives open issues assigned to them, with a `resource` for each detail.
+`pendingReviewRequests` gives pull requests that still ask them for a review. `prCreatedAt` and `prOpenDays` give the
+pull request's creation time and age.
+
+`unavailableLists` marks each list the document could not read as `UNAVAILABLE`.
+Each such list and its truncation flag are absent. An empty list means the read found no entries.
 
 ## inputs/context/activity.json
 

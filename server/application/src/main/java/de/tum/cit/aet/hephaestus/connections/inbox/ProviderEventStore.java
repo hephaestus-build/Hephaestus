@@ -256,8 +256,6 @@ public class ProviderEventStore {
                     row.getSourceServerUrl(),
                     sender == null ? null : mapper.readValue(sender, ProviderEvent.Sender.class),
                     List.of(row.getAbout()),
-                    row.getAuthor(),
-                    row.getProducer(),
                     trace == null ? Map.of() : mapper.readValue(trace, TRACE_CONTEXT));
             return new Assignment(
                     row.getProvider(),

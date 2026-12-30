@@ -16,12 +16,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrarFixture;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
@@ -31,11 +30,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineHeldResources;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
@@ -75,7 +75,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
     private static final String ROUTE = SECRET.issue().route();
 
     @Mock
-    private DocumentRequests access;
+    private OutlineConnectionResolver access;
 
     @Mock
     private OutlineKeys keys;
@@ -87,12 +87,12 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
     private final WebhookRegistrarFixture connection = new WebhookRegistrarFixture(
             REF, new OutlineConfig(SERVER_URL, null), new OutlineHeldResources(URLS), instance);
     private OutlineWebhookSetup setup;
-    private DocumentGrant grant;
+    private Access grant;
 
     @BeforeEach
     void setUp() {
         setup = new OutlineWebhookSetup(access, keys, outline, SECRET, URLS, instance);
-        grant = new DocumentGrant(REF.workspaceId(), "team-1", SERVER_URL, connection.token());
+        grant = OutlineClientFixture.access(REF.workspaceId(), "team-1", SERVER_URL, connection.token());
         lenient().when(keys.keyOf(grant)).thenReturn(Optional.of(new BearerToken("tok", null)));
         lenient().when(access.find(REF)).thenReturn(Optional.of(grant));
     }
@@ -109,7 +109,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
                 List.of(new Hook(UUID.randomUUID(), null, subscriptionId, null)));
     }
 
-    private void outlineHas(OutlineWebhookSubscription... subscriptions) {
+    private void outlineHas(Subscription... subscriptions) {
         when(outline.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(List.of(subscriptions));
     }
 
@@ -123,8 +123,8 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         verify(outline, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
 
-    private static OutlineWebhookSubscription listed(String id, boolean enabled, String url) {
-        return OutlineClientModels.webhookSubscription(id, "Hephaestus", url, enabled, List.of());
+    private static Subscription listed(String id, boolean enabled, String url) {
+        return new Subscription(id, "Hephaestus", url, enabled);
     }
 
     private @Nullable String storedId() {
@@ -197,8 +197,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("unusable")
-    void shouldReplaceASubscriptionThatDeliversNothing(
-            String name, @Nullable String route, List<OutlineWebhookSubscription> listed) {
+    void shouldReplaceASubscriptionThatDeliversNothing(String name, @Nullable String route, List<Subscription> listed) {
         store("sub-1", route);
         when(outline.listWebhookSubscriptions(SERVER_URL, "tok")).thenReturn(listed);
         outlineCreates("sub-2");
@@ -375,7 +374,7 @@ class OutlineWebhookSetupTest extends BaseUnitTest {
         assertThat(connection.isDue(setup)).isFalse();
 
         connection.credentialsGeneration++;
-        grant = new DocumentGrant(REF.workspaceId(), "team-1", SERVER_URL, connection.token());
+        grant = OutlineClientFixture.access(REF.workspaceId(), "team-1", SERVER_URL, connection.token());
         when(keys.keyOf(grant)).thenReturn(Optional.of(new BearerToken("new", null)));
         when(access.find(REF)).thenReturn(Optional.of(grant));
         when(outline.listWebhookSubscriptions(SERVER_URL, "new")).thenReturn(List.of());

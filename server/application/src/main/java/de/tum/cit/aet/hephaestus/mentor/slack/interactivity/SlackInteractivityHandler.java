@@ -145,7 +145,7 @@ public class SlackInteractivityHandler implements EventAdmission {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Answer receive(Event event, Receipt receipt) {
+    public Answer receive(Event event) {
         var payload = mapper.readValue(event.content(), JsonNode.class);
         long workspaceId = Objects.requireNonNull(event.workspaceId());
         String teamId = payload.path("team").path("id").asString("");
@@ -177,7 +177,7 @@ public class SlackInteractivityHandler implements EventAdmission {
                 default -> log.debug("slack.interactivity: unhandled action");
             }
         }
-        return new Answer.Handled(null, null, null, false);
+        return new Answer.Consumed();
     }
 
     private void handleChannelMessageOptOut(

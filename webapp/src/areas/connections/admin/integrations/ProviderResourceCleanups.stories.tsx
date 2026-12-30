@@ -38,7 +38,7 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByLabelText("Loading provider resource cleanup")).toBeVisible();
+		await expect(await canvas.findByText("Loading provider resource cleanup")).toBeVisible();
 	},
 });
 export const Error = meta.story({

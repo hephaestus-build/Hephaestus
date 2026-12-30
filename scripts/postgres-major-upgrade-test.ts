@@ -543,8 +543,6 @@ async function assertReleaseRuns(image: string, label: string): Promise<void> {
 			"SPRING_LIQUIBASE_ENABLED=false",
 			"--env",
 			"AGENT_ENABLED=false",
-			"--env",
-			"HEPHAESTUS_SYNC_RUN_ON_STARTUP=false",
 			...databaseEnvironment("app"),
 			image,
 		);

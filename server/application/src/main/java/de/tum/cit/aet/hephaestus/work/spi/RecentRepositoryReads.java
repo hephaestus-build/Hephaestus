@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /** Work that waits for a recent repository read, and the outcome that survives a worker change. */
 public interface RecentRepositoryReads {
-    /** Repositories waiting for a read, and saved warnings from this job when it restarts. */
+    /** Repositories that need a read, a later sync step or a warning from this job. */
     List<SyncTarget> waitingRepositories(
             long workspaceId, long connectionId, IntegrationKind kind, @Nullable Instant jobStartedAt);
 

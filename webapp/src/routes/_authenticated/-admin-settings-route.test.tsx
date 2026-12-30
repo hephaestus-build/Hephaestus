@@ -8,6 +8,7 @@ import {
 	adminGetPublicAddressQueryKey,
 	adminGetSilentModeQueryKey,
 	getPublicActivityPolicyQueryKey,
+	getPublicUsagePolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
 	PublicActivityPolicy,
@@ -15,7 +16,7 @@ import type {
 	PublicUsagePolicy,
 	RestoreHoldRaised,
 } from "@/api/types.gen";
-import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import { publicUsageOptions } from "@/areas/operations/hooks/use-public-usage-published";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { deferred } from "@/test/async";
@@ -32,9 +33,7 @@ import { type Answer, failed, never, ok, serve, signInAgain } from "@/test/serve
 
 beforeAll(async () => loadRouteCode("/admin/settings", "/admin/users"), ROUTE_RENDER_WAIT.timeout);
 
-// The footer flag lives as long as the document; each test starts from a page that the server wrote with it off.
 afterEach(() => {
-	setPublicUsagePublished(false);
 	vi.restoreAllMocks();
 });
 
@@ -384,19 +383,19 @@ const ACTIVITY_SWITCH = "Allow public activity pages";
 const USAGE = "*/admin/settings/public-usage";
 const USAGE_SWITCH = "Publish statistics";
 
-/** The public usage policy without a withdrawal. */
+/** The public usage policy. */
 function usagePolicy(allowed: boolean): PublicUsagePolicy {
-	return { allowed, withdrawals: [], withdrawalsUnreadable: false };
+	return { allowed };
 }
 
 /** Reads the switch anew: a change of what is read can mount another one. */
 const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked");
 
 describe("the operator statement", () => {
-	it("saves the whole statement with the newest revision, whatever changed it, and keeps the edit", async () => {
+	it("saves the whole statement with the newest revision and keeps the edit, also after another setting changes", async () => {
 		const user = userEvent.setup();
-		// The statement and the public usage switch are one settings row, whose version is the revision of the statement.
-		// The public activity choice has a revision of its own.
+		// The public usage switch and the public activity choice are stored apart from the statement, so neither changes its
+		// revision.
 		let version = 1;
 		let activityVersion = 1;
 		let usageAllowed = true;
@@ -404,7 +403,6 @@ describe("the operator statement", () => {
 		serve("get", USAGE, () => HttpResponse.json(usagePolicy(usageAllowed)));
 		serve("put", USAGE, () => {
 			usageAllowed = false;
-			version += 1;
 			return HttpResponse.json(usagePolicy(usageAllowed));
 		});
 		serve("get", ACTIVITY, () =>
@@ -415,7 +413,7 @@ describe("the operator statement", () => {
 			activityVersion += 1;
 			return HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`));
 		});
-		const saved = { name: "Example University", notEmployer: true };
+		const saved = { name: "Example University" };
 		const reads = serve("get", "*/admin/settings/operator", () =>
 			HttpResponse.json({ ...saved, etag: `"${version}"` }),
 		);
@@ -424,23 +422,20 @@ describe("the operator statement", () => {
 			return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
 		});
 		const queryClient = renderRouteAt("/admin/settings");
-		const notEmployer = "Not the employer of the people who use this server";
 		const save = async () => user.click(screen.getByRole("button", { name: "Save" }));
 
-		await user.click(await screen.findByRole("switch", { name: notEmployer }, ROUTE_RENDER_WAIT));
-		const name = screen.getByRole("textbox", { name: "Name" });
+		const name = await screen.findByRole("textbox", { name: "Name" }, ROUTE_RENDER_WAIT);
 		await user.type(name, " Lab");
 		await save();
 		await screen.findByText(/Someone changed the instance settings after you loaded this page/u);
 		expect(reads.requests).toHaveLength(2);
 		// The saved statement has not changed, so the admin's edit stays.
-		expect(isOn(notEmployer)).toBe("false");
 		expect(name).toHaveProperty("value", "Example University Lab");
 
 		await user.click(await screen.findByRole("switch", { name: USAGE_SWITCH }));
 		await waitFor(() => expect(isOn(USAGE_SWITCH)).toBe("false"));
 		await readsSettled(queryClient);
-		expect(isOn(notEmployer)).toBe("false");
+		expect(name).toHaveProperty("value", "Example University Lab");
 		saves.answer = failed(503, { title: "The statement did not arrive." });
 		await save();
 		await screen.findByText("The statement did not arrive.");
@@ -448,20 +443,19 @@ describe("the operator statement", () => {
 		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
 		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
 		await readsSettled(queryClient);
-		saves.answer = ok({ name: "Example University Lab", notEmployer: false, etag: '"4"' });
+		saves.answer = ok({ name: "Example University Lab", etag: '"3"' });
 		await save();
 		await screen.findByText(/Statement saved/u);
 
 		const statement = {
 			name: "Example University Lab",
 			statementUrl: null,
-			notEmployer: false,
 			supportResources: null,
 		};
 		expect(saves.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
 			['"1"', statement],
-			['"3"', statement],
-			['"3"', statement],
+			['"2"', statement],
+			['"2"', statement],
 		]);
 		expect(activityChanges.requests.map(({ ifMatch }) => ifMatch)).toStrictEqual(['"1"']);
 	});
@@ -565,33 +559,107 @@ describe("public activity pages", () => {
 });
 
 describe("Statistics", () => {
+	it("keeps the switch busy across a remount until the first save settles", async () => {
+		const user = userEvent.setup();
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		const reads = serve("get", USAGE, ok(usagePolicy(false)));
+		const delayed = deferred<Response>();
+		const changes = serve("put", USAGE, async () => delayed.promise);
+		const figures = serve("get", "*/public/usage", failed(503));
+		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
+		const control = { name: USAGE_SWITCH };
+		await user.click(await screen.findByRole("switch", control, ROUTE_RENDER_WAIT));
+		await user.click(await screen.findByRole("button", { name: "Publish figures" }));
+		await waitFor(() => expect(changes.requests).toHaveLength(1));
+		await act(async () => router.navigate({ to: "/about" }));
+		reads.answer = ok(usagePolicy(true));
+		await act(async () => router.navigate({ to: "/admin/settings" }));
+		await waitFor(() => expect(isOn(USAGE_SWITCH)).toBe("true"));
+		const toggle = screen.getByRole("switch", control);
+		await user.click(toggle);
+		expect(toggle.getAttribute("aria-busy")).toBe("true");
+		expect(changes.requests).toHaveLength(1);
+		reads.answer = failed(503);
+		delayed.resolve(HttpResponse.json(usagePolicy(true)));
+		await screen.findByText("This setting may be out of date");
+		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+		expect(isOn(USAGE_SWITCH)).toBe("true");
+		changes.answer = ok(usagePolicy(false));
+		await user.click(screen.getByRole("switch", control));
+		await waitFor(() => expect(isOn(USAGE_SWITCH)).toBe("false"));
+		await readsSettled(queryClient);
+		await act(async () => router.navigate({ to: "/about" }));
+		await screen.findByText("Who makes Hephaestus");
+		expect(screen.queryByRole("link", { name: "Statistics" })).toBeNull();
+		expect(changes.requests.map(({ body }) => body)).toStrictEqual([
+			{ allowed: true },
+			{ allowed: false },
+		]);
+		expect(reads.requests).toHaveLength(4);
+		expect(figures.requests).toHaveLength(0);
+	});
+
+	it("keeps a public success when a cached policy remounts and the refresh fails", async () => {
+		serve("get", SILENT_MODE, ok(engaged(1)));
+		const reads = serve("get", USAGE, ok(usagePolicy(false)));
+		const figures = serve("get", "*/public/usage", ok({}));
+		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
+		await screen.findByRole("switch", { name: USAGE_SWITCH }, ROUTE_RENDER_WAIT);
+		await act(async () => router.navigate({ to: "/about" }));
+		await act(async () => {
+			await queryClient.query(publicUsageOptions());
+		});
+		reads.answer = failed(503);
+		await act(async () => router.navigate({ to: "/admin/settings" }));
+		await screen.findByText("This setting may be out of date");
+		await act(async () => router.navigate({ to: "/about" }));
+		await screen.findByRole("link", { name: "Statistics" });
+		expect(reads.requests).toHaveLength(2);
+		expect(figures.requests).toHaveLength(1);
+	});
+
 	it("publishes only after a question, turns off while the read after the change is open, and links the page in About without reading the figures", async () => {
 		const user = userEvent.setup();
 		serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
 		const changes = serve("put", USAGE, ok(usagePolicy(true)));
-		const figures = serve("get", "*/public/usage", ok({ periods: [] }));
+		const figures = serve("get", "*/public/usage", ok({}));
 		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
 		const name = USAGE_SWITCH;
+		const delayed = deferred();
+		const pending: Request[] = [];
 
 		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
 		const publish = await screen.findByRole("button", { name: "Publish figures" });
 		expect(changes.requests).toStrictEqual([]);
-		reads.answer = never;
+		reads.answer = async (request) => {
+			pending.push(request);
+			await delayed.promise;
+			return HttpResponse.json(usagePolicy(true));
+		};
+		await act(async () => {
+			void queryClient.refetchQueries({ queryKey: getPublicUsagePolicyQueryKey() });
+		});
+		await waitFor(() => expect(pending).toHaveLength(1));
 		await user.click(publish);
 		await waitFor(() => expect(isOn(name)).toBe("true"));
 
 		// The read after the change is still open while the admin turns it off again.
-		await waitFor(() => expect(reads.requests).toHaveLength(2));
+		await waitFor(() => expect(pending).toHaveLength(2));
 		changes.answer = () => {
-			reads.answer = ok(usagePolicy(false));
+			reads.answer = failed(503);
 			return HttpResponse.json(usagePolicy(false));
 		};
 		await user.click(screen.getByRole("switch", { name }));
 		await waitFor(() => expect(isOn(name)).toBe("false"));
+		await screen.findByText("This setting may be out of date");
+		expect(pending.map(({ signal }) => signal.aborted)).toStrictEqual([true, true]);
+		delayed.resolve();
 		await readsSettled(queryClient);
+		expect(isOn(name)).toBe("false");
+		expect(reads.requests).toHaveLength(4);
 
-		// Now the read after the change fails: the answer of the change is the saved choice.
+		// The next save also stands when the read after it fails.
 		changes.answer = ok(usagePolicy(true));
 		reads.answer = failed(503);
 		await user.click(screen.getByRole("switch", { name }));
@@ -604,13 +672,20 @@ describe("Statistics", () => {
 			{ allowed: true },
 		]);
 
-		// Passkey changes and session recovery read every query again; the confirmed answer stays.
-		reads.answer = ok(usagePolicy(true));
+		// Neither a failed save nor a failed refresh changes the last confirmed choice.
+		vi.spyOn(toast, "error").mockReturnValue("toast");
+		changes.answer = failed(503);
+		await user.click(screen.getByRole("switch", { name }));
+		await waitFor(() => expect(reads.requests).toHaveLength(6));
+		await readsSettled(queryClient);
+		expect(isOn(name)).toBe("true");
+		expect(changes.requests).toHaveLength(4);
 		await act(async () => queryClient.invalidateQueries());
 		await act(async () => router.navigate({ to: "/about" }));
 		const link = await screen.findByRole("link", { name: "Statistics" });
 		expect(link.getAttribute("href")).toBe("/usage");
 		expect(figures.requests).toStrictEqual([]);
+		expect(reads.requests).toHaveLength(7);
 	});
 });
 

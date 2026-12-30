@@ -48,7 +48,7 @@ const itemVariants = cva(
 				outline: "border-border",
 				muted: "border-transparent bg-muted/50",
 				interactive:
-					"border-transparent not-disabled:hover:bg-muted/60 enabled:active:bg-accent disabled:opacity-50",
+					"border-transparent not-disabled:hover:bg-muted/50 enabled:active:bg-accent disabled:opacity-50",
 				row: "rounded-none border-0 border-border not-last:border-b",
 			},
 			size: {
@@ -147,7 +147,7 @@ function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="item-title"
 			className={cn(
-				"flex w-fit max-w-full min-w-0 flex-wrap items-center gap-2 text-sm leading-snug font-medium wrap-anywhere underline-offset-4",
+				"flex w-fit max-w-full min-w-0 flex-wrap items-center gap-2 text-sm font-medium wrap-anywhere underline-offset-4",
 				className,
 			)}
 			{...props}
@@ -161,7 +161,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
 		<p
 			data-slot="item-description"
 			className={cn(
-				"text-start text-sm leading-normal font-normal wrap-anywhere text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-highlight",
+				"text-start text-sm font-normal wrap-anywhere text-muted-foreground group-data-[size=xs]/item:text-xs [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-highlight",
 				className,
 			)}
 			{...props}

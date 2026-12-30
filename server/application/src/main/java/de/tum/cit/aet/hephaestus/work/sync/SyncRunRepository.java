@@ -30,21 +30,23 @@ public interface SyncRunRepository extends Repository<SyncJob, Long> {
 
         long getConnectionId();
 
+        String getKind();
+
         /** How long no server has run the job. */
         long getWaitedSeconds();
     }
 
     @WorkspaceAgnostic("Queue read across workspaces; the claim checks the workspace of each row")
     @Query(value = """
-            SELECT id AS id, workspace_id AS "workspaceId", connection_id AS "connectionId",
+            SELECT id AS id, workspace_id AS "workspaceId", connection_id AS "connectionId", kind AS kind,
                 CAST(EXTRACT(EPOCH FROM now() - COALESCE(heartbeat_at, created_at)) AS bigint) AS "waitedSeconds"
             FROM sync_job WHERE status = 'PENDING' AND kind IN (:kinds) ORDER BY created_at, id
             """, nativeQuery = true)
     List<Waiting> findWaiting(@Param("kinds") Collection<String> kinds);
 
     @WorkspaceAgnostic("Queue read across workspaces")
-    @Query(value = "SELECT id FROM sync_job WHERE kind IN (:kinds) AND " + LOST, nativeQuery = true)
-    List<Long> findLost(@Param("kinds") Collection<String> kinds);
+    @Query(value = "SELECT id FROM sync_job WHERE " + LOST, nativeQuery = true)
+    List<Long> findLost();
 
     /**
      * Takes a job from a server that disappeared. {@code FOR UPDATE} conflicts with the share of an open page

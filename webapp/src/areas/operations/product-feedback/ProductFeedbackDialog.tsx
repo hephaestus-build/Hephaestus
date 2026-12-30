@@ -1,6 +1,7 @@
 import type { InputController } from "@ui-sdk/core/input";
 import { CircleAlertIcon, MessageSquarePlus, Minus, XIcon } from "lucide-react";
 import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { FeedbackRequest } from "@/api/types.gen";
 import { Alert, AlertAction, AlertDescription, AlertRegion } from "@/components/ui/alert";
@@ -14,6 +15,7 @@ import {
 	DialogDescription,
 	DialogForm,
 	DialogTitle,
+	useDockedDialogModal,
 } from "@/components/ui/dialog";
 import {
 	Field,
@@ -111,11 +113,8 @@ export interface ProductFeedbackDialogProps {
 }
 
 /**
- * A non-modal panel docked in the bottom-right corner. The person reports on the page they are
- * looking at, so the page stays visible and usable: no backdrop, no blur, no focus trap, and a press
- * on the page does not dismiss it. A modal dialog was rejected because it hid the very screen the
- * report is about. Kept mounted by the shell so closing or navigating inside the app preserves the
- * draft.
+ * The page stays usable beside the panel. On a phone the panel covers it and holds focus.
+ * The shell keeps the panel mounted so the draft survives closing and navigation.
  */
 export function ProductFeedbackDialog({
 	view,
@@ -131,6 +130,7 @@ export function ProductFeedbackDialog({
 	messageController,
 }: ProductFeedbackDialogProps) {
 	const id = useId();
+	const modal = useDockedDialogModal();
 	const form = useRef<HTMLFormElement>(null);
 	useFocusedShortcut(form, view === "open" ? SEND_SHORTCUT.keys[0] : null, () =>
 		form.current?.requestSubmit(),
@@ -189,11 +189,9 @@ export function ProductFeedbackDialog({
 					</Button>
 				</div>
 			)}
-			{/* Not modal, so UI SDK hears Escape only while focus is in the panel, and a press on the page
-			    leaves it open. */}
 			<Dialog
 				open={view === "open"}
-				modal={false}
+				modal={modal}
 				onOpenChange={(next, details) => {
 					if (next) {
 						onViewChange("open");
@@ -387,9 +385,8 @@ export function ProductFeedbackDialog({
 
 function SharingSkeleton() {
 	return (
-		<>
-			<span className="sr-only">Loading the sharing option…</span>
+		<LoadingRegion label="Loading the sharing option…">
 			<Skeleton className="h-16 w-full" />
-		</>
+		</LoadingRegion>
 	);
 }

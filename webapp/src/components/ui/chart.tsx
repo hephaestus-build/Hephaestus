@@ -221,7 +221,7 @@ function ChartTooltipContent({
 									)}
 									<div
 										className={cn(
-											"flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 gap-y-1 leading-snug",
+											"flex min-w-0 flex-1 flex-wrap justify-between gap-x-3 gap-y-1",
 											nestLabel ? "items-end" : "items-center",
 										)}
 									>

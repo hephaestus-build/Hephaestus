@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.aimodels.contract.ReportDraftCleanup;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.ProductFeedbackCleanupActionDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
@@ -82,6 +84,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -124,7 +127,7 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
     private FeedbackService feedbackService;
 
     @Autowired
-    private FeedbackAccountErasureAdapter erasure;
+    private ReportDeletion erasure;
 
     @Autowired
     private FeedbackWorkspacePurgeAdapter workspacePurge;
@@ -1066,10 +1069,12 @@ class ProductFeedbackCleanupIntegrationTest extends AbstractProductFeedbackFilin
                 context.getBean(ProductFeedbackRepository.class),
                 recovery,
                 Clock.systemUTC());
-        transactions.executeWithoutResult(status -> {
-            replay.ofAccount(account);
-            context.getBean(ProductFeedbackRepository.class).deleteAllByAccountId(account);
-        });
+        var deletion = new ReportDeletion(
+                replay,
+                context.getBean(ReportDraftCleanup.class),
+                JdbcClient.create(jdbc),
+                context.getBean(ProductFeedbackConsentRepository.class));
+        transactions.executeWithoutResult(status -> deletion.eraseAccount(account));
 
         verifyNoInteractions(issues, updates);
         assertThat(rows.running(report)).singleElement().satisfies(action -> {

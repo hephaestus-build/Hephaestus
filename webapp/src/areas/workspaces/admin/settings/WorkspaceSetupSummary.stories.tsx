@@ -37,8 +37,8 @@ const fresh: WorkspaceSetupFacts = {
 		automaticWorkCopyOff: 0,
 		off: 0,
 		defaultMode: "AUTOMATIC",
-		defaultModeChosen: false,
-		defaultWorkCopyEnabled: false,
+		defaultModeChosen: true,
+		defaultWorkCopyEnabled: true,
 	},
 	firstReview: { status: "none" },
 };
@@ -80,7 +80,7 @@ export const Default = meta.story({
 	},
 });
 
-/** A workspace just created: nothing is set up, and the first review waits for an admin. */
+/** A new workspace has its default feedback mode, and the first review waits for an admin. */
 export const FreshWorkspace = meta.story({
 	args: { state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
@@ -89,6 +89,11 @@ export const FreshWorkspace = meta.story({
 		);
 		await expect(canvas.getByText(/^Connect a source/u)).toBeVisible();
 		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
+		const feedbackMode = rowOf(canvas.getByRole("link", { name: "Feedback mode" }));
+		await expect(feedbackMode).toHaveTextContent("Done");
+		await expect(feedbackMode).toHaveTextContent(
+			"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
+		);
 		await expect(
 			canvas.getByText("Only practices that need no model can run until a review model is ready."),
 		).toBeVisible();

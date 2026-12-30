@@ -6,6 +6,7 @@
 	const themes = new Set(["dark", "light", "system"]);
 	const cookie = document.cookie
 		.split(";")
+		.reverse()
 		.map((entry) => entry.trim().split("="))
 		.find(([name, value]) => name === "hephaestus-theme" && themes.has(value))?.[1];
 	const choice = cookie ?? "system";

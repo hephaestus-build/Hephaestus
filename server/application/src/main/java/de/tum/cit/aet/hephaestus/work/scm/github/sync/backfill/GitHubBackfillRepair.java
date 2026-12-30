@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -15,13 +16,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillRestartProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 
 /** Checks provider counts before reopening a completed historical scan. */
@@ -59,9 +60,7 @@ public class GitHubBackfillRepair {
             ledger.reconcileRepository(target.scopeId(), repo.getId());
         }
         if (!target.isPullRequestBackfillComplete()) return target;
-        if (!manual
-                && target.backfillLastRunAt() != null
-                && target.backfillLastRunAt().isAfter(Instant.now().minus(Duration.ofDays(1)))) return target;
+        if (!manual && recentlyScanned(target)) return target;
         if (!manual && !isSuspicious(target, repo)) return target;
         if (!manual && inspections.asMap().putIfAbsent(target.id(), true) != null) return target;
         try {
@@ -96,9 +95,8 @@ public class GitHubBackfillRepair {
                 return restarted.get();
             }
             if (manual) throw new IllegalStateException("Historical repair restart was not admitted");
-        } catch (ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (RuntimeException e) {
+            rethrowIfStopped(e);
             if (manual) throw e;
             log.warn(
                     "Historical coverage check failed: workspaceId={}, syncTargetId={}",
@@ -107,6 +105,23 @@ public class GitHubBackfillRepair {
                     e);
         }
         return target;
+    }
+
+    private static boolean recentlyScanned(SyncTarget target) {
+        return target.backfillLastRunAt() != null
+                && target.backfillLastRunAt().isAfter(Instant.now().minus(Duration.ofDays(1)));
+    }
+
+    /** A complete row count can hide an interrupted discussion. Check it without a provider request. */
+    boolean needsDiscussionRepair(SyncTarget target) {
+        if (recentlyScanned(target) || inspections.getIfPresent(target.id()) != null) return false;
+        var repo = findRepository(target);
+        if (repo.isEmpty()) return false;
+        if (!pullRequests
+                .findPartialDiscussions(repo.get().getId(), Integer.MAX_VALUE, Limit.of(1))
+                .isEmpty()) return true;
+        if (!isSuspicious(target, repo.get())) inspections.put(target.id(), true);
+        return false;
     }
 
     public Optional<Repository> findRepository(SyncTarget target) {

@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,8 +20,10 @@ class OutlineSubjectParserTest extends BaseUnitTest {
 
     @Test
     void parse_collapsesEveryDocumentEventToTheHandlerKey() {
-        assertThat(parser.parse("outline.sub-1.documents~update")).isEqualTo(OutlineEventType.KEY);
-        assertThat(parser.parse("outline.sub-1.documents~delete")).isEqualTo(OutlineEventType.KEY);
+        assertThat(parser.parse("outline.sub-1.documents~update"))
+                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, "document"));
+        assertThat(parser.parse("outline.sub-1.documents~delete"))
+                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, "document"));
     }
 
     @Test
@@ -51,6 +54,6 @@ class OutlineSubjectParserTest extends BaseUnitTest {
         String subject = deriver.deriveSubject(payload);
 
         assertThat(subject).startsWith("outline." + subscriptionId + ".");
-        assertThat(parser.parse(subject)).isEqualTo(OutlineEventType.KEY);
+        assertThat(parser.parse(subject)).isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, "document"));
     }
 }

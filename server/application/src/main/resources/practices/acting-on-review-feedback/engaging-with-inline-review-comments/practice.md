@@ -17,7 +17,6 @@ appliesWhen:
   otherwise: the captured review discussion has no comments or written review decisions
 about: AUTHOR
 reads:
-  contract: 3.0.0
   sources:
     - source: scm.pull-request.diff
       need: COMPLETE

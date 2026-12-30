@@ -91,7 +91,26 @@ export const WithDevSignIn = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { options: { status: "loading" } } });
+export const Loading = meta.story({
+	args: { options: { status: "loading" } },
+	parameters: { layout: "padded" },
+	render: (args) => (
+		<div className="mx-auto max-w-sm">
+			<SignInButtons {...args} />
+		</div>
+	),
+	play: async ({ canvas, canvasElement }) => {
+		await expect(await canvas.findByText("Loading sign-in options…")).toHaveAttribute(
+			"role",
+			"status",
+		);
+		const options = canvasElement.querySelectorAll('[data-slot="skeleton"]');
+		await expect(options).toHaveLength(2);
+		for (const option of options) {
+			await expect(option.getBoundingClientRect().width).toBeGreaterThan(0);
+		}
+	},
+});
 
 /** A connected provider may be unavailable while a registered passkey still works. */
 export const Empty = meta.story({

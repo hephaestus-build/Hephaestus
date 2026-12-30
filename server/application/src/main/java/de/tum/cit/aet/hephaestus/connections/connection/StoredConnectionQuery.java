@@ -84,6 +84,13 @@ public class StoredConnectionQuery {
         return connections.findViewsWithData(workspaceId, kind);
     }
 
+    /** Every connection of this kind that the workspace ever had, in any state. */
+    public List<ConnectionView> findEver(long workspaceId, IntegrationKind kind) {
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
+                .filter(connection -> connection.kind() == kind)
+                .toList();
+    }
+
     /** The workspaces that store data of a connection of this kind. */
     public List<Long> findWorkspaceIdsWithData(IntegrationKind kind) {
         return connections.findWorkspaceIdsWithData(kind);

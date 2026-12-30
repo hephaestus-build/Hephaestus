@@ -118,7 +118,7 @@ class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
                 mock(GitHubGraphQlSyncCoordinator.class),
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))));
         var result = service.syncRemainingReviews(SCOPE, pullRequest(), "after-first-page", 0);
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         assertThat(result.count()).isZero();
         verifyNoInteractions(processor);
     }

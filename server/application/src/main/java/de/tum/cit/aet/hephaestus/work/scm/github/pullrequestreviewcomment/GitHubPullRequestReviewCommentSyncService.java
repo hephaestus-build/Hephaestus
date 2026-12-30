@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isPullRequestRefused;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
@@ -9,8 +11,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -304,6 +304,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                             retryAttempt++;
                             continue;
                         }
+                        rateLimited = classification.category() == Category.RATE_LIMITED;
                         break;
                     }
                     log.warn(
@@ -340,6 +341,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -349,6 +351,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                         "threadId",
                         threadNodeId,
                         log))) {
+                    rateLimited = classification.category() == Category.RATE_LIMITED;
                     break;
                 }
                 retryAttempt++;
@@ -601,7 +604,7 @@ public class GitHubPullRequestReviewCommentSyncService {
      * @param startCursor the pagination cursor to start from (from embedded threads)
      * @return number of additional comments synced
      */
-    public SyncResult syncRemainingThreads(Long scopeId, PullRequest pullRequest, String startCursor) {
+    public SyncResult syncRemainingThreads(Long scopeId, PullRequest pullRequest, @Nullable String startCursor) {
         if (pullRequest == null) {
             log.warn("Skipped remaining thread sync: reason=prIsNull");
             return SyncResult.completed(0);
@@ -672,6 +675,10 @@ public class GitHubPullRequestReviewCommentSyncService {
                                 adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
                         .variable("after", cursor));
 
+                if (isPullRequestRefused(graphQlResponse)) {
+                    if (cursor == null) return SyncResult.abortedError(0);
+                    break;
+                }
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     log.warn(
                             "Received invalid GraphQL response: repoName={}, prNumber={}, errors={}",
@@ -706,10 +713,16 @@ public class GitHubPullRequestReviewCommentSyncService {
                 for (var graphQlThread : response.getNodes()) {
                     if (graphQlThread != null) {
                         var dto = Objects.requireNonNull(GitHubReviewThreadDTO.fromReviewThread(graphQlThread));
-                        fetched.add(new FetchedThread(dto, completeThreadComments(dto, scopeId)));
+                        var status = completeThreadComments(dto, scopeId);
+                        fetched.add(new FetchedThread(dto, status));
+                        if (status == SyncResult.Status.ABORTED_RATE_LIMIT) {
+                            rateLimited = true;
+                            break;
+                        }
                     }
                 }
 
+                if (rateLimited) break;
                 var pageInfo = response.getPageInfo();
                 hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
@@ -719,15 +732,13 @@ public class GitHubPullRequestReviewCommentSyncService {
             // comparing its partial count against the full reviewThreads.totalCount is meaningless.
             // Early stops are already logged at their break sites above.
             read = SyncResult.ofListRead(hasNextPage, rateLimited, 0);
-        } catch (InstallationNotFoundException | ConnectionEndedException e) {
-            throw e;
         } catch (FieldAccessException e) {
             if (isNotFoundError(e.getResponse(), "repository.pullRequest")) {
                 log.debug(
                         "Skipped remaining thread sync: reason=prDeletedFromGitHub, repoName={}, prNumber={}",
                         safeNameWithOwner,
                         pullRequest.getNumber());
-                read = SyncResult.completed(0);
+                read = SyncResult.completedWithWarnings(0);
             } else {
                 log.error(
                         "Failed to sync remaining threads: repoName={}, prNumber={}",
@@ -737,6 +748,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                 read = SyncResult.completedWithWarnings(0);
             }
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             switch (classification.category()) {
                 case RATE_LIMITED ->
