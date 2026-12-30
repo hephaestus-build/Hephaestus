@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRef
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
@@ -191,9 +190,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private GitHubCommitBackfillService commitBackfillService;
 
     @Mock
-    private CommitAuthorEnrichmentService commitAuthorEnrichmentService;
-
-    @Mock
     private CommitMetadataEnrichmentService commitMetadataEnrichmentService;
 
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
@@ -237,7 +233,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 repositorySyncService,
                 collaboratorSyncService,
                 commitBackfillService,
-                commitAuthorEnrichmentService,
                 commitMetadataEnrichmentService,
                 new GitHubExceptionClassifier(metrics),
                 tokenAccounts,
@@ -632,8 +627,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         order.verify(syncTargetProvider)
                 .beginReadersProof(eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID));
         order.verify(repositorySyncService).syncRepository(SCOPE_ID, REPO_NAME, PROVIDER_ID, NATIVE_ID, read);
-        verify(commitAuthorEnrichmentService)
-                .enrichCommitAuthors(eq(REPOSITORY_ID), eq(REPO_NAME), eq(SCOPE_ID), eq(PROVIDER_ID));
+        verify(commitMetadataEnrichmentService).enrichCommitMetadata(eq(REPOSITORY_ID), eq(REPO_NAME), eq(SCOPE_ID));
     }
 
     private Repository readOf(Repository.Visibility visibility, boolean isPrivate) {
@@ -763,15 +757,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncSyncTarget(target)).isTrue();
 
-        InOrder order = inOrder(
-                pullRequestSyncService,
-                pullRequestCommitSyncService,
-                commitAuthorEnrichmentService,
-                commitMetadataEnrichmentService);
+        InOrder order = inOrder(pullRequestSyncService, pullRequestCommitSyncService, commitMetadataEnrichmentService);
         order.verify(pullRequestSyncService).rereadPullRequests(eq(SCOPE_ID), any());
         order.verify(pullRequestCommitSyncService)
                 .readCommits(eq(SCOPE_ID), any(), eq(target.lastPullRequestsSyncedAt()));
-        order.verify(commitAuthorEnrichmentService).enrichCommitAuthors(any(), any(), any(), any());
         order.verify(commitMetadataEnrichmentService).enrichCommitMetadata(any(), any(), any());
         verify(recentReads).finishRecentRead(SYNC_TARGET_ID, REPOSITORY_READ_AT, null);
     }

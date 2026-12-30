@@ -64,8 +64,8 @@ work.scm.domain.commit.identity.CommitIdentityResolutionJob#<init> -> CommitIden
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#defer -> CommitIdentityResolutionRepository#defer | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#measure -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#pendingEmails -> CommitIdentityResolutionRepository#findPendingEmails | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors -> CommitIdentityResolutionRepository#findRepositoriesWithUnlinkedAuthors | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedAuthors -> CommitIdentityResolutionRepository#queueUnlinkedAuthors | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedPeople -> CommitIdentityResolutionRepository#findRepositoriesWithUnlinkedPeople | NO_REQUEST a scheduled job resolves the authors of every stored commit
+work.scm.domain.commit.identity.CommitIdentityResolutionJob#queueUnlinkedPeople -> CommitIdentityResolutionRepository#queueUnlinkedPeople | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionJob#run -> CommitIdentityResolutionRepository#findPendingRepositories | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#findCommitId | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#applyErased -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit

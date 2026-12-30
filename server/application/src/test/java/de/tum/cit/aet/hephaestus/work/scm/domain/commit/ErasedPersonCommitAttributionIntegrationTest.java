@@ -195,7 +195,7 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
     }
 
-    /** The other four email statements check the person the same way. */
+    /** The other two email statements check the person the same way. */
     @Test
     void shouldLinkNoCommitterOrContributorToAnErasedPersonByEmailAndStillLinkALivePerson() {
         String shared = "shared@example.com";
@@ -204,10 +204,6 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
         contributors.upsertContributorByNativeUserId(COMMIT_ID, 961_890_099L, "AUTHOR", "Shared", shared, 0);
 
         assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, erasedUser))
-                .isZero();
-        assertThat(commits.bulkUpdateAuthorIdFromStoredEmail(shared, repository, erasedUser))
-                .isZero();
-        assertThat(commits.bulkUpdateCommitterIdFromStoredEmail(shared, repository, erasedUser))
                 .isZero();
         assertThat(contributors.backfillUserIdByEmail(shared, repository, erasedUser))
                 .isZero();
@@ -220,11 +216,6 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1);
 
         assertThat(commits.bulkUpdateCommitterIdByEmail(shared, repository, liveUser))
-                .isEqualTo(1);
-        jdbc.update("UPDATE git_commit SET committer_id = NULL WHERE id = ?", COMMIT_ID);
-        assertThat(commits.bulkUpdateAuthorIdFromStoredEmail(shared, repository, liveUser))
-                .isEqualTo(1);
-        assertThat(commits.bulkUpdateCommitterIdFromStoredEmail(shared, repository, liveUser))
                 .isEqualTo(1);
         assertThat(contributors.backfillUserIdByEmail(shared, repository, liveUser))
                 .isEqualTo(1);

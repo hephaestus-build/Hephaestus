@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.integrations.github.check.GitHubHeadCheckRunsReread;
-import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
@@ -1043,7 +1042,6 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 metadata,
                 collaborators,
                 mock(GitHubCommitBackfillService.class),
-                mock(CommitAuthorEnrichmentService.class),
                 new CommitMetadataEnrichmentService(
                         commits,
                         mock(CommitContributorRepository.class),
