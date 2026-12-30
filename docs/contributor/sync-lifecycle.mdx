@@ -77,7 +77,9 @@ Reviews, conversations and practice workflows leave out a count that is not know
 A GitHub sync first reads the changed pull requests of a repository.
 After a complete pass, it reads up to 20 live pull requests again by number.
 It selects pull requests with unknown counts.
-For pending, failed or canceled checks, it also selects open pull requests and those closed or merged in the last seven days.
+It also checks open pull requests and those closed or merged in the last seven days.
+It selects them if the current head has no stored result or its checks are pending, failed or canceled.
+
 It chooses them at random, so those whose read always fails do not keep the others out.
 A critical rate limit stops it.
 

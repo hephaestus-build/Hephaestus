@@ -313,12 +313,8 @@ public class GitHubPullRequestSyncService {
                 // transaction opens, so that transaction only writes.
                 List<PullRequestWithReviewThreads> pullRequests = new ArrayList<>();
                 Map<String, SyncResult.Status> threadReads = new HashMap<>();
-                int index = 0;
+                omitUnansweredRollups(connection, response);
                 for (var graphQlPullRequest : connection.getNodes()) {
-                    omitUnansweredRollup(
-                            graphQlPullRequest,
-                            "repository.pullRequests.nodes[" + index++ + "]",
-                            response.getErrors().stream().map(ResponseError::getPath));
                     closingIssueClient.completeReferences(scopeId, graphQlPullRequest);
                     PullRequestWithReviewThreads prWithReviews =
                             PullRequestWithReviewThreads.fromPullRequest(graphQlPullRequest);
@@ -726,7 +722,20 @@ public class GitHubPullRequestSyncService {
         });
     }
 
-    /** Both queries read only the head node. Keep totalCount even when GitHub could not answer for its checks. */
+    /** Match errors to the original page positions before either sync skips or converts any node. */
+    public static void omitUnansweredRollups(GHPullRequestConnection page, ClientGraphQlResponse response) {
+        var errors = response.getErrors();
+        if (errors.isEmpty()) return;
+        int index = 0;
+        for (var pull : page.getNodes()) {
+            omitUnansweredRollup(
+                    pull,
+                    "repository.pullRequests.nodes[" + index++ + "]",
+                    errors.stream().map(ResponseError::getPath));
+        }
+    }
+
+    /** The queries read only the head node. Keep totalCount even when GitHub could not answer for its checks. */
     private static void omitUnansweredRollup(
             @Nullable GHPullRequest pull, String path, Stream<? extends @Nullable String> errors) {
         if (pull == null || pull.getCommits() == null) return;

@@ -202,15 +202,17 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") long repositoryId, @Param("headRefOid") String headRefOid);
 
     /**
-     * Choose live pull requests with unknown counts. Also check unsettled results on open pull requests and
-     * those closed or merged since the cutoff. Random order keeps repeated failures from hiding other rows.
+     * Choose live pull requests with unknown counts. For open or recently closed or merged work, also select
+     * missing checks, checks of another head and checks that are pending, failed or canceled.
+     * Random order keeps repeated failures from hiding other rows.
      */
     @Query("""
         SELECT p.number FROM PullRequest p
         WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL
           AND ((p.readWholeAt IS NULL AND p.commits = 0)
             OR ((p.state = OPEN OR p.closedAt >= :since OR p.mergedAt >= :since)
-                AND p.headCheckState IN (PENDING, FAILURE, CANCELLED)))
+                AND (p.headCheckSha IS NULL OR p.headCheckSha IS DISTINCT FROM p.headRefOid
+                  OR p.headCheckState IS NULL OR p.headCheckState IN (PENDING, FAILURE, CANCELLED))))
           AND EXISTS (
               SELECT 1 FROM RepositoryToMonitor m
               WHERE m.workspaceId = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner

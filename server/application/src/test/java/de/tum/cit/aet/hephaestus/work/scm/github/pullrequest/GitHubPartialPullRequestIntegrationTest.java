@@ -718,6 +718,35 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         pull.observeHeadChecks(head, CheckState.PENDING, true);
         pullRequests.save(pull);
+        syncServiceReading(nullRollup(head, error)).rereadPullRequests(workspace.getId(), repository);
+
+        assertThat(stored().getHeadCheckState()).isEqualTo(error ? CheckState.PENDING : CheckState.NONE);
+        assertThat(stored().getCommits()).isEqualTo(3);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRereadANewHeadWhenGitHubCannotAnswerForItsChecks(boolean previousSuccess) throws Exception {
+        sync(openWork(Instant.parse(VERSION).minusSeconds(1)));
+        var pull = stored();
+        String previous = Objects.requireNonNull(pull.getHeadRefOid());
+        if (previousSuccess) {
+            pull.observeHeadChecks(previous, CheckState.SUCCESS, true);
+            pullRequests.save(pull);
+        }
+        String head = "b".repeat(40);
+        assertThat(head).isNotEqualTo(previous);
+        syncServiceReading(nullRollup(head, true))
+                .refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked());
+
+        var changed = stored();
+        assertThat(changed.getHeadRefOid()).isEqualTo(head);
+        assertThat(changed.getHeadCheckSha()).isEqualTo(previousSuccess ? previous : null);
+        assertThat(changed.countsKnown()).isTrue();
+        assertThat(numbersToReread()).containsExactly(1);
+    }
+
+    private GitHubContent nullRollup(String head, boolean error) {
         var github = openPullRequest();
         github.setHeadRefOid(head);
         var commit = new GHCommit();
@@ -730,11 +759,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         var request = mock(GitHubContent.class);
         when(request.read(any(), any(), any(), any()))
                 .thenReturn(new GitHubContent.Data(answer(github).text(), error ? List.of(gap) : List.of()));
-
-        syncServiceReading(request).rereadPullRequests(workspace.getId(), repository);
-
-        assertThat(stored().getHeadCheckState()).isEqualTo(error ? CheckState.PENDING : CheckState.NONE);
-        assertThat(stored().getCommits()).isEqualTo(3);
+        return request;
     }
 
     @Test
