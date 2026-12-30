@@ -147,8 +147,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.find(right, key).orElseThrow().metadata()).isNull();
             assertThat(retiring(left)).containsExactly(expected);
             assertThat(retiring(right))
-                    .containsExactly(
-                            new ArtifactsRetiring(right, List.of(link), ArtifactsRetiring.Reason.WITHDRAWN));
+                    .containsExactly(new ArtifactsRetiring(right, List.of(link), ArtifactsRetiring.Reason.WITHDRAWN));
             events.clear();
             for (long workspace : List.of(left, right)) {
                 var address = new ArtifactRecords.Address(workspace, id);

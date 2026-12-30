@@ -2519,13 +2519,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     Timestamp.from(now.minusSeconds(1)),
                     item.workspaceId(),
                     occasion.getId());
-            assertThat(occasions.claim(
-                            item.workspaceId(),
-                            item.itemId(),
-                            occasion.getId(),
-                            token,
-                            now,
-                            true))
+            assertThat(occasions.claim(item.workspaceId(), item.itemId(), occasion.getId(), token, now, true))
                     .isOne();
         });
         return new ReviewRequest.OccasionClaim(occasion.getId(), token);
@@ -2556,12 +2550,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             transactions.executeWithoutResult(ignored -> {
                 occasionOwners.ofWorkspaceJob(item.workspaceId());
                 assertThat(occasions.claim(
-                                item.workspaceId(),
-                                item.itemId(),
-                                occasion.getId(),
-                                UUID.randomUUID(),
-                                due,
-                                true))
+                                item.workspaceId(), item.itemId(), occasion.getId(), UUID.randomUUID(), due, true))
                         .isZero();
             });
             driver.run(item.workspaceId(), item.itemId(), occasion.getId(), due, true, Instant.EPOCH);
@@ -7231,13 +7220,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var token = UUID.randomUUID();
             transactions.executeWithoutResult(ignored -> {
                 occasionOwners.ofWorkspaceJob(item.workspaceId());
-                assertThat(occasions.claim(
-                                item.workspaceId(),
-                                item.itemId(),
-                                occasion.getId(),
-                                token,
-                                now,
-                                true))
+                assertThat(occasions.claim(item.workspaceId(), item.itemId(), occasion.getId(), token, now, true))
                         .isOne();
             });
             reaper.tick();
