@@ -133,11 +133,12 @@ public class CalibrationOperations {
                 ws,
                 account,
                 key,
-                body.expectedVersion(),
-                body.draftRevision(),
-                body.practices(),
-                files,
-                client.compile(ws, account, key, source));
+                new WorkflowDrafts.Edit(
+                        body.expectedVersion(),
+                        body.draftRevision(),
+                        body.practices(),
+                        files,
+                        client.compile(ws, account, key, source)));
     }
 
     public WorkflowViewDTO setting(long ws, long account, CalibrationDTO.SettingDTO body) {

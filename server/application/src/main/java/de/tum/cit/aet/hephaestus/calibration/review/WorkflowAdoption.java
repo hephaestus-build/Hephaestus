@@ -88,7 +88,8 @@ class WorkflowAdoption {
                         .put("paused", "CASE_UNAVAILABLE_OR_CHANGED")
                         .put("replace", criterion.id().toString());
                 frozen.set("policy", json.valueToTree(revise(setting, state.revision() + 1)));
-                drafts.decide(ws, admin, setting.workflow(), state, frozen, null, null, true);
+                drafts.decide(
+                        ws, admin, setting.workflow(), state, new WorkflowDrafts.Decision(frozen, null, null, true));
                 return true;
             }
         }
@@ -108,10 +109,11 @@ class WorkflowAdoption {
                 account,
                 next.workflow(),
                 s,
-                frozen,
-                adoption == null ? null : adoption.to(),
-                adoption == null ? null : json.valueToTree(adoption),
-                automatic);
+                new WorkflowDrafts.Decision(
+                        frozen,
+                        adoption == null ? null : adoption.to(),
+                        adoption == null ? null : json.valueToTree(adoption),
+                        automatic));
     }
 
     WorkflowViewDTO view(long ws, long account, String key, @Nullable String version, String status) {
