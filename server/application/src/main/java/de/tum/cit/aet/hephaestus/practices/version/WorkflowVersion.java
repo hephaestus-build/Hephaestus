@@ -30,6 +30,9 @@ import tools.jackson.databind.JsonNode;
                     name = "uk_workflow_version_workspace_id",
                     columnNames = {"id", "workspace_id"}),
             @UniqueConstraint(
+                    name = "uk_workflow_version_head",
+                    columnNames = {"workspace_id", "workflow_key", "id"}),
+            @UniqueConstraint(
                     name = "uk_workflow_version_number",
                     columnNames = {"workspace_id", "workflow_key", "version"}),
             @UniqueConstraint(

@@ -5,7 +5,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.io.Serializable;
+import java.util.Map;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -32,6 +36,11 @@ class WorkflowHead {
 
     @Column(name = "draft_blocked_reason", length = 32)
     private @Nullable String draftBlockedReason;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @ColumnDefault("'{}'::jsonb")
+    @Column(name = "conversion_refusals", nullable = false, columnDefinition = "jsonb", updatable = false)
+    private Map<String, String> conversionRefusals = Map.of();
 
     @Column(name = "setting_revision")
     private long settingRevision;

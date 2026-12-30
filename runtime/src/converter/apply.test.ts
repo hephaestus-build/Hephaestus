@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { URL } from "node:url";
 
-import { selection, successors } from "./apply.ts";
+import { heads, selection, successors } from "./apply.ts";
 import { packageDigest } from "./conversion.ts";
 import { migrate } from "./migrate.ts";
 
@@ -31,6 +31,19 @@ const report = migrate({
 	workspace,
 	versions: [live, changed],
 	pins: [pin, { ...pin, practiceVersion: "9", state: "DRAFT", workflow: changed.id }],
+});
+
+await test("keep the refusal for each original even without a current practice", () => {
+	const orphan = { ...changed, key: "orphan", id: "15", digest: packageDigest(changed.files) };
+	const result = migrate({
+		workspace,
+		versions: [live, changed, orphan],
+		pins: [pin],
+	});
+	assert.deepEqual(heads(result), [
+		{ key, active: live.id, refusals: { "14": "DIGEST_MISMATCH" } },
+		{ key: "orphan", refusals: { "15": "NO_EQUIVALENT" } },
+	]);
 });
 
 await test("preserve the original key, advance past unpublished versions and keep the original ID", () => {

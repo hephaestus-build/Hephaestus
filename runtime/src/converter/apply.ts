@@ -18,6 +18,24 @@ interface Replacement {
 	pkg: Report["packages"][number];
 }
 
+// Versions are immutable. Keep the reason for an old version with its workflow,
+// including when no active practice or proposal currently selects that version.
+export function heads(report: Report) {
+	type Head = Report["heads"][number] & { refusals: Record<string, string> };
+	const byKey = new Map<string, Head>();
+	for (const head of report.heads) {
+		byKey.set(head.key, { ...head, refusals: {} });
+	}
+	for (const version of report.versions) {
+		if (version.state === "readOnly") {
+			const head: Head = byKey.get(version.key) ?? { key: version.key, refusals: {} };
+			head.refusals[version.id] = version.reason;
+			byKey.set(version.key, head);
+		}
+	}
+	return [...byKey.values()];
+}
+
 export function successors(report: Report) {
 	const latest = new Map<string, number>();
 	for (const { key, version } of report.versions) {
@@ -95,16 +113,16 @@ async function insert(client: Client, report: Report) {
 			saved.set("DEFAULT", { id, key });
 		}
 	}
-	for (const head of report.heads) {
+	for (const head of heads(report)) {
 		const active = selection(head.key, head.active, saved);
 		const draft = selection(head.key, head.draft, saved);
 		const result = await client.query(
 			`
             INSERT INTO public.workflow_head
                 (workspace_id,workflow_key,setting_revision,active_version_id,draft_version_id,
-                active_blocked_reason,draft_blocked_reason)
-            VALUES ($1,$2,0,$3,$4,$5,$6)`,
-			[workspace, head.key, active.id, draft.id, active.reason, draft.reason],
+                active_blocked_reason,draft_blocked_reason,conversion_refusals)
+            VALUES ($1,$2,0,$3,$4,$5,$6,$7)`,
+			[workspace, head.key, active.id, draft.id, active.reason, draft.reason, head.refusals],
 		);
 		if (result.rowCount !== 1) {
 			throw new Error("The selected workflow was not saved.");
