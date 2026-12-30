@@ -177,6 +177,9 @@ const undeclaredKinds = (world: World) => {
 		(place) => !declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
 	).length;
 };
+const personalFor = (world: World, itemId: string, readerId?: number) =>
+	practiceReview(world, selectItem(world, itemId).item, readerId)?.personalResultIds.length;
+const authorOf = (world: World, itemId: string) => selectItem(world, itemId).item.authorId;
 const openPoints = (world: World, itemId: string) =>
 	practiceReview(world, selectItem(world, itemId).item)?.points.length;
 const reviewed = (world: World) =>
@@ -326,6 +329,13 @@ describe("the story world", () => {
 			anchorSha: true,
 			second: undefined,
 		});
+		// The same work with and without the result that only its author reads.
+		expect(personalFor(normal, picks.mondayPullRequest)).toBe(0);
+		expect(
+			personalFor(normal, picks.mondayPullRequest, authorOf(normal, picks.mondayPullRequest)),
+		).toBe(1);
+		expect(personalFor(normal, picks.feedbackPullRequest)).toBe(1);
+		expect(personalFor(normal, picks.feedbackPullRequest, normal.cast.maintainer)).toBe(0);
 		expect(mondayChain(small).kinds).toStrictEqual(["CLOSES", "DISCUSSED_IN", "DESCRIBED_IN"]);
 	});
 
