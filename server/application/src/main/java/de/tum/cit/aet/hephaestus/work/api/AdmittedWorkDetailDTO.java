@@ -11,7 +11,8 @@ public record AdmittedWorkDetailDTO(
         @Nullable String revision,
         @NonNull Instant asOf,
         @NonNull List<WorkRelationDTO> relations,
-        @Nullable ActivityOutcomeDTO outcome) {
+        @Nullable ActivityOutcomeDTO outcome,
+        @Nullable WorkDiscussionDTO discussion) {
     public AdmittedWorkDetailDTO {
         relations = List.copyOf(relations);
     }

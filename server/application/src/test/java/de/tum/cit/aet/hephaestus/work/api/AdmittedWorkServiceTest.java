@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -45,11 +47,11 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     private final PersonAct person = mock(PersonAct.class);
     private final ItemReferenceSource reader = mock(ItemReferenceSource.class);
     private final ActivityOutcomes outcomes = mock(ActivityOutcomes.class);
+    private final SourceOperationManifest manifest = mock(SourceOperationManifest.class);
     private final AdmittedWorkService work;
 
     AdmittedWorkServiceTest() {
         when(person.requireSelf()).thenReturn(9L);
-        var manifest = mock(IntegrationManifest.class);
         when(manifest.kind()).thenReturn(TOOL);
         when(manifest.reviewContribution())
                 .thenReturn(new IntegrationManifest.ReviewContribution(Set.of(KIND), Map.of(), Map.of()));
@@ -141,5 +143,53 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         assertThat(opened.relations().getFirst().item().id()).isEqualTo("4");
         assertThatThrownBy(() -> work.detail(4, person, "2")).isInstanceOf(EntityNotFoundException.class);
         verify(outcomes).forReader(4, 9, List.of(2L));
+    }
+
+    @Test
+    void shouldOpenOnlyTheCurrentDiscussionOfAnAdmittedItemAndKeepMissingObservationsAbsent() {
+        var item = row(7, null);
+        var ref = item.ref();
+        when(index.page(4, person, Long.MAX_VALUE)).thenReturn(List.of(item));
+        when(index.item(4, person, 7)).thenReturn(Optional.of(item));
+        when(reader.preview(4, 9, List.of(ref))).thenReturn(Map.of(7L, preview(7)));
+        var messages = mock(ThreadDiscussion.class);
+        when(manifest.reader(KIND)).thenReturn(Optional.of(messages));
+        when(messages.supports(ref)).thenReturn(false, true);
+        var absent = new ThreadDiscussion.Message("1", Instant.EPOCH, false, false, "A", "", null);
+        var empty = new ThreadDiscussion.Message(
+                "2",
+                Instant.EPOCH,
+                true,
+                true,
+                "B",
+                "Text",
+                new ThreadDiscussion.Details(Instant.EPOCH, Map.of(), List.of()));
+        var observed = new ThreadDiscussion.Message(
+                "3",
+                Instant.EPOCH,
+                true,
+                false,
+                "A",
+                "Reply",
+                new ThreadDiscussion.Details(
+                        Instant.EPOCH, Map.of("ok", 2), List.of(new ThreadDiscussion.Attachment("text", 12))));
+        when(messages.current(4, 9, ref))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(new ThreadDiscussion.Discussion("1", List.of(), true)))
+                .thenReturn(Optional.of(new ThreadDiscussion.Discussion("1", List.of(absent, empty, observed), true)));
+        assertThat(work.list(4, person, null, 20).content()).hasSize(1);
+        assertThat(work.detail(4, person, "7").discussion()).isNull();
+        assertThat(work.detail(4, person, "7").discussion()).isNull();
+        assertThat(work.detail(4, person, "7").discussion()).isNull();
+        var result = Objects.requireNonNull(work.detail(4, person, "7").discussion());
+        assertThat(result.partial()).isTrue();
+        assertThat(result.messages()).hasSize(3);
+        assertThat(result.messages().getFirst().text()).isEmpty();
+        assertThat(result.messages().getFirst().details()).isNull();
+        assertThat(Objects.requireNonNull(result.messages().get(1).details()).files())
+                .isEmpty();
+        var details = Objects.requireNonNull(result.messages().getLast().details());
+        assertThat(details.reactions()).containsEntry("ok", 2);
+        assertThat(details.files().getFirst().bytes()).isEqualTo(12);
     }
 }

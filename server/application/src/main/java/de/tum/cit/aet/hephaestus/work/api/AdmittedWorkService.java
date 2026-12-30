@@ -10,12 +10,14 @@ import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.api.WorkDirectoryRepository.Candidate;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
+import de.tum.cit.aet.hephaestus.work.chat.item.ThreadDiscussion;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Preview;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -100,7 +102,21 @@ class AdmittedWorkService {
         }
         var outcome =
                 outcomes.forReader(workspaceId, act.requireSelf(), List.of(id)).get(id);
-        return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations, outcome);
+        var discussion = discussion(root.ref(), act.requireSelf());
+        return new AdmittedWorkDetailDTO(root.item(), root.revision(), clock.instant(), relations, outcome, discussion);
+    }
+
+    private @Nullable WorkDiscussionDTO discussion(ItemRef item, long accountId) {
+        String tool = item.sourceTool();
+        if (tool == null || item.connectionId() == null) return null;
+        var manifest = manifests.manifestFor(IntegrationKind.fromName(tool)).orElse(null);
+        if (!(manifest instanceof SourceOperationManifest source)
+                || !(source.reader(item.kind()).orElse(null) instanceof ThreadDiscussion reader)
+                || !reader.supports(item)) return null;
+        return reader.current(item.workspaceId(), accountId, item)
+                .filter(value -> !value.messages().isEmpty())
+                .map(WorkDiscussionDTO::from)
+                .orElse(null);
     }
 
     private static boolean sameOrigin(Admitted root, Admitted other) {
