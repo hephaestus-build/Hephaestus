@@ -64,7 +64,11 @@ import {
 	ActivityPage,
 	type YourWorkView,
 } from "@/areas/work/overview/ActivityPage";
-import { countsOfSources, overviewFromReads } from "@/areas/work/overview/overview-reads";
+import {
+	countsOfSources,
+	groupsOfSources,
+	overviewFromReads,
+} from "@/areas/work/overview/overview-reads";
 import { groupLink } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
@@ -147,7 +151,10 @@ export function YourActivity() {
 	});
 	const charts = useOwnCharts({ workspaceSlug, period, selection, view, account });
 	const groups = grouped
-		? panelState(groupedRead, (sources) => ({ status: "ready" as const, groups: sources }))
+		? panelState(groupedRead, (sources) => ({
+				status: "ready" as const,
+				groups: groupsOfSources(sources, selection.codeSources),
+			}))
 		: undefined;
 	const openReads = openReadsOf(groups, singleAccount ? openWork : undefined);
 	const timelineRequest = {

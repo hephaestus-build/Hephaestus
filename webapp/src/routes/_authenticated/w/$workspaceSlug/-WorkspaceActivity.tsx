@@ -511,11 +511,13 @@ function useWorkspaceActivityReads(
 		enabled: readsOverview,
 		gcTime: 0,
 	});
+	// The read cannot combine connections under a team: `answered` in use-work-list.ts.
+	const listRefused = selection.all && selection.readCode && search.team !== undefined;
 	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
 		workspace: true,
-		enabled: selection.readCode,
+		enabled: selection.readCode && !listRefused,
 		copy: {
 			title: workspaceWorkTitle(search.team, selection.narrow(facets.data)?.teams, workspaceName),
 			people: true,
@@ -532,7 +534,7 @@ function useWorkspaceActivityReads(
 		facets,
 		ready,
 		syncing,
-		timeline,
+		timeline: listRefused ? undefined : timeline,
 		groups: grouped
 			? panelState(groupedRead, (groups) => ({
 					status: "ready" as const,

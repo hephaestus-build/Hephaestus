@@ -284,6 +284,16 @@ export const PartialHistory = meta.story({
 	},
 });
 
+/** The read cannot answer the filters of the bar: all of the work has no list and no copy. */
+export const AllWorkWithoutList = meta.story({
+	args: { view: "all-work", timeline: undefined, team: "platform" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+		await expect(canvas.queryByRole("list")).toBeNull();
+	},
+});
+
 /** Nobody contributed in the period: the people say so once. */
 export const Empty = meta.story({
 	args: {
