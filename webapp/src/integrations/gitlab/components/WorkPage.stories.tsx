@@ -1,4 +1,4 @@
-import { expect, waitFor, within } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { EvidenceDiff } from "@/api/types.gen";
 import { EvidenceExcerpt, ReviewedItem } from "@/integrations/citations/EvidenceFrame";
@@ -192,17 +192,26 @@ export const Keyboard = meta.story({
 	},
 });
 
+// A fragment change would navigate the Storybook runner. Check the real target in the opened tab.
+function destination(link: HTMLElement) {
+	link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+	return link.getAttribute("href")?.slice(1) ?? "";
+}
+
 /** A finding in the review opens the Changes tab at its line. */
 export const FromReviewToLine = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const review = within(canvas.getByRole("region", { name: "Review" }));
-		await userEvent.click(review.getByRole("link", { name: /load-route\.ts/u }));
+		const link = review.getByRole("link", { name: /load-route\.ts/u });
+		const id = destination(link);
+		await userEvent.click(link);
 		await expect(canvas.getByRole("tab", { name: /^Changes/u })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		const note = await canvas.findByText("The route can be out of date after a reload.");
 		await expect(note).toBeVisible();
+		await expect(link.ownerDocument.getElementById(id)).toContainElement(note);
 		await expect(canvas.getByText(/return reload\(route\);$/u)).toAppearBefore(note);
 	},
 });
@@ -210,10 +219,13 @@ export const FromReviewToLine = meta.story({
 /** A thread on a line opens the same thread under that line of the diff. */
 export const FromThreadToLine = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "View in changes" }));
+		const link = canvas.getByRole("link", { name: "View in changes" });
+		const id = destination(link);
+		await userEvent.click(link);
 		const changes = within(await canvas.findByRole("tabpanel", { name: /^Changes/u }));
 		const reply = changes.getByText("I added a reload.");
 		await expect(reply).toBeVisible();
+		await expect(link.ownerDocument.getElementById(id)).toContainElement(reply);
 		await expect(changes.getByText(/return route;$/u)).toAppearBefore(reply);
 		await expect(reply).toAppearBefore(changes.getByText(/return reload\(route\);$/u));
 		await expect(changes.getByText("Open thread")).toBeVisible();
@@ -298,7 +310,7 @@ export const Partial = meta.story({
 
 /** Many files, jobs, suites, labels and replies, with long names in each. */
 export const Long = meta.story({
-	args: { detail: longDetail },
+	args: { detail: longDetail, partLink: (anchor) => <a href={`#${encodeURIComponent(anchor)}`} /> },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("tab", { name: /^Changes/u })).toHaveTextContent("12");
 		const resolved = canvas.getByText("started a thread", { exact: true });
@@ -310,11 +322,16 @@ export const Long = meta.story({
 		const files = within(canvas.getByRole("navigation", { name: "Changed files" }));
 		await expect(files.getAllByRole("link")).toHaveLength(12);
 		const file = canvas.getByRole("list", { name: "File changes" }).children[1];
-		await userEvent.click(files.getByRole("link", { name: longPath }));
-		await waitFor(async () => {
-			await expect(file?.getBoundingClientRect().top).toBeGreaterThan(0);
-			await expect(file?.getBoundingClientRect().top).toBeLessThan(200);
-		});
+		await expect(files.getByRole("link", { name: longPath })).toHaveAttribute(
+			"href",
+			`#${file?.id ?? ""}`,
+		);
+		await expect(file).toHaveAttribute("tabindex", "-1");
+		const changes = within(canvas.getByRole("list", { name: "File changes" }));
+		await expect(changes.getByRole("link", { name: longPath })).toHaveAttribute(
+			"href",
+			`#${encodeURIComponent(`file:${longPath}`)}`,
+		);
 		await expectNoPageOverflow();
 	},
 });

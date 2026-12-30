@@ -441,7 +441,7 @@ export function WorkPage({
 		</div>
 	);
 	return (
-		<div className={cn(s.base, s.frame, s.stack)}>
+		<article className={cn(s.base, s.frame, s.stack)}>
 			<Header
 				detail={detail}
 				reference={reference}
@@ -508,7 +508,7 @@ export function WorkPage({
 			) : (
 				conversation
 			)}
-		</div>
+		</article>
 	);
 }
 

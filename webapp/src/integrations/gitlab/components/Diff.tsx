@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
@@ -56,12 +57,14 @@ function diffLines(input: string, offsets?: { old: number; next: number }) {
 }
 
 export function GitLabDiff({
+	fileLink,
 	diff,
 	register,
 	offsets,
 	children,
 }: {
 	children?: ReactElement;
+	fileLink?: ReactElement;
 	diff: Diff;
 	register: Register;
 	offsets?: { old: number; next: number };
@@ -168,7 +171,13 @@ export function GitLabDiff({
 						<>
 							<DocCode />
 							<bdi className={css.strong}>
-								<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+								{fileLink ? (
+									<InlineLink render={fileLink} tone="inherit">
+										{diff.location}
+									</InlineLink>
+								) : (
+									<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+								)}
 							</bdi>
 						</>
 					)}
