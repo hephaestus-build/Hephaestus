@@ -75,6 +75,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.json.JsonMapper;
 
 class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
@@ -1067,13 +1068,13 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 "createdAt":"2026-10-17T12:00:00Z","updatedAt":"2026-10-17T12:00:00Z"}],"totalCount":%5$d,
                 "pageInfo":{"hasNextPage":%3$b,"endCursor":"next-page"}}}}}
                 """.formatted(
-                        nativeId,
-                        TEST_REPO_FULL_NAME,
-                        hasNext,
-                        prefix,
-                        missingNode ? 3 : 2,
-                        tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(body),
-                        parent),
+                                nativeId,
+                                TEST_REPO_FULL_NAME,
+                                hasNext,
+                                prefix,
+                                missingNode ? 3 : 2,
+                                JsonMapper.builder().build().writeValueAsString(body),
+                                parent),
                 List.of());
     }
 
