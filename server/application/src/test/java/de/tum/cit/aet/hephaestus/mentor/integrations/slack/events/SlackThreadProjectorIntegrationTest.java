@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -222,7 +223,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .satisfies(record -> assertThat(record.path("text").asString()).isEqualTo("other participant reply"));
         assertThat(projector.isMessageReadable(workspace, "C1", "100.0")).isFalse();
         assertThat(projector.isMessageReadable(otherWorkspace, "C1", "200.0")).isTrue();
-        var audience = conversations(projector.buildPayload(workspace, member));
+        var audience = conversations(payload(workspace, member));
         assertThat(audience).singleElement().satisfies(thread -> {
             assertThat(thread.path("messageCount").asInt()).isZero();
             assertThat(thread.path("messages")).isEmpty();
@@ -293,7 +294,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedChannel(ws, "C1", "ACTIVE");
         long elsewhere = slackMember(newWorkspace(), "U100");
 
-        ObjectNode payload = projector.buildPayload(ws, elsewhere);
+        ObjectNode payload = payload(ws, elsewhere);
 
         assertThat(payload.path("status").asString()).isEqualTo("UNAVAILABLE");
         assertThat(payload.path("reason").asString()).contains("unknown, not none");
@@ -314,12 +315,12 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedMessage(ws, "C1", "100.5", "100.0", "reply");
 
         // A participant sees the whole thread…
-        ObjectNode forMember = projector.buildPayload(ws, member);
+        ObjectNode forMember = payload(ws, member);
         assertThat(conversations(forMember)).hasSize(1);
         assertThat(conversations(forMember).get(0).get("messages")).hasSize(2);
 
         // …a workspace peer who never took part sees NOTHING.
-        ObjectNode forOutsider = projector.buildPayload(ws, outsider);
+        ObjectNode forOutsider = payload(ws, outsider);
         assertThat(conversations(forOutsider)).isEmpty();
         assertThat(forOutsider.get("totalThreads").asInt()).isZero();
     }
@@ -333,7 +334,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedThread(ws, "C1", "100.0", "100.0", "{" + member + "}");
         seedMessage(ws, "C1", "100.0", null, "root");
 
-        assertThat(conversations(projector.buildPayload(ws, member))).isEmpty();
+        assertThat(conversations(payload(ws, member))).isEmpty();
 
         // Revoking a formerly-active channel also drops it out immediately.
         long ws2 = newWorkspace();
@@ -341,7 +342,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         long member2 = slackMember(ws2, "U100");
         seedThread(ws2, "C2", "200.0", "200.0", "{" + member2 + "}");
         seedMessage(ws2, "C2", "200.0", null, "root");
-        assertThat(conversations(projector.buildPayload(ws2, member2))).isEmpty();
+        assertThat(conversations(payload(ws2, member2))).isEmpty();
     }
 
     @Test
@@ -357,7 +358,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         seedThread(wsB, "C1", "100.0", "100.0", "{" + member + "}");
         seedMessage(wsB, "C1", "100.0", null, "B-only");
 
-        ObjectNode forA = projector.buildPayload(wsA, member);
+        ObjectNode forA = payload(wsA, member);
         assertThat(conversations(forA)).hasSize(1);
         assertThat(conversations(forA).get(0).get("messages").get(0).get("text").asString())
                 .isEqualTo("A-only");
@@ -379,7 +380,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
         assertThat(messageRepository.tombstone(ws, "T" + ws, "C1", "100.5", Instant.now()))
                 .isEqualTo(1);
 
-        ObjectNode payload = projector.buildPayload(ws, member);
+        ObjectNode payload = payload(ws, member);
         ArrayNode messages = (ArrayNode) conversations(payload).get(0).get("messages");
 
         // Only the surviving (edited) root remains; the tombstoned reply is gone.
@@ -473,7 +474,7 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                 .isZero();
 
         // The projector shows the edited text with the edited flag set — the edit survived the reorder.
-        ObjectNode payload = projector.buildPayload(ws, member);
+        ObjectNode payload = payload(ws, member);
         ArrayNode messages = (ArrayNode) conversations(payload).get(0).get("messages");
         assertThat(messages).hasSize(1);
         assertThat(messages.get(0).get("text").asString()).isEqualTo("EDITED body");
@@ -682,5 +683,9 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
                         .path("truncated")
                         .asBoolean())
                 .isFalse();
+    }
+
+    private ObjectNode payload(long workspace, long reader) {
+        return projector.buildPayload(workspace, reader, Set.copyOf(projector.participated(workspace, reader)));
     }
 }

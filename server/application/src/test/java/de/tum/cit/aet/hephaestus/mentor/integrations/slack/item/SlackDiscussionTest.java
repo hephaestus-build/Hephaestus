@@ -88,6 +88,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(words.name("SLACK", ThreadEvents.THREAD.value())).thenReturn(new ItemOrigins.Name("thread", "threads"));
         when(teams.findUse(7, 21)).thenReturn(messageUse(connection));
         when(threads.references(7, 21, 55, "T1", Set.of(19L))).thenReturn(List.of(19L));
+        when(threads.whole(7, 21, "T1", Set.of(19L))).thenReturn(List.of(19L));
         var page = List.of(item);
         assertThat(references.references(7, 55, page)).containsOnlyKeys(41L);
         verifyNoInteractions(live, messages);
@@ -169,7 +170,7 @@ class SlackDiscussionTest extends BaseUnitTest {
         when(thread.getIngestAfter()).thenReturn(Instant.EPOCH);
         when(source.permits(item, purpose)).thenReturn(true);
         when(messages.fitsEvidenceWindow(7, "T1", "C1", ROOT)).thenReturn(true);
-        when(threads.references(7, 21, 55, "T1", List.of(19L))).thenReturn(List.of(19L));
+        when(threads.whole(7, 21, "T1", List.of(19L))).thenReturn(List.of(19L));
     }
 
     @Test

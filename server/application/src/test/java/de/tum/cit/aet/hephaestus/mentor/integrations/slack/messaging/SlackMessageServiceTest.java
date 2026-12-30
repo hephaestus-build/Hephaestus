@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessag
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.EphemeralMessage;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Reader;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.Standing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Optional;
@@ -505,6 +506,8 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 Arguments.of(CHANNEL.replace("is_private", "missing"), ChannelAccess.UNAVAILABLE),
                 Arguments.of(CHANNEL.replace("T1", "T2"), ChannelAccess.UNAVAILABLE),
                 Arguments.of(CHANNEL.replace("C1", "C2"), ChannelAccess.UNAVAILABLE),
+                Arguments.of(CHANNEL.replace("is_archived\":false", "is_archived\":true"), ChannelAccess.CLOSED),
+                Arguments.of(CHANNEL.replace("is_member\":true", "is_member\":false"), ChannelAccess.CLOSED),
                 Arguments.of(CHANNEL.replace("is_archived", "unknown"), ChannelAccess.UNAVAILABLE),
                 Arguments.of(CHANNEL.replace("is_member", "unknown"), ChannelAccess.UNAVAILABLE));
     }
@@ -515,30 +518,37 @@ class SlackMessageServiceTest extends BaseUnitTest {
             throws Exception {
         try (MockWebServer api = new MockWebServer()) {
             api.start();
-            api.enqueue(json(FULL_MEMBER));
             api.enqueue(json(channel));
             try (var local = localService(api)) {
-                assertThat(local.channelAccess(GRANT, "C1", "U1")).isEqualTo(expected);
+                assertThat(local.channelAccess(GRANT, "C1")).isEqualTo(expected);
             }
         }
     }
 
     @Test
-    void shouldRefuseGuestsDepartedUsersUnknownFlagsAndUnavailableSlackBeforeLookingUpTheChannel() throws Exception {
+    void shouldTellGuestsFromMembersAndRefuseEveryOtherPersonOrAnswer() throws Exception {
         try (MockWebServer api = new MockWebServer()) {
             api.start();
             try (var local = localService(api)) {
+                String guest = FULL_MEMBER.replace("is_restricted\":false", "is_restricted\":true");
+                api.enqueue(json(FULL_MEMBER));
+                assertThat(local.standing(GRANT, "U1")).isEqualTo(Standing.MEMBER);
+                api.enqueue(json(guest));
+                assertThat(local.standing(GRANT, "U1")).isEqualTo(Standing.GUEST);
                 for (String member : List.of(
-                        FULL_MEMBER.replace("is_restricted\":false", "is_restricted\":true"),
+                        guest.replace("deleted\":false", "deleted\":true"),
+                        guest.replace("is_bot\":false", "is_bot\":true"),
+                        guest.replace("T1", "T2"),
+                        guest.replace("is_app_user", "unknown"),
                         FULL_MEMBER.replace("deleted\":false", "deleted\":true"),
                         FULL_MEMBER.replace("is_ultra_restricted", "unknown"),
                         FULL_MEMBER.replace("T1", "T2"),
                         "{}",
                         "{invalid")) {
                     api.enqueue(json(member));
-                    assertThat(local.channelAccess(GRANT, "C1", "U1")).isEqualTo(ChannelAccess.UNAVAILABLE);
+                    assertThat(local.standing(GRANT, "U1")).isEqualTo(Standing.UNAVAILABLE);
                 }
-                assertThat(api.getRequestCount()).isEqualTo(6);
+                assertThat(api.getRequestCount()).isEqualTo(11);
             }
         }
     }
