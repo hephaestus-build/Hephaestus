@@ -1,0 +1,876 @@
+import {
+	createRegistry,
+	defineExtension,
+	GenerationTask,
+	hook,
+	type ConversationId,
+	type Harness,
+} from "@earendil-works/pi-durable";
+import { DurableObject } from "cloudflare:workers";
+import { z } from "zod";
+import type { Address, Cause, Conversation, Envelope, Profile } from "#src/contract/session.ts";
+import { append, interrupt, transferPage, type Incoming, type Receipt } from "#src/mentor/absorb.ts";
+import { receiptKey, repeatedQuestion, restore, transfer } from "#src/mentor/import.ts";
+import * as mentor from "#src/mentor/kind.ts";
+import { refused } from "#src/registry.ts";
+import { id } from "#src/schema.ts";
+import { metered } from "#src/session-model.ts";
+import { guide, inboxText, isEmpty, pictureText, quote, readOf } from "#src/together/render.ts";
+import { sha, type Env } from "#src/transport.ts";
+import * as work from "#src/work/kind.ts";
+
+import { conversation, cx, openSession, sessionModels } from "./index.ts";
+import { Java, parts, profile } from "./java.ts";
+import { Journal, rejected, self, type Turn } from "./journal.ts";
+import { character, shared } from "./tools.ts";
+import type { Posted } from "./timeline.ts";
+import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
+
+// Raised when the stored shape or the texts below change. A session then opens its
+// conversations again from its memory.
+const form = 1;
+const model = z.strictObject({
+	id,
+	digest: id,
+	// The model's own sizes, in tokens.
+	context: z.int().positive(),
+	maxOutput: z.int().positive(),
+});
+type Model = z.infer<typeof model>;
+const asked = z.object({ messages: z.array(z.custom<object>((one) => typeof one === "object")) });
+interface Identity {
+	workspace: string;
+	address: Address;
+}
+const success = <T>(value: T) => ({ ok: true as const, value });
+const name = async (workspace: string, address: Address) =>
+	sha(JSON.stringify([workspace, address]));
+const personOf = (address: Address) => {
+	const { kind, subject } = parts(address);
+	return kind === "mentor" ? subject.slice(subject.indexOf("/") + 1) : undefined;
+};
+// The conversation that a wake is read in. Its circle is the circle of the whole session.
+export function standing(address: Address): Conversation {
+	const person = personOf(address);
+	return person === undefined
+		? { id: "main", readers: { item: parts(address).subject }, members: [], state: "open" }
+		: { id: "main", readers: { people: [person] }, members: [person], state: "open" };
+}
+// A retry from the app gets a new timestamp from the server. The words decide.
+const timeless = (body: Envelope["body"]) =>
+	body.kind === "said" ? { ...body, message: { ...body.message, at: null } } : body;
+const digestOf = async ({ to, cause, body }: Envelope) =>
+	sha(JSON.stringify([to, cause, timeless(body)]));
+const personal = ["said", "edited", "stop", "conversation", "mark", "note"];
+const lines = (title: string, rows: readonly string[]) =>
+	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
+// The person's own rows, as their Mentor reads them.
+const profileText = ({ goals, preferences, notes }: Profile) =>
+	[
+		"The person's profile",
+		...lines(
+			"Learning goals",
+			goals.map(
+				(goal) =>
+					`${quote(goal.words)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,
+			),
+		),
+		...lines(
+			"How they want feedback",
+			preferences.map(
+				(one) => `${one.on === "always" ? "always" : `on ${one.on.kind}:${one.on.id}`}: ${quote(one.words)}`,
+			),
+		),
+		...lines(
+			"Their own notes",
+			notes.map((note) => quote(note.text)),
+		),
+	].join("\n\n");
+
+function permitted(headers: Headers, workspace: string, address: Address, body: object) {
+	const principal = headers.get("x-runtime-principal");
+	const person = personOf(address);
+	if (
+		!/^[1-9]\d{0,18}$/u.test(workspace) ||
+		headers.get("x-runtime-workspace") !== workspace ||
+		headers.get("x-runtime-owner") !== `session:${address}` ||
+		headers.get("x-runtime-generation") !== "1" ||
+		headers.get("x-runtime-audience") !== (person === undefined ? "OPERATIONAL" : "PERSONAL") ||
+		(person !== undefined && !address.startsWith(`mentor:${workspace}/`))
+	) {
+		return false;
+	}
+	const own = person !== undefined && principal === `account:${person}`;
+	if ("body" in body) {
+		const { cause, body: input } = body as Envelope;
+		if (!personal.includes(input.kind)) {
+			return principal === "system";
+		}
+		// What a person does reaches only their own Mentor, in their own name.
+		return (
+			own &&
+			cause.source === "person" &&
+			cause.id === person &&
+			(input.kind !== "said" || input.message.sender === person)
+		);
+	}
+	if ("op" in body && ["erase", "import", "absorb"].includes(String(body.op))) {
+		return principal === "system";
+	}
+	return own || principal === "system";
+}
+export async function receiveSession(
+	env: Env,
+	headers: Headers,
+	workspace: string,
+	key: string,
+	raw: unknown,
+	op: "event" | "inspect" | "stream" | "control",
+) {
+	const parsed = {
+		event: envelope,
+		inspect,
+		stream,
+		control: z.union([control, transfer, absorption]),
+	}[op].safeParse(raw);
+	if (!parsed.success) {
+		return Response.json(refused("invalid"));
+	}
+	const body = parsed.data;
+	const address = "to" in body ? body.to : body.owner.address;
+	if (!permitted(headers, workspace, address, body)) {
+		return Response.json(refused("denied"));
+	}
+	const session = env.SESSION.getByName(await name(workspace, address));
+	const at = { workspace, address };
+	try {
+		if ("to" in body) {
+			return Response.json(await session.accept(at, key, body));
+		}
+		if ("query" in body) {
+			return Response.json(await session.inspect(at, body.query));
+		}
+		if ("after" in body) {
+			return Response.json(await session.frame(at, body.conversation, body.after));
+		}
+		const person = personOf(address);
+		if (body.op === "absorb") {
+			if (person === undefined || key !== `absorb/${body.source}` || person === body.source) {
+				return Response.json(refused("denied"));
+			}
+			return Response.json(await session.absorb(at, body.source));
+		}
+		if (body.op === "import") {
+			return Response.json(
+				person === undefined ? refused("denied") : await session.restore(at, body),
+			);
+		}
+		return Response.json(await session.control(at, body.op, body.cursor));
+	} catch {
+		return new Response(null, { status: 503 });
+	}
+}
+
+// One durable session. Its address is `kind:subject` and never changes. The journal, the
+// notes and the conversations are the store. The transcripts are a cache that is built
+// from them. Rows of PostgreSQL are read through Java when a turn needs them, never copied.
+export class Session extends DurableObject<Env> {
+	private session?: Promise<{ harness: Harness }>;
+	private readonly active = new Set<number>();
+	// The cause of the turn behind a model request, found by the message that carries the rows of now.
+	private readonly causes = new WeakMap<object, Cause>();
+	private closing?: Promise<void>;
+	private sizes?: Model;
+	private merging = false;
+	private get identity() {
+		return this.ctx.storage.kv.get<Identity>("identity");
+	}
+	private get journal() {
+		const { identity } = this;
+		if (!identity) {
+			throw new Error("No session");
+		}
+		return new Journal(this.ctx.storage.kv, identity.address, standing(identity.address));
+	}
+	private get revoked() {
+		return this.ctx.storage.kv.get<boolean>("revoked") === true;
+	}
+	private get fenced() {
+		const { kv } = this.ctx.storage;
+		return this.merging || kv.get("outgoing") !== undefined || kv.get("incoming") !== undefined;
+	}
+	private inactive() {
+		return this.fenced || this.revoked;
+	}
+	private bind(at: Identity) {
+		if (!this.identity && !this.revoked) {
+			this.ctx.storage.kv.put("identity", at);
+		}
+	}
+	// Pi shutdown waits for outstanding work. Holding the input gate here would also block
+	// the completion that lets Pi shut down.
+	private async reset() {
+		if (this.ctx.storage.kv.get<boolean>("reset") !== true) {
+			return;
+		}
+		await (this.closing ??= this.closeSession().finally(() => {
+			this.closing = undefined;
+		}));
+	}
+	private async closeSession() {
+		const { storage } = this.ctx;
+		if (storage.kv.get<boolean>("reset") !== true) {
+			return;
+		}
+		if (this.session) {
+			const { harness } = await this.session;
+			await harness.close(cx);
+		}
+		this.session = undefined;
+		storage.transactionSync(() => {
+			// Pi-durable cannot remove one conversation. Every transcript goes, and each is
+			// built again from the messages and notes that are still there.
+			// Finish the catalog read before changing the schema.
+			const tables = storage.sql
+				.exec<{ name: string }>(
+					"SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'pi_*'",
+				)
+				.toArray();
+			for (const table of tables) {
+				if (!/^pi_[a-z_]+$/u.test(table.name)) {
+					throw new Error("Unexpected session table");
+				}
+				storage.sql.exec(`DROP TABLE "${table.name}"`);
+			}
+			storage.kv.delete("reset");
+		});
+	}
+	async accept(at: Identity, key: string, entry: Envelope) {
+		const index = await receiptKey(key);
+		const digest = await digestOf(entry);
+		if (this.fenced) {
+			return refused("conflict");
+		}
+		this.bind(at);
+		await this.reset();
+		const result = await this.ctx.blockConcurrencyWhile(async () => {
+			const { storage } = this.ctx;
+			const { kv } = storage;
+			if (this.revoked) {
+				return refused("gone");
+			}
+			if (this.fenced || kv.get<{ closed: boolean }>("import")?.closed === false) {
+				return refused("conflict");
+			}
+			const previous = kv.get<Receipt>(index);
+			if (previous) {
+				if ("importedTurn" in previous) {
+					return repeatedQuestion(this.journal, previous.importedTurn, entry)
+						? success({ position: previous.position })
+						: refused("conflict");
+				}
+				let expected = digest;
+				if (previous.person !== undefined) {
+					// The input was accepted by the Mentor of an account that this one absorbed.
+					const person = personOf(entry.to);
+					const original = previous.person;
+					const prior = structuredClone(entry);
+					prior.to = `mentor:${at.workspace}/${original}`;
+					if (prior.cause.source === "person" && prior.cause.id === person) {
+						prior.cause.id = original;
+					}
+					if (prior.body.kind === "said" && prior.body.message.sender === person) {
+						prior.body.message.sender = original;
+					}
+					expected = await digestOf(prior);
+				}
+				return previous.digest === expected
+					? success(previous.value ?? { position: previous.position })
+					: refused("conflict");
+			}
+			if (kv.get<boolean>("closed") === true && entry.body.kind !== "erase") {
+				return refused("gone");
+			}
+			await storage.setAlarm(Date.now() + 1);
+			try {
+				return success(
+					storage.transactionSync(() => {
+						const { journal } = this;
+						const position = journal.next();
+						const ended =
+							entry.body.kind === "erase" ? journal.forget(entry.body.subject) : undefined;
+						journal.apply(entry, key);
+						const value = { position, ended };
+						kv.put(index, { digest, position, value } satisfies Receipt);
+						return value;
+					}),
+				);
+			} catch (error) {
+				if (error === rejected) {
+					return refused("conflict");
+				}
+				throw error;
+			}
+		});
+		await this.reset();
+		return result;
+	}
+	async inspect(at: Identity, query: Inspection) {
+		if (this.fenced) {
+			return refused("conflict");
+		}
+		if (this.revoked) {
+			return refused("gone");
+		}
+		this.bind(at);
+		const { journal } = this;
+		return success({
+			position: journal.position,
+			page: { state: "available", value: journal.inspect(query) },
+		});
+	}
+	async frame(at: Identity, room: string, after: number) {
+		if (this.fenced) {
+			return refused("conflict");
+		}
+		if (this.revoked) {
+			return refused("gone");
+		}
+		this.bind(at);
+		const message = this.journal
+			.rows<Posted>("message:")
+			.find((m) => m.position > after && m.conversation === room);
+		return success(
+			message
+				? {
+						state: "available",
+						value: {
+							kind: "message",
+							position: message.position,
+							conversation: room,
+							turn: message.nativeId,
+							generation: 1,
+							message: message.nativeId,
+							revision: message.revision,
+						},
+					}
+				: { state: "unavailable" },
+		);
+	}
+	private purge() {
+		const { storage } = this.ctx;
+		// A crash between clearing the store and writing the tombstone would let an old
+		// request create an erased session again.
+		storage.transactionSync(() => {
+			const { kv } = storage;
+			for (;;) {
+				const keys = Array.from(kv.list({ limit: 32 }), ([key]) => key);
+				for (const key of keys) {
+					kv.delete(key);
+				}
+				if (keys.length < 32) {
+					break;
+				}
+			}
+			kv.put("revoked", true);
+		});
+	}
+	async control(at: Identity, op: z.infer<typeof control>["op"], cursor?: string) {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		if (this.fenced && (op !== "erase" || kv.get("outgoing") !== undefined)) {
+			return refused("conflict");
+		}
+		if (op === "erase") {
+			kv.put("revoked", true);
+			await storage.deleteAlarm();
+			if (this.identity) {
+				this.journal.reset();
+				await this.reset();
+			}
+			this.purge();
+			return success({ state: "canceled" });
+		}
+		if (this.revoked) {
+			return refused("gone");
+		}
+		this.bind(at);
+		return this.ctx.blockConcurrencyWhile(async () => {
+			if (this.fenced) {
+				return refused("conflict");
+			}
+			const { journal } = this;
+			if (op === "stop" || op === "close") {
+				// A closed session keeps its store for export, erasure and a later return.
+				storage.transactionSync(() => {
+					for (const turn of journal.pending()) {
+						journal.finish(turn, { state: "stopped", reason: "Stopped" });
+					}
+					if (op === "close") {
+						kv.put("closed", true);
+					}
+				});
+				await storage.setAlarm(Date.now() + 1);
+			}
+			if (op === "open") {
+				kv.delete("closed");
+				await storage.setAlarm(Date.now() + 1);
+			}
+			if (op === "export") {
+				const page = [...kv.list({ startAfter: cursor, limit: 50 })];
+				return success({
+					state: "finished",
+					rows: page.filter(([key]) => /^(?:room|message|note|read):/u.test(key)),
+					cursor: page.length === 50 ? page.at(-1)?.[0] : undefined,
+				});
+			}
+			if (kv.get<boolean>("closed") === true) {
+				return success({ state: "canceled" });
+			}
+			const open = journal.pending().length > 0 || journal.owed().length > 0 || journal.unread;
+			return success({ state: open ? "running" : "waiting" });
+		});
+	}
+	// One person had two accounts. The Mentor of the account that stays takes the
+	// conversations and notes of the other, page by page.
+	async freeze(target: string) {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		const outgoing = kv.get<string>("outgoing");
+		// Retirement can lose its response after the store was removed.
+		if (outgoing === undefined && (this.revoked || !this.identity)) {
+			return null;
+		}
+		if (
+			this.merging ||
+			kv.get("incoming") !== undefined ||
+			(outgoing !== undefined && outgoing !== target) ||
+			kv.get<{ closed: boolean }>("import")?.closed === false
+		) {
+			throw new Error("Owner busy");
+		}
+		if (outgoing === undefined) {
+			storage.transactionSync(() => {
+				kv.put("outgoing", target);
+				interrupt(this.journal);
+			});
+		}
+		await this.reset();
+		return { position: this.journal.position, epoch: this.journal.timeline.epoch };
+	}
+	transferPage(target: string, cursor?: string) {
+		const { kv } = this.ctx.storage;
+		if (kv.get("outgoing") !== target || this.revoked) {
+			throw new Error("Wrong target");
+		}
+		return transferPage(kv, cursor);
+	}
+	async retire(target: string) {
+		const { storage } = this.ctx;
+		if (storage.kv.get("outgoing") !== target) {
+			throw new Error("Wrong target");
+		}
+		storage.kv.put("revoked", true);
+		await storage.deleteAlarm();
+		this.purge();
+	}
+	async absorb(at: Identity, source: string) {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		const target = personOf(at.address);
+		const running = (progress: number) => success({ state: "running", progress });
+		const finished = success({ state: "finished" });
+		const incoming = kv.get<Incoming>("incoming");
+		if (
+			target === undefined ||
+			this.merging ||
+			kv.get("outgoing") !== undefined ||
+			(incoming && incoming.source !== source) ||
+			kv.get<{ closed: boolean }>("import")?.closed === false
+		) {
+			return refused("conflict");
+		}
+		this.merging = true;
+		try {
+			const from = this.env.SESSION.getByName(
+				await name(at.workspace, `mentor:${at.workspace}/${source}`),
+			);
+			const high = await from.freeze(target);
+			if (high === null && !incoming) {
+				return finished;
+			}
+			if (this.revoked || (!incoming && high?.position === 0)) {
+				if (high !== null) {
+					await from.retire(target);
+				}
+				return finished;
+			}
+			this.bind(at);
+			if (!incoming) {
+				storage.transactionSync(() => {
+					interrupt(this.journal);
+					kv.put("incoming", {
+						source,
+						offset: this.journal.position,
+						progress: 0,
+					} satisfies Incoming);
+				});
+				return running(0);
+			}
+			await this.reset();
+			if (incoming.ready !== true) {
+				if (high === null) {
+					return refused("conflict");
+				}
+				const batch = await from.transferPage(target, incoming.cursor);
+				if (this.revoked) {
+					await from.retire(target);
+					return finished;
+				}
+				return storage.transactionSync(() => {
+					const progress = append(kv, incoming, target, batch);
+					kv.put("sequence", incoming.offset + high.position + 1);
+					if (batch.cursor === undefined) {
+						kv.put("epoch", Math.max(this.journal.timeline.epoch, high.epoch) + 1);
+					}
+					return running(progress);
+				});
+			}
+			if (high !== null) {
+				await from.retire(target);
+			}
+			await storage.setAlarm(Date.now() + 1);
+			kv.delete("incoming");
+			return finished;
+		} finally {
+			this.merging = false;
+		}
+	}
+	async restore(at: Identity, body: z.infer<typeof transfer>) {
+		this.bind(at);
+		return this.ctx.blockConcurrencyWhile(async () =>
+			this.fenced || this.revoked
+				? refused("conflict")
+				: success(await restore(this.ctx.storage, this.journal, at.workspace, body)),
+		);
+	}
+	private async open(java: Java, sizes: Model) {
+		const { storage } = this.ctx;
+		const desk = { storage, journal: this.journal, java };
+		const registry = createRegistry();
+		registry.install(
+			defineExtension({
+				name: "session",
+				tools: [
+					...shared(desk),
+					...(java.person === undefined ? work.tools(desk) : mentor.tools(desk)),
+				],
+				hooks: [
+					hook(GenerationTask, {
+						// What PostgreSQL and the notes hold now goes into this request only, after
+						// everything else. The transcript never keeps a copy: an old copy would be paid
+						// for again with every call, and a later change could make it wrong. What comes
+						// before it stays the same from call to call, so the provider can cache it.
+						beforeRequest: async ({ messages }, api) => {
+							const position = storage.kv.get<number>(`pi:turn:${api.conversationId}`);
+							const turn = position === undefined ? undefined : this.journal.turn(position);
+							if (!turn) {
+								return undefined;
+							}
+							const now = {
+								role: "user" as const,
+								content: await this.now(turn, java),
+								timestamp: api.now(),
+							};
+							this.causes.set(now, turn.cause);
+							return { messages: [...messages, now] };
+						},
+					}),
+				],
+			}),
+		);
+		const models = () =>
+			sessionModels(
+				"session",
+				async (request, call, _model, context) =>
+					metered(
+						this.env,
+						storage,
+						java.binding,
+						call,
+						this.causes.get(asked.parse(context).messages.at(-1) ?? {}),
+					)(request),
+				{ contextWindow: sizes.context, maxTokens: sizes.maxOutput },
+			);
+		const harness = await openSession(storage, {
+			models,
+			registry,
+			settings: { toolExecution: "sequential", followUpMode: "one-at-a-time" },
+		});
+		return { harness };
+	}
+	// The notes that this conversation's readers may open, and the rows that the kind needs.
+	private async now(turn: Turn, java: Java) {
+		const { journal } = this;
+		const room = journal.room(turn.room) ?? journal.standing;
+		const notes = await journal.memory.select(room.readers, async (of) =>
+			java.opens(room.readers, of),
+		);
+		const rows =
+			java.person === undefined
+				? pictureText(
+						await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
+							session: java.address,
+							matter: { kind: "item", id: parts(java.address).subject },
+						}),
+						java.address,
+					)
+				: profileText(await java.call("profile", {}, profile));
+		return [
+			"Now. This replaces every earlier copy.",
+			rows,
+			...(notes.length === 0
+				? []
+				: [
+						`Your notes\n${notes
+							.map(
+								(note) =>
+									`- ${note.id}${note.about.length === 0 ? "" : `, about ${note.about.join(", ")}`}${note.by === "session" ? "" : ", written by the person"}: ${quote(note.text)}`,
+							)
+							.join("\n")}`,
+					]),
+		].join("\n\n");
+	}
+	private async transcript(harness: Harness, room: string, person: string | undefined) {
+		const { kv } = this.ctx.storage;
+		const key = `pi:room:${room}`;
+		const opened = await conversation(
+			harness,
+			kv.get<ConversationId>(key),
+			`${character}\n${person === undefined ? work.place : mentor.place}\n${guide}`,
+			"session",
+		);
+		kv.put(key, opened.id);
+		return opened;
+	}
+	// What a turn decides on. It is stored with the turn before the model sees it, so a
+	// turn that is run again after a stop of the process decides on the same input.
+	private async input(turn: Turn, java: Java, sizes: Model) {
+		const { storage } = this.ctx;
+		const { journal } = this;
+		const key = `pi:input:${String(turn.position)}`;
+		const stored = storage.kv.get<string>(key);
+		if (stored !== undefined) {
+			return stored;
+		}
+		// Everything that arrived is read together, in one input.
+		const inbox =
+			turn.room === journal.standing.id
+				? await java.together("inbox", `inbox:${turn.id}:${String(turn.epoch)}`, {
+						session: java.address,
+					})
+				: undefined;
+		if (!journal.current(turn)) {
+			return;
+		}
+		const nothing = inbox !== undefined && turn.asked === undefined && isEmpty(inbox);
+		// A new transcript never starts from zero: it opens with the newest messages of its
+		// conversation, as far as a quarter of the model's context holds them.
+		const earlier: Posted[] = [];
+		if (storage.kv.get(`pi:room:${turn.room}`) === undefined) {
+			let size = 0;
+			for (const message of journal.messages(turn.room).toReversed()) {
+				if (message.turnId === turn.id || message.deleted === true) {
+					continue;
+				}
+				size += message.text.length;
+				if (size > sizes.context) {
+					break;
+				}
+				earlier.unshift(message);
+			}
+		}
+		const { asked } = turn;
+		const content = [
+			"Input of this turn.",
+			asked
+				? `${asked.sender === java.person ? "The person" : asked.sender} wrote:\n${asked.text}${
+						asked.pageContext === undefined
+							? ""
+							: `\n\nThey wrote from this page:\n${asked.pageContext}`
+					}`
+				: "Nobody wrote here. Something arrived for you.",
+			...(inbox && !(isEmpty(inbox) && inbox.owed.length === 0)
+				? [inboxText(inbox, java.address)]
+				: []),
+			...(turn.calls.length === 0
+				? []
+				: [
+						`This turn already did the following, before its transcript was built again. Do not do it a second time.\n${turn.calls
+							.map(
+								(one) =>
+									`- ${one.op} ${JSON.stringify(one.request)}: ${
+										one.result === undefined
+											? "no answer yet; the same call again gives it"
+											: JSON.stringify(one.result)
+									}`,
+							)
+							.join("\n")}`,
+					]),
+			...(earlier.length === 0
+				? []
+				: [
+						`Earlier in this conversation:\n${earlier
+							.map(
+								(message) =>
+									`- ${message.at} ${message.sender === self ? "You" : "The person"}: ${quote(message.text)}`,
+							)
+							.join("\n")}`,
+					]),
+		].join("\n\n");
+		return storage.transactionSync(() => {
+			const { messages, items } = inbox
+				? readOf(java.address, inbox)
+				: { messages: [], items: [] };
+			journal.begin(turn, { messages, items }, inbox?.news);
+			if (nothing) {
+				journal.finish(turn, { state: "quiet", reason: "Nothing new" });
+				return;
+			}
+			journal.observe(turn, earlier);
+			storage.kv.put(key, content);
+			return content;
+		});
+	}
+	private async run(turn: Turn, harness: Harness, java: Java, sizes: Model) {
+		const { storage } = this.ctx;
+		const { journal } = this;
+		if (this.active.has(turn.position)) {
+			return;
+		}
+		this.active.add(turn.position);
+		const fail = (reason: string) =>
+			storage.transactionSync(() => journal.finish(turn, { state: "failed", reason }));
+		try {
+			if (this.closing) {
+				return;
+			}
+			if (!journal.current(turn)) {
+				storage.transactionSync(() =>
+					journal.finish(turn, { state: "superseded", reason: "Superseded" }),
+				);
+				return;
+			}
+			storage.transactionSync(() => journal.timeline.progress(turn, journal.next(), "THINKING"));
+			const content = await this.input(turn, java, sizes);
+			if (content === undefined || !journal.current(turn)) {
+				return;
+			}
+			const room = await this.transcript(harness, turn.room, java.person);
+			if (!journal.current(turn)) {
+				return;
+			}
+			storage.kv.put(`pi:turn:${room.id}`, turn.position);
+			const submission = await room.submit(
+				{
+					type: "input",
+					entry: { kind: "session.input", data: turn.position },
+					requestId: `${turn.position}:${turn.epoch}`,
+					content,
+				},
+				cx,
+			);
+			await submission.wait(cx);
+			fail("The turn ended without a decision.");
+		} catch {
+			if (!this.closing) {
+				fail("The turn could not finish.");
+			}
+		} finally {
+			this.active.delete(turn.position);
+		}
+	}
+	private async wakeAfter(work: Promise<unknown>) {
+		await work;
+		await this.ctx.storage.setAlarm(Date.now() + 1);
+	}
+	// What the session owes Java: the end of a plan entry that a Mentor held, and what a
+	// turn has read. Each call has its key from the step that made it owed.
+	private async pay(java: Java) {
+		const { journal } = this;
+		for (const owed of journal.owed()) {
+			await (owed.op === "read"
+				? java.together("read", owed.key, owed.body)
+				: java.together("spoken", owed.key, owed.body));
+			journal.paid(owed);
+		}
+	}
+	async alarm() {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		const { identity } = this;
+		if (!identity || this.inactive()) {
+			return;
+		}
+		// While work is open, the alarm returns. After a stop of the process it is the alarm
+		// that starts the session again, so an open turn waits at most this long.
+		await storage.setAlarm(Date.now() + 5000);
+		const java = new Java(this.env, identity.workspace, identity.address);
+		const { journal } = this;
+		let sizes = this.sizes;
+		try {
+			await this.pay(java);
+			if (kv.get<boolean>("closed") === true) {
+				await storage.deleteAlarm();
+				return;
+			}
+			if (!sizes || this.active.size === 0) {
+				// Between turns, read which model Java binds now.
+				sizes = await java.call("model", {}, model);
+				const context = await sha(
+					JSON.stringify([form, character, guide, mentor.place, work.place, sizes.id, sizes.digest]),
+				);
+				if (kv.get("context") !== context) {
+					// A release or a new model. Every conversation opens again from memory.
+					storage.transactionSync(() => {
+						journal.reset();
+						kv.put("context", context);
+					});
+				}
+				this.sizes = sizes;
+			}
+		} catch {
+			// Java is away. The alarm that is already set tries again.
+			return;
+		}
+		await this.reset();
+		if (this.inactive()) {
+			return;
+		}
+		storage.transactionSync(() => journal.wake());
+		const { harness } = await (this.session ??= this.open(java, sizes));
+		if (this.inactive()) {
+			return;
+		}
+		harness.resume();
+		const first = new Map<string, Turn>();
+		for (const turn of journal.pending()) {
+			if (!first.has(turn.room)) {
+				first.set(turn.room, turn);
+			}
+		}
+		for (const turn of first.values()) {
+			if (!this.active.has(turn.position)) {
+				this.ctx.waitUntil(this.wakeAfter(this.run(turn, harness, java, sizes)));
+			}
+		}
+		if (first.size === 0 && !harness.wake().active && journal.owed().length === 0) {
+			// Only a wake that waits for its next try keeps the alarm.
+			if (journal.unread) {
+				await storage.setAlarm(Math.max(journal.retryAt, Date.now() + 1));
+			} else {
+				await storage.deleteAlarm();
+			}
+		}
+	}
+}

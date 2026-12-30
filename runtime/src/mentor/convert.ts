@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { z } from "zod";
-import { checksum, record } from "./transfer.ts";
+import { checksum, record } from "./import.ts";
 
 const scope = z.strictObject({
 	workspace: z.string().regex(/^[1-9]\d*$/u),

@@ -1,0 +1,155 @@
+import type { Address, Cause, Id, Readers, Ref, Source } from "#src/together/forms.ts";
+
+import type { Detail, Ref as Stored } from "./review.ts";
+
+export type { Address, Cause, Readers, Ref, Source };
+export type Kind = "mentor" | "work" | "place" | "workspace";
+// The owner of a session on the wire. `mentor:<workspace>/<person>` · `work:<item>`.
+export interface Owner {
+	kind: "session";
+	address: Address;
+}
+
+// The session's own words carry this sender.
+export type Sender = "hephaestus" | (string & {});
+export interface Note {
+	id: Id;
+	revision: number;
+	text: string;
+	sources: readonly Source[];
+	// Persons or tool accounts.
+	about: readonly Id[];
+	readers: Readers;
+	// A person's id marks that person's own note or correction.
+	by: "session" | (string & {});
+	ended?: "corrected" | "erased" | "source gone" | "replaced";
+}
+export interface Conversation {
+	id: Id;
+	readers: Readers;
+	// Empty: whoever Java lets in. Otherwise only these people write here.
+	members: readonly Id[];
+	task?: Id;
+	state: "open" | "closed";
+}
+// Where a person wrote: in the app, or in a direct message of a tool.
+export type Surface = { kind: "app" } | { kind: "tool"; connection: string; channel: string };
+export interface Said {
+	conversation: Id;
+	surface: Surface;
+	sender: Sender;
+	nativeId: string;
+	revision: string;
+	at: string;
+	replyTo?: string;
+	pageContext?: string;
+	text: string;
+	attachments: readonly Stored[];
+}
+export type Delivery =
+	| { state: "confirmed"; nativeId: string }
+	| { state: "pending" | "uncertain" | "refused" | "failed"; reason: string };
+
+// What Java delivers to a session. News, messages, tasks and briefings are rows of the
+// database: a wake says only that the inbox holds something that needs a decision.
+export type Input =
+	| { kind: "said"; message: Said }
+	| {
+			kind: "edited";
+			surface: Extract<Surface, { kind: "tool" }>;
+			nativeId: string;
+			revision: string;
+			text: string | null;
+	  }
+	| { kind: "stop"; conversation: Id; turn: string }
+	| { kind: "conversation"; id: Id; op: "open" | "archive" | "reopen" | "erase" }
+	| {
+			kind: "mark";
+			conversation: Id;
+			message: string;
+			op: "read" | "up" | "down" | "clearVote" | "erase";
+	  }
+	| { kind: "note"; id: Id; expectedRevision: number | null; text: string | null }
+	| { kind: "wake"; about?: Ref }
+	// The end of a call that this session made, found by the key that the session wrote before it.
+	| { kind: "receipt"; key: string; state: Delivery["state"] }
+	// A person or a tool account. The session ends what it holds about them and says what it ended.
+	| { kind: "erase"; subject: Id };
+export interface Envelope {
+	to: Address;
+	at: string;
+	cause: Cause;
+	body: Input;
+}
+
+export type History =
+	| {
+			op: "search";
+			query: string;
+			conversations?: readonly string[];
+			from?: string;
+			to?: string;
+			cursor?: string;
+	  }
+	| { op: "messages"; conversation: string; message: string; before: number; after: number };
+export type HistoryPage = {
+	scope: readonly string[];
+	position: number;
+	coverage: "complete" | "partial" | "unavailable";
+	omitted: readonly string[];
+	cursor?: string;
+} & (
+	| {
+			op: "search";
+			matches: readonly Pick<Said, "conversation" | "nativeId" | "revision" | "at">[];
+	  }
+	| { op: "messages"; messages: readonly Said[] }
+);
+// The words of a person stay in one row: the journal keeps who and where.
+export type Recorded =
+	| Exclude<Input, { kind: "said" | "edited" | "note" }>
+	| { kind: "said" | "edited"; conversation: Id; message: string; sender: Sender }
+	| { kind: "note"; id: Id; by: Id };
+export type Act = { kind: "act"; conversation: Id; turn: string } & (
+	| { act: "said"; message: string }
+	| { act: "quiet" | "failed" | "stopped"; reason: string }
+	// A call to Java, with the key that was written before the call.
+	| { act: "call"; op: string; key: string }
+);
+// One journal entry: an input, or an act of the session, with its cause.
+export interface Entry {
+	n: number;
+	at: string;
+	cause: Cause;
+	body: Recorded | Act;
+}
+export type SessionPage = Detail<
+	HistoryPage | readonly Entry[] | readonly Conversation[] | readonly Note[]
+>;
+
+// The profile: a person's own rows in PostgreSQL. They go with the person to every workspace.
+export interface LearningGoal {
+	id: Id;
+	words: string;
+	startedBy: "person" | "mentor";
+	practices?: readonly Id[];
+	state: "active" | "reached" | "ended";
+}
+export interface FeedbackPreference {
+	// A practice or a place, or always.
+	on: "always" | Ref;
+	words: string;
+}
+export interface OwnNote {
+	text: string;
+	revision: number;
+}
+export interface Profile {
+	goals: readonly LearningGoal[];
+	preferences: readonly FeedbackPreference[];
+	notes: readonly OwnNote[];
+}
+export type ProfileChange =
+	| { op: "goal"; goal: LearningGoal }
+	| { op: "preference"; preference: FeedbackPreference; remove?: true }
+	| { op: "note"; expectedRevision: number | null; text: string | null };
