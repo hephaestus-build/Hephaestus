@@ -77,9 +77,11 @@ function rememberSlackQuestion(kv: SyncKvStorage, row: Extract<RecordRow, { type
 		row.kind === "USER" &&
 		row.surface === "SLACK" &&
 		row.redacted === null &&
-		row.team &&
-		row.channel?.startsWith("D") &&
-		row.native
+		row.team !== null &&
+		row.team !== "" &&
+		row.channel?.startsWith("D") === true &&
+		row.native !== null &&
+		row.native !== ""
 	) {
 		kv.put(`slack:${row.id}`, `dm:${row.team}:${row.channel}:${row.native}`);
 	}

@@ -93,7 +93,7 @@ function appEvent(event: Entry["body"]["event"]) {
 }
 // An app retry gets a fresh server timestamp. A retry after a verified claim
 // must match the original submission under its original owner.
-function eventDigest(entry: Entry) {
+async function eventDigest(entry: Entry) {
 	const { cause, event, to } = entry.body;
 	return sha(JSON.stringify(cause.source === "app" ? [to, event.kind, appEvent(event)] : entry));
 }
@@ -232,7 +232,7 @@ export class Mentor extends DurableObject<Env> {
 		const identity = kv.get<{ workspace: string; person: string }>("identity");
 		// A claim can move a subscription between reading the index and reaching
 		// the old object. Retry the occurrence under the new owner's authority.
-		if (!identity || this.inactive) {
+		if (!identity || this.inactive()) {
 			throw new Error("Owner changing");
 		}
 		if (identity.workspace !== workspace || !this.journal.watches(event.event).has(event.work)) {
@@ -245,7 +245,7 @@ export class Mentor extends DurableObject<Env> {
 		}
 		const access = new Access(this.env, workspace, identity.person);
 		const pin = await access.trigger(event.work, event.revision);
-		if (this.inactive) {
+		if (this.inactive()) {
 			throw new Error("Owner changing");
 		}
 		if (!pin) {
@@ -308,7 +308,7 @@ export class Mentor extends DurableObject<Env> {
 		const { kv } = storage;
 		const outgoing = kv.get<string>("outgoing");
 		// Retirement can lose its response after revocation but before removal of the last route.
-		if (!outgoing && kv.get<boolean>("revoked") === true) {
+		if (outgoing === undefined && kv.get<boolean>("revoked") === true) {
 			return null;
 		}
 		if (
@@ -319,7 +319,7 @@ export class Mentor extends DurableObject<Env> {
 		) {
 			throw new Error("Owner busy");
 		}
-		if (!outgoing) {
+		if (outgoing === undefined) {
 			storage.transactionSync(() => {
 				kv.put("outgoing", target);
 				interrupt(this.journal);
@@ -408,7 +408,7 @@ export class Mentor extends DurableObject<Env> {
 				return running(0);
 			}
 			await this.reset();
-			if (!incoming.ready) {
+			if (incoming.ready !== true) {
 				if (high === null) {
 					return refused("conflict");
 				}
@@ -771,7 +771,7 @@ export class Mentor extends DurableObject<Env> {
 		await work;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
-	private get inactive() {
+	private inactive() {
 		return this.fenced || this.ctx.storage.kv.get<boolean>("revoked") === true;
 	}
 	private async resume(access: Access) {
@@ -783,7 +783,7 @@ export class Mentor extends DurableObject<Env> {
 		// Check access before a busy response can end a task as blocked.
 		const owner = { kind: "mentor", person: access.person };
 		const reply = await javaRequest(this.env, access.binding, "tools", "resume", { owner });
-		if (this.inactive) {
+		if (this.inactive()) {
 			return false;
 		}
 		if (!reply.ok) {
@@ -800,7 +800,7 @@ export class Mentor extends DurableObject<Env> {
 			return;
 		}
 		await storage.setAlarm(Date.now() + 30_000);
-		if (this.inactive) {
+		if (this.inactive()) {
 			return;
 		}
 		const access = new Access(this.env, identity.workspace, identity.person);
@@ -809,16 +809,16 @@ export class Mentor extends DurableObject<Env> {
 		}
 		await this.reset();
 		const { journal } = this;
-		if (this.inactive) {
+		if (this.inactive()) {
 			return;
 		}
 		const next = storage.transactionSync(() => journal.wake(Date.now()));
 		await this.routes();
-		if (this.inactive) {
+		if (this.inactive()) {
 			return;
 		}
 		const { harness, task } = await (this.session ??= this.open(access));
-		if (this.inactive) {
+		if (this.inactive()) {
 			return;
 		}
 		harness.resume();
@@ -830,7 +830,7 @@ export class Mentor extends DurableObject<Env> {
 			let handle = storage.kv.get<TaskId<string>>(key);
 			if (!handle) {
 				const room = await this.room(harness, job.conversation);
-				if (this.inactive) {
+				if (this.inactive()) {
 					return;
 				}
 				handle = await room.commit(
@@ -838,7 +838,7 @@ export class Mentor extends DurableObject<Env> {
 						tx.createTask(task, job, { ownership: { kind: "conversation" }, background: true }),
 					cx,
 				);
-				if (this.inactive) {
+				if (this.inactive()) {
 					return;
 				}
 				storage.kv.put(key, handle);

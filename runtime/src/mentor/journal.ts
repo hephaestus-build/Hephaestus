@@ -39,7 +39,11 @@ export type Rule = Automation & { next?: number; since: string };
 export type Job = (Instruction & { state: "running" }) | TaskResult;
 function newerRevision(previous: Posted, revision: string, at: string) {
 	// An imported revision is a counter until Slack supplies the first edit timestamp.
-	if (previous.imported && previous.edited && !previous.revision.includes(".")) {
+	if (
+		previous.imported === true &&
+		previous.edited !== undefined &&
+		!previous.revision.includes(".")
+	) {
 		return Date.parse(at) > Date.parse(previous.edited);
 	}
 	return Number(revision) > Number(previous.revision);
@@ -530,7 +534,7 @@ export class Journal {
 			if (m.sender !== to.person) {
 				return false;
 			}
-			if (m.imported) {
+			if (m.imported === true) {
 				return this.kv.get(`slack:${m.id}`) === locator;
 			}
 			return (
@@ -547,7 +551,7 @@ export class Journal {
 		}
 		this.redact(previous.conversation.id, previous.nativeId);
 		if (update) {
-			if (previous.imported) {
+			if (previous.imported === true) {
 				this.kv.put(`slack:${previous.id}`, locator);
 			}
 			this.kv.put(key("message:", previous.position), {
@@ -908,7 +912,7 @@ export class Journal {
 			}
 			this.kv.delete(key("uses:", row.position));
 			this.kv.delete(`basis:${row.nativeId}`);
-			if (row.imported) {
+			if (row.imported === true) {
 				this.kv.delete(`slack:${row.id}`);
 			}
 		}

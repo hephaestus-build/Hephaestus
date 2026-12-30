@@ -118,7 +118,7 @@ export function append(
 	};
 	const read = (key: string, value: string) => {
 		const kept = kv.get<string>(key);
-		if (!kept || Date.parse(kept) < Date.parse(value)) {
+		if (kept === undefined || Date.parse(kept) < Date.parse(value)) {
 			kv.put(key, value);
 		}
 	};

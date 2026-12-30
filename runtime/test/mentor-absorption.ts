@@ -22,7 +22,7 @@ async function finishAfterFence(response: ServerResponse) {
 }
 const server = createServer((request, response) => {
 	// No model. A work event must resolve its pin with the new owner's authority.
-	if (request.url?.endsWith("/tools")) {
+	if (request.url?.endsWith("/tools") === true) {
 		resumes.push(String(request.headers["x-runtime-principal"]));
 		if (resumes.length === 1) {
 			response.statusCode = 503;
@@ -30,7 +30,7 @@ const server = createServer((request, response) => {
 		response.end(JSON.stringify({ ok: true, value: { tools: [] } }));
 		return;
 	}
-	if (request.url?.endsWith("/resolve")) {
+	if (request.url?.endsWith("/resolve") === true) {
 		const principal = String(request.headers["x-runtime-principal"]);
 		resolutions.push(principal);
 		if (principal === "account:8") {
@@ -49,7 +49,7 @@ workers.defer(() => {
 const address = server.address();
 assert.ok(address !== null && typeof address === "object");
 const java = `--external-addr=java=127.0.0.1:${address.port}`;
-const boot = () =>
+const boot = async () =>
 	workers.serve("engine", [java, `--directory-path=do-storage=${disk.path}`], {
 		HEPHAESTUS_RUNTIME_TOKEN: token,
 		MODEL_BINDINGS: "{}",
@@ -88,7 +88,7 @@ async function post(
 	return response.ok ? response.json() : undefined;
 }
 const owner = (person: string) => ({ kind: "mentor", person });
-const inspect = (person: string, section = "page", workspace = "17") =>
+const inspect = async (person: string, section = "page", workspace = "17") =>
 	post(
 		person,
 		"inspect",
@@ -97,11 +97,11 @@ const inspect = (person: string, section = "page", workspace = "17") =>
 		undefined,
 		workspace,
 	);
-const event = (person: string, id: string, data: object) =>
+const event = async (person: string, id: string, data: object) =>
 	post(person, "event", id, { to: owner(person), cause: { source: "app", id, at }, event: data });
-const mark = (person: string, message: string, op: string) =>
+const mark = async (person: string, message: string, op: string) =>
 	event(person, randomUUID(), { kind: "mark", conversation: "main", message, op });
-const absorb = (source = "8", target = "7", principal = "system") =>
+const absorb = async (source = "8", target = "7", principal = "system") =>
 	post(
 		target,
 		"control",
@@ -121,7 +121,7 @@ async function complete(source = "8", target = "7", start = 0) {
 	}
 	assert.fail("Transfer did not finish");
 }
-const erase = (person: string) =>
+const erase = async (person: string) =>
 	post(person, "control", "erase", { owner: owner(person), generation: 1, op: "erase" }, "system");
 const value = (wire: unknown) =>
 	z
@@ -147,7 +147,7 @@ const accepted = (wire: unknown) =>
 		.value.position;
 async function seed(person: string, read: string, vote: string, slack?: string) {
 	const conversation = randomUUID();
-	const turn = slack ? randomUUID() : null;
+	const turn = slack === undefined ? null : randomUUID();
 	let previous = "";
 	const rows = [
 		{
@@ -173,7 +173,7 @@ async function seed(person: string, read: string, vote: string, slack?: string) 
 			id: randomUUID(),
 			at,
 			conversation,
-			surface: slack ? "SLACK" : "APP",
+			surface: slack === undefined ? "APP" : "SLACK",
 			request: null,
 			basis: null,
 			kind,
@@ -183,9 +183,9 @@ async function seed(person: string, read: string, vote: string, slack?: string) 
 			redacted: null,
 			vote: kind === "ANSWER" ? vote : null,
 			turn,
-			native: slack && kind === "USER" ? slack : null,
-			channel: slack ? "D1" : null,
-			team: slack ? "T1" : null,
+			native: slack !== undefined && kind === "USER" ? slack : null,
+			channel: slack === undefined ? null : "D1",
+			team: slack === undefined ? null : "T1",
 			words: `${kind} ${person}`,
 			payload: null,
 		})),
@@ -213,7 +213,7 @@ async function seed(person: string, read: string, vote: string, slack?: string) 
 	return conversation;
 }
 const occurrence = randomUUID();
-const work = (status = 200) =>
+const work = async (status = 200) =>
 	post(
 		"7",
 		"event",
@@ -225,7 +225,7 @@ const work = (status = 200) =>
 		"OPERATIONAL",
 		status,
 	);
-const delivery = (person: string, copy: string) =>
+const delivery = async (person: string, copy: string) =>
 	post(person, "event", "settled", {
 		to: owner(person),
 		cause: { source: "delivery", id: "settled", at },
@@ -430,7 +430,7 @@ const [original] = await page("11");
 assert.ok(original);
 await complete("11", "12");
 await restart();
-const revise = (
+const revise = async (
 	person: string,
 	sender: string,
 	channel: string,
@@ -442,20 +442,21 @@ const revise = (
 	return post(person, "event", id, {
 		to: owner(person),
 		cause: { source: "slack-edit", id, at: later },
-		event: text
-			? {
-					kind: "message",
-					message: {
-						conversation: { kind: "dm", id: room, connection: "T1", channel },
-						sender,
-						nativeId: ts,
-						revision,
-						at: later,
-						text,
-						attachments: [],
+		event:
+			text === undefined
+				? { kind: "mark", conversation: room, message: ts, op: "erase" }
+				: {
+						kind: "message",
+						message: {
+							conversation: { kind: "dm", id: room, connection: "T1", channel },
+							sender,
+							nativeId: ts,
+							revision,
+							at: later,
+							text,
+							attachments: [],
+						},
 					},
-				}
-			: { kind: "mark", conversation: room, message: ts, op: "erase" },
 	});
 };
 const edit = "1700000002.000001";
