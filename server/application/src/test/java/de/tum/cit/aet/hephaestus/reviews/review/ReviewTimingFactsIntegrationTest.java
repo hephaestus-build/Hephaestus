@@ -82,7 +82,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     void shouldRetainEventDelayAndActualDomainMergeTime() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "WEBHOOK", at.minusSeconds(30));
+        linkMergeEvent(result, result.getItemId(), "WEBHOOK", at.minusSeconds(30), false);
         when(mergeTimes.mergedAt(anyLong(), anyList()))
                 .thenReturn(Map.of(scenario.item().getId(), at.minusSeconds(30)));
         var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
@@ -103,11 +103,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     void shouldKeepProviderTimeUnknownWhenSyncObservedTheCurrentRevision() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "SYNC", at.minusSeconds(30));
-        jdbc.sql("UPDATE item_event SET stop_reason='TIME_UNKNOWN' WHERE workspace_id=:ws AND item_id=:item")
-                .param("ws", result.getWorkspaceId())
-                .param("item", result.getItemId())
-                .update();
+        linkMergeEvent(result, result.getItemId(), "SYNC", at.minusSeconds(30), true);
         assertThat(facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
                         .getFirst()
                         .eventAt())
@@ -118,7 +114,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheMergeButOmitTheTimeOfABackfill() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
-        linkMergeEvent(result, result.getItemId(), "BACKFILL", at.minusSeconds(30));
+        linkMergeEvent(result, result.getItemId(), "BACKFILL", at.minusSeconds(30), false);
         var backfilled = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
                 .getFirst();
         assertThat(backfilled.eventAt()).isNull();
@@ -130,22 +126,24 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         var at = Instant.parse("2026-10-14T07:00:00Z");
         var result = data.result(scenario, ResultOutcome.MET, at);
         var other = data.onOtherWork(scenario);
-        linkMergeEvent(result, Objects.requireNonNull(other.item().getId()), "SYNC", at.minusSeconds(30));
+        linkMergeEvent(result, Objects.requireNonNull(other.item().getId()), "SYNC", at.minusSeconds(30), false);
         var timeline = facts.timelines(result.getWorkspaceId(), List.of(result.getReviewId()))
                 .getFirst();
         assertThat(timeline.eventAt()).isNull();
         assertThat(timeline.startedByMerge()).isFalse();
     }
 
-    private void linkMergeEvent(Result result, long itemId, String foundBy, Instant at) {
+    private void linkMergeEvent(Result result, long itemId, String foundBy, Instant at, boolean timeUnknown) {
         var event = UUID.randomUUID();
-        jdbc.sql("INSERT INTO"
-                        + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)"
-                        + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,:foundBy)")
+        jdbc.sql(
+                        "INSERT INTO"
+                                + " item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,stop_reason)"
+                                + " VALUES(:id,:ws,:item,'scm.pull_request.merged',:version,:at,:foundBy, CASE WHEN :unknown THEN 'TIME_UNKNOWN' END)")
                 .param("id", event)
                 .param("ws", scenario.workspace().getId())
                 .param("item", itemId)
                 .param("foundBy", foundBy)
+                .param("unknown", timeUnknown)
                 .param("at", Timestamp.from(at))
                 .param("version", Objects.requireNonNull(result.getItemVersion()))
                 .update();
