@@ -25,7 +25,10 @@ const columns: PeopleColumn[] = [
 ];
 export const people: PeopleAdapter = {
 	places: new Map<string, PeoplePlaceView>([
-		["GROUP", { name: "Group", icon: Mark, children: "Subgroups", columns }],
-		["SUBGROUP", { name: "Subgroup", icon: FolderIcon, children: "Subgroups", columns }],
+		["GROUP", { name: "Group", teamSetup: true, icon: Mark, children: "Subgroups", columns }],
+		[
+			"SUBGROUP",
+			{ name: "Subgroup", teamSetup: true, icon: FolderIcon, children: "Subgroups", columns },
+		],
 	]),
 };

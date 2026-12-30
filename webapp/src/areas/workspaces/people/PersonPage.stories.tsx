@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
 import { atlas, emptyPerson } from "./people-examples";
-import { PeopleWorkLink } from "./PeopleDirectory";
+
 import { PersonPage } from "./PersonPage";
 
 const meta = preview.meta({
@@ -18,10 +18,7 @@ const meta = preview.meta({
 			workspaces={[{ ...ORBIT, displayName: "Atlas Research", workspaceSlug: "atlas" }]}
 		>
 			<PageLayout>
-				<PersonPage
-					{...args}
-					actions={args.person && <PeopleWorkLink workspaceSlug="atlas" person={args.person} />}
-				/>
+				<PersonPage {...args} />
 			</PageLayout>
 		</ShellExample>
 	),
@@ -38,10 +35,6 @@ export const Person = meta.story({
 		await expect(canvas.getByRole("button", { name: "1 more account" })).toBeVisible();
 		await expect(canvas.getByText("Maintainer in 3 teams")).toBeVisible();
 		await expect(canvas.getAllByRole("link", { name: /^Open .* in GitHub/u })).toHaveLength(3);
-		await expect(canvas.getByRole("link", { name: "Work by Ada Lindqvist" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&person=member-1",
-		);
 	},
 });
 export const OneOrganization = meta.story({

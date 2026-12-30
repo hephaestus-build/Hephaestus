@@ -1,10 +1,16 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { memberAccount, membership } from "@/areas/workspaces/admin/members/fixtures";
+import {
+	workspaceMemberRows,
+	assignableWorkspaceRoles,
+} from "@/areas/workspaces/admin/members/workspace-members";
+import { WorkspaceMemberAccess } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
 import { personLevel } from "@/integrations/levels/level-kinds";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { atlas, emptyPerson, withDirectory } from "./people-examples";
-import { PeopleWorkLink } from "./PeopleDirectory";
+
 import { PersonDrawer } from "./PersonDrawer";
 
 const meta = preview.meta({
@@ -25,17 +31,7 @@ const meta = preview.meta({
 	},
 	render: (args) => (
 		<InLevelStack path={args.path} entry={personLevel(args.person?.id ?? "unavailable")}>
-			{(level) => (
-				<PersonDrawer
-					{...args}
-					{...level}
-					work={
-						args.person && (
-							<PeopleWorkLink workspaceSlug={args.workspaceSlug} person={args.person} />
-						)
-					}
-				/>
-			)}
+			{(level) => <PersonDrawer {...args} {...level} />}
 		</InLevelStack>
 	),
 });
@@ -48,6 +44,28 @@ export const Person = meta.story({
 		);
 	},
 });
+const [ada] = workspaceMemberRows([
+	membership(memberAccount("1", { displayName: "Ada Lindqvist" })),
+]);
+const controls = {
+	assignableRoles: assignableWorkspaceRoles("ADMIN"),
+	onRoleChange: fn(),
+	onRemove: fn(),
+};
+export const Admin = meta.story({
+	args: {
+		access: <WorkspaceMemberAccess {...controls} member={ada} state={{ status: "ready" }} />,
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("combobox", { name: "Role of Ada Lindqvist" })).toBeVisible();
+		await expect(panel.getByRole("button", { name: "Actions for Ada Lindqvist" })).toBeVisible();
+	},
+});
+export const AccessLoading = meta.story({
+	args: { access: <WorkspaceMemberAccess {...controls} state={{ status: "loading" }} /> },
+});
+
 export const Empty = meta.story({ args: { person: emptyPerson, places: [] } });
 export const Loading = meta.story({ args: { person: undefined, state: { status: "loading" } } });
 export const ErrorState = meta.story({

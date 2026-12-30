@@ -86,6 +86,10 @@ export function directoryData(
 	const { nodes, roots } = visiblePlaces(list);
 	const people: DirectoryEntry[] = [];
 	for (const { key, member, accounts, name, avatarUrl } of rows) {
+		// A direct link reads one person without the directory filters.
+		if (accounts.some((account) => account.automated)) {
+			continue;
+		}
 		const available = accounts.filter(({ reference }) => isAvailableReference(reference));
 		if (!member && available.length === 0) {
 			continue;
@@ -129,7 +133,6 @@ export function directoryData(
 				tool,
 				login: firstNonBlank(reference.nativeLabel, reference.title) ?? tool.name,
 				host: displayHost(tool.provider, reference.origin.host),
-				automated: account.automated,
 				href: address(reference.url)?.href,
 				places: keys,
 			});
