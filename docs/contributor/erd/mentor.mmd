@@ -152,6 +152,8 @@ erDiagram
         UUID conversation_turn_id FK
         TEXT provenance
         TIMESTAMPTZ removal_asked_at
+        TEXT chat_locator
+        TEXT chat_earlier
     }
 
     FeedbackCopyLocation {
@@ -159,7 +161,7 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         UUID copy_id "NOT NULL"
         TEXT locator "NOT NULL"
-        TIMESTAMPTZ recorded_at "NOT NULL"
+        TIMESTAMPTZ recorded_at
         BIGINT person_account_id FK
         VARCHAR(16) provider_type
         VARCHAR(1024) provider_origin

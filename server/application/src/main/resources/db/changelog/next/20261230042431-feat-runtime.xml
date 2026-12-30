@@ -951,4 +951,119 @@ ALTER TABLE public.workflow_head DROP COLUMN draft_revision;
         </sql>
         <rollback><sql>DROP TABLE public.mentor_profile</sql></rollback>
     </changeSet>
+    <changeSet id="1798604671463-5" author="hephaestus">
+        <comment>Keep Slack reply locations after the conversation tables go. A person's own answers keep their locations until erasure. The locations of deleted feedback still expire.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.feedback_copy
+    ADD COLUMN chat_locator text,
+    ADD COLUMN chat_earlier text,
+    ADD CONSTRAINT ck_feedback_copy_chat_location CHECK (
+        (chat_locator IS NULL AND chat_earlier IS NULL)
+        OR (kind = 'CHAT_TURN' AND chat_locator IS NOT NULL AND starts_with(chat_locator, 'slack:')
+            AND chat_write_started_at IS NOT NULL AND chat_readback IS DISTINCT FROM 'ABSENT'
+            AND (chat_posted_at IS NOT NULL OR chat_last_error IS NOT NULL)));
+
+-- The retention clock starts when feedback is deleted. An answer in the person's own DM has no such deletion.
+ALTER TABLE public.feedback_copy_location
+    ALTER COLUMN recorded_at DROP NOT NULL,
+    ADD CONSTRAINT ck_feedback_copy_location_answer CHECK (
+        recorded_at IS NOT NULL OR (person_account_id IS NOT NULL AND starts_with(locator, 'slack:')));
+
+-- Refuse a live send. The offline handover cannot know its final receipt or rule out an earlier write.
+DO $$
+BEGIN
+    IF EXISTS (SELECT FROM public.agent_action WHERE kind = 'SLACK_POST' AND starts_with(idempotency_key, 'slack_reply:')
+               AND (ended_at IS NULL OR restore_outcome = 'PENDING')) THEN
+        RAISE EXCEPTION 'A Slack reply is still in progress. Finish the delivery checks before the upgrade.';
+    END IF;
+END $$;
+
+-- A system answer carries its own ID as metadata. A turn can have several answer entries but only
+-- one question. Keep each timestamp and use the first receipt in sequence for the turn's claims.
+WITH questions AS (
+    SELECT q.workspace_id, q.conversation_id, q.id AS question, q.turn_id, q.slack_ts AS source_ts,
+           q.slack_post_team_id AS team, q.slack_post_channel_id AS channel,
+           a.slack_ts AS reply_ts, a.seq, a.id AS answer, v.status, v.surface, v.started_at
+    FROM public.conversation_entry q
+    JOIN public.conversation_turn v ON (v.workspace_id, v.id) = (q.workspace_id, q.turn_id)
+    LEFT JOIN public.conversation_entry a ON (a.workspace_id, a.turn_id) = (q.workspace_id, q.turn_id)
+        AND a.kind = 'ANSWER'
+    WHERE q.kind = 'USER' AND (a.slack_ts IS NOT NULL OR (v.surface = 'SLACK' AND v.status = 'DONE'))
+    UNION ALL
+    SELECT workspace_id, conversation_id, id, NULL, slack_ts, slack_post_team_id, slack_post_channel_id,
+           slack_ts, seq, id, NULL, NULL, NULL
+    FROM public.conversation_entry WHERE kind = 'ANSWER' AND surface = 'SYSTEM' AND slack_ts IS NOT NULL
+), routes AS (
+    SELECT q.*, c.account_id, m.id AS main, parent.slack_ts AS thread,
+           q.team IS NOT NULL AND q.channel IS NOT NULL AS recorded,
+           'slack:' || CASE WHEN q.team IS NOT NULL AND q.channel IS NOT NULL THEN q.team || '/' || q.channel
+                            ELSE m.slack_team_id || '/' || m.slack_channel_id END AS dm,
+           row_number() OVER (PARTITION BY q.workspace_id, q.question ORDER BY q.reply_ts IS NULL, q.seq) AS position,
+           s.slack_retry_block = 'REPEATED' AS repeated,
+           s.id IS NULL OR CASE WHEN s.wanted = 'GONE' THEN s.state <> 'DONE'
+                                ELSE s.state IN ('UNCERTAIN', 'DONE') OR s.seen = 'UNKNOWN' END AS possible
+    FROM questions q
+    JOIN public.conversation c ON (c.workspace_id, c.id) = (q.workspace_id, q.conversation_id)
+    JOIN public.conversation m ON (m.workspace_id, m.id) = (c.workspace_id, coalesce(c.parent_conversation_id, c.id))
+    LEFT JOIN public.conversation_entry parent ON (parent.workspace_id, parent.id) = (c.workspace_id, c.parent_entry_id)
+    LEFT JOIN public.agent_action s ON s.workspace_id = q.workspace_id AND s.idempotency_key = 'slack_reply:' || q.question
+), places AS MATERIALIZED (
+    SELECT r.*,
+           CASE WHEN dm IS NULL THEN 'slack:conversation/' || main
+                WHEN reply_ts IS NOT NULL THEN dm || '/' || reply_ts || '?question=' || question
+                    || CASE WHEN recorded THEN '' ELSE '&dm=unrecorded' END
+                ELSE dm || '?after=' || coalesce(source_ts, 'null') || coalesce('&thread=' || thread, '')
+                    || '&question=' || question END AS locator,
+           CASE WHEN recorded AND source_ts IS NOT NULL AND answer IS NOT NULL
+                     AND (repeated OR (reply_ts IS NULL AND possible))
+                THEN dm || '?after=' || source_ts || '&answers=1' END AS uncertain
+    FROM routes r
+), claims AS (
+    UPDATE public.feedback_copy f SET chat_locator = p.locator,
+        chat_earlier = CASE WHEN p.reply_ts IS NOT NULL THEN p.uncertain END
+    FROM places p
+    WHERE (f.workspace_id, f.conversation_turn_id) = (p.workspace_id, p.turn_id)
+      AND p.position = 1 AND p.surface = 'SLACK' AND p.status = 'DONE'
+      AND f.kind = 'CHAT_TURN' AND f.chat_write_started_at >= p.started_at
+      AND f.chat_readback IS DISTINCT FROM 'ABSENT' AND (f.chat_posted_at IS NOT NULL OR f.chat_last_error IS NOT NULL)
+)
+INSERT INTO public.feedback_copy_location(workspace_id, copy_id, locator, recorded_at, person_account_id,
+    provider_type, provider_origin, subject, team_id)
+SELECT DISTINCT workspace_id, question, locator, NULL::timestamptz, account_id, NULL, NULL, NULL, NULL
+FROM places WHERE reply_ts IS NOT NULL
+UNION ALL
+SELECT workspace_id, question, uncertain, NULL, account_id, NULL, NULL, NULL, NULL
+FROM places WHERE position = 1 AND uncertain IS NOT NULL
+UNION ALL
+-- A deleted feedback copy can name a repeated answer in a teammate's DM. Keep its original expiry.
+SELECT l.workspace_id, l.copy_id, p.uncertain, l.recorded_at, l.person_account_id,
+       l.provider_type, l.provider_origin, l.subject, l.team_id
+FROM public.feedback_copy_location l
+JOIN places p ON p.workspace_id = l.workspace_id AND p.locator = l.locator
+WHERE p.reply_ts IS NOT NULL AND p.uncertain IS NOT NULL;
+
+CREATE UNIQUE INDEX uk_feedback_copy_location_answer ON public.feedback_copy_location(workspace_id, copy_id, locator)
+    WHERE recorded_at IS NULL;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+-- Only an existing receipt and its exact repeated post can have added a second retained place.
+DELETE FROM public.feedback_copy_location extra
+USING public.feedback_copy_location original, public.feedback_copy_location receipt, public.feedback_copy_location prior
+WHERE (extra.workspace_id, extra.copy_id, extra.recorded_at) = (original.workspace_id, original.copy_id, original.recorded_at)
+  AND (original.workspace_id, original.locator) = (receipt.workspace_id, receipt.locator)
+  AND receipt.recorded_at IS NULL AND prior.recorded_at IS NULL
+  AND (prior.workspace_id, prior.copy_id) = (receipt.workspace_id, receipt.copy_id)
+  AND extra.locator = prior.locator AND prior.locator LIKE '%&answers=1'
+  AND receipt.locator <> prior.locator;
+DELETE FROM public.feedback_copy_location WHERE recorded_at IS NULL;
+DROP INDEX public.uk_feedback_copy_location_answer;
+ALTER TABLE public.feedback_copy_location DROP CONSTRAINT ck_feedback_copy_location_answer,
+    ALTER COLUMN recorded_at SET NOT NULL;
+ALTER TABLE public.feedback_copy DROP COLUMN chat_earlier, DROP COLUMN chat_locator;
+]]></sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>
