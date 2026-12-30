@@ -21,6 +21,7 @@ import { capitalise, hasText } from "@/lib/text";
 import { useTextLevel } from "@/lib/text-level";
 import type { PreviewCardProps } from "./ItemPreview";
 import { usePresentation } from "./presentation";
+import { PreviewPending } from "./PreviewPending";
 
 import {
 	describeRef,
@@ -300,7 +301,7 @@ type Interaction = PreviewCardProps;
 
 function Preview({ description, facts, interactive, onOpen }: Interaction) {
 	return (
-		<Suspense fallback={<bdi className="wrap-anywhere">{description.label}</bdi>}>
+		<Suspense fallback={<PreviewPending label={description.label} />}>
 			<PreviewCard
 				description={description}
 				facts={facts}

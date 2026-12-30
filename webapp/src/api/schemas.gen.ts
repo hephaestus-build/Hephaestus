@@ -26501,6 +26501,20 @@ export const WorkCountBeforeSchema = {
 export const WorkCountGroupSchema = {
 	type: "object",
 	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The latest activity of the group, in the period before if the asked one has none. For stored work: the latest recorded change. The groups of activity are in this order, latest first. The groups of people begin with the reader and are never in the order of their number",
+		},
+		automated: {
+			type: "boolean",
+			description: "True if the person of the group is an automated account; otherwise absent",
+		},
+		before: {
+			$ref: "#/components/schemas/WorkCountBefore",
+			description: "The same group in the period of equal length before",
+		},
 		by: {
 			type: "object",
 			additionalProperties: {
@@ -26510,20 +26524,43 @@ export const WorkCountGroupSchema = {
 				"The value of each key in `by`. A key is absent where the item has no value for it",
 		},
 		count: {
-			$ref: "#/components/schemas/WorkCount",
+			type: "integer",
+			format: "int32",
+			description:
+				"Absent if the group can hold more than one type, as types are never added up, or if its tool did not answer in full",
 		},
 		latest: {
-			type: "string",
-			format: "date-time",
-			description: "When the latest item of the group was opened",
+			type: "array",
+			description: "At most three items, latest first",
+			items: {
+				$ref: "#/components/schemas/WorkLatest",
+			},
 		},
 		oldest: {
 			type: "string",
 			format: "date-time",
-			description: "When the oldest item of the group was opened",
+			description:
+				"When the oldest item of the group was opened; absent for activity and for a person",
+		},
+		query: {
+			type: "string",
+			description: "Pass unchanged to the list of work items to get the items of this group",
+		},
+		viewer: {
+			type: "boolean",
+			description: "True if you are the person of the group; otherwise absent",
+		},
+		weeks: {
+			type: "array",
+			description:
+				"For activity: the items of each week of the period, from Monday, the first week first. The first and the last week can be shorter. An item that was active in two weeks is in both, so the sum can be more than `count`. Absent where `count` is absent and in groups by day or week",
+			items: {
+				type: "integer",
+				format: "int32",
+			},
 		},
 	},
-	required: ["by", "count"],
+	required: ["by", "latest", "query"],
 } as const;
 
 export const WorkCountsSchema = {
@@ -26547,6 +26584,25 @@ export const WorkCountsSchema = {
 				$ref: "#/components/schemas/WorkCountGroup",
 			},
 		},
+		groupsLeftOut: {
+			type: "integer",
+			format: "int32",
+			description:
+				"How many groups are left out, automated accounts included. Absent if none is, or if only `moreGroups` is known",
+		},
+		incomplete: {
+			type: "array",
+			description:
+				"Keys of the connections that did not answer in full, so work of them can be missing here",
+			items: {
+				type: "string",
+			},
+		},
+		moreGroups: {
+			type: "boolean",
+			description:
+				"True if there are more groups than the 500 given: a missing group is then not zero",
+		},
 		to: {
 			type: "string",
 			format: "date",
@@ -26555,10 +26611,10 @@ export const WorkCountsSchema = {
 		total: {
 			$ref: "#/components/schemas/WorkCount",
 			description:
-				"Absent if you can read no project with this kind of work, which is not the same as zero",
+				"Absent if the query names not exactly one type, if this work can be nowhere that you can read, or if its tool did not answer in full. That is not zero",
 		},
 	},
-	required: ["asOf", "groups"],
+	required: ["asOf", "groups", "incomplete", "moreGroups"],
 } as const;
 
 export const WorkDiscussionSchema = {
@@ -26858,48 +26914,18 @@ export const WorkItemRowSchema = {
 	type: "object",
 	description: "One item of work with the facts its tool shows in a list",
 	properties: {
-		closedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		commentCount: {
-			type: "integer",
-			format: "int32",
-			description: "Absent if the tool did not report a count",
-		},
-		draft: {
-			type: "boolean",
-			description: "Absent for an issue",
-		},
 		id: {
 			type: "string",
-		},
-		kind: {
-			type: "string",
-			description: "The stored kind of the item",
-		},
-		labels: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkLabel",
-			},
 		},
 		lastEventAt: {
 			type: "string",
 			format: "date-time",
-			description: "When the tool last recorded a change of the item",
+			description:
+				"When the tool last recorded a change. For activity, when the latest event of the query was",
 		},
 		lastEventKind: {
 			type: "string",
 			description: "What that change was, where the tool told it",
-		},
-		mergedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		milestone: {
-			type: "string",
-			description: "Title of the milestone",
 		},
 		openedAt: {
 			type: "string",
@@ -26913,36 +26939,26 @@ export const WorkItemRowSchema = {
 				$ref: "#/components/schemas/WorkPerson",
 			},
 		},
-		place: {
-			type: "string",
-			description: "Key of the place that holds the item, as the list of places gives it",
-		},
 		reference: {
 			$ref: "#/components/schemas/VisibleReference",
 		},
-		reviewRequestedAt: {
+		status: {
+			type: "string",
+			description: "The one status of the item, as its tool lists it; absent if its type has none",
+		},
+		type: {
+			type: "string",
+			description:
+				"The type of the work: its tool and the tool's name, such as `github.pull_request`",
+		},
+		waitingSince: {
 			type: "string",
 			format: "date-time",
 			description:
-				"The earliest open review request with a stored time; absent if none is open or no time is stored",
-		},
-		sourceBranch: {
-			type: "string",
-		},
-		state: {
-			type: "string",
-			description:
-				"The tool's own state code in lower case; absent for a thread, document or board",
-		},
-		targetBranch: {
-			type: "string",
-		},
-		tool: {
-			type: "string",
-			description: "The tool that holds the item",
+				"Since when the item waits for the reader; absent if it does not, or if that is not known. In GitHub and GitLab: when the reader's own review was requested, while it is open. That it waits for somebody else is only in the item",
 		},
 	},
-	required: ["id", "kind", "labels", "people", "reference", "tool"],
+	required: ["id", "people", "reference", "type"],
 } as const;
 
 export const WorkItemTypeSchema = {
@@ -26950,17 +26966,29 @@ export const WorkItemTypeSchema = {
 	enum: ["PULL_REQUEST", "ISSUE"],
 } as const;
 
-export const WorkLabelSchema = {
+export const WorkLatestSchema = {
 	type: "object",
 	properties: {
-		color: {
+		at: {
+			type: "string",
+			format: "date-time",
+		},
+		event: {
+			type: "string",
+			description: "The tool's activity code, for activity",
+		},
+		id: {
 			type: "string",
 		},
-		name: {
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		type: {
 			type: "string",
+			description: "The type of the work, such as `github.pull_request`",
 		},
 	},
-	required: ["name"],
+	required: ["at", "id", "reference", "type"],
 } as const;
 
 export const WorkMessageSchema = {

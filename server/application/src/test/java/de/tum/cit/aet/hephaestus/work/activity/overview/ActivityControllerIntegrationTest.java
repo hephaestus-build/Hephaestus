@@ -2214,6 +2214,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Issue issue = issue(monitored, Issue.State.CLOSED, ada);
             issue.setAuthor(ada);
             issueRepository.save(issue);
+            // A code comment counts only with the review that submitted it.
+            var approval = review(pull, zoe, PullRequestReview.State.APPROVED);
             var events = new EveryActivityEvent(
                     workspace.getId(),
                     Objects.requireNonNull(RepositoryRef.from(monitored)),
@@ -2221,9 +2223,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     zoe.getId(),
                     pull.getId(),
                     issue.getId(),
-                    review(pull, zoe, PullRequestReview.State.APPROVED).getId(),
+                    approval.getId(),
                     comment(pull, zoe).getId(),
-                    -171L,
+                    inlineComment(pull, approval, zoe),
                     thread,
                     -173L);
 

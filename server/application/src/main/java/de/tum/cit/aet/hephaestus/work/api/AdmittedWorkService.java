@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.LongFunction;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -80,6 +82,19 @@ public class AdmittedWorkService {
                 visible.size() > size
                         ? cursor(workspaceId, accountId, page.getLast().id())
                         : null);
+    }
+
+    /**
+     * Items that another read found, as the reader may see them now. An item that they may not open is absent. One call
+     * asks each tool once, so pass all items of an answer together.
+     */
+    public Map<Long, AdmittedWorkItemDTO> shown(long workspaceId, PersonAct act, Collection<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var candidates =
+                List.copyOf(index.current(workspaceId, act, List.copyOf(ids)).values());
+        return admit(workspaceId, act.requireSelf(), candidates).stream()
+                .collect(Collectors.toMap(
+                        root -> root.ref().itemId(), root -> root.item().linked()));
     }
 
     public AdmittedWorkDetailDTO detail(long workspaceId, PersonAct act, String itemId) {

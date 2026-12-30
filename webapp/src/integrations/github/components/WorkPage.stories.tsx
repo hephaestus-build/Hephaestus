@@ -4,15 +4,13 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { itemPageReview } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
-import { FilesChanged, Issue, PartialChanges, PartialChecks } from "./WorkContent.stories";
+import { issueDetail as issue, partialDetail, pullRequestDetail as detail } from "./work-examples";
 import { WorkPage, WorkPart, type WorkPageProps } from "./WorkPage";
 
-const { detail } = FilesChanged.composed.args;
 const { reference } = detail.work;
 if (!isAvailableReference(reference)) {
 	throw new Error("The example needs a visible pull request.");
 }
-const issue = Issue.composed.args.detail;
 if (!isAvailableReference(issue.work.reference)) {
 	throw new Error("The example needs a visible issue.");
 }
@@ -198,8 +196,7 @@ export const Merged = meta.story({
 export const PartialData = meta.story({
 	args: {
 		detail: {
-			...PartialChanges.composed.args.detail,
-			checkRuns: PartialChecks.composed.args.detail.checkRuns,
+			...partialDetail,
 			work: { ...detail.work, author: undefined, reviewers: undefined, requestedTeams: undefined },
 			labels: [],
 			body: undefined,

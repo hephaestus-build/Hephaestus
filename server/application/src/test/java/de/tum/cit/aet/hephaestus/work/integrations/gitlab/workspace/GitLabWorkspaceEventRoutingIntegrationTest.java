@@ -11,8 +11,10 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -104,6 +106,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabRepositoryS
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.user.GitLabUserService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -1157,6 +1160,188 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         connected.getId(), WorkspaceTestFixtures.sourceId(connected.getId()), project.getNativeId()))
                 .isEmpty();
         assertThat(repositoryRepository.findById(project.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"moved", "deleted", "deleted without the public check", "stopped and deleted"})
+    void shouldRemoveTheWorkOfAProjectThatIsGoneWithTheWordsItRetained(String gone) throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        Repository project = discoveredRepository();
+        long projectId = project.getNativeId();
+        long item = issueWithWords(connected, projectId);
+
+        if (gone.startsWith("stopped"))
+            workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
+                    connected.getWorkspaceSlug(), connectionId(connected), REPOSITORY);
+        boolean moved = gone.equals("moved");
+        String path = moved ? "othergroup/demo-repository" : REPOSITORY;
+        doReturn(moved ? Optional.of(reported(projectId, path)) : Optional.empty())
+                .when(projectSyncService)
+                .fetchProjectById(connected.getId(), projectId);
+        if (gone.endsWith("check"))
+            doThrow(new IllegalStateException("GitLab unavailable"))
+                    .when(projectSyncService)
+                    .isPublicProjectMissing(projectId);
+        else doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
+        groupIsNowAt(connected, GROUP);
+        ObjectNode event = (ObjectNode) projectCreate(path, projectId);
+        event.put("event_name", moved ? "project_transfer" : "project_destroy");
+        deliver(connected, event, gone);
+
+        awaitAcknowledged();
+        assertThat(retained(item)).as("retained words").isZero();
+        assertThat(eventJdbc.queryForObject("SELECT removed_at IS NOT NULL FROM item WHERE id=?", Boolean.class, item))
+                .as("removed")
+                .isTrue();
+        assertThat(repositoryRepository.findById(project.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"moved", "deleted"})
+    void shouldKeepTheWorkThatAnotherConnectionAndAnotherWorkspaceHaveOfAProjectThatIsGone(String gone)
+            throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        Repository project = discoveredRepository();
+        long projectId = project.getNativeId();
+        long item = issueWithWords(connected, projectId);
+        long issue = Objects.requireNonNull(
+                eventJdbc.queryForObject("SELECT source_id FROM item WHERE id=?", Long.class, item));
+        long own = connectionId(connected);
+        var hook = registeredHooks.getLast();
+        var second = new Connection(
+                connected.getId(), IntegrationKind.GITLAB, new GitLabConfig(SERVER_URL, OTHER_GROUP_ID, null));
+        ConnectionFixtures.confirmRoot(
+                second, new Connection.Root(OTHER_GROUP_ID, AccountType.ORG, "othergroup", null));
+        ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
+        long peer =
+                Objects.requireNonNull(connectionRepository.saveAndFlush(second).getId());
+        Workspace elsewhere = WorkspaceTestFixtures.persistGitLabWorkspace(
+                workspaceRepository,
+                connectionRepository,
+                WorkspaceTestFixtures.gitLabPatWorkspace("elsewhere"),
+                SERVER_URL);
+        long peerItem = importedWithWords(connected, peer, project, issue);
+        long otherItem =
+                importedWithWords(elsewhere, WorkspaceTestFixtures.sourceId(elsewhere.getId()), project, issue);
+
+        boolean moved = gone.equals("moved");
+        String path = moved ? "othergroup/demo-repository" : REPOSITORY;
+        doReturn(moved ? Optional.of(reported(projectId, path)) : Optional.empty())
+                .when(projectSyncService)
+                .fetchProjectById(connected.getId(), projectId);
+        doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
+        groupIsNowAt(connected, GROUP);
+        ObjectNode event = (ObjectNode) projectCreate(path, projectId);
+        event.put("event_name", moved ? "project_transfer" : "project_destroy");
+        assertThat(ingest(own, routeOf(hook), hook.token(), SERVER_URL, "gone-here", bytes(event)))
+                .isEqualTo(HttpStatus.ACCEPTED);
+
+        awaitAcknowledged();
+        assertThat(retained(item)).as("own words").isZero();
+        assertThat(retained(peerItem)).as("words of the other connection").isOne();
+        assertThat(retained(otherItem)).as("words of the other workspace").isOne();
+        assertThat(repositoryRepository.findById(project.getId())).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"monitored", "stopped"})
+    void shouldKeepTheHistoryOfAProjectThatGitLabDoesNotReturn(String before) throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        long projectId = discoveredRepository().getNativeId();
+        long item = issueWithWords(connected, projectId);
+        if (before.equals("stopped"))
+            workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
+                    connected.getWorkspaceSlug(), connectionId(connected), REPOSITORY);
+        doReturn(Optional.empty()).when(projectSyncService).fetchProjectById(connected.getId(), projectId);
+
+        ObjectNode event = (ObjectNode) projectCreate(REPOSITORY, projectId);
+        event.put("event_name", "project_update");
+        deliver(connected, event, "out-of-sight");
+
+        awaitAcknowledged();
+        assertThat(retained(item)).isOne();
+    }
+
+    /** Also when GitLab's event says that the project is deleted: the read must confirm it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"refused", "failed"})
+    void shouldKeepTheHistoryOfAProjectWhoseReadGitLabDoesNotAnswer(String read) throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        long projectId = discoveredRepository().getNativeId();
+        long item = issueWithWords(connected, projectId);
+        AtomicLong reads = new AtomicLong();
+        doAnswer(invocation -> {
+                    if (read.equals("refused")) throw new RepositoryNotFoundOnGitProviderException(REPOSITORY);
+                    if (reads.incrementAndGet() == 1) throw new IllegalStateException("GitLab unavailable");
+                    return Optional.of(reported(projectId, REPOSITORY));
+                })
+                .when(projectSyncService)
+                .fetchProjectById(connected.getId(), projectId);
+        doReturn(false).when(projectSyncService).isPublicProjectMissing(projectId);
+
+        ObjectNode event = (ObjectNode) projectCreate(REPOSITORY, projectId);
+        event.put("event_name", "project_destroy");
+        deliver(connected, event, read);
+
+        awaitAcknowledged();
+        verify(projectSyncService, atLeastOnce()).fetchProjectById(connected.getId(), projectId);
+        assertThat(retained(item)).isOne();
+    }
+
+    /** An issue that an event stored, with the words that a review keeps of such an event. */
+    private long issueWithWords(Workspace connected, long projectId) throws Exception {
+        deliver(connected, onProject(fixture("gitlab/issue.open.json"), REPOSITORY, projectId), "work");
+        awaitAcknowledged();
+        long issue = issueRepository.findAll().stream()
+                .filter(stored -> NATIVE_ISSUE_ID.equals(stored.getNativeId()))
+                .findFirst()
+                .orElseThrow()
+                .getId();
+        long item = Objects.requireNonNull(eventJdbc.queryForObject(
+                "SELECT id FROM item WHERE workspace_id=? AND source_id=? AND kind='scm.issue'",
+                Long.class,
+                connected.getId(),
+                issue));
+        addWords(connected, item);
+        return item;
+    }
+
+    /** The same issue as another connection imported it. */
+    private long importedWithWords(Workspace target, long connection, Repository project, long issue) {
+        repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                target, connection, project.getNameWithOwner(), project.getNativeId()));
+        long root = itemWriter
+                .importRoot(
+                        new ItemRegistration(target.getId(), ScmItemEvents.REPOSITORY, project.getId(), null, null),
+                        connection)
+                .itemId();
+        long item = itemWriter
+                .upsert(new ItemRegistration(target.getId(), ScmItemEvents.ISSUE, issue, root, null))
+                .itemId();
+        addWords(target, item);
+        return item;
+    }
+
+    private void addWords(Workspace target, long item) {
+        eventJdbc.update("""
+                INSERT INTO item_event(id,workspace_id,item_id,name,occurred_at,found_by,item_version,evidence,
+                    evidence_expires_at)
+                VALUES(gen_random_uuid(),?,?,'scm.issue.opened',now(),'WEBHOOK','v1','{"body":"The words"}'::jsonb,
+                    now()+interval '1 day')
+                """, target.getId(), item);
+        assertThat(retained(item)).isOne();
+    }
+
+    private int retained(long item) {
+        return Objects.requireNonNull(eventJdbc.queryForObject(
+                "SELECT count(*) FROM item_event WHERE item_id=? AND evidence IS NOT NULL"
+                        + " AND evidence->'unretained' IS NULL",
+                Integer.class,
+                item));
     }
 
     @Test

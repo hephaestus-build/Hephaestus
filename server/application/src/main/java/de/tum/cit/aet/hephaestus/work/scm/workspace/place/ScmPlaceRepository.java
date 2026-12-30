@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -137,4 +138,14 @@ interface ScmPlaceRepository extends Repository<User, Long> {
           AND u.login IS NOT NULL AND NOT public.person_identity_erased(u.provider_id, CAST(u.native_id AS text), '')
         """, nativeQuery = true)
     List<Account> accounts(long workspaceId, Long[] users);
+
+    /** The stored accounts that these current members linked. */
+    @Query(value = """
+        SELECT u.id FROM "user" u
+        JOIN standing_link_view i ON i.provider_id = u.provider_id AND i.provider_team_id = ''
+            AND i.provider_user_key = CAST(u.native_id AS text)
+        JOIN member_view m ON m.account_id = i.account_id AND m.workspace_id = :workspaceId AND m.is_current
+        WHERE m.account_id = ANY(CAST(:accountIds AS bigint[]))
+        """, nativeQuery = true)
+    Set<Long> linked(long workspaceId, Long[] accountIds);
 }

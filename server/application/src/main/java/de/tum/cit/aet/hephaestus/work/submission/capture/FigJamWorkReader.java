@@ -10,9 +10,11 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
+import de.tum.cit.aet.hephaestus.work.spi.WorkActivityReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.Submission;
@@ -23,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSources {
+class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSources, WorkActivityReader {
     private static final ProviderReference.Origin ORIGIN = ProviderReference.Origin.submission(IntegrationKind.FIGMA);
     private static final String SUBMITTED = "SUBMITTED";
 
@@ -124,6 +127,37 @@ class FigJamWorkReader implements SourceActivityReader, WorkDetailReader, WorkSo
                             query.daily() ? null : new Facts(null, null, null, stickyCounts.get(row.latestVersion())));
                 })
                 .toList();
+    }
+
+    @Override
+    public boolean covers(IntegrationKind tool) {
+        return IntegrationKind.FIGMA.equals(tool);
+    }
+
+    /** A board shows a member only what they sent themselves, so nobody else acts in the answer. */
+    @Override
+    public Found activity(long workspaceId, long accountId, Instant from, Instant to) {
+        var sender = sender(workspaceId, accountId);
+        if (sender.isEmpty()) return Found.NOTHING;
+        var person = new PlaceReader.Person(
+                PlaceReader.key(IntegrationKind.FIGMA, "account", sender.get().id()), sender.get(), false, accountId);
+        var window = new CapturedWorkRepository.Window(from, to, to, Long.MAX_VALUE, Integer.MAX_VALUE, true);
+        return new Found(
+                captures.activity(workspaceId, accountId, CAPTURED_BOARD, window).stream()
+                        .map(row -> new Event(
+                                new ItemRef(
+                                        workspaceId,
+                                        row.itemId(),
+                                        CapturedBoardDescriptor.BOARD,
+                                        row.boardId(),
+                                        null,
+                                        null),
+                                ORIGIN,
+                                person,
+                                SUBMITTED,
+                                row.capturedAt()))
+                        .toList(),
+                Set.of());
     }
 
     @Override
