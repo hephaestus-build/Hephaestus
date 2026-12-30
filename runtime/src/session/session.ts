@@ -832,14 +832,12 @@ export class Session extends DurableObject<Env> {
 			storage.kv.put("expires", Date.parse(next));
 		});
 	}
-	// What the session owes Java: the end of a plan entry that a Mentor held, and what a
-	// turn has read. Each call has its key from the step that made it owed.
+	// What the session owes Java: the end of a plan entry that a Mentor held, what a turn has
+	// read, and a message that is gone. Each call has its key from the step that made it owed.
 	private async pay(java: Java) {
 		const { journal } = this;
 		for (const owed of journal.owed()) {
-			await (owed.op === "read"
-				? java.together("read", owed.key, owed.body)
-				: java.together("spoken", owed.key, owed.body));
+			await java.owed(owed);
 			journal.paid(owed);
 		}
 	}

@@ -43,7 +43,7 @@ function mentorScript(view: View, person: string): Call {
 			});
 		}
 		return call("reply", {
-			text: results[0]?.includes("must release these words first")
+			text: results[0]?.startsWith("Proposed, not written yet.")
 				? 'I would give this to whoever writes on your work: "Ask one question before you explain." Is that right?'
 				: "I'll keep that in mind on your pull requests.",
 		});

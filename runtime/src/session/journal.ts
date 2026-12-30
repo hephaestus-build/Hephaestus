@@ -61,6 +61,7 @@ export interface Turn {
 // A call that the session owes Java, written in the same step as its reason.
 type Debt =
 	| { op: "read"; key: string; body: Together["read"]["request"] }
+	| { op: "removed"; key: string; body: Together["removed"]["request"] }
 	| { op: "spoken"; key: string; body: Together["spoken"]["request"] };
 export type Owed = Debt & { n: number };
 export type End = Delivery | { state: "quiet" | "stopped" | "superseded"; reason: string };
@@ -704,6 +705,7 @@ export class Journal {
 		for (const row of this.rows<Posted>("message:")) {
 			if (row.deleted !== true && old(row.at)) {
 				this.blank(row);
+				this.removed(row);
 				gone.push({ kind: "message", id: row.nativeId });
 				rooms.add(row.conversation);
 			}
@@ -739,6 +741,17 @@ export class Journal {
 		const since = this.kv.get<string>("pi:since");
 		if (changed || (since !== undefined && old(since, before.copies))) {
 			this.reset();
+		}
+	}
+	// The rows of the database that name this message as a source go too. A converted message is
+	// older than all of them.
+	private removed({ conversation, nativeId: message, imported }: Posted) {
+		if (imported !== true) {
+			this.owe({
+				op: "removed",
+				key: JSON.stringify([this.address, "removed", conversation, message]),
+				body: { session: this.address, conversation, message },
+			});
 		}
 	}
 	// The words of a message go. Its row stays, so the conversation keeps its order.
@@ -846,6 +859,7 @@ export class Journal {
 				this.kv.delete(`status:${row.turnId}`);
 			}
 			this.blank(row);
+			this.removed(row);
 			if (message === undefined || !direct || row.sender === self || whole) {
 				this.kv.delete(key("message:", row.position));
 			}

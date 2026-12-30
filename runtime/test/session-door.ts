@@ -78,6 +78,8 @@ const timeline = async (section: string, options: object = {}) =>
 	assert.equal(world.prompts.length, 0);
 }
 console.log("ok the door");
+const removed = () =>
+	new Set(world.calls.filter((one) => one.op === "removed").map((one) => one.key));
 
 // The web app opens a conversation, asks from a page, retries, and reads the answer.
 const side: string = randomUUID();
@@ -188,6 +190,7 @@ const count = async (n: number, conversation = side) =>
 	const next = randomUUID();
 	assert.ok((await askNext(next)).ok);
 	await count(4);
+	world.dieOn("removed", "after");
 	assert.ok((await mark(request, "erase")).ok);
 	const left = await list();
 	assert.deepEqual(
@@ -202,6 +205,9 @@ const count = async (n: number, conversation = side) =>
 		["Why the retry?"],
 	);
 	assert.equal(left.scopeEpoch, read.scopeEpoch + 1);
+	// The database learns it for the question and for each answer, also after a stop.
+	await world.until("the database knows", () => removed().size === 4);
+	assert.deepEqual(world.pendingDeaths, []);
 	assert.ok((left.content[0]?.position ?? 0) > changes.position);
 	assert.ok(!world.stored().includes("Did the retry work?"));
 }
