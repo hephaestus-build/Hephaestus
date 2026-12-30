@@ -1,6 +1,6 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/github/components/Mark";
-import { pullRequest, repository } from "./vocabulary";
+import { pullRequest, repository, team } from "./vocabulary";
 
 export const adapter = {
 	provider: "GITHUB",
@@ -9,6 +9,7 @@ export const adapter = {
 	name: "GitHub",
 	mark: Mark,
 	nouns: new Map([
+		["scm.team", team],
 		["scm.pull_request", pullRequest],
 		["scm.repository", repository],
 	]),

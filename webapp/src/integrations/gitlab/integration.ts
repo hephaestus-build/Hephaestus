@@ -1,6 +1,6 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/gitlab/components/Mark";
-import { mergeRequest, project } from "./vocabulary";
+import { mergeRequest, project, group } from "./vocabulary";
 
 export const adapter = {
 	provider: "GITLAB",
@@ -9,6 +9,7 @@ export const adapter = {
 	name: "GitLab",
 	mark: Mark,
 	nouns: new Map([
+		["scm.team", group],
 		["scm.pull_request", mergeRequest],
 		["scm.repository", project],
 	]),
