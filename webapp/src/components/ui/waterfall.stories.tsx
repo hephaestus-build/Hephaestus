@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,7 @@ export const DarkMode = meta.story({
 	globals: { theme: "dark" },
 });
 
-/** A trace that still runs. The dark parts of a bar are work, the light parts are waiting. */
+/** A trace that still runs. The dark parts of a bar are work, and the light parts are waiting. A step that has not started has no bar. */
 export const Running = meta.story({
 	args: {
 		"aria-label": "Review run",
@@ -81,7 +81,7 @@ export const Running = meta.story({
 				note: "1 of 3",
 				start: 4000,
 				duration: 9000,
-				open: true,
+				running: true,
 				children: [
 					{
 						value: "tests",
@@ -99,7 +99,7 @@ export const Running = meta.story({
 						label: "Name methods clearly",
 						start: 4000,
 						duration: 9000,
-						open: true,
+						running: true,
 					},
 					{ value: "access", label: "Check access", start: 0, duration: 0, pending: true },
 				],
@@ -110,13 +110,10 @@ export const Running = meta.story({
 		await expect(canvas.getByRole("columnheader", { name: "Step" })).toBeVisible();
 		await expect(canvas.getByRole("rowheader", { name: /Check practices 1 of 3/u })).toBeVisible();
 		await expect(canvas.getByRole("row", { name: /Check access/u })).not.toHaveTextContent("ms");
-		// A bar claims no time that the span does not have yet.
-		within(canvas.getByRole("row", { name: /Check access/u })).getByRole("gridcell", {
-			name: "Not started",
-		});
-		within(canvas.getByRole("row", { name: /Check practices/u })).getByRole("gridcell", {
-			name: "Started at 4,000ms, still running after 9,000ms",
-		});
+		await expect(canvas.getByRole("gridcell", { name: "Not started" })).toBeVisible();
+		await expect(
+			canvas.getAllByRole("gridcell", { name: /^Started at 4,000ms, runs for 9,000ms$/u }),
+		).toHaveLength(2);
 	},
 });
 

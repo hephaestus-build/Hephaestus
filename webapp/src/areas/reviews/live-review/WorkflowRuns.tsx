@@ -46,7 +46,7 @@ function spanOf(
 		icon: <StateIcon state={state} className="size-3.5" />,
 		note: words.length > 0 ? words.join(" · ") : undefined,
 		tone: TONE[state],
-		open: span !== undefined && span.end === undefined && isOpen(state),
+		running: span !== undefined && span.end === undefined && isOpen(state),
 		pending: span === undefined,
 		// The axis counts from the start of the review, so a tick is a time since then, not a date.
 		start: (span?.start ?? axis.start) - axis.start,

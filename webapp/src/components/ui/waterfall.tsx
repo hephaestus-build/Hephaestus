@@ -35,54 +35,60 @@ export type WaterfallSpan = Omit<WaterfallDataItem, "children"> & {
 	/** A short fact after the name. */
 	note?: ReactNode;
 	/** The color of the bar. A state color needs the icon or the note beside it. */
-	tone?: "default" | "success" | "warning" | "destructive";
-	/** The span still runs. Its bar pulses, and it ends where the range ends. */
-	open?: boolean;
-	/** The span has no time yet. Its row has no bar and no duration. */
+	tone?: keyof typeof TONE;
+	/** The span still runs: `duration` is the time until now. Its bar pulses. */
+	running?: boolean;
+	/** The span has no time yet. Its row has no bar and no duration, and it does not widen the axis. */
 	pending?: boolean;
 	/** The intervals of the span that count as work, on the clock of the spans. The rest of the bar is lighter. */
 	segments?: readonly { start: number; duration: number }[];
 };
 export type WaterfallData = WaterfallSpan[];
 
+/** `bar` is the whole span, `rest` is the span behind its segments, `part` is one segment. */
 const TONE = {
-	default: "bg-muted-foreground",
-	success: "bg-success",
-	warning: "bg-warning",
-	destructive: "bg-destructive",
-} as const;
-const TONE_BEFORE = {
-	default: "before:bg-muted-foreground",
-	success: "before:bg-success",
-	warning: "before:bg-warning",
-	destructive: "before:bg-destructive",
+	default: {
+		bar: "before:bg-muted-foreground data-selected:before:bg-highlight",
+		rest: "before:bg-muted-foreground/30 data-selected:before:bg-highlight/30",
+		part: "bg-muted-foreground in-data-selected:bg-highlight",
+	},
+	success: { bar: "before:bg-success", rest: "before:bg-success/30", part: "bg-success" },
+	warning: { bar: "before:bg-warning", rest: "before:bg-warning/30", part: "bg-warning" },
+	destructive: {
+		bar: "before:bg-destructive",
+		rest: "before:bg-destructive/30",
+		part: "bg-destructive",
+	},
 } as const;
 
-/** What a screen reader hears for a bar. A span without a time, or without an end, claims none. */
-function barLabel(item: WaterfallSpan, { start, duration }: { start: string; duration: string }) {
-	if (item.pending === true) {
-		return "Not started";
-	}
-	return item.open === true
-		? `Started at ${start}, still running after ${duration}`
-		: `Starts at ${start}, lasts ${duration}`;
-}
-
-function extent(items: WaterfallData): [number, number] {
+/** UI SDK's default range counts each span. A span without a time must not move the axis. */
+function extent(items: WaterfallData): [number, number] | undefined {
 	let start = Infinity;
 	let end = -Infinity;
 	const visit = (list: WaterfallData) => {
 		for (const item of list) {
 			if (item.pending !== true) {
 				start = Math.min(start, item.start);
-				end = Math.max(end, item.start + item.duration);
+				end = Math.max(end, item.start + Math.max(0, item.duration));
 			}
 			visit(item.children ?? []);
 		}
 	};
 	visit(items);
-	return Number.isFinite(start) && end > start ? [start, end] : [0, 1];
+	return Number.isFinite(start) ? [start, end] : undefined;
 }
+
+const barLabel: NonNullable<ComponentProps<typeof Root>["getBarLabel"]> = (
+	item: WaterfallSpan,
+	{ start, duration },
+) => {
+	if (item.pending === true) {
+		return "Not started";
+	}
+	return item.running === true
+		? `Started at ${start}, runs for ${duration}`
+		: `Starts at ${start}, lasts ${duration}`;
+};
 
 /**
  * **Use it** to compare the duration and overlap of calls in a trace. Give each span
@@ -93,7 +99,7 @@ function extent(items: WaterfallData): [number, number] {
  * Supply a range to zoom. A bar clips at the range edges. Its duration stays visible.
  * Keep selection separate from the range. Restore the full trace by clearing `range`.
  * Explain an empty trace or a failed request in place of the chart.
- * For a trace that still runs, give a span `open`, its state as `icon` and `tone`,
+ * For a trace that still runs, give a span `running`, its state as `icon` and `tone`,
  * and the intervals of real work as `segments`. A span that has not started is `pending`.
  *
  * [APG treegrid](https://www.w3.org/WAI/ARIA/apg/patterns/treegrid/) · [UI SDK](https://ui-sdk.dev/docs/react/components/waterfall)
@@ -105,6 +111,7 @@ function Waterfall({
 	format = milliseconds,
 	spanLabel = "Span",
 	range,
+	getBarLabel = barLabel,
 	...props
 }: Omit<ComponentProps<typeof Root>, "children" | "items"> & {
 	items: WaterfallData;
@@ -114,11 +121,12 @@ function Waterfall({
 	const formatter =
 		typeof format === "function" ? { format } : new Intl.NumberFormat(locale, format);
 	const duration = (value: number) => formatter.format(value);
+	const shown = range ?? extent(items);
 	return (
 		<Root
-			getBarLabel={barLabel}
 			{...props}
-			range={range}
+			range={shown}
+			getBarLabel={getBarLabel}
 			locale={locale}
 			format={duration}
 			items={items}
@@ -148,7 +156,7 @@ function Waterfall({
 					Duration
 				</WaterfallColumnHeader>
 			</WaterfallHeaderRow>
-			<Rows items={items} duration={duration} range={range ?? extent(items)} />
+			<Rows items={items} duration={duration} range={shown ?? [0, 0]} />
 		</Root>
 	);
 }
@@ -164,13 +172,14 @@ function Rows({
 }) {
 	const [from, to] = range;
 	return items.map((item) => {
-		const { value, label, children, icon, note, tone = "default", segments } = item;
-		const parts = (segments ?? []).flatMap((part) => {
+		const { value, label, children, icon, note, tone = "default", pending = false } = item;
+		const parts = (item.segments ?? []).flatMap((part) => {
 			const start = Math.max(part.start, from);
 			const end = Math.min(part.start + part.duration, to);
 			return end > start
 				? [
 						{
+							key: part.start,
 							at: `${((start - from) * 100) / (to - from)}%`,
 							size: `${((end - start) * 100) / (to - from)}%`,
 						},
@@ -193,9 +202,10 @@ function Rows({
 						<span className="min-w-0 px-1 wrap-anywhere">
 							{label}
 							{note !== undefined && (
+								// The space is in the name of the row: padding alone joins the two words.
 								<>
 									{" "}
-									<span className="font-normal text-muted-foreground">{note}</span>
+									<span className="ps-0.5 font-normal text-muted-foreground">{note}</span>
 								</>
 							)}
 						</span>
@@ -203,27 +213,26 @@ function Rows({
 					<WaterfallBar
 						className={cn(
 							"relative min-w-0 rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-							item.pending !== true &&
-								"before:absolute before:inset-y-0 before:start-(--waterfall-start) before:my-auto before:h-2 before:w-(--waterfall-size) before:min-w-px before:rounded-xs data-selected:before:bg-highlight",
-							item.pending !== true && TONE_BEFORE[tone],
-							parts.length > 0 && "before:opacity-30",
-							item.open === true && "motion-safe:before:animate-pulse",
+							!pending &&
+								"before:absolute before:inset-y-0 before:start-(--waterfall-start) before:my-auto before:h-2 before:w-(--waterfall-size) before:min-w-px before:rounded-xs",
+							!pending && (parts.length > 0 ? TONE[tone].rest : TONE[tone].bar),
+							item.running === true && "motion-safe:before:animate-pulse",
 						)}
 					>
 						{parts.map((part) => (
 							<span
-								key={part.at}
+								key={part.key}
 								aria-hidden
 								className={cn(
 									"absolute inset-y-0 start-(--at) my-auto h-2 w-(--size) min-w-px rounded-xs",
-									TONE[tone],
+									TONE[tone].part,
 								)}
 								style={{ "--at": part.at, "--size": part.size }}
 							/>
 						))}
 					</WaterfallBar>
 					<WaterfallCell className="flex min-w-0 items-center justify-end rounded-md px-1 wrap-anywhere text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-						{item.pending === true ? null : duration(item.duration)}
+						{pending ? null : duration(item.duration)}
 					</WaterfallCell>
 				</WaterfallRow>
 				{children && <Rows items={children} duration={duration} range={range} />}
