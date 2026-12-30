@@ -290,7 +290,7 @@ const engine = () =>
 			"--socket-addr=h=127.0.0.1:18620",
 			"--external-addr=java=127.0.0.1:18621",
 			"--external-addr=executor=127.0.0.1:18622",
-			`--directory-path=state=${disk}`,
+			`--directory-path=do-storage=${disk}`,
 			"dist/smoke.capnp",
 		],
 		{
