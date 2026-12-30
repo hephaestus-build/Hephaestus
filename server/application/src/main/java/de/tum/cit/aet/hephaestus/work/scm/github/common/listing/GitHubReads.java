@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Argum
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Failure;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Page;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Reason;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Refused;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent.Waiter;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
@@ -118,7 +119,7 @@ public class GitHubReads {
             Instant observedAt,
             @Nullable ClassificationResult missingField,
             @Nullable ClassificationResult failedRequest,
-            @Nullable GitHubContent.Refused refusal) {
+            @Nullable Refused refusal) {
         public boolean rateLimited() {
             return failedRequest != null && failedRequest.category() == Category.RATE_LIMITED;
         }
@@ -171,7 +172,7 @@ public class GitHubReads {
             Coverage coverage,
             @Nullable Long repositoryNativeId,
             BiFunction<T, @Nullable String, R> withHead) {
-        GitHubContent.Refused refusal = null;
+        Refused refusal = null;
         boolean strict = coverage == Coverage.REQUIRE_COMPLETE;
         var variables = new HashMap<>(args.text());
         var cursors = new HashSet<String>();
@@ -193,7 +194,7 @@ public class GitHubReads {
             var request = new Arguments(Map.copyOf(variables), args.numbers(), args.first(), args.timeout());
             var answer = content.read(grant, document, request, waiter);
             if (answer instanceof GitHubContent.Failed failed) {
-                if (!strict && failed.reason() instanceof GitHubContent.Refused refused) {
+                if (!strict && failed.reason() instanceof Refused refused) {
                     refusal = refused;
                     break;
                 }
@@ -312,8 +313,7 @@ public class GitHubReads {
     private static ClassificationResult classify(long workspaceId, Reason reason) {
         return switch (reason) {
             case GitHubContent.Missing missing -> throw new InstallationNotFoundException(missing.installationId());
-            case GitHubContent.Refused refused ->
-                throw new InstallationRefusedException(refused.installationId(), null);
+            case Refused refused -> throw new InstallationRefusedException(refused.installationId(), null);
             case GitHubContent.Wait wait -> ClassificationResult.rateLimited(wait.until(), "GitHub limit");
             case Failure.ENDED -> throw new ConnectionEndedException(workspaceId);
             case Failure.INVALID -> ClassificationResult.of(Category.UNKNOWN, "Invalid GitHub answer");
