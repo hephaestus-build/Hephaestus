@@ -445,14 +445,20 @@ export class Mentor extends DurableObject<Env> {
 		});
 		return { harness, task, rememberDiscussion };
 	}
-	private async room(harness: Harness, id: string, contextRevision?: string, app = false) {
+	private async room(
+		harness: Harness,
+		id: string,
+		contextRevision?: string,
+		app = false,
+		concise = false,
+	) {
 		const { kv } = this.ctx.storage;
-		const key = `pi:room:${JSON.stringify([id, contextRevision, app])}`;
+		const key = `pi:room:${JSON.stringify([id, contextRevision, app, concise])}`;
 		const model = app ? "mentor-app" : "mentor";
 		const room = await conversation(
 			harness,
 			kv.get<ConversationId>(key),
-			instructions,
+			concise ? `${instructions}\nUse one short, neutral paragraph.` : instructions,
 			id.startsWith("board:") ? id : model,
 		);
 		kv.put(key, room.id);
@@ -500,7 +506,7 @@ export class Mentor extends DurableObject<Env> {
 				return;
 			}
 			journal.timeline.progress(turn, journal.next(), "THINKING");
-			const context = await access
+			const { concise, ...context } = await access
 				.forBoard(turn.board === true ? turn.review : undefined, turn.result)
 				.context(turn);
 			if (context.result?.run !== undefined) {
@@ -526,6 +532,7 @@ export class Mentor extends DurableObject<Env> {
 				turn.room.id,
 				context.thread?.digest ?? context.profile?.revision,
 				turn.cause.source === "app" && turn.room.kind === "app" && turn.result === undefined,
+				concise,
 			);
 			if (!journal.current(turn)) {
 				return;

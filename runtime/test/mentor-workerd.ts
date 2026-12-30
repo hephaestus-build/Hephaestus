@@ -13,6 +13,7 @@ const token = randomBytes(32).toString("hex");
 const review = randomUUID();
 const result = randomUUID();
 let quiet = false;
+let concise = false;
 let pendingSlack = false;
 const reviewRun = randomUUID();
 let changedDiscussion = 0;
@@ -29,6 +30,13 @@ let release: (() => void) | undefined;
 const checked: string[] = [];
 await using workers = new Workers();
 using disk = mkdtempDisposableSync(path.join(tmpdir(), "mentor-test-"));
+function fakeProfile() {
+	return {
+		revision: concise ? "1" : "2",
+		developmentAreas: ["private development area"],
+		workPreferences: concise ? ["I prefer brief answers because of my private schedule."] : [],
+	};
+}
 function fakeContext(op: string) {
 	if (op === "result") {
 		return {
@@ -47,7 +55,13 @@ function fakeContext(op: string) {
 				goal: "Private saved goal",
 				plans: [{ name: "Session plan", goal: "Check setup" }],
 			}
-		: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] };
+		: {
+				digest: "version2",
+				messages: [
+					{ id: "123", text: "The retry failed." },
+					{ id: "124", text: "How do I reproduce it?" },
+				],
+			};
 }
 function toolArguments() {
 	if (quiet) {
@@ -173,7 +187,11 @@ const server = createServer((req, res) => {
 						!content.includes("developmentAreas") &&
 						!content.includes("One test failed."),
 				);
-				checked.push("thread");
+				assert.ok(
+					!content.includes("private schedule") && !content.includes("private development area"),
+				);
+				assert.equal(content.includes("Use one short, neutral paragraph."), concise);
+				checked.push(concise ? "short" : "thread");
 			}
 		});
 	}
@@ -234,7 +252,7 @@ const server = createServer((req, res) => {
 				explanation: null,
 			},
 		],
-		["profile", { revision: "0", developmentAreas: [], workPreferences: [] }],
+		["profile", fakeProfile()],
 		[
 			"reserve",
 			{
@@ -497,19 +515,25 @@ const shared = {
 	thread: "123",
 	id: "shared:T:C:123",
 };
-await event(
-	"slack:T:C:123",
-	{
-		kind: "message",
-		message: {
-			...question.event.message,
-			nativeId: "123",
-			text: "Read the thread.",
-			conversation: shared,
+const mention = async (nativeId: string) =>
+	event(
+		`slack:T:C:${nativeId}`,
+		{
+			kind: "message",
+			message: {
+				...question.event.message,
+				nativeId,
+				text: "Read the thread.",
+				conversation: shared,
+			},
 		},
-	},
-	"slack",
-);
+		"slack",
+	);
+concise = true;
+await mention("123");
+await until(() => checked.includes("short"));
+concise = false;
+await mention("124");
 await until(() => checked.includes("thread"));
 const rule = {
 	id: "r",

@@ -138,7 +138,14 @@ export class Access {
 			if (!thread.messages.some((m) => turn.cause.id.endsWith(`:${m.id}`))) {
 				throw new Error("Missing mention");
 			}
-			return { thread };
+			// Shared prompts can select a fixed form. They must never contain a saved preference or its reason.
+			const { workPreferences } = await this.call("profile", {}, profile);
+			const concise = workPreferences.some((value) =>
+				/^(?:I prefer |Please give me )?(?:brief|concise|short)(?: and neutral)? (?:advice|answers|messages|replies|feedback)(?:[.!]?| because .+)$/iu.test(
+					value.trim(),
+				),
+			);
+			return { thread, concise };
 		}
 		const info =
 			turn.result === undefined
