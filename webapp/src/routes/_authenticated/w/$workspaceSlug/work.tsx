@@ -56,47 +56,47 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
-		if (search.view !== undefined && search.source === undefined) {
-			return;
-		}
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
 		const selection = activitySelection(workspaceItem?.activitySources ?? [], search.source);
 		if (search.source !== undefined && !selection.selected) {
 			throw notFound();
 		}
-		if (search.view !== undefined) {
+		// Pin the default on shared links before a new connection can change which source comes first.
+		if (search.view !== undefined && search.source === selection.sourceKey) {
 			return;
 		}
-		const view = await resolvePageView({
-			workspaceSlug: params.workspaceSlug,
-			entry: "activity",
-			detail: search.detail,
-			hasOwn: async () => {
-				const workspace = await context.queryClient.query({
-					...getWorkspaceOptions({ path: params }),
-					retry: false,
-				});
-				if (!workspace.hasScmIdentity) {
-					return false;
-				}
-				const { counts } = await context.queryClient.query({
-					...getOwnActivityOptions({
-						path: params,
-						query: { ...periodQuery(periodFromSearch(search)), repo: selection.repo },
-					}),
-					retry: false,
-				});
-				return (
-					Object.values(counts).some((count) => count > 0) ||
-					(await hasOpenWork(context.queryClient, params.workspaceSlug, selection.sourceKey))
-				);
-			},
-		});
+		const view =
+			search.view ??
+			(await resolvePageView({
+				workspaceSlug: params.workspaceSlug,
+				entry: "activity",
+				detail: search.detail,
+				hasOwn: async () => {
+					const workspace = await context.queryClient.query({
+						...getWorkspaceOptions({ path: params }),
+						retry: false,
+					});
+					if (!workspace.hasScmIdentity) {
+						return false;
+					}
+					const { counts } = await context.queryClient.query({
+						...getOwnActivityOptions({
+							path: params,
+							query: { ...periodQuery(periodFromSearch(search)), repo: selection.repo },
+						}),
+						retry: false,
+					});
+					return (
+						Object.values(counts).some((count) => count > 0) ||
+						(await hasOpenWork(context.queryClient, params.workspaceSlug, selection.sourceKey))
+					);
+				},
+			}));
 		throw redirect({
 			to: "/w/$workspaceSlug/work",
 			params,
-			search: { ...search, view },
+			search: { ...search, view, source: selection.sourceKey },
 			hash: location.hash,
 			replace: true,
 		});

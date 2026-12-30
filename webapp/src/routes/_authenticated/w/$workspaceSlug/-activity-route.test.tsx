@@ -1551,52 +1551,64 @@ describe("Workspace activity", () => {
 		);
 	});
 
-	it("scopes a workspace path to one connection and resets it on switch", async () => {
-		server.use(
-			http.get("*/workspaces", () =>
-				HttpResponse.json([
-					workspaceListItem("acme", {
-						activitySources: [
-							exampleReference({
-								provider: "GITHUB",
-								kind: "site",
-								id: "1",
-								host: "github.com",
-								sourceKey: "17",
-							}),
-							exampleReference({
-								provider: "GITLAB",
-								kind: "site",
-								id: "2",
-								host: "gitlab.test",
-								sourceKey: "18",
-							}),
-						],
-					}),
-				]),
-			),
-		);
-		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&source=18&repo=acme/api");
-		const picker = await screen.findByRole(
-			"combobox",
-			{ name: "Activity source" },
-			ROUTE_RENDER_WAIT,
-		);
-		await waitFor(() =>
-			expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
-				"source:18",
-				"acme/api",
-			]),
-		);
-		await user.click(picker);
-		await user.click(await screen.findByRole("option", { name: /GitHub/u }));
-		for (const path of ["/activity/people", "/activity/work"]) {
-			await waitFor(() =>
-				expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:17"]),
+	it.each([
+		{ filters: "", source: "17", paths: ["source:17"], name: /GitLab/u, next: "source:18" },
+		{
+			filters: "&source=18&repo=acme/api",
+			source: "18",
+			paths: ["source:18", "acme/api"],
+			name: /GitHub/u,
+			next: "source:17",
+		},
+	])(
+		"pins the workspace connection and resets its filters on switch ($source)",
+		async ({ filters, source, paths, name, next }) => {
+			server.use(
+				http.get("*/workspaces", () =>
+					HttpResponse.json([
+						workspaceListItem("acme", {
+							activitySources: [
+								exampleReference({
+									provider: "GITHUB",
+									kind: "site",
+									id: "1",
+									host: "github.com",
+									sourceKey: "17",
+								}),
+								exampleReference({
+									provider: "GITLAB",
+									kind: "site",
+									id: "2",
+									host: "gitlab.test",
+									sourceKey: "18",
+								}),
+							],
+						}),
+					]),
+				),
 			);
-		}
-	});
+			const user = userEvent.setup();
+			const { router } = renderRouteAtWithRouter(`/w/acme/work?view=workspace${filters}`);
+			const picker = await screen.findByRole(
+				"combobox",
+				{ name: "Activity source" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(router.state.location.search.source).toBe(source);
+			await waitFor(() =>
+				expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual(
+					paths,
+				),
+			);
+			await user.click(picker);
+			await user.click(await screen.findByRole("option", { name }));
+			for (const path of ["/activity/people", "/activity/work"]) {
+				await waitFor(() =>
+					expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual([next]),
+				);
+			}
+		},
+	);
 
 	/**
 	 * People and automation as the server classifies them, by workspace: a classification moves the
