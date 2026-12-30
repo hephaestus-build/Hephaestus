@@ -1686,7 +1686,11 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
     private Asked answered(long owner, String channel) {
         Asked asked = new Asked(UUID.randomUUID(), channel, nextSlackTs(), nextSlackTs());
         transactions.executeWithoutResult(_ -> locations.keepSlackAnswer(
-                workspace.getId(), owner, asked.question(), TEAM, channel, asked.slackTs(), asked.replyTs()));
+                workspace.getId(),
+                owner,
+                asked.question(),
+                SlackReplyDeletion.locator(
+                        TEAM, channel, asked.replyTs(), asked.question().toString())));
         return asked;
     }
 

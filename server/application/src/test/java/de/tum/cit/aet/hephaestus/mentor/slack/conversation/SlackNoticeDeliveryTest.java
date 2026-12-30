@@ -120,7 +120,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 null,
                 null,
                 false));
-        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "T1", CHANNEL, "100.1", null);
+        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "slack:T1/" + CHANNEL + "?after=100.1&answers=1");
         adapter.ended(new ActionEnded(
                 ACTION,
                 WORKSPACE,
@@ -132,7 +132,7 @@ class SlackNoticeDeliveryTest extends BaseUnitTest {
                 ref,
                 null,
                 true));
-        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "T1", CHANNEL, "100.1", "102.2");
+        verify(locations).keepSlackAnswer(WORKSPACE, 17, ACTION, "slack:T1/" + CHANNEL + "/102.2?question=" + ACTION);
     }
 
     @Test
