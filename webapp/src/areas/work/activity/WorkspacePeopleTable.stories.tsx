@@ -49,6 +49,8 @@ import { ACTIVITY_RANGE_DEFS } from "./activity-range";
 import { weekStarts } from "./activity-tally";
 import { WorkHistory } from "./WorkHistory";
 import {
+	WorkspacePeopleList,
+	workspaceLinks,
 	WorkspacePersonWork,
 	WorkspacePeopleTable,
 	type WorkspacePeople,
@@ -1411,4 +1413,63 @@ export const ChoosePlace = meta.story({
 		const restored = within(await canvas.findByRole("table", { name: "People" }));
 		await expect(restored.getByRole("columnheader", { name: "Activity" })).toBeVisible();
 	},
+});
+
+const listState = {
+	status: "ready",
+	people: data.people,
+	automation: data.automation,
+	tools: data.tools,
+	showPlaces: data.showPlaces,
+} as const;
+const retry = fn();
+export const PeopleList = meta.story({
+	render: () => <WorkspacePeopleList {...workspaceLinks} state={listState} />,
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getByRole("link", { name: "Maya Chen" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("person"),
+		);
+		await expect(canvas.queryByRole("searchbox")).toBeNull();
+	},
+});
+
+export const Loading = meta.story({
+	render: () => <WorkspacePeopleList {...workspaceLinks} state={{ status: "loading" }} />,
+});
+export const Empty = meta.story({
+	render: () => (
+		<WorkspacePeopleList {...workspaceLinks} state={{ ...listState, people: [], automation: [] }} />
+	),
+});
+export const Failed = meta.story({
+	render: () => (
+		<WorkspacePeopleList
+			{...workspaceLinks}
+			state={{
+				status: "error",
+				error: new Error("Network unavailable"),
+				pending: false,
+				onRetry: retry,
+			}}
+		/>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(retry).toHaveBeenCalledOnce();
+	},
+});
+export const Retrying = meta.story({
+	render: () => (
+		<WorkspacePeopleList
+			{...workspaceLinks}
+			state={{
+				status: "error",
+				error: new Error("Network unavailable"),
+				pending: true,
+				onRetry: retry,
+			}}
+		/>
+	),
 });
