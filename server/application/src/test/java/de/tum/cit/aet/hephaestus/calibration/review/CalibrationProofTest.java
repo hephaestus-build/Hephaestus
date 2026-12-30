@@ -38,7 +38,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -160,14 +159,8 @@ class CalibrationProofTest {
         var drafts = mock(WorkflowDrafts.class);
         var trials = mock(CalibrationTrials.class);
         var history = mock(TrialHistory.class);
-        var service = new WorkflowAdoption(
-                drafts,
-                mock(RuntimePackages.class),
-                history,
-                trials,
-                Clock.systemUTC(),
-                JSON,
-                TransactionOperations.withoutTransaction());
+        var service =
+                new WorkflowAdoption(drafts, mock(RuntimePackages.class), history, trials, Clock.systemUTC(), JSON);
         var at = Instant.parse("2026-03-04T01:02:03.123456Z");
         var criteria = List.of(new CaseDTO(saved, at.toString()));
         var setting = new SettingDTO("demo", 1, "automatic", criteria, false, BigDecimal.ONE);
@@ -176,7 +169,7 @@ class CalibrationProofTest {
         var state = new State("1", "2", 3, 1, practices, "2", Map.of(), null, List.of(), 3L, policy, List.of());
         when(drafts.read(8, 3, "demo", null, true)).thenReturn(state);
         when(trials.expected(8, 3, saved, at)).thenReturn(Optional.empty());
-        service.completed(new TrialFinished(8, 3, initial, "demo"));
+        service.adoptProven(new TrialFinished(8, 3, initial, "demo"));
         var paused = ArgumentCaptor.forClass(WorkflowDrafts.Decision.class);
         verify(drafts).decide(eq(8L), eq(3L), eq("demo"), eq(state), paused.capture());
         verifyNoInteractions(history);
@@ -195,17 +188,16 @@ class CalibrationProofTest {
     @Test
     void shouldEndWithoutAnAdoptionWhenTheWorkflowIsGone() {
         var drafts = mock(WorkflowDrafts.class);
-        var service = new WorkflowAdoption(
+        var trials = new FinishedTrials(new WorkflowAdoption(
                 drafts,
                 mock(RuntimePackages.class),
                 mock(TrialHistory.class),
                 mock(CalibrationTrials.class),
                 Clock.systemUTC(),
-                JSON,
-                TransactionOperations.withoutTransaction());
+                JSON));
         when(drafts.read(8, 3, "demo", null, true)).thenThrow(new EntityNotFoundException("Workflow", "demo"));
 
-        assertThatCode(() -> service.completed(new TrialFinished(8, 3, initial, "demo")))
+        assertThatCode(() -> trials.on(new TrialFinished(8, 3, initial, "demo")))
                 .doesNotThrowAnyException();
 
         verify(drafts, never()).decide(anyLong(), anyLong(), any(), any(), any());
