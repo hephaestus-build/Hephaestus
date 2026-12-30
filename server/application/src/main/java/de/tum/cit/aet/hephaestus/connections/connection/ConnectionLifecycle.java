@@ -389,9 +389,14 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         connectionRepository.save(ended);
     }
 
-    /** A callback can check workspace-wide data before it knows the row. SCM checks its row at activation. */
+    /** Whether each stored row of the tool names its connection, so the erasure of one leaves the data of another. */
+    static boolean storesDataByConnection(IntegrationKind kind) {
+        return kind.family() == IntegrationFamily.SCM || IntegrationKind.OUTLINE.equals(kind);
+    }
+
+    /** A callback can check workspace-wide data before it knows the row. Other tools check their row at activation. */
     public void requireNothingToErase(long workspaceId, IntegrationKind kind, @Nullable String providerAccountId) {
-        if (kind.family() == IntegrationFamily.SCM) return;
+        if (storesDataByConnection(kind)) return;
         var kept = connectionRepository.findKeptData(workspaceId).stream()
                 .filter(data -> data.kind().equals(kind))
                 .map(data -> new KeptData(data.providerAccountId(), data.eraseAfter()))

@@ -44,9 +44,19 @@ class ModuleStoredEvents implements StoredEvents {
     @Override
     @Transactional
     public int endAbout(long workspaceId, IntegrationKind provider, String resource) {
+        return endAbout(workspaceId, provider, null, resource);
+    }
+
+    @Override
+    @Transactional
+    public int endAbout(long workspaceId, IntegrationKind provider, long connectionId, String resource) {
+        return endAbout(workspaceId, provider, Long.valueOf(connectionId), resource);
+    }
+
+    private int endAbout(long workspaceId, IntegrationKind provider, @Nullable Long connectionId, String resource) {
         if (ProviderEventDispatch.isHandling()) ProviderEventStore.hold(copyFence);
         long handled = ProviderEventDispatch.handledEvent().orElse(0);
-        return events.endAbout(workspaceId, provider.path(), resource, handled);
+        return events.endAbout(workspaceId, provider.path(), connectionId, resource, handled);
     }
 
     @Override

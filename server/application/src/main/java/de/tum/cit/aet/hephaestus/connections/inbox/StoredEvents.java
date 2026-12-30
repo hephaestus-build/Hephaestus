@@ -35,6 +35,9 @@ public interface StoredEvents {
      */
     int endAbout(long workspaceId, IntegrationKind provider, String resource);
 
+    /** As {@link #endAbout(long, IntegrationKind, String)}, for a resource whose ID is known only to one connection. */
+    int endAbout(long workspaceId, IntegrationKind provider, long connectionId, String resource);
+
     /**
      * Ends one provider's unhandled and failed events whose content has one of these names and matches, and empties their
      * payloads. As with {@link #endAbout}, this waits for an open step and the handler commits no step after it. An event

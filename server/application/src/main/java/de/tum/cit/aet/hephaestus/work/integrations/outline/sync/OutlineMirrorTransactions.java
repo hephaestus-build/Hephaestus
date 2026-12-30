@@ -170,7 +170,11 @@ public class OutlineMirrorTransactions {
     public void endEvents(Delivery proof, Resource resource, String id, EventSteps attempt) {
         if (shares(proof, resource == Resource.COLLECTION ? id : null)
                 && attempt.claim("outline.deletion.end-events." + id))
-            inbox.endAbout(proof.source().workspaceId(), IntegrationKind.OUTLINE, resource.key(id));
+            inbox.endAbout(
+                    proof.source().workspaceId(),
+                    IntegrationKind.OUTLINE,
+                    proof.source().connectionId(),
+                    resource.key(id));
     }
 
     /**

@@ -488,9 +488,9 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .hasMessageContaining("Erase now");
         assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.SLACK, "100"))
                 .doesNotThrowAnyException();
-        assertThatThrownBy(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "100"))
-                .isInstanceOf(ConnectionDataKeptException.class)
-                .hasMessageContaining("still erasing");
+        assertThatCode(() -> connectionLifecycle.requireNothingToErase(7L, IntegrationKind.OUTLINE, "200"))
+                .as("each stored row of Outline names its connection")
+                .doesNotThrowAnyException();
     }
 
     @Test

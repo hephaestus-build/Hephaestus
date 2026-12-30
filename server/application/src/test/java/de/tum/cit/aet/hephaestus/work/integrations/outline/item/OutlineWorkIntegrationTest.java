@@ -390,7 +390,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         }))
                 .containsExactly(doc.getId()));
         if (!revisions.isEmpty()) {
-            var grant = sources.access(workspace).orElseThrow();
+            var grant = sources.access(workspace, connection.getId()).orElseThrow();
             transactions.executeWithoutResult(status -> activity.replace(
                     grant,
                     listing,

@@ -49,7 +49,7 @@ class OutlineReadersTest {
     @Test
     void shouldRequireTheExactActiveOwnerAndCurrentGrant() {
         var access = new Outline.Access(new Connection.Grant(connection, 11, 12), "team", URL);
-        when(sources.access(1)).thenReturn(Optional.of(access));
+        when(sources.access(1, access.connectionId())).thenReturn(Optional.of(access));
         when(sources.accepts(access, Outline.Check.CURRENT)).thenReturn(true);
         when(members.isCurrentMember(1, 7)).thenReturn(true);
         when(providers.findProviderId("OUTLINE", URL)).thenReturn(Optional.of(3L));

@@ -154,6 +154,16 @@ public class ConnectionAdminService {
         }
     }
 
+    /** The addresses of the collections name no connection yet, so a person could not choose between two. */
+    private void refuseSecondOutline(long workspaceId, IntegrationKind kind, ConnectionConfig config) {
+        if (IntegrationKind.OUTLINE.equals(kind)
+                && connectionRepository.findViewsByWorkspaceId(workspaceId).stream()
+                        .anyMatch(other -> other.active()
+                                && other.kind().equals(kind)
+                                && !Objects.equals(other.providerAccountId(), config.providerAccountId())))
+            throw alreadyConnected(kind, null);
+    }
+
     static void requireAdmin(boolean held) {
         if (!held)
             throw new AccessForbiddenException(
@@ -193,6 +203,7 @@ public class ConnectionAdminService {
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
         adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
+        refuseSecondOutline(workspaceId, kind, config);
         // A workspace has one row for each account, so a disconnected one is connected again with the fresh config and
         // credentials. The check that made `inline` allows the lifecycle to do so.
         var previous = switch (inline) {
