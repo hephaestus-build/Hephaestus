@@ -282,9 +282,6 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
-		const activity = within(canvas.getByRole("table", { name: "Activity" }));
-		await expect(activity.getByRole("columnheader", { name: "Last 90 days" })).toBeVisible();
-		await expect(activity.getByText("Replies")).toBeVisible();
 		const people = canvas.getByRole("table", { name: "Work" });
 		await expect(within(people).getByText("Bob Brenner")).toBeVisible();
 		await expect(within(people).queryByText("dependabot[bot]")).toBeNull();
@@ -296,6 +293,9 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		await expect(await canvas.findByRole("heading", { name: "Trends" })).toBeVisible();
+		const activity = within(canvas.getByRole("table", { name: "Activity" }));
+		await expect(activity.getByRole("columnheader", { name: "Last 90 days" })).toBeVisible();
+		await expect(activity.getByText("Replies")).toBeVisible();
 	},
 });
 
@@ -467,8 +467,10 @@ export const WithoutCode = meta.story({
 		facets: { teams: TEAMS, repositories: [] },
 		toolFilter: <ActivityToolFilter choices={noCodeSources} onChange={fn()} />,
 	},
-	play: async ({ canvas }) => {
-		const activity = within(canvas.getByRole("table", { name: "Activity" }));
+	play: async ({ canvas, userEvent }) => {
+		// The charts stand behind the cards of the tools.
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		const activity = within(await canvas.findByRole("table", { name: "Activity" }));
 		await expect(activity.getByText("Replies")).toBeVisible();
 		await expect(activity.getByText("Documents updated")).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Trends" })).toBeNull();

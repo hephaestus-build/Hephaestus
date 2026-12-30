@@ -20,8 +20,8 @@ export interface OverviewLinks {
 	itemLink?: (id: string, at?: string) => ReactElement | undefined;
 	/** All repositories, or channels, or another kind of one tool, by the query of the places read: `tool=github&kind=scm.repository`. */
 	placesLink?: (query: string) => ReactElement | undefined;
-	/** The detail of one chart, from its heading. A chart that has no detail takes none. */
-	chartLink?: (chart: OverviewBlock) => ReactElement | undefined;
+	/** The detail of one chart, from its heading, or of one tool's part of it, from the card of the tool. */
+	chartLink?: (chart: OverviewBlock, provider?: string) => ReactElement | undefined;
 }
 
 export interface Noun {
@@ -110,7 +110,8 @@ export interface OverviewMeasure {
 	bucket: TimeBucketSize;
 	/** Oldest first, by start in milliseconds. `null` is a bucket the server withholds. */
 	buckets: readonly { start: number; count: number | null }[];
-	query: string;
+	/** The work that the count counts. Left out where no list takes the count as a filter. */
+	query?: string;
 }
 
 /** One repository, project, channel, team or collection. */
