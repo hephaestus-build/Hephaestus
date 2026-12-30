@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;

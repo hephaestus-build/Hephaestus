@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
+import static de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;

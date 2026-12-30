@@ -22,7 +22,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @RequiredArgsConstructor
 class RunUpdates {
     private final ReviewRequestTransactions transactions;
-    private final RunHistory history;
+    private final RunReaders readers;
     private final ReviewRunRepository runs;
     private final ReviewTargetRepository targets;
     private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
@@ -44,7 +44,7 @@ class RunUpdates {
     private Cursor current(RunHistory.Reader reader, UUID run) {
         long ws = reader.workspace();
         return transactions.writeOfWorkspace(ws, () -> {
-            var review = history.require(reader, run);
+            var review = readers.require(reader, run);
             var row = runs.findByWorkspaceIdAndRunId(ws, run).orElseThrow();
             long closed = targets.findByWorkspaceIdAndReviewIdOrderById(ws, review.getId()).stream()
                     .filter(t -> run.equals(t.getRunId()) && t.getClosedAt() != null)
@@ -55,7 +55,7 @@ class RunUpdates {
                     row.getEndedAt() != null,
                     review.isCancelRequested(),
                     review.getStatus().name(),
-                    history.availability(reader, run, review));
+                    readers.availability(reader, run, review));
         });
     }
 

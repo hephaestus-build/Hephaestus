@@ -349,7 +349,7 @@ describe("Get started's rows", () => {
 		});
 		const row = withoutSource.setup.find((each) => each.id === "workspace-setup");
 		expect(row?.status).toBe("to-do");
-		expect(words(row?.summary)).toMatch(/^Connect a source/u);
+		expect(words(row?.summary)).toMatch(/^Connect a tool/u);
 		// It comes before the first review, so it is the step to take.
 		expect(withoutSource.setup.map((each) => each.id)).toStrictEqual([
 			"workspace-setup",

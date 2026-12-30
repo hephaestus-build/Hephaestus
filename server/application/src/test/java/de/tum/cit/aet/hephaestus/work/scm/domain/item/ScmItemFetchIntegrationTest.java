@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
+import static de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,8 +32,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -57,6 +57,20 @@ import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpoolFixtures;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreview.GitLabReviewReconciler;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionReader;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -91,20 +105,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabPullRequestReviewCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -731,7 +731,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
      * mapper decides which Java type the reader sees.
      */
     @Test
-    void shouldReadTheNotesOfAGitLabIssueWholeFromTheAnswerThatGitLabSends() throws Exception {
+    void shouldReadTheNotesOfAGitLabIssueWholeFromTheAnswersThatGitLabSends() throws Exception {
         var fixture = fixture();
         var item = issueItem(fixture);
         var issue = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
@@ -745,11 +745,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(fixture.repository().getId()));
         try (var gitLab = new MockWebServer()) {
             gitLab.start();
-            gitLab.enqueue(new MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("""
+            for (boolean more : new boolean[] {true, false})
+                gitLab.enqueue(new MockResponse.Builder()
+                        .addHeader("Content-Type", "application/json")
+                        .body("""
                         {"data":{"project":{"issue":{"id":"%1$s","notes":{
-                          "count":1,"pageInfo":{"hasNextPage":false,"endCursor":"cursor"},
+                          "count":2,"pageInfo":{"hasNextPage":%4$b,"endCursor":"cursor-%4$b"},
                           "nodes":[{"id":"gid://gitlab/Note/%2$d","body":"An issue note","system":false,
                             "internal":false,"url":"https://gitlab.example.test/note/%2$d",
                             "author":{"id":"gid://gitlab/User/%3$d","username":"author-%3$d","name":"Author",
@@ -757,8 +758,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                               "publicEmail":"","bot":false},
                             "createdAt":"2025-01-03T10:00:00Z","updatedAt":"2025-01-03T10:00:00Z"}]}}}}}
                         """.formatted(
-                            gitLabParentId(item), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), authorId))
-                    .build());
+                                        gitLabParentId(item),
+                                        ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                                        authorId,
+                                        more))
+                        .build());
             var grant = grant(item);
             var stored = new ConnectedWorkspaces();
             var source =
@@ -774,10 +778,15 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                             .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)
                             .outcome())
                     .isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+            assertThat(gitLab.getRequestCount()).isEqualTo(2);
+            assertThat(Objects.requireNonNull(gitLab.takeRequest().getBody()).utf8())
+                    .doesNotContain("cursor-true");
+            assertThat(Objects.requireNonNull(gitLab.takeRequest().getBody()).utf8())
+                    .contains("\"after\":\"cursor-true\"");
         }
 
-        assertThat(issueComments.countByIssueId(issueId)).isOne();
-        assertThat(issues.findById(issueId).orElseThrow().getCommentsCount()).isOne();
+        assertThat(issueComments.countByIssueId(issueId)).isEqualTo(2);
+        assertThat(issues.findById(issueId).orElseThrow().getCommentsCount()).isEqualTo(2);
     }
 
     /**

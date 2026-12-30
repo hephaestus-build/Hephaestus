@@ -92,16 +92,21 @@ class RunOutcomesTest {
             runs,
             targets,
             reviews,
-            practices,
             items,
-            mock(FeedbackModeQuery.class),
-            admission,
             closure,
-            json,
             events,
             Clock.systemUTC(),
             controls,
-            payments);
+            payments,
+            new RunAdmission(
+                    reviews,
+                    practices,
+                    items,
+                    mock(FeedbackModeQuery.class),
+                    admission,
+                    json,
+                    events,
+                    Clock.systemUTC()));
     private final AccountIdentityQuery accounts = mock(AccountIdentityQuery.class);
     private final RunJudgment evidence = new RunJudgment(
             Map.of(

@@ -2,8 +2,8 @@
 # Each entry identifies one occurrence. Remove the entry when its comparison is bound or removed.
 # Locations point to the query method, SQL literal, or changelog predicate.
 
-# src/main/java/de/tum/cit/aet/hephaestus/connections/provider/github/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
-src/main/java/de/tum/cit/aet/hephaestus/connections/provider/github/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
+# src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java:39 i.subject =
+src/main/java/de/tum/cit/aet/hephaestus/connections/integrations/github/installation/GitHubInstallationPersonDataCatalog.java | i.subject = | 1ef054c3f549569087f895e3b5473405d4b0dc36b86dc007f976a71c0df9c024
 
 # src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java:100 p.subject =
 src/main/java/de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java | p.subject = | 0f932495754b2b4c78cf91cf0f4cd77f601a9074c7b3d4df3f28d8e6b369e301
@@ -17,8 +17,8 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/commit/CommitContributor
 # src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/issuetype/IssueTypeRepository.java:14 OrganizationIdAndNativeId
 src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/issuetype/IssueTypeRepository.java | OrganizationIdAndNativeId | db186c748f453597a562a5784fe0a2ae01f9a447714690623c9e41816c15697a
 
-# src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
-src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
+# src/main/java/de/tum/cit/aet/hephaestus/mentor/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java:50 i.subject=
+src/main/java/de/tum/cit/aet/hephaestus/mentor/integrations/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | fb19e679abe062f9c2e714d7daffaa355b0e0db2da908cc54b4fb8d07dfc72af
 
 # src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml:291 h.native_id = p_native_id
 # A delivery names a hook before its tool is known. Each caller of ConnectionWebhooks.holders binds the tool:

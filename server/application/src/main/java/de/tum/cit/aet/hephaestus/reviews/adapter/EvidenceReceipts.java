@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -44,13 +43,11 @@ public class EvidenceReceipts {
     /** What the copy holds; a receipt without it vouches for no recorded file. */
     static final String COPY = "copy";
 
-    private final FabricLayout layout;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PersonDataCopyFence fence;
 
-    public EvidenceReceipts(FabricLayout layout, JdbcTemplate jdbc, ObjectMapper mapper, PersonDataCopyFence fence) {
-        this.layout = layout;
+    public EvidenceReceipts(JdbcTemplate jdbc, ObjectMapper mapper, PersonDataCopyFence fence) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.fence = fence;

@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
-import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.time.Instant;
 import java.util.Optional;

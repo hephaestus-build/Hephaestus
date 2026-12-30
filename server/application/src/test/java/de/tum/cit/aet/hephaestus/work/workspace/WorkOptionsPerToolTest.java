@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.outline.manifest.OutlineManifest;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.manifest.OutlineManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
-import de.tum.cit.aet.hephaestus.delivery.action.IssueActions.IssueAction;
-import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
+import de.tum.cit.aet.hephaestus.actions.action.IssueActions;
+import de.tum.cit.aet.hephaestus.actions.action.IssueActions.IssueAction;
+import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

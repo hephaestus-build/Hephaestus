@@ -256,11 +256,11 @@ class EvidenceServiceTest {
         assertThat(entries.values()).extracting(PinnedSources.Entry::text).containsExactly("old");
         UUID other = UUID.randomUUID();
         var peer = new PinnedSources.Access(7, 3, "run", other.toString(), 2, "PERSONAL");
-        assertThat(evidence.verify(peer, review, other, closure.put("run", other.toString())))
-                .isFalse();
+        assertThat(evidence.verified(peer, review, other, closure.put("run", other.toString())))
+                .isEmpty();
         span.put("quote", "new");
-        assertThat(evidence.verify(reader, review, run, closure.put("run", run.toString())))
-                .isFalse();
+        assertThat(evidence.verified(reader, review, run, closure.put("run", run.toString())))
+                .isEmpty();
     }
 
     @Test

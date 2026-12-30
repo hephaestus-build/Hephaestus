@@ -874,39 +874,24 @@ function runtimeHandlers() {
 				content: [
 					{
 						position: 1,
-						kind: "task",
-						state: "finished",
+						at: minutesBefore(30),
+						source: "person",
+						kind: "said",
 						conversation: "main",
-						cause: { at: minutesBefore(30), id: "c1", source: "conversation" },
-						review: RUN_ADDRESS.review,
-						run: RUN_ADDRESS.run,
 					},
 				],
 			}),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/mentor/notes`, () =>
-			HttpResponse.json([{ id: "n1", revision: "1", text: "Prefers short pull requests." }]),
+			HttpResponse.json([
+				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
+			]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/connected-tools`, () =>
-			HttpResponse.json([{ provider: "GITHUB", connection: "1", capabilities: ["read"] }]),
-		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/automations`, () =>
-			HttpResponse.json([
-				{
-					id: "a1",
-					version: 1,
-					conversation: "main",
-					instruction: "Summarize my open pull requests.",
-					state: "enabled",
-					stop: { kind: "never" },
-					trigger: { at: minutesAfter(600), repeat: { rule: "FREQ=WEEKLY", zone: "UTC" } },
-				},
-			]),
+			HttpResponse.json([{ provider: "GITHUB", connection: "1" }]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/conversations`, () =>
-			HttpResponse.json([
-				{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", kind: "app", archived: false },
-			]),
+			HttpResponse.json([{ id: "ec480f4b-44fe-43b7-af14-e764be71976e", archived: false }]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/conversations/search`, () =>
 			HttpResponse.json({ content: [] }),

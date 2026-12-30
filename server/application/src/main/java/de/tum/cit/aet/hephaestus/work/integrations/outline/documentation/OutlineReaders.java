@@ -1,0 +1,133 @@
+package de.tum.cit.aet.hephaestus.work.integrations.outline.documentation;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** A link supplies candidate subjects. Only a current listing by that subject proves a document read. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class OutlineReaders {
+    // The regular catalog interval is six hours. A missed renewal must close reads.
+    public static final Duration MAX_AGE = Duration.ofHours(8);
+    private final AccountIdentityQuery identities;
+    private final GitProviderRegistry providers;
+    private final MembershipPageQuery members;
+    private final Removals removals;
+    private final OutlineOriginPolicy origins;
+    private final Clock clock;
+    private final Outline sources;
+    private final PersonAiChoices choices;
+    private final OutlineDocumentRepository documents;
+
+    /** Only for rows that passed the selected listing check. A missing row is never permission. */
+    public Set<Long> permitted(Server source, Collection<Long> selected) {
+        String origin = source.origin();
+        if (selected.isEmpty() || origin == null || !source.active()) return Set.of();
+        var byDocument = new HashMap<Long, List<PersonCopyIdentity>>();
+        var writers = new HashSet<PersonCopyIdentity>();
+        for (var access : documents.writers(source.workspaceId(), source.connectionId(), selected)) {
+            var people = access.subjects().stream()
+                    .map(id -> new PersonCopyIdentity("OUTLINE", origin, id, source.teamId()))
+                    .toList();
+            writers.addAll(people);
+            byDocument.put(access.id(), people);
+        }
+        var allowed = choices.permittedWriters(writers);
+        byDocument.values().removeIf(people -> !allowed.containsAll(people));
+        return Set.copyOf(byDocument.keySet());
+    }
+
+    public Set<String> permittedSubjects(Server source, Collection<String> subjects) {
+        var origin = source.origin();
+        if (subjects.isEmpty() || origin == null || !source.active()) return Set.of();
+        var people = subjects.stream()
+                .distinct()
+                .map(subject -> new PersonCopyIdentity("OUTLINE", origin, subject, source.teamId()))
+                .toList();
+        return choices.permittedWriters(people).stream()
+                .map(PersonCopyIdentity::subject)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    public Map<String, Long> accounts(Server server, Collection<String> subjects) {
+        var url = server.serverUrl();
+        if (subjects.isEmpty() || url == null) return Map.of();
+        return providers
+                .findProviderId("OUTLINE", url)
+                .map(provider -> identities.resolveActiveAccountIds(provider, subjects, server.providerTeamId()))
+                .orElseGet(Map::of);
+    }
+
+    public Set<String> teamSubjects(Server server, Collection<String> subjects, Set<Long> accounts) {
+        if (accounts.isEmpty()) return Set.of();
+        return accounts(server, subjects).entrySet().stream()
+                .filter(row -> accounts.contains(row.getValue()))
+                .map(Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    public record Reader(List<String> subjects, Instant since, Instant now, long lifecycle, long credential) {}
+
+    public Optional<Reader> viewer(long workspaceId, long accountId, Server server) {
+        String url = server.serverUrl();
+        String team = server.providerTeamId();
+        if (accountId <= 0
+                || !server.active()
+                || server.workspaceId() != workspaceId
+                || team.isBlank()
+                || url == null
+                || !origins.allows(url)
+                || !members.isCurrentMember(workspaceId, accountId)) return Optional.empty();
+        var grant = sources.access(workspaceId)
+                .filter(current -> current.connectionId() == server.connectionId()
+                        && current.workspaceId() == workspaceId
+                        && current.serverUrl().equals(url)
+                        && current.teamId().equals(team)
+                        && sources.accepts(current, Outline.Check.CURRENT));
+        if (grant.isEmpty()) return Optional.empty();
+        var epoch = grant.get().grant();
+        var provider = providers.findProviderId("OUTLINE", url);
+        if (provider.isEmpty()) return Optional.empty();
+        var candidates = identities.activeLinksForAccount(accountId).stream()
+                .filter(link -> provider.get().equals(link.providerId()) && team.equals(link.providerTeamId()))
+                .map(AccountIdentityQuery.IdentityView::providerUserKey)
+                .filter(subject -> !subject.isBlank())
+                .distinct()
+                .toList();
+        var owners = identities.resolveActiveAccountIds(provider.get(), candidates, team);
+        var subjects = candidates.stream()
+                .filter(subject -> Long.valueOf(accountId).equals(owners.get(subject)))
+                .toList();
+        // This checks the linked subjects as well as the account, including restrictions on other links.
+        if (!removals.removedAccounts(Set.of(accountId)).isEmpty()) return Optional.empty();
+        var now = clock.instant();
+        return subjects.isEmpty()
+                ? Optional.empty()
+                : Optional.of(new Reader(
+                        subjects, now.minus(MAX_AGE), now, epoch.lifecycleGeneration(), epoch.credentialGeneration()));
+    }
+}

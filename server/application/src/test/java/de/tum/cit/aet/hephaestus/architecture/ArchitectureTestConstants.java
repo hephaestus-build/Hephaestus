@@ -69,8 +69,8 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + ".agentruns.spi..",
         BASE_PACKAGE + ".connections.connection",
         BASE_PACKAGE + ".connections.inbox",
-        BASE_PACKAGE + ".connections.provider",
-        BASE_PACKAGE + ".delivery.spi..",
+        BASE_PACKAGE + ".connections.integrations",
+        BASE_PACKAGE + ".actions.spi..",
         BASE_PACKAGE + ".reviews.spi..",
         BASE_PACKAGE + ".work.spi..",
         BASE_PACKAGE + ".workspaces.spi.."
@@ -81,7 +81,7 @@ public final class ArchitectureTestConstants {
         BASE_PACKAGE + "..spi..",
         BASE_PACKAGE + ".connections.connection",
         BASE_PACKAGE + ".connections.inbox",
-        BASE_PACKAGE + ".connections.provider",
+        BASE_PACKAGE + ".connections.integrations",
         BASE_PACKAGE + ".workspaces.contract"
     };
 
@@ -105,7 +105,7 @@ public final class ArchitectureTestConstants {
     static final DescribedPredicate<JavaClass> PRACTICE_CODE = resideInAnyPackage(
                     BASE_PACKAGE + ".agentruns.spi..",
                     BASE_PACKAGE + ".calibration..",
-                    BASE_PACKAGE + ".delivery.spi..",
+                    BASE_PACKAGE + ".actions.spi..",
                     BASE_PACKAGE + ".mentor..",
                     BASE_PACKAGE + ".operations.research..",
                     BASE_PACKAGE + ".operations.usage..",

@@ -67,14 +67,6 @@ import { WorkflowFacts } from "./WorkflowFacts";
 const HIDDEN_EVIDENCE = "The evidence of this observation is hidden.";
 const WITHHELD_EVIDENCE = "The evidence of this observation was withheld.";
 
-const RESULT_END_SENTENCES: Record<NonNullable<ReviewResultDetail["endReason"]>, string> = {
-	REPLACED: "A later review of the same work replaced it.",
-	OUTRANKED: "A review ordered later already held the current observation, so this one is history.",
-	WORK_CHANGED: "The work changed after this observation.",
-	REPAIRED: "A later review found the work repaired.",
-	REMOVED: "The work it is about was removed.",
-};
-
 export interface ResultLevelProps {
 	workspaceSlug: string;
 	nested?: boolean;
@@ -455,14 +447,6 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 				detail: hasText(mark.removalReason) ? `Reason: “${mark.removalReason}”` : undefined,
 			});
 		}
-	}
-	if (result.endedAt !== null && result.endReason !== null) {
-		events.push({
-			key: "ended",
-			at: result.endedAt,
-			title: "No longer current",
-			detail: RESULT_END_SENTENCES[result.endReason],
-		});
 	}
 	return events;
 }

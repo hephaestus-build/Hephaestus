@@ -332,7 +332,7 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		assert.equal(values.has("observability"), false, profile);
 	}
 
-	const slack = `${java}/connections/provider/slack/client/SlackProperties.java`;
+	const slack = `${java}/connections/integrations/slack/client/SlackProperties.java`;
 	assert.ok(stage.matches(slack) && existsSync(slack) && !narrow.matches(slack));
 	assert.ok(tooling.matches(slack));
 

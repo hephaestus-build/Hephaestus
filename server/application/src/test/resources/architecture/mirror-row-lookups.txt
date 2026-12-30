@@ -4,7 +4,7 @@
 # HELD: the caller holds a row of the workspace, or a result of its own scope, that names the key.
 # CHECKED: the method checks the row against the workspace before it uses it.
 # NO_REQUEST: a provider event, a provider's answer, a sync, a job, an erasure or an instance admin names the key. No request of a workspace does.
-mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler#publishReviewCommand -> PullRequestRepository#findByRepositoryIdAndNumber | NO_REQUEST the webhook names the repository and number; only the receiving workspace's item goes on
+mentor.integrations.github.issuecomment.GitHubIssueCommentEventHandler#publishReviewCommand -> PullRequestRepository#findByRepositoryIdAndNumber | NO_REQUEST the webhook names the repository and number; only the receiving workspace's item goes on
 work.activity.overview.ActivityWorkAssembler#assemble -> WorkItemQueryRepository#findAllByIdIn | HELD the ids come from the activity events of the workspace
 work.activity.overview.OpenWorkService#requestedTeams -> WorkItemQueryRepository#findRequestedTeams | HELD the pull requests come from a query over the workspace's readable repositories
 work.activity.overview.OpenWorkService#reviewers -> WorkItemQueryRepository#findRequestedReviewers | HELD the pull requests come from a query over the workspace's readable repositories
@@ -14,15 +14,15 @@ work.scm.context.IssueDetailSource#describe -> IssueCommentRepository#findRecent
 work.scm.context.IssueDetailSource#describe -> IssueRepository#countChildrenByParentIssueId | HELD the conversation query over the workspace returned the work
 work.scm.context.MergeReadinessContentSource#describe -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the conversation query over the workspace returned the work
 work.scm.context.MergeReadinessContentSource#describe -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the conversation query over the workspace returned the work
-work.provider.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
-work.provider.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
-work.provider.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
-work.provider.gitlab.GitLabActivity#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
-work.provider.scm.ChangeDiscussion#read -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
-work.provider.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
-work.provider.scm.ChangeDiscussion#read -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
-work.provider.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
-work.provider.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
+work.integrations.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
+work.integrations.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
+work.integrations.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
+work.integrations.gitlab.GitLabActivity#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
+work.integrations.scm.ChangeDiscussion#read -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
+work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
+work.integrations.scm.ChangeDiscussion#read -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
+work.integrations.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
+work.integrations.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted
@@ -169,7 +169,7 @@ work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#reconcileWorks
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#rosterRole -> OrganizationMembershipRepository#findByOrganizationIdAndUserId | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#teamMembers -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynced -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
-work.scm.workspace.gitlab.GitLabPendingItemVersion#complete -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
+work.integrations.gitlab.monitoring.GitLabPendingItemVersion#complete -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
 work.scm.workspace.place.ScmPlaces#addTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
 work.scm.workspace.place.ScmPlaces#members -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
 work.scm.workspace.team.TeamService#root -> OrganizationMembershipRepository#roster | HELD the organization is the one of the workspace

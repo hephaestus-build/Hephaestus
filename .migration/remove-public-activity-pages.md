@@ -23,5 +23,7 @@ An API client that calls one of these paths gets an error, so remove the calls:
 - `/api/admin/settings/public-activity`
 - `/api/user/public-activity` and the path below it
 
+API clients must stop reading `items[].publishesPublicActivity` from `GET /workspaces` and `publicActivityEnabled` from `GET /workspaces/{workspaceSlug}`.
+
 The upgrade deletes no stored setting and no stored choice of a person. They stay in the database unused, and a person's data export still includes their choice.
 The **Statistics** page and its settings do not change.

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.BacklogRow;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Tags;

@@ -92,7 +92,8 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String CONTEXT = "mentor.conversation.ConversationContextChangesTest#";
     private static final String PERSON_ERASURE = "accounts.privacy.ConversationTurnPersonErasureIntegrationTest#";
     private static final String SANDBOX_ERASURE = "accounts.privacy.ConversationSandboxErasureIntegrationTest#";
-    private static final String SLACK = "mentor.slack.conversation.SlackConversationProjectorIntegrationTest#";
+    private static final String SLACK =
+            "mentor.integrations.slack.conversation.SlackConversationProjectorIntegrationTest#";
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
     private static final String BASIS = "mentor.conversation.ConversationBasisIntegrationTest#";
     private static final String CLAIMED = "accounts.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
@@ -125,9 +126,9 @@ class CascadeTableTest extends BaseUnitTest {
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
             "connections.connection.ConnectionErasuresTest#"
                     + "shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources",
-            "mentor.slack.channel.SlackChannelConsentServiceTest#"
+            "mentor.integrations.slack.channel.SlackChannelConsentServiceTest#"
                     + "transitionToRevoked_tellsRunningTurnsTheContextChanged",
-            "work.outline.collection.OutlineCollectionAdminServiceTest#"
+            "work.integrations.outline.collection.OutlineCollectionAdminServiceTest#"
                     + "delete_erasesTheCollectionsDocuments_andTheRegistryRow",
             "work.scm.workspace.ScmWorkspaceContentEraserTest#"
                     + "erase_publishesTheDerivedRowEventBeforeDroppingTheItemsItPointsAt",
@@ -385,7 +386,7 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.DELETE,
                     List.of(
                             "mentor.runtime.MentorOperationsTest#shouldTakeOnlyADeletionFromAPersonWhoLeft",
-                            "mentor.slack.conversation.MentorSlackTest"
+                            "mentor.integrations.slack.conversation.MentorSlackTest"
                                     + "#shouldTakeBackTheAnswerAndPassAnEditOnOnlyForThePersonWhoHoldsIt"),
                     "The session removes the message with each answer and note that rests on it"
                             + " (runtime/test/session-door.ts)."),
@@ -479,7 +480,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeDependent.PRACTICE_RESULT,
                     Action.KEEP,
                     List.of(
-                            "mentor.slack.events.SlackIngestServiceTest#"
+                            "mentor.integrations.slack.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),

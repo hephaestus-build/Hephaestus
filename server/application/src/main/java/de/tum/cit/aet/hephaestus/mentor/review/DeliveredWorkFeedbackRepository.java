@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.review;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAudience;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredFeedbackPracticeDTO;

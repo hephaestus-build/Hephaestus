@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.GitAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
-import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitAccess;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitCredentialSource;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;

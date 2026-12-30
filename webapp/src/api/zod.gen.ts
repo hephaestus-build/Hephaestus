@@ -3,6 +3,14 @@
 import * as z from "zod";
 
 /**
+ * The contribution of one tool account in one role. Without it, an expectation is about the work.
+ */
+export const zAbout = z.object({
+	account: z.string().regex(/[1-9][0-9]{0,17}/),
+	role: z.string().min(0).max(64),
+});
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zAboutRole = z.string();
@@ -15,9 +23,18 @@ export const zAccountAppRole = z.enum(["USER", "APP_ADMIN"]);
 export const zAccountStatus = z.string();
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name.
+ * One action. A name without <code>byDefault</code> comes from an earlier release, and can only be reset.
  */
-export const zActionKind = z.string();
+export const zActionSetting = z.object({
+	action: z.string(),
+	byDefault: z.boolean().optional(),
+	chosen: z.boolean().optional(),
+	description: z.string().optional(),
+	enabled: z.boolean(),
+	nativeName: z.string().optional(),
+	tool: z.string(),
+	toolName: z.string().optional(),
+});
 
 export const zActivityBreakdown = z.object({
 	approvals: z
@@ -468,6 +485,10 @@ export const zCheckState = z.enum([
 	"SKIPPED",
 ]);
 
+export const zChooseAction = z.object({
+	enabled: z.boolean(),
+});
+
 export const zCitationProof = z.object({
 	itemSha256: z.string(),
 	status: z.enum(["VERIFIED"]),
@@ -679,7 +700,6 @@ export const zConnectSlackRequest = z.object({
 });
 
 export const zConnectedTool = z.object({
-	capabilities: z.array(z.string()),
 	connection: z.string(),
 	provider: z.string(),
 });
@@ -799,6 +819,7 @@ export const zConversationLink = z.object({
 	available: z.boolean(),
 	id: z.uuid(),
 	itemId: z.int().optional(),
+	itemUnavailable: z.boolean(),
 	kind: zConversationLinkKind,
 	practiceSlug: z.string().optional(),
 	text: z.string().optional(),
@@ -977,6 +998,12 @@ export const zCreateReviewBatchRequest = z.object({
 
 export const zCreateReviewRequest = z.object({
 	itemId: z.string().regex(/^[1-9][0-9]*$/),
+	question: z
+		.string()
+		.min(0)
+		.max(4000)
+		.regex(/[^\x00]*/)
+		.optional(),
 });
 
 export const zCreateWorkspaceWithoutSourceRequest = z.object({
@@ -1062,14 +1089,6 @@ export const zDisconnectEffects = z.object({
  */
 export const zDismissRestoreNoticeRequest = z.object({
 	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zDispatchHoldEvidence = z.object({
-	admitted: z.int(),
-	congested: z.int(),
-	full: z.int(),
-	spacing: z.int(),
-	starting: z.int(),
 });
 
 export const zDutyBasis = zClaimBasis.and(
@@ -1391,6 +1410,13 @@ export const zFeedbackOfResultsState = z.enum([
 	"REPLACED",
 	"FAILED",
 ]);
+
+export const zFeedbackPreference = z.object({
+	id: z.uuid(),
+	onId: z.string().optional(),
+	onKind: z.string().optional(),
+	words: z.string(),
+});
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -1827,6 +1853,13 @@ export const zGroupRef = z.object({
 });
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
+
+/**
+ * Why a quote has no words here: the reader cannot open the quoted work in its tool now.
+ */
+export const zHiddenQuote = z.object({
+	url: z.string().nullable(),
+});
 
 export const zHoldRestoreSendsRequest = z.object({
 	heldSince: z.string(),
@@ -2320,6 +2353,18 @@ export const zLatestRelease = z.object({
 	version: z.string(),
 });
 
+export const zLearningGoalStartedBy = z.enum(["PERSON", "MENTOR"]);
+
+export const zLearningGoalState = z.enum(["ACTIVE", "REACHED", "ENDED"]);
+
+export const zLearningGoal = z.object({
+	id: z.uuid(),
+	revision: z.int(),
+	startedBy: zLearningGoalStartedBy,
+	state: zLearningGoalState,
+	words: z.string(),
+});
+
 /**
  * <code>side</code> names the side of a diff; a note on the file as it stands has none.
  */
@@ -2403,11 +2448,6 @@ export const zLlmBudgetVerdict = z.enum(["WITHIN", "EXHAUSTED", "UNVERIFIABLE"])
  * Provider capacity that the models in it share
  */
 export const zLlmCallPool = z.object({
-	baselineFirstTokenMs: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
 	conversationReserve: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -2765,56 +2805,41 @@ export const zAssignRoleRequest = z.object({
 	role: zMembershipWorkspaceRole,
 });
 
-export const zMentorCause = z.object({
+/**
+ * One thing that happened with your Mentor, or that it did
+ */
+export const zMentorActivity = z.object({
+	action: z.string().optional(),
 	at: z.string(),
-	id: z.string(),
+	conversation: z.string().optional(),
+	kind: z.string(),
+	position: z.int(),
+	reason: z.string().optional(),
 	source: z.string(),
 });
 
-export const zMentorInstruction = z.object({
-	message: z.string(),
-	text: z.string(),
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoMentorActivity = z.object({
+	content: z.array(zMentorActivity),
+	nextCursor: z.string().optional(),
 });
 
-export const zMentorNote = z.object({
-	id: z.string(),
-	revision: z.string(),
-	text: z.string(),
-});
-
-export const zMentorNoteChange = z.object({
-	expectedRevision: z.string().optional(),
-	text: z.string().min(1),
-});
-
-export const zMentorPosition = z.object({
-	position: z.int(),
-});
-
-export const zMentorProfile = z.object({
-	developmentAreas: z.array(z.string().min(0).max(500)).min(0).max(16),
-	revision: z.string().min(1),
-	workPreferences: z.array(z.string().min(0).max(500)).min(0).max(16),
-});
-
-export const zMentorRepeat = z.object({
-	rule: z.string(),
-	zone: z.string(),
-});
-
-export const zMentorRoom = z.object({
+export const zMentorConversation = z.object({
 	archived: z.boolean(),
 	id: z.string(),
-	kind: z.string(),
+});
+
+export const zMentorConversationChange = z.object({
+	archived: z.boolean(),
 });
 
 export const zMentorMatch = z.object({
 	at: z.string(),
-	conversation: zMentorRoom,
-	entryId: z.uuid().optional(),
-	nativeId: z.string(),
+	conversation: z.string(),
+	entryId: z.uuid(),
 	parentEntryId: z.uuid().optional(),
-	revision: z.string(),
 	roomId: z.string().optional(),
 });
 
@@ -2826,82 +2851,20 @@ export const zCursorPageDtoMentorMatch = z.object({
 	nextCursor: z.string().optional(),
 });
 
-export const zMentorRoomChange = z.object({
-	archived: z.boolean(),
-});
-
-export const zMentorStop = z.object({
-	at: z.string().optional(),
-	kind: z.string(),
-});
-
-export const zMentorTask = z.object({
-	cause: zMentorCause,
-	conversation: z.string(),
-	generation: z.int(),
-	latestInstruction: zMentorInstruction,
-	reason: z.string().optional(),
-	revision: z.string(),
-	source: z.string(),
-	state: z.string(),
-	summary: z.string().optional(),
-	task: z.string(),
-});
-
-export const zMentorTaskChange = z.object({
-	cancel: z.boolean(),
-	conversation: z.string().min(1),
-	generation: z.int(),
-	requestId: z.uuid(),
-	text: z.string().min(1),
-});
-
-export const zMentorTaskStart = z.object({
-	conversation: z.string().min(1),
-	requestId: z.uuid(),
-	revision: z.string().min(1),
-	source: z.string().min(1),
-	text: z.string().min(1),
-});
-
-export const zMentorTrigger = z.object({
-	at: z.string().optional(),
-	event: z.string().optional(),
-	repeat: zMentorRepeat.optional(),
-	work: z.string().optional(),
-});
-
-export const zMentorAutomation = z.object({
-	conversation: z.string(),
+export const zMentorNote = z.object({
 	id: z.string(),
-	instruction: z.string(),
-	state: z.string(),
-	stop: zMentorStop,
-	trigger: zMentorTrigger,
-	version: z.int(),
+	own: z.boolean(),
+	revision: z.int(),
+	text: z.string(),
 });
 
-export const zMentorActivity = z.object({
-	automation: zMentorAutomation.optional(),
-	cause: zMentorCause,
-	conversation: z.string(),
-	copy: z.string().optional(),
-	decision: z.string().optional(),
-	kind: z.string(),
+export const zMentorNoteChange = z.object({
+	expectedRevision: z.int().optional(),
+	text: z.string().min(1),
+});
+
+export const zMentorPosition = z.object({
 	position: z.int(),
-	reason: z.string().optional(),
-	review: z.string().optional(),
-	run: z.string().optional(),
-	state: z.string(),
-	task: zMentorTask.optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoMentorActivity = z.object({
-	content: z.array(zMentorActivity),
-	nextCursor: z.string().optional(),
 });
 
 export const zMentoringPlanPerson = z.object({
@@ -3158,6 +3121,21 @@ export const zOwnMilestone = z.object({
 	milestone: z.string(),
 	planDate: z.string(),
 	status: zOwnMilestoneStatus,
+});
+
+export const zOwnNote = z.object({
+	id: z.uuid(),
+	revision: z.int(),
+	text: z.string(),
+});
+
+/**
+ * Your profile: your learning goals, how you want feedback, and what you wrote about yourself
+ */
+export const zMentorProfile = z.object({
+	goals: z.array(zLearningGoal),
+	note: zOwnNote.optional(),
+	preferences: z.array(zFeedbackPreference),
 });
 
 export const zOwner = z.object({
@@ -4183,12 +4161,7 @@ export const zPublishedPracticeVersion = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zQueueBudgetEvidence = z.object({
-	heldForBudget: z.int(),
-});
-
 export const zQueueStallEvidence = z.object({
-	dispatch: zDispatchHoldEvidence.nullable(),
 	finishedLastHour: z.int(),
 	oldestWaitSeconds: z.number().nullable(),
 	queueP90Seconds: z.number().nullable(),
@@ -4686,7 +4659,7 @@ export const zRestoreOutcomeCount = z.object({
 export const zRestoreSend = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	id: z.uuid(),
-	kind: zActionKind,
+	kind: z.string(),
 	operation: zFeedbackSendAction.optional(),
 	outcome: zRestoreOutcome,
 	reason: z.string().optional(),
@@ -4711,14 +4684,6 @@ export const zRestoreBarrier = z.object({
 	state: zRestoreBarrierState,
 });
 
-export const zResultEndReason = z.enum([
-	"REPLACED",
-	"OUTRANKED",
-	"WORK_CHANGED",
-	"REPAIRED",
-	"REMOVED",
-]);
-
 /**
  * A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.
  */
@@ -4740,6 +4705,38 @@ export const zCreateResultMarkRequest = z.object({
 });
 
 export const zResultOutcome = z.enum(["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"]);
+
+export const zExpectation = z.object({
+	about: zAbout.optional(),
+	changedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	changedByYou: z.boolean(),
+	decidedAtVersion: z.string(),
+	decidedAtVersionNumber: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	expected: zResultOutcome.optional(),
+	practice: z.string(),
+	revision: z.int(),
+	why: z.string(),
+});
+
+export const zExpectationRequest = z.object({
+	about: zAbout.optional(),
+	expected: zResultOutcome.optional(),
+	practiceVersion: z.string().regex(/[1-9][0-9]{0,17}/),
+	revision: z.int().optional(),
+	why: z
+		.string()
+		.min(0)
+		.max(4000)
+		.regex(/[^\x00]*/),
+});
+
+export const zExpectationSaved = z.object({
+	expectation: zExpectation.optional(),
+	state: z.string(),
+});
 
 export const zExpectedAnswer = z.object({
 	expectationVersion: z.string(),
@@ -4922,7 +4919,6 @@ export const zReviewFeedbackWriting = z.enum(["WRITTEN", "NOTHING_TO_SAY", "FAIL
 export const zReviewHealthCode = z.enum([
 	"RUN_STALLED",
 	"QUEUE_STALLED",
-	"QUEUE_HELD_FOR_BUDGET",
 	"REVIEWS_OFF",
 	"AUTOMATIC_REVIEWS_OFF",
 	"NO_MODEL",
@@ -5109,7 +5105,7 @@ export const zReviewLivePractice = z.object({
 	status: zReviewPracticeStage,
 });
 
-export const zReviewQueueState = z.enum(["WAITING", "HELD", "RUNNING"]);
+export const zReviewQueueState = z.enum(["WAITING", "RUNNING"]);
 
 export const zReviewReadinessBlocker = z.enum([
 	"WORKSPACE_INACTIVE",
@@ -5562,9 +5558,11 @@ export const zReviewedPerson = z.object({
 });
 
 /**
- * Counts by outcome code in this review, at the time of its last result.
+ * Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may
+ * read, so it can count fewer than the review recorded.
  */
 export const zActivityOutcome = z.object({
+	aboutYou: z.array(z.uuid()),
 	counts: z.record(
 		z.string(),
 		z
@@ -5740,6 +5738,13 @@ export const zOffsetPageDtoRunSummary = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+export const zRunTests = z.object({
+	cases: z.array(z.uuid()).min(0).max(32),
+	requestKey: z.uuid(),
+	version: z.string().regex(/[1-9][0-9]{0,17}/),
+	workflow: z.string().regex(/[a-z0-9][a-z0-9-]{0,63}/),
+});
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
@@ -5784,6 +5789,23 @@ export const zReleaseStatus = z.object({
 	running: zRunningRelease,
 	runningSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	status: zReleaseCheckStatus,
+});
+
+export const zSaveFeedbackPreference = z.object({
+	onId: z.string().optional(),
+	onKind: z.string().optional(),
+	words: z.string().min(1),
+});
+
+export const zSaveLearningGoal = z.object({
+	revision: z.int(),
+	state: zLearningGoalState,
+	words: z.string().min(1),
+});
+
+export const zSaveOwnNote = z.object({
+	revision: z.int(),
+	text: z.string().min(1),
 });
 
 export const zSavePersonalGoal = z.object({
@@ -6109,7 +6131,6 @@ export const zStoppedPracticesEvidence = z.object({
 export const zReviewHealthEvidence = z.union([
 	zRunStallEvidence,
 	zQueueStallEvidence,
-	zQueueBudgetEvidence,
 	zStoppedPracticesEvidence,
 	zDeliveryEvidence,
 	zFeedbackModeEvidence,
@@ -6246,6 +6267,60 @@ export const zSyncResourceCount = z.object({
 export const zSyncResourceStateType = z.enum(["REPOSITORY", "CHANNEL", "COLLECTION"]);
 
 export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
+
+export const zTestReading = z.enum([
+	"NOW_RIGHT",
+	"NOW_WRONG",
+	"STILL_RIGHT",
+	"STILL_WRONG",
+	"RIGHT",
+	"WRONG",
+	"NO_EXPECTED_ANSWER",
+	"INCOMPLETE",
+]);
+
+/**
+ * A test that did not start, with the reason to show.
+ */
+export const zTestRefusal = z.object({
+	caseId: z.uuid(),
+	practice: z.string(),
+	reason: z.string(),
+	version: z.string(),
+});
+
+/**
+ * The newest full test of one workflow version on one case and practice.
+ */
+export const zTestSide = z.object({
+	costUsd: z.number().optional(),
+	limits: z.array(z.string()),
+	outcome: z.string().optional(),
+	review: z.uuid(),
+	run: z.uuid(),
+	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: z.string(),
+	summary: z.string().optional(),
+});
+
+export const zTestRow = z.object({
+	about: zAbout.optional(),
+	caseId: z.uuid(),
+	expectation: zExpectation.optional(),
+	inUse: zTestSide.optional(),
+	practice: z.string(),
+	practiceVersion: z.string(),
+	reading: zTestReading,
+	tested: zTestSide.optional(),
+});
+
+export const zTestReport = z.object({
+	active: z.string().optional(),
+	refused: z.array(zTestRefusal),
+	rows: z.array(zTestRow),
+	version: z.string(),
+	workflow: z.string(),
+});
 
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
@@ -7331,6 +7406,7 @@ export const zEvidenceCitation = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
+	hidden: zHiddenQuote.readonly().nullable(),
 	path: z.string().nullable(),
 	piece: zEvidencePiece.readonly().nullable(),
 	quote: z.string().nullable(),
@@ -8188,7 +8264,6 @@ export const zOffsetPageDtoReviewProblem = z.object({
 });
 
 export const zReviewQueueItem = z.object({
-	heldForBudget: z.boolean(),
 	item: zItemRef,
 	jobId: z.uuid(),
 	progress: zReviewProgress.nullable(),
@@ -8203,7 +8278,6 @@ export const zReviewQueue = z.object({
 	finishedLastHour: z.int(),
 	finishedPerHourLastDay: z.number(),
 	head: z.array(zReviewQueueItem),
-	heldForBudget: z.int(),
 	oldestWaitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	running: z.int(),
 	waiting: z.int(),
@@ -8591,6 +8665,28 @@ export const zTeamSummary = z.object({
 	parentId: z.int().optional(),
 	privacy: zTeamPrivacy.optional(),
 	reference: zProviderReference,
+});
+
+/**
+ * Saved work with what each practice must find on it.
+ */
+export const zTestCase = z.object({
+	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	expectations: z.array(zExpectation),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	itemId: z.string(),
+	itemVersion: z.string(),
+	limitations: z.array(z.string()),
+	reference: zProviderReference,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoTestCase = z.object({
+	content: z.array(zTestCase),
+	nextCursor: z.string().optional(),
 });
 
 /**
@@ -10228,8 +10324,6 @@ export const zResultDetail = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	endReason: zResultEndReason.nullable(),
-	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	evidence: zResultEvidence.nullable(),
 	example: zResultExample.nullable(),
 	explanation: z.string().nullable(),
@@ -10302,8 +10396,6 @@ export const zReviewResultDetail = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	endReason: zResultEndReason.nullable(),
-	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	evidence: zResultEvidence.nullable(),
 	evidenceHidden: z.boolean(),
 	evidenceVersion: z
@@ -10372,6 +10464,7 @@ export const zEvidenceCitationWritable = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
+	hidden: z.null(),
 	path: z.string().nullable(),
 	piece: z.null(),
 	quote: z.string().nullable(),
@@ -10424,8 +10517,6 @@ export const zResultDetailWritable = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	endReason: zResultEndReason.nullable(),
-	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	evidence: zResultEvidenceWritable.nullable(),
 	example: zResultExampleWritable.nullable(),
 	explanation: z.string().nullable(),
@@ -10498,8 +10589,6 @@ export const zReviewResultDetailWritable = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	capturedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	currentness: zCurrentness,
-	endReason: zResultEndReason.nullable(),
-	endedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	evidence: zResultEvidenceWritable.nullable(),
 	evidenceHidden: z.boolean(),
 	evidenceVersion: z

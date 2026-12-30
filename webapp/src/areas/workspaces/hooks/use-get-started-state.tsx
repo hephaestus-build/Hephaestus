@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { integrationRoute } from "@/areas/workspaces/vocabulary/work-source-setup";
 import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
 
 import {
@@ -103,7 +102,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 							<Link
 								to={
 									isVisibleReference(reference)
-										? (integrationRoute(reference) ?? "/w/$workspaceSlug/admin/integrations")
+										? "/w/$workspaceSlug/admin/integrations"
 										: "/w/$workspaceSlug/admin/onboarding"
 								}
 								params={{ workspaceSlug }}

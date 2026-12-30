@@ -332,6 +332,8 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         monitor = monitoredRepositories.save(monitor);
         // The provider confirmed the repository public, so every member may read it in Activity.
         jdbc.update("UPDATE repository SET visibility = 'PUBLIC', is_private = false WHERE id = ?", repository.getId());
+        if (Objects.equals(actor.getProviderId(), ensureGitLabProvider().getId()))
+            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, repository.getId());
         jdbc.update(
                 "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = now(), public_observation_at = now(), "
                         + WITH_CURRENT_ACCESS + " WHERE id = ?",

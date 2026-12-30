@@ -32,22 +32,14 @@ import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-/** @param confirmsConnect the page opened with the answer to a connect, so it reads the connection again. */
 export function useSlackIntegration(
 	workspaceSlug: string,
-	{
-		confirmsConnect = false,
-		connectionId: selectedId,
-	}: { confirmsConnect?: boolean; connectionId?: number } = {},
+	{ connectionId: selectedId }: { connectionId?: number } = {},
 ) {
 	const queryClient = useQueryClient();
 
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
-	const catalogQuery = useQuery({
-		...catalogQueryOptions,
-		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
-		refetchOnMount: confirmsConnect ? "always" : true,
-	});
+	const catalogQuery = useQuery(catalogQueryOptions);
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A failed refresh that can be retried keeps the connection this key last read, and what is open on
 	// it, beside the failure. A refusal withdraws it at once, before its entry is evicted, so nothing

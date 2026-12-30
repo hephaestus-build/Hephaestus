@@ -147,6 +147,7 @@ import type {
 	GetSourceActivitySummaryResponse,
 	GetWorkCountsResponse,
 	GetWorkDurationsResponse,
+	GetWorkflowTestReportResponse,
 	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceMembershipResponse,
@@ -204,6 +205,7 @@ import type {
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
+	ListTestCasesResponse,
 	ListWorkItemsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspaceNoticesResponse,
@@ -239,8 +241,10 @@ import type {
 	ResolveReviewContextResponse,
 	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
+	RunWorkflowTestsResponse,
 	SaveMentoringPlanDraftResponse,
 	SavePracticeCaseResponse,
+	SaveTestCaseResponse,
 	ScheduleErasureResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
@@ -253,6 +257,7 @@ import type {
 	SetPracticeFeedbackModeResponse,
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
+	SetTestCaseExpectationResponse,
 	StagedCard,
 	StartPracticeTrialResponse,
 	SubmitConversationTurnResponse,
@@ -1788,6 +1793,88 @@ export const calibrationSettingResponseTransformer = async (
 	data: any,
 ): Promise<CalibrationSettingResponse> => {
 	data = workflowViewSchemaResponseTransformer(data);
+	return data;
+};
+
+const expectationSchemaResponseTransformer = (data: any) => {
+	data.changedAt = new Date(data.changedAt);
+	return data;
+};
+
+const testCaseSchemaResponseTransformer = (data: any) => {
+	data.capturedAt = new Date(data.capturedAt);
+	data.expectations = data.expectations.map((item: any) =>
+		expectationSchemaResponseTransformer(item),
+	);
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+const cursorPageDtoTestCaseSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => testCaseSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listTestCasesResponseTransformer = async (
+	data: any,
+): Promise<ListTestCasesResponse> => {
+	data = cursorPageDtoTestCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const saveTestCaseResponseTransformer = async (data: any): Promise<SaveTestCaseResponse> => {
+	data = testCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+const expectationSavedSchemaResponseTransformer = (data: any) => {
+	if (data.expectation) {
+		data.expectation = expectationSchemaResponseTransformer(data.expectation);
+	}
+	return data;
+};
+
+export const setTestCaseExpectationResponseTransformer = async (
+	data: any,
+): Promise<SetTestCaseExpectationResponse> => {
+	data = expectationSavedSchemaResponseTransformer(data);
+	return data;
+};
+
+const testSideSchemaResponseTransformer = (data: any) => {
+	data.startedAt = new Date(data.startedAt);
+	return data;
+};
+
+const testRowSchemaResponseTransformer = (data: any) => {
+	if (data.expectation) {
+		data.expectation = expectationSchemaResponseTransformer(data.expectation);
+	}
+	if (data.inUse) {
+		data.inUse = testSideSchemaResponseTransformer(data.inUse);
+	}
+	if (data.tested) {
+		data.tested = testSideSchemaResponseTransformer(data.tested);
+	}
+	return data;
+};
+
+const testReportSchemaResponseTransformer = (data: any) => {
+	data.rows = data.rows.map((item: any) => testRowSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getWorkflowTestReportResponseTransformer = async (
+	data: any,
+): Promise<GetWorkflowTestReportResponse> => {
+	data = testReportSchemaResponseTransformer(data);
+	return data;
+};
+
+export const runWorkflowTestsResponseTransformer = async (
+	data: any,
+): Promise<RunWorkflowTestsResponse> => {
+	data = testReportSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -5246,9 +5333,6 @@ const resultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
 	if (data.evidence) {
 		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
 	}
@@ -5680,9 +5764,6 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 	}
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
-	}
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
 	}
 	if (data.evidence) {
 		data.evidence = resultEvidenceSchemaResponseTransformer(data.evidence);
