@@ -16,7 +16,18 @@ export const adapter = {
 			? [message.authorName, formatTime(message.sentAt)].filter(Boolean).join(" · ")
 			: null;
 	},
-	activityMeasures: [{ kind: "chat.thread", label: "Threads" }],
+	activityMeasures: [
+		{
+			kind: "chat.thread",
+			label: "Threads",
+			columns: [
+				{ key: "title", label: "Thread" },
+				{ key: "author", label: "Started by" },
+				{ key: "opened", label: "Started" },
+				{ key: "updated", label: "Last activity" },
+			],
+		},
+	],
 	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "SLACK",
 	publicHost: "slack.com",

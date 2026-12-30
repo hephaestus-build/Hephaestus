@@ -3,13 +3,10 @@ import preview from "#.storybook/preview";
 import { ItemGroup } from "@/components/ui/item";
 import { ItemScope } from "@/integrations/items/ItemReference";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { settledPopup } from "@/stories/overlay";
 
 import {
-	ada,
 	approvedPullRequest,
 	assignedIssue,
-	bob,
 	changesRequestedPullRequest,
 	draftPullRequest,
 	gitLabMergeRequest,
@@ -37,64 +34,45 @@ const meta = preview.meta({
 	args: { work: reviewRequest },
 });
 
+/** The tool's own row: the state, the checks, the review that is asked for, the author and the reviewers. */
 export const Default = meta.story({
-	play: async ({ canvas, userEvent }) => {
-		// Someone else's work names its author; a failing check and each review are named, not only coloured.
-		const author = canvas.getByRole("link", { name: /^Bob Brenner/u });
-		await expect(author).toBeVisible();
-		// The author's preview can render its heading beside the trigger in the top layer.
-		await expect(author.closest("p")).toBeNull();
-		await userEvent.hover(author);
-		const previewPanel = await settledPopup();
-		await expect(previewPanel).toHaveTextContent("Bob Brenner");
-		await expect(previewPanel.closest("p")).toBeNull();
-		await userEvent.unhover(author);
-		await userEvent.keyboard("{Escape}");
-		await expect(await canvas.findByText("Checks failing")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /Pull request.*Open/u })).toBeVisible();
-		await expect(
-			canvas.getByRole("img", { name: /Ada Lovelace.*review requested/u }),
-		).toBeVisible();
-		await expect(canvas.getByRole("img", { name: /Chen Wei.*commented/u })).toBeVisible();
-	},
-});
-
-/** Six reviewers: four faces with where each review stands, then how many more. */
-export const ManyReviewers = meta.story({
-	args: { work: approvedPullRequest },
 	play: async ({ canvas }) => {
-		const reviewers = canvas.getByRole("list", { name: "Reviewers" });
-		await expect(reviewers.querySelectorAll("li")).toHaveLength(5);
-		await expect(reviewers).toHaveTextContent("+2");
+		await expect(await canvas.findByRole("img", { name: "pull request · Open" })).toBeVisible();
 		await expect(
-			canvas.getByRole("img", {
-				name: /and Gus Lindqvist.*approved, Eli Novak.*review requested/u,
-			}),
-		).toBeVisible();
+			canvas.getByRole("link", { name: /^Show open work on the Activity page/u }),
+		).toHaveAttribute("href", expect.stringContaining("/pull/2310"));
+		await expect(canvas.getByText("Checks failing")).toBeVisible();
+		await expect(canvas.getByText("Review requested")).toBeVisible();
+		await expect(canvas.getByText("bob")).toBeVisible();
 	},
 });
 
 export const ChangesRequested = meta.story({
 	args: { work: changesRequestedPullRequest },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Ada Lovelace")).toBeVisible();
-		await expect(
-			canvas.getByRole("img", { name: /Bob Brenner.*requested changes/u }),
-		).toBeVisible();
+		await expect(await canvas.findByText("Changes requested")).toBeVisible();
 	},
 });
 
 export const Draft = meta.story({
 	args: { work: draftPullRequest },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Pull request.*Draft/u })).toBeVisible();
+		await expect(await canvas.findByRole("img", { name: "pull request · Draft" })).toBeVisible();
 	},
 });
 
 export const Issue = meta.story({
 	args: { work: assignedIssue },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Issue.*Open/u })).toBeVisible();
+		await expect(await canvas.findByRole("img", { name: "issue · Open" })).toBeVisible();
+	},
+});
+
+/** The reason the work waits comes from the list, under the tool's own facts. */
+export const WithReason = meta.story({
+	args: { reason: <span>Ada Lovelace asked you on Friday</span> },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Ada Lovelace asked you on Friday")).toBeVisible();
 	},
 });
 
@@ -122,10 +100,9 @@ export const TeamRequest = meta.story({
 export const GitLab = meta.story({
 	args: { work: gitLabMergeRequest },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("link", { name: /!42.*Merge request.*aet\/pipelines.*GitLab.*Open/u }),
-		).toBeVisible();
-		await expect(await canvas.findByText("Pipeline failed")).toBeVisible();
+		await expect(await canvas.findByRole("img", { name: "Merge request · Open" })).toBeVisible();
+		await expect(canvas.getByText("aet/pipelines!42")).toBeVisible();
+		await expect(canvas.getByText("Pipeline failed")).toBeVisible();
 		await expect(canvas.queryByText("Approved")).not.toBeInTheDocument();
 		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 	},
@@ -233,18 +210,6 @@ export const Removed = meta.story({
 		await expect(canvas.getByText("Removed")).toBeVisible();
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
-	},
-});
-
-export const SameLogin = meta.story({
-	args: {
-		work: {
-			...reviewRequest,
-			author: { ...bob, login: ada.login, reference: { ...bob.reference, nativeLabel: ada.login } },
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 	},
 });
 

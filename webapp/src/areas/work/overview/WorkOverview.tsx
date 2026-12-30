@@ -18,7 +18,7 @@ import { OverviewAttention, OverviewSinceLine } from "./OverviewAttention";
 import { OverviewFlows } from "./OverviewFlows";
 import { OverviewMeasures } from "./OverviewMeasures";
 import { OverviewNewcomers } from "./OverviewNewcomers";
-import { OverviewPlaceTable } from "./OverviewPlaceTables";
+import { OverviewPlaces } from "./OverviewPlaceTables";
 import { OverviewPractices } from "./OverviewPractices";
 import { OverviewReviewing } from "./OverviewReviewing";
 import { OverviewWork } from "./OverviewWork";
@@ -54,9 +54,10 @@ const COLUMN = "contents @5xl:block @5xl:min-w-0 @5xl:space-y-8";
 
 /**
  * The overview of a workspace, a repository, a team or a channel: one component, and the data
- * decides which blocks it has. It reads from top to bottom: what needs
- * the reader, who works on what, what is open and for how long, what the reviews of Hephaestus
- * found, how long a merge takes, then code reviews, new contributors, releases and the year.
+ * decides which blocks it has. It reads from top to bottom: what needs the reader and what
+ * happened since the last visit, who works on what, what is open and for how long and how long a
+ * merge takes beside code reviews, new contributors and the counts of each tool, then what the
+ * reviews of Hephaestus found, releases, the year, and the repositories and channels.
  * Every number and every mark opens the work behind it through the links that the page passes
  * in. It renders no header, no picker and no drawer of its own.
  */
@@ -90,24 +91,57 @@ export function WorkOverview({
 	for (const entry of attention) {
 		attentionCount += entry.count;
 	}
+	const practices =
+		page && overview.practices !== undefined && overview.practices.rows.length > 0
+			? overview.practices
+			: undefined;
+	const problemCount = openProblems(practices);
 	return (
 		<div className="@container space-y-8">
 			<Period label={overview.period.label} coverage={overview.coverage} listLink={listLink} />
-			{attention.length > 0 && (
-				<Section
-					size={size}
-					title={<Counted title="Needs your attention" count={attentionCount} />}
-				>
-					<OverviewAttention attention={attention} listLink={listLink} />
-				</Section>
+			{(attention.length > 0 || since !== undefined) && (
+				<div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+					{attention.length > 0 && (
+						<Section
+							size={size}
+							className="w-full @4xl:w-auto"
+							title={<Counted title="Needs your attention" count={attentionCount} />}
+						>
+							<OverviewAttention attention={attention} listLink={listLink} />
+						</Section>
+					)}
+					{since !== undefined && (
+						<div className="min-w-0 flex-1 basis-full @4xl:basis-0 @4xl:pb-3.5">
+							<OverviewSinceLine since={since} listLink={listLink} />
+						</div>
+					)}
+				</div>
 			)}
-			{since && <OverviewSinceLine since={since} listLink={listLink} />}
 			{page && people !== undefined && (
 				<Section size={size} title="People">
 					{people}
 				</Section>
 			)}
 			<Columns overview={overview} page={page} size={size} {...links} />
+			{practices !== undefined && (
+				<Section
+					size={size}
+					title={
+						<Counted
+							title="Review results"
+							count={problemCount}
+							unit={problemCount === 1 ? "open problem" : "open problems"}
+						/>
+					}
+				>
+					<OverviewPractices
+						practices={practices}
+						previous={overview.period.previous}
+						problemsLink={links.problemsLink}
+						itemLink={links.itemLink}
+					/>
+				</Section>
+			)}
 			{children}
 			{page && overview.releases && overview.releases.milestones.length > 0 && (
 				<Releases releases={overview.releases} size={size} listLink={listLink} />
@@ -136,25 +170,28 @@ export function WorkOverview({
 					</ul>
 				</Section>
 			)}
-			{overview.places?.map((table) => (
-				<Section
-					key={table.key}
-					size={size}
-					title={<Counted title={table.title} count={table.total} provider={table.provider} />}
-				>
-					<OverviewPlaceTable table={table} {...links} />
-				</Section>
-			))}
+			{overview.places !== undefined && <OverviewPlaces tables={overview.places} {...links} />}
 		</div>
 	);
 }
 
 type Size = "lg" | "md";
 
+function openProblems(practices: WorkOverviewData["practices"]): number {
+	let count = 0;
+	for (const row of practices?.rows ?? []) {
+		count += row.elsewhere;
+		for (const open of Object.values(row.open)) {
+			count += open;
+		}
+	}
+	return count;
+}
+
 /**
- * The blocks that stand in two columns on a wide surface: what is open, the review results and
- * the time to merge beside code reviews, new contributors and the other counts. A side that has
- * nothing gives its room to the other.
+ * The blocks that stand in two columns on a wide surface: what is open and the time to merge
+ * beside code reviews, new contributors and the other counts. A side that has nothing gives its
+ * room to the other.
  */
 function Columns({
 	overview,
@@ -162,11 +199,7 @@ function Columns({
 	size,
 	...links
 }: { overview: WorkOverviewData; page: boolean; size: Size } & OverviewLinks) {
-	const { listLink, itemLink, problemsLink } = links;
-	const practices =
-		page && overview.practices !== undefined && overview.practices.rows.length > 0
-			? overview.practices
-			: undefined;
+	const { listLink } = links;
 	const flows = overview.flows ?? [];
 	const openWork = overview.openWork ?? [];
 	const reviewing = page ? overview.reviewing : undefined;
@@ -176,20 +209,13 @@ function Columns({
 			: undefined;
 	const counted = page ? (overview.measures ?? []) : [];
 	const measures = counted.some(({ total }) => total > 0) ? counted : [];
-	const main = openWork.length > 0 || practices !== undefined || flows.length > 0;
+	const main = openWork.length > 0 || flows.length > 0;
 	const side = reviewing !== undefined || newcomers !== undefined || measures.length > 0;
 	if (!main && !side) {
 		return null;
 	}
 	const both = main && side;
 	const column = both ? COLUMN : "space-y-8";
-	let problemCount = 0;
-	for (const row of practices?.rows ?? []) {
-		problemCount += row.elsewhere;
-		for (const count of Object.values(row.open)) {
-			problemCount += count;
-		}
-	}
 	return (
 		<div className={both ? TWO_COLUMNS : undefined}>
 			{main && (
@@ -197,25 +223,6 @@ function Columns({
 					{openWork.map((open) => (
 						<OpenWork key={open.key} open={open} size={size} {...links} />
 					))}
-					{practices !== undefined && (
-						<Section
-							size={size}
-							title={
-								<Counted
-									title="Review results"
-									count={problemCount}
-									unit={problemCount === 1 ? "open problem" : "open problems"}
-								/>
-							}
-						>
-							<OverviewPractices
-								practices={practices}
-								previous={overview.period.previous}
-								problemsLink={problemsLink}
-								itemLink={itemLink}
-							/>
-						</Section>
-					)}
 					{flows.length > 0 && (
 						<Section size={size} title="Time to merge">
 							<OverviewFlows
@@ -372,23 +379,13 @@ function Counted({
 	title,
 	count,
 	unit,
-	provider,
 }: {
 	title: string;
 	count: number;
 	unit?: string;
-	/** The tool whose word the title is, where two tools use the same word: "Projects". */
-	provider?: string;
 }): ReactNode {
-	const Icon = useWorkGlyph("tool", provider);
 	return (
 		<>
-			{provider !== undefined && (
-				<>
-					<Icon aria-hidden className="me-2 inline size-4.5 align-[-0.15em]" />
-					<span className="sr-only">{byProvider.get(provider)?.name ?? provider} </span>
-				</>
-			)}
 			{title}
 			<span className="ms-2 font-normal text-muted-foreground tabular-nums">
 				{formatNumber(count)}

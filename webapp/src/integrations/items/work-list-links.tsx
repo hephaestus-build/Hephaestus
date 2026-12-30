@@ -4,27 +4,32 @@ import type { ItemLinks, NativeWorkProps } from "@/integrations/define-integrati
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { firstNonBlank, hasText } from "@/lib/text";
-import type { WorkListItem } from "./work-list-item";
+import type { WorkListItem, WorkPerson } from "./work-list-item";
 
+export function workPeople(
+	item: WorkListItem | undefined,
+	role: WorkPerson["role"],
+	personLink: ItemLinks["personLink"],
+) {
+	const people = item?.people.filter(({ person }) => isAvailableReference(person.account)) ?? [];
+	return people
+		.filter((entry) => entry.role === role)
+		.map(({ person }) => (
+			<InlineLink
+				key={person.key}
+				render={hasText(person.key) ? personLink?.(person.key) : undefined}
+				tone="inherit"
+			>
+				<bdi>{person.name}</bdi>
+			</InlineLink>
+		));
+}
 /** Use the keys that came with this row. A tool login or project path is not a workspace address. */
 export function workListLinks(
 	item: WorkListItem | undefined,
 	{ personLink, placeLink }: ItemLinks,
 ) {
-	const people = item?.people.filter(({ person }) => isAvailableReference(person.account)) ?? [];
-	function roleLinks(role: string) {
-		return people
-			.filter((entry) => entry.role === role)
-			.map(({ person }) => (
-				<InlineLink
-					key={person.key}
-					render={hasText(person.key) ? personLink?.(person.key) : undefined}
-					tone="inherit"
-				>
-					<bdi>{person.name}</bdi>
-				</InlineLink>
-			));
-	}
+	const roleLinks = (role: WorkPerson["role"]) => workPeople(item, role, personLink);
 	const reviewers = roleLinks("reviewer");
 	const assignees = roleLinks("assignee");
 	return {

@@ -90,7 +90,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 							</span>
 						)}
 						{activity?.replyCount !== undefined && <span>{replyCount(activity.replyCount)}</span>}
-						{last && (
+						{props.hideTime !== true && last && (
 							<span>
 								Active <Timestamp time={last} now={now} />
 							</span>

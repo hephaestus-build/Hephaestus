@@ -16,7 +16,17 @@ export const adapter = {
 			null
 		);
 	},
-	activityMeasures: [{ kind: "docs.document", label: "Documents" }],
+	activityMeasures: [
+		{
+			kind: "docs.document",
+			label: "Documents",
+			columns: [
+				{ key: "title", label: "Document" },
+				{ key: "author", label: "Author" },
+				{ key: "updated", label: "Updated" },
+			],
+		},
+	],
 	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "OUTLINE",
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",

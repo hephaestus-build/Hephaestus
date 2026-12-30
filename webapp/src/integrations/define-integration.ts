@@ -61,7 +61,21 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 	};
 }
 
+export interface WorkColumn {
+	key:
+		| "title"
+		| "author"
+		| "reviewer"
+		| "assignee"
+		| "comments"
+		| "milestone"
+		| "opened"
+		| "updated";
+	label: string;
+}
+
 export interface ActivityMeasure {
+	columns?: readonly WorkColumn[];
 	eventLabels?: Readonly<Record<string, string>>;
 	icon?: Glyph;
 	kind: string;
@@ -130,6 +144,8 @@ export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLi
 	size: "reference" | "row" | "card";
 	link?: ReactElement;
 	hidePlace?: boolean;
+	/** The list has a separate time column. */
+	hideTime?: boolean;
 	aside?: ReactNode;
 }
 

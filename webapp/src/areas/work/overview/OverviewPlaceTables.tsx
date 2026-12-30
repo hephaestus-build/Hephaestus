@@ -9,8 +9,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { useWorkGlyph } from "@/integrations/registry";
+import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise } from "@/lib/text";
@@ -23,6 +24,70 @@ import type {
 	OverviewPlaceTable as PlaceTable,
 } from "./work-overview";
 
+export interface OverviewPlacesProps extends Pick<
+	OverviewLinks,
+	"placeLink" | "listLink" | "placesLink"
+> {
+	/** One table per kind that the selection holds, in the tools' order. */
+	tables: readonly PlaceTable[];
+	/** How many rows of a kind to show before the link to all of them. */
+	limit?: number;
+}
+
+/**
+ * The repositories, teams, projects, channels and collections of the selection: one tab per kind,
+ * named as its tool names it, and one set of columns under all of them. Latest activity first,
+ * never ordered by an amount.
+ */
+export function OverviewPlaces({ tables, limit, ...links }: OverviewPlacesProps) {
+	const [first] = tables;
+	if (first === undefined) {
+		return null;
+	}
+	const label = tables.map((table) => table.title).join(", ");
+	if (tables.length === 1) {
+		return (
+			<section aria-label={label} className="space-y-3">
+				<h2 className="text-lg font-semibold">
+					<Kind table={first} />
+				</h2>
+				<OverviewPlaceTable table={first} limit={limit} {...links} />
+			</section>
+		);
+	}
+	return (
+		<Tabs defaultValue={first.key} className="gap-3">
+			<TabsList variant="line" aria-label={label}>
+				{tables.map((table) => (
+					<TabsTrigger key={table.key} value={table.key}>
+						<Kind table={table} />
+					</TabsTrigger>
+				))}
+			</TabsList>
+			{tables.map((table) => (
+				<TabsContent key={table.key} value={table.key}>
+					<OverviewPlaceTable table={table} limit={limit} {...links} />
+				</TabsContent>
+			))}
+		</Tabs>
+	);
+}
+
+/** A kind in its tool's word with the tool's mark, because two tools can use the same word. */
+function Kind({ table }: { table: PlaceTable }) {
+	const Icon = useWorkGlyph("tool", table.provider);
+	return (
+		<>
+			<Icon aria-hidden className="size-4 shrink-0" />
+			<span className="sr-only">{byProvider.get(table.provider)?.name ?? table.provider} </span>
+			{table.title}
+			<span className="font-normal text-muted-foreground tabular-nums">
+				{formatNumber(table.total)}
+			</span>
+		</>
+	);
+}
+
 export interface OverviewPlaceTableProps extends Pick<
 	OverviewLinks,
 	"placeLink" | "listLink" | "placesLink"
@@ -33,42 +98,56 @@ export interface OverviewPlaceTableProps extends Pick<
 }
 
 /**
- * The repositories, or the channels, or another kind of one tool, with the latest activity first
- * and never ordered by an amount: one row each with its activity of the last twelve weeks, what
- * is open, where a review is requested, and who was there. On a narrow surface a row is two lines.
+ * One kind of one tool: a row for each place with what is open there, where a review is
+ * requested, its activity of the last twelve weeks and who was there. A column that the kind
+ * does not have is left out, and the others keep their width, so they stand at the same place
+ * under every tab. On a narrow surface a row is two lines.
  */
 export function OverviewPlaceTable({
 	table,
-	limit = 5,
+	limit = 8,
 	placeLink,
 	listLink,
 	placesLink,
 }: OverviewPlaceTableProps) {
 	const rows = table.rows.slice(0, limit);
 	const reviews = table.rows.some((row) => row.reviewRequested !== undefined);
+	const people = table.rows.some((row) => row.peopleCount !== undefined);
 	const name = capitalise(table.noun.one);
 	if (rows.length === 0) {
 		return <p className="text-sm text-muted-foreground">No {table.noun.many}</p>;
 	}
 	return (
 		<div className="@container space-y-2">
-			<ul aria-label={table.title} className="divide-y divide-border @2xl:hidden">
+			<ul aria-label={table.title} className="divide-y divide-border @3xl:hidden">
 				{rows.map((place) => (
 					<li key={place.key} className="py-2.5 first:pt-0">
 						<PlaceLine table={table} place={place} placeLink={placeLink} listLink={listLink} />
 					</li>
 				))}
 			</ul>
-			<div className="hidden @2xl:block">
+			<div className="hidden @3xl:block">
 				<Table aria-label={table.title}>
 					<TableHeader>
 						<TableRow variant="static">
-							<TableHead pinned>{name}</TableHead>
-							<TableHead numeric>Activity (12 weeks)</TableHead>
-							{table.openLabel !== undefined && <TableHead numeric>{table.openLabel}</TableHead>}
-							{reviews && <TableHead numeric>Review requested</TableHead>}
-							<TableHead>Active people</TableHead>
-							<TableHead>Last activity</TableHead>
+							<TableHead pinned className="w-full">
+								{name}
+							</TableHead>
+							{table.openLabel !== undefined && (
+								<TableHead numeric className={NUMBER}>
+									{table.openLabel}
+								</TableHead>
+							)}
+							{reviews && (
+								<TableHead numeric className={NUMBER}>
+									Review requested
+								</TableHead>
+							)}
+							<TableHead numeric className={ACTIVITY}>
+								Activity (12 weeks)
+							</TableHead>
+							{people && <TableHead className={PEOPLE}>Active people</TableHead>}
+							<TableHead className={LAST}>Last activity</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
@@ -77,6 +156,7 @@ export function OverviewPlaceTable({
 								key={place.key}
 								table={table}
 								reviews={reviews}
+								people={people}
 								place={place}
 								placeLink={placeLink}
 								listLink={listLink}
@@ -95,6 +175,12 @@ export function OverviewPlaceTable({
 		</div>
 	);
 }
+
+// The name takes the room that is left, so these columns stand at the same place under every tab.
+const NUMBER = "w-40 min-w-40";
+const ACTIVITY = "w-48 min-w-48";
+const PEOPLE = "w-36 min-w-36";
+const LAST = "w-40 min-w-40";
 
 /** A repository, channel or team by its own name with its tool's mark, as a column heading or a row names it. */
 export function PlaceName({ reference }: { reference: ProviderReference }) {
@@ -176,8 +262,16 @@ function PlaceLine({ table, place, placeLink, listLink }: RowProps) {
 	);
 }
 
-function PlaceRow({ table, reviews, place, placeLink, listLink }: RowProps & { reviews: boolean }) {
+function PlaceRow({
+	table,
+	reviews,
+	people,
+	place,
+	placeLink,
+	listLink,
+}: RowProps & { reviews: boolean; people: boolean }) {
 	const { total, label } = weeksOf(place);
+	const faces = (place.people ?? []).slice(0, 3);
 	return (
 		<TableRow>
 			<TableCell pinned>
@@ -191,14 +285,6 @@ function PlaceRow({ table, reviews, place, placeLink, listLink }: RowProps & { r
 						</span>
 					)}
 				</div>
-			</TableCell>
-			<TableCell numeric>
-				<span className="inline-flex items-center justify-end gap-2">
-					<span className={total === 0 ? "text-muted-foreground" : undefined}>
-						{formatNumber(total)}
-					</span>
-					<Spark values={place.weeks} label={label} lastOpen />
-				</span>
 			</TableCell>
 			{table.openLabel !== undefined && (
 				<TableCell numeric>
@@ -228,25 +314,36 @@ function PlaceRow({ table, reviews, place, placeLink, listLink }: RowProps & { r
 					)}
 				</TableCell>
 			)}
-			<TableCell>
-				{place.peopleCount > 0 && (
-					<span className="flex items-center gap-1">
-						{place.people.slice(0, 3).map((person) => (
-							<ItemReference
-								key={person.id}
-								to={person.reference}
-								level="mark"
-								interactive={false}
-							/>
-						))}
-						{place.peopleCount > 3 && (
-							<span className="text-xs text-muted-foreground tabular-nums">
-								+{formatNumber(place.peopleCount - 3)}
-							</span>
-						)}
+			<TableCell numeric>
+				<span className="inline-flex items-center justify-end gap-2">
+					<span className={total === 0 ? "text-muted-foreground" : undefined}>
+						{formatNumber(total)}
 					</span>
-				)}
+					<Spark values={place.weeks} label={label} lastOpen />
+				</span>
 			</TableCell>
+			{people && (
+				<TableCell>
+					{place.peopleCount !== undefined && place.peopleCount > 0 && (
+						<span className="flex items-center gap-1">
+							{faces.map((person) => (
+								<ItemReference
+									key={person.id}
+									to={person.reference}
+									level="mark"
+									interactive={false}
+								/>
+							))}
+							{place.peopleCount > faces.length && (
+								<span className="text-xs text-muted-foreground tabular-nums">
+									{faces.length > 0 && "+"}
+									{formatNumber(place.peopleCount - faces.length)}
+								</span>
+							)}
+						</span>
+					)}
+				</TableCell>
+			)}
 			<TableCell className="text-muted-foreground">
 				<RelativeTime value={place.lastActivityAt} />
 			</TableCell>

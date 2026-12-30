@@ -60,7 +60,7 @@ export function WorkSummary(props: NativeWorkProps) {
 	const listed = "tool" in data ? data : undefined;
 	const item = "isDraft" in data ? data : undefined;
 
-	const updatedAt = listed?.lastEventAt ?? item?.updatedAt;
+	const updatedAt = props.hideTime === true ? undefined : (listed?.lastEventAt ?? item?.updatedAt);
 	const { status, Icon, noun } = rowState(props);
 	const number = reference.nativeLabel;
 	const title = firstNonBlank(reference.title, number) ?? noun;

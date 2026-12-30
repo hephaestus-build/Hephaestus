@@ -74,7 +74,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 						)}
 						{links.author}
 						{author !== undefined && <bdi>{author}</bdi>}
-						{last && (
+						{props.hideTime !== true && last && (
 							<span>
 								Active <Timestamp at={last} now={now} />
 							</span>

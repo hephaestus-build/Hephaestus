@@ -9,9 +9,33 @@ export const adapter = {
 	partLabel: (anchor, { gitlab }) =>
 		filePartLabel(anchor, gitlab?.work.type === "PULL_REQUEST" ? gitlab.changes : undefined),
 	activityMeasures: [
-		{ kind: "scm.pull_request", label: "Merge requests", state: "OPEN" },
+		{
+			kind: "scm.pull_request",
+			label: "Merge requests",
+			columns: [
+				{ key: "title", label: "Merge request" },
+				{ key: "author", label: "Author" },
+				{ key: "assignee", label: "Assignees" },
+				{ key: "reviewer", label: "Reviewers" },
+				{ key: "comments", label: "Comments" },
+				{ key: "updated", label: "Updated" },
+			],
+			state: "OPEN",
+		},
 		{ kind: "scm.pull_request_review", label: "Approvals", state: "APPROVED" },
-		{ kind: "scm.issue", label: "Issues", state: "OPEN" },
+		{
+			kind: "scm.issue",
+			label: "Issues",
+			columns: [
+				{ key: "title", label: "Issue" },
+				{ key: "author", label: "Author" },
+				{ key: "assignee", label: "Assignees" },
+				{ key: "milestone", label: "Milestone" },
+				{ key: "comments", label: "Comments" },
+				{ key: "updated", label: "Updated" },
+			],
+			state: "OPEN",
+		},
 	],
 	provider: "GITLAB",
 	publicHost: "gitlab.com",
