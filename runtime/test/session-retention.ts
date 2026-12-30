@@ -193,3 +193,32 @@ for (const raw of opened) {
 // is younger than the limit and stays.
 assert.equal(world.stored().split("Noted Remember old").length, 1);
 console.log("ok a conversation in use");
+
+// What a tool returned ends at its own, shorter limit. The messages and the notes stay.
+world.retention = { messages: ago(386), copies: ago(30), next: soon() };
+await accepted(world.say("9", "Remember this", "this"));
+await world.until("the answer that rests on a tool", async () => counts("9", 2));
+// The note has these words, and so has each transcript that holds the call.
+const places = () => world.stored().split("Noted Remember this").length - 1;
+assert.ok(places() > 1);
+world.retention = {
+	messages: ago(386),
+	copies: new Date().toISOString(),
+	next: "2100-01-01T00:00:00Z",
+};
+const asked = () =>
+	world.calls.filter((one) => one.op === "retention" && one.owner.includes(world.mentor("9")))
+		.length;
+const first = asked();
+await world.until("the next date", () => asked() > first);
+await accepted(world.say("9", "Hello", "hello"));
+await world.until("the next answer", async () => counts("9", 4));
+assert.equal(places(), 1);
+assert.deepEqual(await words("9"), [
+	"Remember this",
+	"You said: Remember this",
+	"Hello",
+	"You said: Hello",
+]);
+assert.deepEqual(await notes("9"), ["this"]);
+console.log("ok a copy ends before the conversation");

@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
@@ -42,11 +43,13 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver.ConnectionRef;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelVisibility;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
@@ -57,6 +60,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
@@ -64,6 +68,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -182,6 +187,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageEventRepository usageEvents;
+
+    @Autowired
+    private LlmUsageRepricingSweeper repricing;
+
+    @Autowired
+    private InstanceLlmSettingsRepository egressSettings;
 
     @Autowired
     private WorkspaceLlmConnectionRepository workspaceConnections;

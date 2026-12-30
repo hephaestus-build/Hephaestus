@@ -107,9 +107,10 @@ class ReviewRequestAdmission {
                             "You asked for as many reviews in the last hour as one person may. Try again later.",
                             ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
             } else {
-                policy.refusal(workspace, request.itemId(), requester).ifPresent(reason -> {
-                    throw new ReviewRequestRefused(reason);
-                });
+                policy.refusal(workspace, request.itemId(), requester, request.question() != null)
+                        .ifPresent(reason -> {
+                            throw new ReviewRequestRefused(reason);
+                        });
             }
         }
         if (!workspace.active())
