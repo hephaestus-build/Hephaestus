@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.OWNED_BY_PERSON;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -86,6 +87,11 @@ public class GitLabProjectProcessor {
                 project.fullPath(), Objects.requireNonNullElse(project.name(), project.fullPath()), project.webUrl());
         patch.put("description", project.description());
         patch.put("organization_id", organizationId);
+        if (project.group() != null) {
+            patch.put(OWNED_BY_PERSON, false);
+        } else if (organizationId == null) {
+            patch.put(OWNED_BY_PERSON, true);
+        }
         patch.put("is_archived", Boolean.TRUE.equals(project.archived()));
         patch.put("is_disabled", false);
         var branch = project.repository() == null ? null : project.repository().rootRef();

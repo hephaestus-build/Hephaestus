@@ -3385,7 +3385,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldLeaveOutARepositoryWhenTheTeamHidesItsContributions() {
             Repository gadgets = repository("activity-org/gadgets", true);
             teamRepositoryPermissionRepository.save(
-                    new TeamRepositoryPermission(web, gadgets, TeamRepositoryPermission.PermissionLevel.WRITE));
+                    // As for a GitLab group, whose permission is unknown.
+                    new TeamRepositoryPermission(web, gadgets, null));
             PullRequest inWidgets = pullRequest(zoe, monitored, work -> work);
             PullRequest inGadgets = pullRequest(zoe, gadgets, work -> work);
             record(

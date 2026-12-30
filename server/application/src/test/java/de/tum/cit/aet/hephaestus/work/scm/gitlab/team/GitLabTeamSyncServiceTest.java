@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -90,6 +91,9 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
 
     @Mock
     private GitLabTeamProcessor teamProcessor;
+
+    @Mock
+    private RepositoryRepository repositoryRepository;
 
     private GitLabTeamSyncService service;
     private ClientResponseField nodes;
@@ -262,6 +266,23 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         assertThat(result).isEqualTo(new GitLabTeamSyncService.Result(4, true));
         assertThat(asked.subList(2, asked.size()))
                 .containsExactlyInAnyOrder(ROOT, ROOT + "/team-101", ROOT + "/team-102", ROOT + "/team-103");
+    }
+
+    @Test
+    void shouldStoreTheProjectsOfAGroupWithoutAPermissionThatGitLabDoesNotName() {
+        listSubteams(0);
+        answerMembers(path -> true);
+        Repository project = new Repository();
+        project.setId(12L);
+        when(repositoryRepository.findAllByOrganizationAndProvider(ROOT, 7L, PROVIDER_ID))
+                .thenReturn(List.of(project));
+
+        service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
+
+        assertThat(team.getRepoPermissions()).singleElement().satisfies(held -> {
+            assertThat(held.getRepository()).isSameAs(project);
+            assertThat(held.getPermission()).isNull();
+        });
     }
 
     /** The connected group is a team, and GitLab lists {@code count} teams below it, from {@code team-101} on. */
@@ -486,7 +507,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         return new GitLabTeamSyncService(
                 teamRepository,
                 mock(TeamMembershipRepository.class),
-                mock(RepositoryRepository.class),
+                repositoryRepository,
                 graphQlClientProvider,
                 responseHandler,
                 teamProcessor,

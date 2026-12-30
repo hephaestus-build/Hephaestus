@@ -164,6 +164,26 @@ class RepositoryConnectionMigrationTest {
             UPDATE repository_to_monitor SET proof_connection_id=981034,proof_access_generation=1 WHERE id=981015;
             INSERT INTO gitlab_item_retry(workspace_id,monitor_id,kind,iid,last_attempt_at)
             VALUES (981015,981015,'ISSUE',2,now()),(981014,981014,'ISSUE',2,now());
+            INSERT INTO organization(id,provider_id,native_id,login) VALUES (981301,981003,79,'jo'),(981302,981003,80,'ann');
+            INSERT INTO "user"(provider_id,native_id,login,type) VALUES (981003,80,'ann','USER');
+            INSERT INTO repository(id,provider_id,native_id,name_with_owner,organization_id,is_private,is_archived,is_disabled)
+            VALUES (981301,981001,95,'lab/taken~95',981001,true,false,false),
+                   (981302,981001,96,'Lab/Taken',981001,true,false,false),
+                   (981303,981002,97,'lab/taken',981002,true,false,false),
+                   (981304,981001,98,rpad('lab/p',129,'p')||'~98',981001,true,false,false),
+                   (981305,981001,99,rpad('Lab/P',129,'P')||'/api',981001,true,false,false),
+                   (981306,981001,100,'lab/left~100',981001,true,false,false),
+                   (981307,981003,101,'lab/tool',981003,true,false,false),
+                   (981308,981003,102,'jo/moved',981003,true,false,false),
+                   (981309,981003,103,'jo/left~103',981003,true,false,false),
+                   (981310,981003,104,'jo/own',981301,true,false,false),
+                   (981311,981003,105,'ann/own',981302,true,false,false),
+                   (981312,981001,106,'jo/none',NULL,true,false,false);
+            INSERT INTO team(id,provider_id,native_id,organization_id,name,privacy) OVERRIDING SYSTEM VALUE
+            VALUES (981301,981001,95,981001,'group','VISIBLE'),(981302,981003,96,981003,'team','VISIBLE'),
+                   (981303,981003,97,981302,'team','VISIBLE');
+            INSERT INTO team_repository_permission(team_id,repository_id,permission)
+            VALUES (981301,981301,'WRITE'),(981302,981101,'WRITE');
             """);
         seedResults(owner);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
@@ -191,6 +211,17 @@ class RepositoryConnectionMigrationTest {
                 """);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT team_id || ':' || COALESCE(permission, 'unknown') FROM team_repository_permission ORDER BY team_id
+                """)).containsExactly("981301:unknown", "981302:WRITE");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT repository_id || ':' || ambiguous FROM repository_path
+                WHERE repository_id BETWEEN 981301 AND 981312 ORDER BY repository_id
+                """))
+                .as(
+                        "a taken path is ambiguous for both, and only a proven organization or group keeps the path that it owns")
+                .containsExactly(
+                        "981301:true", "981302:true", "981303:false", "981305:true", "981306:true", "981307:false");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT id::text FROM issue WHERE id BETWEEN 982001 AND 982006 AND discussion_read_whole IS FALSE ORDER BY id
                 """)).containsExactly("982001", "982002", "982005");

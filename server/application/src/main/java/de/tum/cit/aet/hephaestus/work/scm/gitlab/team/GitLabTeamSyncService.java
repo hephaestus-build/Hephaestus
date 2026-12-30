@@ -895,8 +895,7 @@ public class GitLabTeamSyncService {
 
             for (Repository repo : repos) {
                 if (!existingRepoIds.contains(repo.getId())) {
-                    team.addRepoPermission(
-                            new TeamRepositoryPermission(team, repo, TeamRepositoryPermission.PermissionLevel.WRITE));
+                    team.addRepoPermission(new TeamRepositoryPermission(team, repo, null));
                 }
             }
 
