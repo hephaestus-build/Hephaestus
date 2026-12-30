@@ -26,7 +26,7 @@ const lowerFirst = (text: string) => `${text.charAt(0).toLowerCase()}${text.slic
  * One card per connected tool, each with the tool's own counts of the period: the first count
  * large over its chart by day, the others in one line, and the latest day with a count. The cards
  * have one height and one header, and stand in the order of the registry of the tools, never in
- * an order of their counts. The name of the tool opens the detail of its counts. No card adds two
+ * an order of their counts. They share the width of their container: as many in a row as fit. The name of the tool opens the detail of its counts. No card adds two
  * counts, and no card stands for a tool without a count.
  */
 export function OverviewToolCards({
@@ -44,7 +44,7 @@ export function OverviewToolCards({
 		(a, b) => place(a) - place(b),
 	);
 	return (
-		<div className="grid grid-cols-[repeat(auto-fit,minmax(14rem,24rem))] gap-4">
+		<div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-4">
 			{tools.map((provider) => (
 				<ToolCard
 					key={provider}

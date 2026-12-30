@@ -9,6 +9,7 @@ import { TOOL_NAMES, toolCardNames } from "@/stories/overview-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
+import { TOOLS } from "@/stories/world/world-types";
 
 import { WorkOverview } from "./WorkOverview";
 
@@ -119,18 +120,68 @@ export const AllCharts = meta.story({
 
 const EVERY_BLOCK = worldOverview(WORLD);
 
-/** The read gives the counts of the tools in another order: the cards keep the order of the registry. */
+/**
+ * The cards of five tools share the width of the page: the first row holds `inFirstRow` cards and
+ * ends where the page ends.
+ */
+async function expectCardsFillTheRow(page: HTMLElement, inFirstRow: number) {
+	const cards = [...page.querySelectorAll<HTMLElement>("[data-slot=card]")];
+	const row = cards[0]?.parentElement?.getBoundingClientRect();
+	const boxes = cards.map((card) => card.getBoundingClientRect());
+	const first = boxes.filter(({ top }) => top === boxes[0]?.top);
+	await expect(cards).toHaveLength(5);
+	await expect(first).toHaveLength(inFirstRow);
+	await expect(Math.round(first.at(-1)?.right ?? 0)).toBe(Math.round(row?.right ?? -1));
+	await expect(new Set(boxes.map(({ width }) => Math.round(width))).size).toBe(1);
+}
+
+/**
+ * The read gives the counts of the tools in another order: the cards keep the order of the
+ * registry. On a desktop the five cards stand in one row.
+ */
 export const ToolCardsInRegistryOrder = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			overview: { ...EVERY_BLOCK, measures: [...(EVERY_BLOCK.measures ?? [])].reverse() },
+			overview: {
+				...EVERY_BLOCK,
+				measures: [...TOOLS]
+					.reverse()
+					.flatMap((tool) =>
+						(EVERY_BLOCK.measures ?? []).filter(({ provider }) => provider === tool),
+					),
+			},
 		},
 	},
 	play: async ({ canvasElement }) => {
 		const names = toolCardNames(canvasElement);
-		await expect(names.length).toBeGreaterThan(3);
-		await expect(names).toEqual(TOOL_NAMES.filter((name) => names.includes(name)));
+		await expect(names).toEqual(TOOL_NAMES);
+		await expectCardsFillTheRow(canvasElement, 5);
+	},
+});
+
+/** The widest page is no wider than a desktop: the cards stay in one row. */
+export const ToolCardsWide = meta.story({
+	globals: { viewport: { value: "wide" } },
+	play: async ({ canvasElement }) => {
+		await expectCardsFillTheRow(canvasElement, 5);
+	},
+});
+
+/** A tablet: three cards in a row, each as wide as a third of the page. */
+export const ToolCardsTablet = meta.story({
+	globals: { viewport: { value: "tablet" } },
+	play: async ({ canvasElement }) => {
+		await expectCardsFillTheRow(canvasElement, 3);
+	},
+});
+
+/** A phone: one card in a row. */
+export const ToolCardsPhone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	play: async ({ canvasElement }) => {
+		await expectCardsFillTheRow(canvasElement, 1);
+		await expectNoPageOverflow();
 	},
 });
 
