@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { use, useId, type ReactNode } from "react";
+import { WorkLink } from "@/components/patterns/details/WorkLink";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
 import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
@@ -111,13 +112,7 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 					{hasText(itemId) && (
 						<InlineLink
 							tone="prose"
-							render={
-								<Link
-									to="/w/$workspaceSlug/feedback/$itemId"
-									params={{ workspaceSlug: workspace, itemId }}
-									preload={false}
-								/>
-							}
+							render={<WorkLink workspaceSlug={workspace} itemId={itemId} hash="feedback" />}
 						>
 							Your feedback on this work
 						</InlineLink>

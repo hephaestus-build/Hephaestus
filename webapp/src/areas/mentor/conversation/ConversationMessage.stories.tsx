@@ -180,8 +180,8 @@ export const FeedbackLinks = meta.story({
 		// Only the problem and the feedback name an item in the conversation entry.
 		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
 		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
-			"/w/aet/feedback/421",
-			"/w/aet/feedback/433",
+			"/w/aet/work/items/421#feedback",
+			"/w/aet/work/items/433#feedback",
 		]);
 
 		const work = within(await canvas.findByRole("figure"));
@@ -212,7 +212,7 @@ export const ObservationOnWork = meta.story({
 		await expect(search.observationWork).toBe("418");
 		await expect(canvas.getByRole("link", { name: "Your feedback on this work" })).toHaveAttribute(
 			"href",
-			"/w/aet/feedback/418",
+			"/w/aet/work/items/418#feedback",
 		);
 
 		await expect(await canvas.findByText(header.source.title)).toBeVisible();
@@ -326,7 +326,7 @@ export const UnavailableLink = meta.story({
 		await expect(canvas.getByText(/explained its decision well/u)).toBeVisible();
 		const links = canvas.getAllByRole("link", { name: "Your feedback on this work" });
 		await expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
-			"/w/aet/feedback/433",
+			"/w/aet/work/items/433#feedback",
 		]);
 	},
 });

@@ -2,7 +2,6 @@ import type { ComponentProps } from "react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { withStandardPage } from "@/stories/decorators";
-import { document as reviewedDocument } from "@/stories/practice-profile-story-mock-data";
 
 import {
 	expectNoPageOverflow,
@@ -13,7 +12,7 @@ import {
 import { ItemReviewsExample } from "@/stories/feedback-rows";
 import { detailReviews } from "@/stories/practice-detail-story-mock-data";
 
-import { ItemFeedbackPage } from "./ItemFeedbackPage";
+import { ItemFeedback } from "./ItemFeedback";
 
 /** The reviews the route reads, which it draws into the page. */
 type ReviewFeedState = ComponentProps<typeof ItemReviewsExample>["feed"];
@@ -36,11 +35,9 @@ const failedFeed = {
 /** The reviews and the work they are of, as the route reads them: the reader may answer. */
 const meta = preview.meta({
 	decorators: [withStandardPage],
-	component: ItemFeedbackPage,
-	tags: ["page"],
+	component: ItemFeedback,
 	parameters: { layout: "fullscreen" },
 	args: {
-		item: detailReviews[0]?.review.item,
 		answerable: true,
 		reviews: <ItemReviewsExample feed={readyFeed} answerable />,
 	},
@@ -53,15 +50,6 @@ const meta = preview.meta({
 /** Read the effects of a disagreement before you decide how to respond. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		// The reader arrives from a comment on the work, so the page names which work it is.
-		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Your feedback on pull request #902" }),
-		).toBeVisible();
-		await expect(
-			canvas.getAllByRole("link", {
-				name: /Move the practice loader into the catalogue package.*#902/u,
-			})[0],
-		).toHaveAttribute("href", "https://github.com/HephaestusTest/practice-validation/pull/902");
 		const help = canvas.getByRole("button", { name: "What happens if I disagree?" });
 		await expect(help).toHaveAttribute("aria-expanded", "false");
 		await userEvent.click(help);
@@ -86,46 +74,11 @@ export const WithProfileLink = meta.story({
 	play: async ({ canvas }) => {
 		const back = canvas.getByRole("link", { name: "See all your feedback" });
 		await expect(back).toHaveAttribute("href", "#practice-profile");
-		await expect(back.getBoundingClientRect().bottom).toBeLessThan(
-			canvas.getByRole("heading", { level: 1 }).getBoundingClientRect().top,
-		);
+		await expect(back).toBeVisible();
 	},
 });
-
-export const Document = meta.story({
-	args: {
-		item: reviewedDocument(20, "How to walk through a release"),
-		reviews: <ItemReviewsExample feed={{ ...readyFeed, reviews: [] }} />,
-		answerable: false,
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Your feedback on this document" }),
-		).toBeVisible();
-		await expect(
-			canvas.getByRole("link", { name: /How to walk through a release/u }),
-		).toHaveAttribute("href", "https://outline.example.com/doc/20");
-	},
-});
-
-export const UnavailableWork = meta.story({
-	args: {
-		item: { id: "45", kind: "design.board", reference: { availability: "UNAVAILABLE" } },
-		reviews: <ItemReviewsExample feed={{ ...readyFeed, reviews: [] }} />,
-		answerable: false,
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("heading", { level: 1, name: "Your feedback on this work" }),
-		).toBeVisible();
-		await expect(canvas.queryByRole("link")).toBeNull();
-		await expect(canvas.queryByText(/board/iu)).toBeNull();
-	},
-});
-
 export const NoReadableResults = meta.story({
 	args: {
-		item: undefined,
 		answerable: false,
 		reviews: <ItemReviewsExample feed={{ ...readyFeed, reviews: [] }} answerable />,
 	},
@@ -142,7 +95,6 @@ export const NoReadableResults = meta.story({
 
 export const Loading = meta.story({
 	args: {
-		item: undefined,
 		answerable: false,
 		reviews: <ItemReviewsExample feed={{ status: "loading" }} answerable />,
 	},
@@ -154,7 +106,6 @@ export const Loading = meta.story({
 
 export const LoadFailed = meta.story({
 	args: {
-		item: undefined,
 		answerable: false,
 		reviews: <ItemReviewsExample feed={failedFeed} answerable />,
 	},

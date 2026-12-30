@@ -1,4 +1,5 @@
 import { useQuery, useQueries } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkResult, VisibleReference } from "@/api/types.gen";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
@@ -7,6 +8,7 @@ import { PageBack } from "@/components/patterns/details/PageBack";
 import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { refKey } from "@/integrations/items/ladder";
 import { useArtwork } from "@/integrations/registry";
@@ -15,6 +17,7 @@ import { entryLabel } from "@/lib/navigation-labels";
 import { panelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+import { PersonalFeedback } from "./-PersonalFeedback";
 
 const relationLabels = new Map([
 	["PARENT", "Part of"],
@@ -32,6 +35,9 @@ export function WorkItem({
 	itemId: string;
 	panel?: boolean;
 }) {
+	const feedback = useLocation({
+		select: (location) => (location.maskedLocation ?? location).hash === "feedback",
+	});
 	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
 	// Each visit checks access to the discussion and the reader’s own review again.
 	const query = useQuery({ ...options, staleTime: 0, gcTime: 0 });
@@ -110,6 +116,15 @@ export function WorkItem({
 					/>
 				) : undefined,
 			status: "ready",
+			feedback:
+				feedback || (outcome && !outcome.reviewedPerson) ? (
+					<Collapsible id="feedback" key={feedback ? "linked" : "closed"} defaultOpen={feedback}>
+						<CollapsibleSummary>Your feedback on this work</CollapsibleSummary>
+						<CollapsibleContent>
+							<PersonalFeedback workspaceSlug={workspaceSlug} itemId={itemId} />
+						</CollapsibleContent>
+					</Collapsible>
+				) : undefined,
 			reference: item.reference,
 			asOf,
 			discussionActors: discussion

@@ -32,6 +32,7 @@ export type WorkItemState = PanelState<{
 	content?: ReactElement;
 	work?: WorkItem;
 	history?: ReactElement;
+	feedback?: ReactElement;
 	review?: Pick<
 		NonNullable<GetWorkItemResponse["outcome"]>,
 		"recordedAt" | "counts" | "reviewedPerson"
@@ -203,6 +204,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 							)}
 						</Section>
 					)}
+					{state.feedback}
 					{state.content && (
 						<Suspense fallback={<Skeleton className="h-16 w-full" />}>{state.content}</Suspense>
 					)}

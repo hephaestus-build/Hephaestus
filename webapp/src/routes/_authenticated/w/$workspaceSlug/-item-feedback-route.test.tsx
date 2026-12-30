@@ -34,6 +34,14 @@ let reads: { workspaceSlug: string; itemId: string }[] = [];
 beforeEach(() => {
 	reads = [];
 	server.use(
+		http.get("*/workspaces/acme/work/items/1902", () =>
+			HttpResponse.json({
+				history: [],
+				item: { ...detailReview.review.item, id: "1902" },
+				asOf: daysBefore(1),
+				relations: [],
+			}),
+		),
 		http.get(REVIEWS_PATH, ({ params }) => {
 			reads.push({ workspaceSlug: String(params.workspaceSlug), itemId: String(params.itemId) });
 			return HttpResponse.json({
@@ -92,7 +100,7 @@ describe("the page a comment on the work links to", () => {
 		renderRouteAt("/w/acme/feedback/1902");
 
 		await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
-		screen.getByRole("heading", { name: "Your feedback on pull request #902" });
+		screen.getByRole("heading", { level: 1, name: /Move the practice loader/u });
 		// The page takes its reviews and the feedback under them from the route, with the controls.
 		screen.getByRole("group", { name: /^Your response to the feedback/u });
 		expect(reads[0]).toStrictEqual({ workspaceSlug: "acme", itemId: "1902" });
@@ -103,7 +111,7 @@ describe("the page a comment on the work links to", () => {
 		{
 			state: "a review without feedback",
 			content: [{ ...ratedReview, feedback: [] }],
-			heading: "Your feedback on pull request #902",
+			heading: "Your feedback on this work",
 		},
 	])("offers no response guide for $state", async ({ content, heading }) => {
 		server.use(

@@ -1,9 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, expect, it } from "vitest";
+import { refText } from "@/integrations/items/ladder";
 
 import { server } from "@/mocks/server";
 import {
+	WORK_ITEM_DETAIL,
 	accountHandlers,
 	instanceHandlers,
 	workspaceHandlers,
@@ -28,7 +30,11 @@ interface PostedLink {
 const POSTED_LINKS: readonly PostedLink[] = [
 	{ url: "/", heading: "Practices", search: {} },
 	{ url: "/w/acme", heading: "Practices", search: {} },
-	{ url: "/w/acme/feedback/101", heading: "Your feedback on this work", search: {} },
+	{
+		url: "/w/acme/feedback/101",
+		heading: refText(WORK_ITEM_DETAIL.item.reference, "named"),
+		search: {},
+	},
 	{ url: "/w/acme/conversation", heading: "Ask Hephaestus", search: {} },
 	{
 		url: "/w/acme/conversation?entry=e0000000-0000-4000-8000-000000000001",

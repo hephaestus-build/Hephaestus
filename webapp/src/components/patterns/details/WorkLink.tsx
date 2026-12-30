@@ -7,9 +7,10 @@ export const WorkWorkspace = createContext<string | undefined>(undefined);
 interface WorkLinkProps extends Omit<ComponentProps<"a">, "href"> {
 	workspaceSlug?: string;
 	itemId: string;
+	hash?: string;
 }
 
-export function WorkLink({ workspaceSlug, itemId, ...props }: WorkLinkProps) {
+export function WorkLink({ workspaceSlug, itemId, hash, ...props }: WorkLinkProps) {
 	const current = use(WorkWorkspace);
 	const slug = workspaceSlug ?? current;
 	const detailLink = useDetailLink();
@@ -23,6 +24,7 @@ export function WorkLink({ workspaceSlug, itemId, ...props }: WorkLinkProps) {
 				linkOptions({
 					to: "/w/$workspaceSlug/work/items/$itemId",
 					params: { workspaceSlug: slug, itemId },
+					hash,
 				}),
 			)}
 		/>

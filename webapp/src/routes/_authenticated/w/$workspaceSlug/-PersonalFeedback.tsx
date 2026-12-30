@@ -1,0 +1,74 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { listOwnItemReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
+import { ItemFeedback, NO_ITEM_FEEDBACK } from "@/areas/mentor/feedback/ItemFeedback";
+import { OwnFeedbackList } from "@/areas/mentor/feedback/OwnFeedbackList";
+import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
+import { REVIEW_PAGE_SIZE } from "@/areas/reviews/hooks/use-practice-review-history";
+import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
+import { reviewFeedState } from "@/areas/reviews/profile/reviews";
+import { exposedFeedback } from "@/components/practice-vocabulary/own-delivery-state-defs";
+
+import { useWorkspaceFeatures } from "@/hooks/use-workspace-features";
+
+import { usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
+
+export function PersonalFeedback({
+	workspaceSlug,
+	itemId,
+}: {
+	workspaceSlug: string;
+	itemId: string;
+}) {
+	const listOptions = listOwnItemReviewsInfiniteOptions({
+		path: { workspaceSlug, itemId },
+		query: { size: REVIEW_PAGE_SIZE },
+	});
+	const reviews = useInfiniteQuery({
+		...listOptions,
+		...offsetPageParams,
+		gcTime: 0,
+		staleTime: 0,
+	});
+	useQueryReadRefusal(listOptions.queryKey, reviews.isError, reviews.error);
+	const responses = useFeedbackResponseWrite(workspaceSlug);
+	const { practicesEnabled } = useWorkspaceFeatures(workspaceSlug);
+	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviews.fetchStatus);
+	const feed = reviewFeedState(reviews, pausedNextPage);
+	return (
+		<ItemFeedback
+			// Anyone who can see a comment can follow its link, so the reader here may not be the
+			// author: with no feedback to answer, the page does not say how to answer it.
+			answerable={
+				feed.status === "ready" &&
+				feed.reviews.some(({ feedback }) =>
+					exposedFeedback(feedback).some((piece) => piece.deliveredAt !== undefined),
+				)
+			}
+			reviews={
+				<ReviewFeed
+					ownEvidence
+					feed={feed}
+					renderFeedback={(feedback) => (
+						<OwnFeedbackList feedback={feedback} responses={responses} />
+					)}
+					skeletonRows={2}
+					emptyTitle={NO_ITEM_FEEDBACK.title}
+					emptyDescription={NO_ITEM_FEEDBACK.description}
+				/>
+			}
+			profileLink={
+				practicesEnabled === true ? (
+					<Link
+						to="/w/$workspaceSlug/practices"
+						params={{ workspaceSlug }}
+						search={{ view: "yours" }}
+					/>
+				) : undefined
+			}
+		/>
+	);
+}
