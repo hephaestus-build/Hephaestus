@@ -109,9 +109,12 @@ export function WorkSummary(props: NativeWorkProps) {
 		request && item.state === "OPEN" && item.reviewDecision
 			? decisions[item.reviewDecision]
 			: undefined;
-	const reviewers = request
-		? (item.reviewers ?? []).flatMap(({ user }) => actorFor(user.reference) ?? [])
-		: [];
+	const verdicts = new Map(
+		(request ? (item.reviewers ?? []) : []).flatMap(({ user, state }) => {
+			const actor = actorFor(user.reference);
+			return actor ? [[actor, review[state]] as const] : [];
+		}),
+	);
 	return (
 		<div className={cn(css.base, css.workRow, size === "card" && css.panel)}>
 			<div className={cn(css.stack, css.mainInfo)}>
@@ -136,7 +139,11 @@ export function WorkSummary(props: NativeWorkProps) {
 			<div className={cn(css.row, css.subtle, css.controls)}>
 				{pipeline && <Badge value={pipeline} register="compact" />}
 				{decision && <Badge value={decision} register="compact" />}
-				<AvatarStack actors={reviewers} label="Reviewers" />
+				<AvatarStack
+					actors={[...verdicts.keys()]}
+					label="Reviewers"
+					standing={(actor) => verdicts.get(actor)}
+				/>
 				{updatedAt && (
 					<span>
 						updated <Age at={updatedAt} />

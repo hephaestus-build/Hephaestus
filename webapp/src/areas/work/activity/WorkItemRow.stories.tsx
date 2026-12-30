@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ItemGroup } from "@/components/ui/item";
 import { ItemScope } from "@/integrations/items/ItemReference";
@@ -44,6 +44,23 @@ export const Default = meta.story({
 		await expect(canvas.getByText("Checks failing")).toBeVisible();
 		await expect(canvas.getByText("Review requested")).toBeVisible();
 		await expect(canvas.getByText("bob")).toBeVisible();
+	},
+});
+
+/** Six reviewers: four faces, each with where its review stands, then how many more. */
+export const ManyReviewers = meta.story({
+	args: { work: approvedPullRequest },
+	play: async ({ canvas }) => {
+		const reviewers = await canvas.findByRole("group", { name: "Reviewers" });
+		await expect(
+			within(reviewers).getAllByRole("img", {
+				name: /: (?:Approved|Review requested|Commented|Changes requested)$/u,
+			}),
+		).toHaveLength(4);
+		// The two that have no face are named with their verdicts for a screen reader.
+		await expect(reviewers).toHaveTextContent(
+			/\+2\s*Gus Lindqvist: Approved, Eli Novak: Review requested/u,
+		);
 	},
 });
 
@@ -100,9 +117,14 @@ export const TeamRequest = meta.story({
 export const GitLab = meta.story({
 	args: { work: gitLabMergeRequest },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByRole("img", { name: "Merge request · Open" })).toBeVisible();
-		await expect(canvas.getByText("aet/pipelines!42")).toBeVisible();
+		// The project with the number stands only in GitLab's own row, which loads after the plain one.
+		await expect(await canvas.findByText("aet/pipelines!42")).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "Merge request · Open" })).toBeVisible();
 		await expect(canvas.getByText("Pipeline failed")).toBeVisible();
+		// Each reviewer's face says where the review stands.
+		const reviewers = within(canvas.getByRole("group", { name: "Reviewers" }));
+		await expect(reviewers.getByRole("img", { name: /^Ada Lovelace: /u })).toBeVisible();
+		await expect(reviewers.getByRole("img", { name: /^Chen Wei: /u })).toBeVisible();
 		await expect(canvas.queryByText("Approved")).not.toBeInTheDocument();
 		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 	},

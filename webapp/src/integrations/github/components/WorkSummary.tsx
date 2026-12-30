@@ -7,9 +7,9 @@ import { adapter } from "@/integrations/github/artwork";
 import { workMetadata } from "@/integrations/items/work-list-links";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
-import { GitHubAvatars } from "./Identity";
 import { GitHubBranch } from "./Reference";
 import { RepositoryLabel } from "./RepositoryLabel";
+import { ReviewerFaces } from "./ReviewerFaces";
 import { State } from "./State";
 import { checks, decisions, issues, pulls, reviewers, rollup } from "./states";
 import { Timestamp } from "./Timestamp";
@@ -45,8 +45,7 @@ function reviewFacts(item: WorkItem | undefined, pull: boolean) {
 	if (pull && item?.checks && item.checks !== "NO_PIPELINE" && item.checks !== "NONE") {
 		check = item.checks === "SKIPPED" ? checks.SKIPPED : rollup[item.checks];
 	}
-	const actors = item ? reviewersOf(item).map(({ actor }) => actor) : [];
-	return { author, decision, check, actors };
+	return { author, decision, check, people: item ? reviewersOf(item) : [] };
 }
 
 function rowState({ item: data, reference }: NativeWorkProps) {
@@ -104,7 +103,7 @@ export function WorkSummary(props: NativeWorkProps) {
 		(name) => <GitHubBranch name={name} />,
 		(when) => <Timestamp at={when} asOf={now} />,
 	);
-	const { author, decision, check, actors } = reviewFacts(item, pull);
+	const { author, decision, check, people } = reviewFacts(item, pull);
 	return (
 		<div className={cn(s.base, "@container/work-row", size === "card" && "rounded-lg border p-1")}>
 			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5 @2xl/work-row:grid-cols-[auto_minmax(0,1fr)_auto]">
@@ -131,19 +130,14 @@ export function WorkSummary(props: NativeWorkProps) {
 						{decision && <State register="compact" state={decision} />}
 					</small>
 				</div>
-				{(actors.length > 0 || updatedAt) && (
+				{(people.length > 0 || updatedAt) && (
 					<div
 						className={cn(
 							s.muted,
 							"col-start-2 flex flex-wrap items-center gap-2 @2xl/work-row:col-start-3",
 						)}
 					>
-						{actors.length > 0 && (
-							<span>
-								<span className="sr-only">Reviewers </span>
-								<GitHubAvatars actors={actors.slice(0, 4)} register="compact" />
-							</span>
-						)}
+						<ReviewerFaces people={people} />
 						{updatedAt && (
 							<small>
 								Updated <Timestamp register="compact" at={updatedAt} asOf={now} />

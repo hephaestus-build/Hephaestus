@@ -122,7 +122,7 @@ export const Mixed = meta.story({
 		const pulls = await canvas.findAllByRole("img", { name: /^pull request · /u });
 		await expect(pulls).toHaveLength(2);
 		await expect(canvas.getByRole("img", { name: /^Merge request · /u })).toBeVisible();
-		await expect(canvas.getByText("40 comments on code")).toBeVisible();
+		await expect(await canvas.findByText("40 comments on code")).toBeVisible();
 	},
 });
 
