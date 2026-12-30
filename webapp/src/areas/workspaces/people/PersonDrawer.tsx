@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { ExpandIcon } from "lucide-react";
 import { useRef, type ReactElement, type ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { buttonVariants } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { personLevel } from "@/integrations/levels/level-kinds";
+import { LevelActions } from "@/integrations/levels/LevelActions";
 import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import type { PeoplePlace } from "@/integrations/places/people";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
@@ -83,18 +82,16 @@ export function PersonDrawer({
 						: undefined
 				}
 				actions={
-					<>
-						{workLink}
-						<Link
-							to="/w/$workspaceSlug/people/$personId"
-							params={{ workspaceSlug, personId: person.id }}
-							search={{ place: selected?.key, q: query }}
-							aria-label="Open as page"
-							className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
-						>
-							<ExpandIcon aria-hidden />
-						</Link>
-					</>
+					<LevelActions
+						work={workLink}
+						page={
+							<Link
+								to="/w/$workspaceSlug/people/$personId"
+								params={{ workspaceSlug, personId: person.id }}
+								search={{ place: selected?.key, q: query }}
+							/>
+						}
+					/>
 				}
 			/>
 			<DrawerBody className="space-y-4 pt-2">

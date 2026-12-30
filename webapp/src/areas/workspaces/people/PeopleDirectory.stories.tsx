@@ -6,7 +6,7 @@ import { expectSettledVisible } from "@/stories/overlay";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
 import { directoryData } from "./directory";
-import { atlas, placeAction, DirectoryExample, pageSize, rosterFor } from "./people-examples";
+import { atlas, DirectoryExample, pageSize, rosterFor } from "./people-examples";
 import { PeopleDirectory } from "./PeopleDirectory";
 import { researchGroup } from "./research-group";
 
@@ -407,8 +407,8 @@ export const Phone = meta.story({
 	play: async ({ canvas }) => {
 		const main = within(canvas.getByRole("main"));
 		await userEvent.click(main.getByRole("link", { name: "Atlas Lab" }));
-		await openChild("Atlas Lab", "Platform");
-		await userEvent.click(await placeAction("Show only this team", "button"));
+		const panel = await openChild("Atlas Lab", "Platform");
+		await userEvent.click(panel.getByRole("button", { name: "Show only this team" }));
 		await expect(await main.findByRole("heading", { name: "Platform" })).toBeVisible();
 	},
 });

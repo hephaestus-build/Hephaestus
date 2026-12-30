@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { assert, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -98,9 +98,9 @@ it("resolves a shared person address outside the loaded rows without adding it t
 	renderRouteAtWithRouter("/w/acme/people?q=Bob&detail=person:member.7");
 	const panel = await screen.findByRole("dialog", { name: "Ada" }, ROUTE_RENDER_WAIT);
 	within(panel).getByText("Owner");
-	expect(within(panel).getByRole("link", { name: "Open as page" }).getAttribute("href")).toBe(
-		"/w/acme/people/member.7?q=Bob",
-	);
+	expect(
+		within(panel).getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href"),
+	).toBe("/w/acme/people/member.7?q=Bob");
 	await screen.findByText("No matching people");
 });
 it("keeps a refused person out of the page", async () => {
@@ -186,7 +186,9 @@ it("keeps removal disabled when a role change outlives the drawer", async () => 
 		await user.click(await panel.findByRole("combobox", { name: "Role of Ada" }));
 		await user.click(await screen.findByRole("option", { name: "Admin" }));
 		await started.promise;
-		await user.click(panel.getByRole("link", { name: "Open as page" }));
+		const [page] = panel.getAllByRole("link", { name: "Open as page" });
+		assert.isDefined(page);
+		await user.click(page);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		const actions = await screen.findByRole(
 			"button",

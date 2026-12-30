@@ -4,7 +4,7 @@ import { placeLevel } from "@/integrations/levels/level-kinds";
 import { allPlaces } from "@/integrations/places/people";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import { atlas, placeAction, withDirectory, rosterFor } from "./people-examples";
+import { atlas, withDirectory, rosterFor } from "./people-examples";
 import { PeopleTable } from "./PeopleDirectory";
 import { PlaceDrawer } from "./PlaceDrawer";
 
@@ -44,8 +44,8 @@ const meta = preview.meta({
 });
 export const Team = meta.story({
 	play: async ({ args, userEvent }) => {
-		await settledDrawerPanel();
-		await userEvent.click(await placeAction("Show only this team", "button"));
+		const panel = within(await settledDrawerPanel());
+		await userEvent.click(panel.getByRole("button", { name: "Show only this team" }));
 		await expect(args.onSelect).toHaveBeenCalledWith("11/2");
 	},
 });
