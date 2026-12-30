@@ -3,6 +3,7 @@ import {
 	createFileRoute,
 	redirect,
 	isRedirect,
+	notFound,
 	useRouter,
 	useRouterState,
 } from "@tanstack/react-router";
@@ -70,7 +71,12 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 			PUBLIC_ACTIVITY_SEARCH_DEFAULTS,
 		),
 	},
-	beforeLoad: async ({ context, params, location }) => {
+	beforeLoad: async ({ context, params, location, search }) => {
+		const selectors = search.repo?.filter((key) => key.startsWith("source:")) ?? [];
+		const source = selectors[0]?.slice("source:".length);
+		if (selectors.length > 1 || source === "") {
+			throw notFound();
+		}
 		// A refused session is a visitor. A server that cannot answer shows the error surface, so a
 		// signed-in member is never shown the visitor's page during an outage.
 		const user = await resolveCurrentUser(context.queryClient);
@@ -91,6 +97,19 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 		// A workspace list that cannot be fetched is not proof of no access: the workspace gate under
 		// these pages answers for it, as it does for every other address of the workspace.
 		if (workspaces === undefined || member !== undefined) {
+			if (source !== undefined) {
+				throw redirect({
+					to: "/w/$workspaceSlug/work",
+					params,
+					search: {
+						...location.search,
+						view: "workspace",
+						source,
+						repo: nonEmpty(search.repo?.filter((key) => !key.startsWith("source:")) ?? []),
+					},
+					replace: true,
+				});
+			}
 			// Their practices where the workspace reviews them, and their work everywhere else.
 			// Preserve the search parameters used by the app chrome.
 			throw redirect({
@@ -149,6 +168,10 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 					await context.queryClient.resetQueries({ queryKey: options.queryKey, exact: true });
 				}
 				if (problemStatusOf(error) === 404) {
+					// Dropping the source could reopen the same path or login on another server.
+					if (deps.repo?.some((key) => key.startsWith("source:")) === true) {
+						throw notFound();
+					}
 					// A repository the workspace no longer lists is a 404 too. If the page reads without it,
 					// the link was stale, not the workspace private.
 					if (deps.repo !== undefined && (await read(undefined).catch(() => undefined))) {

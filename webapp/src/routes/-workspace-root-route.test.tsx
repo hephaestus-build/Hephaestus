@@ -4,7 +4,7 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver, type PathParams } from "msw";
 import { beforeAll, assert, describe, expect, it, vi } from "vitest";
-import { exampleWireReference } from "@/stories/integrations/test-data";
+import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
 	getPublicActivityPersonQueryKey,
@@ -274,6 +274,53 @@ describe("the address of a workspace", () => {
 		expect(screen.queryByRole("heading", { name: "Acme activity" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/acme");
+	});
+
+	it("never retries a removed source against a different public connection", async () => {
+		const reads: URL[] = [];
+		server.use(unauthenticatedUser);
+		publish(publicActivity(), reads);
+		server.use(
+			http.get(
+				"*/public/workspaces/:slug/activity",
+				() => HttpResponse.json({ status: 404 }, { status: 404 }),
+				{ once: true },
+			),
+		);
+		renderRouteAtWithRouter("/w/acme?repo=source:18&repo=acme/api&detail=person:ada");
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(reads).toHaveLength(0);
+		expect(screen.queryByText("Ada Lovelace")).toBeNull();
+	});
+
+	it("keeps a public source and its project when a member opens the link", async () => {
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						activitySources: [
+							exampleReference({
+								provider: "GITLAB",
+								kind: "site",
+								id: "2",
+								sourceKey: "18",
+								host: "gitlab.test",
+							}),
+						],
+					}),
+				]),
+			),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme?repo=source:18&repo=acme/api");
+		await waitFor(
+			() => expect(router.state.location.pathname).toBe("/w/acme/work"),
+			ROUTE_RENDER_WAIT,
+		);
+		expect(router.state.location.search).toMatchObject({
+			source: "18",
+			view: "workspace",
+			repo: "acme/api",
+		});
 	});
 
 	it("drops a repository the workspace no longer lists, rather than treating the page as private", async () => {
