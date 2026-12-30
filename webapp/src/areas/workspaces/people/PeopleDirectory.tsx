@@ -30,7 +30,6 @@ import {
 import { Toggle } from "@/components/ui/toggle";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { levelContextAt, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
-import type { WorkViewer } from "@/integrations/levels/work-viewer";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
 import { settingsLink } from "@/lib/commands/settings-pages";
@@ -67,7 +66,7 @@ export interface DirectoryView {
 	changesOnly?: boolean;
 }
 interface Props {
-	viewer: Exclude<WorkViewer, "visitor">;
+	viewer: "member" | "admin";
 	retryRef?: React.Ref<HTMLButtonElement>;
 	personStates?: ReadonlyMap<string, LoadState>;
 	placeRoster?: (placeKey: string, work: (entry: DirectoryEntry) => ReactNode) => ReactNode;
@@ -344,7 +343,6 @@ function personGroups(places: PeoplePlace[], person: DirectoryEntry, selected?: 
 	return groups;
 }
 
-/** Accounts come from the reader’s own response. A public identity has no workspace membership. */
 export function PersonProfile({
 	viewer,
 	person,
@@ -355,8 +353,7 @@ export function PersonProfile({
 	workspaceAccess,
 	change,
 	access,
-}: Pick<Props, "workspaceAccess" | "access"> & {
-	viewer: WorkViewer;
+}: Pick<Props, "viewer" | "workspaceAccess" | "access"> & {
 	workspaceName?: string;
 	person: DirectoryEntry;
 	places: PeoplePlace[];
@@ -392,20 +389,16 @@ export function PersonProfile({
 		}
 		return <span className="text-muted-foreground">{role}</span>;
 	}
-	const groups = viewer === "visitor" ? [] : personGroups(places, person, selected);
-	const connect = viewer === "visitor" ? undefined : offer;
-	const showAccounts = person.accounts.length > 0 || connect !== undefined;
+	const groups = personGroups(places, person, selected);
+	const showAccounts = person.accounts.length > 0 || offer !== undefined;
 	const showAccess = viewer === "admin" && workspaceAccess !== undefined;
-	if (viewer === "visitor" && person.accounts.length === 0) {
-		return null;
-	}
 	const single = groups.length === 1;
 	return (
 		<div className="space-y-5" data-agent-hidden>
 			{showAccounts && (
 				<section className="space-y-2">
 					<h2 className="font-semibold">Accounts</h2>
-					<Accounts entry={person} offer={connect} />
+					<Accounts entry={person} offer={offer} />
 				</section>
 			)}
 			{!showAccounts && groups.length === 0 && !showAccess && (
@@ -449,15 +442,12 @@ export function PersonProfile({
 
 type PeopleEntry = ReturnType<typeof peopleStack>[number];
 
-/** Children are limited to what the route can show. A public contribution is not a membership. */
 export function PlaceContents({
-	viewer,
 	placeRoster,
 	place,
 	people,
 	work,
 }: {
-	viewer: WorkViewer;
 	place: PeoplePlace;
 	people: DirectoryEntry[];
 	work: (entry: DirectoryEntry) => ReactNode;
@@ -466,7 +456,7 @@ export function PlaceContents({
 	const definition = place.tool.people?.places.get(place.kind);
 	const members = new Set(place.members.map((member) => member.person));
 	const rows = people.filter((person) => members.has(person.id));
-	const showRoster = viewer !== "visitor" && (placeRoster !== undefined || rows.length > 0);
+	const showRoster = placeRoster !== undefined || rows.length > 0;
 	if (!showRoster && place.children.length === 0) {
 		return null;
 	}
@@ -689,7 +679,6 @@ export function PeopleDirectory({
 							/>
 							<DrawerBody className="@container/drawer-body pt-2">
 								<PlaceContents
-									viewer={viewer}
 									placeRoster={placeRoster}
 									people={data.people}
 									place={place}
