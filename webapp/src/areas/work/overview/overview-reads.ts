@@ -30,10 +30,14 @@ export interface OverviewReads {
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
 	/**
-	 * The read of the people of each code tool, `getActivityBySourceOptions`, or the one read of
-	 * the tool that the page is narrowed to. Its days give the requests opened and merged.
+	 * The read of each code tool by connection, `getActivityBySourceOptions` or the reader's own
+	 * `getOwnActivityBySourceOptions`, or the one read of the tool that the page is narrowed to.
+	 * Its days give the requests opened and merged.
 	 */
-	sources?: readonly { provider: string; people: ActivityPeople }[];
+	sources?: readonly {
+		provider: string;
+		people: Pick<ActivityPeople, "from" | "to" | "actionSeries">;
+	}[];
 	/** The requests of a code tool in its own word: "Pull requests", "Merge requests". */
 	requestLabel?: (provider: string) => string | undefined;
 	/** The open requests of each code tool by lane, where the route has them. No read fills it yet. */

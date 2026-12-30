@@ -26,10 +26,14 @@ import {
 	NO_CODE_YEAR,
 	noCodeSources,
 	overviewOf,
+	TOOL_NAMES,
+	toolCardNames,
+	worldSources,
 } from "@/stories/overview-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
+import { overviewWorld, worldOverview } from "@/stories/world-overview";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 import { activitySources } from "@/areas/work/activity/activity-source";
@@ -198,15 +202,25 @@ async function expectOneBarAboveTheSections(canvasElement: HTMLElement) {
 }
 
 /**
- * The page from top to bottom: the filters and the period, the charts of the overview, then one
- * table of the people with their latest work. Automation is a count under the table.
+ * The page from top to bottom in a workspace with all five tools: the filters and the period, one
+ * card per tool in the order of the registry, then one table of the people with their latest
+ * work. Automation is a count under the table.
  */
 export const Default = meta.story({
+	args: {
+		period: { kind: "preset", preset: "30d" },
+		overview: worldOverview(overviewWorld()),
+		toolFilter: <ActivityToolFilter choices={worldSources} onChange={fn()} />,
+	},
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
 		await expectOneBarAboveTheSections(canvasElement);
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
 		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
+		// A code tool has its card, and the first card is the first tool of the registry.
+		const cards = toolCardNames(canvasElement);
+		await expect(cards.length).toBeGreaterThan(3);
+		await expect(cards).toEqual(TOOL_NAMES.filter((name) => cards.includes(name)));
 		const people = canvas.getByRole("table", { name: "Work" });
 		await expect(within(people).getByText("Bob Brenner")).toBeVisible();
 		await expect(within(people).queryByText("dependabot[bot]")).toBeNull();
@@ -219,23 +233,31 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
 		await expect(await canvas.findByRole("heading", { name: "Trends" })).toBeVisible();
 		const activity = within(canvas.getByRole("table", { name: "Activity" }));
-		await expect(activity.getByRole("columnheader", { name: "Last 90 days" })).toBeVisible();
-		await expect(activity.getByText("Replies")).toBeVisible();
+		await expect(activity.getByRole("columnheader", { name: "Last 30 days" })).toBeVisible();
+		await expect(activity.getByText("Messages")).toBeVisible();
 	},
 });
 
-/** One tool is chosen: the bar has the filter of that tool, under the tool's own word. */
+/**
+ * One tool is chosen: the bar has the filter of that tool, under the tool's own word, and the
+ * overview has the card of that tool only.
+ */
 export const OneTool = meta.story({
 	args: {
 		toolFilter: (
 			<ActivityToolFilter choices={chatSource} selected={codeSources[0]} onChange={fn()} />
 		),
 		facets: { teams: TEAMS, repositories: REPOSITORIES },
+		overview: overviewOf({
+			people: NORMAL_PEOPLE,
+			sources: codeSources.slice(0, 1).map(({ provider }) => ({ provider, people: NORMAL_PEOPLE })),
+		}),
 	},
 	play: async ({ canvas, canvasElement }) => {
 		await expectOneBarAboveTheSections(canvasElement);
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).not.toHaveTextContent("All tools");
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
+		await expect(toolCardNames(canvasElement)).toEqual(TOOL_NAMES.slice(0, 1));
 	},
 });
 
@@ -281,6 +303,16 @@ export const PartialHistory = meta.story({
 		await expect(canvas.getByText(/^Data since /u)).toBeVisible();
 		await expect(canvas.getByText("1 of 2 repositories not fully synced")).toBeVisible();
 		await expect(canvas.queryByText(/^History since/u)).toBeNull();
+	},
+});
+
+/** The read cannot answer the filters of the bar: all of the work has no list and no copy. */
+export const AllWorkWithoutList = meta.story({
+	args: { view: "all-work", timeline: undefined, team: "platform" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
+		await expect(canvas.queryByRole("list")).toBeNull();
 	},
 });
 
