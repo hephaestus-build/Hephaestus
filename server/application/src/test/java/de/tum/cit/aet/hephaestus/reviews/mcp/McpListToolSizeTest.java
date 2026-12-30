@@ -97,7 +97,8 @@ class McpListToolSizeTest {
                 UUID.randomUUID(),
                 "COULD_NOT_DETERMINE",
                 UUID.randomUUID());
-        var page = new ReviewSignals.Page(Collections.nCopies(ListReviewsTool.PAGE_SIZE, match), List.of(), 0, true);
+        var page =
+                new ReviewSignals.Page(Collections.nCopies(ListReviewsTool.PAGE_SIZE, match), List.of(), 0, true, true);
         assertThat(McpResultSize.bytes(page)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
 

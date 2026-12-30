@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateDimension;
@@ -80,6 +81,11 @@ public class PullRequestItemDescriptor implements ItemDescriptor, ItemDescriptor
     @Override
     public Set<ItemKind> memberKinds() {
         return Set.of(ScmItemEvents.PULL_REQUEST_REVIEW);
+    }
+
+    @Override
+    public Set<Feature> repositoryFeatures() {
+        return Set.of(Feature.CHANGES, Feature.FILES);
     }
 
     @Override

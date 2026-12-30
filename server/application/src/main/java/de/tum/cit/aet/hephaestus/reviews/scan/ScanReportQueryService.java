@@ -73,7 +73,8 @@ public class ScanReportQueryService {
     }
 
     public void requireRepositoryAccess(Review review, long accountId) {
-        if (!access.permits(review.getWorkspaceId(), review.getItemId(), accountId))
+        if (!access.permits(
+                review.getWorkspaceId(), new WorkReadAccess.Reviewed(review.getId(), review.getItemId()), accountId))
             throw new AccessForbiddenException("Hephaestus could not confirm that you can read this repository.");
     }
 

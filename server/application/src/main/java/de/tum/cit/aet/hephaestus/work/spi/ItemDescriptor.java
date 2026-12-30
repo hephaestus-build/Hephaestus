@@ -41,6 +41,11 @@ public interface ItemDescriptor {
 
     Set<ItemKind> memberKinds();
 
+    /** The repository permissions for the work itself. Empty for kinds that do not declare repository access. */
+    default Set<RepositoryReadAccess.Feature> repositoryFeatures() {
+        return Set.of();
+    }
+
     ItemEvidence evidence();
 
     ReviewCapabilities reviewCapabilities();

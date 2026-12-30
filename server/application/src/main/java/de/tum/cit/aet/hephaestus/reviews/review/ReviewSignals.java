@@ -94,7 +94,7 @@ public class ReviewSignals {
 
     public record Day(LocalDate day, long reviews, long attempts, long results, long feedback) {}
 
-    public record Page(List<Match> reviews, List<Day> days, int page, boolean hasMore) {}
+    public record Page(List<Match> reviews, List<Day> days, int page, boolean hasMore, boolean withheld) {}
 
     @RequireWorkspaceAdminMembership
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
@@ -103,15 +103,17 @@ public class ReviewSignals {
         var matches = new ArrayList<Attempt>();
         var links = new LinkedHashMap<UUID, List<UUID>>();
         int rowsMatched = 0;
+        boolean withheld = false;
         // Bound each read separately. The public limit counts only rows this admin can see.
         for (var batch = PageRequest.of(0, 512); ; batch = batch.next()) {
             var candidates = reviews.attempts(ws, filter.reviews(), signal, filter.practiceVersionId(), batch);
             if (candidates.isEmpty()) break;
-            var readable =
-                    access.readable(ws, candidates.stream().map(Attempt::itemId).collect(Collectors.toSet()), account);
+            var readable = access.readable(
+                    ws, candidates.stream().map(ReviewSignals::reviewed).collect(Collectors.toSet()), account);
             var visible = candidates.stream()
-                    .filter(a -> readable.contains(a.itemId()))
+                    .filter(a -> readable.contains(reviewed(a)))
                     .toList();
+            withheld |= visible.size() < candidates.size();
             if (signal.answer()) links.putAll(answers(ws, account, visible, signal));
             for (var attempt : visible) {
                 var feedback = links.get(attempt.resultId());
@@ -133,7 +135,8 @@ public class ReviewSignals {
                     .limit(page.getPageSize())
                     .map(entry -> count(entry.getKey(), entry.getValue(), links))
                     .toList();
-            return new Page(List.of(), counts, page.getPageNumber(), days.size() > page.getOffset() + counts.size());
+            return new Page(
+                    List.of(), counts, page.getPageNumber(), days.size() > page.getOffset() + counts.size(), withheld);
         }
         var names = practices.practices(
                 ws, matches.stream().map(Attempt::practiceId).collect(Collectors.toSet()));
@@ -161,7 +164,12 @@ public class ReviewSignals {
                 rows.stream().skip(page.getOffset()).limit(page.getPageSize()).toList(),
                 List.of(),
                 page.getPageNumber(),
-                rows.size() > page.getOffset() + page.getPageSize());
+                rows.size() > page.getOffset() + page.getPageSize(),
+                withheld);
+    }
+
+    private static WorkReadAccess.Reviewed reviewed(Attempt attempt) {
+        return new WorkReadAccess.Reviewed(attempt.reviewId(), attempt.itemId());
     }
 
     private Map<UUID, List<UUID>> answers(long ws, long account, List<Attempt> attempts, Signal signal) {
