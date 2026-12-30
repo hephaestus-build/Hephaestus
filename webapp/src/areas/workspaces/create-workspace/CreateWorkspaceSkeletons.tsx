@@ -1,8 +1,6 @@
-import { cn } from "cn";
 import type { ReactNode } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
 
-import { Card, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
@@ -18,36 +16,6 @@ function WhileLoading({ label, children }: { label: string; children: ReactNode 
 		return null;
 	}
 	return <LoadingRegion label={label}>{children}</LoadingRegion>;
-}
-
-/**
- * The provider choice while it loads: the two cards of the provider selection page, in the same
- * grid and the same card.
- */
-export function ProviderChoiceSkeleton() {
-	return (
-		<WhileLoading label="Loading the providers…">
-			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-				{[0, 1].map((index) => (
-					<Card key={index} className="h-full">
-						<CardHeader>
-							<div className="flex h-6 items-center gap-2">
-								<Skeleton className="size-6" />
-								<Skeleton className="h-5 w-20" />
-							</div>
-							<div>
-								{["w-full", "w-3/4"].map((width, line) => (
-									<div key={line} className="flex h-5 items-center">
-										<Skeleton className={cn("h-4", width)} />
-									</div>
-								))}
-							</div>
-						</CardHeader>
-					</Card>
-				))}
-			</div>
-		</WhileLoading>
-	);
 }
 
 /** GitHub setup instructions and the button that opens the installation page. */

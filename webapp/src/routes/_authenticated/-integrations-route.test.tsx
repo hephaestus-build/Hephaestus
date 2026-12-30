@@ -17,13 +17,7 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () =>
-		loadRouteCode(
-			"/integrations",
-			"/w/intro-course/admin/integrations",
-			"/w/intro-course/admin/integrations/slack",
-			"/w/intro-course/admin/integrations/scm",
-		),
+	async () => loadRouteCode("/integrations", "/w/intro-course/admin/integrations"),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -137,7 +131,7 @@ describe("integration connection outcome", () => {
 			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
 		);
 
-		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("link", { name: "Connect to Slack" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 		expect(announced).not.toHaveBeenCalled();
 	});
@@ -153,7 +147,7 @@ describe("integration connection outcome", () => {
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 	});
 
-	it("returns a GitHub admin to the GitHub page of their workspace", async () => {
+	it("returns a GitHub admin to the integrations of their workspace", async () => {
 		mockIntegrationPage(CONNECTED_GITHUB);
 
 		const { router } = renderRouteAtWithRouter(
@@ -162,7 +156,7 @@ describe("integration connection outcome", () => {
 
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/intro-course/admin/integrations/scm"),
+			expect(router.state.location.href).toBe("/w/intro-course/admin/integrations"),
 		);
 	});
 
@@ -204,7 +198,8 @@ describe("integration connection outcome", () => {
 		await screen.findByText(CONFLICT, undefined, ROUTE_RENDER_WAIT);
 		screen.getByText("We could not connect Slack");
 		expect(screen.queryByText(ADDRESS_TEXT)).toBeNull();
-		expect(router.state.location.pathname).toBe("/w/intro-course/admin/integrations/slack");
+		expect(router.state.location.pathname).toBe("/w/intro-course/admin/integrations");
+		expect(router.state.location.search.detail).toBe("add:SLACK");
 	});
 
 	it("says that the admin cancelled, and the integrations show the tool as not connected", async () => {
@@ -220,14 +215,8 @@ describe("integration connection outcome", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
-
-		await router.navigate({
-			to: "/w/$workspaceSlug/admin/integrations",
-			params: { workspaceSlug: "intro-course" },
-		});
-
-		await screen.findByText("Not connected", undefined, ROUTE_RENDER_WAIT);
-		screen.getByRole("link", { name: "Connect Slack" });
+		expect(router.state.location.search.detail).toBe("add:SLACK");
+		screen.getByRole("link", { name: "Connect to Slack", hidden: true });
 	});
 
 	it("shows its own sentence for a reason code, not the text of the address", async () => {

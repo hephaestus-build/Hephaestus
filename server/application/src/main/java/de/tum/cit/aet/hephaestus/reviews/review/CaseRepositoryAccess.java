@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 class CaseRepositoryAccess {
     private final RepositoryReadAccess repositories;
     private final ProductReferenceQuery references;
+    private final ItemDescriptorRegistry descriptors;
 
     // Item references can read the same workspace-owned repository grants as confirms.
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
@@ -36,10 +38,11 @@ class CaseRepositoryAccess {
         // Saved cases record the linked issues and the source repositories separately.
         boolean includesIssues =
                 discussion.stream().anyMatch(entry -> entry.kind() == DiscussionEntries.Kind.LINKED_ISSUE);
-        return sources.stream().allMatch(id -> {
-            var features = grants.getOrDefault(new Source(connection, id), Set.of());
-            return WorkReadAccess.covers(item.kind(), features, false)
-                    && (!includesIssues || features.contains(Feature.ISSUES));
-        });
+        var required = descriptors.require(item.kind()).repositoryFeatures();
+        return !required.isEmpty()
+                && sources.stream().allMatch(id -> {
+                    var features = grants.getOrDefault(new Source(connection, id), Set.of());
+                    return features.containsAll(required) && (!includesIssues || features.contains(Feature.ISSUES));
+                });
     }
 }

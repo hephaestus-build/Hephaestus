@@ -19,7 +19,7 @@ export const productAreas = [
 		id: "connections",
 		name: "Connections",
 		task: "Connect a provider and check which data syncs.",
-		example: "admin-integrations-WorkspaceIntegrationOverviewCard",
+		example: "admin-integrations-WorkspaceConnectionList",
 		link: "Integration status",
 	},
 	{
