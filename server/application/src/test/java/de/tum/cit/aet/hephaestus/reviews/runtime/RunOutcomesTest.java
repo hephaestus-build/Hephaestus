@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -54,6 +55,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -277,6 +279,75 @@ class RunOutcomesTest {
         ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
         var result = proof.candidate(target, selected().assignment(target), judgment);
         assertThat(result.evidence().citations().getFirst().quote()).isEqualTo("one\n    two");
+    }
+
+    /** A read of the change gives a file's patch, and the reader sees the lines of the file. */
+    @ParameterizedTest
+    @CsvSource({
+        "NEW, 6, 6, 10, 10",
+        "NEW, 8, 9, 11, 12",
+        "NEW, 7, 8, 11, 11",
+        "NEW, 7, 7, 0, 0",
+        "NEW, 1, 5, 0, 0",
+        "NEW, 12, 12, 41, 41",
+        "OLD, 7, 7, 11, 11",
+        "OLD, 8, 8, 0, 0"
+    })
+    void shouldNameTheLinesOfTheFileWhenAQuoteIsReadFromItsPatch(
+            CitationSide side, int from, int to, int first, int last) {
+        var patch = """
+                diff --git a/src/Main.java b/src/Main.java
+                index 1111111..2222222 100644
+                --- a/src/Main.java
+                +++ b/src/Main.java
+                @@ -10,3 +10,3 @@ class Main {
+                 int kept;
+                --- counter;
+                +++ counter;
+                 int after;
+                @@ -40,2 +40,3 @@
+                 int far;
+                +int added;
+                 int end;
+                """;
+        assertThat(quoted("src/Main.java", patch, side, from, to))
+                .extracting(EvidenceCitation::startLine, EvidenceCitation::endLine)
+                .containsExactly(first, last);
+        assertThat(quoted("fixtures/main.patch", patch, side, from, to))
+                .as("a file of the repository that holds a patch")
+                .extracting(EvidenceCitation::startLine, EvidenceCitation::endLine)
+                .containsExactly(from, to);
+    }
+
+    @Test
+    void shouldNameNoLineWhenTheQuotedFileIsDeleted() {
+        var patch = """
+                diff --git a/src/Main.java b/src/Main.java
+                deleted file mode 100644
+                index 1111111..0000000
+                --- a/src/Main.java
+                +++ /dev/null
+                @@ -1 +0,0 @@
+                -int gone;
+                """;
+        assertThat(quoted("src/Main.java", patch, CitationSide.NEW, 7, 7))
+                .extracting(EvidenceCitation::startLine, EvidenceCitation::endLine)
+                .containsExactly(0, 0);
+    }
+
+    private EvidenceCitation quoted(String path, String text, CitationSide side, int from, int to) {
+        var kind = new SourceKind("scm.pull-request.diff");
+        var entry = new PinnedSources.Entry("a", "r1", path, text, null, null, null, List.of(), kind, side, List.of());
+        var judgment = answer().required("judgment");
+        ((ObjectNode) judgment.at("/evidence/0/quotes/0"))
+                .put("from", from)
+                .put("to", to)
+                .put("quote", String.join("\n", text.lines().toList().subList(from - 1, to)));
+        return new RunJudgment(Map.of("a", entry), accounts)
+                .candidate(target, selected().assignment(target), judgment)
+                .evidence()
+                .citations()
+                .getFirst();
     }
 
     /** An erasure finds the quote by either: a writer can have no account, and can unlink one later. */

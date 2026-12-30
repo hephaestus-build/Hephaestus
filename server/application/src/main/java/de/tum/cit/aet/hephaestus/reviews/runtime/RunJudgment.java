@@ -157,8 +157,10 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuer
         var entry = sources.get(text(quote, "source"));
         if (entry == null || !entry.revision().equals(text(quote, "revision")))
             throw new IllegalArgumentException("stale");
-        var value = entry.original(
-                RuntimeProtocol.positive(quote, "from"), RuntimeProtocol.positive(quote, "to"), text(quote, "quote"));
+        int from = RuntimeProtocol.positive(quote, "from");
+        int to = RuntimeProtocol.positive(quote, "to");
+        var value = entry.original(from, to, text(quote, "quote"));
+        var lines = QuotedLines.of(entry, from, to);
         var proof = new CitationProof(
                 CitationVerificationStatus.VERIFIED,
                 CanonicalDigest.sha256Hex(entry.text()),
@@ -169,8 +171,8 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuer
                 entry.path(),
                 entry.side(),
                 entry.revision(),
-                quote.path("from").intValue(),
-                quote.path("to").intValue(),
+                lines.from(),
+                lines.to(),
                 value,
                 proof,
                 null,
