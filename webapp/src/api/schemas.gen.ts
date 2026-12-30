@@ -1002,11 +1002,33 @@ export const AdmittedWorkDetailSchema = {
 		discussion: {
 			$ref: "#/components/schemas/WorkDiscussion",
 		},
+		figma: {
+			$ref: "#/components/schemas/FigJamDetail",
+		},
+		github: {
+			$ref: "#/components/schemas/GitHubDetail",
+		},
+		gitlab: {
+			$ref: "#/components/schemas/GitLabDetail",
+		},
+		history: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SourceOccurrence",
+			},
+		},
 		item: {
 			$ref: "#/components/schemas/AdmittedWorkItem",
 		},
+		omitted: {
+			type: "integer",
+			format: "int32",
+		},
 		outcome: {
 			$ref: "#/components/schemas/ActivityOutcome",
+		},
+		outline: {
+			$ref: "#/components/schemas/OutlineDetail",
 		},
 		relations: {
 			type: "array",
@@ -1014,11 +1036,17 @@ export const AdmittedWorkDetailSchema = {
 				$ref: "#/components/schemas/WorkRelation",
 			},
 		},
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkResult",
+			},
+		},
 		revision: {
 			type: "string",
 		},
 	},
-	required: ["asOf", "item", "relations"],
+	required: ["asOf", "history", "item", "relations"],
 } as const;
 
 export const AdmittedWorkItemSchema = {
@@ -4842,6 +4870,24 @@ export const CursorPageDTOScanReportProblemSchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOSourceActivitySchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SourceActivity",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const DataHandlingTierSchema = {
 	type: "string",
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
@@ -6918,6 +6964,42 @@ export const FeedbackWorkspaceRefSchema = {
 	required: ["displayName", "id", "slug"],
 } as const;
 
+export const FigJamDetailSchema = {
+	type: "object",
+	properties: {
+		sections: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FigJamSection",
+			},
+		},
+		submittedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		submittedBy: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+	},
+	required: ["sections"],
+} as const;
+
+export const FigJamSectionSchema = {
+	type: "object",
+	properties: {
+		notes: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		title: {
+			type: "string",
+		},
+	},
+	required: ["notes"],
+} as const;
+
 export const FileNoteSchema = {
 	type: "object",
 	properties: {
@@ -7181,6 +7263,31 @@ export const GitHubAccountTypeSchema = {
 	enum: ["USER", "ORGANIZATION"],
 } as const;
 
+export const GitHubDetailSchema = {
+	type: "object",
+	properties: {
+		body: {
+			type: "string",
+		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LabelInfo",
+			},
+		},
+		sourceBranch: {
+			type: "string",
+		},
+		targetBranch: {
+			type: "string",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItem",
+		},
+	},
+	required: ["labels", "work"],
+} as const;
+
 export const GitHubInstallationSchema = {
 	type: "object",
 	description: "A GitHub App installation and an instance admin's decision on it",
@@ -7270,6 +7377,34 @@ export const GitHubInstallationStatusSchema = {
 export const GitHubInstallationWaitSchema = {
 	type: "string",
 	enum: ["APPROVAL", "CONNECTION", "DELETION"],
+} as const;
+
+export const GitLabDetailSchema = {
+	type: "object",
+	properties: {
+		body: {
+			type: "string",
+		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LabelInfo",
+			},
+		},
+		pipelineStatus: {
+			type: "string",
+		},
+		sourceBranch: {
+			type: "string",
+		},
+		targetBranch: {
+			type: "string",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItem",
+		},
+	},
+	required: ["labels", "work"],
 } as const;
 
 export const GitLabGroupSchema = {
@@ -11253,6 +11388,25 @@ export const OutlineCollectionMirrorStateSchema = {
 export const OutlineCollectionSyncStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "COMPLETE"],
+} as const;
+
+export const OutlineDetailSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		publishedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		revision: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+	},
 } as const;
 
 export const OverviewWindowSchema = {
@@ -22952,6 +23106,78 @@ export const SlackUserPreferencesSchema = {
 	required: ["workspaces"],
 } as const;
 
+export const SourceActionSchema = {
+	type: "object",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+		kind: {
+			type: "string",
+		},
+	},
+	required: ["count", "kind"],
+} as const;
+
+export const SourceActivitySchema = {
+	type: "object",
+	properties: {
+		actions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SourceAction",
+			},
+		},
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		hasLinkedWork: {
+			type: "boolean",
+		},
+		itemId: {
+			type: "string",
+		},
+		occurrences: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SourceOccurrence",
+			},
+		},
+		omitted: {
+			type: "integer",
+			format: "int32",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ActivityOutcome",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+	},
+	required: ["actions", "hasLinkedWork", "itemId", "occurrences", "omitted", "reference"],
+} as const;
+
+export const SourceOccurrenceSchema = {
+	type: "object",
+	properties: {
+		actor: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		kind: {
+			type: "string",
+		},
+		occurredAt: {
+			type: "string",
+			format: "date-time",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["kind", "occurredAt"],
+} as const;
+
 export const StagedCardSchema = {
 	type: "object",
 	description:
@@ -25452,6 +25678,27 @@ export const WorkRelationKindSchema = {
 	enum: ["PARENT", "CHILD", "CLOSES", "CLOSED_BY"],
 } as const;
 
+export const WorkResultSchema = {
+	type: "object",
+	properties: {
+		explanation: {
+			type: "string",
+		},
+		outcome: {
+			type: "string",
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["outcome", "practiceName", "resultId"],
+} as const;
+
 export const WorkSourceSchema = {
 	type: "object",
 	properties: {
@@ -25981,6 +26228,12 @@ export const WorkspaceListItemSchema = {
 			$ref: "#/components/schemas/WorkspaceStatus",
 			description: "Current lifecycle status of the workspace",
 		},
+		workSources: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderReference",
+			},
+		},
 		workspaceAddress: {
 			type: "string",
 			description: "Address of the workspace in the web app, a path on the instance host",
@@ -26002,6 +26255,7 @@ export const WorkspaceListItemSchema = {
 		"publishesPublicActivity",
 		"sites",
 		"status",
+		"workSources",
 		"workspaceAddress",
 		"workspaceSlug",
 	],

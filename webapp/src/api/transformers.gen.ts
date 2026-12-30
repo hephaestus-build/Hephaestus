@@ -138,6 +138,7 @@ import type {
 	GetReviewTimingResponse,
 	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
+	GetSourceActivityResponse,
 	GetWorkItemResponse,
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceResponse,
@@ -6229,6 +6230,40 @@ const visibleReferenceSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const sourceOccurrenceSchemaResponseTransformer = (data: any) => {
+	if (data.actor) {
+		data.actor = visibleReferenceSchemaResponseTransformer(data.actor);
+	}
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const sourceActivitySchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	data.occurrences = data.occurrences.map((item: any) =>
+		sourceOccurrenceSchemaResponseTransformer(item),
+	);
+	if (data.outcome) {
+		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
+	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
+	return data;
+};
+
+const cursorPageDtoSourceActivitySchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => sourceActivitySchemaResponseTransformer(item));
+	return data;
+};
+
+export const getSourceActivityResponseTransformer = async (
+	data: any,
+): Promise<GetSourceActivityResponse> => {
+	data = cursorPageDtoSourceActivitySchemaResponseTransformer(data);
+	return data;
+};
+
 const admittedWorkItemSchemaResponseTransformer = (data: any) => {
 	if (data.lastActivityAt) {
 		data.lastActivityAt = new Date(data.lastActivityAt);
@@ -6267,6 +6302,38 @@ const workDiscussionSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const figJamDetailSchemaResponseTransformer = (data: any) => {
+	if (data.submittedAt) {
+		data.submittedAt = new Date(data.submittedAt);
+	}
+	if (data.submittedBy) {
+		data.submittedBy = visibleReferenceSchemaResponseTransformer(data.submittedBy);
+	}
+	return data;
+};
+
+const gitHubDetailSchemaResponseTransformer = (data: any) => {
+	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	data.work = workItemSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const gitLabDetailSchemaResponseTransformer = (data: any) => {
+	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	data.work = workItemSchemaResponseTransformer(data.work);
+	return data;
+};
+
+const outlineDetailSchemaResponseTransformer = (data: any) => {
+	if (data.author) {
+		data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	}
+	if (data.publishedAt) {
+		data.publishedAt = new Date(data.publishedAt);
+	}
+	return data;
+};
+
 const workRelationSchemaResponseTransformer = (data: any) => {
 	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
 	return data;
@@ -6277,9 +6344,22 @@ const admittedWorkDetailSchemaResponseTransformer = (data: any) => {
 	if (data.discussion) {
 		data.discussion = workDiscussionSchemaResponseTransformer(data.discussion);
 	}
+	if (data.figma) {
+		data.figma = figJamDetailSchemaResponseTransformer(data.figma);
+	}
+	if (data.github) {
+		data.github = gitHubDetailSchemaResponseTransformer(data.github);
+	}
+	if (data.gitlab) {
+		data.gitlab = gitLabDetailSchemaResponseTransformer(data.gitlab);
+	}
+	data.history = data.history.map((item: any) => sourceOccurrenceSchemaResponseTransformer(item));
 	data.item = admittedWorkItemSchemaResponseTransformer(data.item);
 	if (data.outcome) {
 		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
+	if (data.outline) {
+		data.outline = outlineDetailSchemaResponseTransformer(data.outline);
 	}
 	data.relations = data.relations.map((item: any) => workRelationSchemaResponseTransformer(item));
 	return data;
