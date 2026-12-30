@@ -251,7 +251,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Arguments> changesOfTheQuestion() {
-        var reads = "{\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
         return Stream.of(
                 Arguments.of("{name}", "\"Describe the risk\""),
                 Arguments.of("{guidance,whyItMatters}", "\"Reviewers see the risk.\""),
