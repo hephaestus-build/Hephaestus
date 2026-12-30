@@ -1,5 +1,6 @@
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { withPageBehind, withStandardPage } from "@/stories/decorators";
 import { issue, merge, pull, review, thread } from "@/stories/integrations/examples";
@@ -10,27 +11,28 @@ import { expectNoPageOverflow, expectNoPanelOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { WorkItemDetails, type WorkItemState } from "./WorkItemDetails";
 
+const events = [
+	{ kind: "PULL_REQUEST_MERGED", occurredAt: minutesBefore(8) },
+	{
+		kind: "REVIEW_APPROVED",
+		occurredAt: minutesBefore(11),
+		actor: exampleReference({
+			provider: merge.origin.provider,
+			kind: "person",
+			id: "56",
+			title: "Lina Hoff",
+			sourceKey: merge.origin.sourceKey,
+		}),
+		text: "I tried a reload with two waypoints. Both stayed on the map.",
+	},
+	{ kind: "PULL_REQUEST_OPENED", occurredAt: minutesBefore(47) },
+];
 const ready = {
 	status: "ready",
 	reference: { ...merge, state: { code: "MERGED", name: "Merged" } },
 	asOf: minutesBefore(7),
 	revision: "7b398e1",
-	history: [
-		{ kind: "PULL_REQUEST_MERGED", occurredAt: minutesBefore(8) },
-		{
-			kind: "REVIEW_APPROVED",
-			occurredAt: minutesBefore(11),
-			actor: exampleReference({
-				provider: merge.origin.provider,
-				kind: "person",
-				id: "56",
-				title: "Lina Hoff",
-				sourceKey: merge.origin.sourceKey,
-			}),
-			text: "I tried a reload with two waypoints. Both stayed on the map.",
-		},
-		{ kind: "PULL_REQUEST_OPENED", occurredAt: minutesBefore(47) },
-	],
+	history: <WorkHistory provider={merge.origin.provider} events={events} />,
 	review: {
 		recordedAt: minutesBefore(18),
 		counts: { NOT_MET: 1, MET: 1 },
@@ -117,7 +119,7 @@ export const Empty = meta.story({
 			links: [],
 			review: undefined,
 			revision: undefined,
-			history: [],
+			history: undefined,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -134,7 +136,14 @@ export const Empty = meta.story({
 });
 
 export const EarlierActivity = meta.story({
-	args: { state: { ...ready, omitted: 8, review: undefined, links: [] } },
+	args: {
+		state: {
+			...ready,
+			history: <WorkHistory provider={merge.origin.provider} events={events} omitted={8} />,
+			review: undefined,
+			links: [],
+		},
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("8 earlier events omitted")).toBeVisible();
 		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();

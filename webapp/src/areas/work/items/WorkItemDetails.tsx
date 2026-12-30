@@ -1,9 +1,5 @@
-import { HistoryIcon } from "lucide-react";
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
-import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
-import { ACTIVITY_KINDS } from "@/areas/work/activity/activity-kind-defs";
-import { activityEvent } from "@/areas/work/activity/timeline-events";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -19,41 +15,21 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-	Timeline,
-	TimelineItem,
-	TimelineTitle,
-	TimelineTime,
-	TimelineDescription,
-	TimelineMarker,
-	TimelineConnector,
-} from "@/components/ui/timeline";
-import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
-import { count } from "@/integrations/items/phrasing";
 import { usePresentation } from "@/integrations/items/presentation";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { useArtwork } from "@/integrations/registry";
 import { formatDateTime } from "@/lib/dates";
-import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
 import { LinkedWork, type WorkLink } from "./LinkedWork";
-
-interface HistoryEntry {
-	kind: string;
-	occurredAt: Date;
-	actor?: VisibleReference;
-	text?: string;
-}
 
 export type WorkItemState = PanelState<{
 	reference: VisibleReference;
 	asOf: Date;
 	revision?: string;
 	links: WorkLink[];
-	history?: readonly HistoryEntry[];
-	omitted?: number;
+	history?: ReactElement;
 	review?: Pick<NonNullable<GetWorkItemResponse["outcome"]>, "recordedAt" | "counts"> & {
 		link: ReactElement;
 		results?: readonly {
@@ -91,65 +67,6 @@ function ItemSource({ item }: { item: VisibleReference }) {
 			<SourceLabel source={{ ...origin, server: origin.host, mark, connectionId: undefined }} />
 			{hasText(place) && <bdi>{place}</bdi>}
 		</div>
-	);
-}
-
-function WorkHistory({
-	provider,
-	events,
-	omitted,
-	level,
-}: {
-	provider: string;
-	events: readonly HistoryEntry[];
-	omitted: number;
-	level: 2 | 3;
-}) {
-	const grammar = useActivityGrammar(provider);
-	const actors = events.flatMap(({ actor }) => (isAvailableReference(actor) ? [actor] : []));
-	return (
-		<Section title="History" level={level} data-agent-hidden>
-			<ItemScope items={actors}>
-				<Timeline aria-label="Work history">
-					{events.map(({ kind, occurredAt, actor, text }, index) => {
-						const code = ACTIVITY_KINDS.find((candidate) => candidate === kind);
-						const event = code
-							? activityEvent(code, occurredAt, undefined, grammar)
-							: grammar.artwork?.activity?.(kind);
-						const Icon = event?.icon ?? HistoryIcon;
-						const stamp = occurredAt.toISOString();
-						return (
-							<TimelineItem key={`${stamp}-${kind}-${index}`}>
-								<TimelineMarker variant="icon">
-									<Icon aria-hidden className={event && "ink" in event ? event.ink : undefined} />
-								</TimelineMarker>
-								<TimelineConnector />
-								<TimelineTitle>
-									{event?.label ?? "Activity"}
-									{isAvailableReference(actor) && (
-										<>
-											{" "}
-											· <ItemReference to={actor} level="named" quiet interactive={false} />
-										</>
-									)}
-								</TimelineTitle>
-								<TimelineTime dateTime={stamp}>{formatDateTime(occurredAt)}</TimelineTime>
-								{hasText(text) && (
-									<TimelineDescription>
-										<span className="wrap-anywhere whitespace-pre-wrap">{text}</span>
-									</TimelineDescription>
-								)}
-							</TimelineItem>
-						);
-					})}
-				</Timeline>
-			</ItemScope>
-			{omitted > 0 && (
-				<p className="text-sm text-muted-foreground">
-					{count(omitted, { one: "earlier event", many: "earlier events" })} omitted
-				</p>
-			)}
-		</Section>
 	);
 }
 
@@ -216,13 +133,10 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 							</Section>
 						</Suspense>
 					)}
-					{state.history && state.history.length > 0 && (
-						<WorkHistory
-							level={level}
-							provider={state.reference.origin.provider}
-							events={state.history}
-							omitted={state.omitted ?? 0}
-						/>
+					{state.history && (
+						<Section title="History" level={level} data-agent-hidden>
+							{state.history}
+						</Section>
 					)}
 					{review && (
 						<Section
