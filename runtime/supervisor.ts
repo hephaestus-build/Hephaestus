@@ -101,6 +101,10 @@ const server = createServer((socket) => {
 		next(level);
 	});
 });
+// The first process of a container ignores a signal without a handler, and the Pod then waits for its whole stop time.
+process.once("SIGTERM", () => {
+	process.exit();
+});
 server.listen(Number(env.PORT ?? 8790), "127.0.0.1", () => {
 	const address = server.address();
 	if (address !== null && typeof address === "object") {
