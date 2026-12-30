@@ -28,7 +28,7 @@ export const setup = {
 	scope: scm.scope,
 	syncProgress: true,
 	select: selectForReview,
-	add: "Add group",
+	add: { label: "Add group", rest: `to ${adapter.name}` },
 	scmDisconnect: () => "GITLAB",
 	manualTokenRevocation: "BOT_TOKEN",
 	credentials: {

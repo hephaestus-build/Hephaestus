@@ -25,7 +25,7 @@ export function useWorkspaceInvitation(
 		gcTime: 0,
 		onSettled: refreshLink,
 		onError: (error) =>
-			toast.error("We could not confirm the new invitation.", {
+			toast.error("Couldn’t confirm the new invitation.", {
 				description: problemDetailOf(error),
 			}),
 	});

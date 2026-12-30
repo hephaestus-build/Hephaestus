@@ -11,7 +11,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { CreateConnectionResult } from "@/api/types.gen";
 import { WorkspaceGitHubInstall } from "@/areas/connections/admin/integrations/WorkspaceGitHubInstall";
-import { selectedScmOffer, type ScmSettings } from "@/areas/connections/lib/settings";
+import { selectedScmOffer, setupSource, type ScmSettings } from "@/areas/connections/lib/settings";
 import {
 	GitLabWizardSkeleton,
 	InstallActionSkeleton,
@@ -101,6 +101,7 @@ export function AddRepositoryConnection({
 		takesToken ? [queryLoadState(catalog), queryLoadState(providers)] : [queryLoadState(catalog)],
 	);
 	const levelHeader = <LevelHeader {...header} current={title} />;
+	const setupName = offer?.displayName ?? setupSource(kind).name;
 	if (
 		setup.status !== "ready" ||
 		!catalog.isFetchedAfterMount ||
@@ -115,7 +116,11 @@ export function AddRepositoryConnection({
 						{title}
 					</h3>
 					{setup.status === "error" && (
-						<QueryErrorAlert title="We could not load the setup" {...setup} retryRef={retryRef} />
+						<QueryErrorAlert
+							title={`Couldn’t load ${setupName} setup`}
+							{...setup}
+							retryRef={retryRef}
+						/>
 					)}
 					{setup.status !== "error" && takesToken && <GitLabWizardSkeleton />}
 					{setup.status !== "error" && !takesToken && <InstallActionSkeleton />}
@@ -135,7 +140,7 @@ export function AddRepositoryConnection({
 			if (nextAction?.type === "REDIRECT") {
 				window.location.assign(nextAction.url);
 			} else {
-				toast.error(`We could not open ${offer.displayName}. Try again.`);
+				toast.error(`Couldn’t open ${offer.displayName}. Try again.`);
 			}
 			return;
 		}
@@ -145,7 +150,7 @@ export function AddRepositoryConnection({
 			!Number.isSafeInteger(connection.id) ||
 			connection.id <= 0
 		) {
-			toast.error(`We could not confirm the ${offer.displayName} connection`);
+			toast.error(`Couldn’t confirm the ${offer.displayName} connection`);
 			return;
 		}
 		toast.success(`${connection.displayName ?? offer.displayName} connected`);

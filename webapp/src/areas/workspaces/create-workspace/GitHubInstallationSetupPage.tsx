@@ -44,7 +44,7 @@ function copyOf(state: GitHubInstallationSetupState): { title: string; descripti
 		}
 		case "error": {
 			return {
-				title: "We could not confirm the installation",
+				title: "Couldn’t confirm the installation",
 				description: "To try again, install the app again from GitHub.",
 			};
 		}

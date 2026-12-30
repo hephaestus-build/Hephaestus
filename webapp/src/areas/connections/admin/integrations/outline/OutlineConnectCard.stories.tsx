@@ -114,7 +114,7 @@ export const ConnectError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
-		await expect(alert).toHaveTextContent("We could not connect Outline");
+		await expect(alert).toHaveTextContent("Couldn’t connect Outline");
 		await expect(alert).toHaveTextContent(/rejected the key/iu);
 	},
 });

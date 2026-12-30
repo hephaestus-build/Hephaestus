@@ -58,7 +58,7 @@ const retry = fn();
 export const LoadFailed = meta.story({
 	args: { invitation: { status: "error", retry } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Retry invitation" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(retry).toHaveBeenCalledOnce();
 	},
 });

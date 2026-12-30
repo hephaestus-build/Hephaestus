@@ -70,7 +70,7 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
-				title="We could not load failed events"
+				title="Couldn’t load failed events"
 				error={state.error}
 				pending={state.pending}
 				onRetry={state.onRetry}

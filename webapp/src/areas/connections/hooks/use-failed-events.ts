@@ -118,7 +118,7 @@ function useReplays(idlePoll: number | false) {
 			});
 		},
 		onError: (error: unknown, id: number) => {
-			toast.error(`We could not replay event ${id}`, {
+			toast.error(`Couldn’t replay event ${id}`, {
 				// The server gives the same answer to a reader who lost access to the workspace.
 				description:
 					problemStatusOf(error) === 404
