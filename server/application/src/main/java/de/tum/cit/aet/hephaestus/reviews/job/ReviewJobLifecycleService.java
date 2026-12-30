@@ -19,18 +19,13 @@ public class ReviewJobLifecycleService {
 
     private final ReviewJobRepository jobRepository;
     private final TransactionTemplate transactionTemplate;
-    private final ReviewJobTelemetry jobTelemetry;
     private final AgentRuns runs;
 
     public ReviewJobLifecycleService(
-            ReviewJobRepository jobRepository,
-            TransactionTemplate transactionTemplate,
-            ReviewJobTelemetry jobTelemetry,
-            AgentRuns runs) {
+            ReviewJobRepository jobRepository, TransactionTemplate transactionTemplate, AgentRuns runs) {
         this.jobRepository = jobRepository;
         this.runs = runs;
         this.transactionTemplate = transactionTemplate;
-        this.jobTelemetry = jobTelemetry;
     }
 
     /**
@@ -70,8 +65,7 @@ public class ReviewJobLifecycleService {
         var fresh = jobRepository.findByIdAndWorkspaceId(jobId, workspaceId).orElseThrow();
         // The run ends with its job; its holder's next fenced write then changes nothing.
         runs.cancel(fresh.run());
-        jobTelemetry.countStoppedAfterCommit(jobRepository.closeCalls(workspaceId, jobId));
-        jobTelemetry.terminal(fresh, ReviewJobStatus.CANCELLED, ReviewJobTelemetry.age(fresh));
+        jobRepository.closeCalls(workspaceId, jobId);
         return fresh;
     }
 }

@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.agentruns.metrics;
 
 public final class AgentMetrics {
-    public static final String AGENT_JOB_DURATION = "agent.job.duration";
     public static final String AGENT_JOB_RETENTION_DELETED = "agent.job.retention.deleted";
     public static final String AGENT_JOB_RETENTION_STRIPPED = "agent.job.retention.stripped";
-    public static final String AGENT_JOB_TOTAL = "agent.job.total";
 
     public static final String EVIDENCE_RECONCILE_LAST_SUCCESS = "evidence.reconcile.last.success";
     public static final String EVIDENCE_RECONCILE_FAILURES = "evidence.reconcile.failures";
