@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { atlasWeek } from "@/stories/atlas-activity";
+import { atlasWeek, atlasPage as allWork } from "@/stories/atlas-activity";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 
 import {
@@ -342,18 +342,6 @@ function servePracticesOff(readerRole: WorkspaceMembership["role"]) {
 
 const workSources = atlasWeek.sourceItems.map((item) => item.reference);
 const codeSources = atlasWeek.items.map(({ work }) => work.reference);
-const allWork = [
-	...atlasWeek.sourceItems,
-	...atlasWeek.items.map((scm) => ({
-		scm,
-		reference: scm.work.reference,
-		itemId: scm.itemId,
-		hasLinkedWork: scm.hasLinkedWork,
-		occurrences: scm.occurrences,
-		actions: scm.actions,
-		omitted: 0,
-	})),
-];
 const connectedWorkspace = workspaceListItem("acme", { activitySources: codeSources, workSources });
 
 describe("Your activity", () => {
@@ -420,13 +408,44 @@ describe("Your activity", () => {
 		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("No connected account")).toBeNull();
 		expect(screen.queryByRole("tab", { name: "Open work" })).toBeNull();
-		expect(screen.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		expect(screen.getByRole("button", { name: "Copy as text" })).not.toBeNull();
 		expect(readsOf("/activity/me/work")).toHaveLength(0);
 		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
 		expect(requests).toHaveLength(1);
 		expect(requests[0]?.searchParams.get("own")).toBe("true");
 		expect(requests[0]?.searchParams.get("range")).toBe("90d");
 		expect(requests[0]?.searchParams.has("source")).toBe(false);
+	});
+
+	it("copies a fresh page for the selected tool without a code account", async () => {
+		const [thread] = atlasWeek.sourceItems;
+		assert(thread);
+		const source = thread.reference.origin.sourceKey;
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...connectedWorkspace, hasScmIdentity: false, ownActivitySources: [] }),
+			),
+			http.get("*/workspaces/acme/work/activity", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ content: [thread] });
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter(
+			`/w/acme/work?view=yours&source=${encodeURIComponent(source)}&range=30d`,
+		);
+		await screen.findByText("Which map should we cache offline?", undefined, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("button", { name: "Copy as text" }));
+		await user.click(await screen.findByRole("button", { name: "Copy 1 item" }));
+		await screen.findByText("Copied 1 item");
+		const text = await navigator.clipboard.readText();
+		expect(text).toContain("Which map should we cache offline?");
+		expect(text).toContain("2 replies");
+		expect(text).not.toContain("Sam Reed");
+		expect(
+			readsOf("/work/activity").map((url) => Object.fromEntries(url.searchParams)),
+		).toStrictEqual(["30", "50"].map((size) => ({ source, range: "30d", own: "true", size })));
 	});
 
 	it("leaves no source history behind when the reader goes to settings", async () => {
@@ -1993,6 +2012,70 @@ describe("Workspace activity", () => {
 		await screen.findByRole("button", { name: /^Retry$/u });
 		expect(screen.queryByText("Trail planning")).toBeNull();
 		expect(screen.queryByText("Keep routes offline")).toBeNull();
+	});
+
+	it("copies the first 50 workspace items in server order with each omission", async () => {
+		const [thread] = atlasWeek.sourceItems;
+		assert(thread);
+		const firstPage = [
+			{ ...thread, omitted: 3 },
+			...allWork.slice(1),
+			...Array.from({ length: 50 - allWork.length }, (_, i) => ({
+				...thread,
+				itemId: String(800 + i),
+				reference: { ...thread.reference, id: String(800 + i), title: `Route ${i}` },
+			})),
+		];
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([connectedWorkspace])),
+			http.get(
+				"*/workspaces/acme/work/activity",
+				({ request }) => {
+					record(request);
+					return HttpResponse.json({ content: allWork, nextCursor: "earlier" });
+				},
+				{ once: true },
+			),
+			http.get("*/workspaces/acme/work/activity", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ content: firstPage, nextCursor: "earlier" });
+			}),
+			http.get("*/workspaces/acme/activity/work/list", ({ request }) => {
+				record(request);
+				return HttpResponse.json(workList([]));
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&team=team%3A7&from=2026-12-07&to=2026-12-13",
+		);
+		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("button", { name: "Copy as text" }));
+		const button = await screen.findByRole("button", { name: "Copy first 50 items" });
+		const preview = screen.getByLabelText("Text to copy").textContent;
+		await user.click(button);
+		await screen.findByText("Copied first 50 items");
+		const text = await navigator.clipboard.readText();
+		expect(text).toBe(preview);
+		expect(text).toContain("First 50 items");
+		const rows = text.split("\n").filter((line) => line.startsWith("- "));
+		expect(rows).toHaveLength(50);
+		expect(rows[0]).toContain("3 events omitted");
+		expect(rows[0]).toContain("Sam Reed");
+		expect(rows[1]).toContain("Test a route without a signal");
+		expect(rows[2]).toContain("Trail planning");
+		expect(rows[3]).toContain("Keep routes offline");
+		expect(rows.at(-1)).toContain("Route 41");
+		expect(readsOf("/activity/work/list")).toHaveLength(0);
+		const requests = readsOf("/work/activity").map((url) => Object.fromEntries(url.searchParams));
+		expect(requests).toHaveLength(2);
+		expect(requests[0]).toMatchObject({
+			own: "false",
+			team: "team:7",
+			range: "custom",
+			size: "30",
+		});
+		expect(requests[1]).toStrictEqual({ ...requests[0], size: "50" });
 	});
 
 	it("combines all connected tools, then removes the code rows for a selected conversation source", async () => {

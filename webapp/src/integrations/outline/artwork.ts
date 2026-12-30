@@ -22,7 +22,7 @@ import {
 	Trash,
 } from "@/integrations/outline/foundations/glyphs";
 import { isAvailableReference } from "@/lib/item-reference";
-import { adapter as integration } from "./integration";
+import { adapter as integration, activityNouns } from "./integration";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 const activities = new Map<string, NativeActivity>([
@@ -31,14 +31,11 @@ const activities = new Map<string, NativeActivity>([
 		{
 			label: "Published",
 			icon: Publish,
-			noun: { one: "document publication", many: "document publications" },
+			noun: activityNouns.PUBLISHED,
 			decisive: true,
 		},
 	],
-	[
-		"REVISED",
-		{ label: "Revised", icon: Edit, noun: { one: "revision", many: "revisions" }, decisive: false },
-	],
+	["REVISED", { label: "Revised", icon: Edit, noun: activityNouns.REVISED, decisive: false }],
 ]);
 
 const kinds = new Map<string, Glyph>([

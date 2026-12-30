@@ -1,7 +1,12 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/figma/components/Mark";
 
+export const activityNouns = {
+	SUBMITTED: { one: "board submission", many: "board submissions" },
+};
+
 export const adapter = {
+	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "FIGMA",
 	openIn: (kind) => (kind === "design.board" ? "FigJam" : undefined),
 	scopeKind: "design.board",

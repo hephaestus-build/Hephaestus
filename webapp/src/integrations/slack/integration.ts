@@ -1,7 +1,13 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/slack/components/Mark";
 
+export const activityNouns = {
+	CREATED: { one: "first message", many: "first messages" },
+	REPLIED: { one: "reply", many: "replies" },
+};
+
 export const adapter = {
+	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "SLACK",
 	publicHost: "slack.com",
 	scopeKind: "chat.channel",

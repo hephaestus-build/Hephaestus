@@ -53,8 +53,8 @@ export type ActivityWorkLogItem = Pick<
 
 /**
  * A work log once its first page is in: the work loaded so far, the paging, whether it is the
- * previous range's standing in while the range just chosen loads. A supplied `copy` offers the whole
- * range as text; without it, the region offers no copy action.
+ * previous range's standing in while the range just chosen loads. A supplied `copy` offers the
+ * timeline as text; without it, the region offers no copy action.
  */
 export type ActivityWorkLogState = PanelState<
 	(
