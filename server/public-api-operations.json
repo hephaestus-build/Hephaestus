@@ -76,6 +76,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{id}",
 		"access": "internal"
 	},
@@ -125,10 +129,6 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/model-assignments/{purpose}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/outline/collections/{collectionId}",
 		"access": "internal"
 	},
 	{
@@ -677,6 +677,18 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/collections",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/collections/available",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup",
 		"access": "internal"
 	},
@@ -797,14 +809,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/onboarding/settings/links",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/outline/collections",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/outline/collections/candidates",
 		"access": "internal"
 	},
 	{
@@ -1306,6 +1310,10 @@
 		]
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/sync/jobs/{jobId}",
 		"access": "internal"
 	},
@@ -1331,10 +1339,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/members/{accountId}/hidden",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/outline/collections/{collectionId}",
 		"access": "internal"
 	},
 	{
@@ -1728,6 +1732,10 @@
 		]
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/collections",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
 		"access": "internal"
 	},
@@ -1775,10 +1783,6 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/members/owner",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/outline/collections",
 		"access": "internal"
 	},
 	{
