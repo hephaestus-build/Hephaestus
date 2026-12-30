@@ -589,6 +589,37 @@ importers:
         specifier: 'catalog:'
         version: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(@volar/typescript@2.4.31(typescript@6.0.3))(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(typescript@6.0.3)(yaml@2.9.1)'
 
+  runtime:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261223.1
+        version: 5.20261223.1
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      '@typescript/typescript6':
+        specifier: 'catalog:'
+        version: 6.0.2
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      workerd:
+        specifier: 1.20261223.1
+        version: 1.20261223.1
+
   scripts/api-generator:
     devDependencies:
       '@hey-api/openapi-ts':
@@ -1353,6 +1384,39 @@ packages:
   '@clack/prompts@1.9.0':
     resolution: {integrity: sha512-tEj8X2No2A1c9NDnZECxiiJ8TP3vmFlN9tLlLeSaMqVW4tUmVG2R4qpv/eP4zymWxnymYLkLcIYVV0VcWj3RCQ==}
     engines: {node: '>= 20.12.0'}
+
+  '@cloudflare/workerd-darwin-64@1.20261223.1':
+    resolution: {integrity: sha512-sGENMovmRAW8rb8De4nuD0hL0nXqURxqYrRNXqMOxy92R6iTiKD98kc8/AfsVXkZOPBjm76gnpZuwaFdY/B96Q==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [darwin]
+
+  '@cloudflare/workerd-darwin-arm64@1.20261223.1':
+    resolution: {integrity: sha512-8v6VwghCGG/cOcQdX5Q32u8omgEgAGXE+B80YapyKBecT1OUaPj1uPC4coK9q2O/QSDW2MVB4OUg6XR/Fr1Iuw==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@cloudflare/workerd-linux-64@1.20261223.1':
+    resolution: {integrity: sha512-zJVTrFy0KpVYHv3nxiOwHVgHs6a47PFPh2IFoQYDSHKVdqBmWQHYQl4ZSvDaEia0oR/Ek4Av8YTIZRRatn5HXA==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [linux]
+
+  '@cloudflare/workerd-linux-arm64@1.20261223.1':
+    resolution: {integrity: sha512-UgRfAFAA8eVERhyA4+NrsX7OiE0nrjbE+z26bg4SHLKOxJGSZzlitX1XGSDnw7toeR8qO2tErRX3EX73j6AbGQ==}
+    engines: {node: '>=16'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@cloudflare/workerd-windows-64@1.20261223.1':
+    resolution: {integrity: sha512-ASkMsMK9AAHG8ztZGI60uv57jS/fYxj+0DT9Rvns+qpsjt7ls2YKgrJAKkiwxFk41e5hWMPG/bh2XeSmlmoItw==}
+    engines: {node: '>=16'}
+    cpu: [x64]
+    os: [win32]
+
+  '@cloudflare/workers-types@5.20261223.1':
+    resolution: {integrity: sha512-PEjuRkN/BvRDV2Wi56s2LQLjmQplNfApEa9eA27NLV+Nk5NGjSpoharpasnc16Dxs7TesTsu+fsN3FOqXdGiHA==}
 
   '@commitlint/cli@21.3.0':
     resolution: {integrity: sha512-64hJOwbVJJHG22QtHtJyyvksh9cvNN8fS6LhazEayjaR0vY20uug9RL5wMqyA7FV5sqfXC5PunyPMsxHqATRPA==}
@@ -9120,6 +9184,11 @@ packages:
     resolution: {integrity: sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==}
     engines: {node: '>=0.10.0'}
 
+  workerd@1.20261223.1:
+    resolution: {integrity: sha512-L7kUw+Y20Efhgj1vHZS5lF4/pCOjyG2d8HkxqWiq+OWtYMn3jLvnnvt34NC/xuhFgg8Jr45wLKLQO6vIAs68mg==}
+    engines: {node: '>=16'}
+    hasBin: true
+
   wrap-ansi@7.0.0:
     resolution: {integrity: sha512-YVGIj2kamLSTxw6NsZjoBxfSwsn0ycdesmc4p+Q21c5zPuZ1pl+NfxVdxPtdHvmNVOQ6XSYG4AUtyt/Fi7D16Q==}
     engines: {node: '>=10'}
@@ -10063,6 +10132,23 @@ snapshots:
       fast-string-width: 3.0.2
       fast-wrap-ansi: 0.2.2
       sisteransi: 2.0.0
+
+  '@cloudflare/workerd-darwin-64@1.20261223.1':
+    optional: true
+
+  '@cloudflare/workerd-darwin-arm64@1.20261223.1':
+    optional: true
+
+  '@cloudflare/workerd-linux-64@1.20261223.1':
+    optional: true
+
+  '@cloudflare/workerd-linux-arm64@1.20261223.1':
+    optional: true
+
+  '@cloudflare/workerd-windows-64@1.20261223.1':
+    optional: true
+
+  '@cloudflare/workers-types@5.20261223.1': {}
 
   '@commitlint/cli@21.3.0(conventional-commits-parser@7.1.3)(typescript@7.0.2)':
     dependencies:
@@ -18234,6 +18320,14 @@ snapshots:
   why-is-node-running@3.2.1: {}
 
   word-wrap@1.2.5: {}
+
+  workerd@1.20261223.1:
+    optionalDependencies:
+      '@cloudflare/workerd-darwin-64': 1.20261223.1
+      '@cloudflare/workerd-darwin-arm64': 1.20261223.1
+      '@cloudflare/workerd-linux-64': 1.20261223.1
+      '@cloudflare/workerd-linux-arm64': 1.20261223.1
+      '@cloudflare/workerd-windows-64': 1.20261223.1
 
   wrap-ansi@7.0.0:
     dependencies:

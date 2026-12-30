@@ -150,6 +150,7 @@ for (const file of [
 	"extension/package.json",
 	"figma-plugin/package.json",
 	"evals/package.json",
+	"runtime/package.json",
 	"scripts/api-generator/package.json",
 	"docker/agents/pi/package.json",
 ]) {
@@ -215,6 +216,7 @@ expectConfig("packages", [
 	"extension",
 	"figma-plugin",
 	"evals",
+	"runtime",
 	"scripts/api-generator",
 ]);
 expectConfig("nodeLinker", "isolated");
@@ -272,6 +274,7 @@ if (
 	);
 }
 expectConfig("allowBuilds", {
+	workerd: false,
 	protobufjs: false,
 	"core-js": false,
 	msw: false,

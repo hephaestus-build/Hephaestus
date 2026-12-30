@@ -578,6 +578,7 @@ jobs:
               - '!server/**/AGENTS.md'
               - '!server/**/CLAUDE.md'
             tooling:
+              - 'runtime/**'
               # The checks of this leg read the whole repository. check-affected.test.ts proves that each file selects
               # the leg that runs its checks. `*` names the files in the root.
               - '*'

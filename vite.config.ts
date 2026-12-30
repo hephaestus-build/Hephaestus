@@ -242,6 +242,7 @@ export default defineConfig({
 				"typecheck:extension",
 				"gate:scripts-typecheck",
 				"gate:agents-typecheck",
+				"gate:runtime-typecheck",
 			]),
 			"lint:java": run(`${gradlew} :application:pmdMain :application:pmdTest --quiet`),
 			"lint:java:report": run(
@@ -390,6 +391,7 @@ export default defineConfig({
 			"gate:config-format": cached(configFormatCommand("--check")),
 			"gate:agents-lint": run(`vp exec oxlint ${oxlintFormat}${oxlintTargets.join(" ")}`),
 			"gate:agents-typecheck": tsc("tsconfig.node.json"),
+			"gate:runtime-typecheck": tsc("runtime/tsconfig.json"),
 			"gate:scripts-typecheck": tsc("scripts/tsconfig.json"),
 			"gate:figma-plugin-typecheck": tsc("figma-plugin/tsconfig.json"),
 			// Figma's own rules for the plugin (`figma-plugin/eslint.config.ts`). ESLint is the plugin's dependency, so it runs there.
@@ -407,7 +409,7 @@ export default defineConfig({
 			]),
 			"gate:agent-tests": group(["test:agents"]),
 			"test:agents": run(
-				`node --test ${nodeTestFiles} server/application/src/test/resources/agent/*.spec.ts docker/agents/practice-scripts/*.test.ts docker/agents/practice-scripts/lib/core/**/*.test.ts docker/agents/practice-scripts/kits/**/*.test.ts`,
+				`node --test ${nodeTestFiles} server/application/src/test/resources/agent/*.spec.ts docker/agents/practice-scripts/*.test.ts docker/agents/practice-scripts/lib/core/**/*.test.ts docker/agents/practice-scripts/kits/**/*.test.ts runtime/test/*.test.ts runtime/src/converter/*.test.ts`,
 			),
 			// The chart suites alone, for a chart change. test:tooling already runs both in the normal
 			// graph; the render suite needs the Helm CLI that .github/actions/setup-helm pins.
