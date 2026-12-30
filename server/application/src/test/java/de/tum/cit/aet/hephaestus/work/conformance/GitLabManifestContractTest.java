@@ -24,8 +24,8 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
     @Test
     void shouldNotTreatGitLabsRecordedAssociationAsTheOriginallyApprovedCommit() {
         var head = "a".repeat(40);
-        assertThat(manifest().reviewCommitFor(head, head)).isEqualTo("UNKNOWN");
-        assertThat(manifest().reviewCommitFor("b".repeat(40), head)).isEqualTo("UNKNOWN");
+        assertThat(new GitLabManifest().reviewCommitFor(head, head)).isEqualTo("UNKNOWN");
+        assertThat(new GitLabManifest().reviewCommitFor("b".repeat(40), head)).isEqualTo("UNKNOWN");
     }
 
     @Override

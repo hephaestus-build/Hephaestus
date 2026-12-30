@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /** Native addresses and references for a repository source. The connection selects the grammar. */
 public interface ScmManifest extends IntegrationManifest {
@@ -119,5 +120,10 @@ public interface ScmManifest extends IntegrationManifest {
         if (!ref.startsWith(prefix)) return Optional.empty();
         String number = ref.substring(prefix.length());
         return number.matches("[1-9][0-9]{0,8}") ? Optional.of(Integer.parseInt(number)) : Optional.empty();
+    }
+
+    /** Whether a stored native review commit identifies the current work head; unknown without that authority. */
+    default String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
+        return "UNKNOWN";
     }
 }

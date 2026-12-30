@@ -23,7 +23,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Test
     void shouldInterpretGitHubsNativeReviewCommitWithoutInventingAMissingOne() {
-        var github = manifest();
+        var github = new GitHubManifest();
         var head = "a".repeat(40);
         assertThat(github.reviewCommitFor(head, head)).isEqualTo("CURRENT_HEAD");
         assertThat(github.reviewCommitFor("b".repeat(40), head)).isEqualTo("OTHER_COMMIT");
