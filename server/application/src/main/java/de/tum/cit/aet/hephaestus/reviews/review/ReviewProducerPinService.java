@@ -21,15 +21,4 @@ class ReviewProducerPinService implements ReviewProducerPin {
                 .filter("BOARD"::equals)
                 .isPresent();
     }
-
-    @Override
-    public boolean hasPin(long workspaceId, UUID reviewId) {
-        return reviews.findFeedbackProducer(workspaceId, reviewId).isPresent();
-    }
-
-    @Override
-    public void pinBoard(long workspaceId, UUID reviewId) {
-        if (reviews.pinBoardFeedback(workspaceId, reviewId) != 1)
-            throw new IllegalStateException("The review already has its writer.");
-    }
 }

@@ -13,14 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextChanges;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -38,18 +31,14 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,7 +49,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/** A conversation-copy receipt cannot commit while its physical sandbox still has the selected person's data. */
+/** A conversation-copy receipt cannot commit while a sandbox row of the selected person's workspace remains. */
 class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
@@ -77,11 +66,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private TransactionTemplate transactions;
 
-    @TempDir
-    Path root;
-
     @Test
-    void shouldEraseTheCopiesOfIndexedWorkAndThreadsEvenWithoutMembership() throws Exception {
+    void shouldEraseTheCopiesOfIndexedWorkAndThreadsEvenWithoutMembership() {
         var admin = persistUser("copy-custodian");
         var issues = createWorkspace("copy-issues", "Issues", "copy-issues", AccountType.ORG, admin);
         var changes = createWorkspace("copy-changes", "Changes", "copy-changes", AccountType.ORG, admin);
@@ -96,19 +82,11 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
             VALUES (?,'C-COPY','1700000000.000001') RETURNING id
             """, Long.class, threads.getId()));
         var person = new PersonScope(null, List.of(), List.of(), List.of(thread), List.of(), List.of(818001L, 818002L));
-        var claims = new PhysicalClaims(root);
-        var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
-        var copies = SandboxOwnerFixtures.revocations(beans, owner);
+        var copies = beans.getBean(ConversationSandboxCopies.class);
         var store = conversationCatalog(copies).contributors().getFirst();
-        var paths = new ArrayList<Path>();
+        var rows = new ArrayList<Sandbox>();
         for (var workspace : List.of(issues, changes, threads, other)) {
-            var sandbox =
-                    owner.ensure(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
-            paths.add(claims.copy(sandbox.claimName()));
+            rows.add(sandbox(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION));
         }
         var selection = store.select(person);
         assertThat(selection.rows())
@@ -130,14 +108,12 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
 
         store.prepareErasure(selection, person);
 
-        assertThat(paths.get(0)).doesNotExist();
-        assertThat(paths.get(1)).doesNotExist();
-        assertThat(paths.get(2)).doesNotExist();
-        assertThat(paths.get(3)).exists();
+        for (var gone : rows.subList(0, 3)) assertGone(gone);
+        assertSandbox(rows.get(3), "REQUESTED");
     }
 
     @Test
-    void shouldAcknowledgeOnlyAfterPhysicalCopiesAreGoneAndKeepOtherWorkspacesAndReviews() throws Exception {
+    void shouldEraseTheRowsOfAnEarlierReleaseAndKeepOtherWorkspacesAndReviews() {
         var person = persistUser("conversation-copy-person");
         var workspace = createWorkspace("conversation-copy-person", "Copy", "copy-org", AccountType.ORG, person);
         var otherPerson = persistUser("conversation-copy-other");
@@ -148,48 +124,13 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId = Objects.requireNonNull(
                 accountRepository.saveAndFlush(administrator).getId());
-        var claims = new PhysicalClaims(root);
-        var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
-        var copy = owner.ensure(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
-        var other = owner.ensure(
-                otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
-        var review = owner.ensure(workspace.getId(), "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
-        Path copiedPerson = claims.copy(copy.claimName());
-        Path otherCopy = claims.copy(other.claimName());
-        Path reviewCopy = claims.copy(review.claimName());
-        var offline = service(SandboxOwnerFixtures.revocations(beans, null));
+        var copy = sandbox(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+        var other = sandbox(otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+        var review = sandbox(workspace.getId(), "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
+        var online = service(beans.getBean(ConversationSandboxCopies.class));
         var request = Objects.requireNonNull(
-                        transactions.execute(status -> offline.preview(administratorId, personId, List.of())))
+                        transactions.execute(status -> online.preview(administratorId, personId, List.of())))
                 .request();
-        transactions.executeWithoutResult(
-                status -> offline.requestErasure(request.getId(), administratorId, true, false));
-
-        offline.run(request.getId());
-
-        assertThat(offline.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertNoAcknowledgement(request.getId());
-        assertSandbox(copy, "REQUESTED");
-        assertThat(copiedPerson).exists();
-        assertThat(otherCopy).exists();
-        assertThat(reviewCopy).exists();
-        var online = service(SandboxOwnerFixtures.revocations(beans, owner));
-        claims.failDelete = true;
-        transactions.executeWithoutResult(
-                status -> online.requestErasure(request.getId(), administratorId, true, false));
-
-        online.run(request.getId());
-
-        assertThat(online.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertNoAcknowledgement(request.getId());
-        assertSandbox(copy, "DELETING");
-        assertThat(copiedPerson).exists();
-        assertThat(otherCopy).exists();
-        assertThat(reviewCopy).exists();
-        claims.failDelete = false;
         transactions.executeWithoutResult(
                 status -> online.requestErasure(request.getId(), administratorId, true, false));
 
@@ -200,22 +141,13 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(mapper.readTree(Objects.requireNonNull(completed.getCompletedJson()))
                         .has(ConversationEntryRepository.COPIES_PERSON_DATA_STORE))
                 .isTrue();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_sandbox WHERE id=? AND workspace_id=?",
-                        Integer.class,
-                        copy.id(),
-                        copy.workspaceId()))
-                .isZero();
-        assertThat(copiedPerson).doesNotExist();
-        assertThat(claims.names()).doesNotContain(copy.claimName());
+        assertGone(copy);
         assertSandbox(other, "REQUESTED");
         assertSandbox(review, "REQUESTED");
-        assertThat(otherCopy).exists();
-        assertThat(reviewCopy).exists();
     }
 
     @Test
-    void shouldKeepFrozenPhysicalCustodyAfterItsSandboxRowIsPurgedAndRemoveNewerCopiesToo() throws Exception {
+    void shouldEraseANewerCopyWhenTheFrozenRowIsAlreadyGone() {
         var person = persistUser("purged-conversation-copy-person");
         var workspace =
                 createWorkspace("purged-conversation-copy-person", "Copy", "purged-copy-org", AccountType.ORG, person);
@@ -224,16 +156,9 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId = Objects.requireNonNull(
                 accountRepository.saveAndFlush(administrator).getId());
-        var claims = new PhysicalClaims(root);
-        var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
         String subject = "conversation:" + UUID.randomUUID();
-        var original = owner.ensure(workspace.getId(), subject, AgentSandboxKind.CONVERSATION);
-        Path copiedPerson = claims.copy(original.claimName());
-        var online = service(SandboxOwnerFixtures.revocations(beans, owner));
+        var original = sandbox(workspace.getId(), subject, AgentSandboxKind.CONVERSATION);
+        var online = service(beans.getBean(ConversationSandboxCopies.class));
         var request = Objects.requireNonNull(
                         transactions.execute(status -> online.preview(administratorId, personId, List.of())))
                 .request();
@@ -246,30 +171,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         transactions.executeWithoutResult(
                 status -> online.requestErasure(request.getId(), administratorId, true, false));
         jdbc.update("DELETE FROM agent_sandbox WHERE id=? AND workspace_id=?", original.id(), original.workspaceId());
-        assertThat(copiedPerson).exists();
-        assertThat(claims.names()).contains(original.claimName());
-        var offline = service(SandboxOwnerFixtures.revocations(beans, null));
-
-        offline.run(request.getId());
-
-        assertThat(offline.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertNoAcknowledgement(request.getId());
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_sandbox WHERE id=? AND workspace_id=?",
-                        Integer.class,
-                        original.id(),
-                        original.workspaceId()))
-                .isZero();
-        assertThat(copiedPerson).exists();
-        assertThat(claims.names()).contains(original.claimName());
-        assertThat(Objects.requireNonNull(offline.get(request.getId()).request().getSelectionsJson()))
-                .contains(original.id().toString());
-        var newer = owner.ensure(workspace.getId(), subject, AgentSandboxKind.CONVERSATION);
-        Path newerCopy = claims.copy(newer.claimName());
-        assertThat(newer.id()).isNotEqualTo(original.id());
-        assertThat(newerCopy).exists();
-        transactions.executeWithoutResult(
-                status -> online.requestErasure(request.getId(), administratorId, true, false));
+        var newer = sandbox(workspace.getId(), subject, AgentSandboxKind.CONVERSATION);
 
         online.run(request.getId());
 
@@ -280,9 +182,6 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                         .path("count")
                         .asLong())
                 .isEqualTo(1);
-        assertThat(copiedPerson).doesNotExist();
-        assertThat(newerCopy).doesNotExist();
-        assertThat(claims.names()).doesNotContain(original.claimName(), newer.claimName());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_sandbox WHERE workspace_id=? AND id IN (?,?)",
                         Integer.class,
@@ -293,11 +192,11 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /**
-     * A personal space that hosted a turn ends with its owner's erasure, and only after its physical sandbox is gone: a
-     * failed claim deletion keeps the space and stops the erasure, and the resumed erasure finishes it (#5094).
+     * A personal space that hosted a turn ends with its owner's erasure, and only after its sandbox row is gone: a
+     * failed deletion keeps the space and stops the erasure, and the resumed erasure finishes it (#5094).
      */
     @Test
-    void shouldEndAPersonalSpaceOnlyAfterItsPhysicalSandboxIsGone() throws Exception {
+    void shouldEndAPersonalSpaceOnlyAfterItsSandboxRowIsGone() {
         var person = persistUser("personal-space-copy-person");
         long personId = accountId(person);
         long spaceId = PersonalSpaceFixtures.insert(jdbc, personId);
@@ -309,23 +208,15 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId = Objects.requireNonNull(
                 accountRepository.saveAndFlush(administrator).getId());
-        var claims = new PhysicalClaims(root);
-        var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
-        var copy = owner.ensure(spaceId, "conversation:" + conversation, AgentSandboxKind.CONVERSATION);
-        var other = owner.ensure(
-                otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
-        Path copiedPerson = claims.copy(copy.claimName());
-        Path otherCopy = claims.copy(other.claimName());
+        var copy = sandbox(spaceId, "conversation:" + conversation, AgentSandboxKind.CONVERSATION);
+        var other = sandbox(otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         // Every store of the server, so the account step's own teardown of the space runs too.
-        var service = productionService(SandboxOwnerFixtures.revocations(beans, owner));
+        var copies = new FailingCopies(beans.getBean(ConversationSandboxCopies.class));
+        var service = productionService(copies);
         var request = Objects.requireNonNull(
                         transactions.execute(status -> service.preview(administratorId, personId, List.of())))
                 .request();
-        claims.failDelete = true;
+        copies.fail = true;
         transactions.executeWithoutResult(
                 status -> service.requestErasure(request.getId(), administratorId, true, false));
 
@@ -333,14 +224,13 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(service.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertNoAcknowledgement(request.getId());
-        assertSandbox(copy, "DELETING");
-        assertThat(copiedPerson).exists();
+        assertSandbox(copy, "REQUESTED");
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id=?", String.class, spaceId))
                 .as("the space is closed to requests and run claims, and kept")
                 .isEqualTo("SUSPENDED");
         assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, personId))
                 .isEqualTo("DELETING");
-        claims.failDelete = false;
+        copies.fail = false;
         transactions.executeWithoutResult(
                 status -> service.requestErasure(request.getId(), administratorId, true, false));
 
@@ -353,8 +243,6 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                         .queryForObject(
                                 "SELECT count(*) FROM review_occasion WHERE workspace_id=?", Long.class, spaceId))
                 .isZero();
-        assertThat(copiedPerson).doesNotExist();
-        assertThat(claims.names()).doesNotContain(copy.claimName());
         for (String table : List.of("workspace", "agent_sandbox", "conversation", "agent_run"))
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM " + table + " WHERE "
@@ -364,16 +252,15 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                     .as(table)
                     .isZero();
         assertSandbox(other, "REQUESTED");
-        assertThat(otherCopy).exists();
     }
 
     /**
-     * A resumed erasure deletes every physical sandbox of the personal space, also when its frozen copy selection does
+     * A resumed erasure deletes every sandbox row of the personal space, also when its frozen copy selection does
      * not name the space, as a selection frozen before the space was selected there does not. The first attempt is
      * interrupted after the suspension, before the sandbox is gone; the resumed one leaves no sandbox of the space.
      */
     @Test
-    void shouldDeleteThePersonalSpacesSandboxOnResumeWhenTheFrozenSelectionLacksTheSpace() throws Exception {
+    void shouldDeleteThePersonalSpacesSandboxOnResumeWhenTheFrozenSelectionLacksTheSpace() {
         var person = persistUser("personal-space-resume-person");
         long personId = accountId(person);
         long spaceId = PersonalSpaceFixtures.insert(jdbc, personId);
@@ -382,15 +269,9 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId = Objects.requireNonNull(
                 accountRepository.saveAndFlush(administrator).getId());
-        var claims = new PhysicalClaims(root);
-        var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
-        var copy = owner.ensure(spaceId, "conversation:" + conversation, AgentSandboxKind.CONVERSATION);
-        Path copiedPerson = claims.copy(copy.claimName());
-        var service = productionService(SandboxOwnerFixtures.revocations(beans, owner));
+        var copy = sandbox(spaceId, "conversation:" + conversation, AgentSandboxKind.CONVERSATION);
+        var copies = new FailingCopies(beans.getBean(ConversationSandboxCopies.class));
+        var service = productionService(copies);
         var request = Objects.requireNonNull(
                         transactions.execute(status -> service.preview(administratorId, personId, List.of())))
                 .request();
@@ -412,15 +293,14 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                         "SELECT selections_json FROM person_data_request WHERE id=?", String.class, request.getId())))
                 .doesNotContain(copy.id().toString());
         ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
-        claims.failDelete = true;
+        copies.fail = true;
 
         service.run(request.getId());
 
         assertThat(service.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id=?", String.class, spaceId))
                 .isEqualTo("SUSPENDED");
-        assertThat(copiedPerson).exists();
-        claims.failDelete = false;
+        copies.fail = false;
         transactions.executeWithoutResult(
                 status -> service.requestErasure(request.getId(), administratorId, true, false));
 
@@ -430,8 +310,6 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_sandbox WHERE workspace_id=?", Integer.class, spaceId))
                 .isZero();
-        assertThat(copiedPerson).doesNotExist();
-        assertThat(claims.names()).doesNotContain(copy.claimName());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM workspace WHERE id=?", Integer.class, spaceId))
                 .isZero();
     }
@@ -452,15 +330,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId = Objects.requireNonNull(
                 accountRepository.saveAndFlush(administrator).getId());
-        var claims = new PhysicalClaims(root);
-        var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
-        var copy = owner.ensure(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
-        Path copiedPerson = claims.copy(copy.claimName());
-        var online = service(SandboxOwnerFixtures.revocations(beans, owner));
+        var copy = sandbox(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+        var online = service(beans.getBean(ConversationSandboxCopies.class));
         var request = Objects.requireNonNull(
                         transactions.execute(status -> online.preview(administratorId, personId, List.of())))
                 .request();
@@ -479,10 +350,29 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 .containsEntry("failure_code", "STORE_ERASURE_FAILED");
         assertNoAcknowledgement(request.getId());
         assertSandbox(copy, "REQUESTED");
-        assertThat(copiedPerson).exists();
     }
 
-    private void assertSandbox(AgentSandboxes.LiveSandbox sandbox, String state) {
+    private record Sandbox(UUID id, long workspaceId) {}
+
+    private Sandbox sandbox(long workspaceId, String subject, AgentSandboxKind kind) {
+        var id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO agent_sandbox (id, workspace_id, subject_key, kind, claim_name, shutdown_at, state, created_at, last_used_at)
+                VALUES (?, ?, ?, ?, ?, now() + interval '1 hour', 'REQUESTED', now(), now())
+                """, id, workspaceId, subject, kind.name(), "agent-" + id);
+        return new Sandbox(id, workspaceId);
+    }
+
+    private void assertGone(Sandbox sandbox) {
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_sandbox WHERE id=? AND workspace_id=?",
+                        Integer.class,
+                        sandbox.id(),
+                        sandbox.workspaceId()))
+                .isZero();
+    }
+
+    private void assertSandbox(Sandbox sandbox, String state) {
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM agent_sandbox WHERE id=? AND workspace_id=?",
                         String.class,
@@ -499,7 +389,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 .isFalse();
     }
 
-    /** The server's person-data service, with the store of copied tool results on the given physical copy owner. */
+    /** The server's person-data service, with the store of copied tool results on the given copy owner. */
     private PersonDataService productionService(ConversationSandboxCopies copies) {
         var copied = conversationCatalog(copies).contributors();
         var owners = beans.getBeansOfType(DataOwner.class).values().stream()
@@ -567,43 +457,24 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 replyDeletions);
     }
 
-    private static final class PhysicalClaims implements SandboxClaims {
-        private final Path root;
-        private boolean failDelete;
+    /** Stops an erasure between the suspension of a space and the deletion of its rows. */
+    private static final class FailingCopies implements ConversationSandboxCopies {
+        private final ConversationSandboxCopies copies;
+        private boolean fail;
 
-        private PhysicalClaims(Path root) {
-            this.root = root;
-        }
-
-        Path copy(String name) {
-            return root.resolve(name);
+        private FailingCopies(ConversationSandboxCopies copies) {
+            this.copies = copies;
         }
 
         @Override
-        public void create(Claim claim) {
-            try {
-                Files.writeString(copy(claim.name()), "person data in the sandbox");
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
+        public Map<Long, Set<UUID>> snapshot(Set<Long> workspaceIds) {
+            return copies.snapshot(workspaceIds);
         }
 
         @Override
-        public void delete(String name) {
-            if (failDelete) throw new IllegalStateException("Physical sandbox deletion failed");
-            try {
-                Files.deleteIfExists(copy(name));
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
-        }
-
-        List<String> names() {
-            try (var files = Files.list(root)) {
-                return files.map(file -> file.getFileName().toString()).toList();
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
+        public void erase(Map<Long, Set<UUID>> frozenCopies) {
+            if (fail) throw new IllegalStateException("The rows cannot be deleted");
+            copies.erase(frozenCopies);
         }
     }
 }

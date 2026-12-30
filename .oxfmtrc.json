@@ -38,7 +38,6 @@
 		".agents/skills/**",
 		"scripts/feedback-eval/**/*.json",
 		"scripts/kubernetes-schemas/**",
-		"docker/agents/pi/package.json",
 		"deploy/chart/**/templates/**",
 		"deploy/platform/hephaestus-cluster-admin.yaml"
 	]

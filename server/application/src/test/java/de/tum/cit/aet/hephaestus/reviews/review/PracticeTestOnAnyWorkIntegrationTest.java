@@ -14,36 +14,22 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.answers.ReviewInputFiles;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
-import de.tum.cit.aet.hephaestus.reviews.trace.ReviewStepsService;
-import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -56,17 +42,10 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeMap;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -76,8 +55,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /**
  * An admin tests a practice on work that no pull request holds: first on the live work, then two versions on one saved
@@ -134,9 +111,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
     private MembershipService memberships;
 
     @Autowired
-    private TrialComparisons comparisons;
-
-    @Autowired
     private SavedCases cases;
 
     @Autowired
@@ -144,9 +118,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
 
     @Autowired
     private ReviewRequestTransactions transactions;
-
-    @Autowired
-    private ReviewPermission permission;
 
     private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
 
@@ -294,97 +265,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .orElseThrow();
     }
 
-    @Test
-    void shouldSendTheSameInputsWithAndWithoutAnExpectedAnswer(@Autowired JsonMapper mapper) throws Exception {
-        var tried = tried(Kind.DOCUMENT);
-        var id = save(tried).caseRef();
-        var act = PersonActFixture.self(tried.admin());
-        String version = Objects.requireNonNull(
-                        tried.practice().getCurrentVersion().getId())
-                .toString();
-        var request = new ComparisonRequestDTO(id, List.of(version));
-        var before = comparisons.start(act, tried.workspace(), UUID.randomUUID(), request);
-        var original = inputsOf(before.reviewIds().getFirst(), mapper);
-        var answer = setExpected(tried, id, ResultOutcome.NOT_MET);
-        var after = comparisons.start(act, tried.workspace(), UUID.randomUUID(), request);
-        var repeated = inputsOf(after.reviewIds().getFirst(), mapper);
-        assertThat(repeated.keySet()).isEqualTo(original.keySet());
-        original.forEach(
-                (path, bytes) -> assertThat(repeated.get(path)).as(path).isEqualTo(bytes));
-        assertThat(comparisons
-                        .report(act, tried.workspace(), after.comparisonId())
-                        .saved()
-                        .expected())
-                .isEqualTo(Objects.requireNonNull(answer.expected()));
-    }
-
-    private Map<String, byte[]> inputsOf(UUID trial, JsonMapper mapper) {
-        var received = new AtomicReference<Map<String, byte[]>>();
-        sandbox.observeWorkspace(received::set);
-        assertTried(trial);
-        var inputs = new TreeMap<>(Objects.requireNonNull(received.get()));
-        var review = mapper.readValue(Objects.requireNonNull(inputs.get(ReviewInputFiles.FILE)), ObjectNode.class);
-        assertThat(review.path("trial").asBoolean()).isTrue();
-        assertThat(review.path("practices").size()).isOne();
-        assertThat(review.path("workflows").isEmpty()).isFalse();
-        // Each attempt gets its own deadline.
-        assertThat(review.path("deadline").isIntegralNumber()).isTrue();
-        review.remove("deadline");
-        inputs.put(ReviewInputFiles.FILE, mapper.writeValueAsBytes(review));
-        return inputs;
-    }
-
-    private UUID start(Tried tried) {
-        return Objects.requireNonNull(client.post()
-                        .uri("/workspaces/{slug}/practice-trials", tried.slug())
-                        .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                        .header("Idempotency-Key", UUID.randomUUID().toString())
-                        .bodyValue(target(tried))
-                        .exchange()
-                        .expectStatus()
-                        .isAccepted()
-                        .expectBody(TrialDTO.class)
-                        .returnResult()
-                        .getResponseBody())
-                .id();
-    }
-
     @ParameterizedTest
     @EnumSource(Kind.class)
-    void shouldTestAPracticeOnTheWorkAndCompareItsVersionsOnOneSavedCopy(Kind kind) throws Exception {
+    void shouldHideASavedCopyWhileItsWorkIsNotReadableAndDeleteItWhenConsentEnds(Kind kind) throws Exception {
         var tried = tried(kind);
-
-        assertTried(start(tried));
 
         var saved = save(tried);
         var act = PersonActFixture.self(tried.admin());
         assertThat(cases.list(act, tried.workspace(), null, 10).content())
                 .extracting(SavedCaseDTO::caseRef)
                 .containsExactly(saved.caseRef());
-        var second = versions.append(
-                tried.practice(),
-                DefinitionTestFixtures.withCriteria(
-                        runtime.currentDefinition(tried.workspace(), tried.practice()), "Name each decision."),
-                tried.admin());
-        var started = comparisons.start(
-                act,
-                tried.workspace(),
-                UUID.randomUUID(),
-                new ComparisonRequestDTO(
-                        saved.caseRef(),
-                        List.of(
-                                Objects.requireNonNull(tried.practice()
-                                                .getCurrentVersion()
-                                                .getId())
-                                        .toString(),
-                                Objects.requireNonNull(second.getId()).toString())));
-        assertThat(started.reviewIds()).hasSize(2);
-        for (var compared : started.reviewIds()) assertTried(compared);
-        assertThat(comparisons
-                        .report(act, tried.workspace(), started.comparisonId())
-                        .models())
-                .containsOnlyKeys(started.reviewIds());
-
         endAccess(kind, tried);
         assertThat(cases.list(act, tried.workspace(), null, 10).content()).isEmpty();
         if (kind == Kind.THREAD) {
@@ -414,182 +304,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 tried.workspace());
     }
 
-    @Test
-    void shouldWithholdTheAnswerAndWaitBeforeAnotherCallWhenTheChannelPauses() throws Exception {
-        var tried = tried(Kind.THREAD);
-        var trial = start(tried);
-        var next = new AtomicReference<ReviewPermission.Decision>();
-        runtime.settleWith(trial, () -> {
-            endAccess(Kind.THREAD, tried);
-            next.set(transactions.write(() -> permission.askHeld(run(tried, trial))));
-        });
-        assertThat(next.get()).isEqualTo(new ReviewPermission.Later(WaitReason.PAUSED));
-        assertThat(jdbc.queryForMap("SELECT status,stop_reason FROM review WHERE id=?", trial))
-                .containsEntry("status", "CANCELLED")
-                .containsEntry("stop_reason", "AUTHORITY_CHANGED");
-        assertThat(jdbc.queryForMap("SELECT state,reason FROM review_item WHERE review_id=?", trial))
-                .containsEntry("state", "WITHHELD")
-                .containsEntry("reason", "NOT_RUN");
-        assertThat(hasReport(trial)).isFalse();
-    }
-
-    private TrialDTO read(Tried tried, UUID trial) {
-        return Objects.requireNonNull(client.get()
-                .uri("/workspaces/{slug}/practice-trials/{id}", tried.slug(), trial)
-                .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(TrialDTO.class)
-                .returnResult()
-                .getResponseBody());
-    }
-
-    private void assertDetailWithheld(Tried tried, TrialDTO before, PracticeTrialService trials) {
-        var current = read(tried, before.id());
-        assertThat(current.outcomeRemoved()).isFalse();
-        var outcome = Objects.requireNonNull(current.outcome());
-        assertThat(outcome.outcome())
-                .isEqualTo(Objects.requireNonNull(before.outcome()).outcome());
-        assertThat(outcome.summary()).isEmpty();
-        assertThat(outcome.explanation()).isEmpty();
-        assertThat(outcome.citations()).isEmpty();
-        assertThat(outcome.problems()).isEmpty();
-        assertThat(outcome.notRead()).isNull();
-        assertThat(trials.forClient(tried.workspace(), before, tried.admin()).mayReadDetail())
-                .isFalse();
-    }
-
-    @Test
-    void shouldHideDetailsUntilTheChannelAndItsConnectionAreAvailable(
-            @Autowired ConnectionProblemService problems, @Autowired PracticeTrialService trials) throws Exception {
-        var tried = tried(Kind.THREAD);
-        var trial = start(tried);
-        assertTried(trial);
-        var before = read(tried, trial);
-        assertThat(Objects.requireNonNull(before.outcome()).citations()).isNotEmpty();
-
-        endAccess(Kind.THREAD, tried);
-        assertDetailWithheld(tried, before, trials);
-        long ws = tried.workspace();
-        jdbc.update("UPDATE slack_monitored_channel SET consent_state='ACTIVE' WHERE workspace_id=?", ws);
-        assertThat(read(tried, trial)).isEqualTo(before);
-
-        long connection = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM connection WHERE workspace_id=? AND kind='SLACK'", Long.class, ws));
-        problems.report(connection, ws, ConnectionProblemType.CREDENTIAL_REFUSED, false);
-        assertDetailWithheld(tried, before, trials);
-        problems.report(connection, ws, ConnectionProblemType.CREDENTIAL_REFUSED, true);
-        assertThat(read(tried, trial)).isEqualTo(before);
-    }
-
-    @Test
-    void shouldWithholdACopiedAuthorsWordsWhileOptOutWaitsForTheFence(
-            @Autowired SlackParticipantConsentService consent,
-            @Autowired ConversationContextFence fence,
-            @Autowired ReviewStepsService steps,
-            @Autowired PracticeTrialService trials)
-            throws Exception {
-        var tried = tried(Kind.THREAD);
-        long ws = tried.workspace();
-        jdbc.update(
-                "UPDATE slack_message SET author_slack_user_id='U2',author_account_id=NULL WHERE workspace_id=? AND slack_ts=?",
-                ws,
-                THREAD_TS);
-        var trial = start(tried);
-        assertTried(trial);
-        var before = read(tried, trial);
-        assertThat(Objects.requireNonNull(before.outcome()).citations()).isNotEmpty();
-        var job = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM review_job WHERE workspace_id=? AND review_id=?", UUID.class, ws, trial));
-        var step = ReviewStepFixtures.store(
-                ws, job, "read", ReviewStepView.State.SUCCEEDED, "{\"answer\":\"%s\"}".formatted(WORDS));
-        assertThat(Objects.requireNonNull(
-                                steps.one(ws, trial, step, tried.admin()).answer())
-                        .asString())
-                .isEqualTo(WORDS);
-        var team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
-        var running = start(tried);
-        var next = new AtomicReference<ReviewPermission.Decision>();
-        var held = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        var holder = CompletableFuture.runAsync(() -> transactions.run(() -> {
-            fence.exclude(List.of(ws));
-            held.countDown();
-            try {
-                assertThat(release.await(50, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
-            }
-        }));
-        try {
-            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-            var now = Instant.now();
-            runtime.settleWith(running, () -> {
-                assertThat(consent.recordChannelMessageOptOut(ws, team, List.of("U2"), null, now))
-                        .containsExactly("U2");
-                next.set(transactions.write(() -> permission.askHeld(run(tried, running))));
-            });
-            assertThat(next.get()).isEqualTo(new ReviewPermission.Never(ReviewPermission.Why.GONE, null));
-            assertThat(hasReport(running)).isFalse();
-            assertThat(jdbc.queryForObject("SELECT state FROM review_item WHERE review_id=?", String.class, running))
-                    .isEqualTo("WITHHELD");
-            assertThat(hasReport(trial)).isTrue();
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
-                    .isOne();
-            assertDetailWithheld(tried, before, trials);
-            var hidden = steps.one(ws, trial, step, tried.admin());
-            assertThat(hidden.call().contentState()).isEqualTo(ContentState.HIDDEN);
-            assertThat(hidden.answer()).isNull();
-            assertThat(consent.recordChannelMessageOptIn(ws, team, "U2", now.plusSeconds(1)))
-                    .isTrue();
-            assertDetailWithheld(tried, before, trials);
-        } finally {
-            release.countDown();
-            holder.get(10, TimeUnit.SECONDS);
-        }
-    }
-
-    private boolean hasReport(UUID trial) {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("SELECT report IS NOT NULL FROM review WHERE id=?", Boolean.class, trial));
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldStopAndClearTrialsThatCopiedAnotherParticipantEvenWithoutAnAccount(
-            boolean deferred, @Autowired SlackPersonErasureService erasure) throws Exception {
-        var tried = tried(Kind.THREAD);
-        long ws = tried.workspace();
-        jdbc.update(
-                "UPDATE slack_message SET author_slack_user_id='U2',author_account_id=NULL WHERE workspace_id=? AND slack_ts=?",
-                ws,
-                REPLY_TS);
-        var complete = start(tried);
-        assertTried(complete);
-        assertThat(hasReport(complete)).isTrue();
-        var open = start(tried);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseThrow();
-        var team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?", String.class, ws));
-        var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "U2", team);
-        sandbox.crashAfterNextStage(ignored -> {
-            if (deferred) {
-                transactions.run(() -> erasure.onOptOutResultErasure(
-                        new SlackPersonErasureService.OptOutResultErasure(ws, null, identity)));
-            } else erasure.erasePerson(ws, team, null, "U2");
-            assertThat(hasReport(complete)).isFalse();
-        });
-        runtime.settle(open);
-        assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, open))
-                .isEqualTo("CANCELLED");
-        assertThat(hasReport(open)).isFalse();
-    }
-
     /** An edit keeps the message, as for a comment on a pull request. */
     @ParameterizedTest
     @ValueSource(strings = {"", "A reply"})
@@ -617,15 +331,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                 .isEmpty();
         purge();
         assertThat(storedCases(tried)).isZero();
-    }
-
-    private void assertTried(UUID trial) {
-        runtime.settle(trial);
-        assertThat(jdbc.queryForMap("SELECT status, stop_reason FROM review WHERE id=?", trial))
-                .containsEntry("status", "COMPLETE")
-                .containsEntry("stop_reason", null);
-        assertThat(jdbc.queryForObject("SELECT state FROM review_item WHERE review_id=?", String.class, trial))
-                .isEqualTo("TRIED");
     }
 
     private static Map<String, String> target(Tried tried) {
@@ -686,7 +391,6 @@ class PracticeTestOnAnyWorkIntegrationTest extends PracticeTrialFixtures {
                         base.guidance());
         var practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace.getId(), "decision", kind.item(), definition, null, 0, null));
-        sandbox.quote(WORDS);
         return new Tried(workspace.getId(), workspace.getWorkspaceSlug(), admin, item, practice);
     }
 

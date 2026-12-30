@@ -1,6 +1,6 @@
 /**
- * Mentor module: the account-owned runtime of the personal mentor (ADR 0120): its typed mailbox, requests, attempts,
- * tasks, callbacks and effects. Transports and evidence adapters reach it only through {@code mentor.spi}.
+ * Mentor module: the account-owned runtime of the personal mentor (ADR 0120): its callbacks,
+ * tasks and effects. Transports and evidence adapters reach it only through {@code mentor.spi}.
  *
  * <p>The target map of ADR 0188 has no dependency on AI Models, Connections and Practices. Remove these grants with
  * their last callers.
@@ -26,16 +26,11 @@
             "agentruns::catalog",
             "agentruns::contract",
             "agentruns::gateway",
-            "agentruns::history",
-            // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
-            "agentruns::proxy",
-            "agentruns::run-call",
             "agentruns::run-model",
             "agentruns::run-personal",
             "agentruns::runs",
             "agentruns::sandbox",
             "agentruns::spi",
-            "agentruns::stage-telemetry",
             "connections::connection",
             "connections::contract",
             "connections::github",
@@ -62,11 +57,8 @@
             "platform::tenancy",
             "platform::web",
             "practices::contract",
-            "reviews::admission",
             "reviews::contract",
             "reviews::events",
-            "reviews::evidence",
-            "reviews::jobs",
             "reviews::model",
             "reviews::problem",
             "reviews::profile",
@@ -85,7 +77,6 @@
             "work::spi",
             "work::sync",
             "workspaces",
-            "workspaces::authority",
             "workspaces::authority-spi",
             "workspaces::authorization",
             "workspaces::context",

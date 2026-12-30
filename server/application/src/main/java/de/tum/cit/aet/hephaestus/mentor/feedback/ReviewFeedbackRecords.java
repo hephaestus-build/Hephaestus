@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -32,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, BoardFeedbackPort {
+public class ReviewFeedbackRecords implements ReviewEnded, BoardFeedbackPort {
     private final ReviewFeedbackRepository records;
     private final Removals removals;
     private final ReviewProducerPin producers;
@@ -80,7 +79,14 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
             // The writer of board feedback ends its own record, also when the review did not complete.
             if (producers.boardPinned(workspace, review))
                 write(workspace, review, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.OPEN, null);
-            else toBoard(workspace, review, silence(end));
+            else
+                write(
+                        workspace,
+                        review,
+                        ReviewFeedbackAudience.BOARD,
+                        null,
+                        ReviewFeedbackState.SILENT,
+                        silence(end).name());
             return;
         }
         for (long person : end.people()) {
@@ -165,26 +171,6 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
         };
     }
 
-    @Override
-    public void onWork(long workspaceId, UUID reviewId, SilenceReason reason) {
-        silent(workspaceId, reviewId, ReviewFeedbackAudience.WORK, null, reason);
-        answers.decidedOnWork(workspaceId, reviewId);
-    }
-
-    @Override
-    public void toPerson(long workspaceId, UUID reviewId, long accountId, SilenceReason reason) {
-        // An account that may get no new row can still have an open record, which ends here.
-        var recorded = records.write(
-                workspaceId,
-                reviewId,
-                ReviewFeedbackAudience.PERSON.name(),
-                accountId,
-                ReviewFeedbackState.SILENT.name(),
-                reason.name(),
-                removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT));
-        count(FeedbackDestination.PRACTICE_PAGE, reason, recorded);
-    }
-
     /**
      * Counts feedback that could not be written, once: the same end again changes nothing. The writer that writes while
      * the review runs stores a failed text as withheld feedback, which is counted there.
@@ -195,11 +181,6 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, Board
             ReviewFeedbackRepository.@Nullable Outcome recorded) {
         if (reason == SilenceReason.NOT_WRITTEN && recorded != null && recorded.getChanged())
             outcomes.notWritten(destination);
-    }
-
-    @Override
-    public void toBoard(long workspaceId, UUID reviewId, Enum<?> reason) {
-        write(workspaceId, reviewId, ReviewFeedbackAudience.BOARD, null, ReviewFeedbackState.SILENT, reason.name());
     }
 
     @Override

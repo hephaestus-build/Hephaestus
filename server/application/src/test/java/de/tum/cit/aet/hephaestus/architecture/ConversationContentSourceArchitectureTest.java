@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * load-bearing in the code but actually does nothing.
  *
  * <p>{@code @Transactional(readOnly = true)} therefore belongs on {@code contribute(...)} — the
- * external entry point {@code WorkspaceContextBuilder} calls through the proxy — never on the
+ * external entry point that a caller reaches through the proxy — never on the
  * helper {@code buildPayload(...)}. These rules pin that placement so a refactor that moves the
  * annotation onto the helper fails at architecture-test time instead of at runtime via
  * {@code LazyInitializationException} on the SSE wire.
@@ -47,7 +47,7 @@ class ConversationContentSourceArchitectureTest extends HephaestusArchitectureTe
                 .haveName("contribute")
                 .should()
                 .beAnnotatedWith(Transactional.class)
-                .because("contribute() is the external entry point WorkspaceContextBuilder calls through the "
+                .because("contribute() is the external entry point that a caller reaches through the "
                         + "Spring proxy. Removing @Transactional from here OR moving it to a helper would "
                         + "silently drop the tx (self-invocation bypasses the proxy) and re-introduce a "
                         + "LazyInitializationException risk on the SSE wire.");
@@ -84,10 +84,7 @@ class ConversationContentSourceArchitectureTest extends HephaestusArchitectureTe
                 .filter(type -> type.getAccessesFromSelf().stream()
                         .noneMatch(ConversationContentSourceArchitectureTest::namesASource))
                 .map(JavaClass::getSimpleName);
-        assertThat(silent)
-                .as("content sources that name nothing: they hold only the catalog's or the developer's own data")
-                .containsExactlyInAnyOrder(
-                        "PracticeCatalogContentSource", "PracticeProfileContentSource", "UserContentSource");
+        assertThat(silent).as("content sources that name nothing").isEmpty();
     }
 
     /** A call of {@code Sources}, except the question which surfaces the turn reads, or of the shared SCM helpers. */

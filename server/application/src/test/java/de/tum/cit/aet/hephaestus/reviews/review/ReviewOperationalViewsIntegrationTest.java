@@ -183,9 +183,8 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                         2,
                         3,
                         FROM.minusSeconds(20),
-                        1,
                         List.of(new ReviewQueueJob(
-                                jobId, result.getReviewId(), result.getItemId(), ReviewJobStatus.QUEUED, true, FROM)),
+                                jobId, result.getReviewId(), result.getItemId(), ReviewJobStatus.QUEUED, FROM)),
                         4,
                         48));
         get("/queue")
@@ -196,8 +195,6 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(2)
                 .jsonPath("$.waiting")
                 .isEqualTo(3)
-                .jsonPath("$.heldForBudget")
-                .isEqualTo(1)
                 .jsonPath("$.finishedPerHourLastDay")
                 .isEqualTo(2.0)
                 .jsonPath("$.head[0].reviewId")
@@ -209,7 +206,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldExposeAnEmptyQueueWithRequiredNullWaitingClock() {
         when(runtime.queue(eq(scenario.workspace().getId()), any(), eq(5), any()))
-                .thenReturn(new ReviewQueueSnapshot(FROM, 0, 0, null, 0, List.of(), 0, 0));
+                .thenReturn(new ReviewQueueSnapshot(FROM, 0, 0, null, List.of(), 0, 0));
         get("/queue")
                 .expectStatus()
                 .isOk()

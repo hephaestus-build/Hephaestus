@@ -61,7 +61,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 .orElse(null);
     }
 
-    /** The read of {@link #forBoard}, which {@link #previousForBoard} calls inside its own transaction. */
+    /** The read of {@link #forBoard}. */
     private List<SealedBoardResult> readForBoard(long workspaceId, long boardId, long itemId, UUID reviewId) {
         var rows = results.findOfBoardReview(workspaceId, itemId, reviewId).stream()
                 .filter(Result::isAdmissibleProof)
@@ -143,19 +143,6 @@ public class SealedReviewReadsService implements SealedReviewReads {
         var ids = rows.stream().map(Result::getId).toList();
         return !removals.held(Removals.Held.RESULT, ids).isEmpty()
                 || results.findStoredIds(workspaceId, ids).size() != ids.size();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<PreviousBoardReview> previousForBoard(long workspaceId, long boardId, UUID reviewId) {
-        var item = item(workspaceId, boardId);
-        if (item == null) return Optional.empty();
-        return results.findPreviousBoardReview(workspaceId, item, reviewId).flatMap(previous -> {
-            var rows = readForBoard(workspaceId, boardId, item, previous.getId());
-            return rows.isEmpty()
-                    ? Optional.empty()
-                    : Optional.of(new PreviousBoardReview(previous.getId(), previous.getSealedAt(), rows));
-        });
     }
 
     @Override

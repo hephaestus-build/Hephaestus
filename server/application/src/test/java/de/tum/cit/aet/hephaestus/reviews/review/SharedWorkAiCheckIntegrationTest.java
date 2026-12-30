@@ -2,13 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -98,12 +96,9 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPassOnAFailureOfTheRuleInsteadOfAnswering() {
         UUID review = boardReview();
-        var check = new SharedWorkAiCheckService(
-                reviews,
-                id -> {
-                    throw new IllegalStateException("The rule cannot be read");
-                },
-                mock(Members.class));
+        var check = new SharedWorkAiCheckService(reviews, id -> {
+            throw new IllegalStateException("The rule cannot be read");
+        });
 
         assertThatThrownBy(() -> check.permits(workspace, review)).hasMessage("The rule cannot be read");
     }
@@ -120,7 +115,7 @@ class SharedWorkAiCheckIntegrationTest extends BaseIntegrationTest {
             asked.add(id);
             return List.of(permitted).contains(id);
         };
-        return new SharedWorkAiCheckService(reviews, rule, mock(Members.class));
+        return new SharedWorkAiCheckService(reviews, rule);
     }
 
     private void boardReviews(long workspaceId, boolean on) {

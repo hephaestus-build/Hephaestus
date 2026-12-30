@@ -25,7 +25,6 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
     public enum Code {
         RUN_STALLED,
         QUEUE_STALLED,
-        QUEUE_HELD_FOR_BUDGET,
         REVIEWS_OFF,
         AUTOMATIC_REVIEWS_OFF,
         NO_MODEL,
@@ -47,7 +46,6 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             oneOf = {
                 RunStallEvidenceDTO.class,
                 QueueStallEvidenceDTO.class,
-                QueueBudgetEvidenceDTO.class,
                 StoppedPracticesEvidenceDTO.class,
                 DeliveryEvidenceDTO.class,
                 FeedbackModeEvidenceDTO.class,
@@ -56,7 +54,6 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
     public sealed interface Evidence
             permits RunStallEvidenceDTO,
                     QueueStallEvidenceDTO,
-                    QueueBudgetEvidenceDTO,
                     StoppedPracticesEvidenceDTO,
                     DeliveryEvidenceDTO,
                     FeedbackModeEvidenceDTO,
@@ -80,22 +77,8 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
             @Schema(requiredMode = RequiredMode.REQUIRED) long finishedLastHour,
 
             @Schema(requiredMode = RequiredMode.REQUIRED) @Nullable
-            Double queueP90Seconds,
-
-            @Schema(requiredMode = RequiredMode.REQUIRED) @Nullable
-            DispatchHoldEvidenceDTO dispatch)
+            Double queueP90Seconds)
             implements Evidence {}
-
-    @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record DispatchHoldEvidenceDTO(
-            @Schema(requiredMode = RequiredMode.REQUIRED) long starting,
-            @Schema(requiredMode = RequiredMode.REQUIRED) long admitted,
-            @Schema(requiredMode = RequiredMode.REQUIRED) long full,
-            @Schema(requiredMode = RequiredMode.REQUIRED) long congested,
-            @Schema(requiredMode = RequiredMode.REQUIRED) long spacing) {}
-
-    public record QueueBudgetEvidenceDTO(
-            @Schema(requiredMode = RequiredMode.REQUIRED) long heldForBudget) implements Evidence {}
 
     public record StoppedPracticesEvidenceDTO(
             @Schema(

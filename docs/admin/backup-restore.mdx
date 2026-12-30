@@ -60,7 +60,7 @@ With an external database (`postgresql.bundled: false`), the backup is also your
    The one-host platform issues `hephaestus-postgresql-backup-tls` and sets this value.
 5. Set `postgresql.backup.enabled=true` and `postgresql.backup.s3` with the bucket, the endpoint host name and the region.
    Set `cidr` and `port` when the endpoint is in a private address range.
-   Without sandboxes, also set `networkPolicy.kubernetesApi`, as [Write the values file](./kubernetes#write-the-values-file) step 5 describes.
+   Also set `networkPolicy.kubernetesApi`, as [Write the values file](./kubernetes#write-the-values-file) step 5 describes.
    The server reads the backup CronJobs through the API for `HephaestusBackupStale`.
 6. Optional: if a private CA signs the certificate of the endpoint, add the CA to the PostgreSQL TLS Secret as `s3-ca.crt`.
    Then set `postgresql.backup.s3.privateCa=true`.
@@ -403,7 +403,7 @@ Each open browser drops its cached data the next time it checks.
 A tab checks when it becomes visible again, and every 5 minutes while it stays visible.
 An account that you create after the restore sees no banner.
 
-1. Set `server.stopped=true`, remove the sandbox workloads as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes, and pause reconciliation.
+1. Set `server.stopped=true` and pause reconciliation.
    This stops traffic and provider reception.
    Then, at your firewall or load balancer, limit the public address of the instance to the recovery operators.
    Keep that limit until step 9 is complete.

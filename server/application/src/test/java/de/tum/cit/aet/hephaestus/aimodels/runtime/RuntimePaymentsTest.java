@@ -90,7 +90,7 @@ class RuntimePaymentsTest {
             usage,
             mock(LlmBudgetService.class),
             pools,
-            new LlmCallPoolProperties(Duration.ofMinutes(1), Duration.ofMinutes(5)),
+            new LlmCallPoolProperties(Duration.ofMinutes(5)),
             models,
             mock(LlmModelResolver.class),
             mock(LlmAdmissionService.class),

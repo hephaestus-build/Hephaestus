@@ -258,14 +258,6 @@ public class ResultFreshness implements FreshnessRead {
         }
     }
 
-    /** {@link #sync(long, Collection)} for the sources that one capture fingerprinted, before {@link #check}. */
-    public void sync(long workspaceId, long itemId, @Nullable UUID occasion, @Nullable JsonNode facts) {
-        requireNoTransaction();
-        var kinds = fingerprints(facts).keySet();
-        if (kinds.isEmpty()) return;
-        items.find(workspaceId, itemId).ifPresent(item -> items.sync(item, kinds, occasion));
-    }
-
     /** A sync may call the provider, which a transaction must not wait on; a suspended one still holds its locks. */
     private static void requireNoTransaction() {
         if (TransactionSynchronizationManager.isActualTransactionActive())

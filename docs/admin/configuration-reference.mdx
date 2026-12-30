@@ -17,8 +17,7 @@ The Constraints column gives units, parsers and schema bounds.
 Use the format of that parser: [Kubernetes quantities](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#resource-units-in-kubernetes), [Spring conversion](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.conversion), [Spring sizes](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/util/unit/DataSize.html), [PostgreSQL settings](https://www.postgresql.org/docs/current/config-setting.html#CONFIG-SETTING-NAMES-VALUES), [pgBackRest retention](https://pgbackrest.org/configuration.html#section-repository/option-repo-retention-full), or [VictoriaMetrics retention](https://docs.victoriametrics.com/victoriametrics/#retention).
 
 When the chart renders them, it converts `server.resources.limits.memory` to MiB for memory limits.
-These values, Git-cache `sizeLimit` values and `sandbox.reviewMemory` require whole Mi or Gi.
-Automatic turn admission converts CPU requests to millicores. Use cores or millicores for those requests.
+These values and Git-cache `sizeLimit` values require whole Mi or Gi.
 Other Kubernetes resource quantities are passed through as written.
 
 ## Helm values

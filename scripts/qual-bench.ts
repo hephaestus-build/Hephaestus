@@ -1,5 +1,5 @@
 /**
- * The capacity bench of a release: B3–B8, B10 and B11 of docs/contributor/qualify-a-release.mdx, over one or more
+ * The capacity bench of a release: B4, B7, B8, B10 and B11 of docs/contributor/qualify-a-release.mdx, over one or more
  * measured windows.
  *
  *   node scripts/qual-bench.ts --target k3d|staging [--minutes 35] [--rounds 1] [--round-gap-minutes 0] [--fixture <file>]
@@ -13,7 +13,6 @@ import { parseArgs } from "node:util";
 import { memoryDrill } from "./kubernetes-memory-drill.ts";
 import {
 	type Line,
-	histogramQuantile,
 	memorySplit,
 	metricSeries,
 	nodeSummary,
@@ -147,29 +146,6 @@ function judgeWindow(
 	const reviewRuns = data.runs;
 	const ended = reviewRuns.filter((run) => run.ended_at !== null && run.started_at !== null);
 	const loaded = ended.length > 0;
-	const ttft = [
-		"gen_ai_client_operation_duration_seconds",
-		"llm_proxy_first_token_seconds",
-		"llm_pool_first_token_seconds",
-	]
-		.map((name) => ({ name, ...histogramQuantile(data.prometheus, name, 0.95) }))
-		.find((entry) => entry.count > 0);
-	evidence.check(
-		ttft === undefined
-			? {
-					id: id("B3"),
-					title: "provider time to first token (recorded)",
-					status: "not-run",
-					needs: "a model call in the window",
-					detail: "no first-token histogram moved in the window",
-				}
-			: {
-					id: id("B3"),
-					title: "provider time to first token (recorded)",
-					status: "recorded",
-					detail: `${ttft.name} p95 ≤ ${ttft.value ?? "n/a"} s over ${ttft.count} calls (bucket bound)`,
-				},
-	);
 	// B4: the runtime Pods' memory against their request, and the review duration.
 	const durations = ended.map(
 		(run) => (Date.parse(run.ended_at ?? "") - Date.parse(run.started_at ?? "")) / 1000,
@@ -214,23 +190,6 @@ function judgeWindow(
 			detail: window.loadNote,
 		});
 	}
-	const wait = histogramQuantile(data.prometheus, "llm_pool_permit_wait_seconds", 0.95);
-	evidence.check(
-		wait.count === 0
-			? {
-					id: id("B5"),
-					title: "model permit wait p95 (recorded)",
-					status: "not-run",
-					needs: "a model permit grant in the window",
-					detail: "no permit wait histogram moved in the window",
-				}
-			: {
-					id: id("B5"),
-					title: "model permit wait p95 (recorded)",
-					status: "recorded",
-					detail: `p95 ≤ ${wait.value ?? "n/a"} s over ${wait.count} grants (all bands)`,
-				},
-	);
 	const byWorkspace = new Map<number, number[]>();
 	for (const run of reviewRuns.filter((entry) => entry.started_at !== null)) {
 		const list = byWorkspace.get(run.workspace_id) ?? [];

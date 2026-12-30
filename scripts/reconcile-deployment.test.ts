@@ -2379,6 +2379,7 @@ for (const failure of [
 	"completed before record",
 	"failed migration",
 	"sandboxes disabled",
+	"no sandbox values",
 	"verification",
 	"apply",
 	"pending",
@@ -2414,6 +2415,7 @@ for (const failure of [
 					HELM_VALUES:
 						'{"server":{"replicas":1,"stopped":true},"sandbox":{"enabled":false,"namespace":""}}',
 				},
+				"no sandbox values": { HELM_VALUES: '{"server":{"replicas":1,"stopped":true}}' },
 				verification: { FAIL_CHART_VERIFY: "1" },
 				apply: { FAIL_HELM: "1" },
 				pending: { HELM_STATUS: "pending-upgrade" },
@@ -2443,6 +2445,7 @@ for (const failure of [
 			if (
 				failure === "none" ||
 				failure === "sandboxes disabled" ||
+				failure === "no sandbox values" ||
 				failure === "completed before record" ||
 				failure === "reload" ||
 				failure === "unitcopy"

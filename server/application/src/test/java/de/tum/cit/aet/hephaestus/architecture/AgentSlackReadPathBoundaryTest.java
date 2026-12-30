@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewJobService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -105,17 +105,15 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         Path sources = Path.of("src/main/java");
         var roots = new LinkedHashSet<Path>();
         for (Class<?> marker : List.of(
-                AgentCapacityProperties.class,
-                ReviewJobService.class,
+                AgentRuns.class,
+                ReviewJob.class,
                 LlmModel.class,
                 ConversationTurnService.class,
                 PreparedEvidence.class)) {
             Path directory = sources.resolve(marker.getPackageName().replace('.', '/'));
             assertThat(directory.resolve(marker.getSimpleName() + ".java")).isRegularFile();
-            // The runtime marker is at the root. The other markers are one package below it.
-            Path root =
-                    marker == AgentCapacityProperties.class ? directory : Objects.requireNonNull(directory.getParent());
-            roots.add(root);
+            // Each marker is one package below its root.
+            roots.add(Objects.requireNonNull(directory.getParent()));
         }
         var result = new ArrayList<Path>();
         for (Path root : roots) {

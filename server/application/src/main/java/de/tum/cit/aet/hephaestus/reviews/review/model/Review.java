@@ -272,13 +272,6 @@ public class Review {
         return started.isMissingNode() ? null : Instant.parse(started.asString());
     }
 
-    /** Queues an active review again; a terminal review stays final. */
-    public boolean requeue() {
-        if (!status.canTransitionTo(ReviewStatus.QUEUED)) return false;
-        status = ReviewStatus.QUEUED;
-        return true;
-    }
-
     /** Records the first cancellation request while an invocation may still have to settle. */
     public boolean requestCancel() {
         if (status.isTerminal() || cancelRequested) return false;

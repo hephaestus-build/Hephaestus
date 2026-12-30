@@ -79,7 +79,6 @@ void test("each release-only check is selected by the change that broke it", () 
 		"pnpm-lock.yaml",
 		"pnpm-workspace.yaml",
 		"patches/fix.patch",
-		"docker/agents/pi/patches/fix.patch",
 	]) {
 		assert.ok(selects("runtime-image", [file]), file);
 		assert.ok(selects("release-evidence", [file]), file);

@@ -77,25 +77,4 @@ public record FeedbackDraft(
         checks = Map.copyOf(checks);
         copiedPeople = copiedPeople == null ? null : List.copyOf(copiedPeople);
     }
-
-    /** This draft, composed from the words of these people; {@code null} when not all of them are known. */
-    public FeedbackDraft withCopiedPeople(@Nullable List<PersonCopyIdentity> people) {
-        return new FeedbackDraft(
-                id,
-                workspaceId,
-                reviewId,
-                itemId,
-                developerId,
-                destination,
-                state,
-                stopReason,
-                body,
-                basis,
-                copies,
-                checks,
-                composition,
-                page,
-                model,
-                people);
-    }
 }

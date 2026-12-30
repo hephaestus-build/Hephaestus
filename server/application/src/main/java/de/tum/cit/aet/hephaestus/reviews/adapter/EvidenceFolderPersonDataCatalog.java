@@ -9,14 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications;
 import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease;
-import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
-import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
@@ -59,8 +56,8 @@ import tools.jackson.databind.node.ObjectNode;
  * The receipts of people's data that review attempts copy into their folders. Erasure and purge mark a receipt
  * {@code ERASED} in PostgreSQL and notify {@link EvidenceErasureNotifications#CHANNEL}; every server then removes its own
  * folders of the receipt's job once its leases are released and removal succeeds ({@link #removeErasedFolders}).
- * No erasure waits for a server. {@link EvidenceCaptures} writes a receipt while an attempt captures, and
- * {@link EvidenceReceipts} reads them.
+ * No erasure waits for a server. {@link EvidenceReceipts} reads the receipts, which only earlier releases
+ * wrote.
  *
  * <p>The steps of a review can quote what its copy holds, so a person's steps are those of the jobs whose receipts name
  * the person, also after the job ended.
@@ -103,9 +100,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
     private final ObjectProvider<PrivateFeedbackCalls> privateCalls;
-    private final ObjectProvider<ReviewAttemptCustody> custody;
-    private final ObjectProvider<AgentSandboxes> sandboxes;
-    private final ObjectProvider<SandboxGatewaySessions> sessions;
     private final ObjectProvider<ReviewJobLifecycleService> lifecycles;
     private final ObjectProvider<UnattributedResults> unattributed;
 
@@ -116,9 +110,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
             ObjectProvider<PrivateFeedbackCalls> privateCalls,
-            ObjectProvider<ReviewAttemptCustody> custody,
-            ObjectProvider<AgentSandboxes> sandboxes,
-            ObjectProvider<SandboxGatewaySessions> sessions,
             ObjectProvider<ReviewJobLifecycleService> lifecycles,
             ObjectProvider<UnattributedResults> unattributed,
             ObjectProvider<CalibrationCleanup> calibration) {
@@ -129,9 +120,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
         this.mapper = mapper;
         this.recordedWork = recordedWork;
         this.privateCalls = privateCalls;
-        this.custody = custody;
-        this.sandboxes = sandboxes;
-        this.sessions = sessions;
         this.lifecycles = lifecycles;
         this.unattributed = unattributed;
     }
@@ -682,9 +670,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
 
     /**
      * Removes this server's folders of every job with an erased copy, except the folder of the attempt that the job runs
-     * now if that attempt has a copy that is not erased, and stops a sandbox that this server runs for such a job. It
-     * releases the inputs and closes the archive that this server holds only when it read the job as neither queued nor
-     * running: a claim of a queued job after this read can already hold new ones. The reconcile pass runs it every 30
+     * now if that attempt has a copy that is not erased. The reconcile pass runs it every 30
      * seconds and on each {@link EvidenceErasureNotifications} wake-up. Held leases and failed removal defer cleanup to
      * a later pass; an erasure commit has no physical-deletion deadline.
      *
@@ -692,34 +678,19 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
      */
     public ErasedFolders removeErasedFolders() {
         var local = new HashMap<>(localJobFolders());
-        // A startup sweep can remove the attempt folder before its sandbox and gateway archive are removed.
-        AgentSandboxes sandboxOwner = sandboxes.getIfAvailable();
-        SandboxGatewaySessions gateway = sessions.getIfAvailable();
-        var archives = gateway == null ? Set.<UUID>of() : gateway.jobIds();
-        jdbc.query(
-                "SELECT job_id,workspace_id FROM person_evidence_copy WHERE state='ERASED'"
-                        + " AND ((? AND payload->>'sandboxId' IS NOT NULL) OR job_id=ANY(?))",
-                (RowCallbackHandler)
-                        rs -> local.put(Objects.requireNonNull(rs.getObject(1, UUID.class)), rs.getLong(2)),
-                sandboxOwner != null,
-                new SqlArrayValue("uuid", archives.toArray()));
+        // No server runs a sandbox any more, so an erased receipt has none left to wait for.
+        jdbc.update("UPDATE person_evidence_copy SET payload=payload-'sandboxId'"
+                + " WHERE state='ERASED' AND payload->>'sandboxId' IS NOT NULL");
         if (local.isEmpty()) return new ErasedFolders(0, 0);
         var erased = new HashMap<UUID, Set<String>>();
-        var erasedSandboxes = new HashMap<UUID, List<UUID>>();
-        var openJobs = new HashSet<UUID>();
         var jobIds = new ArrayList<UUID>(local.keySet());
         jdbc.query(
                 """
                 SELECT c.job_id,
-                  ARRAY(SELECT DISTINCT e.payload->>'sandboxId' FROM person_evidence_copy e WHERE e.job_id=c.job_id
-                    AND e.workspace_id=c.workspace_id AND e.state='ERASED'
-                    AND e.payload->>'sandboxId' IS NOT NULL) AS sandboxes,
                   ARRAY(SELECT l.payload->>'attempt' FROM person_evidence_copy l
                     JOIN review_job j ON j.id=l.job_id AND j.workspace_id=l.workspace_id
                     WHERE l.job_id=c.job_id AND l.workspace_id=c.workspace_id AND l.state IN ('CAPTURING','READY')
-                      AND j.status='RUNNING' AND CAST(j.attempt AS text)=l.payload->>'attempt') AS live,
-                  EXISTS(SELECT 1 FROM review_job j WHERE j.id=c.job_id AND j.workspace_id=c.workspace_id
-                    AND j.status IN ('QUEUED','RUNNING')) AS open
+                      AND j.status='RUNNING' AND CAST(j.attempt AS text)=l.payload->>'attempt') AS live
                 FROM person_evidence_copy c
                 JOIN unnest(CAST(? AS uuid[]), CAST(? AS bigint[])) AS f(job_id, workspace_id)
                   ON f.job_id=c.job_id AND f.workspace_id=c.workspace_id
@@ -728,14 +699,9 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                 """,
                 (RowCallbackHandler) rs -> {
                     var live = new HashSet<String>();
-                    var sandboxIds = new ArrayList<UUID>();
-                    for (Object sandbox : (Object[]) rs.getArray(2).getArray())
-                        sandboxIds.add(UUID.fromString(sandbox.toString()));
-                    erasedSandboxes.put(Objects.requireNonNull(rs.getObject(1, UUID.class)), sandboxIds);
-                    for (Object attempt : (Object[]) rs.getArray(3).getArray())
+                    for (Object attempt : (Object[]) rs.getArray(2).getArray())
                         if (attempt != null) live.add(attempt.toString());
                     erased.put(Objects.requireNonNull(rs.getObject(1, UUID.class)), live);
-                    if (rs.getBoolean(4)) openJobs.add(rs.getObject(1, UUID.class));
                 },
                 new SqlArrayValue("uuid", jobIds.toArray()),
                 new SqlArrayValue("bigint", jobIds.stream().map(local::get).toArray()));
@@ -745,26 +711,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             UUID jobId = entry.getKey();
             long workspaceId = Objects.requireNonNull(local.get(jobId));
             try {
-                var sandboxIds = Objects.requireNonNull(erasedSandboxes.get(jobId));
-                if (sandboxOwner != null) {
-                    for (UUID sandboxId : sandboxIds) {
-                        try {
-                            sandboxOwner.release(workspaceId, sandboxId);
-                            jdbc.update(
-                                    "UPDATE person_evidence_copy SET payload=payload-'sandboxId'"
-                                            + " WHERE job_id=? AND workspace_id=? AND state='ERASED' AND payload->>'sandboxId'=?",
-                                    jobId,
-                                    workspaceId,
-                                    sandboxId.toString());
-                        } catch (RuntimeException failure) {
-                            log.warn("Could not remove an erased evidence sandbox: sandboxId={}", sandboxId, failure);
-                            remaining++;
-                        }
-                    }
-                }
-                // An attempt that this server holds keeps the folder's lease until its inputs are released.
-                ReviewAttemptCustody held = custody.getIfAvailable();
-                if (held != null && !openJobs.contains(jobId)) held.releaseJob(jobId);
                 var acquired = EvidenceFolderLease.tryAcquire(layout.root(), workspaceId, jobId);
                 if (acquired.isEmpty()) {
                     remaining++;
@@ -772,14 +718,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                 }
                 var lease = acquired.get();
                 try (lease) {
-                    if (gateway != null && !openJobs.contains(jobId)) {
-                        try {
-                            gateway.closeJob(jobId);
-                        } catch (RuntimeException failure) {
-                            log.warn("Could not remove an erased evidence archive: jobId={}", jobId, failure);
-                            remaining++;
-                        }
-                    }
                     if (removeErasedAttempts(workspaceId, jobId, entry.getValue())) removed++;
                 }
             } catch (IOException | RuntimeException failure) {

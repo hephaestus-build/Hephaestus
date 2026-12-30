@@ -525,8 +525,9 @@ The chart starts the server with the `prod` profile and a startup probe.
 A large manifest can take longer than the startup probe permits.
 Thus, this procedure patches the server Deployment for the recovery.
 The patch mounts the manifest from a Secret and adds the `erasure-recovery` profile.
-It sets `AGENT_ENABLED=false`, so the server starts no sandbox.
 It keeps the readiness probe, removes the startup and liveness probes, and sets the rollout progress deadline to one day.
+
+The patch does not start the workflow runtime. It stays stopped from the maintenance stop, so no review or conversation runs.
 
 Before it replays a fact, the recovery moves each ID sequence past every ID that the journal recorded.
 These are the IDs that the facts name and the `idMarks` of each fact.
@@ -567,8 +568,7 @@ Silence it in your Alertmanager for the time of the recovery.
        containers: [{name: $container, startupProbe: null, livenessProbe: null,
          env: [
            {name: "SPRING_PROFILES_ACTIVE", value: "prod,erasure-recovery"},
-           {name: "HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST", value: "/var/run/hephaestus/erasure-recovery/manifest.json"},
-           {name: "AGENT_ENABLED", value: "false"}],
+           {name: "HEPHAESTUS_PRIVACY_RECOVERY_MANIFEST", value: "/var/run/hephaestus/erasure-recovery/manifest.json"}],
          volumeMounts: [{name: "erasure-recovery", mountPath: "/var/run/hephaestus/erasure-recovery", readOnly: true}]}],
        volumes: [{name: "erasure-recovery", secret: {secretName: $secret, defaultMode: 288}}]
      }}}}' > "$server_recovery_dir/recovery-patch.json"

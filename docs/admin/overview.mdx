@@ -77,12 +77,12 @@ An admin is a workspace admin or an instance admin, as [Two kinds of admin](#two
 
 Configure GitHub, GitLab or an OpenID Connect provider for sign-in. Connect a source separately to supply work for review.
 Slack, Outline and email are optional.
-A model provider is required for reviews and conversations. The server keeps the provider key out of the sandbox.
+A model provider is required for reviews and conversations. Workflow code never gets the provider key.
 
 One application image runs the server.
 PostgreSQL stores the data of the deployment, including the provider events that wait for processing.
 A Gateway API controller in front of the release handles TLS.
-With sandboxes enabled, the server runs practice reviews in sandboxed containers in a separate namespace.
+The [workflow runtime](./sandboxes) runs practice reviews and conversations in a Pod of its own.
 [What the chart runs](./helm-chart#what-the-chart-runs) shows each Pod, its storage and its network policies.
 
 ## Two kinds of admin

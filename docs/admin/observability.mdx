@@ -24,7 +24,6 @@ The alert or the objective tells the operator when the answer needs work.
 | Does GitHub refuse the installed app of a workspace? | `integration_connection_problems`, by `kind` and `problem` | `HephaestusConnectionProviderRefused` |
 | Is a gauge that reads stored rows old, such as the count of connection problems or the wait of a review check? | `integration_gauge_read_timestamp_seconds`, by `gauge` | `HephaestusConnectionGaugesUnsampled` |
 | Did writing feedback end without a result? | `practice_review_feedback_failed_total` | `HephaestusReviewFeedbackFailed`. See [Practice reviews and the runtime](./production-operations-runbook#practice-reviews-and-the-runtime) |
-| Does the AI provider fail the calls of the mentor? | `mentor_request_provider_unavailable_total`, by `owner` | `HephaestusMentorProviderUnavailable` |
 | Do item reviews end complete? | `practice_review_ended_total` | `HephaestusReviewsIncomplete` |
 | Which items got no result, and why? | `practice_review_items_ended_total`, by `state` and `reason` | `HephaestusReviewsIncomplete` |
 | Does feedback reach each destination, and why was it withheld? | `practice_feedback_settled_total`, by `destination`, `state` and `reason` | `HephaestusFeedbackDeliveriesFailing`, `HephaestusFeedbackNotWritten` |
@@ -42,8 +41,6 @@ The alert or the objective tells the operator when the answer needs work.
 | How long does a provider event wait for its handling, and how long does the handling take? | `integration_event_lag_seconds`, `integration_event_process_duration_seconds`, by `kind`, with retries in `integration_inbox_retry_total` and failed events in `integration_inbox_failed_events_total` | `HephaestusEventsDelayed` |
 | Does feedback earn trust? | `practice_result_recorded_total`, `practice_result_marked_total`, `practice_feedback_response_total`, and the [query by practice](./metrics#feedback-trust) | Product calibration |
 | Does the server check due events? | `practice_review_wake_age_seconds`, `practice_review_occasion_failures_total` | `HephaestusReviewOccasionStalled`, `HephaestusReviewOccasionCheckFailed` |
-| Do model calls wait for their pool? | `llm_pool_permit_wait_seconds`, `llm_pool_upstream_throttled_total` | `HephaestusConversationModelWaitLong`, `HephaestusReviewModelWaitLong` |
-| Did a server lose its model calls in flight? | `llm_pool_permits_expired_total`, `llm_pool_lease_renewal_failures_total` | `HephaestusModelPermitsExpired`, `HephaestusModelPermitRenewalFailing` |
 | Do erasure and retention run, and do they finish? | `privacy_job_completed_total`, by `exported_job` and `outcome` | `HephaestusPrivacyJobFailing`, `HephaestusPrivacyJobNotRunning` |
 | Do workspace MCP clients connect, and do their tool calls succeed? | `mcp_auth_refusals_total` by `reason`, `mcp_tool_calls_total` by `tool` and `outcome`, and `auth_ratelimit_blocked_total{bucket="mcp-call"}` | `HephaestusMcpToolsFailing` |
 | Can the browser extension read a pull request or issue in every workspace of its reader, and can admins read the feedback of a review? | `practice_work_lookup_failures_total` by `part` | `HephaestusWorkLookupFailing` |
@@ -54,14 +51,11 @@ The alert or the objective tells the operator when the answer needs work.
 | Did the upgrade of the bundled PostgreSQL to a new major version fail? | `kube_pod_init_container_status_restarts_total` and `kube_pod_init_container_status_ready` from kube-state-metrics | `HephaestusPostgresUpgradeFailed` |
 | Does a node run out of disk? | `node_filesystem_avail_bytes`, `node_filesystem_size_bytes` from node-exporter | `HephaestusNodeDiskFilling` |
 | Does a node run low on RAM? | `node_memory_MemAvailable_bytes`, `node_memory_MemTotal_bytes` from node-exporter | `HephaestusNodeMemoryLow` |
-| How long does a model call take, how many tokens does it use, and how does it end? | `gen_ai_client_operation_duration_seconds`, `gen_ai_client_tokens_total`, `gen_ai_client_calls_total` by `outcome` | None |
-| Which calls does the proxy refuse before a provider sees them? | `llm_proxy_refused_total`, by `refusal` | None |
 | Does the API answer without errors, and fast enough? | `http_server_requests_seconds` | The API objectives |
 | Which route is slow at the 95th percentile? | `http_server_requests_seconds_bucket`, by `uri` | The Activity objective |
 | Does the database pool make requests wait? | `hikaricp_connections_acquire_seconds`, `hikaricp_connections_timeout_total` | `HephaestusDatabasePoolSlow`, `HephaestusDatabaseConnectionTimeouts` |
 | Do pages show their content fast enough? | `web_vital_duration_seconds` | `HephaestusPageExperiencePoor`, `HephaestusPageExperiencePoorWeekly` |
 | Do conversation turns fail? | `conversation_turn_completed_total` | `HephaestusConversationTurnsFailing` |
-| Can the server read and prepare live conversation updates? | `conversation_live_read_failures_total` | `HephaestusConversationLiveReadsFailing` |
 | Does GitHub limit the requests of Hephaestus? | `github_limits_received_total` counts each limit that GitHub sent. A call that waits for an earlier limit does not count | None. The connection page shows the wait |
 | Do provider events arrive and get processed? | `webhook_publish_total`, `integration_inbox_*` | The webhook and provider event alerts |
 | Does a workspace sync wait for a new credential, or for the end of a suspension by GitHub? | `workspace_sync_paused_total`, by `kind` and `reason` | None. Workspace admins receive the connection alert |

@@ -8,8 +8,6 @@ de/tum/cit/aet/hephaestus/work/activity/overview/OpenWorkService.java GITLAB
 de/tum/cit/aet/hephaestus/work/activity/overview/WorkItemQueryRepository.java scm.domain
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceFolderPersonDataCatalog.java OUTLINE
 de/tum/cit/aet/hephaestus/reviews/adapter/EvidenceReceipts.java OUTLINE
-de/tum/cit/aet/hephaestus/mentor/context/providers/conversation/ReviewAttemptsContentSource.java scm.issue
-de/tum/cit/aet/hephaestus/mentor/context/providers/conversation/ReviewAttemptsContentSource.java scm.pull_request
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.pull | Moved from mentor/handler/composition. The anchor must be on a changed line of the pinned diff.
 de/tum/cit/aet/hephaestus/mentor/feedback/PinnedInlineAnchors.java scm.repository | Moved from mentor/handler/composition. A tree citation must match a side of the pinned diff.
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationContextPathBuilder.java SLACK
@@ -17,7 +15,6 @@ de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntry.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntryRepository.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntryService.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationEntryViews.java SLACK
-de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSituation.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackMessages.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackReplies.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationTurn.java SLACK
