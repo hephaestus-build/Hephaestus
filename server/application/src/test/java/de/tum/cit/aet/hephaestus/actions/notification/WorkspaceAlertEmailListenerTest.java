@@ -164,8 +164,9 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         // Hephaestus sees a refused token. It does not see who ended it, or why.
         assertThat(message.text()).doesNotContainIgnoringCase("revoked").doesNotContain("%s");
         assertThat(link(message)).startsWith(WORKSPACE + "/");
+        String page = link(message).substring(WORKSPACE.length()).split("\\?", 2)[0];
         assertThat(Files.readString(Path.of("../../webapp/src/routeTree.gen.ts")))
-                .contains("'/w/$workspaceSlug" + link(message).substring(WORKSPACE.length()) + "'");
+                .contains("'/w/$workspaceSlug" + page + "'");
     }
 
     /** Every alert that the server reports today. */

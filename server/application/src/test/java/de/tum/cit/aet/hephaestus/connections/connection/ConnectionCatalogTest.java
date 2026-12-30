@@ -305,7 +305,6 @@ class ConnectionCatalogTest extends BaseUnitTest {
 
     @Test
     void shouldCarryTheProgressOfEachLiveConnection() {
-        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(active(IntegrationKind.GITLAB, false), removed(8, IntegrationKind.GITLAB, null)));
         // Asked for the live connection only.
