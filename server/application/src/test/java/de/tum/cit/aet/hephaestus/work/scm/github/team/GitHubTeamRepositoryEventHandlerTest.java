@@ -49,7 +49,7 @@ class GitHubTeamRepositoryEventHandlerTest extends BaseUnitTest {
         GitHubTeamRepositoryEventHandler handler = new GitHubTeamRepositoryEventHandler(delegate);
         GitHubTeamEventDTO event = JSON.readValue(
                 "{\"action\":\"added_to_repository\",\"team\":{\"id\":1,\"name\":\"core\",\"permission\":\"push\"},"
-                    + "\"organization\":{\"login\":\"acme\"},\"repository\":{\"id\":9,\"full_name\":\"acme/widgets\"}}",
+                        + "\"organization\":{\"login\":\"acme\"},\"repository\":{\"id\":9,\"full_name\":\"acme/widgets\"}}",
                 GitHubTeamEventDTO.class);
 
         var delivery = new Event(handler.tool(), handler.eventName(), 42L, Instant.EPOCH, "", null, 5L);

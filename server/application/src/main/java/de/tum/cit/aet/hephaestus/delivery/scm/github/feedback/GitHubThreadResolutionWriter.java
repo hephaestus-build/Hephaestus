@@ -96,7 +96,8 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
             var write = new GraphQlWrite(egressGuard);
             var request = access.graphQl(GRAPHQL_TIMEOUT, write)
-                    .document("mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}")
+                    .document(
+                            "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}")
                     .variable("id", thread);
             var written = write.send(request);
             if (written == null || !written.getErrors().isEmpty())

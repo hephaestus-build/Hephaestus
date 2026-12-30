@@ -183,8 +183,7 @@ public class ConnectionController {
                 connected(
                         workspace,
                         body.integration(),
-                        sources.reconnect(
-                                body.integration(), candidates, Objects.requireNonNull(body.connectionId())),
+                        sources.reconnect(body.integration(), candidates, Objects.requireNonNull(body.connectionId())),
                         accountId);
         };
     }

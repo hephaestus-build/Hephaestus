@@ -449,8 +449,8 @@ public class GitHubDataSyncService {
 
             log.info(
                     "Completed repository sync: scopeId={}, repoId={}, commitsBackfilled={}, commitsEnriched={},"
-                        + " commitsMetadataEnriched={}, collaborators={}, labels={}, milestones={}, issues={}, prs={},"
-                        + " issueStatus={}, prStatus={}",
+                            + " commitsMetadataEnriched={}, collaborators={}, labels={}, milestones={}, issues={}, prs={},"
+                            + " issueStatus={}, prStatus={}",
                     scopeId,
                     repositoryId,
                     commitsBackfilled >= 0 ? commitsBackfilled : "skipped",
