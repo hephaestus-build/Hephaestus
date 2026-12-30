@@ -869,6 +869,31 @@ function runtimeHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/calibration/cases/:caseId/reports`, () =>
 			HttpResponse.json([]),
 		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/test-cases`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						id: savedCase.caseRef,
+						itemId: savedCase.itemId,
+						reference: savedCase.reference,
+						itemVersion: savedCase.itemVersion,
+						capturedAt: savedCase.capturedAt,
+						expiresAt: savedCase.expiresAt,
+						limitations: [],
+						expectations: [],
+					},
+				],
+			}),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/calibration/tests`, () =>
+			HttpResponse.json({
+				workflow: RUN_ADDRESS.workflow,
+				version: "429",
+				active: "420",
+				refused: [],
+				rows: [],
+			}),
+		),
 		http.get(`*/workspaces/${WORKSPACE}/mentor/activity`, () =>
 			HttpResponse.json({
 				content: [

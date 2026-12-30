@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { InlineLink } from "@/components/ui/inline-link";
 import { withStandardPage } from "@/stories/decorators";
+import { TOOL_NAMES, toolCardNames } from "@/stories/overview-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
@@ -110,6 +111,23 @@ export const AllCharts = meta.story({
 		await expect(await canvas.findByRole("heading", { name: "Time to merge" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Code reviews" })).toBeVisible();
 		await expect(canvas.getByText("Trends of the page")).toBeVisible();
+	},
+});
+
+const EVERY_BLOCK = worldOverview(WORLD);
+
+/** The read gives the counts of the tools in another order: the cards keep the order of the registry. */
+export const ToolCardsInRegistryOrder = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			overview: { ...EVERY_BLOCK, measures: [...(EVERY_BLOCK.measures ?? [])].reverse() },
+		},
+	},
+	play: async ({ canvasElement }) => {
+		const names = toolCardNames(canvasElement);
+		await expect(names.length).toBeGreaterThan(3);
+		await expect(names).toEqual(TOOL_NAMES.filter((name) => names.includes(name)));
 	},
 });
 

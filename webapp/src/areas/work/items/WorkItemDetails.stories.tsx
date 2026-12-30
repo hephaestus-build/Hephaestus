@@ -16,7 +16,7 @@ import type { Artwork } from "@/integrations/define-integration";
 import { adapter as figma } from "@/integrations/figma/artwork";
 import { boardWork } from "@/integrations/figma/components/work-example";
 import { adapter as github } from "@/integrations/github/artwork";
-import { FilesChanged } from "@/integrations/github/components/WorkContent.stories";
+import { pullRequestDetail as pullDetail } from "@/integrations/github/components/work-examples";
 import { adapter as gitlab } from "@/integrations/gitlab/artwork";
 import { mergeRequestDetail as detail } from "@/integrations/gitlab/components/work-examples";
 import { merge } from "@/integrations/items/token-examples";
@@ -660,7 +660,6 @@ function reviewedChange(
 
 const saveFinding =
 	"Show what happens if saving fails. Can the rider try again without entering the stops a second time?";
-const pullDetail = FilesChanged.composed.args.detail;
 const lineState = reviewedChange(
 	{
 		...pullDetail,
@@ -703,7 +702,7 @@ export const OtherLine = meta.story({
 	},
 });
 export const ReviewedPullRequest = meta.story({
-	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding) },
+	args: { state: reviewedChange(pullDetail, 24, saveFinding) },
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
 			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),
@@ -721,7 +720,7 @@ export const ReviewedPullRequest = meta.story({
 });
 
 export const EarlierCommit = meta.story({
-	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding, "1aa74c3") },
+	args: { state: reviewedChange(pullDetail, 24, saveFinding, "1aa74c3") },
 	play: async ({ canvas, userEvent }) => {
 		const evidence = within(
 			await canvas.findByRole("list", { name: "Practice results" }, { timeout: 5000 }),

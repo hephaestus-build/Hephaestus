@@ -26,6 +26,8 @@ export { acknowledgeCatalogGroup } from "./sdk/acknowledgeCatalogGroup.gen.js";
 export { acknowledgeCatalogPractice } from "./sdk/acknowledgeCatalogPractice.gen.js";
 export { activatePracticeDraft } from "./sdk/activatePracticeDraft.gen.js";
 export { addLabelToTeam } from "./sdk/addLabelToTeam.gen.js";
+export { addLearningGoal } from "./sdk/addLearningGoal.gen.js";
+export { addOwnNote } from "./sdk/addOwnNote.gen.js";
 export { addRepositoryToMonitor } from "./sdk/addRepositoryToMonitor.gen.js";
 export { adminCheckRelease } from "./sdk/adminCheckRelease.gen.js";
 export { adminClearNewWorkspaceLlmBudget } from "./sdk/adminClearNewWorkspaceLlmBudget.gen.js";

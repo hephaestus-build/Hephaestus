@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.QuoteWriters;
@@ -208,8 +209,11 @@ class RunOutcomesTest {
                 .admit(
                         eq(7L),
                         eq(review),
-                        argThat(closed ->
-                                target.getId().equals(closed.targetId()) && "default".equals(closed.workflowKey())),
+                        argThat(closed -> target.getId().equals(closed.targetId())
+                                && "default".equals(closed.workflowKey())
+                                // The person of the target, and not the person who asked for the review.
+                                && About.account(13, "AUTHOR")
+                                        .equals(closed.candidate().about())),
                         any());
         verify(events).publishEvent(new ResultAccepted(7, review.getId(), result.getId(), 13));
         verify(events).publishEvent(new RunUpdates.Change(7, run.getRunId()));

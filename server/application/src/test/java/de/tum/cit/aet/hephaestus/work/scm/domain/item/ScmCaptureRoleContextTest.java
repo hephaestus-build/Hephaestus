@@ -42,6 +42,7 @@ class ScmCaptureRoleContextTest extends BaseUnitTest {
                 .withBean(IssueEvidenceVersion.class, () -> mock(IssueEvidenceVersion.class))
                 .withBean(ScmWorkCapture.class, () -> mock(ScmWorkCapture.class))
                 .withBean(ScmRetainedOccasionEvidence.class, () -> mock(ScmRetainedOccasionEvidence.class))
+                .withBean(ScmGitTree.class, () -> mock(ScmGitTree.class))
                 .withBean(ScmItemTransactions.class, ScmItemTransactions::new)
                 .withBean(ScmCaptureContributors.class, () -> mock(ScmCaptureContributors.class))
                 .withBean(RepositoryRepository.class, () -> mock(RepositoryRepository.class))

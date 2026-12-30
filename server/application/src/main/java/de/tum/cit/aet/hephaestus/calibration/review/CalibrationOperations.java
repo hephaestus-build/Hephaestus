@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.Calibrati
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
@@ -23,14 +24,13 @@ import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @ConditionalOnServerRole
-@ConditionalOnProperty("hephaestus.runtime.url")
+@ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 public class CalibrationOperations {
     private final WorkflowDrafts drafts;
@@ -133,11 +133,12 @@ public class CalibrationOperations {
                 ws,
                 account,
                 key,
-                body.expectedVersion(),
-                body.draftRevision(),
-                body.practices(),
-                files,
-                client.compile(ws, account, key, source));
+                new WorkflowDrafts.Edit(
+                        body.expectedVersion(),
+                        body.draftRevision(),
+                        body.practices(),
+                        files,
+                        client.compile(ws, account, key, source)));
     }
 
     public WorkflowViewDTO setting(long ws, long account, CalibrationDTO.SettingDTO body) {
@@ -200,7 +201,10 @@ public class CalibrationOperations {
                 .add(json.writeValueAsString(body))
                 .hex();
         var review = trials.start(
-                ws, account, body.caseId(), Long.parseLong(body.practiceVersion()), body.requestKey(), digest, spec);
+                ws,
+                account,
+                new CalibrationTrials.Start(
+                        body.caseId(), Long.parseLong(body.practiceVersion()), body.requestKey(), digest, spec));
         var run = history.run(ws, review);
         if (body.sessionId() != null) {
             // A stop can race the commit that makes the new run visible to stopSession.

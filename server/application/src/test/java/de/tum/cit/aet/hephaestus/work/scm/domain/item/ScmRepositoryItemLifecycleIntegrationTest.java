@@ -7,7 +7,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -39,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
@@ -385,6 +389,48 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.findById(fixture.repository().getId())).isEmpty();
         // The removal tells running Hephaestus turns of the workspace that what they may read changed.
         assertThat(monitoringChanges(fixture)).isGreaterThan(changesBefore);
+    }
+
+    @Test
+    void shouldRemoveTheWorkOfEachConnectionOfTheWorkspaceWhenGitHubDeletesARepository() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        long space = fixture.workspace().getId();
+        var repository = fixture.repository();
+        reconcile(monitor(fixture.workspace(), repository), repository);
+        long itemId = repositoryItemId(fixture);
+        var second = new Connection(space, IntegrationKind.GITHUB, new GitHubAppConfig(randomId(), null));
+        ConnectionFixtures.confirmRoot(second, new Connection.Root(randomId(), AccountType.ORG, "second", null));
+        ConnectionFixtures.reachState(second, ConnectionState.ACTIVE);
+        long peer = Objects.requireNonNull(connections.saveAndFlush(second).getId());
+        reconcile(
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                        fixture.workspace(), peer, repository.getNameWithOwner(), repository.getNativeId())),
+                repository);
+        long peerItemId = items.findOnConnection(space, ScmItemEvents.REPOSITORY.value(), repository.getId(), peer)
+                .orElseThrow()
+                .getId();
+        var other = sharing(fixture, IdentityProviderType.GITHUB);
+        reconcile(
+                monitors.findByWorkspaceIdAndConnectionIdAndNativeId(
+                                other.getId(), WorkspaceTestFixtures.sourceId(other.getId()), repository.getNativeId())
+                        .getFirst(),
+                repository);
+        long otherItemId = items.findOnConnection(
+                        other.getId(),
+                        ScmItemEvents.REPOSITORY.value(),
+                        repository.getId(),
+                        WorkspaceTestFixtures.sourceId(other.getId()))
+                .orElseThrow()
+                .getId();
+        assertActive(fixture.workspace(), peerItemId, true);
+
+        monitorService.removeDeletedRepository(
+                space, WorkspaceTestFixtures.sourceId(space), repository.getProviderId(), repository.getNativeId());
+
+        assertActive(fixture.workspace(), itemId, false);
+        assertActive(fixture.workspace(), peerItemId, false);
+        // GitHub tells each workspace itself.
+        assertActive(other, otherItemId, true);
     }
 
     /** The workspace's announced monitoring changes that name the fixture's repository. */

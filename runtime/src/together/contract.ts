@@ -203,6 +203,7 @@ export interface Together {
 				ok: true;
 				n: number;
 				takeBack: string[];
+				/** The words of each finding. An entry whose words the person may not read now is absent. */
 				evidence: { entry: string; problem: Problem; text: string; sources: Ref[] }[];
 		  }
 		| Refusal

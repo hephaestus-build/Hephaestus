@@ -193,6 +193,13 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
+    public String workType(ItemKind kind) {
+        return kind.equals(ScmItemEvents.PULL_REQUEST)
+                ? kind().path() + ".merge_request"
+                : ScmManifest.super.workType(kind);
+    }
+
+    @Override
     public ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {
         if (descriptor.kind().equals(ScmItemEvents.PULL_REQUEST))
             return new ItemDescriptor.Words("merge request", "merge requests");

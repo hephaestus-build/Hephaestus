@@ -229,7 +229,7 @@ public class ReviewIntegrationData {
         return capturedSources(scenario, kinds);
     }
 
-    private JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
+    public JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
         var item = productItems.require(
                 scenario.workspace().getId(), scenario.item().getId());
         var sources = productItems.read(item, kinds, null, null).fingerprints();
@@ -788,6 +788,25 @@ public class ReviewIntegrationData {
                 .query(String.class)
                 .single();
         return new ReviewMethod(1, digest, slots, ReviewEngineBuild.CURRENT.digest());
+    }
+
+    /** Lets the result see another problem than {@code problemId}, at the next position, with the same quotes. */
+    public static UUID seeAnotherProblem(JdbcTemplate jdbc, UUID resultId, UUID problemId) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+            WITH other AS (
+              INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
+                || jsonb_build_object('id', gen_random_uuid()::text, 'key', 'key:other'))).*
+              FROM problem p WHERE p.id = ? RETURNING id),
+            seen AS (
+              INSERT INTO sighting SELECT (jsonb_populate_record(NULL::sighting, to_jsonb(s)
+                || jsonb_build_object('problem_id', other.id::text, 'position', 1))).*
+              FROM sighting s, other WHERE s.result_id = ? AND s.problem_id = ? RETURNING problem_id, result_id)
+            INSERT INTO evidence SELECT (jsonb_populate_record(NULL::evidence, to_jsonb(e)
+              || jsonb_build_object('id', gen_random_uuid()::text, 'problem_id', seen.problem_id::text, 'ordinal',
+                (SELECT max(ordinal) + 1 FROM evidence last WHERE last.result_id = e.result_id)))).*
+            FROM evidence e JOIN seen ON seen.result_id = e.result_id
+            WHERE e.problem_id = ? RETURNING problem_id
+            """, UUID.class, problemId, resultId, problemId, problemId));
     }
 
     @Transactional

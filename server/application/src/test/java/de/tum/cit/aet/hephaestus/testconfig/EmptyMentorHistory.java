@@ -55,12 +55,10 @@ public interface EmptyMentorHistory {
                         anyLong(),
                         startsWith("session:mentor:"),
                         startsWith("account:"),
-                        eq(1L),
-                        eq("PERSONAL"),
                         eq("export"),
                         any()))
                 .thenAnswer(call -> {
-                    JsonNode body = call.getArgument(7);
+                    JsonNode body = call.getArgument(5);
                     long workspace = call.getArgument(1);
                     long account =
                             Long.parseLong(call.getArgument(3, String.class).substring("account:".length()));

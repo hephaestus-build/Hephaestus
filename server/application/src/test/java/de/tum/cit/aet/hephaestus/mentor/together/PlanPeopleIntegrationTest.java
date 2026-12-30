@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.FeedbackPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
-import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Send;
+import de.tum.cit.aet.hephaestus.mentor.together.ItemSends.Send;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -39,6 +39,9 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemPlans plans;
+
+    @Autowired
+    private ItemSends sends;
 
     @Autowired
     private PeopleRegistryService people;
@@ -71,6 +74,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         maya = accountId(author);
         jonas = accountId(persistUser("people-jonas"));
+        jdbc.update("UPDATE account SET status='ACTIVE' WHERE id IN (?,?)", maya, jonas);
         item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',7101,now())"
                         + " RETURNING id",
@@ -107,8 +111,8 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         tuple(key(P2, jonas, Place.WORK), Entry.State.SAYING));
         assertThat(textsOnTheItem()).noneMatch(text -> text.contains(before));
         // The send that had started for the account ends on the person's entry, and it is told only once.
-        plans.attempt(ws, item, "w1");
-        plans.receipt(ws, item, "w1", "comment-1");
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-1");
         assertThat(plans.picture(ws, item).entries())
                 .filteredOn(entry -> entry.key().person().equals(People.person(maya)))
                 .extracting(Entry::key, Entry::state)
@@ -125,7 +129,12 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isInstanceOf(Done.class);
         plans.advise(ws, item, "a1", mentor, maya, new ItemPlans.Word(Advice.Kind.WAIT, "She is away.", null, true));
         plans.quiet(ws, "q1", mentor, maya, Instant.now().plus(1, ChronoUnit.DAYS));
-        plans.ended(ws, item, mentor);
+        // The end of the Mentor would take its advice too, so only the row that says so is here.
+        jdbc.update(
+                "INSERT INTO feedback_plan_ended_session(item_id,workspace_id,session) VALUES (?,?,?)",
+                item,
+                ws,
+                mentor);
         jdbc.update("INSERT INTO session_item_read(item_id,workspace_id,session,n) VALUES (?,?,?,1)", item, ws, mentor);
         jdbc.update("INSERT INTO send_pass(item_id,workspace_id,sender,n) VALUES (?,?,?,1)", item, ws, mentor);
         together.appears(ws, work, List.of(People.person(maya), People.person(jonas)));
@@ -162,8 +171,8 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(told(mentor)).isEmpty();
         Picture left = plans.picture(ws, item);
         assertThat(left.problems()).extracting(Problem::id).containsExactly(P2);
-        plans.attempt(ws, item, "w1");
-        plans.receipt(ws, item, "w1", "comment-1");
+        sends.attempt(ws, item, "w1");
+        sends.receipt(ws, item, "w1", "comment-1");
         assertThat(plans.picture(ws, item).entries())
                 .extracting(Entry::key, Entry::state)
                 .contains(tuple(key(P2, jonas, Place.WORK), Entry.State.SAID));
@@ -267,7 +276,7 @@ class PlanPeopleIntegrationTest extends AbstractWorkspaceIntegrationTest {
         for (EntryKey cover : covers) {
             words.put(cover, "words of " + cover.problem());
         }
-        return plans.send(
+        return sends.send(
                 ws,
                 item,
                 new Send(

@@ -42,9 +42,9 @@ public class RuntimeClient {
 
     public JsonNode start(
             long workspace, String owner, String principal, long generation, String audience, JsonNode body) {
-        return post(
+        return send(
                 "start",
-                workspace,
+                Long.toString(workspace),
                 owner,
                 principal,
                 generation,
@@ -65,9 +65,9 @@ public class RuntimeClient {
     private JsonNode control(long workspace, UUID run, String principal, long generation, String audience, String op) {
         var body = JsonNodeFactory.instance.objectNode().put("op", op).put("generation", generation);
         body.putObject("owner").put("kind", "run").put("id", run.toString());
-        return post(
+        return send(
                 "control",
-                workspace,
+                Long.toString(workspace),
                 "run:" + run,
                 principal,
                 generation,
@@ -79,24 +79,25 @@ public class RuntimeClient {
     public JsonNode compile(long workspace, long account, String workflow, String source) {
         var body =
                 JsonNodeFactory.instance.objectNode().put("workflow", workflow).put("source", source);
-        var reply =
-                post("compile", workspace, "workflow:" + workflow, "account:" + account, 1, "PERSONAL", workflow, body);
+        var reply = send(
+                "compile",
+                Long.toString(workspace),
+                "workflow:" + workflow,
+                "account:" + account,
+                1,
+                "PERSONAL",
+                workflow,
+                body);
         if (!reply.path("ok").isBoolean() || !reply.path("ok").asBoolean()) {
             throw new IllegalArgumentException("Invalid workflow");
         }
         return reply.required("value");
     }
 
-    public JsonNode post(
-            String op,
-            long workspace,
-            String owner,
-            String principal,
-            long generation,
-            String audience,
-            String key,
-            JsonNode body) {
-        return send(op, Long.toString(workspace), owner, principal, generation, audience, key, body);
+    /** A call to one session. A Mentor belongs to one person, and every other session works for the workspace. */
+    public JsonNode post(String op, long workspace, String owner, String principal, String key, JsonNode body) {
+        String audience = owner.startsWith("session:mentor:") ? "PERSONAL" : "OPERATIONAL";
+        return send(op, Long.toString(workspace), owner, principal, 1, audience, key, body);
     }
 
     /** Starts one model call for the instance. Only this start and its erase use the scope of the instance. */

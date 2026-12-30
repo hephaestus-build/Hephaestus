@@ -336,10 +336,12 @@ BEGIN
         '{"custody":{"complete":true,"copiedIdentities":[],"repositoryIds":[],"sourceJobIds":[]}}'::jsonb)
       ON CONFLICT DO NOTHING;
       INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
-        about_account_id, about_role, outcome, summary, explanation, recorded_at)
+        about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
       VALUES (this_result, 20, this_review, 923100 + f.ordinal, 923100 + f.ordinal, target.item_id, 'scm.pull_request', version, reader, 'AUTHOR',
         f.outcome, 'Synthetic browser-test result; no model reviewed this work.',
-        'Synthetic explanation for deterministic browser validation only.', fixture_time)
+        'Synthetic explanation for deterministic browser validation only.',
+        -- Without the sources that it read, a result hides its words and its practice.
+        CASE WHEN f.ordinal IN (1, 2) THEN ARRAY['scm.pull-request.diff'] ELSE '{}'::text[] END, fixture_time)
       ON CONFLICT (id) DO NOTHING;
       -- A not met result has at least one problem; the check runs when the transaction commits.
       IF f.outcome = 'NOT_MET' THEN

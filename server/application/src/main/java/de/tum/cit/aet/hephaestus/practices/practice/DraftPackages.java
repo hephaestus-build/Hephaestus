@@ -1,0 +1,48 @@
+package de.tum.cit.aet.hephaestus.practices.practice;
+
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
+import java.util.Map;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/** Stores the workflow package of a practice draft. The caller holds the catalog lock and the transaction. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class DraftPackages {
+    private final WorkflowVersionService packages;
+    private final WorkflowDrafts workflows;
+
+    /** The stored version of the package. A compiled package becomes the draft of its workflow. */
+    long save(long ws, FolderWorkflow folder, PracticeChanges.@Nullable Compiled compiled) {
+        return compiled == null ? packages.save(ws, folder.key(), folder.files(), null) : draft(ws, folder, compiled);
+    }
+
+    private long draft(long ws, FolderWorkflow folder, PracticeChanges.Compiled compiled) {
+        var state = workflows.read(ws, compiled.account(), folder.key(), null, true);
+        if (state.draft() != null && state.files().equals(folder.files()))
+            return Long.parseLong(Objects.requireNonNull(state.draft()));
+        var base = compiled.base();
+        if (!workflows.edit(
+                ws,
+                compiled.account(),
+                folder.key(),
+                new WorkflowDrafts.Edit(
+                        base == null ? null : base.expectedVersion(),
+                        base == null ? 0 : base.draftRevision(),
+                        base == null ? Map.of() : base.practices(),
+                        folder.files(),
+                        compiled.content())))
+            throw ProblemType.PRACTICE_VERSION_CHANGED.conflict(
+                    "The workflow changed. Open the draft again before you save.", null);
+        return Long.parseLong(Objects.requireNonNull(workflows
+                .read(ws, compiled.account(), folder.key(), null, false)
+                .draft()));
+    }
+}

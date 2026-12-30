@@ -1044,7 +1044,7 @@ The row holds no text. Its state is one of these:
   On the work, this state does not say that a text is there now. The text can wait, or something can stop it later.
 - `SILENT`: the audience gets nothing, for the reason of the row (`SilenceReason`).
 
-`ReviewFeedbackRecords` is the only writer besides erasure, account absorption and retention.
+`ReviewFeedbackRecordsAdapter` is the only writer besides erasure, account absorption and retention.
 Each write runs in the transaction of the fact that it records:
 
 - The end of a review adds the rows that are missing (`ReviewEnded`). If this write fails, the review does not end, and the caller tries again.

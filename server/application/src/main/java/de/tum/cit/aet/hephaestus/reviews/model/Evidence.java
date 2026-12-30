@@ -38,7 +38,7 @@ import org.springframework.modulith.NamedInterface;
                     columnNames = {"id", "workspace_id"}),
             @UniqueConstraint(
                     name = "uk_evidence_ordinal",
-                    columnNames = {"result_id", "ordinal"})
+                    columnNames = {"result_id", "workspace_id", "ordinal"})
         },
         indexes = {
             @Index(name = "idx_evidence_item", columnList = "workspace_id,item_id,revision"),

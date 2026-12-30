@@ -106,10 +106,11 @@ public class ReportDraftRuns implements ProductFeedbackDrafts.Queue, TextCallbac
                                 var granted = payments.reserveForInstance(
                                         attempt(subject, call),
                                         draft.llmModelId(),
-                                        role,
-                                        maxInput,
-                                        draft.maxOutputTokens(),
-                                        draft.deadline().plus(LATE_ANSWER),
+                                        new RuntimePayments.Draft(
+                                                role,
+                                                maxInput,
+                                                draft.maxOutputTokens(),
+                                                draft.deadline().plus(LATE_ANSWER)),
                                         () -> admitted(subject, draft.llmModelId()));
                                 granted.ifPresent(reply -> {
                                     drafts.claimed(subject);

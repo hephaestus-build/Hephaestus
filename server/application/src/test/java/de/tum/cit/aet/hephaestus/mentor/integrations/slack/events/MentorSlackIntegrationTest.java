@@ -208,9 +208,9 @@ class MentorSlackIntegrationTest extends AbstractWorkspaceIntegrationTest {
             posts.add(post);
             return new SlackMessageService.Posted(post.channelId(), SlackTs.ofInstant(Instant.now()));
         }));
-        when(runtime.post(anyString(), anyLong(), anyString(), anyString(), anyLong(), anyString(), anyString(), any()))
+        when(runtime.post(anyString(), anyLong(), anyString(), anyString(), anyString(), any()))
                 .thenAnswer(call -> session.take(
-                        call.getArgument(0), call.getArgument(2), call.getArgument(6), call.getArgument(7)));
+                        call.getArgument(0), call.getArgument(2), call.getArgument(4), call.getArgument(5)));
         logged.start();
         rootLogger().addAppender(logged);
     }

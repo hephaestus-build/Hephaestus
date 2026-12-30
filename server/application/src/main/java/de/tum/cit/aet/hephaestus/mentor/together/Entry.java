@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import java.util.Map;
 import java.util.Objects;
@@ -30,6 +31,7 @@ public record Entry(
         WRONG,
     }
 
+    @ContinuingLifecycle("A closed entry can be planned again, and what was said can be taken back.")
     public enum State implements Lifecycle<State> {
         PLANNED,
         SAYING,

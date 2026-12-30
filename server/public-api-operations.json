@@ -1741,6 +1741,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /user/mentor-profile/goals",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /user/mentor-profile/notes",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /user/passkeys",
 		"access": "internal"
 	},
@@ -2140,7 +2148,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /user/mentor-profile/preferences/{id}",
+		"operation": "PUT /user/mentor-profile/preferences",
 		"access": "internal"
 	},
 	{

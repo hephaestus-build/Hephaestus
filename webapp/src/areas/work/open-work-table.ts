@@ -36,13 +36,17 @@ function rowOf(work: OpenWorkItem): WorkItem | undefined {
 	};
 }
 
-/** The work that waits for the reader, each row with the reason in the words of its tool. */
-function attentionOf(openWork: OpenWork): WorkItem[] {
+/**
+ * The work that waits for the reader, each row with the reason in the words of its tool. It notes
+ * each item in `listed`, so that the groups by type hold the rest.
+ */
+function attentionOf(openWork: OpenWork, listed: Set<number>): WorkItem[] {
 	const groups = groupOpenWork(openWork);
 	const rows: WorkItem[] = [];
 	for (const work of groups["review-requested"]) {
 		const row = rowOf(work);
 		if (row) {
+			listed.add(work.id);
 			const request = work.reviewers?.find(
 				({ user, state }) => user.id === openWork.viewerId && state === "REQUESTED",
 			);
@@ -56,6 +60,7 @@ function attentionOf(openWork: OpenWork): WorkItem[] {
 	for (const work of groups.returned) {
 		const row = rowOf(work);
 		if (row) {
+			listed.add(work.id);
 			const sections = byProvider.get(row.tool)?.reviewSections;
 			rows.push({
 				...row,
@@ -80,9 +85,9 @@ const newestFirst = (a: WorkItem, b: WorkItem) =>
 	(b.lastEventAt?.getTime() ?? 0) - (a.lastEventAt?.getTime() ?? 0);
 
 /**
- * The reader's open work as the groups of the table: one group per type in the words of its tool,
- * and before them the work that waits for the reader. The read lists each item once per list it is
- * in, so a type counts an item once.
+ * The reader's open work as the groups of the table: the work that waits for the reader, pinned,
+ * and the rest in one group per type in the words of its tool. The read lists each item once per
+ * list it is in, so the page shows an item once.
  */
 export function openWorkTableState(
 	state: OpenWorkReads,
@@ -91,9 +96,9 @@ export function openWorkTableState(
 	if (state.status !== "ready") {
 		return state;
 	}
-	const attention = state.openWork.flatMap(attentionOf);
-	const types = new Map<string, { name: string; type?: string; rows: WorkItem[] }>();
 	const seen = new Set<number>();
+	const attention = state.openWork.flatMap((openWork) => attentionOf(openWork, seen));
+	const types = new Map<string, { name: string; type?: string; rows: WorkItem[] }>();
 	for (const openWork of state.openWork) {
 		const lists = [
 			openWork.reviewRequests,

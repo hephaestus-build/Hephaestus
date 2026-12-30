@@ -530,6 +530,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL contributor profiles",
             "PostgreSQL conversations",
             "PostgreSQL durable work",
+            "PostgreSQL feedback plan of an item",
             "PostgreSQL host pairing requests",
             "PostgreSQL installed-client sessions",
             "PostgreSQL instance-administration records",

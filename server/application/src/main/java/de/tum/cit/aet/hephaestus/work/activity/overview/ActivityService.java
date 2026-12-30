@@ -129,6 +129,15 @@ public class ActivityService {
                 .toList();
     }
 
+    /** What people did on the repository work that the reader may open, over all of its connections. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<ActivityQueryRepository.Day> days(long workspaceId, TimeRange range) {
+        var all = allReadable(workspaceId);
+        if (all.imports().isEmpty()) return List.of();
+        var scope = all.of(actors(all, range));
+        return scope.actorIds().isEmpty() ? List.of() : queries.days(scope, ActivityKind.eventTypes(Set.of()), range);
+    }
+
     private static final Comparator<ActivityWorkDTO> SOURCE_ORDER = Comparator.comparing(
                     ActivityWorkDTO::lastOccurredAt)
             .thenComparingLong(row -> Long.parseLong(Objects.requireNonNull(row.itemId())))

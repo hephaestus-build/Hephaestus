@@ -42,8 +42,6 @@ public class MentorAbsorption {
                     transfer.workspace(),
                     MentorOperations.owner(transfer.workspace(), transfer.target()),
                     "system",
-                    1,
-                    "PERSONAL",
                     "absorb/" + source,
                     body);
             var ok = reply.path("ok");

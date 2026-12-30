@@ -1687,6 +1687,7 @@ CREATE TABLE public.problem (
     CONSTRAINT sfk_problem_practice FOREIGN KEY (practice_id, workspace_id)
         REFERENCES public.practice(id, workspace_id) ON DELETE RESTRICT
 );
+CREATE INDEX idx_problem_practice ON public.problem (workspace_id, practice_id);
 CREATE TABLE public.sighting (
     result_id uuid NOT NULL,
     problem_id uuid NOT NULL,
@@ -1699,7 +1700,7 @@ CREATE TABLE public.sighting (
     basis jsonb,
     next_step text,
     CONSTRAINT sighting_pk PRIMARY KEY (result_id, problem_id),
-    CONSTRAINT uk_sighting_problem UNIQUE (problem_id, result_id, workspace_id),
+    CONSTRAINT uk_sighting_problem UNIQUE (result_id, workspace_id, problem_id),
     CONSTRAINT ck_sighting_severity CHECK (severity IN ('CRITICAL', 'MAJOR', 'MINOR', 'TRIVIAL')),
     CONSTRAINT ck_sighting_basis CHECK (basis IS NULL OR jsonb_typeof(basis) = 'object'),
     CONSTRAINT ck_sighting_seen CHECK (CASE WHEN seen THEN position IS NOT NULL AND position >= 0 AND severity IS NOT NULL
@@ -1736,7 +1737,7 @@ CREATE TABLE public.evidence (
     writer_account_ids bigint[],
     call text,
     CONSTRAINT uk_evidence_workspace UNIQUE (id, workspace_id),
-    CONSTRAINT uk_evidence_ordinal UNIQUE (result_id, ordinal),
+    CONSTRAINT uk_evidence_ordinal UNIQUE (result_id, workspace_id, ordinal),
     CONSTRAINT ck_evidence_use CHECK (use IN ('CLAIM', 'EXAMPLE', 'QUESTION') AND (problem_id IS NULL OR use = 'CLAIM')),
     CONSTRAINT ck_evidence_ordinal CHECK (ordinal >= 0),
     CONSTRAINT sfk_evidence_result FOREIGN KEY (result_id, workspace_id)
@@ -1971,6 +1972,8 @@ DROP INDEX public.idx_result_developer, public.idx_result_history;
 CREATE INDEX idx_result_now ON public.result
     (workspace_id, item_id, practice_id, about_account_id, about_role, workflow_key, recorded_at DESC, id);
 CREATE INDEX idx_result_about ON public.result (workspace_id, about_account_id, recorded_at DESC, id DESC);
+CREATE INDEX idx_result_workflow ON public.result (workspace_id, workflow_key, workflow_version_id)
+    WHERE workflow_version_id IS NOT NULL;
 -- One review can have two results of one practice about one person: of two workflows, and of two accounts that turn out to be
 -- one person. The target closes with one result, so uk_result_target refuses the second result of a run.
 DROP INDEX public.uk_result_review_claim;
@@ -2057,14 +2060,17 @@ CREATE TRIGGER result_insert BEFORE INSERT ON public.result FOR EACH ROW EXECUTE
 
 -- A result is Not met exactly when it saw a problem, and a problem that it saw has a quote or shows what a search did not
 -- find. Checked at the commit, for each result that a new row or a lost row touches. The rows above came before this
--- trigger. The lock on the result makes two writers of one result wait for each other.
+-- trigger.
 CREATE FUNCTION public.check_result_whole() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE r public.result%ROWTYPE; touched uuid;
 BEGIN
  IF TG_TABLE_NAME='result' THEN touched := NEW.id;
  ELSIF TG_OP='DELETE' THEN touched := OLD.result_id;
  ELSE touched := NEW.result_id; END IF;
- SELECT * INTO r FROM public.result WHERE id=touched FOR NO KEY UPDATE;
+ -- Two transactions that each delete one of the last two rows must not both commit. The second waits for this write and
+ -- then reads what the first left, or fails to serialize if it reads an older snapshot.
+ IF TG_OP='DELETE' THEN UPDATE public.result SET outcome=outcome WHERE id=touched RETURNING * INTO r;
+ ELSE SELECT * INTO r FROM public.result WHERE id=touched FOR NO KEY UPDATE; END IF;
  IF NOT FOUND OR r.evidence_version=0 THEN RETURN NULL; END IF;
  IF (r.outcome='NOT_MET') <> EXISTS(SELECT 1 FROM public.sighting s WHERE s.result_id=r.id AND s.seen) THEN
   RAISE EXCEPTION 'result % has invalid problem count',r.id USING ERRCODE='23514'; END IF;

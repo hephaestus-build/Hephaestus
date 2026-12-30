@@ -144,6 +144,14 @@ export const zActivityWeek = z.object({
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zAddLearningGoal = z.object({
+	words: z.string().min(1),
+});
+
+export const zAddOwnNote = z.object({
+	text: z.string().min(1),
+});
+
 export const zAdminAccountView = z.object({
 	appRole: zAccountAppRole,
 	displayName: z.string().optional(),
@@ -9052,24 +9060,6 @@ export const zWorkCount = z.object({
 	query: z.string(),
 });
 
-export const zWorkCountGroup = z.object({
-	by: z.record(z.string(), z.string()),
-	count: zWorkCount,
-	latest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
- * The work that a query selects, counted as a whole and by the asked keys
- */
-export const zWorkCounts = z.object({
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	from: z.iso.date().pipe(z.coerce.date()).optional(),
-	groups: z.array(zWorkCountGroup),
-	to: z.iso.date().pipe(z.coerce.date()).optional(),
-	total: zWorkCount.optional(),
-});
-
 export const zWorkEvent = z.object({
 	key: z.string(),
 	label: z.string(),
@@ -9183,9 +9173,54 @@ export const zActivitySourcePeople = z.object({
 	source: zProviderReference,
 });
 
-export const zWorkLabel = z.object({
-	color: z.string().optional(),
-	name: z.string(),
+export const zWorkLatest = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	event: z.string().optional(),
+	id: z.string(),
+	reference: zVisibleReference,
+	type: z.string(),
+});
+
+export const zWorkCountGroup = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	automated: z.boolean().optional(),
+	before: zWorkCountBefore.optional(),
+	by: z.record(z.string(), z.string()),
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	latest: z.array(zWorkLatest),
+	oldest: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	query: z.string(),
+	viewer: z.boolean().optional(),
+	weeks: z
+		.array(
+			z
+				.int()
+				.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+				.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		)
+		.optional(),
+});
+
+/**
+ * The work that a query selects, counted as a whole and by the asked keys
+ */
+export const zWorkCounts = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	from: z.iso.date().pipe(z.coerce.date()).optional(),
+	groups: z.array(zWorkCountGroup),
+	groupsLeftOut: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	incomplete: z.array(z.string()),
+	moreGroups: z.boolean(),
+	to: z.iso.date().pipe(z.coerce.date()).optional(),
+	total: zWorkCount.optional(),
 });
 
 export const zWorkMessageDetails = z.object({
@@ -9274,29 +9309,15 @@ export const zWorkPerson = z.object({
  * One item of work with the facts its tool shows in a list
  */
 export const zWorkItemRow = z.object({
-	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	commentCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	draft: z.boolean().optional(),
 	id: z.string(),
-	kind: z.string(),
-	labels: z.array(zWorkLabel),
 	lastEventAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastEventKind: z.string().optional(),
-	mergedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	milestone: z.string().optional(),
 	openedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	people: z.array(zWorkPerson),
-	place: z.string().optional(),
 	reference: zVisibleReference,
-	reviewRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	sourceBranch: z.string().optional(),
-	state: z.string().optional(),
-	targetBranch: z.string().optional(),
-	tool: z.string(),
+	status: z.string().optional(),
+	type: z.string(),
+	waitingSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
 /**

@@ -32,6 +32,53 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         """, nativeQuery = true)
     void installShipped(long workspaceId, String release);
 
+    /** Adds the selection row of a key. It changes nothing when the key has one. */
+    @Modifying
+    @Query(value = """
+        INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision)
+        VALUES(:workspaceId,:workflowKey,0) ON CONFLICT DO NOTHING
+        """, nativeQuery = true)
+    void addHead(@Param("workspaceId") long workspaceId, @Param("workflowKey") String workflowKey);
+
+    interface Head {
+        String getWorkflowKey();
+
+        String getName();
+
+        @Nullable
+        Long getActiveVersionId();
+
+        @Nullable
+        Long getDraftVersionId();
+    }
+
+    /** Each key of the workspace with its two selections. The name is that of the draft, or else of the active one. */
+    @Query(value = """
+        SELECT h.workflow_key AS "workflowKey",
+            coalesce(v.runtime_package->'graph'->>'name',h.workflow_key) AS name,
+            h.active_version_id AS "activeVersionId",h.draft_version_id AS "draftVersionId"
+        FROM workflow_head h LEFT JOIN workflow_version v
+            ON v.workspace_id=h.workspace_id AND v.workflow_key=h.workflow_key
+            AND v.id=coalesce(h.draft_version_id,h.active_version_id)
+        WHERE h.workspace_id=:workspaceId ORDER BY h.workflow_key
+        """, nativeQuery = true)
+    List<Head> heads(@Param("workspaceId") long workspaceId);
+
+    interface PracticeLink {
+        String getSlug();
+
+        long getVersionId();
+    }
+
+    /** The current version of each practice that this key reviews. A practice with no package belongs to 'default'. */
+    @Query(value = """
+        SELECT p.slug AS slug,p.current_version_id AS "versionId" FROM practice p JOIN practice_version v
+          ON v.workspace_id=p.workspace_id AND v.id=p.current_version_id
+        LEFT JOIN workflow_version w ON w.workspace_id=p.workspace_id AND w.id=v.workflow_version_id
+        WHERE p.workspace_id=:workspaceId AND coalesce(w.workflow_key,'default')=:workflowKey ORDER BY p.id
+        """, nativeQuery = true)
+    List<PracticeLink> practicesOf(@Param("workspaceId") long workspaceId, @Param("workflowKey") String workflowKey);
+
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndId(long workspaceId, String workflowKey, long id);
 
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndDigest(

@@ -2,19 +2,15 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,12 +31,12 @@ import tools.jackson.databind.node.ObjectNode;
 class Together implements TogetherCalls {
     private static final String MENTOR = "mentor:";
     private static final String WORK = "work:";
-    private static final Pattern WORD_START = Pattern.compile("_([a-z])");
 
     private final ItemPlans plans;
     private final SessionItemReadRepository reads;
     private final SessionPersonRepository appearances;
     private final ItemReaders readers;
+    private final AssessmentPort assessments;
     private final Removals removals;
     private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
     private final ObjectMapper json;
@@ -125,7 +121,7 @@ class Together implements TogetherCalls {
             one.put("n", picture.n());
             one.put("revision", picture.revision());
             ArrayNode list = one.putArray("news");
-            unread.forEach(piece -> list.add(news(piece)));
+            unread.forEach(piece -> list.add(PlanJson.news(piece)));
         }
         return inbox;
     }
@@ -145,11 +141,11 @@ class Together implements TogetherCalls {
 
     private ObjectNode read(long workspaceId, String session, JsonNode request) {
         for (JsonNode one : request.path("items")) {
-            long item = item(one.required("item"));
+            long item = PlanJson.item(one.required("item"));
             requireOn(workspaceId, session, item);
             reads.read(workspaceId, session, item, one.required("n").asLong());
         }
-        return ok();
+        return PlanJson.ok();
     }
 
     private ObjectNode look(long workspaceId, String session, JsonNode matter) {
@@ -160,83 +156,17 @@ class Together implements TogetherCalls {
         if (!"item".equals(matter.path("kind").asString(""))) {
             return picture;
         }
-        long itemId = item(matter.required("id"));
+        long itemId = PlanJson.item(matter.required("id"));
         requireOn(workspaceId, session, itemId);
         Picture plan = plans.picture(workspaceId, itemId);
         ObjectNode item = picture.putObject("item");
-        item.put("n", plan.n());
-        item.put("revision", plan.revision());
-        ArrayNode problems = item.putArray("problems");
-        for (Problem problem : plan.problems()) {
-            ObjectNode one = problems.addObject();
-            one.put("id", problem.id().toString());
-            ArrayNode people = one.putArray("people");
-            plan.entries().stream()
-                    .filter(entry -> entry.key().problem().equals(problem.id()))
-                    .map(entry -> entry.key().person())
-                    .distinct()
-                    .forEach(people::add);
-            if (problem.personal()) {
-                one.put("personal", true);
-            }
-            if (problem.serious()) {
-                one.put("serious", true);
-            }
-            if (!problem.where().isEmpty()) {
-                ArrayNode where = one.putArray("where");
-                for (Where place : problem.where()) {
-                    ObjectNode at = where.addObject();
-                    at.put("path", place.path());
-                    if (place.line() != null) {
-                        at.put("line", place.line());
-                    }
-                    if (place.end() != null) {
-                        at.put("end", place.end());
-                    }
-                }
-            }
-            if (!problem.names().isEmpty()) {
-                ArrayNode names = one.putArray("names");
-                problem.names().forEach(names::add);
-            }
-            one.put("state", lower(problem.state()));
-            one.put("version", problem.version());
-            one.put("revision", problem.revision());
-        }
-        ArrayNode entries = item.putArray("entries");
-        for (Entry entry : plan.entries()) {
-            ObjectNode one = entries.addObject();
-            one.put("key", entry.key().text());
-            one.put("problem", entry.key().problem().toString());
-            one.put("person", entry.key().person());
-            one.put("place", lower(entry.key().place()));
-            one.put("state", lower(entry.state()));
-            putIfPresent(one, "held", entry.held());
-            putIfPresent(one, "receipt", entry.receipt());
-            putIfTrue(one, "owes", entry.owes());
-            putIfTrue(one, "tookBack", entry.tookBack());
-            putIfTrue(one, "unsure", entry.unsure());
-            putIfTrue(one, "elsewhere", entry.elsewhere());
-            putIfPresent(one, "reason", entry.reason());
-            Entry.Because because = entry.because();
-            putIfPresent(one, "because", because == null ? null : lower(because));
-        }
-        ArrayNode advice = item.putArray("advice");
-        for (Advice word : plan.advice()) {
-            ObjectNode one = advice.addObject();
-            one.put("mentor", Sessions.mentor(workspaceId, word.person()));
-            one.put("person", People.person(word.person()));
-            one.put("kind", lower(word.kind()));
-            putIfPresent(one, "text", word.text());
-            putIfPresent(one, "until", word.until());
-            one.put("n", word.n());
-        }
+        PlanJson.write(item, plan, workspaceId);
         return picture;
     }
 
     /** A person as the work session of an item sees them when it writes to them. */
     private ObjectNode person(long workspaceId, String session, JsonNode request) {
-        long itemId = item(request.required("item"));
+        long itemId = PlanJson.item(request.required("item"));
         if (!Sessions.work(itemId).equals(session)) {
             throw new SecurityException("denied");
         }
@@ -266,8 +196,8 @@ class Together implements TogetherCalls {
             } else if (entry.state() == Entry.State.SAID || entry.state() == Entry.State.SAYING) {
                 ObjectNode one = said.addObject();
                 one.put("problem", entry.key().problem().toString());
-                one.put("place", lower(entry.key().place()));
-                one.put("state", lower(entry.state()));
+                one.put("place", PlanJson.lower(entry.key().place()));
+                one.put("state", PlanJson.lower(entry.state()));
             }
         }
         picture.putArray("history");
@@ -278,18 +208,18 @@ class Together implements TogetherCalls {
     private ObjectNode removed(long workspaceId, JsonNode request) {
         appearances.forget(
                 workspaceId, UUID.fromString(request.required("message").asString()));
-        return ok();
+        return PlanJson.ok();
     }
 
     private ObjectNode advise(long workspaceId, String mentor, JsonNode request) {
-        long itemId = item(request.required("item"));
+        long itemId = PlanJson.item(request.required("item"));
         requireOn(workspaceId, mentor, itemId);
         // Allowances have no rows yet, so only the conversation itself can release the words.
         boolean released = opens(
                 workspaceId,
                 json.createObjectNode().put("item", Long.toString(itemId)),
                 request.required("conversation"));
-        return answer(plans.advise(
+        return PlanJson.answer(plans.advise(
                 workspaceId,
                 itemId,
                 request.required("key").asString(),
@@ -297,13 +227,13 @@ class Together implements TogetherCalls {
                 person(workspaceId, mentor),
                 new ItemPlans.Word(
                         Advice.Kind.valueOf(request.required("kind").asString().toUpperCase(Locale.ROOT)),
-                        text(request, "text"),
-                        text(request, "until"),
+                        PlanJson.text(request, "text"),
+                        PlanJson.text(request, "until"),
                         released)));
     }
 
     private ObjectNode take(long workspaceId, String mentor, JsonNode request) {
-        long itemId = item(request.required("item"));
+        long itemId = PlanJson.item(request.required("item"));
         List<EntryKey> keys = new ArrayList<>();
         request.required("entries").forEach(entry -> keys.add(EntryKey.parse(entry.asString())));
         Answer<ItemPlans.Taken> taken = plans.take(
@@ -313,14 +243,40 @@ class Together implements TogetherCalls {
                 request.required("token").asString(),
                 keys,
                 request.path("asked").asBoolean(false));
-        ObjectNode answer = answer(taken);
+        ObjectNode answer = PlanJson.answer(taken);
         if (taken instanceof Answer.Done<ItemPlans.Taken> done) {
             ArrayNode takeBack = answer.putArray("takeBack");
             done.value().takeBack().forEach(key -> takeBack.add(key.text()));
-            // The words and quotes of a problem are read from its results, which this class cannot reach yet.
-            answer.putArray("evidence");
+            evidence(answer.putArray("evidence"), workspaceId, itemId, person(workspaceId, mentor), keys);
         }
         return answer;
+    }
+
+    /**
+     * The words of each finding, as the person of the Mentor may read them now. The port gives only an observation
+     * about this person whose sources a conversation may use. An entry without readable words is left out.
+     */
+    private void evidence(ArrayNode evidence, long workspaceId, long itemId, long person, List<EntryKey> keys) {
+        Picture plan = plans.picture(workspaceId, itemId);
+        for (EntryKey key : keys) {
+            Problem problem = plan.problems().stream()
+                    .filter(one -> one.id().equals(key.problem()))
+                    .findFirst()
+                    .orElseThrow();
+            assessments.observationOfProblem(workspaceId, person, key.problem()).stream()
+                    .flatMap(observation -> observation.problems().stream())
+                    .filter(found -> found.problemId().equals(key.problem()))
+                    .forEach(found -> {
+                        ObjectNode one = evidence.addObject();
+                        one.put("entry", key.text());
+                        PlanJson.problem(one.putObject("problem"), problem, plan.entries());
+                        one.put("text", found.summary());
+                        // Not everybody on the item may read a personal finding, so it does not name the item.
+                        ObjectNode source = one.putArray("sources").addObject();
+                        source.put("kind", problem.personal() ? "problem" : "item");
+                        source.put("id", problem.personal() ? key.problem().toString() : Long.toString(itemId));
+                    });
+        }
     }
 
     private ObjectNode spoken(long workspaceId, String mentor, JsonNode request) {
@@ -331,7 +287,7 @@ class Together implements TogetherCalls {
         };
         long n = plans.spoken(
                 workspaceId,
-                item(request.required("item")),
+                PlanJson.item(request.required("item")),
                 mentor,
                 request.required("token").asString(),
                 text);
@@ -339,66 +295,25 @@ class Together implements TogetherCalls {
     }
 
     private ObjectNode leave(long workspaceId, String by, JsonNode request) {
-        long itemId = item(request.required("item"));
-        return answer(plans.leave(
+        long itemId = PlanJson.item(request.required("item"));
+        return PlanJson.answer(plans.leave(
                 workspaceId,
                 itemId,
                 by,
                 EntryKey.parse(request.required("entry").asString()),
                 request.required("reason").asString(),
-                because(text(request, "because"))));
-    }
-
-    private static Entry.@Nullable Because because(@Nullable String name) {
-        if (name == null) {
-            return null;
-        }
-        for (Entry.Because one : Entry.Because.values()) {
-            if (lower(one).equals(name)) {
-                return one;
-            }
-        }
-        throw new IllegalArgumentException("invalid");
+                PlanJson.because(PlanJson.text(request, "because"))));
     }
 
     private ObjectNode quiet(long workspaceId, String mentor, JsonNode request) {
-        String until = text(request, "until");
+        String until = PlanJson.text(request, "until");
         plans.quiet(
                 workspaceId,
                 request.required("key").asString(),
                 mentor,
                 person(workspaceId, mentor),
-                until == null ? null : time(until));
-        return ok();
-    }
-
-    /** What every step on a plan answers: the item's number, or why it was refused with the unread news. */
-    private ObjectNode answer(Answer<?> answer) {
-        ObjectNode one = json.createObjectNode();
-        one.put("ok", answer instanceof Answer.Done<?>);
-        one.put("n", answer.n());
-        if (answer instanceof Answer.Refused<?> refused) {
-            one.put("reason", lower(refused.reason()));
-            ArrayNode news = one.putArray("news");
-            refused.news().forEach(piece -> news.add(news(piece)));
-        }
-        return one;
-    }
-
-    /** A time, or a day, which begins at midnight UTC. */
-    private static Instant time(String text) {
-        try {
-            return text.contains("T")
-                    ? OffsetDateTime.parse(text).toInstant()
-                    : LocalDate.parse(text).atStartOfDay(ZoneOffset.UTC).toInstant();
-        } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException("invalid", e);
-        }
-    }
-
-    private static @Nullable String text(JsonNode request, String field) {
-        JsonNode value = request.get(field);
-        return value == null || value.isNull() ? null : value.asString();
+                until == null ? null : PlanJson.time(until));
+        return PlanJson.ok();
     }
 
     /** The person of a Mentor. Another session has none, so it may not do what only a Mentor does. */
@@ -421,8 +336,8 @@ class Together implements TogetherCalls {
             return within(workspaceId, circle, sourceReaders);
         }
         if ("item".equals(kind) && circle.has("item")) {
-            long place = item(circle.required("item"));
-            long item = item(source.required("id"));
+            long place = PlanJson.item(circle.required("item"));
+            long item = PlanJson.item(source.required("id"));
             return readers.readableByEveryReaderOf(workspaceId, place, List.of(item))
                     .contains(item);
         }
@@ -442,8 +357,8 @@ class Together implements TogetherCalls {
             return true;
         }
         if (circle.has("item") && wider.has("item")) {
-            long place = item(circle.required("item"));
-            long item = item(wider.required("item"));
+            long place = PlanJson.item(circle.required("item"));
+            long item = PlanJson.item(wider.required("item"));
             return readers.readableByEveryReaderOf(workspaceId, place, List.of(item))
                     .contains(item);
         }
@@ -480,47 +395,5 @@ class Together implements TogetherCalls {
     private static @Nullable Long personOf(long workspaceId, String session) {
         String prefix = MENTOR + workspaceId + "/";
         return session.startsWith(prefix) ? Long.valueOf(session.substring(prefix.length())) : null;
-    }
-
-    private static long item(JsonNode id) {
-        try {
-            return Long.parseLong(id.asString());
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("invalid", e);
-        }
-    }
-
-    private ObjectNode news(News piece) {
-        ObjectNode one = json.createObjectNode();
-        one.put("n", piece.n());
-        one.put("id", piece.id());
-        one.put("what", piece.what());
-        ArrayNode touches = one.putArray("touches");
-        piece.touches().forEach(touches::add);
-        one.put("stops", lower(piece.stops()));
-        putIfPresent(one, "by", piece.by());
-        return one;
-    }
-
-    private ObjectNode ok() {
-        return json.createObjectNode().put("ok", true);
-    }
-
-    /** The name as the contract writes it: {@code NOT_IN_TEXT} is {@code notInText}. */
-    private static String lower(Enum<?> value) {
-        String name = value.name().toLowerCase(Locale.ROOT);
-        return WORD_START.matcher(name).replaceAll(start -> start.group(1).toUpperCase(Locale.ROOT));
-    }
-
-    private static void putIfPresent(ObjectNode node, String field, @Nullable String value) {
-        if (value != null) {
-            node.put(field, value);
-        }
-    }
-
-    private static void putIfTrue(ObjectNode node, String field, boolean value) {
-        if (value) {
-            node.put(field, true);
-        }
     }
 }

@@ -62,6 +62,10 @@ class FeedbackDeliveryRoleContextTest {
                 // Spring supplies Optional.empty() when the wrapped bean is absent.
                 .filter(dependency -> dependency != Optional.class && !helpers.contains(dependency))
                 .forEach(dependencies::add));
+        // A mock of a class also serves the interfaces that the class implements.
+        var concrete = Set.copyOf(dependencies);
+        dependencies.removeIf(
+                type -> concrete.stream().anyMatch(other -> other != type && type.isAssignableFrom(other)));
         ApplicationContextRunner configured = runner;
         for (Class<?> dependency : dependencies) configured = withMock(configured, dependency);
         configured.withPropertyValues(RuntimeRole.SERVER_PROPERTY + "=true").run(context -> {

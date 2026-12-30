@@ -17,7 +17,6 @@ PersonDataJobRunner#run fixedDelay=5000 lock=personDataErasure atMost=PT30M atLe
 PrivacyJournalMaintenance#retryShipping fixedDelay=15000 lock=privacyJournalShipping atMost=PT3M atLeast=PT1S
 PrivacyJournalMaintenance#sweep cron=0 45 1 * * * lock=privacyJournalRetention atMost=PT30M atLeast=PT1S
 PublicUsagePolicyService#refreshLastKnownAllowed fixedDelayString=PT30S lock=none
-QuietClock#endWhatIsOver fixedDelayString=PT1M initialDelayString=PT1M lock=person-quiet-clock atMost=PT5M atLeast=PT10S
 ReleaseCheckService#poll fixedDelayString=PT1M initialDelayString=PT1M lock=none
 ReleaseHistory#report fixedDelayString=PT1M initialDelayString=PT1M lock=none
 RoutingService#routeAnswered fixedDelayString=PT2S initialDelayString=PT15S lock=none

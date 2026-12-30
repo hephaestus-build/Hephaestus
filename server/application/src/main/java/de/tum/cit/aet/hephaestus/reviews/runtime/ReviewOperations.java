@@ -162,12 +162,8 @@ class ReviewOperations {
         return payments.reserve(
                 attempt,
                 route,
-                version,
-                role,
-                RuntimeProtocol.positive(body, "maxInput"),
-                deciding,
-                needsDecision,
-                null);
+                new RuntimePayments.Question(
+                        version, role, RuntimeProtocol.positive(body, "maxInput"), deciding, needsDecision, null));
     }
 
     private record Read(UUID review, PinnedSources.Access access) {}

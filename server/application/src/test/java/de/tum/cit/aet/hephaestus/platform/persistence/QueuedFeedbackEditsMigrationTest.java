@@ -102,7 +102,6 @@ class QueuedFeedbackEditsMigrationTest {
             PracticeMigrationFixture.execute(database, new String(seed.readAllBytes(), StandardCharsets.UTF_8));
         }
         PracticeMigrationFixture.execute(database, """
-                INSERT INTO account (id,display_name) VALUES (984100,'Earlier feedback developer');
                 SET session_replication_role = replica;
                 UPDATE feedback SET state=CASE right(id::text,1)
                         WHEN '2' THEN 'UNCONFIRMED' WHEN '3' THEN 'FAILED' ELSE state END,
