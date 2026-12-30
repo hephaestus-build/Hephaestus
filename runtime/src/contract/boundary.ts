@@ -1,17 +1,8 @@
 import type { Edit, Finding, Saved, Steering, Trial } from "./calibration.ts";
 import type { RunEvent } from "./graph.ts";
 import type {
-	Action,
-	Cause,
-	Delivery,
-	History,
-	Mentor,
-	MentorEvent,
-	MentorPage,
-	Profile,
-} from "./mentor.ts";
-import type {
 	Assignment,
+	Cause as Started,
 	Closure,
 	Detail,
 	Pin,
@@ -21,6 +12,19 @@ import type {
 	Ref,
 	Result,
 } from "./review.ts";
+import type {
+	Cause,
+	Delivery,
+	Envelope,
+	History,
+	Owner as Durable,
+	Profile,
+	ProfileChange,
+	Readers,
+	SessionPage,
+	Surface,
+} from "./session.ts";
+import type { Together } from "#src/together/contract.ts";
 
 interface Run {
 	kind: "run";
@@ -30,17 +34,20 @@ interface Session {
 	kind: "calibration";
 	id: string;
 }
-type Owner = Run | Mentor | Session;
+type Owner = Run | Durable | Session;
 type Status = "queued" | "running" | "waiting" | "finished" | "failed" | "canceled";
+// What started a run: an event, a person or another look, and when.
 type Start = Assignment & {
 	review: string;
 	pin: Pin;
-	cause: Cause;
+	cause: Started;
 	question?: Question;
 } & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
-type Event = { cause: Cause } & (
-	| { to: Mentor; event: MentorEvent }
-	| {
+type Event =
+	// What a durable session receives. A wake says only that its inbox holds something.
+	| Envelope
+	| ({ cause: Started } & (
+			| {
 			to: Session;
 			event:
 				| { kind: "open"; workflow: string; caseId?: string; sourceRun?: string }
@@ -48,13 +55,15 @@ type Event = { cause: Cause } & (
 				| { kind: "trial"; run: string; report: Ref }
 				| { kind: "stop" | "resume" };
 	  }
-	| { to: Run; event: { kind: "revision" | "reply" | "checks"; pin: Pin } }
-);
+			| { to: Run; event: { kind: "revision" | "reply" | "checks"; pin: Pin } }
+	  ));
 interface Attempt {
 	owner: Owner;
 	call: string;
 	attempt: number;
 	inputDigest: string;
+	// For a durable session: what started the turn. Java stores each call's tokens with it.
+	cause?: Cause;
 }
 interface Usage {
 	input: number;
@@ -80,7 +89,8 @@ export interface Runtime {
 	start: Pair<Start, { state: Status }>;
 	event: Pair<Event, { position: number; steering?: Steering }>;
 	control: Pair<
-		| { owner: Mentor; generation: 1; op: "absorb"; source: string }
+		| { owner: Durable; generation: 1; op: "absorb"; source: string }
+		| { owner: Durable; generation: 1; op: "close" | "open"; cursor?: string }
 		| {
 				owner: Owner;
 				generation: number;
@@ -89,16 +99,14 @@ export interface Runtime {
 		  },
 		{ state: Status | "absent"; page?: Ref; cursor?: string; progress?: number }
 	>;
-	stream: Pair<{ owner: Mentor | Session; conversation: string; after: number }, Detail<Frame>>;
+	stream: Pair<{ owner: Durable | Session; conversation: string; after: number }, Detail<Frame>>;
 	inspect: Pair<
 		| {
-				owner: Mentor;
-				query:
-					| History
-					| { op: "activity" | "conversations" | "notes" | "automations"; after: number };
+				owner: Durable;
+				query: History | { op: "journal" | "conversations" | "notes"; after: number };
 		  }
 		| { owner: Session; after: number },
-		{ position: number; page: MentorPage | Detail<Ref> }
+		{ position: number; page: SessionPage | Detail<Ref> }
 	>;
 }
 export type Executable = Ref & {
@@ -108,7 +116,7 @@ export type Executable = Ref & {
 };
 export interface Java {
 	resolve: Pair<
-		{ owner: Mentor | Session; work: string; revision: string | null; audience: string },
+		{ owner: Durable | Session; work: string; revision: string | null; audience: string },
 		Detail<Pin>
 	>;
 	read: Pair<{ owner: Owner; pin: Pin; query: Query; audience: string }, Read>;
@@ -133,7 +141,46 @@ export interface Java {
 	>;
 	detail: Pair<{ owner: Run; part: number; parts: number; text: string } & Ref, Ref>;
 	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
-	profile: Pair<{ owner: Mentor }, Profile>;
+	// The person's own rows. They go with the person to every workspace.
+	profile: Pair<{ owner: Durable; key?: string; change?: ProfileChange }, Profile>;
+	// One operation of the database for sessions that work together, under the key that
+	// the session wrote before the call.
+	together: {
+		[K in keyof Together]: Pair<
+			{ owner: Durable; op: K; request: Together[K]["request"] },
+			Together[K]["response"]
+		>;
+	}[keyof Together];
+	// May every reader of the circle open what each of these allows? Not known is no.
+	opens: Pair<{ owner: Durable; circle: Readers; of: readonly Readers[] }, { open: boolean[] }>;
+	// The session holds a note about these people or tool accounts. Erasure finds it by this.
+	appears: Pair<{ owner: Durable; subjects: readonly string[] }, { recorded: true }>;
+	// The model that the session's role is bound to now, with the model's own sizes in tokens.
+	model: Pair<{ owner: Durable }, Ref & { context: number; maxOutput: number }>;
+	// A Mentor's answer in a direct message of a tool. It leaves through Actions.
+	reply: Pair<
+		{
+			owner: Durable;
+			key: string;
+			to: Extract<Surface, { kind: "tool" }>;
+			replyTo?: string;
+			text: string;
+		},
+		Delivery
+	>;
+	// Another look: a review of one revision with a question. The work session never runs it.
+	review: Pair<
+		{
+			owner: Durable;
+			key: string;
+			item: string;
+			revision?: string;
+			question: string;
+			for?: string;
+			cause: Cause;
+		},
+		{ review: string }
+	>;
 	cancel: Pair<
 		{ owner: Session; input: { run: string }; key: string },
 		{ state: "stopped" | "ended" }
@@ -162,7 +209,6 @@ export interface Java {
 	>;
 	edit: Pair<{ owner: Session; edit: Edit }, Saved>;
 	conclude: Pair<{ owner: Session; version: string; finding: Finding }, { report: Ref }>;
-	deliver: Pair<{ owner: Mentor; action: Action }, Delivery>;
 }
 export interface Refusal {
 	ok: false;

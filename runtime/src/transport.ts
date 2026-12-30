@@ -6,8 +6,8 @@ import type { Calibration } from "./calibration/index.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
 import { InterruptedError } from "./interrupted.ts";
-import type { Mentor } from "./mentor.ts";
 import { id, type Start } from "./schema.ts";
+import type { Session } from "./session/session.ts";
 
 export interface Binding {
 	workspace: string;
@@ -22,7 +22,7 @@ export interface Assignment {
 }
 export interface Env {
 	RUN: DurableObjectNamespace<Run>;
-	MENTOR: DurableObjectNamespace<Mentor>;
+	SESSION: DurableObjectNamespace<Session>;
 	CALIBRATION: DurableObjectNamespace<Calibration>;
 	FLOW: Workflow<Assignment>;
 	TOKEN: string;
