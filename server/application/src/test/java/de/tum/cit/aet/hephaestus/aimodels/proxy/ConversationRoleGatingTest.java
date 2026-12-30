@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxConfiguration;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxConfiguration;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +23,7 @@ class ConversationRoleGatingTest extends BaseUnitTest {
                 LlmProxyController.class,
                 LlmProxyService.class,
                 LlmProxySecurityConfig.class,
-                KubernetesSandboxConfiguration.class
+                AgentSandboxConfiguration.class
             })
     void shouldRegisterOnlyWithTheAgentRuntime(Class<?> type) {
         assertThat(registers(type)).isFalse();

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -101,7 +102,7 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private MeterRegistry meters;
 
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
     private ConversationTurns held;
     private Workspace workspace;
     private Conversation conversation;

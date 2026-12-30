@@ -35,10 +35,8 @@ disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention | Sour
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager | Source copies and repository files.
 disk de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots | Source copies and repository files.
 thread de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelToolChoiceTests | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolLearning | This process owns the worker or its executor.
@@ -66,7 +64,6 @@ timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenConfiguration$ScheduleConfiguration | Each server refreshes its key cache and republishes its key.
 timer de.tum.cit.aet.hephaestus.agentruns.gateway.AgentNextWaits | Each server wakes its own waiting requests.
-timer de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatchConfiguration$DispatchPasses | The next tick wakes the dispatcher again for queued runs.
 timer de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxConfiguration | A later pass rechecks expired leases.
 timer de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits | Each server renews and fences its own permits.
 timer de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamUsageTap | A deadline for one proxied stream.

@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.RunLockProbe;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.ConversationSandboxRevocations.ModelCallAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
@@ -139,7 +140,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private MeterRegistry meters;
 
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
     private ConversationTurns held;
     private TurnSandboxRunKind kind;
     private Workspace workspace;

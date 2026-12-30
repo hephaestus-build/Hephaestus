@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
@@ -19,38 +17,24 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class SandboxOwnerFixtures {
     private SandboxOwnerFixtures() {}
 
-    public static AgentSandboxes owner(ApplicationContext beans, AttemptTokenIssuer issuer) {
+    public static TestSandboxes owner(ApplicationContext beans, AttemptTokenIssuer issuer) {
         return owner(beans, issuer, beans.getBean(AgentRuns.class));
     }
 
-    public static AgentSandboxes owner(ApplicationContext beans, AttemptTokenIssuer issuer, AgentRuns runs) {
+    public static TestSandboxes owner(ApplicationContext beans, AttemptTokenIssuer issuer, AgentRuns runs) {
         return owner(beans, issuer, runs, Mockito.mock(SandboxClaims.class));
     }
 
-    public static AgentSandboxes owner(
+    public static TestSandboxes owner(
             ApplicationContext beans, AttemptTokenIssuer issuer, AgentRuns runs, SandboxClaims claims) {
-        return new AgentSandboxes(
+        return new TestSandboxes(
                 beans.getBean(AgentSandboxRepository.class),
                 beans.getBean(WorkspaceLocks.class),
                 runs,
                 claims,
                 issuer,
                 beans.getBean(TransactionTemplate.class),
-                "http://gateway:8081",
-                host -> "10.43.0.12",
-                new SimpleMeterRegistry());
-    }
-
-    /** The real reaper over the test database, with the context's capacity limits and these claims. */
-    public static AgentSandboxReaper reaper(ApplicationContext beans, SandboxClaims claims) {
-        var runs = beans.getBean(AgentRuns.class);
-        var issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate()));
-        return new AgentSandboxReaper(
-                beans.getBean(AgentSandboxRepository.class),
-                owner(beans, issuer, runs, claims),
-                claims,
-                runs.capacity(),
-                beans.getBean(TransactionTemplate.class),
+                "http://127.0.0.1:" + beans.getEnvironment().getRequiredProperty("hephaestus.sandbox.gateway.port"),
                 new SimpleMeterRegistry());
     }
 

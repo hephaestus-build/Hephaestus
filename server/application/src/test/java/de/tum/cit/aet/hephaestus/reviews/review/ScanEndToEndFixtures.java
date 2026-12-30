@@ -59,7 +59,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -87,7 +86,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -103,7 +101,6 @@ import tools.jackson.databind.node.ObjectNode;
  */
 // The agent runtime without a cluster, as AgentRuntimeWithoutCluster builds it; the sandbox is the runner stub.
 // All scan classes share this context. It takes no job of another test: a test context dispatches no job by itself.
-@MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
 abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
@@ -119,8 +116,6 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     static void agentJobs(DynamicPropertyRegistry registry) {
         registry.add("hephaestus.agent.enabled", () -> "true");
         registry.add("hephaestus.sandbox.gateway.port", () -> GATEWAY_PORT);
-        registry.add("hephaestus.agent.sandbox.gateway-url", () -> "http://127.0.0.1:" + GATEWAY_PORT);
-        registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "scan-end-to-end");
         registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
         // A scan pins and captures the repository from its mirror.
         registry.add("hephaestus.git.enabled", () -> "true");

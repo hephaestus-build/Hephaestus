@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -148,7 +149,7 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
     private final AttemptTokenVerifier verifier =
             new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry());
 
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
     private AgentSandboxes.LiveSandbox sandbox;
     private final HttpClient http = HttpClient.newHttpClient();
     private ConfigurableApplicationContext gateway;

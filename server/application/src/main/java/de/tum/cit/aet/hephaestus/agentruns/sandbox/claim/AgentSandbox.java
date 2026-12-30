@@ -19,8 +19,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One live sandbox of one subject, and the owner of its {@code SandboxClaim}. Only {@link AgentSandboxes} and the
- * reaper write it, through conditional statements on the database clock; this entity only maps the table.
+ * The database record that binds a subject to a sandbox credential.
  *
  * <p>{@code last_used_at} is the time of the sandbox's latest lease of a run, or of its first call to the gateway, or of
  * its request before that. The reaper reads it for the idle limits of the capacity home.

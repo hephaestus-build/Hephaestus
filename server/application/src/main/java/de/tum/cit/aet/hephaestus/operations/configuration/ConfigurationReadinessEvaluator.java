@@ -38,7 +38,6 @@ public final class ConfigurationReadinessEvaluator {
         BooleanSetting serverRole = booleanSetting(RuntimeRole.SERVER_PROPERTY, true);
         boolean server = serverRole.value();
         BooleanSetting agentJobs = booleanSetting(RuntimeRole.AGENT_ENABLED_PROPERTY, false);
-        // The server runs the agent sandboxes when agent jobs are on.
         boolean agents = server && agentJobs.valid() && agentJobs.value();
         List<ConfigurationFactDTO> facts = new ArrayList<>();
 

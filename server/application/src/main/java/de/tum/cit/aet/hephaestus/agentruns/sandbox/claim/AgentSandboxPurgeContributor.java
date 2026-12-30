@@ -4,10 +4,7 @@ import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/**
- * Deletes a purged workspace's sandbox rows. Their tokens stop at once, and the reaper deletes their claims, which no
- * row names any more: the purge runs in one transaction, which no Kubernetes call may hold open.
- */
+/** Deletes the workspace's sandbox rows so their tokens stop working when the purge commits. */
 @Component
 @RequiredArgsConstructor
 class AgentSandboxPurgeContributor implements WorkspacePurgeContributor {

@@ -22,12 +22,6 @@ public final class SandboxLayout {
     /** Container workspace root. */
     public static final String WORKSPACE_ROOT = "/workspace";
 
-    /** Each scratch place, {@code /tmp} and {@code ~/.local}: a bounded disk volume in Kubernetes. */
-    public static final long SCRATCH_BYTES = 1024L * 1024 * 1024;
-
-    /** A tools Pod's workspace: a bounded disk volume in Kubernetes. */
-    public static final long TURN_WORKSPACE_BYTES = 512L * 1024 * 1024;
-
     // ── Job folder (ADR 0041): read-only inputs and separate writable mounts ──────────────────────────────
     //   context/, repos/, inputs/, INDEX.* — the read-only job folder
     //   work/    — scratch the agent + practice scripts write during the run; NEVER collected

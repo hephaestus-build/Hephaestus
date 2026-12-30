@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -164,12 +163,10 @@ class RuntimeRoleContextIntegrationTest {
                         "hephaestus.integration.slack.enabled=true",
                         "hephaestus.integration.outline.enabled=true",
                         RuntimeRole.SERVER_PROPERTY + "=true");
-        if (agents) {
-            // Resolve the real agent runtime graph; this test has no cluster and starts no sandbox.
-            runner = runner.withPropertyValues("hephaestus.sandbox.kubernetes.namespace=role-test-sandboxes");
-        }
         runner.run(application -> {
             assertThat(application).hasNotFailed();
+            assertThat(application).doesNotHaveBean("sandboxKubernetesClient");
+            assertThat(application).doesNotHaveBean("sandboxDispatcher");
             assertThat(RuntimeRole.enabled(application.getEnvironment())).containsExactly(RuntimeRole.SERVER);
             assertPrivacyJobsStartAtZero(application.getBean(MeterRegistry.class));
             assertThat(application).hasSingleBean(ScmRepositoryItemLifecycle.class);
@@ -196,11 +193,8 @@ class RuntimeRoleContextIntegrationTest {
             // The name of the health component that the operator's documentation shows.
             assertThat(application).hasBean("practiceReviewHealthIndicator");
             if (agents) {
-                assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
-                assertThat(application).hasSingleBean(SandboxDispatcher.class);
+                assertThat(application).hasBean("sandboxRowCleanup");
                 assertSandboxTokenCannotActAsAPerson(application);
-            } else {
-                assertThat(application).doesNotHaveBean(SandboxDispatcher.class);
             }
             assertThat(application).hasSingleBean(ProviderEventReceiver.class);
             assertThat(application).hasSingleBean(ResultMarkService.class);

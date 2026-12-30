@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes;
+package de.tum.cit.aet.hephaestus.testconfig;
 
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import java.util.function.Consumer;

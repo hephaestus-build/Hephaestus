@@ -267,7 +267,7 @@ management:
             # stays in /actuator/health and the metrics.
             #
             # `practiceReview` and `llmModelLimits` stay out too: the server serves its API whether or not it may
-            # start sandboxes, and whether or not each model has a known output limit.
+            # run reviews, and whether or not each model has a known output limit.
             group:
                 readiness:
                     include: readinessState
@@ -516,7 +516,7 @@ hephaestus:
     # RUNTIME ROLES (single JAR, deploy-config-selected mode)
     # ═══════════════════════════════════════════════════════════════════════════
     # One property key (ADR 0005): server gates ServerSchedulingConfig (@EnableScheduling), the webhook receiver,
-    # the event consumer, WorkspaceStartupListener, the agent sandboxes, their gateway and the review executor.
+    # the event consumer, WorkspaceStartupListener, the agent gateway and the review executor.
     # Only the migration run turns it off (application-migrate.yml). The server does not start without it.
     runtime:
         server:
@@ -651,11 +651,7 @@ hephaestus:
         pull-request-quiet-window: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW:30m}
         pull-request-quiet-window-cap: ${ITEM_EVENT_LEDGER_PULL_REQUEST_QUIET_WINDOW_CAP:60m}
 
-
     sandbox:
-        kubernetes:
-            namespace: ${HEPHAESTUS_SANDBOX_KUBERNETES_NAMESPACE:}
-        max-concurrent-containers: ${SANDBOX_MAX_CONCURRENT:5}
         gateway:
             port: ${SANDBOX_API_PORT:8081}
             max-request-bytes: ${SANDBOX_API_MAX_REQUEST_BYTES:4194304}

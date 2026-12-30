@@ -605,10 +605,6 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
             }
         }
 
-        @Override
-        public List<ListedClaim> list() {
-            return names().stream().map(name -> new ListedClaim(name, false)).toList();
-        }
 
         List<String> names() {
             try (var files = Files.list(root)) {
@@ -618,9 +614,5 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
             }
         }
 
-        @Override
-        public Optional<PodEnd> podEnd(String name) {
-            return Optional.empty();
-        }
     }
 }

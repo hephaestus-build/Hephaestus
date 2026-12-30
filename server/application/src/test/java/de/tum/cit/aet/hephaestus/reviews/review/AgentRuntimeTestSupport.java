@@ -4,7 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.RunAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
+import org.springframework.context.ApplicationContext;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -91,6 +98,17 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
 
     @TestConfiguration(proxyBeanMethods = false)
     public static class Sandbox {
+        @Bean
+        @Primary
+        TestSandboxes testSandboxes(ApplicationContext beans, AttemptTokenIssuer issuer, AgentRuns runs, ReviewSandboxStub stub) {
+            return SandboxOwnerFixtures.owner(beans, issuer, runs, stub);
+        }
+
+        @Bean
+        SandboxDispatcher sandboxDispatcher(TestSandboxes owner, AgentRuns runs, EndedRunInputs inputs, RunAdmission admission) {
+            return new SandboxDispatcher(owner, runs, 5, inputs, admission);
+        }
+
         @Bean
         @Primary
         ReviewSandboxStub reviewSandboxStub(ObjectMapper mapper) {

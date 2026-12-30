@@ -33,7 +33,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
@@ -140,7 +140,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     private int previousDailyLimit;
     private final List<UUID> reportsCreated = new ArrayList<>();
     private SandboxClaims claims;
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
     private AttemptTokenIssuer issuer;
     private MockMvc gateway;
 

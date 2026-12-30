@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
@@ -151,7 +151,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
     /** The model provider behind the proxy; the proxy's own routing and ledger have their own tests. */
     private final LlmProxyService provider = mock(LlmProxyService.class);
 
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
     private ConfigurableApplicationContext gateway;
     private int port;
 

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -52,7 +53,7 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
 
     private long workspace;
     private AgentRuns capped;
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
 
     @BeforeEach
     void prepareOwners() {

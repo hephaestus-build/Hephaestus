@@ -18,7 +18,7 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("com.github.dockerjava..")
-                .because("sandbox execution uses Kubernetes; Docker is only test/development infrastructure")
+                .because("The server must not launch containers")
                 .check(classes);
     }
 
@@ -47,14 +47,12 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
             noClasses()
                     .that()
                     .resideOutsideOfPackages(
-                            "..agentruns.sandbox.kubernetes..",
                             "..platform.backup.kubernetes..",
                             "..operations.release.kubernetes..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage("io.fabric8..")
-                    .because("Kubernetes API access must be confined to the kubernetes subpackages: the sandboxes, the"
-                            + " reads of the backup CronJobs, and the read of the server's own rollout")
+                    .because("Only backups and rollout identification use the Kubernetes API")
                     .check(classes);
         }
 
@@ -70,16 +68,5 @@ class SandboxArchitectureTest extends HephaestusArchitectureTest {
                     .check(classes);
         }
 
-        @Test
-        void kubernetesImplNotImportedOutside() {
-            noClasses()
-                    .that()
-                    .resideOutsideOfPackage("..agentruns.sandbox..")
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage("..agentruns.sandbox.kubernetes..")
-                    .because("Only the SPI should be used outside the sandbox package")
-                    .check(classes);
-        }
     }
 }

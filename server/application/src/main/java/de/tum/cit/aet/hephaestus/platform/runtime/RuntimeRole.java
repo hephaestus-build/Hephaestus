@@ -6,7 +6,7 @@ import org.springframework.core.env.Environment;
 
 /**
  * The role a container boots, and the flag that switches it off. The server is the only role: it receives provider
- * deliveries, serves the API, and runs the agent sandboxes and their gateway (ADR 0005). Beans gate on
+ * deliveries and serves the API and the agent gateway (ADR 0005). Beans gate on
  * {@link ConditionalOnServerRole}.
  */
 public enum RuntimeRole {

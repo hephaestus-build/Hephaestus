@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
@@ -9,27 +8,18 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.net.URI;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
-import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,72 +28,31 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * The single owner of agent sandboxes: it requests a subject's sandbox, answers whether a sandbox's token is still
- * live, and takes a sandbox back. The row is written first and the claim after it, outside any transaction (no
- * network call holds a database connection), so a claim never exists without its row. A row whose claim was never
- * created is taken back by the reaper when the start limit passes.
- */
 @NamedInterface(name = "sandbox", propagate = false)
 public class AgentSandboxes {
 
     private static final Logger log = LoggerFactory.getLogger(AgentSandboxes.class);
 
-    /** The sandbox's credential, which the gateway takes ({@link AttemptTokenIssuer#issueForSandbox}). */
-    static final String TOKEN_ENV = "HEPHAESTUS_SANDBOX_TOKEN";
-
-    /** The gateway address, as an IP address: the sandbox has no DNS. */
-    static final String GATEWAY_ENV = "HEPHAESTUS_GATEWAY_URL";
-
-    /** Keeps a dispatched sandbox's shutdown inside its token's longest life while the request reaches the server. */
-    private static final Duration SHUTDOWN_MARGIN = Duration.ofMinutes(1);
-
     private final AgentSandboxRepository sandboxes;
-    private final WorkspaceLocks workspaces;
     private final AgentRuns runs;
-    private final SandboxClaims claims;
-    private final AttemptTokenIssuer tokens;
     private final TransactionTemplate transactions;
-    private final String gatewayUrl;
-    private final UnaryOperator<String> resolve;
     private final MeterRegistry meters;
-    private final List<Runnable> freed = new CopyOnWriteArrayList<>();
 
-    /** @param resolve the address of a host name, as the server's resolver answers it */
     AgentSandboxes(
             AgentSandboxRepository sandboxes,
-            WorkspaceLocks workspaces,
             AgentRuns runs,
-            SandboxClaims claims,
-            AttemptTokenIssuer tokens,
             TransactionTemplate transactions,
-            String gatewayUrl,
-            UnaryOperator<String> resolve,
             MeterRegistry meters) {
         this.sandboxes = sandboxes;
-        this.workspaces = workspaces;
         this.runs = runs;
-        this.claims = claims;
-        this.tokens = tokens;
         this.transactions = transactions;
-        this.gatewayUrl = gatewayUrl;
-        this.resolve = resolve;
         this.meters = meters;
         // Registered at start, so an alert on a count that is still zero has a series to read.
         for (Revocation reason : Revocation.values())
             meters.counter(AgentMetrics.AGENT_SANDBOX_REVOKED, "reason", reason.value());
     }
 
-    /** The workspace is not active, so it gets no sandbox: it is suspended, purged, or being erased. */
-    public static final class InactiveWorkspaceException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        InactiveWorkspaceException(long workspaceId) {
-            super("Workspace " + workspaceId + " is not active and gets no sandbox");
-        }
-    }
-
-    /** Why the server takes a live sandbox back before the reaper would. */
+    /** Why the server takes a live sandbox back before expiry. */
     public enum Revocation {
         /** Its network policy did not hold in time, so its driver ran nothing (isolation gate G6). */
         UNISOLATED,
@@ -115,7 +64,7 @@ public class AgentSandboxes {
         UNBOUND,
         /**
          * Its claim put the run back on a hold, such as a full model pool. The run is not due, so the sandbox would only
-         * keep a slot that the dispatch needs, until the reaper's next pass.
+         * keep a slot that the dispatch needs, until cleanup.
          */
         RUN_HELD,
         /**
@@ -146,106 +95,6 @@ public class AgentSandboxes {
         }
     }
 
-    /**
-     * The subject's live sandbox, or a new one with its claim. A new sandbox and its token end at {@code shutdownAt};
-     * the controller deletes it then if nothing did before. Call it outside a transaction: it creates the claim after
-     * its row commits.
-     */
-    public LiveSandbox ensure(long workspaceId, String subjectKey, AgentSandboxKind kind, Instant shutdownAt) {
-        if (TransactionSynchronizationManager.isActualTransactionActive())
-            throw new IllegalStateException(
-                    "A sandbox is requested outside a transaction, before its claim is created");
-        if (!shutdownAt.isAfter(Instant.now())) throw new IllegalArgumentException("shutdownAt must be in the future");
-        // A token that outlived its signing key would fail on every gateway call after its server restarted.
-        if (shutdownAt.isAfter(Instant.now().plus(tokens.longestSandboxToken())))
-            throw new IllegalArgumentException("shutdownAt must not be later than the longest sandbox token");
-        UUID id = UUID.randomUUID();
-        String claimName = claimName(id);
-        // The barrier stays down until the row commits: a migration that starts after it finds the sandbox requested.
-        // Its claim may then reach Kubernetes during the migration, as work that started before it, and it leases
-        // nothing until the migration ends.
-        var requested = Objects.requireNonNull(transactions.execute(status -> {
-            if (!sandboxes.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
-            // Held until the row commits: an erasure that suspends the workspace waits, and then finds this sandbox
-            // to delete; a request after the suspension gets none. An instance-scoped run has no workspace.
-            if (workspaceId != AgentRunRef.INSTANCE_SCOPE && !workspaces.holdActive(workspaceId))
-                throw new InactiveWorkspaceException(workspaceId);
-            return sandboxes
-                    .findLive(workspaceId, subjectKey)
-                    .map(live -> new Requested(live, false))
-                    .or(() -> sandboxes
-                            .request(id, workspaceId, subjectKey, kind.name(), claimName, shutdownAt)
-                            .map(row -> new Requested(row, true)))
-                    // Another replica requested it between the two statements.
-                    .or(() -> sandboxes.findLive(workspaceId, subjectKey).map(live -> new Requested(live, false)))
-                    .orElseThrow(() ->
-                            new IllegalStateException("The subject's sandbox was taken back as it was requested"));
-        }));
-        var row = requested.row();
-        if (requested.created()) {
-            try {
-                claims.create(new SandboxClaims.Claim(
-                        row.getClaimName(),
-                        row.getId(),
-                        kind,
-                        row.getShutdownAt(),
-                        Map.of(
-                                TOKEN_ENV,
-                                tokens.issueForSandbox(row.getId(), workspaceId, subjectKey, row.getShutdownAt()),
-                                GATEWAY_ENV,
-                                gatewayAddress())));
-            } catch (RuntimeException e) {
-                // This sandbox only: the reaper may have taken it back already, and a newer one of the subject stays.
-                // The reaper deletes whatever part of the claim the API kept.
-                try {
-                    transactions.executeWithoutResult(status -> sandboxes.releaseSandbox(row.getId(), workspaceId));
-                } catch (RuntimeException release) {
-                    e.addSuppressed(release);
-                }
-                throw e;
-            }
-            // An erasure or a revocation can take the row back while the claim is created, and its release then finds
-            // no claim to delete. The token of such a claim names no sandbox, so the claim can read nothing; it goes
-            // now, or at the reaper's next tick if this delete fails.
-            boolean live = Objects.requireNonNull(
-                            transactions.execute(status -> sandboxes.findLive(workspaceId, subjectKey)))
-                    .filter(current -> current.getId().equals(row.getId()))
-                    .isPresent();
-            if (!live) {
-                claims.delete(row.getClaimName());
-                throw new IllegalStateException("The sandbox was taken back as its claim was created");
-            }
-            SandboxEvents.event(log.atInfo(), "agent.sandbox.requested", row).log("Sandbox requested");
-        }
-        return live(row);
-    }
-
-    /**
-     * The subject's live sandbox, or a new one that ends no later than its token can: the reaper takes it back once its
-     * subject has no run left, long before. Call it outside a transaction.
-     */
-    public LiveSandbox ensure(long workspaceId, String subjectKey, AgentSandboxKind kind) {
-        return ensure(
-                workspaceId,
-                subjectKey,
-                kind,
-                Instant.now().plus(tokens.longestSandboxToken()).minus(SHUTDOWN_MARGIN));
-    }
-
-    /**
-     * Runs {@code listener} after each sandbox that this server finished deleting, of any kind: its slot is free for
-     * queued work. When several servers delete the same sandbox, only one of them hears it. A listener must return at
-     * once.
-     */
-    public void onFreed(Runnable listener) {
-        freed.add(listener);
-    }
-
-    /** Physical slots of this kind in every workspace, including sandboxes awaiting deletion. */
-    public int live(AgentSandboxKind kind) {
-        return sandboxes.countLive(kind.name());
-    }
-
     /** Whether the subject has a live sandbox. */
     public boolean hasLive(long workspaceId, String subjectKey) {
         return sandboxes.findLive(workspaceId, subjectKey).isPresent();
@@ -257,20 +106,6 @@ public class AgentSandboxes {
                 .findLive(workspaceId, subjectKey)
                 .filter(row -> row.getState().equals(AgentSandboxState.READY.name()))
                 .map(AgentSandboxRepository.SandboxRow::getId);
-    }
-
-    /** The runs among {@code due} whose subject has a live sandbox, read in one statement. */
-    public Set<AgentRuns.DueRun> withLive(List<AgentRuns.DueRun> due) {
-        if (due.isEmpty()) return Set.of();
-        var live = sandboxes
-                .findLiveSubjects(
-                        due.stream().map(AgentRuns.DueRun::concurrencyKey).toList())
-                .stream()
-                .map(row -> row.getWorkspaceId() + ":" + row.getSubjectKey())
-                .collect(Collectors.toSet());
-        return due.stream()
-                .filter(run -> live.contains(run.run().workspaceId() + ":" + run.concurrencyKey()))
-                .collect(Collectors.toSet());
     }
 
     /** The result of checking a verified token against the live sandbox and its address. */
@@ -344,7 +179,7 @@ public class AgentSandboxes {
 
     /**
      * Leases the subject's next run of these kinds to its sandbox, while the sandbox is live: one transaction holds the
-     * sandbox, so the reaper cannot take it back between the check and the claim. {@code claimed} moves the run's
+     * sandbox, so cleanup cannot retire it between the check and the claim. {@code claimed} moves the run's
      * domain row in the same transaction; when it answers false, its kind ended or requeued the run, and the sandbox
      * gets none. A pull takes the sandbox write lock without waiting, so two pulls cannot hold shared locks while
      * their run claims wait on each other. A lease is a use of the sandbox.
@@ -356,7 +191,7 @@ public class AgentSandboxes {
 
     /**
      * The domain fence precedes the sandbox, run and domain row locks. A claim that holds its run retires the sandbox:
-     * the lease revokes it, and deletes its claim after the commit, so its slot is free before the reaper's next tick.
+     * the lease revokes it, and deletes its row after the commit.
      */
     public Optional<AgentRunLease> lease(
             LiveSandbox sandbox, Set<AgentRunKind> kinds, Runnable beforeWrite, Predicate<AgentRunLease> claimed) {
@@ -471,48 +306,25 @@ public class AgentSandboxes {
         }
     }
 
-    /** Frees one physical conversation slot for queued work, oldest idle first; failed deletion stays owned. */
-    public boolean releaseIdleConversation() {
-        var row = Objects.requireNonNull(transactions.execute(status -> sandboxes.retireIdleConversation()));
-        if (row.isEmpty()) return false;
-        meters.counter(AgentMetrics.AGENT_SANDBOX_REAPED, "reason", "idle").increment();
-        SandboxEvents.event(log.atInfo(), "agent.sandbox.taken_back", row.get())
-                .addKeyValue("sandbox.reason", "idle")
-                .log("Idle conversation sandbox retired to make room for queued work");
-        deleteClaim(row.get());
-        return true;
-    }
-
-    /**
-     * Takes back the subject's sandbox now, as an erasure or a change of access to the subject does. Its token stops
-     * at once; its claim goes now, or at the reaper's next tick if the API refuses.
-     */
     public void release(long workspaceId, String subjectKey) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
-            throw new IllegalStateException("A sandbox is released outside a transaction, before its claim is deleted");
+            throw new IllegalStateException("A sandbox is released outside a transaction, before its row is deleted");
         Objects.requireNonNull(transactions.execute(status -> sandboxes.release(workspaceId, subjectKey)))
-                .ifPresent(this::deleteClaim);
+                .ifPresent(this::deleteRow);
     }
 
-    /** Deletes the physical sandbox named by a copy receipt; a newer sandbox of the subject stays. */
+    /** Deletes the sandbox row named by a copy receipt; a newer sandbox of the subject stays. */
     public void release(long workspaceId, UUID sandboxId) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
-            throw new IllegalStateException("A sandbox is released outside a transaction, before its claim is deleted");
+            throw new IllegalStateException("A sandbox is released outside a transaction, before its row is deleted");
         var row = Objects.requireNonNull(transactions.execute(status -> sandboxes.releaseCopy(sandboxId, workspaceId)));
         if (row.isPresent()) {
-            deleteClaim(row.get());
-        } else {
-            if (sandboxes.existsById(sandboxId))
-                throw new IllegalArgumentException("The sandbox does not belong to the copy's workspace");
-            // Workspace purge removes the row first. The copy receipt still names its physical sandbox.
-            claims.delete(claimName(sandboxId));
+            deleteRow(row.get());
+        } else if (sandboxes.existsById(sandboxId)) {
+            throw new IllegalArgumentException("The sandbox does not belong to the copy's workspace");
         }
     }
 
-    /**
-     * Takes a sandbox back in the caller's transaction: its token stops when the transaction commits, and the reaper
-     * deletes its claim at its next tick. Nothing here calls the API, so the transaction holds no network call.
-     */
     public void revoke(LiveSandbox sandbox, Revocation reason) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("A sandbox is revoked in the transaction of the change that revokes it");
@@ -526,7 +338,7 @@ public class AgentSandboxes {
                                     "agent.sandbox.taken_back",
                                     row)
                             .addKeyValue("sandbox.reason", reason.value())
-                            .log("Sandbox revoked; its claim is deleted next");
+                            .log("Sandbox revoked; its row is deleted next");
                 }));
     }
 
@@ -535,82 +347,23 @@ public class AgentSandboxes {
         revoke(sandbox, Revocation.CARRIES_SOURCE);
     }
 
-    /** Frees a revoked sandbox's slot after commit. The reaper retries any deletion the claim API fails. */
+    /** Frees a revoked sandbox's slot after commit. The cleanup task retries failed deletions. */
     public void deleteRevoked(LiveSandbox sandbox) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
-            throw new IllegalStateException("A sandbox claim is deleted after its revocation commits");
+            throw new IllegalStateException("A sandbox row is deleted after its revocation commits");
         try {
-            sandboxes.findDeleting(sandbox.id(), sandbox.workspaceId()).ifPresent(this::deleteClaim);
+            sandboxes.findDeleting(sandbox.id(), sandbox.workspaceId()).ifPresent(this::deleteRow);
         } catch (RuntimeException e) {
             log.atWarn()
                     .addKeyValue("event.name", "agent.sandbox.delete_failed")
                     .addKeyValue(StructuredLogKeys.SANDBOX_NAME, sandbox.claimName())
                     .addKeyValue("error.type", e.getClass().getName())
-                    .log("Sandbox claim deletion failed; the reaper retries it");
+                    .log("Could not delete the revoked sandbox row");
         }
     }
 
-    /** Deletes a {@code DELETING} sandbox's claim, then its row, and reads how it ended before its Pod goes. */
-    void deleteClaim(AgentSandboxRepository.SandboxRow row) {
-        deleteClaim(row, readEnd(row));
-    }
-
-    /**
-     * Deletes the claim, then the row. A failure leaves both for the reaper's next tick. Several replicas can delete
-     * the same row at once, and a later tick repeats a failed one, so only the call whose statement deletes the row
-     * records the end and reports the free slot: once for each sandbox, after nothing of the deletion is left to fail.
-     *
-     * @param end how the sandbox ended, read before its claim goes
-     */
-    void deleteClaim(AgentSandboxRepository.SandboxRow row, SandboxEnd end) {
-        // Read while the row still holds the sandbox's lifetime.
-        UUID run = servedRun(row);
-        claims.delete(row.getClaimName());
-        Integer gone = transactions.execute(status -> sandboxes.deleteGone(row.getId(), row.getWorkspaceId()));
-        if (gone != null && gone == 1) {
-            recordEnd(row, end, run);
-            freed.forEach(Runnable::run);
-        }
-    }
-
-    /** A read that fails never stops the deletion. */
-    private SandboxEnd readEnd(AgentSandboxRepository.SandboxRow row) {
-        try {
-            return claims.podEnd(row.getClaimName()).map(SandboxEnd::of).orElseGet(SandboxEnd::deleted);
-        } catch (RuntimeException e) {
-            return SandboxEnd.unread(e);
-        }
-    }
-
-    /** One record and one count for each ended sandbox. The record holds no output of the sandbox. */
-    private void recordEnd(AgentSandboxRepository.SandboxRow row, SandboxEnd end, @Nullable UUID run) {
-        meters.counter(
-                        AgentMetrics.AGENT_SANDBOX_ENDED,
-                        "kind",
-                        AgentSandboxKind.valueOf(row.getKind()).value(),
-                        "reason",
-                        end.reason().value())
-                .increment();
-        var event = SandboxEvents.event(log.atInfo(), "agent.sandbox.ended", row)
-                .addKeyValue("sandbox.reason", end.reason().value())
-                .addKeyValue("sandbox.oom", end.oom());
-        if (run != null) event = event.addKeyValue(StructuredLogKeys.RUN_ID, run);
-        if (end.exitCode() != null) event = event.addKeyValue("sandbox.exit_code", end.exitCode());
-        if (end.terminationReason() != null)
-            event = event.addKeyValue("sandbox.termination_reason", end.terminationReason());
-        if (end.restartCount() != null) event = event.addKeyValue("sandbox.restart_count", end.restartCount());
-        if (end.errorType() != null) event = event.addKeyValue("error.type", end.errorType());
-        if (end.httpStatus() != null) event = event.addKeyValue("http.response.status_code", end.httpStatus());
-        event.log("Sandbox ended");
-    }
-
-    /** The record names the sandbox's latest run when it can; a failed read leaves it out and keeps the deletion going. */
-    private @Nullable UUID servedRun(AgentSandboxRepository.SandboxRow row) {
-        try {
-            return sandboxes.findServedRunId(row.getId(), row.getWorkspaceId()).orElse(null);
-        } catch (RuntimeException e) {
-            return null;
-        }
+    void deleteRow(AgentSandboxRepository.SandboxRow row) {
+        transactions.executeWithoutResult(status -> sandboxes.deleteGone(row.getId(), row.getWorkspaceId()));
     }
 
     /** A sandbox's claim name, which is also its Sandbox's and its Pod's. */
@@ -618,20 +371,8 @@ public class AgentSandboxes {
         return "agent-" + sandboxId;
     }
 
-    /** The gateway URL with its host as an address: the sandbox network policy allows no DNS. */
-    private String gatewayAddress() {
-        if (gatewayUrl.isEmpty())
-            throw new IllegalStateException("A sandbox claim needs hephaestus.agent.sandbox.gateway-url");
-        URI url = URI.create(gatewayUrl);
-        String address = resolve.apply(url.getHost());
-        String host = address.contains(":") ? "[" + address + "]" : address;
-        return url.getScheme() + "://" + host + (url.getPort() < 0 ? "" : ":" + url.getPort());
-    }
-
     private static LiveSandbox live(AgentSandboxRepository.SandboxRow row) {
         return new LiveSandbox(
                 row.getId(), row.getWorkspaceId(), row.getSubjectKey(), AgentSandboxKind.valueOf(row.getKind()));
     }
-
-    private record Requested(AgentSandboxRepository.SandboxRow row, boolean created) {}
 }

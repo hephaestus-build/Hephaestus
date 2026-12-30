@@ -22,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -289,17 +288,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         claims.remove(name);
     }
 
-    @Override
-    public List<ListedClaim> list() {
-        return claims.keySet().stream()
-                .map(name -> new ListedClaim(name, false))
-                .toList();
-    }
 
-    @Override
-    public Optional<PodEnd> podEnd(String name) {
-        return Optional.empty();
-    }
 
     /**
      * Pulls the due run of each sandbox and measures its review and writes its feedback, as the driver does.

@@ -138,7 +138,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
-import io.fabric8.kubernetes.client.KubernetesClient;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -174,7 +173,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -188,7 +186,6 @@ import tools.jackson.databind.json.JsonMapper;
  * A review whose readiness withholds every practice spends no attempt on it and shows no failed job.
  */
 // The agent runtime without a cluster, as AgentRuntimeWithoutCluster builds it; the sandbox is the runner stub.
-@MockitoBean(name = "sandboxKubernetesClient", types = KubernetesClient.class, enforceOverride = true)
 // Its worker claims every queued review job of the shared database, so its context must not outlive the class.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Import({AgentRuntimeTestSupport.class, AgentRuntimeTestSupport.Sandbox.class})
@@ -199,11 +196,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @DynamicPropertySource
     static void agentJobs(DynamicPropertyRegistry registry) {
         registry.add("hephaestus.agent.enabled", () -> "true");
-        // The Kubernetes sandbox runtime needs a fixed gateway port.
         registry.add("hephaestus.sandbox.gateway.port", () -> GATEWAY_PORT);
-        // A review's sandbox reaches the gateway at this address, as the claim passes it.
-        registry.add("hephaestus.agent.sandbox.gateway-url", () -> "http://127.0.0.1:" + GATEWAY_PORT);
-        registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "review-end-to-end");
         // The stub provider listens on this host.
         registry.add("hephaestus.llm.egress.allow-loopback", () -> "true");
     }

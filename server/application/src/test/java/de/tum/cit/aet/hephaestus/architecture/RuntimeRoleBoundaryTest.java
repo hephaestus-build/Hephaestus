@@ -251,9 +251,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
      * only on a server with agent jobs on.
      */
     private static final List<String> EXPECTED_AGENT_RUNTIME = List.of(
-            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatchConfiguration",
-            "de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxConfiguration",
-            "de.tum.cit.aet.hephaestus.agentruns.sandbox.SandboxRuntimeConfiguration",
+            "de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxConfiguration",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnConfiguration",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnSandboxRunKind",
             "de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController",
@@ -494,8 +492,6 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
 
     @Test
     void noBeanIsGatedOnTheRetiredSandboxEnabledFlag() {
-        // The Kubernetes sandbox is the agent runtime and Hephaestus is always offered, so no capability flag may
-        // gate either, through @ConditionalOnProperty or @ConditionalOnExpression.
         List<String> violations = classes.stream()
                 .filter(c -> c.getFullName().startsWith("de.tum.cit.aet.hephaestus."))
                 .filter(clazz -> referencesRetiredSandboxFlag(clazz))

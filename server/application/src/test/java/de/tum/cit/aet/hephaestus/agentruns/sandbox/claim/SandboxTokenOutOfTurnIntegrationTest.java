@@ -145,7 +145,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
 
     private final FakeSandboxClaims claims = new FakeSandboxClaims();
     private final HttpClient http = HttpClient.newHttpClient();
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
     private ConfigurableApplicationContext gateway;
 
     @Autowired
@@ -177,15 +177,14 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         otherWorkspace = workspaces
                 .save(TestEntities.activeWorkspace("out-of-turn-" + UUID.randomUUID()))
                 .getId();
-        sandboxes = new AgentSandboxes(
+        sandboxes = new TestSandboxes(
                 repository,
                 workspaceLocks,
                 runs,
                 claims,
                 new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY)),
                 transactions,
-                "http://hephaestus-sandbox-gateway.hephaestus.svc:8081",
-                host -> "10.43.0.12",
+                "http://10.43.0.12:8081",
                 new SimpleMeterRegistry());
         var review = new FencedReview(runs);
         var controller = new AgentRunController(
@@ -278,7 +277,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                 workspaceId, subjectKey, AgentSandboxKind.REVIEW, Instant.now().plus(Duration.ofHours(1)));
         String token = Objects.requireNonNull(claims.created.get(AgentSandboxes.claimName(live.id())))
                 .env()
-                .get(AgentSandboxes.TOKEN_ENV);
+                .get(TestSandboxes.TOKEN_ENV);
         return new Sandbox(live, Objects.requireNonNull(token));
     }
 

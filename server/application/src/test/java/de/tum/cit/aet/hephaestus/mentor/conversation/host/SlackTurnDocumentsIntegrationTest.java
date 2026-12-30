@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
@@ -389,7 +390,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(retry.sandbox().id()).isNotEqualTo(run.sandbox().id());
     }
 
-    private SandboxRun claim(AgentSandboxes sandboxes, TurnSandboxRunKind kind) {
+    private SandboxRun claim(TestSandboxes sandboxes, TurnSandboxRunKind kind) {
         var ensured = sandboxes.ensure(workspace, TurnRunsAdapter.subject(main.getId()), AgentSandboxKind.CONVERSATION);
         var sandbox = sandboxes
                 .authenticate(

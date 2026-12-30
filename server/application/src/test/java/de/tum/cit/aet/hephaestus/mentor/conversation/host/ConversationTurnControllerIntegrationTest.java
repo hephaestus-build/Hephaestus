@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -199,7 +200,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     private Workspace workspace;
     private Conversation conversation;
     private ConversationTurn turn;
-    private AgentSandboxes sandboxes;
+    private TestSandboxes sandboxes;
     private AgentSandboxes.LiveSandbox sandbox;
     private TurnAttempt attempt;
 

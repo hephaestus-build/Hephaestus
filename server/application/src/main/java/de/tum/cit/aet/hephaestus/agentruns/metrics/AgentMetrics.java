@@ -41,22 +41,12 @@ public final class AgentMetrics {
     public static final String EVIDENCE_RECONCILE_FAILURES = "evidence.reconcile.failures";
     public static final String AGENT_RUN_REAPER_FIRST_FAILURE = "agent.run.reaper.first.failure.timestamp.seconds";
     public static final String AGENT_RUN_REAPER_FAILURE = "agent.run.reaper.failure";
-    /**
-     * Sandboxes taken back, by reason: {@code expired}, {@code start_limit}, {@code held} for a review sandbox whose
-     * subject's runs are all held, {@code idle}, {@code lost} for a ready sandbox whose claim is gone, {@code finished}
-     * for a live sandbox whose claim reports that its Pod exited, or {@code orphan}.
-     */
+    /** Sandbox rows retired for expiry, a missed start, a hold or inactivity. */
     public static final String AGENT_SANDBOX_REAPED = "agent.sandbox.reaped";
-    /** Sandbox rows by kind, state and claim phase ({@code running}, {@code finished} or {@code missing}). */
-    public static final String AGENT_SANDBOX_SANDBOXES = "agent.sandbox.sandboxes";
-    /** Ticks or claim deletes of the sandbox reaper that failed; each is tried again on the next tick. */
+    /** Failures to retire or remove a sandbox row. */
     public static final String AGENT_SANDBOX_REAPER_FAILURE = "agent.sandbox.reaper.failure";
-    /** Dispatch passes that failed to request a due run's sandbox; each is tried again at the next pass. */
-    public static final String AGENT_SANDBOX_DISPATCH_FAILURE = "agent.sandbox.dispatch.failure";
-    /** Live sandboxes that the server took back before the reaper would, by reason: {@code unisolated}. */
+    /** Sandbox credentials revoked by reason. */
     public static final String AGENT_SANDBOX_REVOKED = "agent.sandbox.revoked";
-    /** Sandboxes whose claim the server deleted, by {@code kind} and by how the sandbox ended ({@code reason}). */
-    public static final String AGENT_SANDBOX_ENDED = "agent.sandbox.ended";
 
     /** Ended review jobs that a settlement pass could not settle. A job that keeps failing counts in each pass. */
     public static final String AGENT_REVIEW_SETTLEMENT_FAILURES = "agent.review.settlement.failures";

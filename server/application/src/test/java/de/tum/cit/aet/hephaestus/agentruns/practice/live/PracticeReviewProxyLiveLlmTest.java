@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.platform.runtime.WithoutKubernetes;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -140,7 +139,6 @@ import tools.jackson.databind.ObjectMapper;
 // The agent runtime holds the gateway and the proxy. Background work is off in tests, so nothing claims the fixture
 // job.
 @LiveLlmTest
-@WithoutKubernetes
 class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     private static final Logger LOG = LoggerFactory.getLogger(PracticeReviewProxyLiveLlmTest.class);
 
@@ -179,7 +177,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         registry.add("hephaestus.git.enabled", () -> "true");
         registry.add("hephaestus.agent.enabled", () -> "true");
         registry.add("hephaestus.sandbox.gateway.port", () -> "8081");
-        registry.add("hephaestus.sandbox.kubernetes.namespace", () -> "practice-script-live");
         registry.add("hephaestus.fabric.root", FABRIC_ROOT::toString);
     }
 

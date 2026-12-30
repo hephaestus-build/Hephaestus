@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,42 +107,11 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
             """, nativeQuery = true)
     int countLive(@Param("kind") String kind);
 
-    /** Retires the oldest warm conversation copy under pressure, never a subject with queued or leased work. */
-    @WorkspaceAgnostic("Dispatch reclaims idle conversation capacity across workspaces; each row carries its workspace")
-    @Query(value = """
-            WITH picked AS (
-              SELECT s.id FROM agent_sandbox s
-               WHERE s.kind = 'CONVERSATION' AND s.state = 'READY'
-                 AND NOT EXISTS (SELECT 1 FROM agent_run r
-                                  WHERE (r.workspace_id = s.workspace_id OR (r.workspace_id IS NULL AND s.workspace_id IS NULL)) AND r.concurrency_key = s.subject_key
-                                    AND r.state <> 'ENDED')
-               ORDER BY s.last_used_at, s.created_at, s.id
-               LIMIT 1 FOR UPDATE OF s SKIP LOCKED)
-            UPDATE agent_sandbox s SET state = 'DELETING' FROM picked WHERE s.id = picked.id
-            RETURNING s.id, COALESCE(s.workspace_id, 0) AS "workspaceId", s.subject_key AS "subjectKey", s.kind,
-                      s.claim_name AS "claimName", s.state, s.shutdown_at AS "shutdownAt"
-            """, nativeQuery = true)
-    Optional<SandboxRow> retireIdleConversation();
-
     @Query(value = "SELECT" + COLUMNS + """
              FROM agent_sandbox WHERE (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND subject_key = :subjectKey
               AND state IN ('REQUESTED', 'READY')
             """, nativeQuery = true)
     Optional<SandboxRow> findLive(@Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
-
-    /** A subject that has a live sandbox. */
-    interface LiveSubject {
-        long getWorkspaceId();
-
-        String getSubjectKey();
-    }
-
-    @WorkspaceAgnostic("The dispatch reads a page of due runs of every workspace; each row carries its workspace")
-    @Query(value = """
-            SELECT COALESCE(workspace_id, 0) AS "workspaceId", subject_key AS "subjectKey" FROM agent_sandbox
-             WHERE subject_key IN (:subjectKeys) AND state IN ('REQUESTED', 'READY')
-            """, nativeQuery = true)
-    List<LiveSubject> findLiveSubjects(@Param("subjectKeys") Collection<String> subjectKeys);
 
     /** A sandbox's first gateway call sets its address and makes it {@code READY}. */
     @Query(value = """
@@ -212,15 +180,6 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
              WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND NOT carries_source
             """, nativeQuery = true)
     int markCarriesSource(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
-
-    /** Whether another sandbox of the subject is still being deleted. */
-    @Query(value = """
-            SELECT EXISTS (SELECT 1 FROM agent_sandbox
-             WHERE (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND subject_key = :subjectKey
-               AND state = 'DELETING' AND id <> :id)
-            """, nativeQuery = true)
-    boolean otherDeleting(
-            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("subjectKey") String subjectKey);
 
     /** Whether the sandbox received context or repository content ({@link #markCarriesSource}). */
     @Query(value = """
@@ -371,73 +330,21 @@ interface AgentSandboxRepository extends JpaRepository<AgentSandbox, UUID> {
             @Param("conversationIdleSeconds") long conversationIdleSeconds,
             @Param("batch") int batch);
 
-    /**
-     * The sandboxes of every workspace, in every state; the sandbox capacity bounds them. A ready sandbox called the
-     * gateway, so its claim existed then.
-     */
-    @WorkspaceAgnostic("The reaper compares the sandboxes of every workspace with the claims of the namespace")
-    @Query(value = "SELECT" + COLUMNS + "FROM agent_sandbox ORDER BY id", nativeQuery = true)
-    List<SandboxRow> findRows();
-
-    /** Takes back a ready sandbox whose claim is gone, if it is still ready with that claim. */
-    @Query(value = """
-            UPDATE agent_sandbox SET state = 'DELETING'
-             WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND claim_name = :claimName AND state = 'READY'
-            RETURNING""" + COLUMNS, nativeQuery = true)
-    Optional<SandboxRow> takeBackLost(
-            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("claimName") String claimName);
-
-    /**
-     * Takes back the live sandboxes of these finished claims, in either live state. A claim name belongs to one sandbox,
-     * so a newer sandbox of the same subject, with its own claim, stays. A row that another replica holds or takes back
-     * at the same moment is skipped.
-     */
-    @WorkspaceAgnostic("The reaper compares the claims of the namespace with the rows of every workspace")
-    @Query(value = """
-            WITH picked AS (
-              SELECT id FROM agent_sandbox
-               WHERE claim_name IN (:claimNames) AND state IN ('REQUESTED', 'READY')
-               LIMIT :batch FOR UPDATE SKIP LOCKED)
-            UPDATE agent_sandbox s SET state = 'DELETING' FROM picked
-             WHERE s.id = picked.id AND s.state IN ('REQUESTED', 'READY')
-            RETURNING s.id, COALESCE(s.workspace_id, 0) AS "workspaceId", s.subject_key AS "subjectKey", s.kind,
-                      s.claim_name AS "claimName", s.state, s.shutdown_at AS "shutdownAt"
-            """, nativeQuery = true)
-    List<SandboxRow> takeBackFinished(@Param("claimNames") Collection<String> claimNames, @Param("batch") int batch);
-
-    /** The sandboxes whose claims are being deleted, oldest first, including the ones whose earlier delete failed. */
-    @WorkspaceAgnostic("The reaper deletes the claims of every workspace; each row carries its workspace")
+    /** Revoked sandboxes, oldest first, including the ones whose earlier delete failed. */
+    @WorkspaceAgnostic("The reaper deletes revoked rows in every workspace; each row carries its workspace")
     @Query(value = "SELECT" + COLUMNS + """
              FROM agent_sandbox WHERE state = 'DELETING' ORDER BY created_at, id LIMIT :batch
             """, nativeQuery = true)
     List<SandboxRow> findDeleting(@Param("batch") int batch);
 
-    /** Deletes a sandbox whose claim is gone. */
+    /** Deletes a revoked sandbox row. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM agent_sandbox WHERE id = :id AND (workspace_id = :workspaceId OR (workspace_id IS NULL AND :workspaceId = 0)) AND state = 'DELETING'
             """, nativeQuery = true)
     int deleteGone(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /**
-     * The latest run that the sandbox can have served: a run of its subject that started while the sandbox lived, up to
-     * its last lease. A newer sandbox of the subject leases later, so its runs are not named.
-     */
-    @Query(value = """
-            SELECT r.id FROM agent_sandbox s
-              JOIN agent_run r ON (r.workspace_id = s.workspace_id OR (r.workspace_id IS NULL AND s.workspace_id IS NULL)) AND r.concurrency_key = s.subject_key
-             WHERE s.id = :sandboxId AND (s.workspace_id = :workspaceId OR (s.workspace_id IS NULL AND :workspaceId = 0))
-               AND r.started_at BETWEEN s.created_at AND s.last_used_at
-             ORDER BY r.started_at DESC LIMIT 1
-            """, nativeQuery = true)
-    Optional<UUID> findServedRunId(@Param("sandboxId") UUID sandboxId, @Param("workspaceId") long workspaceId);
-
-    /** Which of these claims a sandbox row names, in any state. */
-    @WorkspaceAgnostic("The reaper compares every claim of the sandbox namespace with the rows of every workspace")
-    @Query(value = "SELECT claim_name FROM agent_sandbox WHERE claim_name IN (:names)", nativeQuery = true)
-    List<String> findClaimNames(@Param("names") Collection<String> names);
-
-    /** Deletes the workspace's sandboxes. Their claims then have no row, and the reaper deletes them. */
+    /** Deletes the workspace's sandboxes. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "DELETE FROM agent_sandbox WHERE workspace_id = :workspaceId", nativeQuery = true)
     int deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);

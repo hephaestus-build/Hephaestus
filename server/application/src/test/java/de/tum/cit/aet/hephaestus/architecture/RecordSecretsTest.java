@@ -73,7 +73,6 @@ class RecordSecretsTest extends HephaestusArchitectureTest {
             "PasskeyService$PasskeyRecoveryCodesDTO.codes",
             "PiRuntimeFactory$PiPlan.environment",
             "PracticeSandboxSpec.environment",
-            "SandboxClaims$Claim.env",
             "SandboxSpec.environment",
             "SignedState.value",
             "TokenRenewal$Token.value");

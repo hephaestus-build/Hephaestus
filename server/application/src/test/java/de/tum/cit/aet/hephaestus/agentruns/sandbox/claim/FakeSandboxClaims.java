@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -13,13 +11,6 @@ final class FakeSandboxClaims implements SandboxClaims {
     final List<String> creates = new CopyOnWriteArrayList<>();
     volatile boolean failCreates;
     volatile boolean failDeletes;
-    /** The claims that report {@code Finished=True}: their Pods reached a terminal phase. */
-    final Set<String> finished = ConcurrentHashMap.newKeySet();
-    /** Each claim's Pod status; a claim without one has no Pod. */
-    final Map<String, PodEnd> pods = new ConcurrentHashMap<>();
-
-    volatile boolean failPodReads;
-
     /** Runs as a create starts, before the claim exists. */
     volatile Runnable beforeCreate = () -> {};
 
@@ -37,16 +28,4 @@ final class FakeSandboxClaims implements SandboxClaims {
         created.remove(name);
     }
 
-    @Override
-    public List<ListedClaim> list() {
-        return Set.copyOf(created.keySet()).stream()
-                .map(name -> new ListedClaim(name, finished.contains(name)))
-                .toList();
-    }
-
-    @Override
-    public Optional<PodEnd> podEnd(String name) {
-        if (failPodReads) throw new PodReadException(403, "io.fabric8.kubernetes.client.KubernetesClientException");
-        return Optional.ofNullable(pods.get(name));
-    }
 }

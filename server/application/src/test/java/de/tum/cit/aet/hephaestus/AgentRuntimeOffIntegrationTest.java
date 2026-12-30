@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.kubernetes.KubernetesSandboxProperties;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
@@ -19,11 +18,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(
         properties = {
-            "AGENT_ENABLED=false",
             "hephaestus.runtime.server.enabled=true",
-            "hephaestus.sandbox.kubernetes.namespace=",
-            "hephaestus.sandbox.kubernetes.pod-name=",
-            "hephaestus.sandbox.kubernetes.pod-ip=",
         })
 @ActiveProfiles({"test", "e2e"})
 @Import({TestSecurityConfig.class, TestAsyncConfiguration.class})
@@ -47,7 +42,6 @@ class AgentRuntimeOffIntegrationTest {
     void shouldStartTheServerWithoutPodMetadataWhenTheAgentRuntimeIsOff() {
         assertThat(context.getEnvironment().getProperty("hephaestus.agent.enabled", Boolean.class))
                 .isFalse();
-        assertThat(context.getBeansOfType(KubernetesSandboxProperties.class)).isEmpty();
         assertThat(context.getBeansOfType(KubernetesClient.class)).isEmpty();
     }
 }

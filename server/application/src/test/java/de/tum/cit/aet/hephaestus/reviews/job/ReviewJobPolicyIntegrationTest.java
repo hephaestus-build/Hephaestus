@@ -60,7 +60,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
@@ -139,7 +138,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -148,7 +146,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -1802,12 +1799,9 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var dispatcher = new SandboxDispatcher(
                 owner,
                 agentRuns,
-                List.of(reviewSandboxRuns(pool.claims())),
-                Map.of(AgentSandboxKind.REVIEW, 2),
+                2,
                 new ReviewAttemptCustody(agentRuns)::releaseEnded,
-                SandboxReviewClaims.poolAdmission(context, pool.pools()),
-                new SimpleMeterRegistry());
-        try {
+                SandboxReviewClaims.poolAdmission(context, pool.pools()));
             for (var job : first) {
                 dispatcher.dispatch();
                 assertThat(owner.hasLive(job.getWorkspaceId(), subject(job))).isTrue();
@@ -1824,9 +1818,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 finishPoolMeasurement(job);
                 owner.release(job.getWorkspaceId(), sandbox.id());
             }
-        } finally {
-            dispatcher.destroy();
-        }
+
     }
 
     /**
@@ -2115,34 +2107,21 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldOpenThePoolAgainOnceTheReaperTakesBackTheSandboxOfAFinishedClaim() {
+    void shouldOpenThePoolAgainWhenAReviewReleasesItsSandbox() {
         var pool = poolScenario();
         var requeued = queued(pool.selected());
         var next = queued(pool.selected());
-        // The review's sandbox leased its run, then its Pod exited at a rollout and the run went back to the queue.
-        // The controller keeps the claim with Finished=True, and the row stays READY.
         String claim = startSandbox(requeued, "READY");
-        var finished = new AtomicBoolean();
-        var claims = mock(SandboxClaims.class);
-        when(claims.list())
-                .thenAnswer(call -> jdbc
-                        .queryForList(
-                                "SELECT claim_name FROM agent_sandbox WHERE state IN ('REQUESTED','READY')",
-                                String.class)
-                        .stream()
-                        .map(name -> new SandboxClaims.ListedClaim(name, finished.get() && name.equals(claim)))
-                        .toList());
-        var reaper = SandboxOwnerFixtures.reaper(context, claims);
+        var owner = SandboxOwnerFixtures.owner(
+                context, new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())));
         var admission = SandboxReviewClaims.poolAdmission(context, pool.pools());
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 
-        reaper.reap();
         assertThat(admission.pass(reviews).admits(due(next)))
                 .as("a sandbox whose claim still runs keeps the pool's starting place")
                 .isFalse();
 
-        finished.set(true);
-        reaper.reap();
+        owner.release(requeued.getWorkspaceId(), subject(requeued));
 
         assertThat(admission.pass(reviews).admits(due(next)))
                 .as("the sandbox of a finished claim gives the place back, so the pool starts its next review")

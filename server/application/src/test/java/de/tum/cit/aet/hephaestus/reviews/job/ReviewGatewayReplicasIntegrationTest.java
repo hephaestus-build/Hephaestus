@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
@@ -182,7 +183,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
 
     private ReviewJob job;
     private AgentRunFence fence;
-    private AgentSandboxes owner;
+    private TestSandboxes owner;
     private AgentSandboxes.LiveSandbox sandbox;
     private String token;
 
