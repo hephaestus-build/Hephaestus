@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -13,16 +15,23 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
@@ -34,6 +43,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequireAtLeastWorkspaceAdmin
 public class CalibrationController {
     private final CalibrationOperations operations;
+    private final TestCaseOperations testCases;
 
     @GetMapping("/workflows")
     @RateLimited(RateLimit.START_WORK)
@@ -78,6 +88,77 @@ public class CalibrationController {
     public CalibrationDTO.WorkflowViewDTO adopt(
             WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.AdoptDTO body) {
         return operations.adopt(workspace.id(), PersonAct.fromPrincipal().requireSelf(), body);
+    }
+
+    private static long caller() {
+        return PersonAct.fromPrincipal().requireSelf();
+    }
+
+    @GetMapping("/test-cases")
+    @Operation(operationId = "listTestCases", summary = "List the test cases of this workspace that you may open")
+    public CursorPageDTO<CalibrationDTO.TestCaseDTO> listTestCases(
+            WorkspaceContext workspace,
+            @RequestParam(required = false) @Nullable String cursor,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
+        return testCases.listTestCases(workspace.id(), caller(), cursor, size);
+    }
+
+    @PostMapping("/test-cases")
+    @RateLimited(RateLimit.START_WORK)
+    @AuditExempt(reason = "A test case changes no workspace settings and no review")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "saveTestCase", summary = "Save work as a test case without running a test")
+    public CalibrationDTO.TestCaseDTO saveTestCase(
+            WorkspaceContext workspace, @Valid @RequestBody StartTrialRequestDTO body) {
+        return testCases.saveTestCase(workspace.id(), caller(), body);
+    }
+
+    @DeleteMapping("/test-cases/{caseId}")
+    @RateLimited(RateLimit.START_WORK)
+    @AuditExempt(reason = "A test case changes no workspace settings and no review")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "deleteTestCase", summary = "Delete the saved work and its expected answers")
+    public void deleteTestCase(WorkspaceContext workspace, @PathVariable UUID caseId) {
+        testCases.deleteTestCase(workspace.id(), caller(), caseId);
+    }
+
+    @PutMapping("/test-cases/{caseId}/expectation")
+    @RateLimited(RateLimit.START_WORK)
+    @AuditExempt(reason = "The expectation records who changed it and its revision")
+    @Operation(
+            operationId = "setTestCaseExpectation",
+            summary = "Set what a practice must find on a test case, and why",
+            description = "Send the revision that you read. If another admin wrote first, the state is conflict,"
+                    + " the answer carries their expectation, and nothing changed.")
+    public CalibrationDTO.ExpectationSavedDTO setExpectation(
+            WorkspaceContext workspace,
+            @PathVariable UUID caseId,
+            @Valid @RequestBody CalibrationDTO.ExpectationRequestDTO body) {
+        return testCases.setExpectation(workspace.id(), caller(), caseId, body);
+    }
+
+    @PostMapping("/tests")
+    @RateLimited(RateLimit.START_WORK)
+    @AuditExempt(reason = "A test posts nothing and records no review result")
+    @Operation(
+            operationId = "runWorkflowTests",
+            summary = "Run a workflow version on test cases without posting",
+            description = "One test for each case and each practice that the case has an expectation for. The version"
+                    + " in use is tested too where it has no complete test. The same requestKey starts the same tests.")
+    public CalibrationDTO.TestReportDTO runTests(
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.RunTestsDTO body) {
+        return testCases.runTests(workspace.id(), caller(), body);
+    }
+
+    @PostMapping("/tests/report")
+    @RateLimited(RateLimit.START_WORK)
+    @AuditExempt(reason = "A read of tests changes nothing")
+    @Operation(
+            operationId = "getWorkflowTestReport",
+            summary = "Read what the newest tests found beside each expected answer")
+    public CalibrationDTO.TestReportDTO testReport(
+            WorkspaceContext workspace, @Valid @RequestBody CalibrationDTO.TestReportRequestDTO body) {
+        return testCases.testReport(workspace.id(), caller(), body);
     }
 
     @PostMapping("/tryVersion")
