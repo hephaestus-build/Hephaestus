@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { useId, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { InlineLink } from "@/components/ui/inline-link";
 
 export interface RowIdentityProps {
@@ -18,15 +18,25 @@ export function RowIdentity({
 	detail,
 	ref,
 }: RowIdentityProps & { picture: ReactNode; name: ReactNode }) {
+	const detailId = useId();
+	const described = detail != null && detail !== false;
 	return (
 		<div className="flex min-w-0 items-center gap-2.5 text-start whitespace-nowrap">
 			{picture}
 			<div className="grid min-w-0 font-medium">
-				<InlineLink render={link} ref={ref} lines={1}>
+				{/* Two people can share a name: the line under it tells a screen reader which one the link opens. */}
+				<InlineLink
+					render={link}
+					ref={ref}
+					lines={1}
+					aria-describedby={described && link ? detailId : undefined}
+				>
 					{name}
 				</InlineLink>
-				{detail != null && detail !== false && (
-					<div className="truncate text-xs font-normal text-muted-foreground">{detail}</div>
+				{described && (
+					<div id={detailId} className="truncate text-xs font-normal text-muted-foreground">
+						{detail}
+					</div>
 				)}
 			</div>
 		</div>

@@ -64,6 +64,10 @@ export const Default = meta.story({
 			"#person",
 		);
 		await expect(canvas.getByText("ilse-brandvold · @ilse")).toBeVisible();
+		// Namesakes differ by their accounts, which describe the link.
+		await expect(canvas.getByRole("link", { name: "Ilse Brandvold" })).toHaveAccessibleDescription(
+			"ilse-brandvold · @ilse",
+		);
 	},
 });
 
