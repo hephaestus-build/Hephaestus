@@ -1,0 +1,25 @@
+using Workerd = import "/workerd.capnp";
+const flow :Workerd.ServiceDesignator = (name="workflows",entrypoint="WorkflowBinding",props=(json="{\"workflow\":\"review\"}"));
+const config :Workerd.Config = (
+ sockets=[(name="h",address="*:8787",http=(),service="app")],
+ services=[
+  (name="state",disk=(writable=true,path="/state")),
+  (name="java",external=(address="127.0.0.1:8098",http=())),
+  (name="executor",external=(address="127.0.0.1:8790",http=())),
+  (name="provider",network=(allow=["public"],tlsOptions=(trustBrowserCas=true))),
+  (name="app",worker=(modules=[(name="engine.js",esModule=embed "engine.js")],
+   compatibilityDate="2026-12-01",compatibilityFlags=["rpc","experimental","enable_ctx_exports"],
+   globalOutbound="java",
+   durableObjectNamespaces=[(className="Run",uniqueKey="run",enableSql=true)],durableObjectStorage=(localDisk="state"),
+   bindings=[
+    (name="JAVA",service="java"),(name="EXECUTOR",service="executor"),
+    (name="PROVIDER",service="provider"),(name="MODELS",fromEnvironment="MODEL_BINDINGS"),
+    (name="TOKEN",fromEnvironment="HEPHAESTUS_RUNTIME_TOKEN"),
+    (name="RUN",durableObjectNamespace="Run"),
+    (name="FLOW",wrapped=(moduleName="cloudflare-internal:workflows-api",innerBindings=[(name="fetcher",service= .flow)]))
+   ],
+   workflowsEngine=(actorClass=(name="workflows",entrypoint="Engine"),workflows=[(className="Review",name="review",bindingService= .flow)]))),
+  (name="workflows",worker=(modules=[(name="workflows.js",bundled="/workerd/workflows.js")],compatibilityDate="2026-12-01",compatibilityFlags=["rpc","streams_enable_constructors"],
+   bindings=[(name="workflow:review",durableObjectNamespace=(className="miniflare-workflows-review",serviceName="app")),(name="WORKFLOWS",json="{\"review\":{}}")],
+   durableObjectStorage=(localDisk="state")))
+ ]);

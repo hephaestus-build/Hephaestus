@@ -1,0 +1,192 @@
+import { z } from "zod";
+import { WorkflowError } from "./channel.ts";
+import { id } from "./schema.ts";
+import { bounded, type Host, policy, sha } from "./transport.ts";
+
+const binding = z.strictObject({ id, digest: id });
+const grant = z.union([
+	z.strictObject({ state: z.literal("granted"), lease: id, expires: z.iso.datetime(), binding }),
+	z.strictObject({ state: z.literal("waiting"), retryAt: z.iso.datetime() }),
+]);
+const config = z.record(
+	id,
+	z.strictObject({ model: id, url: z.url(), key: z.string().optional() }),
+);
+const count = z.int().nonnegative();
+const completion = z.object({
+	choices: z.tuple([
+		z.object({ finish_reason: z.string(), message: z.object({ content: z.string().nullable() }) }),
+	]),
+	usage: z.object({
+		prompt_tokens: count,
+		completion_tokens: count,
+		prompt_tokens_details: z.object({ cached_tokens: count.optional() }).nullish(),
+	}),
+});
+const measured = z.strictObject({ input: count, output: count, cached: count, elapsedMs: count });
+const reply = z.union([
+	z.strictObject({ state: z.literal("usable"), answer: z.string(), usage: measured }),
+	z.strictObject({
+		state: z.enum(["uncertain", "refused", "failed"]),
+		reason: z.enum(["UNCERTAIN", "PROVIDER_FAILED", "ANSWER_TOO_LONG", "MODEL_UNBOUND"]),
+		usage: measured.optional(),
+	}),
+]);
+
+export async function purchase(
+	bindings: string,
+	workspace: string,
+	res: { binding: z.infer<typeof binding>; expires: string },
+	prompt: string,
+	authorize: () => Promise<unknown>,
+	send: (url: string, init: RequestInit) => Promise<Response>,
+): Promise<z.infer<typeof reply>> {
+	const denied = { state: "refused", reason: "MODEL_UNBOUND" } as const;
+	let raw: unknown;
+	try {
+		raw = JSON.parse(bindings);
+	} catch {
+		return denied;
+	}
+	const list = config.safeParse(raw);
+	const name = res.binding.id.startsWith("workspace:")
+		? `${workspace}/${res.binding.id}`
+		: res.binding.id;
+	const m = list.success && Object.hasOwn(list.data, name) ? list.data[name] : undefined;
+	if (
+		!m ||
+		(await sha(m.model)) !== res.binding.digest ||
+		new URL(m.url).protocol !== "https:" ||
+		Date.parse(res.expires) <= Date.now()
+	) {
+		return denied;
+	}
+	// A repeated dispatch must reconcile, even if the first reply was lost.
+	try {
+		const dispatch = await authorize();
+		if (
+			!z
+				.strictObject({ ok: z.literal(true), value: z.strictObject({ state: z.literal("send") }) })
+				.safeParse(dispatch).success
+		) {
+			throw new Error("Invalid response");
+		}
+		const started = Date.now();
+		const r = await send(m.url, {
+			method: "POST",
+			redirect: "manual",
+			signal: AbortSignal.timeout(150_000),
+			headers: {
+				"content-type": "application/json",
+				...(m.key === undefined ? {} : { authorization: `Bearer ${m.key}` }),
+			},
+			body: JSON.stringify({
+				model: m.model,
+				messages: [{ role: "user", content: prompt }],
+				max_tokens: maxOutput,
+				stream: false,
+			}),
+		});
+		if (r.status >= 400 && r.status < 500 && r.status !== 408) {
+			return { state: "refused", reason: "PROVIDER_FAILED" };
+		}
+		if (!r.ok) {
+			throw new Error("Invalid response");
+		}
+		return await providerResult(r, started);
+	} catch {
+		return { state: "uncertain", reason: "UNCERTAIN" };
+	}
+}
+const maxOutput = 8192;
+
+export async function model(host: Host, path: string[], role: string, prompt: string) {
+	const inputDigest = await sha(JSON.stringify([role, prompt]));
+	const call = await sha(JSON.stringify(path));
+	const attempt = { owner: host.owner, call, attempt: 1, inputDigest };
+	const maxInput = new TextEncoder().encode(prompt).length + 256;
+
+	if (maxInput > 512_000) {
+		throw new WorkflowError("RESOURCE_LIMIT");
+	}
+	for (let i = 0; ; i += 1) {
+		await host.active();
+		const res = await host.java(
+			"reserve",
+			`${call}-${i}`,
+			{ ...attempt, role, maxInput, maxOutput },
+			grant,
+		);
+		if (res.state === "waiting") {
+			await host.step.sleepUntil(`capacity-${call}-${i}`, new Date(res.retryAt));
+			continue;
+		}
+		const { lease } = res;
+		const info = { ...attempt, lease };
+		const raw = await host.step.do(`provider-${call}`, policy, async () => {
+			await host.active();
+			return JSON.stringify(
+				await purchase(
+					host.env.MODELS,
+					host.binding.workspace,
+					res,
+					prompt,
+					async () => host.request("dispatch", call, info),
+					async (url, init) => host.env.PROVIDER.fetch(url, init),
+				),
+			);
+		});
+		const result = reply.parse(JSON.parse(raw));
+		const recorded = z.strictObject({ recorded: z.literal(true) });
+		if (result.state !== "usable") {
+			await host.java(
+				"settle",
+				call,
+				{ ...info, end: result.state, reason: result.reason, usage: result.usage },
+				recorded,
+			);
+			throw new WorkflowError(result.reason);
+		}
+		await host.java(
+			"settle",
+			call,
+			{
+				...info,
+				end: "usable",
+				usage: result.usage,
+				response: { id: call, digest: await sha(result.answer) },
+			},
+			recorded,
+		);
+		return result.answer;
+	}
+}
+
+async function providerResult(r: Response, started: number): Promise<z.infer<typeof reply>> {
+	const {
+		choices: [choice],
+		usage,
+	} = completion.parse(await bounded(r));
+	const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
+	if (cached > usage.prompt_tokens || !usage.completion_tokens) {
+		throw new Error("Invalid response");
+	}
+	const totals = {
+		input: usage.prompt_tokens,
+		output: usage.completion_tokens,
+		cached,
+		elapsedMs: Date.now() - started,
+	};
+	if (
+		choice.finish_reason !== "stop" ||
+		choice.message.content === null ||
+		choice.message.content.length === 0
+	) {
+		return {
+			state: "failed",
+			reason: choice.finish_reason === "length" ? "ANSWER_TOO_LONG" : "PROVIDER_FAILED",
+			usage: totals,
+		};
+	}
+	return { state: "usable", answer: choice.message.content, usage: totals };
+}

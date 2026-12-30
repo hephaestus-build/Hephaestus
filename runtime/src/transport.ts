@@ -1,0 +1,154 @@
+import type { WorkflowStep } from "cloudflare:workers";
+import { z } from "zod";
+import type { Java } from "#src/contract/boundary.ts";
+import type { Reason } from "#src/contract/kit.ts";
+import { WorkflowError } from "./channel.ts";
+import type { Run } from "./engine.ts";
+import { id, type Start } from "./schema.ts";
+
+export interface Binding {
+	workspace: string;
+	principal: string;
+	generation: number;
+	audience: string;
+	run: string;
+}
+export interface Assignment {
+	binding: Binding;
+	body: Start;
+}
+export interface Env {
+	RUN: DurableObjectNamespace<Run>;
+	FLOW: Workflow<Assignment>;
+	TOKEN: string;
+	MODELS: string;
+	JAVA: Fetcher;
+	PROVIDER: Fetcher;
+	EXECUTOR: Fetcher;
+}
+export const sha = async (text: string) =>
+	new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toHex();
+export const ownerKey = async (b: Binding) => sha(JSON.stringify([b.workspace, b.run]));
+export async function bounded(message: Request | Response, max = 1_048_576) {
+	const stream = message.body;
+	if (!stream) {
+		throw new WorkflowError("INVALID_ANSWER");
+	}
+	const reader = stream.getReader();
+	const decoder = new TextDecoder("utf-8", { fatal: true });
+	let size = 0;
+	let raw = "";
+	for (;;) {
+		const chunk = await reader.read();
+		const { done } = chunk;
+		const value: unknown = chunk.value;
+		if (done) {
+			break;
+		}
+		if (!(value instanceof Uint8Array)) {
+			throw new WorkflowError("INVALID_ANSWER");
+		}
+		size += value.length;
+		if (size > max) {
+			await reader.cancel();
+			throw new WorkflowError("RESOURCE_LIMIT");
+		}
+		raw += decoder.decode(value, { stream: true });
+	}
+	const body: unknown = JSON.parse(raw + decoder.decode());
+	return body;
+}
+
+const envelope = z.union([
+	z.strictObject({ ok: z.literal(true), value: z.unknown() }),
+	z.strictObject({ ok: z.literal(false), reason: id }),
+]);
+export const policy = {
+	retries: { limit: 0, delay: 0 },
+	timeout: "4 minutes",
+	sensitive: "output",
+} as const;
+export class Host {
+	env: Env;
+	step: WorkflowStep;
+	binding: Binding;
+	owner: { kind: "run"; id: string };
+	registry: DurableObjectStub<Run>;
+	constructor(env: Env, step: WorkflowStep, b: Binding, instance: string) {
+		this.env = env;
+		this.step = step;
+		this.binding = b;
+		this.owner = { kind: "run", id: b.run };
+		this.registry = env.RUN.getByName(instance);
+	}
+	async active() {
+		if (await this.registry.stopped()) {
+			throw new WorkflowError("STOPPED");
+		}
+	}
+	async request<K extends keyof Java>(op: K, key: string, body: Java[K]["request"]) {
+		const { workspace, principal, generation, audience, run } = this.binding;
+		const headers = {
+			authorization: `Bearer ${this.env.TOKEN}`,
+			"content-type": "application/json",
+			"x-runtime-workspace": workspace,
+			"x-runtime-principal": principal,
+			"x-runtime-generation": String(generation),
+			"x-runtime-audience": audience,
+			"x-runtime-owner": `run:${run}`,
+		};
+		const r = await this.env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
+			method: "POST",
+			headers,
+			redirect: "manual",
+			signal: AbortSignal.timeout(15_000),
+			body: JSON.stringify({ op, key, body, workspace }),
+		});
+		if (r.status >= 500 || r.status === 429) {
+			throw new Error("unavailable");
+		}
+		if (!r.ok) {
+			return { ok: false, reason: "denied" } as const;
+		}
+		const response = envelope.parse(await bounded(r, 4_194_304));
+		if (!response.ok && response.reason === "outOfOrder") {
+			throw new Error("retry");
+		}
+		return response;
+	}
+	async java<K extends keyof Java, T>(
+		op: K,
+		key: string,
+		body: Java[K]["request"],
+		schema: z.ZodType<T>,
+	) {
+		const stable = await sha(JSON.stringify([op, key]));
+		for (let i = 0; ; i += 1) {
+			const result = await this.step.do(`${op}-${stable}-${i}`, policy, async () => {
+				try {
+					return JSON.stringify(await this.request(op, stable, body));
+				} catch {
+					return null;
+				}
+			});
+			if (result !== null) {
+				const r = envelope.parse(JSON.parse(result));
+				if (!r.ok) {
+					const reasons = new Map<string, Reason>([
+						["budget", "BUDGET_REACHED"],
+						["unbound", "MODEL_UNBOUND"],
+						["denied", "WITHHELD"],
+						["stale", "SUPERSEDED"],
+					] as const);
+					throw new WorkflowError(reasons.get(r.reason) ?? "INVALID_ANSWER");
+				}
+				const parsed = schema.safeParse(r.value);
+				if (!parsed.success) {
+					throw new WorkflowError("INVALID_ANSWER");
+				}
+				return parsed.data;
+			}
+			await this.step.sleep(`retry-${stable}-${i}`, Math.min(30_000, 1000 * 2 ** Math.min(i, 5)));
+		}
+	}
+}

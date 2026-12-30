@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { start, query, answers, verifyQuotes, read } from "#src/schema.ts";
+
+export const pin = {
+	work: "work",
+	revision: "revision",
+	asOf: "2026-01-01T00:00:00Z",
+	manifest: { id: "m", digest: "m" },
+};
+export const target = {
+	id: "a",
+	practice: { key: "p", version: "1", name: "P", text: "Look.", required: [] },
+	about: { kind: "work" },
+};
+export const assignment = {
+	run: "r",
+	review: "rv",
+	version: { id: "v", digest: "a".repeat(64), workflow: "w" },
+	targets: [target],
+	pin,
+	roles: { id: "roles", digest: "d" },
+	dependencies: [],
+	budget: "b",
+	mode: "official",
+};
+void test("reject ambiguous identity, mixed trials and traversal before reads", () => {
+	assert.ok(start.safeParse(assignment).success);
+	for (const bad of [
+		{ targets: [] },
+		{ targets: [target, target] },
+		{ mode: "trial" },
+		{ trial: {} },
+		{ workspace: "2" },
+		{ budget: "" },
+	]) {
+		assert.equal(start.safeParse({ ...assignment, ...bad }).success, false);
+	}
+	for (const bad of [
+		{ op: "list", root: "../x" },
+		{ op: "range", path: "a", from: 5, to: 1 },
+		{ op: "source", scope: "record", pin },
+		{ op: "search", scope: "tests", mode: "literal", pattern: "" },
+	]) {
+		assert.equal(query.safeParse(bad).success, false);
+	}
+});
+void test("preserve successful siblings and expose duplicate, malformed and forgotten answers", () => {
+	const branch = { ok: true, id: "a", value: { kind: "unchecked", reason: "WITHHELD" } };
+	assert.deepEqual(
+		answers(
+			["a", "b", "c", "d", "e"],
+			[
+				branch,
+				{ ...branch, id: "b" },
+				{ id: "b" },
+				{ id: "c", ok: true, value: {} },
+				{ id: "x" },
+				{ id: "e", ok: false, reason: "TIME_LIMIT" },
+			],
+		),
+		[
+			branch.value,
+			{ kind: "unchecked", reason: "DUPLICATE_RESULT" },
+			{ kind: "unchecked", reason: "INVALID_ANSWER" },
+			{ kind: "unchecked", reason: "NO_RESULT" },
+			{ kind: "unchecked", reason: "TIME_LIMIT" },
+		],
+	);
+});
+void test("a real quote on the wrong side of a revision or outside its lines is refused", () => {
+	const quote = { source: "s", revision: "old", from: 2, to: 2, quote: "keep indent" };
+	const page = {
+		source: "s",
+		revision: "old",
+		from: 2,
+		id: "a",
+		receipt: "r",
+		path: "a.ts",
+		text: "  keep indent\nother",
+		plain: "",
+		to: 3,
+	};
+	const receipt = {
+		pin,
+		id: "r",
+		query: { op: "source", scope: "change" },
+		scope: "change",
+		status: "complete",
+		omitted: [],
+		matches: 1,
+		total: 1,
+		scanned: 1,
+	};
+	const evidence = read.parse({ receipt, pages: [page] });
+	assert.ok(verifyQuotes([quote], [evidence]));
+	for (const bad of [
+		{ revision: "new" },
+		{ from: 3, to: 3 },
+		{ quote: "other" },
+		{ quote: "keep  indent" },
+	]) {
+		assert.equal(verifyQuotes([{ ...quote, ...bad }], [evidence]), false);
+	}
+	assert.equal(
+		read.safeParse({ receipt: { ...receipt, cursor: "more" }, pages: [] }).success,
+		false,
+	);
+});
