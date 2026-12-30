@@ -27,5 +27,4 @@ final class FakeSandboxClaims implements SandboxClaims {
         if (failDeletes) throw new IllegalStateException("the API refused the delete");
         created.remove(name);
     }
-
 }

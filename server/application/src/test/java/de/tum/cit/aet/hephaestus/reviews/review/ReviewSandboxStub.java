@@ -288,8 +288,6 @@ final class ReviewSandboxStub implements SandboxClaims {
         claims.remove(name);
     }
 
-
-
     /**
      * Pulls the due run of each sandbox and measures its review and writes its feedback, as the driver does.
      */

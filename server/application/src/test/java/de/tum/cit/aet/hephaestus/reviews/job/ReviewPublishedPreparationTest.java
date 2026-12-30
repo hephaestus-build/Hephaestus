@@ -296,7 +296,11 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
             new AttemptProvenance(jobs, transactions, mapper, mock(ReviewInputFiles.class))
                     .recordUnmeasured(job, fence, prepared);
         }
-        assertThat(Objects.requireNonNull(job.getCapture()).path("program").path("unmeasured").asBoolean(false)).isTrue();
+        assertThat(Objects.requireNonNull(job.getCapture())
+                        .path("program")
+                        .path("unmeasured")
+                        .asBoolean(false))
+                .isTrue();
         assertThat(Files.size(file)).isGreaterThan(8_000_000);
         assertThat(mapper.writeValueAsBytes(job.getCapture()).length).isLessThan(4096);
     }
@@ -345,7 +349,8 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
         var original = initial.stagedInputs();
         try (original) {
             JsonNode published = Objects.requireNonNull(job.getCapture()).deepCopy();
-            assertThat(published.path("program").path("unmeasured").asBoolean(true)).isFalse();
+            assertThat(published.path("program").path("unmeasured").asBoolean(true))
+                    .isFalse();
             Instant started = Objects.requireNonNull(job.getExecutionStartedAt());
             var next = prepare(files("second"));
             try (var restored = next.stagedInputs()) {
@@ -414,11 +419,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     private static PracticeSandboxSpec program(String text) {
         var files = Map.of("runner.js", text.getBytes(StandardCharsets.UTF_8));
         return new PracticeSandboxSpec(
-                List.of("node", "runner.js"),
-                Map.of(),
-                files,
-                "attempt-token",
-                ProvenanceDigest.rootDigestHex(files));
+                List.of("node", "runner.js"), Map.of(), files, "attempt-token", ProvenanceDigest.rootDigestHex(files));
     }
 
     private static ConfigSnapshot snapshot() {

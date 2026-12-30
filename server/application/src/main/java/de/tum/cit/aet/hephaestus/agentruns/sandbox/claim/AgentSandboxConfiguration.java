@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.agentruns.sandbox.claim;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -21,10 +21,7 @@ public class AgentSandboxConfiguration {
 
     @Bean
     AgentSandboxes agentSandboxes(
-            AgentSandboxRepository sandboxes,
-            AgentRuns runs,
-            TransactionTemplate transactions,
-            MeterRegistry meters) {
+            AgentSandboxRepository sandboxes, AgentRuns runs, TransactionTemplate transactions, MeterRegistry meters) {
         return new AgentSandboxes(sandboxes, runs, transactions, meters);
     }
 

@@ -53,7 +53,7 @@ public record SandboxSpec(
 
     @Override
     public String toString() {
-        return "SandboxSpec[jobId=" + jobId + ", attempt=" + attempt
-                + ", gatewayToken=***, resourceLimits=" + resourceLimits + ", workDeadline=" + workDeadline + "]";
+        return "SandboxSpec[jobId=" + jobId + ", attempt=" + attempt + ", gatewayToken=***, resourceLimits="
+                + resourceLimits + ", workDeadline=" + workDeadline + "]";
     }
 }

@@ -40,10 +40,6 @@ public class PracticePiAdapter {
             environment.put(SAMPLING_TEMPERATURE_ENV, temperature.toString());
         }
         return new PracticeSandboxSpec(
-                plan.command(),
-                Map.copyOf(environment),
-                plan.inputFiles(),
-                plan.jobToken(),
-                plan.promptDigest());
+                plan.command(), Map.copyOf(environment), plan.inputFiles(), plan.jobToken(), plan.promptDigest());
     }
 }

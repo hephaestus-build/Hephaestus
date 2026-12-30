@@ -144,11 +144,7 @@ class ReviewPreparationFailureTest extends BaseUnitTest {
             } else {
                 when(adapter.buildSandboxSpec(any()))
                         .thenReturn(new PracticeSandboxSpec(
-                                List.of("node", "program.js"),
-                                Map.of(),
-                                Map.of(),
-                                "attempt-token",
-                                null));
+                                List.of("node", "program.js"), Map.of(), Map.of(), "attempt-token", null));
                 when(jobs.updateCapture(any(), anyLong(), any(), anyInt(), any()))
                         .thenThrow(failure);
             }

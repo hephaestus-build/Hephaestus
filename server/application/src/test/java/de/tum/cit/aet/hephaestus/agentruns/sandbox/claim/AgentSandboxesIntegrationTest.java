@@ -936,9 +936,9 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
         carriers(repository, runs).retire(sandbox);
 
-        assertThat(repository.findLive(workspace, subject))
+        assertThat(repository.findLive(workspace, subject)).isEmpty();
+        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
                 .isEmpty();
-        assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true)).isEmpty();
         var replacement = ensure(subject, AgentSandboxKind.CONVERSATION);
         assertThat(replacement.id()).isNotEqualTo(sandbox.id());
         sandboxes.authenticate(token(replacement), ADDRESS);

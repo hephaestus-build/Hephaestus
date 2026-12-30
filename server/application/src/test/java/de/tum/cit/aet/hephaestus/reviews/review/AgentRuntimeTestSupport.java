@@ -3,16 +3,15 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.RunAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.TestSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
-import org.springframework.context.ApplicationContext;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmConnectionRequestDTO;
@@ -63,6 +62,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -100,12 +100,14 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     public static class Sandbox {
         @Bean
         @Primary
-        TestSandboxes testSandboxes(ApplicationContext beans, AttemptTokenIssuer issuer, AgentRuns runs, ReviewSandboxStub stub) {
+        TestSandboxes testSandboxes(
+                ApplicationContext beans, AttemptTokenIssuer issuer, AgentRuns runs, ReviewSandboxStub stub) {
             return SandboxOwnerFixtures.owner(beans, issuer, runs, stub);
         }
 
         @Bean
-        SandboxDispatcher sandboxDispatcher(TestSandboxes owner, AgentRuns runs, EndedRunInputs inputs, RunAdmission admission) {
+        SandboxDispatcher sandboxDispatcher(
+                TestSandboxes owner, AgentRuns runs, EndedRunInputs inputs, RunAdmission admission) {
             return new SandboxDispatcher(owner, runs, 5, inputs, admission);
         }
 

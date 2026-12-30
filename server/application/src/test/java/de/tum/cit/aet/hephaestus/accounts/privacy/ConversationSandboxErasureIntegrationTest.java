@@ -605,7 +605,6 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
             }
         }
 
-
         List<String> names() {
             try (var files = Files.list(root)) {
                 return files.map(file -> file.getFileName().toString()).toList();
@@ -613,6 +612,5 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 throw new UncheckedIOException(failure);
             }
         }
-
     }
 }

@@ -33,13 +33,12 @@ class ShutdownFitsGraceTest extends BaseUnitTest {
                 .plus(ProviderEventClaimers.SHUTDOWN_WAIT)
                 .plus(MARGIN);
 
-        assertThat(Duration.ofSeconds(Long.parseLong(serverGrace().group(1))))
-                .isGreaterThanOrEqualTo(stop);
+        assertThat(Duration.ofSeconds(Long.parseLong(serverGrace().group(1)))).isGreaterThanOrEqualTo(stop);
     }
 
     private static Matcher serverGrace() throws IOException {
-        Matcher grace = Pattern.compile("\\$grace := (\\d+)")
-                .matcher(read("deploy/chart/hephaestus/templates/server.yaml"));
+        Matcher grace =
+                Pattern.compile("\\$grace := (\\d+)").matcher(read("deploy/chart/hephaestus/templates/server.yaml"));
         assertThat(grace.find()).isTrue();
         return grace;
     }

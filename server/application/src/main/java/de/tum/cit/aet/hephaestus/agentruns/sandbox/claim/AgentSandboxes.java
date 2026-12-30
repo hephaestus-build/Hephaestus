@@ -39,10 +39,7 @@ public class AgentSandboxes {
     private final MeterRegistry meters;
 
     AgentSandboxes(
-            AgentSandboxRepository sandboxes,
-            AgentRuns runs,
-            TransactionTemplate transactions,
-            MeterRegistry meters) {
+            AgentSandboxRepository sandboxes, AgentRuns runs, TransactionTemplate transactions, MeterRegistry meters) {
         this.sandboxes = sandboxes;
         this.runs = runs;
         this.transactions = transactions;

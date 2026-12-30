@@ -28,8 +28,7 @@ class PracticePiAdapterTest extends BaseUnitTest {
     private static PracticePiAdapter adapter(@Nullable Double samplingTemperature) {
         ObjectMapper mapper = new ObjectMapper();
         return new PracticePiAdapter(
-                new PiRuntimeFactory(mapper),
-                new PracticeReviewProperties(5, samplingTemperature, 12, 16000));
+                new PiRuntimeFactory(mapper), new PracticeReviewProperties(5, samplingTemperature, 12, 16000));
     }
 
     @Test

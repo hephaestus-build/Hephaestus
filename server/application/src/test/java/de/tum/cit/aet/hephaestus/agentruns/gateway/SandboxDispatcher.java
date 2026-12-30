@@ -8,7 +8,8 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
 import java.util.Set;
 
 /** Drives review admission and the gateway fixture synchronously. */
-public record SandboxDispatcher(TestSandboxes sandboxes, AgentRuns runs, int limit, EndedRunInputs inputs, RunAdmission admission) {
+public record SandboxDispatcher(
+        TestSandboxes sandboxes, AgentRuns runs, int limit, EndedRunInputs inputs, RunAdmission admission) {
     private static final int PAGE = 64;
 
     public void dispatch() {

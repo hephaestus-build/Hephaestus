@@ -1802,23 +1802,20 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 2,
                 new ReviewAttemptCustody(agentRuns)::releaseEnded,
                 SandboxReviewClaims.poolAdmission(context, pool.pools()));
-            for (var job : first) {
-                dispatcher.dispatch();
-                assertThat(owner.hasLive(job.getWorkspaceId(), subject(job))).isTrue();
-                assertThat(owner.hasLive(retry.getWorkspaceId(), subject(retry)))
-                        .isFalse();
-                var sandbox = owner.ensure(job.getWorkspaceId(), subject(job), AgentSandboxKind.REVIEW);
-                assertThat(owner.lease(
-                                sandbox,
-                                kinds,
-                                lease ->
-                                        pool.claims().claimLeased(lease.fence()).isPresent()))
-                        .isPresent();
-                // End this fixture's measurement so the next pass has the same free slot.
-                finishPoolMeasurement(job);
-                owner.release(job.getWorkspaceId(), sandbox.id());
-            }
-
+        for (var job : first) {
+            dispatcher.dispatch();
+            assertThat(owner.hasLive(job.getWorkspaceId(), subject(job))).isTrue();
+            assertThat(owner.hasLive(retry.getWorkspaceId(), subject(retry))).isFalse();
+            var sandbox = owner.ensure(job.getWorkspaceId(), subject(job), AgentSandboxKind.REVIEW);
+            assertThat(owner.lease(
+                            sandbox,
+                            kinds,
+                            lease -> pool.claims().claimLeased(lease.fence()).isPresent()))
+                    .isPresent();
+            // End this fixture's measurement so the next pass has the same free slot.
+            finishPoolMeasurement(job);
+            owner.release(job.getWorkspaceId(), sandbox.id());
+        }
     }
 
     /**

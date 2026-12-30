@@ -18,7 +18,9 @@ class AgentSandboxConfigurationTest extends BaseUnitTest {
         when(capacity.leaseRenewal()).thenReturn(Duration.ofSeconds(25));
         var inputs = mock(EndedRunInputs.class);
 
-        var tasks = new AgentSandboxConfiguration().endedRunInputCleanup(inputs, capacity).getFixedDelayTaskList();
+        var tasks = new AgentSandboxConfiguration()
+                .endedRunInputCleanup(inputs, capacity)
+                .getFixedDelayTaskList();
 
         assertThat(tasks).singleElement().satisfies(task -> {
             assertThat(task.getIntervalDuration()).isEqualTo(capacity.leaseRenewal());
