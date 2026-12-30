@@ -20,12 +20,21 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"outline_document", "outline_collection", "outline_document_editor", "outline_document_collaborator"
+@PersonDataStores({
+    "outline_comment_resolver",
+    "outline_comment",
+    "outline_revision",
+    "outline_document",
+    "outline_collection",
+    "outline_document_editor",
+    "outline_document_collaborator"
 })
 public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.WorkStores {
     private static final String DOCUMENT_OF_PERSON = """
-        EXISTS (SELECT 1 FROM\s""" + OutlinePersonSubjects.ROWS + """
-          WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND\s""";
+        EXISTS (SELECT 1 FROM
+        """ + OutlinePersonSubjects.ROWS + """
+        WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND
+        """;
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -34,22 +43,24 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                documentStore(
+                new OutlineActivityPersonData(OutlineActivityPersonData.Part.RESOLVER, jdbc, mapper, subjects),
+                new OutlineActivityPersonData(OutlineActivityPersonData.Part.COMMENT, jdbc, mapper, subjects),
+                new OutlineActivityPersonData(OutlineActivityPersonData.Part.REVISION, jdbc, mapper, subjects),
+                personStore(
+                        "outline_document",
                         "outline_document",
                         DOCUMENT_OF_PERSON + "t.created_by_subject=i.subject)",
-                        "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
+                        "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_revision,published_at,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
                         "created_by_subject=NULL,created_by_name=NULL,version=version+1"),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
+                personStore(
                         "outline_collection",
                         "outline_collection",
-                        "FALSE",
-                        "id,workspace_id,connection_id,collection_id,name,url_id,color,icon,state,sync_status,documents_synced_at,last_sync_error,created_at,updated_at,documents_upstream,exports_skipped_for_budget,description,version",
-                        "id",
-                        ""),
-                documentStore(
+                        DOCUMENT_OF_PERSON + "t.reader_subject=i.subject)",
+                        "id,workspace_id,connection_id,collection_id,reader_subject,readers_synced_at",
+                        "reader_subject=NULL,version=version+1"),
+                personStore(
                         "outline_document_editor",
+                        "outline_document",
                         DOCUMENT_OF_PERSON + "t.updated_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,updated_by_subject,updated_by_name,outline_updated_at",
                         "updated_by_subject=NULL,updated_by_name=NULL,version=version+1"),
@@ -59,8 +70,9 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog.Wo
     // A document is the team's work: an erasure takes the person off it and leaves its title and body readable.
     // Each redaction bumps the row version: a sync write that read the row before the erasure then fails its version
     // check and reads the erased row again, instead of writing the erased columns back.
-    private JdbcPersonDataStore documentStore(String store, String predicate, String columns, String redact) {
-        return new JdbcPersonDataStore(jdbc, mapper, store, "outline_document", predicate, columns, "id", redact) {
+    private JdbcPersonDataStore personStore(
+            String store, String table, String predicate, String columns, String redact) {
+        return new JdbcPersonDataStore(jdbc, mapper, store, table, predicate, columns, "id", redact) {
             @Override
             public PersonDataSelection select(PersonScope person) {
                 return selectUsing(Map.of("subjects", mapper.writeValueAsString(subjects.of(person))));

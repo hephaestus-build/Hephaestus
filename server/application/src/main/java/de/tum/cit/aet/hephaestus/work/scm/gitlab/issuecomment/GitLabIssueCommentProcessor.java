@@ -306,6 +306,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                 eventPublisher.publishEvent(new SyncedReviewCommand(
                         IntegrationKind.GITLAB,
                         scopeId,
+                        read.connectionId(),
                         issueId,
                         providerId,
                         authorId,

@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderText;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.ReviewRequest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.StandingReview;
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.TeamReviewRequest;
@@ -20,7 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -62,31 +64,56 @@ public class OpenWorkService {
 
     private final WorkItemQueryRepository workItems;
     private final ActivityScopeResolver scopes;
-    private final ActivityPeopleService people;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final RepositoryReadAccess access;
+    private final RepositorySources sources;
     private final IdentityProviderLookup providers;
     private final ScmReferences references;
 
     /** The signed-in member's open work from repositories their account may read (ADR 0093 decision 1). */
     // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public OpenWorkDTO openWork(long workspaceId, long userId, long accountId) {
+    public OpenWorkDTO openWork(
+            long workspaceId, @Nullable Long currentActor, long accountId, @Nullable String source) {
+        var grants = access.confirmedByConnection(workspaceId, accountId);
+        var providersByConnection = sources.providerIds(workspaceId);
+        long userId;
+        long connectionId;
+        if (source != null) {
+            connectionId = grants.keySet().stream()
+                    .filter(id -> id.toString().equals(source) && providersByConnection.containsKey(id))
+                    .findFirst()
+                    .orElseThrow(() -> new EntityNotFoundException("Repository", source));
+            userId = scopes.ownActor(Objects.requireNonNull(providersByConnection.get(connectionId)));
+        } else {
+            userId = Objects.requireNonNull(currentActor);
+            long providerId = scopes.providerOf(userId);
+            var connection = grants.keySet().stream()
+                    .filter(id -> Objects.equals(providersByConnection.get(id), providerId))
+                    .min(Comparator.comparing(Object::toString));
+            if (connection.isEmpty()) {
+                var none = new WorkItemListDTO(List.of(), false);
+                return new OpenWorkDTO(userId, none, none, none, none);
+            }
+            connectionId = connection.orElseThrow();
+        }
+        var repositoryIds = Objects.requireNonNull(grants.get(connectionId));
+        var page = references.page(workspaceId).onConnection(connectionId);
+        return read(workspaceId, connectionId, repositoryIds, userId, page);
+    }
+
+    OpenWorkDTO read(
+            long workspaceId, long connectionId, Set<Long> repositoryIds, long userId, ScmReferences.Page page) {
         Pageable first = PageRequest.ofSize(LIMIT);
-        Set<Long> teamIds = scopes.memberTeams(workspaceId, userId).stream()
+        Set<Long> teamIds = scopes.memberTeams(workspaceId, connectionId, userId).stream()
                 .map(Team::getId)
                 .collect(Collectors.toSet());
-        Set<Long> repositoryIds =
-                people.readableBy(workspaceId, monitors.workspaceSourceRepositoryIds(workspaceId), accountId);
-        var page = references.page(workspaceId);
-        if (repositoryIds.isEmpty()) {
-            WorkItemListDTO none = list(page, new SliceImpl<Issue>(List.of()), Map.of(), Map.of());
-            return new OpenWorkDTO(userId, none, none, none, none);
-        }
-        Slice<PullRequest> reviewRequests = workItems.findReviewRequests(workspaceId, repositoryIds, userId, first);
+        Slice<PullRequest> reviewRequests =
+                workItems.findReviewRequests(workspaceId, connectionId, repositoryIds, userId, first);
         Slice<PullRequest> teamReviewRequests = teamIds.isEmpty()
                 ? new SliceImpl<>(List.of())
-                : workItems.findTeamReviewRequests(workspaceId, repositoryIds, userId, teamIds, first);
-        Slice<PullRequest> pullRequests = workItems.findOpenPullRequests(workspaceId, repositoryIds, userId, first);
+                : workItems.findTeamReviewRequests(workspaceId, connectionId, repositoryIds, userId, teamIds, first);
+        Slice<PullRequest> pullRequests =
+                workItems.findOpenPullRequests(workspaceId, connectionId, repositoryIds, userId, first);
         Map<Long, List<ReviewerDTO>> reviewers = reviewers(
                 page,
                 Stream.of(reviewRequests, teamReviewRequests, pullRequests)
@@ -100,7 +127,7 @@ public class OpenWorkService {
                 list(page, pullRequests, reviewers, Map.of()),
                 list(
                         page,
-                        workItems.findAssignedIssues(workspaceId, repositoryIds, userId, first),
+                        workItems.findAssignedIssues(workspaceId, connectionId, repositoryIds, userId, first),
                         Map.of(),
                         Map.of()));
     }
@@ -173,7 +200,7 @@ public class OpenWorkService {
      *
      * @param keepsReviewersListed whether the provider keeps a reviewer listed after they reviewed, as GitLab does
      */
-    static List<ReviewerDTO> reviewersOf(
+    public static List<ReviewerDTO> reviewersOf(
             ScmReferences.Page page,
             @Nullable User author,
             List<StandingReview> reviews,

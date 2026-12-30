@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -42,6 +43,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -82,6 +84,9 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private long workspaceId;
     private Repository testRepository;
@@ -271,19 +276,19 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldAskForAReviewOnlyWhileTheCommentIsStillTheCommand(String earlierDelivery, int reviews) throws Exception {
         String created = "issue_comment.created.pull-request";
         var pull = createTestPullRequest(loadPayload(created).issue().number());
-        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null, null));
+        long source = importPullRequest(pull);
         if (!"none".equals(earlierDelivery)) {
             var earlier = json(created);
             earlier.put("action", earlierDelivery);
             var comment = (ObjectNode) earlier.get("comment");
             comment.put("body", "Never mind");
             comment.put("updated_at", "2025-10-28T21:46:30Z");
-            handleIn(workspaceId, handler, objectMapper.treeToValue(earlier, GitHubIssueCommentEventDTO.class));
+            deliver(source, earlier);
         }
         var command = json(created);
         ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
 
-        handleIn(workspaceId, handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
+        deliver(source, command);
 
         assertThat(events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId))
                 .hasSize(reviews);
@@ -301,12 +306,31 @@ class GitHubIssueCommentEventHandlerIntegrationTest extends BaseIntegrationTest 
         var command = json("issue_comment.created.pull-request");
         ((ObjectNode) command.get("comment")).put("body", "/hephaestus review");
         var pull = createTestPullRequest(1);
-        items.upsert(new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), null, null));
+        long source = importPullRequest(pull);
 
-        handleIn(workspaceId, handler, objectMapper.treeToValue(command, GitHubIssueCommentEventDTO.class));
+        deliver(source, command);
 
         assertThat(events.of(BotCommandReceivedEvent.class, BotCommandReceivedEvent::workspaceId, workspaceId))
                 .hasSize(reviews);
+    }
+
+    private long importPullRequest(PullRequest pull) {
+        long source = WorkspaceTestFixtures.sourceId(workspaceId);
+        var repository = items.importRoot(
+                new ItemRegistration(workspaceId, ScmItemEvents.REPOSITORY, testRepository.getId(), null, null),
+                source);
+        items.upsert(
+                new ItemRegistration(workspaceId, ScmItemEvents.PULL_REQUEST, pull.getId(), repository.itemId(), null));
+        return source;
+    }
+
+    private void deliver(long source, ObjectNode payload) {
+        TestEventAttempt.handleIn(
+                workspaceId,
+                source,
+                handler,
+                objectMapper.treeToValue(payload, GitHubIssueCommentEventDTO.class),
+                new TestEventAttempt(Instant.now(), transactions, false));
     }
 
     private PullRequest createTestPullRequest(int number) {

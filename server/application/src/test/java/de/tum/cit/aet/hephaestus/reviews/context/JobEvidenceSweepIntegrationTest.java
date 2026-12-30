@@ -18,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
-import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -120,9 +119,6 @@ class JobEvidenceSweepIntegrationTest extends BaseIntegrationTest {
         var composing = job(ReviewJobStatus.RUNNING);
         composing.setAdmissionAttempt(composing.getAttempt());
         composing.setAdmissionDigest("b".repeat(64));
-        composing.setCapture(mapper.readTree("""
-                {"manifest": {"itemKind": "test.item", "citableTexts": [{"path": "src/A.java"}]}}
-                """));
         composing = jobs.saveAndFlush(composing);
         Path measured = folder(composing, UUID.randomUUID());
         Path composition = folder(composing, composing.getRunId());
@@ -131,18 +127,11 @@ class JobEvidenceSweepIntegrationTest extends BaseIntegrationTest {
 
         assertThat(measured).doesNotExist();
         assertThat(composition.resolve("context/source.txt")).exists();
-        // The composition still reads the inventory of the attempt it composes.
-        assertThat(Objects.requireNonNull(
-                                jobs.findById(composing.getId()).orElseThrow().getCapture())
-                        .path("manifest")
-                        .has("citableTexts"))
-                .isTrue();
     }
 
     /** One job in each state that the sweep tells apart, each with the folders that it can leave behind. */
     private final class Folders {
         private final Path failed;
-        private final ReviewJob admitted;
         private final Path composed;
         private final Path running;
         private final Path superseded;
@@ -155,11 +144,7 @@ class JobEvidenceSweepIntegrationTest extends BaseIntegrationTest {
             var admittedJob = job(ReviewJobStatus.COMPLETED);
             admittedJob.setAdmissionAttempt(admittedJob.getAttempt());
             admittedJob.setAdmissionDigest("a".repeat(64));
-            admittedJob.setCapture(mapper.readTree("""
-                    {"manifest": {"itemKind": "test.item", "files": [{"path": "context/a.json"}],
-                     "citableTexts": [{"path": "src/A.java"}]}}
-                    """));
-            admitted = jobs.saveAndFlush(admittedJob);
+            var admitted = jobs.saveAndFlush(admittedJob);
             composed = folder(admitted, UUID.randomUUID());
 
             var runningJob = job(ReviewJobStatus.RUNNING);
@@ -173,13 +158,6 @@ class JobEvidenceSweepIntegrationTest extends BaseIntegrationTest {
             assertThat(composed).doesNotExist();
             assertThat(superseded).doesNotExist();
             assertThat(running.resolve("context/source.txt")).exists();
-            // The ended job's inventory went with its folder; the rest of its capture stays.
-            var manifest = Objects.requireNonNull(
-                            jobs.findById(admitted.getId()).orElseThrow().getCapture())
-                    .path("manifest");
-            assertThat(manifest.path("itemKind").asString()).isEqualTo("test.item");
-            assertThat(manifest.has("files")).isFalse();
-            assertThat(manifest.has("citableTexts")).isFalse();
         }
     }
 

@@ -166,7 +166,7 @@ public class GitLabMergeRequestEventHandler extends GitLabEventHandling<GitLabMe
         Instant requestedAt = Instant.now();
         GitLabMergeRequestReadinessReader.Facts facts =
                 scopeId == null ? null : readinessReader.read(scopeId, repository.getNameWithOwner(), iid);
-        List<Integer> closing = scopeId != null
+        List<GitLabClosingIssueClient.IssueRef> closing = scopeId != null
                         && (action == GitLabEventAction.OPEN || action == GitLabEventAction.UPDATE)
                         && project != null
                         && project.id() != null

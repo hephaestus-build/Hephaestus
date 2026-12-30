@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
+import de.tum.cit.aet.hephaestus.work.workspace.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -79,10 +79,10 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheOrderOfTheReachableRepositories() {
-        when(monitors.available(7L))
+        when(monitors.available(7L, 70L))
                 .thenReturn(List.of(new MonitoredRepository("acme/app", 9L), new MonitoredRepository("acme/docs", 1L)));
 
-        assertThat(repositories(Set.of(), Set.of()).reachableIds(7L)).containsExactly(9L, 1L);
+        assertThat(repositories(Set.of(), Set.of()).reachableIds(7L, 70L)).containsExactly(9L, 1L);
     }
 
     /** The list of a workspace with all repositories fills with the first sync. */

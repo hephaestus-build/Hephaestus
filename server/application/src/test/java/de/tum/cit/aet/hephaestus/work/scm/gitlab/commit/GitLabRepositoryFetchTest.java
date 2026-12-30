@@ -45,29 +45,31 @@ class GitLabRepositoryFetchTest extends BaseUnitTest {
     @Test
     void shouldFetchFromTheServerOfTheConnectionAndNameIt() {
         GitCredential credential = GitCredentialFixtures.NOTHING;
-        when(sources.findActive(7L, IntegrationKind.GITLAB)).thenReturn(Optional.of(gitLab(5L, 41L, SERVER_URL)));
-        when(credentials.find(7L, IntegrationKind.GITLAB, CLONE_URL)).thenReturn(Optional.of(credential));
+        when(sources.findForRequests(7L, 5L)).thenReturn(Optional.of(gitLab(5L, 41L, SERVER_URL)));
+        when(credentials.find(7L, 5L, IntegrationKind.GITLAB, CLONE_URL)).thenReturn(Optional.of(credential));
 
-        assertThat(repositoryFetch.fetch(KEY, "group/project")).isEqualTo(SERVER_URL);
+        assertThat(repositoryFetch.fetch(KEY, "group/project", 5L)).isEqualTo(SERVER_URL);
 
         verify(git).ensureRepository(KEY, CLONE_URL, credential);
     }
 
     @Test
     void shouldFetchNothingWhenTheConnectionHasNoCredential() {
-        when(sources.findActive(7L, IntegrationKind.GITLAB)).thenReturn(Optional.of(gitLab(5L, 41L, SERVER_URL)));
-        when(credentials.find(7L, IntegrationKind.GITLAB, CLONE_URL)).thenReturn(Optional.empty());
+        when(sources.findForRequests(7L, 5L)).thenReturn(Optional.of(gitLab(5L, 41L, SERVER_URL)));
+        when(credentials.find(7L, 5L, IntegrationKind.GITLAB, CLONE_URL)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> repositoryFetch.fetch(KEY, "group/project")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> repositoryFetch.fetch(KEY, "group/project", 5L))
+                .isInstanceOf(IllegalStateException.class);
 
         verify(git, never()).ensureRepository(any(), any(), any());
     }
 
     @Test
     void shouldFetchNothingWhenNoGitLabConnectionIsActive() {
-        when(sources.findActive(7L, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+        when(sources.findForRequests(7L, 5L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> repositoryFetch.fetch(KEY, "group/project")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> repositoryFetch.fetch(KEY, "group/project", 5L))
+                .isInstanceOf(IllegalStateException.class);
 
         verify(git, never()).ensureRepository(any(), any(), any());
     }

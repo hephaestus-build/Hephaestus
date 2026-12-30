@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.events;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.platform.provider.ParsedPayload;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +31,13 @@ public abstract class WorkEventHandling<T> implements EventHandler {
     public Answer handle(Event event, EventSteps steps) {
         T payload;
         try {
-            payload = Objects.requireNonNull(eventMapper).readValue(event.content(), payloadType());
+            var mapper = Objects.requireNonNull(eventMapper);
+            if (event.connection() instanceof ParsedPayload parsed) {
+                if (!parsed.content().equals(event.content())) return new Answer.Skipped();
+                payload = mapper.treeToValue(parsed.payload(), payloadType());
+            } else {
+                payload = mapper.readValue(event.content(), payloadType());
+            }
         } catch (JacksonException failure) {
             Throwable root = failure;
             for (int depth = 0; depth < 16 && root.getCause() != null; depth++) {
@@ -38,6 +46,12 @@ public abstract class WorkEventHandling<T> implements EventHandler {
             return new Answer.Unreadable(root.getClass().getName());
         }
         if (payload == null) return new Answer.Unreadable("");
+        if (event.workspaceId() != null && event.connectionId() != null) {
+            return WorkReadTarget.withConnection(event.workspaceId(), event.connectionId(), () -> {
+                handlePayload(event, payload, steps);
+                return new Answer.Done();
+            });
+        }
         handlePayload(event, payload, steps);
         return new Answer.Done();
     }

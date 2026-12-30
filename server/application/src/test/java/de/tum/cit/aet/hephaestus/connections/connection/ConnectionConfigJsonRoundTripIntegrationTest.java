@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -71,6 +72,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         var scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(ConnectionConfig.class));
         scanner.addExcludeFilter(new AssignableTypeFilter(TestTool.Settings.class));
+        scanner.addExcludeFilter(new AssignableTypeFilter(QuillroomConnection.Settings.class));
         var written = scanner.findCandidateComponents("de.tum.cit.aet.hephaestus").stream()
                 .map(BeanDefinition::getBeanClassName)
                 .toList();

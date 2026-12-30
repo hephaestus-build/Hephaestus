@@ -21,6 +21,8 @@ public interface ReviewAttemptInputRepository extends Repository<ReviewAttemptIn
 
         String getPermissions();
 
+        int getBytes();
+
         /** The digest of the copy's complete list, which its receipt holds. */
         @Nullable
         String getListDigest();
@@ -42,7 +44,7 @@ public interface ReviewAttemptInputRepository extends Repository<ReviewAttemptIn
     /** The files of the job's current copy, with the digest that its receipt names, in one statement. */
     @Query(value = """
         SELECT i.path AS "path", i.sha256 AS "sha256", i.permissions AS "permissions",
-          c.payload->'copy'->>'digest' AS "listDigest"
+          octet_length(i.content) AS "bytes", c.payload->'copy'->>'digest' AS "listDigest"
         FROM review_attempt_input i
         JOIN review_job j ON j.id=i.job_id AND j.workspace_id=i.workspace_id AND j.evidence_copy_id=i.copy_id
         JOIN person_evidence_copy c ON c.id=i.copy_id AND c.workspace_id=i.workspace_id AND c.state='READY'

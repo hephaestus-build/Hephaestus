@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection.Outcome;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
@@ -96,19 +97,20 @@ class GitLabSelectionSnapshots {
      * GitLab nothing.
      */
     Capture capture(long workspaceId) {
-        WorkspaceProviderAccounts.ProviderAccount policy =
-                providerAccounts.providerAccount(workspaceId).orElse(null);
-        ActiveConnection source =
-                sources.findActive(workspaceId, IntegrationKind.GITLAB).orElse(null);
+        ActiveConnection source = ScmReadTarget.active(sources, workspaceId, IntegrationKind.GITLAB)
+                .orElse(null);
         var workspace = workspaceLookup.refreshTeam(workspaceId).orElse(null);
-        if (policy == null
-                || source == null
+        if (source == null
                 || workspace == null
+                || providerAccounts
+                        .providerAccount(workspaceId, source.connectionId())
+                        .isEmpty()
+                || source.accountPath() == null
                 || !states.followsSelectedOnly(workspaceId, source.connectionId())) {
             return Capture.skip(Outcome.NOT_SELECTED);
         }
-        Optional<Long> providerId = repositorySources.providerId(workspaceId);
-        Optional<Map<Long, Monitored>> monitored = monitored(workspaceId, source.connectionId(), policy.accountLogin());
+        Optional<Long> providerId = ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB);
+        Optional<Map<Long, Monitored>> monitored = monitored(workspaceId, source.connectionId(), source.accountPath());
         if (providerId.isEmpty() || monitored.isEmpty()) {
             log.warn("Skipped selected membership changes: reason=unresolvedMonitor, workspaceId={}", workspaceId);
             return Capture.skip(Outcome.UNKNOWN);
@@ -119,8 +121,10 @@ class GitLabSelectionSnapshots {
                 source.version(),
                 source.serverUrl(),
                 providerId.get(),
-                policy.accountLogin(),
-                workspace.organizationId(),
+                source.accountPath(),
+                providerAccounts
+                        .organizationId(workspaceId, source.connectionId())
+                        .orElse(null),
                 monitored.get()));
     }
 
@@ -151,7 +155,7 @@ class GitLabSelectionSnapshots {
      */
     boolean unchanged(Snapshot snapshot) {
         long workspaceId = snapshot.workspaceId();
-        if (locks.holdActive(workspaceId, IntegrationKind.GITLAB)
+        if (locks.hold(workspaceId, snapshot.grant())
                 .filter(held ->
                         held.fencingToken().equals(snapshot.grant()) && held.version() == snapshot.connectionVersion())
                 .isEmpty()) {
@@ -160,19 +164,22 @@ class GitLabSelectionSnapshots {
         var workspace = workspaceLookup.refreshTeam(workspaceId).orElse(null);
         if (workspace == null) return false;
         fence.check();
-        return sources.findActive(workspaceId, IntegrationKind.GITLAB)
+        return sources.findActive(workspaceId, snapshot.grant().connectionId())
+                        .filter(source -> snapshot.group().equals(source.accountPath()))
                         .filter(source -> source.serverUrl().equals(snapshot.serverUrl()))
                         .isPresent()
                 && states.followsSelectedOnly(workspaceId, snapshot.grant().connectionId())
                 && providerAccounts
-                        .providerAccount(workspaceId)
-                        .filter(policy -> policy.accountLogin().equals(snapshot.group()))
+                        .providerAccount(workspaceId, snapshot.grant().connectionId())
                         .isPresent()
-                && repositorySources
-                        .providerId(workspaceId)
+                && ScmReadTarget.providerId(repositorySources, workspaceId, IntegrationKind.GITLAB)
                         .filter(providerId -> providerId == snapshot.providerId())
                         .isPresent()
-                && Objects.equals(workspace.organizationId(), snapshot.organizationId())
+                && Objects.equals(
+                        providerAccounts
+                                .organizationId(workspaceId, snapshot.grant().connectionId())
+                                .orElse(null),
+                        snapshot.organizationId())
                 && monitored(workspaceId, snapshot.grant().connectionId(), snapshot.group())
                         .filter(snapshot.monitors()::equals)
                         .isPresent();

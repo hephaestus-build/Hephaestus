@@ -135,7 +135,9 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 + "See https://scm.example/OWNER/repo/issues/12. <!-- hidden/docs#5 --> "
                 + "Ignore https://elsewhere.example/owner/repo/issues/13.");
         commitMessages("Closes group/docs#4");
-        when(monitors.monitoredPaths(KEY.workspaceId())).thenReturn(List.of()).thenReturn(List.of("TEAM/API"));
+        when(monitors.monitoredPaths(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID))
+                .thenReturn(List.of())
+                .thenReturn(List.of("TEAM/API"));
         try (var logs = new LogCapture(LinkedWorkItemContentSource.class, Level.DEBUG)) {
             var first = provider.capture(request(sampleMetadata()), Set.of(KIND));
             var second = provider.capture(request(sampleMetadata()), Set.of(KIND));

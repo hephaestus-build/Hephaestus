@@ -46,7 +46,7 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
             scope,
             new ReviewRepositorySelection(targets),
             monitorQuery,
-            new WorkspaceRepositoryMonitorsAdapter(monitors, mock(SyncedWorkspaces.class)),
+            new WorkspaceRepositoryMonitorsAdapter(monitors, mock(SyncedWorkspaces.class), mock()),
             items,
             indexed,
             mock(MembershipReviewSelection.class),

@@ -137,6 +137,7 @@ public class ScmWorkItemLister implements ItemLister {
                 if (registration.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                     var parents = queries.reviewParents(
                             cursor.workspaceId(),
+                            cursor.holderId(),
                             ScmItemEvents.PULL_REQUEST.value(),
                             Objects.requireNonNull(registration.sourceId()));
                     if (parents.size() != 1 || !Objects.equals(parents.getFirst(), registration.parentId()))

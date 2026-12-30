@@ -14,6 +14,8 @@ public class CheckoutUnverifiedException extends ItemCaptureException {
     public enum Reason {
         /** The repository is no longer monitored or visible, or no credential is available. */
         UNAVAILABLE,
+        /** The recorded files of the copy have expired. */
+        COPY_EXPIRED,
         /** The provider could not supply the recorded commit. */
         FETCH_FAILED,
         /** The rebuilt checkout differs from the recorded tree or checkout digest. */

@@ -82,25 +82,11 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "reviews.job.ReviewJobCompletionService.tick",
                             true)),
             Map.entry(
-                    "work.sync.activity.ConnectionActivityRecorder.onActivated",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "work.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
-                            false)),
-            Map.entry(
-                    "work.sync.activity.ConnectionActivityRecorder.onDeactivated",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "A process restart discards connectionIdCache; the next recordEventProcessed resolves the current ACTIVE connection.",
-                            "work.sync.activity.ConnectionActivityRecorder.recordEventProcessed",
-                            false)),
-            Map.entry(
-                    "mentor.slack.sync.SlackDataSyncScheduler.onChannelConsentActivated",
+                    "mentor.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "SlackDataSyncScheduler.syncDataCron scans all ACTIVE monitored channels and synchronizes their history again.",
-                            "mentor.slack.sync.SlackDataSyncScheduler.syncDataCron",
+                            "SyncRuns.tick asks the Slack runner which active channels still wait for their first read.",
+                            "work.sync.SyncRuns.tick",
                             true)),
             Map.entry(
                     "connections.connection.ConnectionUpkeep.onActivated",

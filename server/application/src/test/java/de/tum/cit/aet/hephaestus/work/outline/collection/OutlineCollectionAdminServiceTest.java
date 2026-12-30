@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Person;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
@@ -68,6 +69,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private static final String SERVER_URL = "https://outline.example.test";
     private static final Access REF = OutlineClientFixture.access(
             WS, "team-1", SERVER_URL, new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.OUTLINE, 3L, 7L));
+    private static final WorkspaceConnectionRef SOURCE =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WS, "team-1", CONNECTION_ID);
     private static final String TOKEN = "outline-token";
     private static final String COLLECTION_ID = "col-1";
 
@@ -189,7 +192,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(saved.getValue().getIcon()).isEqualTo("ruler");
         assertThat(saved.getValue().getDescription()).isEqualTo("Design team docs");
 
-        verify(syncRuns).sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
+        verify(syncRuns).sourceAdded(SOURCE);
     }
 
     @Test
@@ -293,13 +296,13 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                     return null;
                 })
                 .when(syncRuns)
-                .sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
+                .sourceAdded(SOURCE);
 
         OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.ENABLED);
 
         assertThat(dto.state()).isEqualTo(MirrorState.ENABLED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.PENDING);
-        verify(syncRuns).sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
+        verify(syncRuns).sourceAdded(SOURCE);
     }
 
     @Test

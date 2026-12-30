@@ -98,9 +98,8 @@ public class TokenRenewer {
      * stored result, or nobody looked at it since it was stored. Nothing else asks the provider about a refused token, so
      * only this look finds it accepted again. A new token is looked at once here, also if the provider gave no answer.
      */
-    boolean isDue(long workspaceId, TokenRenewal renewal) {
-        return connections
-                .findActive(workspaceId, renewal.kind())
+    boolean isDue(long workspaceId, long connectionId, TokenRenewal renewal) {
+        return active(workspaceId, connectionId, renewal.kind())
                 .filter(connection -> new StoredToken(
                                 connection.getCredentialsReencryptionFailedAt() == null,
                                 connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED),
@@ -111,7 +110,21 @@ public class TokenRenewer {
                 .isPresent();
     }
 
+    private Optional<Connection> active(long workspaceId, long connectionId, IntegrationKind kind) {
+        return connections
+                .findInWorkspace(workspaceId, connectionId)
+                .filter(row -> row.getState() == ConnectionState.ACTIVE
+                        && row.getKind().equals(kind));
+    }
+
     public void check(long workspaceId, TokenRenewal renewal) {
+        Assert.state(
+                !TransactionSynchronizationManager.isActualTransactionActive(),
+                "A token check requires no active database transaction");
+        connections.findActive(workspaceId, renewal.kind()).ifPresent(row -> check(workspaceId, row.getId(), renewal));
+    }
+
+    void check(long workspaceId, long connectionId, TokenRenewal renewal) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "A token check requires no active database transaction");
@@ -121,7 +134,7 @@ public class TokenRenewer {
         // can run at the provider after its answer is given up. The stored time of the request then keeps a successor
         // back.
         locks.run(lockName(renewal.kind(), workspaceId), Duration.ZERO, () -> {
-            var snapshot = reads.execute(status -> snapshot(workspaceId, renewal));
+            var snapshot = reads.execute(status -> snapshot(workspaceId, connectionId, renewal));
             if (snapshot == null) return;
             if (Upkeep.renewalRuns(snapshot.renewalSentAt(), renewal.rule().longest(), clock.instant())) {
                 log.info(
@@ -139,8 +152,8 @@ public class TokenRenewer {
         return kind.name().toLowerCase(Locale.ROOT) + "-token-" + workspaceId;
     }
 
-    private @Nullable Check snapshot(long workspaceId, TokenRenewal renewal) {
-        var connection = connections.findActive(workspaceId, renewal.kind()).orElse(null);
+    private @Nullable Check snapshot(long workspaceId, long connectionId, TokenRenewal renewal) {
+        var connection = active(workspaceId, connectionId, renewal.kind()).orElse(null);
         if (connection == null) return null;
         return connections
                 .findBearerToken(workspaceId, connection.getId())
@@ -148,6 +161,7 @@ public class TokenRenewer {
                         renewal,
                         new Token(workspaceId, connection.getConfig(), token.token()),
                         connection.fencingToken(),
+                        clock.instant(),
                         connection.getCredentialsRenewalSentAt()))
                 .orElse(null);
     }
@@ -202,7 +216,8 @@ public class TokenRenewer {
                         return;
                     }
                     log.info(
-                            "Token renewal held back, because the workspace is not known as the only holder: workspaceId={}",
+                            "Token renewal held back, because the workspace is not known as the only holder:"
+                                    + " workspaceId={}",
                             check.workspaceId());
                 }
                 writes.executeWithoutResult(status -> storeLook(check, found, expiry.expiring()));
@@ -287,8 +302,7 @@ public class TokenRenewer {
             // The provider still accepts the token, so a renewal without a stored result did not take effect.
             connection.endRenewal();
             storeMetadata(connection, found.expiresAt(), found.issuedToBot());
-            problems.observeCredential(
-                    connection.getKind(), check.workspaceId(), check.token().value(), false);
+            problems.observeCredential(check.workspaceId(), check.fence(), check.askedAt(), false);
             reportExpiring(connection, expiring);
         });
     }
@@ -325,7 +339,8 @@ public class TokenRenewer {
                         check.workspaceId(),
                         check.fence().connectionId(),
                         check.renewal().kind().name() + "_TOKEN_ROTATION_UNCERTAIN",
-                        "Rotation was attempted but its result could not be stored. Verify the token before rotating it again.");
+                        "Rotation was attempted but its result could not be stored. Verify the token before rotating"
+                                + " it again.");
             // Audit a discarded result on its original row, but never mark a replacement credential as broken.
             if (connection.getState() != ConnectionState.ACTIVE
                     || connection.getCredentialsGeneration() != check.fence().credentialGeneration()) return;
@@ -337,8 +352,7 @@ public class TokenRenewer {
                     && connection.getLifecycleGeneration() == check.fence().lifecycleGeneration())
                 storeMetadata(connection, found.expiresAt(), found.issuedToBot());
             if (failure.refused()) {
-                problems.observeCredential(
-                        connection.getKind(), check.workspaceId(), check.token().value(), true);
+                problems.observeCredential(check.workspaceId(), check.fence(), check.askedAt(), true);
             } else if (failure.showExpiring()) {
                 reportExpiring(connection, true);
             }
@@ -388,6 +402,7 @@ public class TokenRenewer {
             TokenRenewal renewal,
             Token token,
             ConnectionFencingToken fence,
+            Instant askedAt,
             @Nullable Instant renewalSentAt) {
         boolean renewing() {
             return renewalSentAt != null;
@@ -395,7 +410,7 @@ public class TokenRenewer {
 
         /** The database stores microseconds, and a later comparison needs the same value. */
         Check sentAt(Instant now) {
-            return new Check(renewal, token, fence, now.truncatedTo(ChronoUnit.MICROS));
+            return new Check(renewal, token, fence, askedAt, now.truncatedTo(ChronoUnit.MICROS));
         }
 
         long workspaceId() {

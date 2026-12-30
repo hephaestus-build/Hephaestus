@@ -431,6 +431,9 @@ import type {
 	GetAccountAiChoiceData,
 	GetAccountAiChoiceErrors,
 	GetAccountAiChoiceResponses,
+	GetActivityBySourceData,
+	GetActivityBySourceErrors,
+	GetActivityBySourceResponses,
 	GetActivityFacetsData,
 	GetActivityFacetsErrors,
 	GetActivityFacetsResponses,
@@ -569,6 +572,12 @@ import type {
 	GetOutlineApiKeyStatusData,
 	GetOutlineApiKeyStatusErrors,
 	GetOutlineApiKeyStatusResponses,
+	GetOutlineComparisonData,
+	GetOutlineComparisonErrors,
+	GetOutlineComparisonResponses,
+	GetOwnActivityBySourceData,
+	GetOwnActivityBySourceErrors,
+	GetOwnActivityBySourceResponses,
 	GetOwnActivityData,
 	GetOwnActivityErrors,
 	GetOwnActivityResponses,
@@ -755,6 +764,12 @@ import type {
 	GetSlackUserPreferencesData,
 	GetSlackUserPreferencesErrors,
 	GetSlackUserPreferencesResponses,
+	GetSourceActivityData,
+	GetSourceActivityErrors,
+	GetSourceActivityResponses,
+	GetSourceActivitySummaryData,
+	GetSourceActivitySummaryErrors,
+	GetSourceActivitySummaryResponses,
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
@@ -764,9 +779,15 @@ import type {
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
+	GetWorkItemData,
+	GetWorkItemErrors,
+	GetWorkItemResponses,
 	GetWorkOptionsData,
 	GetWorkOptionsErrors,
 	GetWorkOptionsResponses,
+	GetWorkSourcesData,
+	GetWorkSourcesErrors,
+	GetWorkSourcesResponses,
 	GetWorkspaceData,
 	GetWorkspaceErrors,
 	GetWorkspaceJoinLinkData,
@@ -989,6 +1010,9 @@ import type {
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListWorkItemsData,
+	ListWorkItemsErrors,
+	ListWorkItemsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -6396,6 +6420,28 @@ export const getWorkspace = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * List workspace contributions by source
+ */
+export const getActivityBySource = <ThrowOnError extends boolean = false>(
+	options: Options<GetActivityBySourceData, ThrowOnError>,
+): RequestResult<GetActivityBySourceResponses, GetActivityBySourceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetActivityBySourceResponses,
+		GetActivityBySourceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/by-source",
+		...options,
+	});
+
+/**
  * List the repositories and teams that activity can be narrowed to
  *
  * The same lists the people read carries, without counting anyone. No period, team or repository changes them.
@@ -6454,6 +6500,28 @@ export const getOwnActivity = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/activity/me",
+		...options,
+	});
+
+/**
+ * List your contributions and open work by source
+ */
+export const getOwnActivityBySource = <ThrowOnError extends boolean = false>(
+	options: Options<GetOwnActivityBySourceData, ThrowOnError>,
+): RequestResult<GetOwnActivityBySourceResponses, GetOwnActivityBySourceErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOwnActivityBySourceResponses,
+		GetOwnActivityBySourceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/activity/me/by-source",
 		...options,
 	});
 
@@ -12195,7 +12263,7 @@ export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>
 	});
 
 /**
- * List the people who opted out of Slack message use
+ * List people whose Slack messages Hephaestus excludes
  */
 export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
 	options: Options<ListSlackOptOutsData, ThrowOnError>,
@@ -12665,5 +12733,123 @@ export const getWorkOptions = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work-options",
+		...options,
+	});
+
+/**
+ * List work by its latest activity in the selected range
+ */
+export const getSourceActivity = <ThrowOnError extends boolean = false>(
+	options: Options<GetSourceActivityData, ThrowOnError>,
+): RequestResult<GetSourceActivityResponses, GetSourceActivityErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetSourceActivityResponses, GetSourceActivityErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/activity",
+			...options,
+		},
+	);
+
+/**
+ * Count activity outside code repositories by source, action and UTC day
+ */
+export const getSourceActivitySummary = <ThrowOnError extends boolean = false>(
+	options: Options<GetSourceActivitySummaryData, ThrowOnError>,
+): RequestResult<GetSourceActivitySummaryResponses, GetSourceActivitySummaryErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetSourceActivitySummaryResponses,
+		GetSourceActivitySummaryErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/activity/summary",
+		...options,
+	});
+
+/**
+ * List work you can read, newest additions first
+ */
+export const listWorkItems = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkItemsData, ThrowOnError>,
+): RequestResult<ListWorkItemsResponses, ListWorkItemsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListWorkItemsResponses, ListWorkItemsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/items",
+		...options,
+	});
+
+/**
+ * Read one item and its related work
+ */
+export const getWorkItem = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkItemData, ThrowOnError>,
+): RequestResult<GetWorkItemResponses, GetWorkItemErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkItemResponses, GetWorkItemErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/items/{itemId}",
+		...options,
+	});
+
+/**
+ * Compare two readable revisions of the same Outline document
+ */
+export const getOutlineComparison = <ThrowOnError extends boolean = false>(
+	options: Options<GetOutlineComparisonData, ThrowOnError>,
+): RequestResult<GetOutlineComparisonResponses, GetOutlineComparisonErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOutlineComparisonResponses,
+		GetOutlineComparisonErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
+		...options,
+	});
+
+/**
+ * List additional sources you can read in this workspace
+ */
+export const getWorkSources = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkSourcesData, ThrowOnError>,
+): RequestResult<GetWorkSourcesResponses, GetWorkSourcesErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkSourcesResponses, GetWorkSourcesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/sources",
 		...options,
 	});

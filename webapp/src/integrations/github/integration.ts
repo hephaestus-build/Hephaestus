@@ -1,5 +1,6 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/github/components/Mark";
+import { people } from "./people";
 import { pullRequest, repository, team } from "./vocabulary";
 
 export const adapter = {
@@ -8,6 +9,7 @@ export const adapter = {
 		{ kind: "scm.pull_request_review", label: "Reviews" },
 		{ kind: "scm.issue", label: "Issues", state: "OPEN" },
 	],
+	people,
 	provider: "GITHUB",
 	publicHost: "github.com",
 	scopeKind: "scm.repository",

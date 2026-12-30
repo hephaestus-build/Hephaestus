@@ -31,7 +31,10 @@ BEGIN
     IF to_regclass('public.stopped_repository') IS NOT NULL THEN
         -- A release that already has the table writes the rows itself.
         INSERT INTO stopped_repository (workspace_id, provider_id, native_id, receipt)
-        SELECT stop.workspace_id, p.id, stop.native_id, stop.receipt::uuid
+        SELECT stop.workspace_id, p.id, stop.native_id,
+               CASE WHEN NOT EXISTS (SELECT FROM information_schema.columns WHERE table_schema='public'
+                                      AND table_name='stopped_repository' AND column_name='connection_id')
+                    THEN stop.receipt::uuid END
         FROM (VALUES (972801, 701, '00000000-0000-4000-8000-000000972811'), (972801, 702, NULL),
                      (972802, 701, '00000000-0000-4000-8000-000000972821')) AS stop(workspace_id, native_id, receipt)
         JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.com';

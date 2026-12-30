@@ -22,9 +22,6 @@ public interface WorkspaceLookup {
 
     Optional<SyncedWorkspace> findBySlug(String slug);
 
-    /** The one workspace that binds the organization. */
-    Optional<SyncedWorkspace> findByOrganization(long organizationId);
-
-    /** The workspaces whose source account has this login, ignoring case. */
-    List<SyncedWorkspace> findByAccountLogin(String accountLogin);
+    /** The organization workspace that takes membership from this connection. */
+    Optional<Long> findRosterWorkspaceId(long connectionId);
 }

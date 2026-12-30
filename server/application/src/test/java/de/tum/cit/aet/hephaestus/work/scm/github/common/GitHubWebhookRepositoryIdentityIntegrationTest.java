@@ -75,7 +75,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         var sibling = repository(github, nativeId + 1, owner + "/sibling");
 
         var context = contexts.forWebhookEvent(
-                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                new Event("github", "fixture", null, Instant.EPOCH, "", null, null),
                 event(sibling.getNativeId(), sibling.getNameWithOwner()));
 
         assertThat(context).hasValueSatisfying(selected -> {
@@ -94,7 +94,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
                 .isEmpty();
 
         var context = contexts.forWebhookEvent(
-                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                new Event("github", "fixture", null, Instant.EPOCH, "", null, null),
                 event(nativeId, foreign.getNameWithOwner()));
 
         assertThat(context)
@@ -109,7 +109,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         assertThat(correct.getId()).isNotEqualTo(foreign.getId());
 
         var context = contexts.forWebhookEvent(
-                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                new Event("github", "fixture", null, Instant.EPOCH, "", null, null),
                 event(correct.getNativeId(), correct.getNameWithOwner()));
 
         assertThat(context).hasValueSatisfying(selected -> {
@@ -123,7 +123,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         var renamed = repository(github, nativeId, owner + "/sibling");
 
         var context = contexts.forWebhookEvent(
-                new Event("github", "fixture", null, Instant.EPOCH, "", null),
+                new Event("github", "fixture", null, Instant.EPOCH, "", null, null),
                 event(renamed.getNativeId(), owner + "/target"));
 
         assertThat(context)
@@ -137,7 +137,8 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
         var renamedAway = repository(github, nativeId, owner + "/target");
 
         var context = contexts.forWebhookEvent(
-                new Event("github", "fixture", null, Instant.EPOCH, "", null), event(nativeId + 1, owner + "/target"));
+                new Event("github", "fixture", null, Instant.EPOCH, "", null, null),
+                event(nativeId + 1, owner + "/target"));
 
         assertThat(context)
                 .as("a delivery for the new repository must not select row %s", renamedAway.getId())

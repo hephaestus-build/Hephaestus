@@ -26,8 +26,11 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCoverEachRegisteredRole() throws ReflectiveOperationException {
-        var suites =
-                discoverSuites(IntegrationManifestContractTest.class, getClass().getPackageName());
+        var suites = discoverSuites(
+                        IntegrationManifestContractTest.class, getClass().getPackageName())
+                .stream()
+                .filter(suite -> !(suite instanceof FixtureManifestContractTest))
+                .toList();
         var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus");
         var deliveries =
                 discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());

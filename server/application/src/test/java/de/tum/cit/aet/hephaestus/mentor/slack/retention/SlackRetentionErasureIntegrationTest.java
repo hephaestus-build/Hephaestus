@@ -153,7 +153,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                     transactions.executeWithoutResult(status -> {
                         assertThat(channels.holdForWrite(ws, "C1")).isPresent();
                         insertMessage(tsOf(reply), root, reply);
-                        slackThreadRepository.upsertOnMessage(ws, "C1", root, tsOf(reply), null);
+                        slackThreadRepository.upsertOnMessage(ws, "T1", "C1", root, tsOf(reply), null);
                     });
                     return true;
                 }));
@@ -238,14 +238,14 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         long threadA = insertThreadWithParticipants(workspace.getId(), "CA", "root-a", 100L, 200L);
         long threadB = insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L);
 
-        int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), 100L);
+        int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 100L);
 
         assertThat(pruned).isEqualTo(1);
         assertThat(participantIds(threadA)).containsExactly(200L);
         // The other tenant's identical member id is untouched.
         assertThat(participantIds(threadB)).containsExactlyInAnyOrder(100L, 300L);
         // Idempotent: removing a member no thread references is a no-op.
-        assertThat(slackThreadRepository.pruneParticipant(workspace.getId(), 999L))
+        assertThat(slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 999L))
                 .isZero();
     }
 
@@ -257,6 +257,7 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
 
     private long insertThread(String channelId, String threadTs, String lastTs) {
         SlackThread thread = new SlackThread();
+        thread.setSlackTeamId("T1");
         thread.setWorkspaceId(workspace.getId());
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);
@@ -277,10 +278,11 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         }
         arr.append('}');
         jdbcTemplate.update(
-                "INSERT INTO slack_thread (workspace_id, slack_channel_id, slack_thread_ts, first_ts, last_ts,"
-                        + " message_count, participant_account_ids, created_at) VALUES (?, ?, ?, ?, ?, 1, ?::bigint[],"
-                        + " now())",
+                "INSERT INTO slack_thread (workspace_id, slack_team_id, slack_channel_id, slack_thread_ts, first_ts,"
+                        + " last_ts, message_count, participant_account_ids, created_at) VALUES (?, ?, ?, ?, ?, ?, 1,"
+                        + " ?::bigint[], now())",
                 workspaceId,
+                "T1",
                 channelId,
                 threadTs,
                 "1700000000.000000",

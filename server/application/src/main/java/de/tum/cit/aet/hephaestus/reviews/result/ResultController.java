@@ -58,6 +58,7 @@ public class ResultController {
         return ResponseEntity.ok(OffsetPageDTO.from(practiceResults));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/{resultId}")
     @Operation(operationId = "getOwnResult", summary = "Get result detail")
     @ApiResponse(
@@ -70,7 +71,10 @@ public class ResultController {
             content = @Content(schema = @Schema(hidden = true)))
     public ResponseEntity<ResultDetailDTO> getPracticeResult(
             WorkspaceContext workspaceContext, @PathVariable UUID resultId) {
-        return ResponseEntity.ok(resultQueryService.ownResult(workspaceContext.id(), resultId));
+        var result = resultQueryService.ownResult(workspaceContext.id(), resultId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new ResultPieces(evidence, workspaceContext.id(), resultId).open(result));
     }
 
     @RateLimited(RateLimit.PROVIDER_CALL)

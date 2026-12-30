@@ -31,8 +31,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.SharedTokens;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenInUseException;
 import de.tum.cit.aet.hephaestus.connections.connection.TokenRenewer;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -118,7 +119,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private StoredConnectionQuery storedConnections;
+    private SyncConnections storedConnections;
 
     @Autowired
     private Workspaces activeWorkspaces;
@@ -211,7 +212,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .doesNotContain(workspace);
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITLAB))
                 .isEmpty();
-        assertThat(syncTargets.isScopeActiveForSync(workspace)).isFalse();
+        assertThat(syncTargets.isScopeActiveForSync(workspace, IntegrationKind.GITLAB))
+                .isFalse();
         // A manual sync is refused before any GitLab call, with the reason in its message.
         assertThatThrownBy(() -> scopeSync.syncWorkspaceNow(workspace, mock(), SyncJobType.RECONCILIATION))
                 .isInstanceOf(IllegalStateException.class)
@@ -224,7 +226,8 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITLAB))
                 .isPresent();
-        assertThat(syncTargets.isScopeActiveForSync(workspace)).isTrue();
+        assertThat(syncTargets.isScopeActiveForSync(workspace, IntegrationKind.GITLAB))
+                .isTrue();
         assertThat(output).contains("Integration credential accepted again: workspaceId=" + workspace + ",");
 
         // GitLab accepted the replacement before it was stored. A later refusal of it is a new incident.
@@ -1015,6 +1018,9 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-" + UUID.randomUUID()));
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 42L, null));
+        ConnectionFixtures.confirmRoot(
+                connection,
+                new Connection.Root(42L, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = repository.save(connection);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace.getId(), IntegrationKind.GITLAB, token);

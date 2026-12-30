@@ -445,10 +445,8 @@ export const RestrictedMember = meta.story({
 			canvas.getByRole("button", { name: /Events for.*Approved.*Chen Wei/u }),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Events for/u }));
-		const actor = await canvas.findByRole("link", { name: /Chen Wei/u });
-		const address = new URL(actor.getAttribute("href") ?? "", window.location.href);
-		await expect(address.searchParams.get("source")).toBe("GITLAB/gitlab.example.com");
-		await expect(address.pathname).toBe(`/w/atlas/people/${chen.id}`);
+		await expect(canvas.queryByRole("link", { name: /Chen Wei/u })).toBeNull();
+		await expect(canvas.getAllByText(/Chen Wei/u)[0]).toBeVisible();
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 	},
 });

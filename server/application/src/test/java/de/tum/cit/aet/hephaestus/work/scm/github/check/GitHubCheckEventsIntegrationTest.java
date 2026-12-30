@@ -165,12 +165,12 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRecordACommitStatusWithoutUndoingAFailedSuite() throws Exception {
+    void shouldKeepTheStatusPendingOrFailedWhenNoConnectionCanReadTheRollup() throws Exception {
         PullRequest pr = persistPullRequest(9, CHECKED_SHA);
 
         handleIn(workspaceId, statusHandler, load("status", GitHubStatusEventDTO.class));
         assertThat(pullRequestRepository.findById(pr.getId()).orElseThrow().getHeadCheckState())
-                .isEqualTo(CheckState.SUCCESS);
+                .isEqualTo(CheckState.PENDING);
 
         handleIn(workspaceId, checkSuiteHandler, load("check_suite.completed", GitHubCheckSuiteEventDTO.class));
         handleIn(workspaceId, statusHandler, load("status", GitHubStatusEventDTO.class));
@@ -188,6 +188,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         var handler = new GitHubStatusEventHandler(
                 contextFactory,
                 headCheckProcessor,
+                mock(GitHubPullRequestSyncService.class),
                 pullRequestRepository,
                 checkRuns,
                 checkRunsRecorder,

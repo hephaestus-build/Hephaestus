@@ -173,10 +173,10 @@ final class IssueReferences {
         }
     }
 
-    List<UnreadIssue> record(ObjectNode root, RepositoryMonitorQuery monitors, long workspaceId) {
+    List<UnreadIssue> record(ObjectNode root, RepositoryMonitorQuery monitors, long workspaceId, long connectionId) {
         if (links.isEmpty()) return List.of();
         var connected = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-        connected.addAll(monitors.monitoredPaths(workspaceId));
+        connected.addAll(monitors.monitoredPaths(workspaceId, connectionId));
         var shown = root.putArray("otherRepositories");
         if (links.size() > LIMIT) root.put("otherRepositoriesOmitted", links.size() - LIMIT);
         return links.values().stream()

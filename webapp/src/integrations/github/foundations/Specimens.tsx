@@ -102,6 +102,7 @@ export function ButtonExamples() {
 }
 export function ButtonSizes() {
 	const [expanded, setExpanded] = useState(false);
+	const toggleNotes = () => setExpanded(!expanded);
 	return (
 		<Collapsible open={expanded} onOpenChange={setExpanded} className={cn(s.base, s.stack)}>
 			<div className={s.group}>
@@ -111,11 +112,15 @@ export function ButtonSizes() {
 						size={size}
 						icon={NoteIcon}
 						label={expanded ? "Hide notes" : "Show notes"}
-						disclosure
+						onPress={toggleNotes}
 					/>
 				))}
 				<Button label="Clear notes" variant="danger" disabled />
-				<Button label={expanded ? "Close notes" : "View notes"} variant="outline" disclosure />
+				<Button
+					label={expanded ? "Close notes" : "View notes"}
+					variant="outline"
+					onPress={toggleNotes}
+				/>
 				<Button
 					label={expanded ? "Collapse notes" : "Expand notes"}
 					icon={expanded ? ChevronUpIcon : ChevronDownIcon}

@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestCo
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -52,6 +53,9 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProductFeedbackRepository feedback;
+
+    @Autowired
+    private ReportDeletion erasure;
 
     @Autowired
     private AccountRepository accounts;
@@ -199,7 +203,7 @@ class ProductFeedbackEmailIntegrationTest extends BaseIntegrationTest {
                 admin.markDeleted();
             }
             case "unverified" -> admin.setPrimaryEmailVerifiedAt(null);
-            case "source-erased" -> feedback.deleteById(item.getId());
+            case "source-erased" -> erasure.eraseAccount(Objects.requireNonNull(item.getAccountId()));
             default -> throw new IllegalArgumentException(change);
         }
         accounts.save(admin);

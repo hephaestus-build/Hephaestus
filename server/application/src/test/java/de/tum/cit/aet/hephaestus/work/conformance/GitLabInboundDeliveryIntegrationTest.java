@@ -4,11 +4,11 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.text.ParseException;
 import java.util.Map;
@@ -54,7 +55,11 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String origin = gitLab.defaultServerUrl();
-        return connection(workspace, new GitLabConfig(origin, GROUP, null));
+        var connection = connection(workspace, new GitLabConfig(origin, GROUP, null));
+        ConnectionFixtures.confirmRoot(
+                connection,
+                new Connection.Root(GROUP, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
+        return connection;
     }
 
     @Override
@@ -95,9 +100,11 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         var workspace = workspace(connection);
         long nativeId = Objects.requireNonNull(workspace.getId());
         String path = workspace.getAccountLogin() + "/app";
-        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, path, nativeId));
-        var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, gitLab.defaultServerUrl()));
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace, Objects.requireNonNull(connection.getId()), path, nativeId));
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, gitLab.defaultServerUrl())
+                .orElseThrow();
         return MilestoneChange.inRepository(
                 jdbc,
                 repositories,

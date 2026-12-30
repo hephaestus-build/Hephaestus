@@ -1,55 +1,30 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
-import java.util.LinkedHashSet;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Stream;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Query;
 
-/**
- * The mirrored repositories that a workspace uses, for its erasure: the ones that it monitors and the ones that it only
- * keeps indexed, as it does for a stopped GitLab project. A monitor finds its repository by the provider's id, because
- * a project can move before its row records the new path.
- */
-@Component
-@RequiredArgsConstructor
-class WorkspaceMirrorSources {
-    private final RepositoryMonitorSources monitors;
-    private final RepositoryRepository repositories;
-    private final RecordedConnections connections;
-    private final IdentityProviderLookup providers;
+/** A purge includes stopped projects with live items and monitors left by a disconnected source. */
+interface WorkspaceMirrorSources extends org.springframework.data.repository.Repository<Repository, Long> {
 
-    /** What the workspace uses through any of its connections, also through one that ended before its purge. */
-    List<Long> of(long workspaceId) {
-        return usedThrough(workspaceId, connections.findAll(workspaceId).stream());
-    }
+    @Query(
+            value = "SELECT organization_id FROM workspace_organization WHERE workspace_id = :workspaceId",
+            nativeQuery = true)
+    List<Long> organizationIds(long workspaceId);
 
-    /** What the workspace uses through this connection, also after the connection ended. */
-    List<Long> of(WorkspaceConnectionRef ref) {
-        return usedThrough(ref.workspaceId(), connections.find(ref.workspaceId(), ref.connectionId()).stream());
-    }
-
-    private List<Long> usedThrough(long workspaceId, Stream<RecordedConnection> sources) {
-        Set<Long> nativeIds = monitors.monitoredNativeIds(workspaceId);
-        Set<Long> used = new LinkedHashSet<>();
-        sources.map(this::providerOf)
-                .flatMap(Optional::stream)
-                .distinct()
-                .forEach(providerId -> used.addAll(repositories.findIdsByProvider(providerId, nativeIds)));
-        used.addAll(repositories.findIndexedRepositoryIds(workspaceId));
-        return List.copyOf(used);
-    }
-
-    private Optional<Long> providerOf(RecordedConnection source) {
-        return providers.findId(IdentityProviderType.valueOf(source.kind().name()), source.serverUrl());
-    }
+    /** A null connection selects the whole workspace. Paths can change before either copy records the rename. */
+    @Query(value = """
+            SELECT r.id FROM repository_to_monitor m JOIN repository r
+              ON r.provider_id = m.provider_id AND r.native_id = m.native_id
+            WHERE m.workspace_id = :workspaceId
+              AND (CAST(:connectionId AS bigint) IS NULL OR m.connection_id = :connectionId)
+            UNION
+            SELECT i.source_id FROM item i
+            WHERE i.workspace_id = :workspaceId
+              AND (CAST(:connectionId AS bigint) IS NULL OR i.connection_id = :connectionId)
+              AND i.kind = 'scm.repository' AND i.parent_id IS NULL AND i.source_id IS NOT NULL AND i.removed_at IS NULL
+            ORDER BY id
+            """, nativeQuery = true)
+    List<Long> repositoryIds(long workspaceId, @Nullable Long connectionId);
 }

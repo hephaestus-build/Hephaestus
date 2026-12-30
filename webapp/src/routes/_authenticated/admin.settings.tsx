@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	useInfiniteQuery,
+	useIsMutating,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {
 	ArchiveRestore,
@@ -10,9 +16,10 @@ import {
 	Radio,
 	Volume2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { SettingsSections } from "@/components/patterns/page/SettingsSections";
+import { filedUnder } from "@/hooks/use-pending-mutation-ids";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
@@ -34,9 +41,7 @@ import {
 	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
 	getPublicActivityPolicyOptions,
-	getPublicUsagePolicyOptions,
 	getPublicUsagePolicyQueryKey,
-	getPublicUsageQueryKey,
 	listWorkspacesQueryKey,
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
@@ -65,7 +70,10 @@ import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/admin/instance/InstancePublicUsageCard";
-import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import {
+	publicUsagePolicyOptions,
+	publicUsageSaved,
+} from "@/areas/operations/hooks/use-public-usage-published";
 import {
 	InstancePublicActivityCard,
 	type InstancePublicActivityState,
@@ -90,6 +98,7 @@ import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/i
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
+const SAVE_USAGE = ["updatePublicUsagePolicy"];
 const RESTORE_SENDS_PAGE = 50;
 
 /** The entity tag of silent mode has no order, so the time of the change tells which state is newer. */
@@ -420,22 +429,22 @@ function WorkspaceSettingsPage() {
 		publicAddress = { status: "error", error: addressQuery.error, ...retryAddress };
 	}
 
-	const usagePolicyOptions = getPublicUsagePolicyOptions();
+	const usagePolicyOptions = publicUsagePolicyOptions();
 	const usagePolicyQuery = useQuery(usagePolicyOptions);
 	useQueryReadRefusal(
 		usagePolicyOptions.queryKey,
 		usagePolicyQuery.isError,
 		usagePolicyQuery.error,
 	);
+	const savingUsage = useIsMutating({ mutationKey: SAVE_USAGE }) > 0;
 	const usagePolicyMutation = useMutation({
-		...updatePublicUsagePolicyMutation(),
+		...filedUnder(SAVE_USAGE, updatePublicUsagePolicyMutation()),
 		onSuccess: (data) => {
 			// The answer of the write is the confirmed setting, even if the read after it fails. The switch is free
 			// again as soon as the write settles; the read after it runs in the background.
+			publicUsageSaved(queryClient, data.allowed);
 			queryClient.setQueryData(getPublicUsagePolicyQueryKey(), data);
-			setPublicUsagePublished(data.allowed);
 			toast.success(data.allowed ? "The Statistics page is on" : "The Statistics page is off");
-			void queryClient.invalidateQueries({ queryKey: getPublicUsageQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: getPublicUsagePolicyQueryKey() });
 		},
 		onError: (error) => {
@@ -453,19 +462,12 @@ function WorkspaceSettingsPage() {
 		usagePolicyQuery.isError && !problemIsRetryable(usagePolicyQuery.error)
 			? undefined
 			: usagePolicyQuery.data;
-	// A read of the policy is a newer answer than the page load: the footer link follows it.
-	const usagePolicyAllowed = usagePolicyQuery.isSuccess ? usagePolicyQuery.data.allowed : undefined;
-	useEffect(() => {
-		if (usagePolicyAllowed !== undefined) {
-			setPublicUsagePublished(usagePolicyAllowed);
-		}
-	}, [usagePolicyAllowed]);
 	let publicUsage: InstancePublicUsageState = { status: "loading" };
 	if (usagePolicy !== undefined) {
 		publicUsage = {
 			status: "ready",
 			allowed: usagePolicy.allowed,
-			pending: usagePolicyMutation.isPending,
+			pending: savingUsage,
 			refreshFailure: usagePolicyQuery.isError
 				? {
 						error: usagePolicyQuery.error,

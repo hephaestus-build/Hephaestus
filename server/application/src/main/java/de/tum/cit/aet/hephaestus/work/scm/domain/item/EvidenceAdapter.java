@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.Objects;
@@ -49,9 +48,22 @@ class EvidenceAdapter implements Evidence {
     }
 
     @Override
+    public @Nullable String reviewedHead(String kind, String version, @Nullable String baseVersion) {
+        if (baseVersion == null || !version.startsWith(kind + ":")) return null;
+        try {
+            return ScmVersion.parse(new ItemVersion(version, baseVersion))
+                    .map(ScmVersion.Parsed::head)
+                    .orElse(null);
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    @Override
     public Optional<Place> place(long workspaceId, long itemId, String version, @Nullable String baseVersion) {
         return monitored(workspaceId, itemId)
                 .map(found -> new Place(
+                        Objects.requireNonNull(found.item().connectionId()),
                         found.manifest().kind().name(),
                         found.serverUrl(),
                         found.subject(),
@@ -68,6 +80,7 @@ class EvidenceAdapter implements Evidence {
             var item = found.item();
             var author = found.work().getAuthor();
             return new Work(
+                    Objects.requireNonNull(item.connectionId()),
                     found.target(),
                     found.serverUrl(),
                     found.repository().getNameWithOwner(),
@@ -80,21 +93,21 @@ class EvidenceAdapter implements Evidence {
     }
 
     private Optional<Monitored> monitored(long workspaceId, long itemId) {
-        try {
-            return items.find(workspaceId, itemId).flatMap(this::monitored);
-        } catch (ItemCaptureException unavailable) {
-            return Optional.empty();
-        }
+        return items.find(workspaceId, itemId).flatMap(this::monitored);
     }
 
     private Optional<Monitored> monitored(ItemRef item) {
         var work = stored(item).filter(found -> found.getDeletedAt() == null).orElse(null);
         var repository = work == null ? null : work.getRepository();
-        if (work == null || repository == null || !repositories.isMonitored(item.workspaceId(), repository.getId()))
+        Long connection = item.connectionId();
+        if (work == null
+                || repository == null
+                || connection == null
+                || !repositories.isMonitoredOnConnection(item.workspaceId(), connection, repository.getId()))
             return Optional.empty();
         return providers.findById(repository.getProviderId()).flatMap(instance -> {
             var provider = IntegrationKind.of(instance.type());
-            if (provider == null) return Optional.empty();
+            if (provider == null || !provider.name().equals(item.sourceTool())) return Optional.empty();
             return ScmManifest.find(manifests, provider)
                     .map(manifest -> new Monitored(item, work, repository, manifest, instance.serverUrl()));
         });
@@ -108,7 +121,8 @@ class EvidenceAdapter implements Evidence {
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST))
             return pullRequests.findByIdWithAuthorAndRepository(sourceId);
         if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
-            var parent = items.parent(item, ScmItemEvents.PULL_REQUEST);
+            var parent = items.findParent(item, ScmItemEvents.PULL_REQUEST).orElse(null);
+            if (parent == null) return Optional.empty();
             return reviews.findById(sourceId)
                     .map(PullRequestReview::getPullRequest)
                     .filter(work -> Objects.equals(parent.sourceId(), work.getId()));

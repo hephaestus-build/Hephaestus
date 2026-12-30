@@ -115,25 +115,32 @@ public class IssueDetailSource implements ContentSource {
         ObjectNode root = objectMapper.createObjectNode();
         root.put("readAt", Instant.now().toString());
         root.put("providerFreshness", "UNKNOWN");
-        Optional<ScmConversationWorkQuery.Actors> actors = work.actors(workspaceId, accountId);
-        // A list: two monitor rows with one path would make a single-result query throw.
-        Optional<Issue> found = actors.filter(scope -> !scope.userIds().isEmpty())
+        record Match(ScmConversationWorkQuery.Actors scope, Issue issue) {}
+        var matches = work.actors(workspaceId, accountId).stream()
+                .filter(scope -> !scope.userIds().isEmpty())
                 .flatMap(scope -> queryRepository
                         .findOwnIssueOnInstance(
                                 workspaceId, scope.userIds(), scope.providerId(), scope.confirmed(), issueId)
                         .stream()
-                        .findFirst());
-        if (actors.isEmpty() || found.isEmpty()) {
+                        .map(issue -> new Match(scope, issue)))
+                .toList();
+        if (matches.size() != 1) {
             root.put("status", "NOT_FOUND");
             root.put(
                     "reason",
-                    "Hephaestus can show no issue with that sourceId in this workspace. It shows one that this developer "
-                            + "authored, or one assigned to them in a repository that they are confirmed to read. Copy "
-                            + "the resource of an issue in recent_authored_work.json, workspace.json or activity.json.");
+                    "Hephaestus can show no issue with that sourceId in this workspace. It shows one that this"
+                            + " developer authored, or one assigned to them in a repository that they are confirmed to"
+                            + " read. Copy the resource of an issue in recent_authored_work.json, workspace.json or"
+                            + " activity.json.");
             return root;
         }
         root.put("coverage", ConversationWorkQuery.CONFIRMED_ONLY);
-        describe(root.putObject("issue"), workspaceId, actors.get(), found.get(), held);
+        describe(
+                root.putObject("issue"),
+                workspaceId,
+                matches.getFirst().scope(),
+                matches.getFirst().issue(),
+                held);
         return root;
     }
 

@@ -55,7 +55,7 @@ public record PublicActivityPersonDetailDTO(
                         .toList(),
                 detail.repositories().stream()
                         .map(repository -> new PublicActivityPersonRepositoryDTO(
-                                Long.toString(repository.repository().id()),
+                                repository.repository().key(),
                                 new PublicActivityRepositoryDTO(
                                         repository.repository().key(),
                                         repository.repository().reference()),

@@ -47,6 +47,9 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
     private SyncJobService jobs;
 
     @Autowired
+    private SyncRequests requests;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -91,10 +94,12 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         Repository repository = repository(kind, server);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
-        var sync = jobs.beginJob(request(workspaceId, kind));
+        var sync = requests.request(request(workspaceId, kind), null).orElseThrow();
         var bodyFinished = new AtomicBoolean();
 
-        jobs.executeBody(sync, handle -> {
+        var claimed = Objects.requireNonNull(transactions.execute(
+                status -> jobs.claim(sync.getId(), connection(workspaceId).getLifecycleGeneration())));
+        jobs.runClaimed(claimed, handle -> {
             var grant = sourceWrites.begin(workspaceId, kind);
             sourceWrites.write(grant, () -> repositories.save(repository));
 
@@ -112,7 +117,7 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(monitors.findByWorkspaceId(workspaceId)).isEmpty();
         assertThat(repositories.findIdsByProvider(repository.getProviderId(), Set.of(repository.getNativeId())))
                 .isEmpty();
-        assertThat(jobRows.findById(sync.job().getId()).orElseThrow().getStatus())
+        assertThat(jobRows.findById(sync.getId()).orElseThrow().getStatus())
                 .as("the late outcome of the runner does not replace the end")
                 .isEqualTo(SyncJobStatus.CANCELLED);
     }
@@ -124,7 +129,7 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
         String server = IntegrationKind.GITHUB.equals(kind) ? GITHUB : "https://" + UUID.randomUUID() + ".example.test";
         long workspaceId =
                 Objects.requireNonNull(connectedWorkspace(kind, server).getId());
-        var before = jobs.beginJob(request(workspaceId, kind));
+        var before = requests.request(request(workspaceId, kind), null).orElseThrow();
 
         var active = connection(workspaceId);
         var stale = new ConnectionAccessRestoredEvent(
@@ -133,19 +138,17 @@ class SyncDuringDisconnectIntegrationTest extends BaseIntegrationTest {
                 active.getId(), workspaceId, kind, active.getLifecycleGeneration() + 1, false);
         transactions.executeWithoutResult(tx -> {
             ConnectionFixtures.end(connectionLifecycle, active);
-            assertThat(jobRows.findById(before.job().getId()).orElseThrow().getStatus())
+            assertThat(jobRows.findById(before.getId()).orElseThrow().getStatus())
                     .isEqualTo(SyncJobStatus.CANCELLED);
             events.publishEvent(ended);
         });
         ConnectionFixtures.connect(connectionLifecycle, connection(workspaceId));
-        assertThat(jobs.beginJob(request(workspaceId, kind), stale)).isEmpty();
-        var after = jobs.beginJob(request(workspaceId, kind));
+        assertThat(requests.request(request(workspaceId, kind), stale)).isEmpty();
+        var after = requests.request(request(workspaceId, kind), null).orElseThrow();
         transactions.executeWithoutResult(tx -> events.publishEvent(ended));
 
-        assertThat(jobRows.findById(before.job().getId()).orElseThrow().getStatus())
-                .isEqualTo(SyncJobStatus.CANCELLED);
-        assertThat(jobRows.findById(after.job().getId()).orElseThrow().getStatus())
-                .isEqualTo(SyncJobStatus.PENDING);
+        assertThat(jobRows.findById(before.getId()).orElseThrow().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+        assertThat(jobRows.findById(after.getId()).orElseThrow().getStatus()).isEqualTo(SyncJobStatus.PENDING);
     }
 
     private Workspace connectedWorkspace(IntegrationKind kind, String server) {

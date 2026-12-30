@@ -265,9 +265,8 @@ public class WorkspaceContextFilter implements Filter {
 
             WorkspaceContextHolder.setContext(context);
 
-            // Pin the verified actor id.
-            resolveWorkspaceIdentity(workspace, currentUsers, membership.memberUserIds())
-                    .ifPresent(user -> CurrentScmIdentityHolder.set(user.actorId(), membership.memberUserIds()));
+            var actor = resolveWorkspaceIdentity(workspace, currentUsers, membership.memberUserIds());
+            CurrentScmIdentityHolder.set(actor.map(ActorProfile::actorId).orElse(null), membership.memberUserIds());
 
             log.debug("Set workspace context: workspaceId={}, roles={}", context.id(), context.roles());
 

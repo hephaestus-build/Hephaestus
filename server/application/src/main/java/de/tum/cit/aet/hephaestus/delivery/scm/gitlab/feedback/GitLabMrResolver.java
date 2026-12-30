@@ -27,8 +27,8 @@ class GitLabMrResolver {
         this.gitlab = gitlab;
     }
 
-    MrInfo resolve(long scopeId, String projectPath, int mrIid) {
-        ClientGraphQlResponse response = gitlab.ofWorkspace(scopeId)
+    MrInfo resolve(long scopeId, long connectionId, String projectPath, int mrIid) {
+        ClientGraphQlResponse response = gitlab.ofWorkspace(scopeId, connectionId)
                 .graphQl(GRAPHQL_TIMEOUT)
                 .documentName("GetMergeRequestGlobalId")
                 .variable("fullPath", projectPath)

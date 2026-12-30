@@ -76,10 +76,11 @@ final class AnswerComparison implements ExchangeFilterFunction {
                 .flatMap(JsonNode::valueStream)
                 .map(part -> part.path("$ref").asString(""))
                 .collect(Collectors.toSet());
+        // Bind before closing so that a tagged union evaluates the properties of its selected variant.
+        for (JsonNode variants : document.findParents("discriminator")) bindVariants((ObjectNode) variants);
         for (var component : components.path("schemas").properties()) {
             if (!extended.contains(SCHEMAS + component.getKey())) close((ObjectNode) component.getValue());
         }
-        for (JsonNode variants : document.findParents("discriminator")) bindVariants((ObjectNode) variants);
         for (var path : document.path("paths").properties()) {
             for (var operation : path.getValue().properties()) {
                 operations.add(new Operation(

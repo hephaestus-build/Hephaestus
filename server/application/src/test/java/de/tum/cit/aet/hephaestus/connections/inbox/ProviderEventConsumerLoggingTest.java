@@ -67,12 +67,13 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var failure = new DataAccessResourceFailureException(CANARY, sql);
         var store = mock(ProviderEventStore.class);
         var failures = mock(ProviderEventErrorHandler.class);
-        var dispatcher = mock(ProviderEventHandlerResolver.class);
         EventHandler handler = mock();
         when(handler.tool()).thenReturn("github");
-        when(handler.eventName()).thenReturn("message");
+        when(handler.eventName()).thenReturn("repository.message");
+        when(handler.isEnabled()).thenReturn(true);
+        var dispatcher = new ProviderEventHandlerResolver(
+                new ProviderEventHandlerRegistry(List.of(handler)), EventTraceContexts.subjects());
         String subject = "github.private.repository.message";
-        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
         doThrow(failure).when(handler).handle(any(), any());
         var claimed = new ProviderEventStore.Claimed(
                 1234L,
@@ -115,6 +116,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         assertThat(fields)
                 .containsEntry("event.name", "integration.event.attempt_failed")
                 .containsEntry("integration.operation", "handle")
+                .containsEntry("integration.route", "github.message")
                 .containsEntry("integration.event.id", claimed.id())
                 .containsEntry("workspace.id", claimed.workspaceId());
         assertThat(fields.toString()).doesNotContain(CANARY, subject);

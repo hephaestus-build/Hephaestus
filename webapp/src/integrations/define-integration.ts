@@ -10,6 +10,7 @@ import type {
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { NativeProps } from "./native";
+import type { PeopleAdapter } from "./places/people";
 
 export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
 export type PieceId = `${Prefix}-${number}`;
@@ -69,6 +70,7 @@ export interface ActivityMeasure {
 
 export interface LibraryAdapter {
 	activityMeasures?: readonly ActivityMeasure[];
+	people?: PeopleAdapter;
 	order?: number;
 	/** Public pages have no workspace options. These labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;

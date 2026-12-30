@@ -211,16 +211,17 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
           AND m.left_at IS NULL AND m.hidden = false
           AND (:anyAiChoice OR NOT a.refuses_ai)
           AND a.status IN ('ACTIVE', 'UNCLAIMED')
-          AND (CAST(:providerId AS bigint) IS NULL OR EXISTS (
+          AND (:withoutSources OR EXISTS (
               SELECT FROM person_view p
-              WHERE p.account_id = m.account_id AND p.provider_id = :providerId AND p.link_stands))
+              WHERE p.account_id = m.account_id AND p.provider_id IN (:providerIds) AND p.link_stands))
         """, nativeQuery = true)
     Set<Long> findEligibleAccountIds(
             @Param("workspaceId") long workspaceId,
             @Param("accountIds") Collection<Long> accountIds,
             @Param("allAccounts") boolean allAccounts,
             @Param("anyAiChoice") boolean anyAiChoice,
-            @Param("providerId") @Nullable Long providerId);
+            @Param("withoutSources") boolean withoutSources,
+            @Param("providerIds") Collection<Long> providerIds);
 
     @Modifying
     @WorkspaceAgnostic("Account absorption spans workspaces")

@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.action.SlackAnswerDeletions;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -216,6 +217,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
                 context.getBean(SlackAnswerDeletions.class),
                 slack,
                 channels,
+                context.getBean(SlackMessageRepository.class),
                 consent,
                 participants,
                 conversationIngestEnabled);
@@ -248,8 +250,8 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
 
     private String answerState(UUID id) {
         return Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT wanted || '/' || state || '/' || coalesce(slack_retry_block, '-') FROM agent_action WHERE id = ?
-                """, String.class, id));
+            SELECT wanted || '/' || state || '/' || coalesce(slack_retry_block, '-') FROM agent_action WHERE id = ?
+            """, String.class, id));
     }
 
     @Test
@@ -370,7 +372,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         jdbc.update(
                 "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE slack_channel_id = 'CSHARED'");
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        decisions.decide(workspaceId, ACTOR, true, Instant.now().minusSeconds(30));
+        decisions.decide(workspaceId, TEAM, ACTOR, true, Instant.now().minusSeconds(30));
         String after = SlackTs.ofInstant(Instant.now());
 
         accept(channelDelivery("EvRefused", "CSHARED", message(after)));
@@ -392,7 +394,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldStoreAnEditOfAnEarlierMessageWhenItsAuthorAllowsTheirMessagesAgain() throws Exception {
         seedChannel("CAGAIN", ConsentState.ACTIVE);
         String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
-        decisions.decide(workspaceId, ACTOR, false, Instant.now().minusSeconds(30));
+        decisions.decide(workspaceId, TEAM, ACTOR, false, Instant.now().minusSeconds(30));
 
         accept(channelDelivery("EvBeforeTheChoice", "CAGAIN", message(before)));
         accept(channelDelivery("EvEditAfterTheChoice", "CAGAIN", edit(before, ACTOR)));
@@ -420,9 +422,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(deliveries("EvUnnamedEdit")).isZero();
         assertThat(mapper.readTree(Objects.requireNonNull(payload("EvApp"))))
                 .isEqualTo(mapper.readTree("""
-                {"team_id":"TMENTOR","event":{"type":"message","channel":"CNOBODY","channel_type":"channel",
-                 "ts":"%s","bot_id":"BOTHER"}}
-                """.formatted(ts)));
+                    {"team_id":"TMENTOR","event":{"type":"message","channel":"CNOBODY","channel_type":"channel",
+                     "ts":"%s","bot_id":"BOTHER"}}
+                    """.formatted(ts)));
     }
 
     @Test
@@ -441,16 +443,16 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(channelDelivery("EvEdit", "CFIELDS", edited));
 
         assertThat(mapper.readTree(Objects.requireNonNull(payload("EvReply")))).isEqualTo(mapper.readTree("""
-                {"team_id":"TMENTOR","event":{"type":"message","subtype":"thread_broadcast","channel":"CFIELDS",
-                 "channel_type":"channel","ts":"%s","thread_ts":"%s","user":"UASKER","text":"%s"}}
-                """.formatted(
+            {"team_id":"TMENTOR","event":{"type":"message","subtype":"thread_broadcast","channel":"CFIELDS",
+             "channel_type":"channel","ts":"%s","thread_ts":"%s","user":"UASKER","text":"%s"}}
+            """.formatted(
                         ts, root, message(ts).path("text").asString())));
         String editedAt = edited.path("message").path("edited").path("ts").asString();
         assertThat(mapper.readTree(Objects.requireNonNull(payload("EvEdit"))))
                 .isEqualTo(mapper.readTree("""
-                {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_changed","channel":"CFIELDS",
-                 "channel_type":"channel","message":{"edited":{"ts":"%s"},"ts":"%s","user":"UASKER","text":"new words"}}}
-                """.formatted(editedAt, ts)));
+                    {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_changed","channel":"CFIELDS",
+                     "channel_type":"channel","message":{"edited":{"ts":"%s"},"ts":"%s","user":"UASKER","text":"new words"}}}
+                    """.formatted(editedAt, ts)));
     }
 
     @Test
@@ -581,9 +583,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
         accept(channelDelivery("EvNeverDelete", "CNEVER", deletion(ts)));
 
         var expected = mapper.readTree("""
-                {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
-                 "channel":"CONCE","deleted_ts":"%s"}}
-                """.formatted(ts));
+            {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
+             "channel":"CONCE","deleted_ts":"%s"}}
+            """.formatted(ts));
         assertThat(mapper.readTree(Objects.requireNonNull(payload("EvOnceDelete"))))
                 .isEqualTo(expected);
         assertThat(jdbc.queryForObject(
@@ -702,7 +704,7 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void seedChannel(String channelId, ConsentState state) {
-        new SlackThreadTestSupport(jdbc).seedChannel(workspaceId, TEAM, channelId, state.name());
+        new SlackThreadTestSupport(jdbc, connectionId).seedChannel(workspaceId, TEAM, channelId, state.name());
     }
 
     private byte[] channelDelivery(String eventId, String channelId, ObjectNode event) {
@@ -754,9 +756,9 @@ class SlackMessageAdmissionIntegrationTest extends AbstractWorkspaceIntegrationT
     private byte[] channelEvent(String eventId, String type, String channelId) {
         return mapper.writeValueAsBytes(
                 mapper.readTree("""
-                {"type":"event_callback","team_id":"%s","event_id":"%s",
-                 "event":{"type":"%s","channel":"%s","user":"UHEPHAESTUS","event_ts":"%s"}}
-                """.formatted(TEAM, eventId, type, channelId, SlackTs.ofInstant(Instant.now()))));
+                    {"type":"event_callback","team_id":"%s","event_id":"%s",
+                     "event":{"type":"%s","channel":"%s","user":"UHEPHAESTUS","event_ts":"%s"}}
+                    """.formatted(TEAM, eventId, type, channelId, SlackTs.ofInstant(Instant.now()))));
     }
 
     /** The receiver as the webhook pipeline calls it after it verified the signature. */

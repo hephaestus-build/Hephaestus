@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.EvidencePiece.UNAVAILABLE;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.dto.EvidenceCitationDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
@@ -71,7 +72,24 @@ public class OpenEvidence {
     @Transactional(propagation = Propagation.NEVER)
     public EvidencePiece own(
             long workspaceId, UUID id, Piece piece, int index, @Nullable UUID problemId, boolean discussion) {
-        Supplier<@Nullable Selection> select = () -> select(workspaceId, id, piece, index, problemId, discussion);
+        return open(workspaceId, id, new Position(piece, index, problemId, discussion, null));
+    }
+
+    private record Position(
+            Piece piece,
+            int index,
+            @Nullable UUID problemId,
+            boolean discussion,
+            @Nullable EvidenceCitationDTO expected) {}
+
+    @Transactional(propagation = Propagation.NEVER)
+    public EvidencePiece inline(
+            long workspaceId, UUID id, Piece piece, int index, @Nullable UUID problemId, EvidenceCitationDTO expected) {
+        return open(workspaceId, id, new Position(piece, index, problemId, false, expected));
+    }
+
+    private EvidencePiece open(long workspaceId, UUID id, Position position) {
+        Supplier<@Nullable Selection> select = () -> select(workspaceId, id, position);
         Supplier<EvidencePiece> finish = snapshot.read(() -> {
             var selected = select.get();
             if (selected == null) return () -> UNAVAILABLE;
@@ -87,14 +105,17 @@ public class OpenEvidence {
             }
             if (!(selected.owner() instanceof EvidenceReader.Local local)) return () -> UNAVAILABLE;
             var opened = local.read(selected.request());
-            var answer = piece == Piece.COMMENT ? comment(id, selected, opened) : opened;
+            var answer = position.piece() == Piece.COMMENT ? comment(id, selected, opened) : opened;
             return () -> answer;
         });
         return finish.get();
     }
 
-    private @Nullable Selection select(
-            long workspaceId, UUID id, Piece piece, int index, @Nullable UUID problemId, boolean discussion) {
+    private @Nullable Selection select(long workspaceId, UUID id, Position position) {
+        var piece = position.piece();
+        var index = position.index();
+        var problemId = position.problemId();
+        var discussion = position.discussion();
         long reader = developer.currentDeveloperIdElseThrow();
         var result = results.findShown(id, workspaceId).orElse(null);
         if (result == null
@@ -117,7 +138,7 @@ public class OpenEvidence {
                 || version.length() > 1024) return null;
         var owners = readers.stream().filter(r -> r.supports(item.kind())).toList();
         if (owners.size() != 1) return null;
-        var citation = citation(result, piece, index, problemId);
+        var citation = citation(result, position);
         if (citation == null && ((piece != Piece.HEADER && piece != Piece.COMMENT) || index != 0 || discussion))
             return null;
         var capture =
@@ -159,8 +180,10 @@ public class OpenEvidence {
                 copy.sentAt());
     }
 
-    private EvidenceReader.@Nullable Citation citation(
-            Result result, Piece piece, int index, @Nullable UUID problemId) {
+    private EvidenceReader.@Nullable Citation citation(Result result, Position position) {
+        var piece = position.piece();
+        var index = position.index();
+        var problemId = position.problemId();
         var evidence = result.getEvidence();
         var example = result.getExample();
         JsonNode node = switch (piece) {
@@ -182,6 +205,10 @@ public class OpenEvidence {
                 || !CitationVerification.isVerified(
                         JsonNodeFactory.instance.arrayNode().add(node))) return null;
         try {
+            // Older problems can contain entries that the presentation omitted. A position alone
+            // cannot prove that the opened text belongs beside the displayed quotation.
+            if (position.expected() != null
+                    && !position.expected().equals(json.treeToValue(node, EvidenceCitationDTO.class))) return null;
             var c = json.treeToValue(node, EvidenceCitation.class);
             if (c == null
                     || c.sourceKind() == null

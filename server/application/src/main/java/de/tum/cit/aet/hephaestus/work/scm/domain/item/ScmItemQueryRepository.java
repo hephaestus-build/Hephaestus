@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
@@ -19,9 +20,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         FROM item i JOIN issue work ON work.id=i.source_id AND work.issue_type='PULL_REQUEST'
         JOIN identity_provider_view p ON p.id=work.provider_id
         JOIN workspace_source_provider s ON s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id AND s.provider_id=work.provider_id
-        WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:pullRequestId
+        WHERE i.workspace_id=:workspaceId AND i.kind=:kind AND i.source_id=:pullRequestId AND p.type=i.source_tool
         """, nativeQuery = true)
-    Optional<PullRequestItem> pullRequestItem(long workspaceId, String kind, long pullRequestId);
+    List<PullRequestItem> pullRequestItems(long workspaceId, String kind, long pullRequestId);
 
     interface PullRequestItem {
         long getId();
@@ -67,7 +68,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     String ACTIVE_MONITORS = """
         (SELECT m.id, m.workspace_id, m.connection_id, m.name_with_owner, m.native_id, s.provider_id
-         FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id, connection_id))
+         FROM repository_to_monitor m JOIN workspace_source_provider s USING (workspace_id, connection_id, provider_id))
         """;
 
     @Query(value = """
@@ -79,7 +80,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         JOIN identity_provider_view provider ON provider.id=r.provider_id
         JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
           AND parent.kind='scm.repository' AND parent.source_id=r.id AND parent.removed_at IS NULL
-          AND parent.connection_id=i.connection_id
+          AND parent.connection_id=i.connection_id AND parent.source_tool=i.source_tool
         WHERE i.workspace_id=:workspaceId AND i.kind=:#{#address.kind().value()} AND i.removed_at IS NULL
           AND i.connection_id=:connectionId AND i.source_tool=:providerType
           AND provider.type=:providerType AND provider.server_url=:serverUrl
@@ -117,16 +118,22 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             WHEN idx.kind=:#{#kinds.review()} THEN review.html_url
             ELSE work.html_url END AS url
         FROM selected idx
-        LEFT JOIN item holder ON holder.workspace_id=idx.workspace_id AND holder.id=idx.parent_id
+        LEFT JOIN item holder ON holder.workspace_id=idx.workspace_id AND holder.id=idx.parent_id AND holder.connection_id=idx.connection_id AND holder.source_tool=idx.source_tool
         LEFT JOIN pull_request_review review ON idx.kind=:#{#kinds.review()} AND review.id=idx.source_id
         LEFT JOIN issue work ON work.id=CASE WHEN idx.kind=:#{#kinds.review()} THEN review.pull_request_id
           WHEN idx.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN idx.source_id END
-        JOIN repository ON repository.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.source_id
-          WHEN :#{#kinds.file()} THEN holder.source_id ELSE work.repository_id END
+        JOIN item root ON root.workspace_id=idx.workspace_id AND root.kind=:#{#kinds.repository()}
+          AND root.parent_id IS NULL AND root.connection_id=idx.connection_id AND root.source_tool=idx.source_tool
+          AND root.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.id
+              WHEN :#{#kinds.review()} THEN holder.parent_id ELSE idx.parent_id END
+        JOIN repository ON repository.id=root.source_id
         JOIN identity_provider_view provider ON provider.id=repository.provider_id
         JOIN workspace_source_provider source ON source.workspace_id=idx.workspace_id
             AND source.connection_id=idx.connection_id AND source.provider_id=repository.provider_id
-        WHERE provider.type IN (:providers) AND (
+        WHERE provider.type IN (:providers) AND provider.type=idx.source_tool
+          AND (work.id IS NULL OR (work.provider_id=repository.provider_id AND work.repository_id=repository.id))
+          AND (review.id IS NULL OR review.provider_id=repository.provider_id)
+          AND (
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')
           OR (idx.kind=:#{#kinds.pullRequest()} AND work.issue_type='PULL_REQUEST')
           OR (idx.kind=:#{#kinds.review()} AND holder.kind=:#{#kinds.pullRequest()} AND holder.source_id=review.pull_request_id)
@@ -138,40 +145,85 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
             @Param("kinds") KindNames kinds,
             @Param("providers") List<String> providers);
 
+    record ClosingLink(long itemId, long sourceId, @Nullable Long peerId) {}
+
+    /** A stored edge names two mirror rows. Each must still have its own active import on this connection. */
+    @NativeQuery("""
+        SELECT root.id AS item_id,root.source_id,peer.id AS peer_id
+        FROM item root
+        LEFT JOIN LATERAL (
+            SELECT link.issue_id AS target, :issue AS kind
+            FROM pull_request_closing_issue link
+            WHERE root.kind=:pull AND link.pull_request_id=root.source_id
+            UNION ALL
+            SELECT link.pull_request_id, :pull
+            FROM pull_request_closing_issue link
+            WHERE root.kind=:issue AND link.issue_id=root.source_id
+        ) edge ON true
+        LEFT JOIN item peer ON peer.workspace_id=root.workspace_id AND peer.connection_id=root.connection_id
+            AND peer.source_tool=root.source_tool AND peer.kind=edge.kind AND peer.source_id=edge.target
+            AND peer.removed_at IS NULL
+        WHERE root.workspace_id=:workspaceId AND root.source_id=ANY(CAST(:ids AS bigint[]))
+            AND root.kind IN (:pull,:issue) AND root.removed_at IS NULL AND root.connection_id IS NOT NULL
+        ORDER BY root.id,peer.id DESC
+        """)
+    List<ClosingLink> closingLinks(long workspaceId, Long[] ids, String pull, String issue);
+
     /** A removed index row alone proves no deletion. Only a source tombstone can identify removed work. */
     @Query(value = """
-            SELECT i.id, i.kind, i.source_id, root.connection_id, r.id AS repository_id, r.provider_id, r.name_with_owner AS path, r.html_url AS repository_url,
-                CASE WHEN i.kind=:#{#kinds.file()} THEN i.path ELSE w.title END AS title,
-                w.number, CASE WHEN i.kind=:#{#kinds.pullRequest()} THEN coalesce(w.is_draft,false) ELSE false END AS draft,
-                CASE WHEN i.kind=:#{#kinds.review()} THEN review.html_url ELSE w.html_url END AS url,
-                w.deleted_at IS NOT NULL AS deleted
-            FROM item i
-            LEFT JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=i.parent_id AND parent.removed_at IS NULL
-            LEFT JOIN pull_request_review review ON i.kind=:#{#kinds.review()} AND review.id=i.source_id
-                AND parent.kind=:#{#kinds.pullRequest()} AND parent.source_id=review.pull_request_id
-            LEFT JOIN issue w ON w.id=CASE WHEN i.kind=:#{#kinds.review()} THEN review.pull_request_id
-                WHEN i.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN i.source_id END
-            JOIN item root ON root.workspace_id=i.workspace_id AND root.kind=:#{#kinds.repository()}
-                AND root.parent_id IS NULL AND root.removed_at IS NULL
-                AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
-                    WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
-                AND root.connection_id=i.connection_id
-            JOIN repository r ON r.id=root.source_id
-            JOIN
-            """ + ACTIVE_MONITORS + """
-            monitor ON monitor.workspace_id=root.workspace_id AND monitor.connection_id=root.connection_id
-                AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id
-            WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
-                AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
-                  OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (
-                    (i.kind=:#{#kinds.issue()} AND w.issue_type='ISSUE')
-                    OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
-                    OR (i.kind=:#{#kinds.review()} AND w.issue_type='PULL_REQUEST' AND w.deleted_at IS NULL
-                        AND review.provider_id=w.provider_id))))
-            """, nativeQuery = true)
+        SELECT i.id, i.kind, i.source_id, root.connection_id, r.id AS repository_id, r.provider_id, r.name_with_owner AS path, r.html_url AS repository_url,
+            CASE WHEN i.kind=:#{#kinds.file()} THEN i.path ELSE w.title END AS title,
+            w.number, CASE WHEN i.kind=:#{#kinds.pullRequest()} THEN coalesce(w.is_draft,false) ELSE false END AS draft,
+            CASE WHEN i.kind=:#{#kinds.review()} THEN review.html_url ELSE w.html_url END AS url,
+            w.deleted_at IS NOT NULL AS deleted,
+            coalesce(w.authored_text_erased,false) OR coalesce(review.authored_text_erased,false) AS erased,
+            CASE i.kind WHEN :#{#kinds.repository()} THEN coalesce(r.updated_at,r.created_at)
+                WHEN :#{#kinds.review()} THEN review.submitted_at
+                ELSE coalesce(w.updated_at,w.created_at) END AS activity_at,
+            CASE i.kind WHEN :#{#kinds.review()} THEN 'SUBMITTED'
+                WHEN :#{#kinds.repository()} THEN CASE WHEN r.updated_at IS NULL THEN 'CREATED' ELSE 'UPDATED' END
+                ELSE CASE WHEN w.updated_at IS NULL THEN 'CREATED' ELSE 'UPDATED' END END AS activity_kind,
+            CASE i.kind WHEN :#{#kinds.review()} THEN review.commit_id
+                WHEN :#{#kinds.pullRequest()} THEN w.head_ref_oid END AS revision
+        FROM item i
+        LEFT JOIN item parent ON parent.workspace_id=i.workspace_id AND parent.id=i.parent_id AND parent.removed_at IS NULL AND parent.source_tool=i.source_tool
+        LEFT JOIN pull_request_review review ON i.kind=:#{#kinds.review()} AND review.id=i.source_id
+            AND parent.kind=:#{#kinds.pullRequest()} AND parent.source_id=review.pull_request_id
+            AND parent.connection_id=i.connection_id
+        LEFT JOIN issue w ON w.id=CASE WHEN i.kind=:#{#kinds.review()} THEN review.pull_request_id
+            WHEN i.kind IN (:#{#kinds.issue()},:#{#kinds.pullRequest()}) THEN i.source_id END
+        JOIN item root ON root.workspace_id=i.workspace_id AND root.kind=:#{#kinds.repository()}
+            AND root.parent_id IS NULL AND root.removed_at IS NULL
+            AND root.id=CASE i.kind WHEN :#{#kinds.repository()} THEN i.id
+                WHEN :#{#kinds.review()} THEN parent.parent_id ELSE i.parent_id END
+            AND root.connection_id=i.connection_id AND root.source_tool=i.source_tool
+        JOIN repository r ON r.id=root.source_id
+        JOIN identity_provider_view provider ON provider.id=r.provider_id AND provider.type=i.source_tool
+        JOIN
+        """ + ACTIVE_MONITORS + """
+        monitor ON monitor.workspace_id=root.workspace_id AND monitor.connection_id=root.connection_id
+            AND monitor.provider_id=r.provider_id AND monitor.native_id=r.native_id AND monitor.name_with_owner=r.name_with_owner
+        WHERE i.workspace_id=:workspaceId AND i.id IN (:ids) AND (i.removed_at IS NULL OR w.deleted_at IS NOT NULL)
+            AND (i.kind=:#{#kinds.repository()} OR (i.kind=:#{#kinds.file()} AND i.path IS NOT NULL)
+              OR (w.provider_id=r.provider_id AND w.repository_id=r.id AND NOT w.hidden_as_confidential AND (
+                (i.kind=:#{#kinds.issue()} AND w.issue_type='ISSUE')
+                OR (i.kind=:#{#kinds.pullRequest()} AND w.issue_type='PULL_REQUEST')
+                OR (i.kind=:#{#kinds.review()} AND w.issue_type='PULL_REQUEST' AND w.deleted_at IS NULL
+                    AND review.provider_id=w.provider_id))))
+        """, nativeQuery = true)
     List<ReferenceRow> references(long workspaceId, List<Long> ids, KindNames kinds);
 
     interface ReferenceRow {
+        @Nullable
+        Instant getActivityAt();
+
+        String getActivityKind();
+
+        @Nullable
+        String getRevision();
+
+        boolean getErased();
+
         long getConnectionId();
 
         long getId();
@@ -207,7 +259,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 SELECT i.id, work.id AS pull_id, work.issue_type, work.merged_at, work.repository_id,
                     repository_item.id AS repository_item_id
                 FROM item i
-                LEFT JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
+                LEFT JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id AND parent.connection_id=i.connection_id AND parent.source_tool=i.source_tool
                 LEFT JOIN pull_request_review review ON i.kind=:reviewKind
                     AND review.id=i.source_id AND parent.kind=:pullKind
                     AND parent.source_id=review.pull_request_id
@@ -215,6 +267,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                     WHEN i.kind=:reviewKind THEN review.pull_request_id END
                     AND (review.id IS NULL OR review.provider_id=work.provider_id)
                 LEFT JOIN item repository_item ON repository_item.workspace_id=i.workspace_id
+                    AND repository_item.connection_id=i.connection_id AND repository_item.source_tool=i.source_tool
                     AND repository_item.kind=:repositoryKind AND repository_item.source_id=work.repository_id
                     AND repository_item.id=CASE WHEN i.kind=:pullKind THEN i.parent_id ELSE parent.parent_id END
                 WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)
@@ -237,7 +290,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                   AND m.provider_id=r.provider_id AND m.native_id=r.native_id
                 WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId
                   AND i.kind=:repositoryKind AND i.parent_id IS NULL
-                  AND i.removed_at IS NULL AND p.type=:providerType ORDER BY i.id
+                  AND i.removed_at IS NULL AND i.source_tool=p.type AND p.type=:providerType ORDER BY i.id
         """, nativeQuery = true)
     List<MonitorRow> monitored(
             @Param("workspaceId") long workspaceId,
@@ -254,7 +307,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                   AND s.connection_id=i.connection_id AND s.provider_id=r.provider_id
                 WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId
                   AND i.kind=:repositoryKind AND i.parent_id IS NULL
-                  AND i.removed_at IS NULL AND p.type=:providerType
+                  AND i.removed_at IS NULL AND i.source_tool=p.type AND p.type=:providerType
                   AND NOT EXISTS (SELECT 1 FROM
         """ + ACTIVE_MONITORS + """
                     m WHERE m.workspace_id=i.workspace_id AND m.connection_id=i.connection_id
@@ -330,10 +383,11 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
     @Query(value = """
         SELECT parent.id FROM item parent JOIN pull_request_review review ON review.pull_request_id=parent.source_id
-        WHERE parent.workspace_id=:workspaceId AND parent.kind=:pullKind AND review.id=:reviewId
+        WHERE parent.workspace_id=:workspaceId AND parent.parent_id=:repositoryItemId AND parent.kind=:pullKind AND review.id=:reviewId
         """, nativeQuery = true)
     List<Long> reviewParents(
             @Param("workspaceId") long workspaceId,
+            @Param("repositoryItemId") long repositoryItemId,
             @Param("pullKind") String pullKind,
             @Param("reviewId") long reviewId);
 

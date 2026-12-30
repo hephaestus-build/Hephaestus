@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
@@ -83,8 +84,7 @@ public class GitLabIssueTypeSyncService {
         String safeGroupPath = sanitizeForLog(groupPath);
 
         // ADR 0012: a group path is unique only on its own GitLab instance.
-        Organization organization = repositorySources
-                .providerId(scopeId)
+        Organization organization = ScmReadTarget.providerId(repositorySources, scopeId, IntegrationKind.GITLAB)
                 .flatMap(providerId -> organizationRepository.findByLoginIgnoreCaseAndProviderId(groupPath, providerId))
                 .orElse(null);
         if (organization == null) {

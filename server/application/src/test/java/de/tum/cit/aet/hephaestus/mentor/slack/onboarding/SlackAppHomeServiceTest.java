@@ -228,8 +228,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Test
     void optedOutMember_rendersChannelMessageOptIn() {
-        when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(7L, "U1"))
-                .thenReturn(true);
+        when(participantConsentRepository.blocksIngestion(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.resolveActiveAccountId(7L, "T1", "U1")).thenReturn(Optional.empty());
         when(onboardingService.linkCtaBlocks()).thenReturn(List.of(section(s -> s.text(markdownText("LINK")))));
 

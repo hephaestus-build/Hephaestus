@@ -193,7 +193,10 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
         var connection = new Connection(workspaceId, IntegrationKind.SLACK, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        var channel = activeChannel(CHANNEL);
+        var channel = new SlackMonitoredChannel();
+        channel.setWorkspaceId(workspaceId);
+        channel.setSlackChannelId(CHANNEL);
+        channel.setConnectionId(connection.getId());
         channel.setSlackTeamId(team);
         channel.setConsentState(ConsentState.FAILED);
         channels.saveAndFlush(channel);

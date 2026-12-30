@@ -129,6 +129,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     private void lateWriteAfterErasure(IntegrationKind kind, boolean namedStep) throws Exception {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("erase-a-" + unique));
+        WorkspaceTestFixtures.connectGitHubApp(connections, target, target.getId());
         Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("erase-b-" + unique));
         String origin = "https://" + unique + ".invalid";
         var provider = providers.save(new IdentityProvider(IdentityProviderType.valueOf(kind.name()), origin));
@@ -301,6 +302,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectAnOldLeaseEpochBeforeItWrites() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("epoch-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.epoch.issues", ProviderEvents.details(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(
@@ -325,6 +327,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFenceNestedIndependentWritesWithoutLockingAgainstItsOwnOuterStep() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("nested-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.nested.issues", ProviderEvents.details(), "{}");
         var requiresNew = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -351,6 +354,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @SuppressWarnings("try") // A separate erasure session must not wait for a writer that holds domain locks.
     void shouldRollBackWithoutWaitingWhenErasureOwnsTheCopyFence(boolean namedStep) throws Exception {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.busy.issues", ProviderEvents.details(), "{}");
         try (var erasure = copyFence.erase();
                 var workers = Executors.newSingleThreadExecutor()) {
@@ -446,6 +450,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPropagateASwallowedWriteFenceFailureToTheConsumerBoundary() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("swallowed-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.swallowed.issues", ProviderEvents.details(), "{}");
         jdbc.update("UPDATE provider_event SET lease_epoch=2 WHERE id=?", event.id());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event.id(), 1, Instant.now(), attempt -> {
@@ -511,7 +516,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             .count())
                     .isEqualTo(1);
             assertThat(registry.find(InboxMetricNames.EVENT_DROPPED).counter()).isNull();
-            verify(activity).publishEvent(new Event.Processed(workspace.getId(), "slack", "channel_deleted"));
+            verify(activity).publishEvent(new Event.Processed(workspace.getId(), "slack", "channel_deleted", null));
         } finally {
             consumer.close();
             registry.close();
@@ -543,6 +548,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRecheckTheEpochAtCommitAfterAnEarlierStepClaim() throws Exception {
         Workspace workspace =
                 workspaces.save(WorkspaceTestFixtures.activeWorkspace("commit-epoch-" + UUID.randomUUID()));
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, workspace.getId());
         var event = leased(workspace, "github.acme.epoch.issues", ProviderEvents.details(), "{}");
         var writing = new CountDownLatch(1);
         var finish = new CountDownLatch(1);

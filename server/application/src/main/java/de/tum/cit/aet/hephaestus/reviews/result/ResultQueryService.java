@@ -29,6 +29,7 @@ public class ResultQueryService {
     private final ResultViewQuery views;
     private final ResultPresentation presentation;
     private final EvidenceAuthorization authorization;
+    private final ResultFollowUps followUps;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ResultListDTO> listOwnResults(long workspaceId, ResultFeedQuery query, Pageable page) {
@@ -54,14 +55,17 @@ public class ResultQueryService {
         return new PageImpl<>(projected, page, rows.getTotalElements());
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public ResultDetailDTO ownResult(long ws, UUID id) {
         long developer = this.developer.currentDeveloperIdElseThrow();
         var r = results.findShown(id, ws)
                 .filter(row -> Objects.equals(row.getDeveloperId(), developer))
                 .orElseThrow(() -> new EntityNotFoundException("Result", id.toString()));
-        return presentation.detail(
-                r,
-                views.views(ws, List.of(r.facts())).getFirst(),
-                authorization.permits(ws, r, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY));
+        var view = views.views(ws, List.of(r.facts())).getFirst();
+        return authorization.asOneRead(ws, () -> {
+            boolean permitted = authorization.permits(ws, r, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+            return presentation.detail(
+                    r, view, permitted, permitted ? followUps.read(r, view) : ResultFollowUps.Read.EMPTY);
+        });
     }
 }

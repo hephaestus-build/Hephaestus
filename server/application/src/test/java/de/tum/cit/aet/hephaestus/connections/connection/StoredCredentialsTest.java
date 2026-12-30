@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionF
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withGrant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -28,13 +27,60 @@ class StoredCredentialsTest extends BaseUnitTest {
 
     @ParameterizedTest
     @EnumSource(ConnectionPurpose.class)
-    void shouldRefuseAWorkspaceWithTwoSourcesBeforeItReadsAToken(ConnectionPurpose purpose) {
+    void shouldReadOnlyTheRequestedToolWhenTwoSourcesAreActive(ConnectionPurpose purpose) {
         workspaces.connect(17L, gitLab(1L, 41L, SERVER), "first");
         workspaces.connectBeside(17L, gitHubApp(2L, 77L));
 
-        assertThatIllegalStateException().isThrownBy(() -> workspaces.find(17L, IntegrationKind.GITLAB, purpose));
+        assertThat(workspaces
+                        .find(17L, IntegrationKind.GITLAB, purpose)
+                        .orElseThrow()
+                        .token())
+                .isEqualTo(new BearerToken("first", null));
+        assertThat(workspaces.tokenReads()).isOne();
+    }
 
+    @Test
+    void shouldRequireTheConnectionIdBeforeReadingATokenWhenTheKindIsAmbiguous() {
+        workspaces.connect(17L, gitLab(1L, 41L, SERVER), "first");
+        workspaces.connectBeside(17L, gitLab(2L, 42L, SERVER));
+        assertThat(workspaces.find(17L, IntegrationKind.GITLAB, ConnectionPurpose.WORK))
+                .isEmpty();
+        assertThat(workspaces.find(17L, 1L, IntegrationKind.GITHUB, ConnectionPurpose.WORK))
+                .isEmpty();
+        assertThat(workspaces.find(18L, 1L, IntegrationKind.GITLAB, ConnectionPurpose.WORK))
+                .isEmpty();
         assertThat(workspaces.tokenReads()).isZero();
+
+        assertThat(workspaces
+                        .find(17L, 1L, IntegrationKind.GITLAB, ConnectionPurpose.WORK)
+                        .orElseThrow()
+                        .token())
+                .isEqualTo(new BearerToken("first", null));
+        assertThat(workspaces
+                        .find(17L, 2L, IntegrationKind.GITLAB, ConnectionPurpose.WORK)
+                        .orElseThrow()
+                        .token())
+                .isNull();
+    }
+
+    @Test
+    void shouldRefuseAnotherClientBeforeReadingAndAnotherDestinationBeforeReturningTheCredential() {
+        var connection = gitLab(1L, 41L, SERVER);
+        workspaces.connect(17L, connection, "first");
+        var purpose = ConnectionPurpose.WORK;
+        assertThatThrownBy(() -> workspaces.require(17L, 1L, IntegrationKind.GITHUB, purpose))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> workspaces.require(17L, connection.fencingToken(), IntegrationKind.GITHUB, purpose))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(workspaces.tokenReads()).isZero();
+
+        var current = workspaces.require(17L, 1L, IntegrationKind.GITLAB, purpose);
+        assertThatThrownBy(() -> current.at(
+                        source -> source.config().sourceAccess().orElseThrow().isAt("https://another.example.test")))
+                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(current.at(
+                        source -> source.config().sourceAccess().orElseThrow().isAt(SERVER)))
+                .isSameAs(current);
     }
 
     /** A source is still asked whether a write that already left reached it, and nothing else. */

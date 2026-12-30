@@ -78,12 +78,13 @@ class GitHubReadbackLiveTest {
                 String.valueOf(head.get("headRefOid")));
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
-        when(gitHub.ofWorkspace(1L)).thenReturn(access);
-        when(gitHub.ofWorkspace(anyLong(), any(ConnectionPurpose.class))).thenReturn(access);
+        when(gitHub.ofWorkspace(1L, 1L)).thenReturn(access);
+        when(gitHub.ofWorkspace(anyLong(), anyLong(), any(ConnectionPurpose.class)))
+                .thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(access.graphQl(any(), any())).thenReturn(client);
         var nodeIds = mock(GitHubPrNodeIdResolver.class);
-        when(nodeIds.resolve(1L, pr.owner(), pr.name(), pr.number())).thenReturn(String.valueOf(head.get("id")));
+        when(nodeIds.resolve(access, pr.owner(), pr.name(), pr.number())).thenReturn(String.valueOf(head.get("id")));
         var current = writer(gitHub, nodeIds, ScmFeedbackFixtures.formatter("readback"));
         var posted = new ArrayList<CopyReceipt>();
         try {

@@ -134,7 +134,8 @@ public class GitHubScopeSync {
                     // a job cancelled mid-run stops before the next repo rather than mid-repository.
                     if (handle.stopsHere()) {
                         log.info(
-                                "Scheduled sync cancelled between repositories: scopeId={}, reposProcessed={}, reposRemaining={}",
+                                "Scheduled sync cancelled between repositories: scopeId={}, reposProcessed={},"
+                                        + " reposRemaining={}",
                                 session.scopeId(),
                                 reposProcessed,
                                 totalRepos - reposProcessed);
@@ -151,7 +152,8 @@ public class GitHubScopeSync {
                     // incremental updates and historical backfill eligibility.
                     if (graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
                         log.info(
-                                "Rate limit critical during scheduled sync, waiting for reset: scopeId={}, remaining={}, totalRepos={}, reposProcessed={}, reposRemaining={}",
+                                "Rate limit critical during scheduled sync, waiting for reset: scopeId={},"
+                                        + " remaining={}, totalRepos={}, reposProcessed={}, reposRemaining={}",
                                 session.scopeId(),
                                 graphQlClientProvider.getRateLimitRemaining(session.scopeId()),
                                 session.syncTargets().size(),
@@ -161,7 +163,8 @@ public class GitHubScopeSync {
                             dataSyncService.waitForRateLimitReset(session.scopeId(), handle::isCancellationRequested);
                         } catch (InterruptedException e) {
                             log.info(
-                                    "Scheduled sync interrupted while waiting for rate limit: scopeId={}, reposProcessed={}, reposRemaining={}",
+                                    "Scheduled sync interrupted while waiting for rate limit: scopeId={},"
+                                            + " reposProcessed={}, reposRemaining={}",
                                     session.scopeId(),
                                     reposProcessed,
                                     session.syncTargets().size() - reposProcessed);
@@ -318,9 +321,11 @@ public class GitHubScopeSync {
 
         try {
             log.debug("Starting team sync: scopeId={}", session.scopeId());
+            var source = syncTargetProvider.beginListing(session.scopeId(), IntegrationKind.GITHUB);
             OptionalInt teams =
                     again(session, () -> teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin));
-            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
+            if (teams.isPresent() && !Thread.currentThread().isInterrupted())
+                syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), source, Instant.now());
             log.debug("Completed team sync: scopeId={}, teams={}", session.scopeId(), teams);
         } catch (Exception e) {
             rethrowIfStopped(e);
@@ -365,10 +370,10 @@ public class GitHubScopeSync {
         if (!comparedWithInstallation(scope.scopeId(), installationId)) {
             handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
         }
-        // A scope that ended in the meantime keeps its old targets: the sync of each one stops by itself.
         return syncTargetProvider
                 .getSyncSession(scope.scopeId(), IntegrationKind.GITHUB)
-                .orElse(scope);
+                .filter(current -> current.connectionId() == scope.connectionId())
+                .orElseThrow(() -> new ConnectionEndedException(scope.scopeId()));
     }
 
     private boolean comparedWithInstallation(Long scopeId, long installationId) {

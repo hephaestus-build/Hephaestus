@@ -130,17 +130,6 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
 
     private void monitorRepositoryAt(long workspaceId, String serverUrl) {
         seed.insert(
-                "repository_to_monitor",
-                Map.of(
-                        "id",
-                        base + workspaceId,
-                        "native_id",
-                        repository,
-                        "workspace_id",
-                        workspaceId,
-                        "generated_paths",
-                        "[]"));
-        seed.insert(
                 "connection",
                 Map.of(
                         "id",
@@ -159,6 +148,24 @@ class SourceSuppressionsIntegrationTest extends BaseIntegrationTest {
                         ScmOrigin.of(serverUrl).orElseThrow(),
                         "config",
                         "{\"mode\":\"GITHUB_APP\",\"enabledStreams\":[]}"));
+        var namespace = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, serverUrl)
+                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, serverUrl)));
+        seed.insert(
+                "repository_to_monitor",
+                Map.of(
+                        "id",
+                        base + workspaceId,
+                        "native_id",
+                        repository,
+                        "workspace_id",
+                        workspaceId,
+                        "provider_id",
+                        Objects.requireNonNull(namespace.getId()),
+                        "connection_id",
+                        base + workspaceId,
+                        "generated_paths",
+                        "[]"));
     }
 
     private long workspace() {

@@ -1,4 +1,15 @@
-import type { AccountRef, ProviderOrigin, VisibleReference } from "@/api/types.gen";
+import type {
+	AccountRef,
+	ActivityWord,
+	Person,
+	PersonAccount,
+	PersonPlace,
+	PlaceKind,
+	PlaceRole,
+	Places,
+	PlaceTool,
+	WorkPlace,
+} from "@/api/types.gen";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import { personReference, placeIdsUnder, placeReference } from "./world-api";
@@ -11,76 +22,6 @@ import {
 	type WorldPerson,
 	type WorldPlace,
 } from "./world-types";
-
-/**
- * The places and people of the world in the shape of the People reads. The generated API of this
- * branch does not have those reads yet, so their types stand here under the names of the contract.
- * When the generated types arrive, import them and delete these declarations.
- */
-export interface Words {
-	one: string;
-	many: string;
-}
-export interface Coverage {
-	complete: boolean;
-	gapFrom?: Date;
-	lastReadAt?: Date;
-	since?: Date;
-}
-export interface WorkPlace {
-	connections: ProviderOrigin[];
-	coverage?: Coverage;
-	key: string;
-	kind?: string;
-	parentKey?: string;
-	peopleVisible: boolean;
-	reference: VisibleReference;
-}
-export interface PlaceRole {
-	code: string;
-	name: string;
-}
-export interface PlaceKind {
-	code: string;
-	name: Words;
-	roles: PlaceRole[];
-	within: string[];
-}
-export interface ActivityWord {
-	code: string;
-	counted: Words;
-	did: string;
-	itemKinds: string[];
-	measure: string;
-}
-export interface PlaceTool {
-	activities: ActivityWord[];
-	placeKinds: PlaceKind[];
-	provider: string;
-}
-export interface Places {
-	places: WorkPlace[];
-	tools: PlaceTool[];
-}
-export type PlaceReaderMembershipOrigin = "DIRECT" | "INHERITED" | "INVITED";
-export interface PersonPlace {
-	expiresAt?: Date;
-	grantedBy?: string;
-	origin?: PlaceReaderMembershipOrigin;
-	placeKey: string;
-	role?: string;
-}
-export interface PersonAccount {
-	automated: boolean;
-	key: string;
-	places: PersonPlace[];
-	reference: VisibleReference;
-}
-export interface Person {
-	accounts: PersonAccount[];
-	key: string;
-	member?: AccountRef;
-}
 
 const role = (code: string, name: string): PlaceRole => ({ code, name });
 const GITLAB_ROLES = [

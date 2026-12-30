@@ -25,6 +25,8 @@ import org.springframework.data.repository.query.Param;
 public interface OutlineCollectionRepository extends JpaRepository<OutlineCollection, Long> {
     long deleteByWorkspaceId(Long workspaceId);
 
+    long deleteByWorkspaceIdAndConnectionId(Long workspaceId, Long connectionId);
+
     List<OutlineCollection> findByWorkspaceIdOrderByCreatedAtAsc(Long workspaceId);
 
     /** One connection's registered collections — the unified sync-observability resource rows. */

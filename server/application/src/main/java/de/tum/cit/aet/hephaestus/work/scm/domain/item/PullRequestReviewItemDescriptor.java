@@ -16,7 +16,12 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PullRequestReviewItemDescriptor implements ItemDescriptor {
+public class PullRequestReviewItemDescriptor implements ItemDescriptor, ItemDescriptor.Child {
+    @Override
+    public List<ItemKind> ancestors() {
+        return List.of(ScmItemEvents.PULL_REQUEST, ScmItemEvents.REPOSITORY);
+    }
+
     @Override
     public ItemKind kind() {
         return ScmItemEvents.PULL_REQUEST_REVIEW;

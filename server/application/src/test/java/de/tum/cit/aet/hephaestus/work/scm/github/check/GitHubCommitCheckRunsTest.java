@@ -201,14 +201,14 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         when(request.execute())
                 .thenReturn(Mono.error(new GraphQlTransportException(
                         "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
-        when(clients.forScope(eq(1L), any())).thenReturn(client);
+        when(clients.forConnection(eq(1L), any(), any())).thenReturn(client);
 
         assertNothingRead();
     }
 
     @Test
     void shouldReadNothingWhenGitHubNoLongerKnowsTheInstallation() {
-        when(clients.forScope(eq(1L), any())).thenThrow(new InstallationNotFoundException(42L));
+        when(clients.forConnection(eq(1L), any(), any())).thenThrow(new InstallationNotFoundException(42L));
 
         assertNothingRead();
         assertThatThrownBy(() -> reader().read(1L, "acme/web", SHA, runs -> {}, true))
@@ -221,7 +221,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         List<String> after = new ArrayList<>();
 
         assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
-                    when(clients.forScope(eq(1L), any())).thenAnswer(call -> {
+                    when(clients.forConnection(eq(1L), any(), any())).thenAnswer(call -> {
                         attempt.claim("credential");
                         return mock(HttpGraphQlClient.class);
                     });
@@ -240,7 +240,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var rollup = mock(ClientResponseField.class);
         var suites = mock(ClientResponseField.class);
-        when(clients.forScope(eq(1L), any())).thenReturn(client);
+        when(clients.forConnection(eq(1L), any(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));

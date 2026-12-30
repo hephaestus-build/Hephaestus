@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -29,6 +30,9 @@ public interface WorkspaceRoots {
         boolean link(long workspaceId, long connectionId, long organizationId);
 
         void unlink(long workspaceId, long connectionId);
+
+        /** Releases the stored links under the workspace lock. A purge includes unassigned reservations. */
+        List<Long> release(long workspaceId, @Nullable Long connectionId);
     }
 
     /**
@@ -45,7 +49,7 @@ public interface WorkspaceRoots {
     /** Designates the organization's connection while the creator holds the new workspace. */
     void designateRoster(long workspaceId, long connectionId);
 
-    void renameAccount(long workspaceId, String accountLogin);
+    void renameAccount(long workspaceId, long connectionId, String accountLogin);
 
     /**
      * Links the organization to a workspace that has none, if {@link #beginConnection} takes that workspace. So a
@@ -53,7 +57,7 @@ public interface WorkspaceRoots {
      *
      * @return whether the workspace has this organization afterwards
      */
-    boolean linkOrganization(long workspaceId, long organizationId);
+    boolean linkOrganization(long workspaceId, long connectionId, long organizationId);
 
     /** Unbinds the organization and writes it at once, so a following count of its workspaces sees it. */
     void unlinkOrganization(long workspaceId);

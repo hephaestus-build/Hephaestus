@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
@@ -21,7 +23,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.graphql.support.DocumentSource;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
@@ -50,6 +54,20 @@ public final class GitHubCallsFixture {
     };
 
     private GitHubCallsFixture() {}
+
+    /** Keep the document check and decoding when the test supplies the GraphQL transport. */
+    public static GitHubContent content(GitHubGraphQlModel model, HttpGraphQlClient client) {
+        var clients = mock(GitHubGraphQlClients.class);
+        var keys = mock(GitHubCredentials.class);
+        lenient().when(keys.granted(any())).thenReturn(left -> {
+            throw new AssertionError();
+        });
+        lenient()
+                .when(clients.bound(any(), any(), isNull(), isNull()))
+                .thenReturn(new GitHubGraphQlClients.Bound(client, "test"));
+        return new GrantedGitHubContent(
+                model, clients, keys, mock(GitHubLimits.class), Duration.ofSeconds(30), Duration.ofSeconds(60));
+    }
 
     /** The client knows only GitHub's own address, so this sends its requests to the server at {@code standIn}. */
     public static ExchangeFilterFunction answeredBy(String standIn) {
@@ -90,15 +108,48 @@ public final class GitHubCallsFixture {
 
     /** As {@link #over(ExchangeFilterFunction, String)}, but {@code tokens} answers for each installation. */
     public static GitHubClient over(ExchangeFilterFunction github, String token, InstallationTokens tokens) {
-        return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()));
+        return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()), 10L);
     }
 
     /** As {@link #over(ExchangeFilterFunction, String)}, with the documents, the counts and the time of the test. */
     public static GitHubClient over(
             ExchangeFilterFunction github, String token, GitHubGraphQlModel model, MeterRegistry metrics, Clock clock) {
+        return over(github, token, model, metrics, clock, 10L);
+    }
+
+    /** The transport answers for this fixture's source, including nested reads on the same connection. */
+    public static GitHubClient over(
+            ExchangeFilterFunction github,
+            String token,
+            GitHubGraphQlModel model,
+            MeterRegistry metrics,
+            Clock clock,
+            long connectionId) {
         var tokens = mock(InstallationTokens.class);
         lenient().when(tokens.installationToken(anyLong(), any())).thenReturn(token);
-        return over(github, token, tokens, model, new GitHubLimits(new ProviderLimits(clock), metrics, clock));
+        return over(
+                github,
+                token,
+                tokens,
+                model,
+                new GitHubLimits(new ProviderLimits(clock), metrics, clock),
+                connectionId);
+    }
+
+    /** A real granted read with the test's transport, clock and source rows. */
+    public static GitHubContent content(
+            ExchangeFilterFunction github,
+            StoredCredentials connections,
+            GitHubGraphQlModel model,
+            MeterRegistry metrics,
+            Clock clock,
+            Duration timeout) {
+        var limits = new GitHubLimits(new ProviderLimits(clock), metrics, clock);
+        var keys = new GitHubCredentials(
+                connections, mock(InstallationTokens.class), mock(ConnectionProblemRecorder.class));
+        var clients = new GitHubGraphQlClients(
+                keys, limits, ProviderReadsFixture.withoutWaits(), new GraphQlMutations(), model, client(github));
+        return new GrantedGitHubContent(model, clients, keys, limits, timeout, timeout);
     }
 
     private static GitHubClient over(
@@ -106,10 +157,12 @@ public final class GitHubCallsFixture {
             String token,
             InstallationTokens tokens,
             GitHubGraphQlModel model,
-            GitHubLimits limits) {
+            GitHubLimits limits,
+            long connectionId) {
         var connections = new ConnectedWorkspaces()
                 .connectEverywhere(
-                        ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com"), token);
+                        ActiveConnectionFixtures.token(IntegrationKind.GITHUB, connectionId, "https://github.com"),
+                        token);
         return over(
                 github,
                 new GitHubCredentials(connections, tokens, mock(ConnectionProblemRecorder.class)),

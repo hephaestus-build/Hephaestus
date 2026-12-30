@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -50,7 +49,6 @@ public class GitLabRepositoryMonitors {
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryRepository repositoryRepository;
-    private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceSyncStates states;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
@@ -64,7 +62,6 @@ public class GitLabRepositoryMonitors {
             WorkspaceRepositoryMonitors monitors,
             RepositoryMonitorCommands monitorCommands,
             RepositoryRepository repositoryRepository,
-            WorkspaceProviderAccounts providerAccounts,
             WorkspaceSyncStates states,
             ConnectionLocks locks,
             SyncRunFence fence,
@@ -76,7 +73,6 @@ public class GitLabRepositoryMonitors {
         this.monitors = monitors;
         this.monitorCommands = monitorCommands;
         this.repositoryRepository = repositoryRepository;
-        this.providerAccounts = providerAccounts;
         this.states = states;
         this.locks = locks;
         this.fence = fence;
@@ -91,8 +87,8 @@ public class GitLabRepositoryMonitors {
      * not monitor yet; returns how many monitors were created.
      */
     @Transactional
-    public int monitorAllowed(Workspace workspace, Collection<Repository> repositories) {
-        return reconcile(workspace, repositories, Discovery.LATER);
+    public int monitorAllowed(Workspace workspace, long connectionId, Collection<Repository> repositories) {
+        return reconcile(workspace, connectionId, repositories, Discovery.LATER);
     }
 
     /**
@@ -101,11 +97,12 @@ public class GitLabRepositoryMonitors {
      * monitors were created.
      */
     @Transactional
-    public int monitorAll(Workspace workspace, Collection<Repository> repositories) {
-        return reconcile(workspace, repositories, Discovery.SETUP);
+    public int monitorAll(Workspace workspace, long connectionId, Collection<Repository> repositories) {
+        return reconcile(workspace, connectionId, repositories, Discovery.SETUP);
     }
 
-    private int reconcile(Workspace given, Collection<Repository> repositories, Discovery discovery) {
+    private int reconcile(
+            Workspace given, long connectionId, Collection<Repository> repositories, Discovery discovery) {
         Long workspaceId = given.getId();
         if (workspaceId == null || repositories.isEmpty()) {
             return 0;
@@ -113,17 +110,16 @@ public class GitLabRepositoryMonitors {
         // The connection's lifecycle lock, held until this transaction ends, serializes this with disconnect, manual
         // add and other calls here. The connection's state and instance and the workspace's group and selection are
         // read after it from the database, not from entities this transaction loaded before it.
-        var connection = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
-                .flatMap(held -> stops.find(workspaceId))
+        var connection = locks.holdActive(workspaceId, IntegrationKind.GITLAB, connectionId)
+                .flatMap(held -> stops.find(workspaceId, held.fencingToken().connectionId()))
                 .orElse(null);
-        WorkspaceProviderAccounts.ProviderAccount policy =
-                providerAccounts.providerAccount(workspaceId).orElse(null);
+
         Optional<String> origin = connection != null ? ScmOrigin.of(connection.serverUrl()) : Optional.empty();
-        if (connection == null || policy == null || origin.isEmpty()) {
+        if (connection == null || connection.accountPath() == null || origin.isEmpty()) {
             return 0;
         }
         fence.check();
-        String group = policy.accountLogin();
+        String group = connection.accountPath();
         boolean selected = states.followsSelectedOnly(workspaceId, connection.connectionId());
         List<RepositoryToMonitor> own = new ArrayList<>(monitors.monitors(workspaceId).stream()
                 .filter(monitor -> monitor.getConnectionId() == connection.connectionId())
@@ -157,14 +153,16 @@ public class GitLabRepositoryMonitors {
                 if (workspaceScopeFilter.startsMonitoring(group, selected, path, discovery)) {
                     if (own.stream().anyMatch(monitor -> path.equalsIgnoreCase(monitor.getNameWithOwner()))) {
                         log.warn(
-                                "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={}, repoId={}",
+                                "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={},"
+                                        + " repoId={}",
                                 workspaceId,
                                 repository.id());
                         continue;
                     }
                     RepositoryToMonitor monitor =
                             monitorCommands.add(workspaceId, connection.connectionId(), path, nativeId);
-                    events.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(repository.id())));
+                    events.publishEvent(new RepositoryMonitoringChangedEvent(
+                            workspaceId, connection.connectionId(), List.of(repository.id())));
                     own.add(monitor);
                     created++;
                 }

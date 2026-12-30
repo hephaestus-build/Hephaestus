@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositoryLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import java.time.Duration;
 import java.util.Optional;
@@ -22,15 +21,21 @@ import org.springframework.http.ResponseEntity;
  * ways, but leaves at most once. A GraphQL client gives each of these failures as the cause of its
  * {@code GraphQlTransportException}.
  */
-public interface GitHubCalls {
+public interface GitHubCalls extends RepositoryLimits {
     /**
-     * The access of the workspace's active connection. A renewed token goes on with it. After a disconnect or a
-     * reconnect each read ends with {@link ConnectionEndedException} and sends nothing, so take it once for reads that
-     * belong together.
+     * The sole active connection of this tool. Reads follow a renewed token and stop after a disconnect or reconnect.
      *
-     * @throws IllegalStateException if the workspace has no active GitHub connection
+     * @throws IllegalStateException if the workspace has no usable connection of this tool
      */
     Access ofWorkspace(long workspaceId);
+
+    /** Only this connection and its current credential may serve the request, including retries. */
+    default Access ofWorkspace(long workspaceId, long connectionId) {
+        return ofWorkspace(workspaceId, connectionId, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, long)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose);
 
     /** As {@link #ofWorkspace(long)}, for a purpose that a workspace which is not active can also have. */
     Access ofWorkspace(long workspaceId, ConnectionPurpose purpose);
@@ -55,13 +60,6 @@ public interface GitHubCalls {
      * workspace is behind it. If GitHub refuses it, no connection hears of it.
      */
     Optional<Access> ofThisServer();
-
-    /**
-     * What GitHub last said about the workspace's GraphQL calls, with the time until which they wait. Empty when it has
-     * answered none since this server started, and when the workspace has no active GitHub connection. It asks GitHub
-     * nothing.
-     */
-    Optional<RateLimitSnapshot> limitOf(long workspaceId);
 
     interface Access extends Rest {
         /**

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.rules;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -99,11 +98,8 @@ public final class ConnectionLife {
         }
     }
 
-    /** A tool that a workspace connects, such as GitHub. The tools of one family share the rows that an erasure takes. */
-    public record Tool(String name, String family) {}
-
-    /** Data of an ended connection that is still stored. */
-    public record KeptData(Tool tool, @Nullable String providerAccountId, Instant eraseAfter) {}
+    /** Retained data of a tool that has one connection per workspace. */
+    public record KeptData(@Nullable String providerAccountId, Instant eraseAfter) {}
 
     /** Whether kept data lets a connection start. */
     public enum KeptDataAnswer {
@@ -125,17 +121,11 @@ public final class ConnectionLife {
         return new Connect.Start(!stored.neverConnected(), stored.dataWaits());
     }
 
-    /**
-     * An erasure takes the rows of a whole workspace, so kept data stops a new connection of the same family. The same
-     * account keeps its data when it comes back before the date.
-     */
-    public static KeptDataAnswer besideKeptData(
-            List<KeptData> kept, Tool tool, @Nullable String providerAccountId, Instant now) {
+    /** A tool with workspace-wide data can reconnect the same account before its erasure is due. */
+    public static KeptDataAnswer besideKeptData(List<KeptData> kept, @Nullable String providerAccountId, Instant now) {
         for (KeptData data : kept) {
-            if (!data.tool().family().equals(tool.family())) continue;
             if (isDue(data.eraseAfter(), now)) return KeptDataAnswer.ERASING;
-            if (!data.tool().equals(tool) || !Objects.equals(data.providerAccountId(), providerAccountId))
-                return KeptDataAnswer.OTHER_ACCOUNT;
+            if (!Objects.equals(data.providerAccountId(), providerAccountId)) return KeptDataAnswer.OTHER_ACCOUNT;
         }
         return KeptDataAnswer.FREE;
     }
@@ -200,10 +190,5 @@ public final class ConnectionLife {
     /** Whether the date of kept data has come. */
     public static boolean isDue(@Nullable Instant eraseAfter, Instant now) {
         return eraseAfter != null && !eraseAfter.isAfter(now);
-    }
-
-    /** Whether the erasure of an ended connection would also take the data of one that is active. */
-    public static boolean takesDataOfActive(Tool ended, Collection<Tool> active) {
-        return active.stream().anyMatch(tool -> tool.family().equals(ended.family()));
     }
 }

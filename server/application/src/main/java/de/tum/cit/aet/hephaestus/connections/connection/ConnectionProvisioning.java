@@ -8,14 +8,16 @@ import org.jspecify.annotations.Nullable;
 /** Gives a workspace its source-control connection, in the transaction of the caller. */
 public interface ConnectionProvisioning {
     /**
-     * Connects a new workspace with a token. It must not have a connection to this tool yet.
+     * Connects a new workspace with its first token.
      */
     long withToken(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
 
+    /** Adds a verified group to an existing workspace. The workspace keeps its membership source. */
+    long addSource(long workspaceId, ConnectionConfig config, String displayName, String token, String correlationId);
+
     /**
-     * Connects the workspace to the installation of our app that {@code config} names, and ends every other active
-     * connection of that kind. An active connection to the installation stays active with its own settings. It only
-     * takes a new name.
+     * Connects the workspace to the named installation. Only a verified account can replace an earlier installation
+     * in {@link #recordInstallationRoot}.
      *
      * @throws IllegalStateException if a person ended the connection to this installation
      * @throws org.springframework.web.server.ResponseStatusException if the removal of the installation at the provider

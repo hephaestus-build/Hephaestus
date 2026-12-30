@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,7 +33,7 @@ public class GitLabApprovalClient {
 
     public @Nullable Snapshot read(Long scopeId, long projectId, int iid) {
         try {
-            return gitlab.ofWorkspace(scopeId)
+            return GitLabReadTarget.access(gitlab, scopeId)
                     .read(
                             REQUEST_TIMEOUT,
                             Snapshot.class,

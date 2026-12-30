@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.review.CaseAccess.Capture;
@@ -52,15 +53,16 @@ class CaseRows {
             Instant capturedAt,
             Details details,
             @Nullable Capture data) {
-        SavedCaseDTO dto() {
-            return shown(Objects.requireNonNull(data), details);
+        SavedCaseDTO dto(ProviderReference reference) {
+            return shown(Objects.requireNonNull(data), details, reference);
         }
     }
 
-    private static SavedCaseDTO shown(Capture capture, Details details) {
+    private static SavedCaseDTO shown(Capture capture, Details details, ProviderReference reference) {
         return new SavedCaseDTO(
                 capture.id(),
                 Long.toString(capture.item()),
+                reference,
                 capture.version(),
                 capture.capturedAt(),
                 capture.expiresAt(),
@@ -88,9 +90,9 @@ class CaseRows {
     }
 
     /** The case with its note and expected answer, as only its owner sees it. */
-    Optional<SavedCaseDTO> saved(Capture capture) {
+    Optional<Listed> saved(Capture capture) {
         return store.findDetails(capture.workspace(), capture.account(), capture.id())
-                .map(details -> shown(capture, details));
+                .map(details -> new Listed(capture.id(), capture.capturedAt(), details, capture));
     }
 
     private Capture capture(CaptureRow row) {

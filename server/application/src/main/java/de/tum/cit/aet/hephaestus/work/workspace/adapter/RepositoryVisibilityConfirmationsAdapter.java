@@ -25,8 +25,14 @@ class RepositoryVisibilityConfirmationsAdapter implements RepositoryVisibilityCo
     @Override
     public List<AvailableMonitor> availableMonitors(long workspaceId) {
         return monitors.findAvailable(workspaceId, visibility.maxAgeSeconds()).stream()
-                .map(monitor ->
-                        new AvailableMonitor(monitor.getId(), monitor.getNativeId(), monitor.getConfirmedPublic()))
+                .map(monitor -> new AvailableMonitor(
+                        monitor.getId(),
+                        monitor.getNativeId(),
+                        monitor.getConfirmedPublic(),
+                        monitor.getConnectionId(),
+                        monitor.getGeneration(),
+                        monitor.getPublicAt(),
+                        monitor.getReadersAt()))
                 .toList();
     }
 

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.IssueActions.IssueAction;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import java.sql.Timestamp;
@@ -67,7 +68,7 @@ class ReportIssuesIntegrationTest extends AbstractProductFeedbackFilingIntegrati
     private ProductFeedbackFilingRepository filings;
 
     @Autowired
-    private FeedbackAccountErasureAdapter erasure;
+    private ReportDeletion erasure;
 
     @Autowired
     private List<PersonDataCatalog> personData;

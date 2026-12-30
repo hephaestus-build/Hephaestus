@@ -14,11 +14,11 @@ public interface GitCredentialSource {
      * One read of the connection gives the credential and its server, so a connection that moved after the caller built
      * the clone URL gives no access. It can call the provider, so call it with no transaction.
      */
-    GitAccess find(long workspaceId, String cloneUrl);
+    GitAccess find(long workspaceId, long connectionId, String cloneUrl);
 
     /** A sync must know if the provider refuses the whole connection, even during a Git fetch. */
-    default GitAccess findForSync(long workspaceId, String cloneUrl) {
-        return find(workspaceId, cloneUrl);
+    default GitAccess findForSync(long workspaceId, long connectionId, String cloneUrl) {
+        return find(workspaceId, connectionId, cloneUrl);
     }
 
     /** The ref of the target repository that shows the head of a review, also for a contribution from a fork. */

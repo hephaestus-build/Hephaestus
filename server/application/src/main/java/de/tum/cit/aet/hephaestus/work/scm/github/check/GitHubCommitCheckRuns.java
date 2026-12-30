@@ -82,7 +82,7 @@ public class GitHubCommitCheckRuns {
                     sha);
             return;
         }
-        HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha, sync).orElse(null);
+        HeadCheckRuns runs = fetch(grant, nameWithOwner, sha, sync).orElse(null);
         if (runs == null) return;
         sourceWrites.write(grant, () -> {
             store.accept(runs);
@@ -90,13 +90,13 @@ public class GitHubCommitCheckRuns {
         });
     }
 
-    private Optional<HeadCheckRuns> fetch(long scopeId, String nameWithOwner, String sha, boolean sync) {
+    private Optional<HeadCheckRuns> fetch(SourceGrant grant, String nameWithOwner, String sha, boolean sync) {
         var name = GitHubRepositoryNameParser.parse(nameWithOwner).orElse(null);
         if (name == null) return Optional.empty();
         try {
             Instant observedAt = Instant.now();
-            ClientGraphQlResponse response =
-                    ScmGraphQlRead.execute(clients.forScope(scopeId, syncProperties.graphqlTimeout())
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    clients.forConnection(grant.workspaceId(), grant.connection(), syncProperties.graphqlTimeout())
                             .documentName(QUERY_DOCUMENT)
                             .variable("owner", name.owner())
                             .variable("name", name.name())

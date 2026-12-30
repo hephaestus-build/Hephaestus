@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -185,7 +186,20 @@ public class ReviewIntegrationData {
     /** The same developer and practice in the same workspace, on the work {@code sourceId} of {@code kind}. */
     @Transactional
     public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId) {
+        return onOtherWork(s, kind, sourceId, null);
+    }
+
+    @Transactional
+    public Scenario onOtherWork(Scenario s, ItemKind kind, long sourceId, @Nullable Long connectionId) {
         var item = new Item();
+        item.setConnectionId(connectionId);
+        if (connectionId != null) {
+            item.setSourceTool(jdbc.sql("SELECT kind FROM connection WHERE workspace_id=:ws AND id=:id")
+                    .param("ws", s.workspace().getId())
+                    .param("id", connectionId)
+                    .query(String.class)
+                    .single());
+        }
         item.setWorkspaceId(s.workspace().getId());
         item.setKind(kind);
         item.setSourceId(sourceId);
@@ -273,7 +287,8 @@ public class ReviewIntegrationData {
                 null,
                 true,
                 ReviewAudience.OPERATIONAL,
-                copyId);
+                copyId,
+                null);
     }
 
     @Transactional
@@ -327,6 +342,7 @@ public class ReviewIntegrationData {
                 kinds,
                 true,
                 ReviewAudience.PERSONAL,
+                null,
                 null);
     }
 
@@ -351,7 +367,58 @@ public class ReviewIntegrationData {
                 null,
                 true,
                 ReviewAudience.PERSONAL,
+                null,
                 null);
+    }
+
+    /** A completed personal review with its capture receipt retained on the judged item. */
+    @Transactional
+    public Result resultWithCustody(
+            Scenario s,
+            ResultOutcome outcome,
+            Instant orderedAt,
+            Instant recordedAt,
+            String itemVersion,
+            HistoryCustody custody) {
+        return result(
+                s,
+                outcome,
+                orderedAt,
+                recordedAt,
+                itemVersion,
+                WorkflowFacts.empty(),
+                ReviewStatus.COMPLETE,
+                null,
+                null,
+                true,
+                ReviewAudience.PERSONAL,
+                null,
+                custody);
+    }
+
+    /** A completed operational review with its capture receipt retained on the judged item. */
+    @Transactional
+    public Result operationalResultWithCustody(
+            Scenario s,
+            ResultOutcome outcome,
+            Instant orderedAt,
+            Instant recordedAt,
+            String itemVersion,
+            HistoryCustody custody) {
+        return result(
+                s,
+                outcome,
+                orderedAt,
+                recordedAt,
+                itemVersion,
+                WorkflowFacts.empty(),
+                ReviewStatus.COMPLETE,
+                null,
+                null,
+                true,
+                ReviewAudience.OPERATIONAL,
+                null,
+                custody);
     }
 
     /** A result that names no person, such as a scan's result for a file. */
@@ -369,6 +436,7 @@ public class ReviewIntegrationData {
                 null,
                 false,
                 ReviewAudience.PERSONAL,
+                null,
                 null);
     }
 
@@ -384,7 +452,8 @@ public class ReviewIntegrationData {
             @Nullable Set<SourceKind> declaredSources,
             boolean withPerson,
             ReviewAudience audience,
-            @Nullable UUID copyId) {
+            @Nullable UUID copyId,
+            @Nullable HistoryCustody custody) {
         @Nullable Long person = withPerson ? s.account().getId() : null;
         var review = Review.builder()
                 .id(UUID.randomUUID())
@@ -445,6 +514,7 @@ public class ReviewIntegrationData {
                 .itemPath(s.item().getPath())
                 .itemVersion(review.getItemVersion())
                 .state(ReviewItemState.LISTED)
+                .detail(custody == null ? null : json.createObjectNode().set("custody", json.valueToTree(custody)))
                 .build());
         freeze(review, person, s.practice());
         var result = Result.builder()

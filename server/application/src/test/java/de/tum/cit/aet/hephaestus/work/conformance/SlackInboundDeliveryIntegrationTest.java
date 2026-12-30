@@ -66,6 +66,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     Change change(Connection connection) {
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(connection.getWorkspaceId());
+        channel.setConnectionId(connection.getId());
         channel.setSlackTeamId(Objects.requireNonNull(connection.getProviderAccountId()));
         channel.setSlackChannelId("C1");
         channel.setChannelName("before");

@@ -62,10 +62,10 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        lenient().when(gitHub.ofWorkspace(1L, 1L)).thenReturn(access);
         channel = new GitHubSummaryWriter(
                 gitHub,
-                new GitHubPrNodeIdResolver(gitHub),
+                new GitHubPrNodeIdResolver(),
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());

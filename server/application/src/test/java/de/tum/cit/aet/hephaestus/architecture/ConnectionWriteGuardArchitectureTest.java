@@ -18,8 +18,14 @@ import org.junit.jupiter.api.Test;
  */
 class ConnectionWriteGuardArchitectureTest extends HephaestusArchitectureTest {
 
-    private static final Set<String> GUARD_QUERIES =
-            Set.of("lockGrant", "lockActiveGrant", "shareGrant", "tryShareGrant", "shareStored");
+    private static final Set<String> GUARD_QUERIES = Set.of(
+            "lockGrant",
+            "lockActiveGrants",
+            "shareGrant",
+            "tryShareGrant",
+            "shareStored",
+            "lockMonitorSource",
+            "lockRepositoryAnswer");
 
     private static final Set<String> LIFECYCLE_LOCKS = Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 

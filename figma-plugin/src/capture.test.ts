@@ -10,7 +10,7 @@ const TABLE_TEXT = [
 
 /** A synthetic journey board: a section with a two-by-three table, two notes and a connector between them. */
 function journey(): CaptureNode {
-	// The author, the colour and plugin data are on the node, and none of them may reach the document.
+	// The board does not show the author and supplies no RGB value.
 	const sticky = {
 		id: "1:3",
 		type: "STICKY",
@@ -682,5 +682,37 @@ await test("captureSelection: writes a lone half of a surrogate pair as U+FFFD a
 	]);
 	assert.deepStrictEqual(document.elements, [
 		{ id: "5:2", kind: "text", parent: null, text: "a\uFFFDb\uFFFDc\u{1F680}" },
+	]);
+});
+
+await test("captureSelection includes the visible sticky label and geometry and never reads a hidden name", () => {
+	const bounds = { x: -10, y: 0, width: 64, height: 88 };
+	const note = {
+		id: "2:1",
+		type: "STICKY",
+		absoluteBoundingBox: bounds,
+		text: { characters: "Path" },
+		fills: [{ type: "SOLID", color: { r: 1, g: 0.5, b: 0 } }],
+	};
+	const hidden = {
+		...note,
+		id: "2:2",
+		authorVisible: false,
+		get authorName(): string {
+			throw new Error("private");
+		},
+	};
+	const capture = captureSelection([{ ...note, authorVisible: true, authorName: "Ada" }, hidden]);
+	const expected = {
+		id: "2:1",
+		kind: "sticky",
+		parent: null,
+		text: "Path",
+		color: "#FF8000",
+		bounds,
+	};
+	assert.deepStrictEqual(capture.elements, [
+		{ ...expected, displayedAuthor: "Ada" },
+		{ ...expected, id: "2:2" },
 	]);
 });

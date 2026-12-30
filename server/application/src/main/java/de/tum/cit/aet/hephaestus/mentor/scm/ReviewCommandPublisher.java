@@ -44,6 +44,7 @@ public class ReviewCommandPublisher {
     public record Command(
             IntegrationKind kind,
             long workspaceId,
+            long connectionId,
             long providerId,
             long pullRequestId,
             long authorId,
@@ -52,7 +53,8 @@ public class ReviewCommandPublisher {
 
     public void publish(Command command) {
         if (removals.isRemoved(command.providerId(), Long.toString(command.authorId()), null)) return;
-        var item = items.find(command.workspaceId(), command.pullRequestId()).orElse(null);
+        var item = items.find(command.workspaceId(), command.connectionId(), command.pullRequestId())
+                .orElse(null);
         if (item == null) {
             log.info(
                     "Review command skipped: reason=noWorkspaceItem, workspaceId={}, pullRequestId={}, commentId={}",

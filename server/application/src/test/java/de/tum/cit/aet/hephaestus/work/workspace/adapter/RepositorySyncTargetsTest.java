@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubApp;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures.withAccountPath;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -20,12 +21,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.RepositoryMonitorReplacement;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.ErrorPass;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.MonitoredWork;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncType;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryExclusion.ExcludedRepository;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryMonitorEvents;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository;
@@ -47,10 +49,8 @@ import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetri
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -73,7 +73,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private static final ActiveConnection GITLAB = gitLab(1L, 42L, "https://gitlab.example.com");
 
     private final RepositorySyncScope recorded = mock(RepositorySyncScope.class);
-    private final RepositorySyncTargets targets = new RepositorySyncTargets(recorded, mock(), mock());
+    private final RepositorySyncTargets targets = new RepositorySyncTargets(recorded, mock(), mock(), mock());
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -87,19 +87,22 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @Mock
     private ActiveConnections sources;
 
+    @Mock
+    private ConnectionStatus connectionStatus;
+
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private RepositorySyncTargets provider;
 
     @BeforeEach
     void setUp() {
-        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, mock());
+        provider = new RepositorySyncTargets(scope(workspaceScopeFilter), sources, connectionStatus, mock());
         lenient()
                 .when(workspaceScopeFilter.mayMonitor(anyString(), any(), any(RepositoryToMonitor.class)))
                 .thenReturn(true);
         lenient()
-                .when(repositoryToMonitorRepository.findByWorkspaceId(anyLong()))
-                .thenAnswer(call -> List.of(monitor(workspace(call.getArgument(0)))));
+                .when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(anyLong(), anyLong()))
+                .thenAnswer(call -> List.of(monitor(workspace(call.getArgument(0)), call.getArgument(1))));
     }
 
     private WorkspaceSyncTargetProvider scope(WorkspaceScopeFilter filter) {
@@ -112,10 +115,10 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 filter,
                 sources,
                 mock(RepositoryMonitorReplacement.class),
-                mock(ApplicationEventPublisher.class),
+                new RepositoryMonitorEvents(mock(ApplicationEventPublisher.class), mock(PrivacyJournal.class)),
                 meters,
-                mock(PrivacyJournal.class),
-                mock(RepositoryObservationStore.class));
+                mock(),
+                mock());
     }
 
     private static WorkspaceScopeFilter syncOnly(
@@ -136,14 +139,25 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
 
     /** The only repository that the workspace follows. */
     private static RepositoryToMonitor monitor(Workspace workspace) {
+        return monitor(workspace, 1L);
+    }
+
+    private static RepositoryToMonitor monitor(Workspace workspace, long connectionId) {
         long id = workspace.getId();
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(id);
-        monitor.setId(id * 10);
+        monitor.setId(id * 10 + connectionId - 1);
         monitor.setNameWithOwner("org-" + id + "/repo");
         monitor.setWorkspaceId(workspace.getId());
-        monitor.setConnectionId(1L);
+        monitor.setConnectionId(connectionId);
         return monitor;
+    }
+
+    private void connect(long workspaceId, ActiveConnection source) {
+        var active = withAccountPath(source, "org-" + workspaceId);
+        lenient().when(sources.activeSources(workspaceId)).thenReturn(List.of(active));
+        lenient().when(sources.findActive(workspaceId, active.kind())).thenReturn(Optional.of(active));
+        lenient().when(sources.findActive(workspaceId, active.connectionId())).thenReturn(Optional.of(active));
     }
 
     private static CredentialUnreadableException unreadable(IntegrationKind kind) {
@@ -154,10 +168,10 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @EnumSource(SyncType.class)
     void shouldStoreEachSyncTypeAsThePartOfTheSameName(SyncType type) {
         targets.updateSyncTimestamp(7L, type, AT);
-        targets.updateScopeSyncTimestamp(2L, type, AT);
+        targets.updateScopeSyncTimestamp(2L, GITLAB.fencingToken(), type, AT);
 
         verify(recorded).recordSynced(7L, SyncedPart.valueOf(type.name()), AT);
-        verify(recorded).recordScopeSynced(2L, SyncedPart.valueOf(type.name()), AT);
+        verify(recorded).recordScopeSynced(2L, GITLAB.fencingToken(), SyncedPart.valueOf(type.name()), AT);
     }
 
     @ParameterizedTest
@@ -195,10 +209,12 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
                 .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
-        when(sources.findActive(anyLong())).thenReturn(Optional.of(GITLAB));
-        when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
-        when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
-        when(sources.hasToken(12, IntegrationKind.GITLAB)).thenReturn(true);
+        connect(5, GITLAB);
+        connect(9, GITLAB);
+        connect(12, GITLAB);
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(12, 1L)).thenReturn(true);
 
         List<SyncSession> sessions = provider.getSyncSessions(IntegrationKind.GITLAB);
 
@@ -215,11 +231,12 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM))
                 .thenReturn(List.of(workspace(5), workspace(9), workspace(12)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
-        when(sources.findActive(anyLong())).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
-        when(sources.hasToken(5, IntegrationKind.GITHUB)).thenThrow(unreadable(IntegrationKind.GITHUB));
-        when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
+        connect(5, gitHubToken(1L, "https://github.com"));
+        connect(9, gitHubToken(1L, "https://github.com"));
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITHUB));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
         // A GitHub App workspace mints installation tokens and has no stored token to read.
-        when(sources.findActive(12)).thenReturn(Optional.of(gitHubApp(1L, 4242L)));
+        connect(12, gitHubApp(1L, 4242L));
 
         List<SyncSession> sessions = provider.getSyncSessions(IntegrationKind.GITHUB);
 
@@ -239,9 +256,9 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(5), workspace(9)));
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
-        when(sources.findActive(5)).thenReturn(Optional.of(gitHubApp(1L, 4242L, problem)));
-        when(sources.findActive(9)).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
-        when(sources.hasToken(9, IntegrationKind.GITHUB)).thenReturn(true);
+        connect(5, gitHubApp(1L, 4242L, problem));
+        connect(9, gitHubToken(1L, "https://github.com"));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
 
         assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
                 .extracting(SyncSession::scopeId)
@@ -252,7 +269,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                         .count())
                 .isEqualTo(1);
         assertThat(provider.getSyncSession(5L, IntegrationKind.GITHUB)).isEmpty();
-        assertThat(provider.isScopeActiveForSync(5L)).isFalse();
+        assertThat(provider.isScopeActiveForSync(5L, IntegrationKind.GITHUB)).isFalse();
     }
 
     @Test
@@ -261,7 +278,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findById(7L)).thenReturn(Optional.of(unconnected));
         when(repositoryToMonitorRepository.findById(70L)).thenReturn(Optional.of(monitor(unconnected)));
 
-        assertThat(provider.getSyncTargetsForScope(7L)).isEmpty();
+        assertThat(provider.getSyncTargetsForScope(7L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.findSyncTargetById(70L)).isEmpty();
     }
 
@@ -269,55 +286,103 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     @Test
     void shouldKeepTheProjectsOfAnAllowedNestedGitLabGroup() {
         var filter = syncOnly(Set.of("acme/platform"), List.of());
-        provider = new RepositorySyncTargets(scope(filter), sources, mock());
+        provider = new RepositorySyncTargets(scope(filter), sources, connectionStatus, mock());
         Workspace nested = workspace(9);
         nested.setAccountLogin("acme/platform");
         RepositoryToMonitor monitor = monitor(nested);
         monitor.setNameWithOwner("acme/platform/api");
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(nested));
-        when(repositoryToMonitorRepository.findByWorkspaceId(9L)).thenReturn(List.of(monitor));
-        when(sources.findActive(9)).thenReturn(Optional.of(GITLAB));
-        when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
+        when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(9L, 1L))
+                .thenReturn(List.of(monitor));
+        var source = withAccountPath(GITLAB, "acme/platform");
+        when(sources.findActive(9, IntegrationKind.GITLAB)).thenReturn(Optional.of(source));
+        when(sources.findActive(9, 1L)).thenReturn(Optional.of(source));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
 
-        assertThat(provider.getSyncTargetsForScope(9L))
+        assertThat(provider.getSyncTargetsForScope(9L, IntegrationKind.GITLAB))
                 .extracting(SyncTarget::repositoryNameWithOwner)
                 .containsExactly("acme/platform/api");
     }
 
     @Test
     void shouldLeaveAnEndedSourcesMonitorOutOfTheReplacementSync() {
-        var scope = scope(workspaceScopeFilter);
-        var workspace = new SyncedWorkspace(9, "workspace-9", "Workspace 9", "org-9", null, true, false);
-        when(sources.findActive(9)).thenReturn(Optional.of(gitHubApp(2L, 4242L)));
-        assertThat(scope.allowedMonitors(workspace)).isEmpty();
+        when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
+        when(workspaceScopeFilter.isWorkspaceAllowed("org-9")).thenReturn(true);
+        connect(9, gitHubApp(2L, 4242L));
+        when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(9, 2))
+                .thenReturn(List.of());
+        assertThat(provider.getSyncTargetsForScope(9L, IntegrationKind.GITHUB)).isEmpty();
+        when(repositoryToMonitorRepository.findById(90L)).thenReturn(Optional.of(monitor(workspace(9))));
+        assertThat(provider.findSyncTargetById(90L)).isEmpty();
     }
 
-    /** Two active sources are refused by the database. If they exist, the excluded repository still stays out. */
     @Test
-    void shouldKeepAnExcludedGitHubRepositoryOutUnlessTheSourceIsKnownToBeAnotherTool() {
+    void shouldKeepMatchingNamesAndIdsApartAcrossConnectionsOfTheSameKind() {
+        var first = withAccountPath(GITLAB, "one");
+        var second = withAccountPath(gitLab(2, 42, "https://other.example.test"), "two");
+        var github = withAccountPath(gitHubApp(3, 4242L), "three");
+        var ws = workspace(9);
+        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(ws));
+        when(workspaceRepository.findById(9L)).thenReturn(Optional.of(ws));
+        when(sources.activeSources(9)).thenReturn(List.of(first, github, second));
+        when(sources.findActive(9, 1L)).thenReturn(Optional.of(first));
+        when(sources.findActive(9, 2L)).thenReturn(Optional.of(second));
+        when(sources.findActive(9, 3L)).thenReturn(Optional.of(github));
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
+        when(connectionStatus.hasToken(9, 2L)).thenReturn(true);
         WorkspaceRepositoryExclusion exclusion = () ->
-                Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", null));
-        var scope = scope(syncOnly(Set.of(), List.of(exclusion)));
-        var workspace = new SyncedWorkspace(9, "workspace-9", "Workspace 9", "org-9", null, true, false);
-        when(sources.findActive(9))
-                .thenReturn(Optional.of(GITLAB))
-                .thenReturn(Optional.of(gitHubToken(1L, "https://github.com")))
-                .thenReturn(Optional.empty())
-                .thenThrow(new IllegalStateException("two active sources"));
+                Optional.of(new ExcludedRepository(IntegrationKind.GITHUB, "https://github.com", "org-9/repo", 9L));
+        provider = new RepositorySyncTargets(
+                scope(syncOnly(Set.of(), List.of(exclusion))), sources, connectionStatus, mock());
 
-        assertThat(scope.allowedMonitors(workspace)).as("GitLab").hasSize(1);
-        assertThat(scope.allowedMonitors(workspace)).as("GitHub").isEmpty();
-        assertThat(scope.allowedMonitors(workspace)).as("no source").isEmpty();
-        assertThat(scope.allowedMonitors(workspace)).as("two sources").isEmpty();
+        var sessions = provider.getSyncSessions(IntegrationKind.GITLAB);
+        assertThat(sessions)
+                .extracting(
+                        SyncSession::connectionId,
+                        SyncSession::accountLogin,
+                        s -> s.syncTargets().getFirst().id())
+                .containsExactly(tuple(1L, "one", 90L), tuple(2L, "two", 91L));
+        assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
+                .singleElement()
+                .satisfies(session -> assertThat(session.syncTargets()).isEmpty());
+        assertThat(provider.getSyncSession(9L, IntegrationKind.GITLAB)).isEmpty();
+        when(connectionStatus.hasToken(9, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        assertThat(provider.getSyncSessions(IntegrationKind.GITLAB))
+                .extracting(SyncSession::connectionId)
+                .containsExactly(2L);
+    }
+
+    @Test
+    void shouldDropOnlyTheSessionWhoseConnectionEndedDuringDiscovery() {
+        var ended = withAccountPath(gitHubApp(1, 21L), "one");
+        var peer = withAccountPath(gitHubApp(2, 22L), "two");
+        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(9)));
+        when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
+        when(sources.activeSources(9)).thenReturn(List.of(ended, peer));
+        when(sources.findActive(9, 1L)).thenReturn(Optional.of(ended)).thenReturn(Optional.empty());
+        when(sources.findActive(9, 2L)).thenReturn(Optional.of(peer));
+
+        assertThat(provider.getSyncSessions(IntegrationKind.GITHUB))
+                .extracting(SyncSession::connectionId)
+                .containsExactly(2L);
+    }
+
+    @Test
+    void shouldSkipAnUnboundSourceWhenAnotherAccountNamesTheWorkspace() {
+        when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
+        when(sources.findActive(9L, IntegrationKind.GITLAB)).thenReturn(Optional.of(GITLAB));
+        provider = new RepositorySyncTargets(scope(syncOnly(Set.of(), List.of())), sources, connectionStatus, mock());
+
+        assertThat(provider.getSyncSession(9L, IntegrationKind.GITLAB)).isEmpty();
     }
 
     @Test
     void shouldReturnOwnSessionWhenAnotherWorkspaceCredentialIsUnreadable() {
         when(workspaceRepository.findById(9L)).thenReturn(Optional.of(workspace(9)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
-        when(sources.findActive(9)).thenReturn(Optional.of(GITLAB));
-        when(sources.hasToken(9, IntegrationKind.GITLAB)).thenReturn(true);
-        lenient().when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        connect(9, GITLAB);
+        when(connectionStatus.hasToken(9, 1L)).thenReturn(true);
+        lenient().when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         Optional<SyncSession> session = provider.getSyncSession(9L, IntegrationKind.GITLAB);
 
@@ -329,15 +394,15 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
                 .extracting(SyncTarget::id, SyncTarget::authMode)
                 .containsExactly(tuple(90L, AuthMode.ACCESS_TOKEN));
         verify(workspaceRepository, never()).findAll();
-        verify(sources, never()).hasToken(5, IntegrationKind.GITLAB);
+        verify(connectionStatus, never()).hasToken(5, 1L);
     }
 
     @Test
     void shouldThrowUnreadableCredentialWhenOwnSessionIsRequested() {
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace(5)));
         when(workspaceScopeFilter.isWorkspaceAllowed(anyString())).thenReturn(true);
-        when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
-        when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        connect(5, GITLAB);
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
         assertThatThrownBy(() -> provider.getSyncSession(5L, IntegrationKind.GITLAB))
                 .isInstanceOf(CredentialUnreadableException.class);
@@ -351,24 +416,26 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
         when(workspaceRepository.findById(2L)).thenReturn(Optional.of(suspended));
         when(workspaceRepository.findById(3L)).thenReturn(Optional.of(workspace(3)));
         when(workspaceRepository.findById(4L)).thenReturn(Optional.of(workspace(4)));
-        when(sources.findActive(3)).thenReturn(Optional.of(gitHubToken(1L, "https://github.com")));
-        when(sources.findActive(4)).thenReturn(Optional.of(GITLAB));
+        connect(3, gitHubToken(1L, "https://github.com"));
+        connect(4, GITLAB);
         when(workspaceScopeFilter.isWorkspaceAllowed("org-4")).thenReturn(false);
 
         assertThat(provider.getSyncSession(1L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(2L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(3L, IntegrationKind.GITLAB)).isEmpty();
         assertThat(provider.getSyncSession(4L, IntegrationKind.GITLAB)).isEmpty();
-        verify(sources, never()).hasToken(anyLong(), any());
+        verify(connectionStatus, never()).hasToken(anyLong(), anyLong());
     }
 
     @Test
     void shouldThrowUnreadableCredentialWhenTargetsOfThatWorkspaceAreRequested() {
         Workspace workspace = workspace(5);
         when(workspaceRepository.findById(5L)).thenReturn(Optional.of(workspace));
-        when(sources.findActive(5)).thenReturn(Optional.of(GITLAB));
-        when(sources.hasToken(5, IntegrationKind.GITLAB)).thenThrow(unreadable(IntegrationKind.GITLAB));
+        connect(5, GITLAB);
+        when(workspaceScopeFilter.isWorkspaceAllowed("org-5")).thenReturn(true);
+        when(connectionStatus.hasToken(5, 1L)).thenThrow(unreadable(IntegrationKind.GITLAB));
 
-        assertThatThrownBy(() -> provider.getSyncTargetsForScope(5L)).isInstanceOf(CredentialUnreadableException.class);
+        assertThatThrownBy(() -> provider.getSyncTargetsForScope(5L, IntegrationKind.GITLAB))
+                .isInstanceOf(CredentialUnreadableException.class);
     }
 }

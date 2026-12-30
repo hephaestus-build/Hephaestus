@@ -2,11 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
@@ -73,7 +75,7 @@ class GitHubClientTest extends AbstractGitHubCallsTest {
                 .isInstanceOf(WebClientResponseException.Unauthorized.class);
 
         assertThat(asked).containsExactly("stored");
-        verify(problems).observeCredential(IntegrationKind.GITHUB, 1L, "stored", true);
+        verify(problems).observeCredential(eq(1L), eq(token(10L, 0L, "stored").fence()), any(Instant.class), eq(true));
     }
 
     @Test
@@ -108,6 +110,21 @@ class GitHubClientTest extends AbstractGitHubCallsTest {
                 .isInstanceOf(WebClientResponseException.Unauthorized.class);
 
         verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldKeepTheNamedConnectionAndPurposeAcrossRetriesAndStopAtReplacement() {
+        connect(1L, token(10L, 0L, "selected"));
+        assertThatThrownBy(() -> calls.ofWorkspace(1L, 11L)).isInstanceOf(ConnectionEndedException.class);
+        connections.suspend(1L);
+        assertThatThrownBy(() -> calls.ofWorkspace(1L, 10L)).isInstanceOf(ConnectionEndedException.class);
+        var access = calls.ofWorkspace(1L, 10L, ConnectionPurpose.STARTED_WRITE);
+        answers.add(answer(HttpStatus.BAD_GATEWAY, "").build());
+
+        assertThat(read(access)).isEqualTo("{}");
+        connect(1L, token(10L, 0L, "replacement"));
+        assertThatThrownBy(() -> read(access)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(asked).containsExactly("selected", "selected");
     }
 
     @Test

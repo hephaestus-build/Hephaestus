@@ -6,7 +6,7 @@ import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "A person whose Slack messages Hephaestus does not read, because they opted out")
+@Schema(description = "A person whose Slack messages Hephaestus does not read")
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record SlackOptOutDTO(
         @NonNull @Schema(description = "Slack user ID") String slackUserId,
@@ -14,5 +14,5 @@ public record SlackOptOutDTO(
         @Schema(description = "The name on the Hephaestus account, or null when no linked account is known") @Nullable
         String name,
 
-        @NonNull @Schema(description = "When the person opted out")
+        @NonNull @Schema(description = "When the exclusion took effect")
         Instant optedOutAt) {}

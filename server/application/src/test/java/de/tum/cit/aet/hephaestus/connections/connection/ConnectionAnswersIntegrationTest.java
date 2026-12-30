@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
@@ -47,7 +48,7 @@ class ConnectionAnswersIntegrationTest extends BaseIntegrationTest {
     private MessageHistory history;
 
     @Autowired
-    private ActiveConnections activeConnections;
+    private ConnectionStatus activeConnections;
 
     @Autowired
     private StoredConnectionQuery stored;

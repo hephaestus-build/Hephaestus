@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 public record ActivityPersonDetailDTO(
         @NonNull Instant from,
         @NonNull Instant to,
+        @NonNull ActivityActionSeriesDTO actionSeries,
         @NonNull UserInfoDTO person,
         @NonNull ActivityContributorKind kind,
         @NonNull ActivityCountsDTO counts,

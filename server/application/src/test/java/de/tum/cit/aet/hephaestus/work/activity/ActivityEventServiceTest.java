@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
@@ -39,15 +38,12 @@ class ActivityEventServiceTest extends BaseUnitTest {
     private ActivityEventService service;
 
     private final ActivityPersonWriteAdmission admission = Mockito.mock(ActivityPersonWriteAdmission.class);
-    private final ActivityLedgerRepository ledger = Mockito.mock(ActivityLedgerRepository.class);
-    private final RepositorySources repositorySources = Mockito.mock(RepositorySources.class);
 
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
         Mockito.lenient().when(admission.holdActor(ArgumentMatchers.anyLong())).thenReturn(true);
-        service = new ActivityEventService(
-                eventRepository, workspaces, meterRegistry, admission, ledger, repositorySources);
+        service = new ActivityEventService(eventRepository, workspaces, meterRegistry, admission);
     }
 
     /** A corrected comment's facts move to its author when the fence admits them (#6206). */
@@ -90,7 +86,8 @@ class ActivityEventServiceTest extends BaseUnitTest {
                         eq(1L),
                         any(),
                         anyString(),
-                        anyLong()))
+                        anyLong(),
+                        any()))
                 .thenReturn(1);
 
         boolean result = service.record(
@@ -113,14 +110,15 @@ class ActivityEventServiceTest extends BaseUnitTest {
                         eq(1L),
                         any(),
                         anyString(),
-                        anyLong());
+                        anyLong(),
+                        any());
         assertThat(meterRegistry.counter("activity.events.recorded").count()).isEqualTo(1.0);
     }
 
     @Test
     void shouldStoreTheActorAndRepositoryIdsItIsGiven() {
-        when(repositorySources.providerId(1L)).thenReturn(Optional.of(5L));
-        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(true);
+        var owner = new ActivityOwnership.Owner(4L, 5L, 6L, 7L, 8L);
+        when(eventRepository.owner(1L, 3L)).thenReturn(Optional.of(owner));
         when(workspaces.find(1L)).thenReturn(Optional.of(WorkspaceSummaryFixtures.team(1L)));
         when(eventRepository.insertIfAbsent(
                         any(UUID.class),
@@ -131,7 +129,8 @@ class ActivityEventServiceTest extends BaseUnitTest {
                         eq(1L),
                         eq(3L),
                         anyString(),
-                        anyLong()))
+                        anyLong(),
+                        eq(owner)))
                 .thenReturn(1);
 
         boolean result = service.record(
@@ -149,8 +148,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void shouldNotRecordAnEventWhoseActorCannotBeHeldForWriting() {
-        when(repositorySources.providerId(1L)).thenReturn(Optional.of(5L));
-        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(true);
+        when(eventRepository.owner(1L, 3L)).thenReturn(Optional.of(new ActivityOwnership.Owner(4L, 5L, 6L, 7L, 8L)));
         when(admission.holdActor(7L)).thenReturn(false);
 
         boolean result = service.record(
@@ -163,7 +161,7 @@ class ActivityEventServiceTest extends BaseUnitTest {
                 100L);
 
         assertThat(result).isFalse();
-        verifyNoInteractions(eventRepository);
+        verifyNoInteractions(workspaces);
     }
 
     @Test
@@ -178,7 +176,8 @@ class ActivityEventServiceTest extends BaseUnitTest {
                         eq(1L),
                         any(),
                         anyString(),
-                        anyLong()))
+                        anyLong(),
+                        any()))
                 .thenReturn(0);
 
         boolean result = service.record(
@@ -214,19 +213,18 @@ class ActivityEventServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCountAndRefuseAnActInARepositoryThatTheWorkspaceDoesNotFollow() {
-        when(repositorySources.providerId(1L)).thenReturn(Optional.of(5L));
-        when(ledger.isMonitored(1L, 3L, 5L)).thenReturn(false);
+        when(eventRepository.owner(1L, 3L)).thenReturn(Optional.empty());
 
         assertThat(recordWithItsChange()).isFalse();
 
-        verifyNoInteractions(eventRepository, admission);
+        verifyNoInteractions(workspaces, admission);
         assertThat(meterRegistry.counter("activity.events.failed").count()).isEqualTo(1.0);
     }
 
     @Test
     void shouldCountAFailedWriteAndLetItFailTheChange() {
         var failure = new TransientDataAccessResourceException("database unavailable");
-        when(repositorySources.providerId(1L)).thenThrow(failure);
+        when(eventRepository.owner(1L, 3L)).thenThrow(failure);
 
         assertThatThrownBy(this::recordWithItsChange).isSameAs(failure);
 

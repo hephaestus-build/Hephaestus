@@ -135,6 +135,7 @@ tags:
 - description: Problems that need a workspace admin
   name: Workspace notices
 - name: account-public-activity
+- name: admitted-work
 - name: catalog-admin
 - name: failed-event
 - name: feedback
@@ -168,6 +169,7 @@ tags:
      on both success and failure; only <code>Accept: application/json</code> requests get
      4xx JSON.
   name: o-auth-callback
+- name: outline-comparison
 - name: practice-catalog
 - description: "Draft practices and versions to try: workspace admins only (ADR 0118\
     \ decisions 7 and 10)."
@@ -8269,6 +8271,90 @@ paths:
       summary: Fetch a workspace by slug
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/activity/by-source:
+    get:
+      operationId: getActivityBySource
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivitySourcePeople"
+          description: Contributors counted separately for each source
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List workspace contributions by source
+      tags:
+      - Activity
   /workspaces/{workspaceSlug}/activity/facets:
     get:
       description: "The same lists the people read carries, without counting anyone.\
@@ -8469,6 +8555,90 @@ paths:
       summary: Read your activity in this workspace
       tags:
       - Activity
+  /workspaces/{workspaceSlug}/activity/me/by-source:
+    get:
+      operationId: getOwnActivityBySource
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OwnActivitySource"
+          description: Your activity for each linked source
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A request parameter is not valid
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller is not a member of the workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Workspace, contributor, team or repository not found"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List your contributions and open work by source
+      tags:
+      - Activity
   /workspaces/{workspaceSlug}/activity/me/open-work:
     get:
       description: "Your review requests, open pull requests and assigned issues,\
@@ -8484,6 +8654,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Repository source key from this workspace
+        in: query
+        name: source
+        required: false
+        schema:
+          type: string
       responses:
         "200":
           content:
@@ -10586,8 +10762,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "This workspace already has a connection of this kind, or an\
-            \ earlier connection is not cleaned up yet"
+          description: This account is already connected or cleanup is still in progress
         "422":
           content:
             application/problem+json:
@@ -18311,6 +18486,14 @@ paths:
           type: string
           maxLength: 2048
           minLength: 0
+      - description: Repository source key from this workspace
+        in: query
+        name: source
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+          minLength: 1
       responses:
         "200":
           content:
@@ -21812,6 +21995,12 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
         name: nameWithOwner
         required: true
         schema:
@@ -21849,6 +22038,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -21886,6 +22081,12 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
         name: nameWithOwner
         required: true
         schema:
@@ -21921,6 +22122,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -21956,6 +22163,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       requestBody:
         content:
           application/json:
@@ -21998,6 +22211,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -22036,6 +22255,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       - in: path
         name: repositoryItemId
         required: true
@@ -22301,7 +22526,7 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SlackOptOut"
-          description: "Each person who opted out, the latest first"
+          description: "Excluded senders, most recent exclusion first"
         "403":
           content:
             application/problem+json:
@@ -22326,7 +22551,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List the people who opted out of Slack message use
+      summary: List people whose Slack messages Hephaestus excludes
       tags:
       - Slack channel activation
   /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}:
@@ -23234,6 +23459,349 @@ paths:
         \ supports"
       tags:
       - Work Options
+  /workspaces/{workspaceSlug}/work/activity:
+    get:
+      operationId: getSourceActivity
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: own
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: source
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOSourceActivity"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List work by its latest activity in the selected range
+      tags:
+      - admitted-work
+  /workspaces/{workspaceSlug}/work/activity/summary:
+    get:
+      operationId: getSourceActivitySummary
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Activity range
+        in: query
+        name: range
+        required: false
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 90d
+          - 1y
+          - all
+          - custom
+      - in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: own
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: source
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceActivitySummary"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Count activity outside code repositories by source, action and UTC\
+        \ day"
+      tags:
+      - admitted-work
+  /workspaces/{workspaceSlug}/work/items:
+    get:
+      operationId: listWorkItems
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOAdmittedWorkItem"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "List work you can read, newest additions first"
+      tags:
+      - admitted-work
+  /workspaces/{workspaceSlug}/work/items/{itemId}:
+    get:
+      operationId: getWorkItem
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdmittedWorkDetail"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read one item and its related work
+      tags:
+      - admitted-work
+  /workspaces/{workspaceSlug}/work/outline/{itemId}/comparison:
+    get:
+      operationId: getOutlineComparison
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlineComparison"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Compare two readable revisions of the same Outline document
+      tags:
+      - outline-comparison
+  /workspaces/{workspaceSlug}/work/sources:
+    get:
+      operationId: getWorkSources
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProviderReference"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List additional sources you can read in this workspace
+      tags:
+      - admitted-work
 components:
   schemas:
     AboutRole:
@@ -23359,7 +23927,7 @@ components:
       - SLACK_CONSENT
     ActivityAction:
       type: object
-      description: How often one kind of activity happened on a piece of work
+      description: How often one kind of activity happened
       properties:
         count:
           type: integer
@@ -23372,6 +23940,35 @@ components:
       required:
       - count
       - kind
+    ActivityActionBucket:
+      type: object
+      properties:
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityAction"
+        start:
+          type: string
+          format: date-time
+      required:
+      - actions
+      - start
+    ActivityActionSeries:
+      type: object
+      description: "Actions in the selected range by UTC day and week, oldest first.\
+        \ Weeks start on Monday. Empty periods are omitted."
+      properties:
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityActionBucket"
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityActionBucket"
+      required:
+      - days
+      - weeks
     ActivityBreakdown:
       type: object
       properties:
@@ -23517,9 +24114,58 @@ components:
             \ comment the activity was, is no longer known or was deleted upstream"
       required:
       - occurredAt
+    ActivityOccurrence:
+      type: object
+      properties:
+        actorId:
+          type: integer
+          format: int64
+          description: "The person credited in this activity, who can differ from\
+            \ the operator"
+        kind:
+          $ref: "#/components/schemas/ActivityKind"
+        occurredAt:
+          type: string
+          format: date-time
+        url:
+          type: string
+      required:
+      - actorId
+      - kind
+      - occurredAt
+    ActivityOutcome:
+      type: object
+      description: "Counts by outcome code in this review, at the time of its last\
+        \ result."
+      properties:
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        recordedAt:
+          type: string
+          format: date-time
+        resultIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reviewId:
+          type: string
+          format: uuid
+        reviewedPerson:
+          $ref: "#/components/schemas/ReviewedPerson"
+      required:
+      - counts
+      - recordedAt
+      - resultIds
+      - reviewId
     ActivityPeople:
       type: object
       properties:
+        actionSeries:
+          $ref: "#/components/schemas/ActivityActionSeries"
         automation:
           type: array
           items:
@@ -23547,6 +24193,7 @@ components:
           type: string
           format: date-time
       required:
+      - actionSeries
       - automation
       - coverage
       - from
@@ -23582,6 +24229,8 @@ components:
     ActivityPersonDetail:
       type: object
       properties:
+        actionSeries:
+          $ref: "#/components/schemas/ActivityActionSeries"
         breakdown:
           $ref: "#/components/schemas/ActivityBreakdown"
         counts:
@@ -23608,6 +24257,7 @@ components:
           items:
             $ref: "#/components/schemas/ActivityWeek"
       required:
+      - actionSeries
       - breakdown
       - counts
       - from
@@ -23645,6 +24295,16 @@ components:
       - breakdown
       - counts
       - repository
+    ActivitySourcePeople:
+      type: object
+      properties:
+        people:
+          $ref: "#/components/schemas/ActivityPeople"
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+      required:
+      - people
+      - source
     ActivitySparklineWeek:
       type: object
       properties:
@@ -23698,15 +24358,30 @@ components:
             \ of kinds"
           items:
             $ref: "#/components/schemas/ActivityAction"
+        hasLinkedWork:
+          type: boolean
+          description: Whether the reader can open a related item
         id:
           type: string
           description: "Identifier of the group: work:<id of the pull request or issue>,\
             \ or event:<id of the activity> for activity whose pull request or issue\
             \ is not known"
+        itemId:
+          type: string
+          description: The work item the reader may open
         lastOccurredAt:
           type: string
           format: date-time
           description: When the latest of this activity happened
+        occurrences:
+          type: array
+          description: "The latest 20 occurrences, newest first. The action counts\
+            \ include older occurrences."
+          items:
+            $ref: "#/components/schemas/ActivityOccurrence"
+        outcome:
+          $ref: "#/components/schemas/ActivityOutcome"
+          description: The reader's latest visible review of this item
         people:
           type: array
           description: "Everyone this activity counts for, by name"
@@ -23718,8 +24393,10 @@ components:
             \ comment the activity was, is no longer known or was deleted upstream"
       required:
       - actions
+      - hasLinkedWork
       - id
       - lastOccurredAt
+      - occurrences
       - people
     ActivityWorkList:
       type: object
@@ -23955,6 +24632,66 @@ components:
       - memberCount
       - status
       - workspaceSlug
+    AdmittedWorkDetail:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        discussion:
+          $ref: "#/components/schemas/WorkDiscussion"
+        figma:
+          $ref: "#/components/schemas/FigJamDetail"
+        github:
+          $ref: "#/components/schemas/GitHubDetail"
+        gitlab:
+          $ref: "#/components/schemas/GitLabDetail"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceOccurrence"
+        item:
+          $ref: "#/components/schemas/AdmittedWorkItem"
+        omitted:
+          type: integer
+          format: int32
+        outcome:
+          $ref: "#/components/schemas/ActivityOutcome"
+        outline:
+          $ref: "#/components/schemas/OutlineDetail"
+        relations:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkRelation"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkResult"
+        revision:
+          type: string
+      required:
+      - asOf
+      - history
+      - item
+      - relations
+    AdmittedWorkItem:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        lastActivityAt:
+          type: string
+          format: date-time
+        lastActivityKind:
+          type: string
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+      required:
+      - id
+      - kind
+      - reference
     AgentFacts:
       type: object
       properties:
@@ -25450,6 +26187,10 @@ components:
           maxLength: 512
           minLength: 0
           pattern: "[\\s\\S]*\\S[\\s\\S]*"
+        connectionId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         kind:
           type: string
           enum:
@@ -27006,6 +27747,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOAdmittedWorkItem:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdmittedWorkItem"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOAuthEventView:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -27157,6 +27911,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ScanReportProblem"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOSourceActivity:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceActivity"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -27501,6 +28268,11 @@ components:
           type:
           - string
           - "null"
+        piece:
+          anyOf:
+          - $ref: "#/components/schemas/EvidencePiece"
+            readOnly: true
+          - type: "null"
         quote:
           type:
           - string
@@ -27528,6 +28300,7 @@ components:
       - commit
       - endLine
       - path
+      - piece
       - quote
       - side
       - sourceKind
@@ -27576,6 +28349,10 @@ components:
           type: string
           enum:
           - DIFF
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceLine"
         observedAt:
           type: string
           format: date-time
@@ -27594,12 +28371,17 @@ components:
           format: int32
         suggestion:
           type: string
+        thread:
+          $ref: "#/components/schemas/EvidenceThread"
+        url:
+          type: string
         version:
           type: string
       required:
       - endLine
       - hunk
       - kind
+      - lines
       - omissions
       - path
       - side
@@ -27636,6 +28418,21 @@ components:
       - kind
       - omissions
       - source
+    EvidenceLine:
+      type: object
+      properties:
+        newLine:
+          type: integer
+          format: int32
+        oldLine:
+          type: integer
+          format: int32
+        text:
+          type: string
+        url:
+          type: string
+      required:
+      - text
     EvidenceMessage:
       type: object
       properties:
@@ -27823,6 +28620,9 @@ components:
           type: string
           enum:
           - THREAD
+        line:
+          type: integer
+          format: int32
         observedAt:
           type: string
           format: date-time
@@ -27830,11 +28630,15 @@ components:
           type: array
           items:
             type: string
+        path:
+          type: string
         resolved:
           type: boolean
         selected:
           type: integer
           format: int32
+        side:
+          $ref: "#/components/schemas/CitationSide"
         source:
           $ref: "#/components/schemas/ProviderReference"
         turns:
@@ -27854,6 +28658,8 @@ components:
       properties:
         author:
           $ref: "#/components/schemas/ProviderReference"
+        edited:
+          type: boolean
         message:
           $ref: "#/components/schemas/ProviderReference"
         sentAt:
@@ -28856,6 +29662,74 @@ components:
       - displayName
       - id
       - slug
+    FigJamBounds:
+      type: object
+      properties:
+        height:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        x:
+          type: number
+          format: double
+        "y":
+          type: number
+          format: double
+    FigJamDetail:
+      type: object
+      properties:
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/FigJamSection"
+        submittedAt:
+          type: string
+          format: date-time
+        submittedBy:
+          $ref: "#/components/schemas/VisibleReference"
+      required:
+      - sections
+    FigJamElement:
+      type: object
+      properties:
+        authorName:
+          type: string
+        bounds:
+          $ref: "#/components/schemas/FigJamBounds"
+        color:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - kind
+      - text
+    FigJamSection:
+      type: object
+      properties:
+        bounds:
+          $ref: "#/components/schemas/FigJamBounds"
+        elements:
+          type: array
+          items:
+            $ref: "#/components/schemas/FigJamElement"
+        id:
+          type: string
+        notes:
+          type: array
+          items:
+            type: string
+        title:
+          type: string
+      required:
+      - elements
+      - notes
     FileNote:
       type: object
       properties:
@@ -29104,6 +29978,41 @@ components:
       enum:
       - USER
       - ORGANIZATION
+    GitHubDetail:
+      type: object
+      properties:
+        additions:
+          type: integer
+          format: int32
+        body:
+          type: string
+        changedFiles:
+          type: integer
+          format: int32
+        changes:
+          $ref: "#/components/schemas/WorkChanges"
+        checkRuns:
+          $ref: "#/components/schemas/WorkCheckRuns"
+        commitUrl:
+          type: string
+        deletions:
+          type: integer
+          format: int32
+        headSha:
+          type: string
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/LabelInfo"
+        sourceBranch:
+          type: string
+        targetBranch:
+          type: string
+        work:
+          $ref: "#/components/schemas/WorkItem"
+      required:
+      - labels
+      - work
     GitHubInstallation:
       type: object
       description: A GitHub App installation and an instance admin's decision on it
@@ -29187,6 +30096,45 @@ components:
       - APPROVAL
       - CONNECTION
       - DELETION
+    GitLabDetail:
+      type: object
+      properties:
+        additions:
+          type: integer
+          format: int32
+        body:
+          type: string
+        changedFiles:
+          type: integer
+          format: int32
+        changes:
+          $ref: "#/components/schemas/WorkChanges"
+        checkRuns:
+          $ref: "#/components/schemas/WorkCheckRuns"
+        commitUrl:
+          type: string
+        deletions:
+          type: integer
+          format: int32
+        headSha:
+          type: string
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/LabelInfo"
+        pipelineStatus:
+          type: string
+        pipelineUrl:
+          type: string
+        sourceBranch:
+          type: string
+        targetBranch:
+          type: string
+        work:
+          $ref: "#/components/schemas/WorkItem"
+      required:
+      - labels
+      - work
     GitLabGroup:
       type: object
       description: GitLab group accessible to the provided access token
@@ -30155,7 +31103,6 @@ components:
       enum:
       - ERASING
       - NOT_ENABLED
-      - CHOSEN_WITH_WORKSPACE
       - PROBLEM
     IntroducedBasis:
       allOf:
@@ -32603,6 +33550,87 @@ components:
       enum:
       - PENDING
       - COMPLETE
+    OutlineComment:
+      type: object
+      properties:
+        anchor:
+          type: string
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+        parent:
+          type: string
+        resolvedAt:
+          type: string
+          format: date-time
+        resolver:
+          $ref: "#/components/schemas/VisibleReference"
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - author
+      - body
+      - createdAt
+      - id
+      - updatedAt
+    OutlineComparison:
+      type: object
+      properties:
+        after:
+          type: string
+        before:
+          type: string
+      required:
+      - after
+      - before
+    OutlineDetail:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        collectionColor:
+          type: string
+        collectionIcon:
+          type: string
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutlineComment"
+        publishedAt:
+          type: string
+          format: date-time
+        revision:
+          type: string
+        revisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutlineRevision"
+        text:
+          type: string
+      required:
+      - comments
+      - revisions
+    OutlineRevision:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+      required:
+      - author
+      - createdAt
+      - id
     OverviewWindow:
       type: object
       properties:
@@ -32615,6 +33643,21 @@ components:
       required:
       - since
       - until
+    OwnActivitySource:
+      type: object
+      properties:
+        current:
+          $ref: "#/components/schemas/ActivityPersonDetail"
+        openWork:
+          $ref: "#/components/schemas/OpenWork"
+        previous:
+          $ref: "#/components/schemas/ActivityPersonDetail"
+        source:
+          $ref: "#/components/schemas/ProviderReference"
+      required:
+      - current
+      - openWork
+      - source
     OwnFeedbackCopyRef:
       type: object
       properties:
@@ -36390,21 +37433,44 @@ components:
       - MAX
     ReconnectGitLabRequest:
       type: object
-      description: Reconnect the GitLab group that this workspace was created with.
-        Create a workspace to connect another group.
+      description: Give the group path to connect a group or the connection ID to
+        reconnect it.
       example:
         kind: GITLAB
         accessToken: example-token
+        connectionId: 99
       properties:
         accessToken:
           type: string
           description: A GitLab access token that can read the group
           maxLength: 512
           minLength: 1
+        accountId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        connectionId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        groupPath:
+          type: string
+          maxLength: 255
+          minLength: 1
         kind:
           type: string
           enum:
           - GITLAB
+        repositorySelection:
+          $ref: "#/components/schemas/RepositorySelection"
+        selectedProjectIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            exclusiveMinimum: 0
+        serverUrl:
+          type: string
       required:
       - accessToken
       - kind
@@ -37121,6 +38187,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OwnFeedbackRef"
+        followUps:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResultFollowUp"
         id:
           type: string
           format: uuid
@@ -37176,6 +38246,10 @@ components:
         reviewId:
           type: string
           format: uuid
+        reviewedHead:
+          type:
+          - string
+          - "null"
         severity:
           anyOf:
           - $ref: "#/components/schemas/Severity"
@@ -37203,6 +38277,7 @@ components:
       - explanation
       - facts
       - feedback
+      - followUps
       - id
       - item
       - itemVersion
@@ -37218,6 +38293,7 @@ components:
       - problems
       - recordedAt
       - reviewId
+      - reviewedHead
       - severity
       - summary
       - unverifiableReason
@@ -37263,6 +38339,35 @@ components:
       required:
       - citation
       - note
+    ResultFollowUp:
+      type: object
+      description: A recorded comparison on the same work. ABSENT has no later problem
+        and identifies no cause.
+      properties:
+        comparison:
+          $ref: "#/components/schemas/ProblemBaselineState"
+        itemVersion:
+          type: string
+        priorProblemId:
+          type: string
+          format: uuid
+        problemId:
+          type: string
+          format: uuid
+        recordedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: string
+          format: uuid
+        reviewedHead:
+          type: string
+      required:
+      - comparison
+      - itemVersion
+      - priorProblemId
+      - recordedAt
+      - resultId
     ResultList:
       type: object
       properties:
@@ -41058,6 +42163,17 @@ components:
       - HEPHAESTUS
       - PEOPLE
       - NOBODY
+    ReviewedPerson:
+      type: object
+      description: The same account reference Reviews shows the workspace administrator.
+      properties:
+        displayName:
+          type: string
+        id:
+          type: string
+      required:
+      - displayName
+      - id
     ReviewedPractice:
       type: object
       properties:
@@ -41268,6 +42384,8 @@ components:
         noteEditedAt:
           type: string
           format: date-time
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
       required:
       - capturedAt
       - caseRef
@@ -41276,6 +42394,7 @@ components:
       - itemId
       - itemVersion
       - limitations
+      - reference
     ScanAvailability:
       type: object
       properties:
@@ -41925,8 +43044,7 @@ components:
       - REVOKED
     SlackOptOut:
       type: object
-      description: "A person whose Slack messages Hephaestus does not read, because\
-        \ they opted out"
+      description: A person whose Slack messages Hephaestus does not read
       properties:
         name:
           type:
@@ -41937,7 +43055,7 @@ components:
         optedOutAt:
           type: string
           format: date-time
-          description: When the person opted out
+          description: When the exclusion took effect
         slackUserId:
           type: string
           description: Slack user ID
@@ -41986,6 +43104,141 @@ components:
             $ref: "#/components/schemas/WorkspaceSlackPreferences"
       required:
       - workspaces
+    SourceAction:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+        kind:
+          type: string
+      required:
+      - count
+      - kind
+    SourceActivity:
+      type: object
+      properties:
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceAction"
+        approvalCount:
+          type: integer
+          format: int32
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        hasLinkedWork:
+          type: boolean
+        itemId:
+          type: string
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/LabelInfo"
+        lastEditor:
+          $ref: "#/components/schemas/VisibleReference"
+        occurrences:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceOccurrence"
+        omitted:
+          type: integer
+          format: int32
+        outcome:
+          $ref: "#/components/schemas/ActivityOutcome"
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisibleReference"
+        pipelineStatus:
+          $ref: "#/components/schemas/CheckState"
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+        replyCount:
+          type: integer
+          format: int32
+        scm:
+          $ref: "#/components/schemas/ActivityWork"
+        stickyCount:
+          type: integer
+          format: int32
+      required:
+      - actions
+      - hasLinkedWork
+      - itemId
+      - occurrences
+      - omitted
+      - reference
+    SourceActivityCount:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+        day:
+          type: string
+          format: date
+        kind:
+          type: string
+        origin:
+          $ref: "#/components/schemas/ProviderOrigin"
+      required:
+      - count
+      - day
+      - kind
+      - origin
+    SourceActivityPeriod:
+      type: object
+      properties:
+        counts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceActivityCount"
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+      required:
+      - counts
+      - from
+      - to
+    SourceActivitySummary:
+      type: object
+      properties:
+        current:
+          $ref: "#/components/schemas/SourceActivityPeriod"
+        previous:
+          $ref: "#/components/schemas/SourceActivityPeriod"
+      required:
+      - current
+    SourceOccurrence:
+      type: object
+      properties:
+        actor:
+          $ref: "#/components/schemas/VisibleReference"
+        decision:
+          type: string
+        kind:
+          type: string
+        line:
+          type: integer
+          format: int32
+        occurredAt:
+          type: string
+          format: date-time
+        path:
+          type: string
+        text:
+          type: string
+        threadId:
+          type: string
+        url:
+          type: string
+      required:
+      - kind
+      - occurredAt
     StagedCard:
       type: object
       description: The copy is ready and posts on its own; <code>deadlineAt</code>
@@ -43646,6 +44899,8 @@ components:
           type: string
         id:
           type: string
+        itemId:
+          type: string
         kind:
           type: string
         nativeLabel:
@@ -43854,6 +45109,96 @@ components:
       required:
       - unavailable
       - workspaces
+    WorkAttachment:
+      type: object
+      properties:
+        bytes:
+          type: integer
+          format: int64
+        name:
+          type: string
+        type:
+          type: string
+      required:
+      - bytes
+      - type
+    WorkChanges:
+      type: object
+      properties:
+        baseSha:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkFile"
+        headSha:
+          type: string
+        partial:
+          type: boolean
+      required:
+      - baseSha
+      - files
+      - headSha
+      - partial
+    WorkCheckRun:
+      type: object
+      properties:
+        finished:
+          type: boolean
+        finishedAt:
+          type: string
+          format: date-time
+        group:
+          type: string
+        name:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+        url:
+          type: string
+      required:
+      - finished
+      - name
+      - state
+    WorkCheckRuns:
+      type: object
+      properties:
+        complete:
+          type: boolean
+        observedAt:
+          type: string
+          format: date-time
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkCheckRun"
+        sha:
+          type: string
+      required:
+      - complete
+      - observedAt
+      - runs
+      - sha
+    WorkDiscussion:
+      type: object
+      description: The permitted part of the current thread. It is not evidence for
+        a past review.
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkMessage"
+        partial:
+          type: boolean
+        threadTs:
+          type: string
+      required:
+      - messages
+      - partial
+      - threadTs
     WorkEvent:
       type: object
       properties:
@@ -43867,6 +45212,32 @@ components:
       - key
       - label
       - versionScheme
+    WorkFile:
+      type: object
+      properties:
+        additions:
+          type: integer
+          format: int32
+        deletions:
+          type: integer
+          format: int32
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceLine"
+        partial:
+          type: boolean
+        path:
+          type: string
+        status:
+          type: string
+        url:
+          type: string
+      required:
+      - lines
+      - partial
+      - path
+      - status
     WorkInWorkspace:
       type: object
       description: A workspace of the caller that knows a piece of work
@@ -43927,7 +45298,7 @@ components:
         reviewers:
           type: array
           description: "The pull request's reviewers besides its author, where each\
-            \ review stands; only open work lists them"
+            \ review stands"
           items:
             $ref: "#/components/schemas/Reviewer"
         state:
@@ -43967,6 +45338,54 @@ components:
       enum:
       - PULL_REQUEST
       - ISSUE
+    WorkMessage:
+      type: object
+      properties:
+        author:
+          type: string
+        authorName:
+          type: string
+        details:
+          $ref: "#/components/schemas/WorkMessageDetails"
+        edited:
+          type: boolean
+        reply:
+          type: boolean
+        sentAt:
+          type: string
+          format: date-time
+        text:
+          type: string
+        ts:
+          type: string
+        url:
+          type: string
+      required:
+      - author
+      - edited
+      - reply
+      - sentAt
+      - text
+      - ts
+    WorkMessageDetails:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkAttachment"
+        observedAt:
+          type: string
+          format: date-time
+        reactions:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+      required:
+      - files
+      - observedAt
+      - reactions
     WorkNoun:
       type: object
       properties:
@@ -44030,6 +45449,40 @@ components:
             $ref: "#/components/schemas/WorkOption"
       required:
       - kinds
+    WorkRelation:
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/AdmittedWorkItem"
+        kind:
+          $ref: "#/components/schemas/WorkRelationKind"
+      required:
+      - item
+      - kind
+    WorkRelationKind:
+      type: string
+      enum:
+      - PARENT
+      - CHILD
+      - CLOSES
+      - CLOSED_BY
+    WorkResult:
+      type: object
+      properties:
+        explanation:
+          type: string
+        outcome:
+          type: string
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceName:
+          type: string
+        resultId:
+          type: string
+          format: uuid
+      required:
+      - outcome
+      - practiceName
+      - resultId
     WorkSource:
       type: object
       properties:
@@ -44221,6 +45674,12 @@ components:
         kind:
           type: string
           description: Integration kind backing this workspace (GITHUB or GITLAB)
+        ownActivitySources:
+          type: array
+          description: Activity source keys for which this member has one verified
+            identity
+          items:
+            type: string
         practiceReviewEventEnabled:
           type: boolean
           description: Whether automatic practice reviews triggered by PR events are
@@ -44265,6 +45724,7 @@ components:
       - hasRoster
       - hasScmIdentity
       - id
+      - ownActivitySources
       - practiceReviewEventEnabled
       - practiceReviewRequestEnabled
       - practicesEnabled
@@ -44397,6 +45857,12 @@ components:
         accountLogin:
           type: string
           description: Git provider account login associated with this workspace
+        activitySources:
+          type: array
+          description: Active repository sources for the activity selector. These
+            grant no browser access.
+          items:
+            $ref: "#/components/schemas/ProviderReference"
         closingAt:
           type: string
           format: date-time
@@ -44453,6 +45919,10 @@ components:
         status:
           $ref: "#/components/schemas/WorkspaceStatus"
           description: Current lifecycle status of the workspace
+        workSources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderReference"
         workspaceAddress:
           type: string
           description: "Address of the workspace in the web app, a path on the instance\
@@ -44462,6 +45932,7 @@ components:
           description: URL-friendly identifier for the workspace
           example: my-workspace
       required:
+      - activitySources
       - createdAt
       - displayName
       - id
@@ -44471,6 +45942,7 @@ components:
       - publishesPublicActivity
       - sites
       - status
+      - workSources
       - workspaceAddress
       - workspaceSlug
     WorkspaceLlmConnection:

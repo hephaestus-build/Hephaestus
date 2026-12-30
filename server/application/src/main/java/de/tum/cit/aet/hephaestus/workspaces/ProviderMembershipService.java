@@ -56,7 +56,7 @@ class ProviderMembershipService implements ProviderMembers {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int apply(ProviderSync sync, long connectionId, Update update) {
-        if (!Objects.equals(sync.workspace().getMembershipConnectionId(), connectionId)) return 0;
+        if (!sync.follows(connectionId)) return 0;
         if (!sync.active()) {
             boolean reduction = update instanceof AtMost
                     || (update instanceof One one && one.role().isEmpty());
@@ -195,7 +195,8 @@ class ProviderMembershipService implements ProviderMembers {
     private boolean isInitialImport(Workspace workspace) {
         Instant synced = workspace.getMembersSyncedAt();
         return synced == null
-                || provider.findConnectedAt(workspace.getId())
+                || provider.findConnectedAt(
+                                workspace.getId(), Objects.requireNonNull(workspace.getMembershipConnectionId()))
                         .filter(synced::isBefore)
                         .isPresent();
     }

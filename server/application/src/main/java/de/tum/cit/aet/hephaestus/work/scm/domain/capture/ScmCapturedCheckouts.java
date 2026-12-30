@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.FileSystemUtils;
 
 /**
- * Builds a captured checkout again on this server. The workspace must still monitor the repository through its active
+ * Builds a captured checkout again on this server. The workspace must still monitor the repository through the original
  * SCM connection; the credential goes only to {@link GitRepositoryManager}. A commit that the mirror lacks is fetched with
  * the mirror's branches, then by the review's provider ref.
  */
@@ -89,22 +89,24 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
 
     private void fetch(RepositoryKey repository, CheckoutKey key) {
         long workspaceId = repository.workspaceId();
-        var permitted = preparer.permittedRepositories(workspaceId)
-                .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM connection is unavailable"));
-        var project = permitted.repositories().stream()
-                .filter(candidate -> candidate.id() == key.repositoryId())
-                .findFirst()
-                .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "The workspace no longer monitors the repository"));
-        String cloneUrl = GitCloneUrl.of(permitted.serverUrl(), project.path())
+        Long connectionId = key.connectionId();
+        if (connectionId == null)
+            throw unverified(Reason.UNAVAILABLE, "The captured checkout has no source connection");
+        var matches = preparer.permittedRepositories(workspaceId).stream()
+                .filter(candidate -> candidate.id() == key.repositoryId() && candidate.connectionId() == connectionId)
+                .toList();
+        if (matches.size() != 1) throw unverified(Reason.UNAVAILABLE, "The captured repository import is unavailable");
+        var project = matches.getFirst();
+        String cloneUrl = GitCloneUrl.of(project.serverUrl(), project.path())
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM server is unavailable"));
         var credential = credentials
-                .find(workspaceId, permitted.kind(), cloneUrl)
+                .find(workspaceId, project.connectionId(), project.kind(), cloneUrl)
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM credentials are unavailable"));
         git.ensureRepository(repository, cloneUrl, credential);
         Integer review = key.review();
         if (!holds(repository, key.commit()) && review != null) {
             credentials
-                    .reviewHead(permitted.kind(), review)
+                    .reviewHead(project.kind(), review)
                     .ifPresent(ref -> git.fetchRemoteCommit(repository, cloneUrl, ref, key.commit(), credential));
         }
         if (!holds(repository, key.commit()))

@@ -823,7 +823,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         long workspace = owner.getWorkspaceId();
         // The new token starts a check of the webhook, and GitLab still has it.
-        when(gitLab.getGroupWebhook(workspace, 99L, provider.oldId))
+        when(gitLab.getGroupWebhook(workspace, owner.getId(), 99L, provider.oldId))
                 .thenReturn(Optional.of(new WebhookInfo(provider.oldId, provider.hookUrl(false))));
         problem.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
         assertThat(ConnectionFixtures.problemsOf(current(owner)))

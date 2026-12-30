@@ -1,6 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { Sample } from "@/integrations/github/foundations/Samples";
+import { summaryControls } from "@/stories/change-source-input";
 
 const meta = preview.meta({ parameters: { layout: "padded" } });
 
@@ -13,10 +14,11 @@ export const Default = meta.story({
 		await expect(canvas.getByText("jetty-fern")).toBeVisible();
 		const sha = canvas.getByText("42ee394");
 		await expect(sha).not.toBeVisible();
-		await userEvent.click(canvas.getByText("Merge group details"));
+		const summary = summaryControls(userEvent, canvas.getByText("Merge group details"));
+		await summary.click();
 		await expect(sha).toBeVisible();
 		await expect(canvas.getByText("Failing after 42s")).toBeVisible();
-		await userEvent.keyboard("{Enter}");
+		await summary.pressEnter();
 		await expect(sha).not.toBeVisible();
 	},
 });

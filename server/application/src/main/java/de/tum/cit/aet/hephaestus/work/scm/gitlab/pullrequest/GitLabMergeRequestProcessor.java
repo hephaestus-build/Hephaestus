@@ -127,12 +127,12 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         return pullRequestRepository
                 .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
                 .filter(pr -> pr.getDeletedAt() == null && pr.getNativeId() == nativeId)
-                .map(pr -> new StoredVersion(pr.getHeadRefOid(), pr.getUpdatedAt()));
+                .map(pr -> new StoredVersion(nativeId, pr.getHeadRefOid(), pr.getUpdatedAt()));
     }
 
-    /** A stored merge request's head and GitLab {@code updated_at}, as {@link #storedVersion} captured them. */
+    /** A stored merge request's identity, head and GitLab {@code updated_at}, as {@link #storedVersion} captured them. */
     public record StoredVersion(
-            @Nullable String head, @Nullable Instant updatedAt) {}
+            long nativeId, @Nullable String head, @Nullable Instant updatedAt) {}
 
     /**
      * Replaces what the record says a merge request closes with GitLab's current statement, read from
@@ -147,15 +147,17 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     public void replaceClosingIssues(
             Repository repository,
             int iid,
-            List<Integer> closingIssueNumbers,
+            List<GitLabClosingIssueClient.IssueRef> closingIssues,
             StoredVersion readFor,
             ProcessingContext context) {
         pullRequestRepository
                 .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
-                .filter(pr -> Objects.equals(pr.getHeadRefOid(), readFor.head())
+                .filter(pr -> pr.getNativeId() == readFor.nativeId()
+                        && pr.getDeletedAt() == null
+                        && Objects.equals(pr.getHeadRefOid(), readFor.head())
                         && Objects.equals(pr.getUpdatedAt(), readFor.updatedAt()))
                 .ifPresent(pr -> {
-                    if (pr.replaceClosingIssues(resolveLocalIssues(repository, closingIssueNumbers))) {
+                    if (pr.replaceClosingIssues(resolveLocalIssues(repository, closingIssues))) {
                         PullRequest stored = pullRequestRepository.save(pr);
                         eventPublisher.publishEvent(new ScmDomainEvent.PullRequestUpdated(
                                 ScmEventPayload.PullRequestData.from(stored),
@@ -165,12 +167,21 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
                 });
     }
 
-    private Set<Issue> resolveLocalIssues(Repository repository, List<Integer> numbers) {
+    private Set<Issue> resolveLocalIssues(Repository repository, List<GitLabClosingIssueClient.IssueRef> references) {
+        if (references.isEmpty()) return Set.of();
+        var ids = references.stream().map(GitLabClosingIssueClient.IssueRef::id).toList();
+        var expected = Set.copyOf(references);
         Set<Issue> issues = new HashSet<>();
-        for (Integer number : numbers) {
-            issueRepository
-                    .findByRepositoryIdAndNumber(repository.getId(), number)
-                    .ifPresent(issues::add);
+        for (var issue : issueRepository.findAllIssuesByProviderIdAndNativeIdIn(repository.getProviderId(), ids)) {
+            var owner = issue.getRepository();
+            if (owner == null
+                    || !Objects.equals(repository.getId(), owner.getId())
+                    || issue.getDeletedAt() != null
+                    || issue.isRetired()
+                    || issue.isHiddenAsConfidential()) continue;
+            var target = new GitLabClosingIssueClient.IssueRef(
+                    issue.getNativeId(), repository.getNativeId(), issue.getNumber());
+            if (expected.contains(target)) issues.add(issue);
         }
         return issues;
     }
@@ -197,7 +208,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     /**
      * @param approved GitLab's {@code approved}; null where the read did not capture it
      * @param baseSha the diff base GitLab paired with {@code diffHeadSha}; null where the read did not capture that pair
-     * @param closingIssueNumbers the iids of GitLab's closing candidates for the MR, from the REST closes-issues route;
+     * @param closingIssues the native identities of GitLab's closing candidates for the MR, from the REST closes-issues route;
      *     null when this sync did not read them, which leaves the stored set alone
      */
     public record SyncMergeRequestData(
@@ -247,7 +258,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             @Nullable List<SyncUserData> syncParticipants,
             @Nullable GitLabMilestoneDTO milestone,
             GitLabHeadPipeline headPipeline,
-            @Nullable List<Integer> closingIssueNumbers,
+            @Nullable List<GitLabClosingIssueClient.IssueRef> closingIssues,
             GitLabApprovalClient.@Nullable Snapshot approvalRows) {}
 
     /**
@@ -799,7 +810,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             pr = existingOpt.orElseThrow();
         } else {
             var change = new PullRequestWriter.Snapshot(
-                    new PullRequestWriter.Identity(providerId, nativeId, repositoryId, mrNumber),
+                    new PullRequestWriter.Identity(repository, nativeId, mrNumber),
                     data.title(),
                     data.description(),
                     mrState,
@@ -874,8 +885,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         if (headCaptured || data.headPipeline().kind() == GitLabHeadPipeline.Kind.REPORTED) {
             changed |= data.headPipeline().observeOn(pr, context.observedAt());
         }
-        boolean closingIssuesChanged = data.closingIssueNumbers() != null
-                && pr.replaceClosingIssues(resolveLocalIssues(repository, data.closingIssueNumbers()));
+        boolean closingIssuesChanged = data.closingIssues() != null
+                && pr.replaceClosingIssues(resolveLocalIssues(repository, data.closingIssues()));
         changed |= closingIssuesChanged;
         if (changed) {
             pr = pullRequestRepository.save(pr);
@@ -972,7 +983,6 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
 
         long nativeId = rawId;
         int mrNumber = iid;
-        Long providerId = repository.getProviderId();
 
         Issue.State mrState = convertState(state);
         boolean isMerged = mrState == Issue.State.MERGED;
@@ -985,7 +995,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             closedAtTimestamp = mergedAtTimestamp;
         }
         var change = new PullRequestWriter.Snapshot(
-                new PullRequestWriter.Identity(providerId, nativeId, repository.getId(), mrNumber),
+                new PullRequestWriter.Identity(repository, nativeId, mrNumber),
                 title,
                 description,
                 mrState,

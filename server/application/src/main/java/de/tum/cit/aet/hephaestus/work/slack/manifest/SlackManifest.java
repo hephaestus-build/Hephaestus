@@ -4,14 +4,28 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for Slack. */
 @Component
-public class SlackManifest implements IntegrationManifest {
+public class SlackManifest implements SourceOperationManifest {
+    private final @Nullable ThreadDiscussion discussion;
+
+    public SlackManifest(@Nullable ThreadDiscussion discussion) {
+        this.discussion = discussion;
+    }
+
+    @Override
+    public Optional<Reader> reader(ItemKind kind) {
+        return ThreadEvents.THREAD.equals(kind) ? Optional.ofNullable(discussion) : Optional.empty();
+    }
 
     @Override
     public IntegrationKind kind() {

@@ -81,17 +81,29 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(CONNECTION + "/provider-resource-cleanup"),
             read(WORKSPACE + "/failed-events"),
             write(HttpMethod.POST, WORKSPACE + "/failed-events/{id}/replays", null),
-            new Operation(HttpMethod.POST, WORKSPACE + "/repositories", "?nameWithOwner=acme/repository", null),
-            new Operation(HttpMethod.DELETE, WORKSPACE + "/repositories", "?nameWithOwner=acme/repository", null),
+            new Operation(
+                    HttpMethod.POST,
+                    WORKSPACE + "/repositories",
+                    "?connectionId=1&nameWithOwner=acme/repository",
+                    null),
+            new Operation(
+                    HttpMethod.DELETE,
+                    WORKSPACE + "/repositories",
+                    "?connectionId=1&nameWithOwner=acme/repository",
+                    null),
             read(WORKSPACE + "/users"),
-            read(WORKSPACE + "/repositories/stopped"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/repositories/stopped", "?connectionId=1", null),
             new Operation(
                     HttpMethod.DELETE,
                     WORKSPACE + "/repositories/stopped/{repositoryItemId}",
-                    "?stopReceipt=" + UNKNOWN_ID,
+                    "?connectionId=1&stopReceipt=" + UNKNOWN_ID,
                     null),
-            read(WORKSPACE + "/repositories/selection"),
-            write(HttpMethod.PATCH, WORKSPACE + "/repositories/selection", "{\"repositorySelection\": \"ALL\"}"),
+            new Operation(HttpMethod.GET, WORKSPACE + "/repositories/selection", "?connectionId=1", null),
+            new Operation(
+                    HttpMethod.PATCH,
+                    WORKSPACE + "/repositories/selection",
+                    "?connectionId=1",
+                    "{\"repositorySelection\": \"ALL\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/teams/{id}/visibility", "{\"hidden\": true}"),
             write(
                     HttpMethod.PATCH,
@@ -130,8 +142,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     "{\"workspaceId\": 1, \"connectionIds\": [1]}"));
 
     /** Reads of the workspace that every member has. */
-    private static final List<Operation> MEMBER =
-            List.of(read(WORKSPACE + "/repositories"), read(WORKSPACE + "/sync/progress"), read(WORKSPACE + "/teams"));
+    private static final List<Operation> MEMBER = List.of(
+            new Operation(HttpMethod.GET, WORKSPACE + "/repositories", "?connectionId=1", null),
+            read(WORKSPACE + "/sync/progress"),
+            read(WORKSPACE + "/teams"));
 
     /** What the page for a new workspace shows before a person signs in. */
     private static final List<Operation> ANYONE = List.of(read("/workspaces/providers"));

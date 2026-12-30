@@ -9,7 +9,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
 import { useActivityGrammar } from "./activity-grammar";
-import { ActivityPersonLink } from "./people-links";
 
 import { ActivityItemFacts } from "./ActivityItemFacts";
 import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
@@ -180,7 +179,7 @@ function EventStrip({
 }
 
 function EventText({
-	event: { actor, label, reviewId, reviewedPerson, person },
+	event: { actor, label, reviewId, reviewedPerson },
 	subjectId,
 	workspaceSlug,
 }: {
@@ -204,14 +203,8 @@ function EventText({
 			</InlineLink>
 		);
 	}
-	const link = workspaceSlug !== undefined && person !== undefined;
 	const name = actor && (
-		<ItemReference
-			to={actor.reference}
-			quiet
-			level="named"
-			interactive={workspaceSlug !== undefined && !link}
-		/>
+		<ItemReference to={actor.reference} quiet level="named" interactive={false} />
 	);
 	return (
 		<span
@@ -222,22 +215,7 @@ function EventText({
 		>
 			{label}
 			{actor && <span>·</span>}
-			{link ? (
-				<InlineLink
-					tone="prose"
-					render={
-						<ActivityPersonLink
-							workspaceSlug={workspaceSlug}
-							personId={person.id}
-							source={person.source}
-						/>
-					}
-				>
-					{name}
-				</InlineLink>
-			) : (
-				name
-			)}
+			{name}
 		</span>
 	);
 }
@@ -321,14 +299,13 @@ function History({
 export function ActivityTimelineRow({
 	item,
 	inPlace = true,
-	personSource,
 	...props
-}: TimelineProps & { item: TimelineRow["item"]; inPlace?: boolean; personSource?: string }) {
+}: TimelineProps & { item: TimelineRow["item"]; inPlace?: boolean }) {
 	const { work } = item;
 	const grammar = useActivityGrammar(
 		isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined,
 	);
-	const { events, omitted, cutoff } = timelineRow(item, grammar, personSource);
+	const { events, omitted, cutoff } = timelineRow(item, grammar);
 	return (
 		<ActivityTimelineFrame
 			{...props}

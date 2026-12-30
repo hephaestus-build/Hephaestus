@@ -42,7 +42,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
     @Override
     public @Nullable String actor(MessageOwner.ThreadPlace target) {
         try {
-            var response = gitHub.ofWorkspace(target.workspaceId())
+            var response = gitHub.ofWorkspace(target.workspaceId(), target.connectionId())
                     .graphQl(GRAPHQL_TIMEOUT)
                     .document("query FeedbackThreadActor{viewer{databaseId}}")
                     .execute()
@@ -57,13 +57,13 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
     @Override
     public ThreadChange resolveThread(MessageOwner.ThreadPlace target, MessageOwner.Address copy, String actor) {
-        long workspaceId = target.workspaceId();
         String thread = copy.threadRef();
         String note = copy.externalRef();
         if (thread == null || thread.isBlank() || note == null || note.isBlank())
             return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.NOT_OWNED, "Copy has no provider thread");
         try {
-            var read = readThread(workspaceId, thread);
+            var access = gitHub.ofWorkspace(target.workspaceId(), target.connectionId());
+            var read = readThread(access, thread);
             if (read == null || !read.getErrors().isEmpty())
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TRANSIENT, "The thread could not be read");
             Object node = read.field("node").getValue();
@@ -95,8 +95,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
             if (!egressGuard.deliveryAllowed("github.resolve-feedback-thread"))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
             var write = new GraphQlWrite(egressGuard);
-            var request = gitHub.ofWorkspace(workspaceId)
-                    .graphQl(GRAPHQL_TIMEOUT, write)
+            var request = access.graphQl(GRAPHQL_TIMEOUT, write)
                     .document(
                             "mutation ResolveFeedbackThread($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}")
                     .variable("id", thread);
@@ -123,13 +122,12 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
 
     @Override
     public @Nullable Boolean readResolved(MessageOwner.ThreadPlace target, MessageOwner.Address copy) {
-        long workspaceId = target.workspaceId();
         String thread = copy.threadRef();
         String note = copy.externalRef();
         if (thread == null || thread.isBlank() || note == null || note.isBlank()) return null;
         ClientGraphQlResponse response;
         try {
-            response = readThread(workspaceId, thread);
+            response = readThread(gitHub.ofWorkspace(target.workspaceId(), target.connectionId()), thread);
         } catch (RuntimeException failure) {
             if (ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) == null) throw failure;
             return null;
@@ -141,9 +139,8 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         return found.get("isResolved") instanceof Boolean resolved ? resolved : null;
     }
 
-    private @Nullable ClientGraphQlResponse readThread(long workspaceId, String thread) {
-        return gitHub.ofWorkspace(workspaceId)
-                .graphQl(GRAPHQL_TIMEOUT)
+    private @Nullable ClientGraphQlResponse readThread(GitHubCalls.Access access, String thread) {
+        return access.graphQl(GRAPHQL_TIMEOUT)
                 .document("query ReadFeedbackThread($id:ID!){node(id:$id){__typename ... on"
                         + " PullRequestReviewThread{id isResolved resolvedBy{databaseId}"
                         + " comments(first:100){totalCount nodes{id viewerDidAuthor}}}}}")

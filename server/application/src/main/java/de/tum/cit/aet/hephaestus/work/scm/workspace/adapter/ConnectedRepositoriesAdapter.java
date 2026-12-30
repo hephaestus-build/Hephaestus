@@ -43,18 +43,18 @@ public class ConnectedRepositoriesAdapter implements ConnectedRepositories {
     }
 
     @Override
-    public Set<Long> followedIds(long workspaceId) {
-        return sources.monitoredNativeIds(workspaceId);
+    public Set<Long> followedIds(long workspaceId, long connectionId) {
+        return sources.monitoredNativeIds(workspaceId, connectionId);
     }
 
     @Override
-    public List<String> names(long workspaceId, Set<Long> ids) {
-        return sources.monitoredNames(workspaceId, ids);
+    public List<String> names(long workspaceId, long connectionId, Set<Long> ids) {
+        return sources.monitoredNames(workspaceId, connectionId, ids);
     }
 
     @Override
-    public Set<Long> reachableIds(long workspaceId) {
-        return monitors.available(workspaceId).stream()
+    public Set<Long> reachableIds(long workspaceId, long connectionId) {
+        return monitors.available(workspaceId, connectionId).stream()
                 .map(MonitoredRepository::nativeId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }

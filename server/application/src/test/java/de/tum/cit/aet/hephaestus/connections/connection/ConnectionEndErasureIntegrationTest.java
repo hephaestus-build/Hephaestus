@@ -7,20 +7,26 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Duration;
@@ -30,13 +36,15 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The end of a connection erases the source-control data of its workspace and records the erasure once. */
+/** The end of a connection erases its own source-control data and records the erasure once. */
 class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private static final String GITLAB = "https://gitlab.example.com";
 
@@ -88,6 +96,13 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private RestoredDisconnects restored;
+
+    @Autowired
+    private ItemIndexService items;
+
+    private Scenario scenario;
     private Workspace workspace;
     private long repository;
     private UUID result;
@@ -96,13 +111,97 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void connectGitLabWithReviewedWork() {
         databaseTestUtils.cleanDatabase();
-        var scenario = data.scenario();
+        scenario = data.scenario();
         workspace = scenario.workspace();
         WorkspaceTestFixtures.connectGitLab(connections, workspace, GITLAB);
         repository = monitoredRepository();
+        scenario = importedWork(connection(IntegrationKind.GITLAB));
         result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)))
                 .getId();
         feedback = feedbackOn(result);
+    }
+
+    private Scenario importedWork(Connection source) {
+        return data.onOtherWork(
+                scenario,
+                scenario.item().getKind(),
+                Objects.requireNonNull(scenario.item().getSourceId()),
+                source.getId());
+    }
+
+    /** The same repository and pull request can have two independent imports. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheOtherGitLabImportWhenSweepingOrRestoring(boolean restore) {
+        long ws = workspace.getId();
+        var first = connection(IntegrationKind.GITLAB);
+        var peer = new Connection(ws, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 43L, null));
+        ConnectionFixtures.reachState(peer, ConnectionState.ACTIVE);
+        connections.saveAndFlush(peer);
+        monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, peer.getId(), "group/project", 9001L));
+        var root = new ItemRegistration(ws, new ItemKind("scm.repository"), repository, null, null);
+        long firstRoot = items.importRoot(root, first.getId()).itemId();
+        long peerRoot = items.importRoot(root, peer.getId()).itemId();
+        var other = importedWork(peer);
+        var otherResult =
+                data.result(other, ResultOutcome.NOT_MET, Instant.now()).getId();
+        var otherFeedback = feedbackOn(otherResult);
+        jdbc.update("""
+                INSERT INTO activity_event(id,workspace_id,connection_id,event_key,event_type,occurred_at)
+                SELECT gen_random_uuid(),?,source,'same-key','PULL_REQUEST_OPENED',now()
+                FROM unnest(ARRAY[?::bigint,?::bigint,NULL]) source
+                """, ws, first.getId(), peer.getId());
+        jdbc.update("""
+                INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,evidence,evidence_expires_at)
+                SELECT gen_random_uuid(),?,id,'scm.pull_request.opened','v1',now(),'WEBHOOK','{"title":"review"}',now()+interval '1 day'
+                FROM item WHERE workspace_id=? AND id IN (?,?)
+                """, ws, ws, scenario.item().getId(), other.item().getId());
+
+        if (restore) {
+            transactions.executeWithoutResult(status ->
+                    assertThat(restored.disconnectAgain(ws, first.getId())).isTrue());
+            transactions.executeWithoutResult(status ->
+                    assertThat(restored.disconnectAgain(ws, first.getId())).isFalse());
+        } else {
+            disconnect(first);
+            sweeper.sweepNow();
+        }
+
+        assertThat(erasuresOf(first)).isOne();
+        assertThat(erasuresOf(peer)).isZero();
+        assertThat(connections
+                        .findByIdAndWorkspaceId(peer.getId(), ws)
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ConnectionState.ACTIVE);
+        assertThat(monitors.findByWorkspaceId(ws))
+                .singleElement()
+                .satisfies(monitor -> assertThat(monitor.getConnectionId()).isEqualTo(peer.getId()));
+        assertThat(repositories.findById(repository)).isPresent();
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM item WHERE workspace_id=? AND id IN (?,?) AND removed_at IS NULL",
+                        Long.class,
+                        ws,
+                        firstRoot,
+                        peerRoot))
+                .containsExactly(peerRoot);
+        assertThat(jdbc.queryForList(
+                        "SELECT connection_id FROM activity_event WHERE workspace_id=? AND event_key='same-key'",
+                        Long.class,
+                        ws))
+                .containsExactlyInAnyOrder(null, peer.getId());
+        assertThat(jdbc.queryForList(
+                        "SELECT item_id FROM item_event WHERE workspace_id=? AND evidence->>'title'='review'",
+                        Long.class,
+                        ws))
+                .containsExactly(other.item().getId());
+        assertThat(count("SELECT count(*) FROM result WHERE id = ?", result)).isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", feedback))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM result WHERE id = ?", otherResult))
+                .isOne();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id = ?", otherFeedback))
+                .isOne();
     }
 
     @Test
@@ -254,7 +353,13 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection endAccess() {
-        var connection = connection(IntegrationKind.GITLAB);
+        disconnect(connection(IntegrationKind.GITLAB));
+        var ended = connection(IntegrationKind.GITLAB);
+        assertThat(ended.getEraseAfter()).isNotNull();
+        return ended;
+    }
+
+    private void disconnect(Connection connection) {
         service.disconnect(
                 connection,
                 new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
@@ -262,9 +367,6 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                         .filter(strategy -> strategy.kind().equals(connection.getKind()))
                         .findFirst()
                         .orElseThrow());
-        var ended = connection(IntegrationKind.GITLAB);
-        assertThat(ended.getEraseAfter()).isNotNull();
-        return ended;
     }
 
     private Connection connection(IntegrationKind kind) {

@@ -135,6 +135,8 @@ class GitLabGraphQlTest extends BaseUnitTest {
                         ProviderReply.ThrottleException.class,
                         limited -> assertThat(limited.until()).isEqualTo(until));
         assertThat(asked).hasSize(1);
+        assertThat(calls.limitOf(1L, 10L)).isEqualTo(calls.limitOf(1L));
+        assertThat(calls.limitOf(1L, 11L)).isEmpty();
         assertThat(calls.limitOf(1L))
                 .hasValueSatisfying(limit -> assertThat(limit.throttledUntil()).isEqualTo(until));
         assertThat(meters.counter("gitlab.limits.received").count())

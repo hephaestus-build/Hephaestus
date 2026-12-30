@@ -49,5 +49,8 @@ public interface AccountIdentityQuery {
      */
     Optional<Long> resolveActiveAccountId(Long providerId, String subject, @Nullable String teamId);
 
+    /** The same active-account check for multiple subjects of one provider and team. Absent keys prove nothing. */
+    Map<String, Long> resolveActiveAccountIds(Long providerId, Collection<String> subjects, @Nullable String teamId);
+
     record IdentityView(Long identityId, Long providerId, String providerUserKey, String providerTeamId) {}
 }

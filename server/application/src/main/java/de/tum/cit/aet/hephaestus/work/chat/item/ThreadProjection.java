@@ -22,10 +22,10 @@ public interface ThreadProjection {
     ObjectNode buildPayload(long workspaceId, long developerId);
 
     /** The complete thread; authors remain distinct and no participant-specific verdict view is created. */
-    ObjectNode threadPayload(long workspaceId, String channelId, String threadTs);
+    ObjectNode threadPayload(long workspaceId, String teamId, String channelId, String threadTs);
 
     /** Readability is separate from the payload so withholding never looks like an empty conversation. */
-    ThreadReadability threadReadability(long workspaceId, String channelId, String threadTs);
+    ThreadReadability threadReadability(long workspaceId, String teamId, String channelId, String threadTs);
 
     enum ThreadReadability {
         /** The payload marks the words of each author who chose No AI as left out, and holds every other turn. */

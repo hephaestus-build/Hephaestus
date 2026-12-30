@@ -131,7 +131,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                         new Entry(COLLECTION_ID, SERVER_URL, "Design", "col1", null, null, null, null, null, null))));
         lenient()
                 .when(outlineApiClient.text(any(), eq(Part.DOCUMENTS), anyString(), any()))
-                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
+                .thenReturn(new OutlineContent.Listing(List.of()));
         lenient()
                 .when(outlineApiClient.text(any(), eq(Part.TREE), anyString(), any()))
                 .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));

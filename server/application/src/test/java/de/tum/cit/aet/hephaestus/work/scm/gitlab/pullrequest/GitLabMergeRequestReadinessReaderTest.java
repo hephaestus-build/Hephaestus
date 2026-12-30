@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -84,6 +85,54 @@ class GitLabMergeRequestReadinessReaderTest extends BaseUnitTest {
         assertThat(decode(node, List.of()).approvers())
                 .extracting(GitLabMergeRequestProcessor.SyncUserData::bot)
                 .containsExactly(true, false, null);
+    }
+
+    @Test
+    void shouldKeepOnlyJobsOfTheObservedPipelineAndRejectLateReads() {
+        var mr = mergeRequest();
+        var job = Map.of(
+                "name",
+                "Build",
+                "status",
+                "SUCCESS",
+                "webPath",
+                "/group/project/-/jobs/1",
+                "stage",
+                Map.of("name", "Compile"),
+                "finishedAt",
+                "2026-09-30T09:00:00Z");
+        var other = Map.of("name", "Other", "status", "FAILED", "webPath", "/group/other/-/jobs/2");
+        mr.put(
+                "workPipeline",
+                Map.of(
+                        "sha",
+                        HEAD,
+                        "status",
+                        "SUCCESS",
+                        "path",
+                        "/group/project/-/pipelines/20",
+                        "jobs",
+                        Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", List.of(job, other))));
+        var reported = decode(mr, List.of()).headPipeline();
+        var work = new PullRequest();
+        work.setHeadRefOid(HEAD);
+        var time = Instant.parse("2026-09-30T10:00:00Z");
+        assertThat(reported.observeOn(work, time)).isTrue();
+        assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.minusSeconds(1)))
+                .isFalse();
+        var details = Objects.requireNonNull(work.getHeadPipelineDetails());
+        assertThat(details.complete()).isFalse();
+        assertThat(details.jobs()).singleElement().satisfies(run -> {
+            assertThat(run.name()).isEqualTo("Build");
+            assertThat(run.stage()).isEqualTo("Compile");
+            assertThat(run.finishedAt()).isEqualTo(time.minusSeconds(3600));
+        });
+        assertThat(work.getHeadCheckRuns()).isNull();
+        assertThat(decode(mr, List.of(error("workPipeline", "jobs"))).headPipeline())
+                .isEqualTo(GitLabHeadPipeline.reported("SUCCESS", HEAD));
+        assertThat(GitLabHeadPipeline.NO_PIPELINE.observeOn(work, time.plusSeconds(1)))
+                .isTrue();
+        assertThat(work.getHeadPipelineDetails()).isNull();
     }
 
     @Test

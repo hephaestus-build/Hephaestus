@@ -26,12 +26,23 @@ public interface FeedbackFiguresRepository extends Repository<Feedback, UUID> {
         """, nativeQuery = true)
     List<ReviewFeedbackCounts.StateCount> states(long ws, Instant from, Instant to);
 
-    @Query(value = """
-        SELECT DISTINCT r.practice_id, f.review_id FROM feedback f
-        JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
-        JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-        WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND " + BoardAudience.STAFF_RESULT, nativeQuery = true)
-    List<ReviewFeedbackCounts.PracticeReview> practices(long ws, Instant from, Instant to);
+    /** A review can contribute both a result and feedback. The linked result can predate the window. */
+    @Query(
+            value = """
+        SELECT practice_id, CAST(count(DISTINCT review_id) AS int) AS reviews
+        FROM (
+          SELECT r.practice_id, r.review_id FROM result r
+          WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
+          UNION ALL
+          SELECT r.practice_id, f.review_id FROM feedback f
+          JOIN text_source b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
+          JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
+          WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + BoardAudience.FEEDBACK_READABLE + " AND "
+                    + BoardAudience.STAFF_RESULT + """
+        ) parts GROUP BY practice_id
+        """,
+            nativeQuery = true)
+    List<ReviewFeedbackCounts.PracticeCount> practices(long ws, Instant from, Instant to);
 
     @Query(value = """
         SELECT width_bucket(CAST(extract(epoch FROM f.created_at) AS float8), CAST(:starts AS float8[])) AS bucket,

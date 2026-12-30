@@ -76,7 +76,13 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
         var foreignBefore = state(foreignId);
         var outsideBefore = state(outsideId);
 
-        listener.handleAccountRename(installationId, 31L, oldLogin, newLogin, Instant.EPOCH);
+        long source = monitor.getConnectionId();
+        var root = Objects.requireNonNull(
+                connections.findById(source).orElseThrow().getRoot());
+        assertThat(listener.handleAccountRename(installationId, root.nativeId(), oldLogin, newLogin, Instant.EPOCH))
+                .isTrue();
+        var renamed = Objects.requireNonNull(
+                connections.findById(source).orElseThrow().getRoot());
 
         var correctAfter = state(correctId);
         var foreignAfter = state(foreignId);
@@ -96,7 +102,10 @@ class GitHubAccountRenameRepositoryIdentityIntegrationTest extends BaseIntegrati
             softly.assertThat(outsideAfter)
                     .as("Outside-prefix GitHub repository")
                     .isEqualTo(outsideBefore);
-            softly.assertThat(workspaceAfter.getAccountLogin()).isEqualTo(newLogin);
+            softly.assertThat(renamed.nativeId()).isEqualTo(root.nativeId());
+            softly.assertThat(renamed.path()).isEqualTo(newLogin);
+            softly.assertThat(workspaceAfter.getMembershipConnectionId()).isNull();
+            softly.assertThat(workspaceAfter.getAccountLogin()).isEqualTo(oldLogin);
             softly.assertThat(workspaceAfter.getAccountType()).isEqualTo(AccountType.USER);
             softly.assertThat(monitorAfter.getNameWithOwner()).isEqualTo(newPath);
             softly.assertThat(outsideMonitorAfter.getNameWithOwner()).isEqualTo(outsidePath);

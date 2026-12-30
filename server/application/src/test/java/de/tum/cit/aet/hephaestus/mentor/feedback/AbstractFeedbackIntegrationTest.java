@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -27,14 +28,25 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +64,58 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
+
+    @Autowired
+    private IssueRepository issues;
+
+    @Autowired
+    private ItemIndexService itemIndex;
+
+    protected final long mirrorWork(IdentityProviderType providerKind, boolean pullRequest) {
+        var provider = providerKind == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
+        connectActivitySource(workspace, provider);
+        var repository = new Repository();
+        repository.setNativeId(5151L);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
+        repository.setName("restore");
+        repository.setNameWithOwner("feedback-org/restore");
+        repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
+        repository.setDefaultBranch("main");
+        repository.setPushedAt(AT);
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPrivate(true);
+        var stored = repositories.saveAndFlush(repository);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, stored.getNameWithOwner(), 5151L));
+
+        WorkspaceTestFixtures.listReaders(jdbc, List.of(stored.getId()), Duration.ZERO);
+        Issue work = pullRequest ? new PullRequest() : new Issue();
+        work.setNativeId(8720L);
+        work.setProviderId(Objects.requireNonNull(provider.getId()));
+        work.setRepository(stored);
+        work.setTitle("Work restored from the mirror");
+        work.setNumber(23);
+        work.setState(Issue.State.OPEN);
+        work.setCommentsCount(0);
+        work.setCreatedAt(AT);
+        var storedWork = issues.saveAndFlush(work);
+        var holder = itemIndex.importRoot(
+                new ItemRegistration(workspace.getId(), ScmItemEvents.REPOSITORY, stored.getId(), null, null),
+                WorkspaceTestFixtures.sourceId(workspace.getId()));
+        return itemIndex
+                .upsert(new ItemRegistration(
+                        workspace.getId(),
+                        pullRequest ? ScmItemEvents.PULL_REQUEST : ScmItemEvents.ISSUE,
+                        storedWork.getId(),
+                        holder.itemId(),
+                        null))
+                .itemId();
+    }
+
     @MockitoSpyBean
     protected ProductItemQuery productItems;
 
@@ -130,12 +194,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     /** The work that Work names for the item; null when the workspace cannot reach it. */
     protected void workIs(long workItemId, @Nullable String target) {
-        workIs(workItemId, target, "https://github.com", "feedback-org/feedback");
+        workIs(workItemId, 11L, target, "https://github.com", "feedback-org/feedback");
     }
 
-    protected void workIs(long workItemId, @Nullable String target, String serverUrl, String path) {
+    protected void workIs(long workItemId, long connectionId, @Nullable String target, String serverUrl, String path) {
         doReturn(Optional.ofNullable(target)
-                        .map(name -> new Evidence.Work(name, serverUrl, path, workItemId, null, AT)))
+                        .map(name -> new Evidence.Work(connectionId, name, serverUrl, path, workItemId, null, AT)))
                 .when(workEvidence)
                 .work(workspace.getId(), workItemId);
     }

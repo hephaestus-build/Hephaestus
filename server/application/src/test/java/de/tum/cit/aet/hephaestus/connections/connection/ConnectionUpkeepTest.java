@@ -25,8 +25,10 @@ import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,7 +57,7 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     private ConnectionProblemService problems;
 
     @Mock
-    private StoredConnectionQuery connections;
+    private SyncConnections connections;
 
     @Mock
     private Workspaces workspaces;
@@ -64,17 +66,23 @@ class ConnectionUpkeepTest extends BaseUnitTest {
             new InstanceWebhooksFixture(new PublicApiUrls(AuthPropertiesFixture.defaults()));
     private ConnectionUpkeep upkeep;
 
+    private static SyncConnections.Active active(long workspaceId) {
+        return new SyncConnections.Active(workspaceId, workspaceId + 4, IntegrationKind.GITLAB, Instant.EPOCH);
+    }
+
     @BeforeEach
     void setUp() {
         lenient().when(gitlab.kind()).thenReturn(IntegrationKind.GITLAB);
         lenient().when(outline.kind()).thenReturn(IntegrationKind.OUTLINE);
         lenient().when(gitlab.isConfigured()).thenReturn(true);
         lenient().when(outline.isConfigured()).thenReturn(true);
-        lenient().when(registrar.check(anyLong(), any(), anyBoolean(), any())).thenReturn(Outcome.COMPLETE);
         lenient()
-                .when(registrar.checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean()))
+                .when(registrar.check(anyLong(), anyLong(), any(), anyBoolean(), any()))
                 .thenReturn(Outcome.COMPLETE);
-        lenient().when(connections.findActiveWorkspaceIds(any())).thenReturn(List.of(1L, 2L, 3L));
+        lenient()
+                .when(registrar.checkAfterNewCredential(anyLong(), anyLong(), any(), anyBoolean(), any(), anyBoolean()))
+                .thenReturn(Outcome.COMPLETE);
+        lenient().when(connections.findActive(any())).thenReturn(List.of(active(1L), active(2L), active(3L)));
         lenient()
                 .when(workspaces.find(anyLong()))
                 .thenAnswer(call -> Optional.of(WorkspaceSummaryFixtures.team(call.getArgument(0))));
@@ -92,25 +100,39 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCheckBothConnectionsWhenTwoGroupsShareAWorkspace() {
+        when(connections.findActive(Set.of(IntegrationKind.GITLAB)))
+                .thenReturn(
+                        List.of(active(1L), new SyncConnections.Active(1L, 9L, IntegrationKind.GITLAB, Instant.EPOCH)));
+
+        upkeep.checkAll();
+
+        verify(tokens).check(1L, 5L, renewal);
+        verify(tokens).check(1L, 9L, renewal);
+        verify(registrar).check(1L, 5L, gitlab, true, Duration.ZERO);
+        verify(registrar).check(1L, 9L, gitlab, true, Duration.ZERO);
+    }
+
+    @Test
     void shouldCheckEveryFiveMinutesOnlyTheConnectionsWhoseCheckIsDue() {
-        when(registrar.isDue(1L, gitlab)).thenReturn(true);
-        when(registrar.isDue(3L, outline)).thenReturn(true);
+        when(registrar.isDue(1L, 5L, gitlab)).thenReturn(true);
+        when(registrar.isDue(3L, 7L, outline)).thenReturn(true);
 
         upkeep.checkMissing();
 
-        verify(registrar).check(1L, gitlab, false, Duration.ZERO);
-        verify(registrar).check(3L, outline, false, Duration.ZERO);
-        verify(registrar, times(2)).check(anyLong(), any(), anyBoolean(), any());
+        verify(registrar).check(1L, 5L, gitlab, false, Duration.ZERO);
+        verify(registrar).check(3L, 7L, outline, false, Duration.ZERO);
+        verify(registrar, times(2)).check(anyLong(), anyLong(), any(), anyBoolean(), any());
     }
 
     @Test
     void shouldGoOnWithTheNextConnectionWhenOneCheckFails() {
-        when(registrar.check(1L, gitlab, true, Duration.ZERO)).thenThrow(new IllegalStateException("a fault"));
+        when(registrar.check(1L, 5L, gitlab, true, Duration.ZERO)).thenThrow(new IllegalStateException("a fault"));
 
         upkeep.checkAll();
 
-        verify(registrar).check(2L, gitlab, true, Duration.ZERO);
-        verify(registrar).check(3L, outline, true, Duration.ZERO);
+        verify(registrar).check(2L, 6L, gitlab, true, Duration.ZERO);
+        verify(registrar).check(3L, 7L, outline, true, Duration.ZERO);
     }
 
     @Test
@@ -119,22 +141,22 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         upkeep.checkAll();
 
-        verify(tokens, never()).check(eq(1L), any());
-        verify(registrar, never()).check(eq(1L), any(), anyBoolean(), any());
-        verify(tokens).check(2L, renewal);
-        verify(registrar).check(2L, gitlab, true, Duration.ZERO);
+        verify(tokens, never()).check(eq(1L), eq(5L), any());
+        verify(registrar, never()).check(eq(1L), eq(5L), any(), anyBoolean(), any());
+        verify(tokens).check(2L, 6L, renewal);
+        verify(registrar).check(2L, 6L, gitlab, true, Duration.ZERO);
     }
 
     @Test
     void shouldAskNothingAboutAWorkspaceWithoutAConnectionOfTheTool() {
-        when(connections.findActiveWorkspaceIds(IntegrationKind.GITLAB)).thenReturn(List.of(1L));
-        when(connections.findActiveWorkspaceIds(IntegrationKind.OUTLINE)).thenReturn(List.of(3L));
+        when(connections.findActive(Set.of(IntegrationKind.GITLAB))).thenReturn(List.of(active(1L)));
+        when(connections.findActive(Set.of(IntegrationKind.OUTLINE))).thenReturn(List.of(active(3L)));
 
         upkeep.checkMissing();
 
-        verify(tokens).isDue(1L, renewal);
-        verify(registrar).isDue(1L, gitlab);
-        verify(registrar).isDue(3L, outline);
+        verify(tokens).isDue(1L, 5L, renewal);
+        verify(registrar).isDue(1L, 5L, gitlab);
+        verify(registrar).isDue(3L, 7L, outline);
         verifyNoMoreInteractions(tokens, registrar);
         verify(workspaces, never()).find(2L);
     }
@@ -146,23 +168,24 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         upkeep.checkMissing();
 
-        verify(registrar).check(1L, gitlab, true, Duration.ZERO);
-        verify(registrar).check(2L, gitlab, true, Duration.ZERO);
-        verify(registrar).check(3L, outline, true, Duration.ZERO);
+        verify(registrar).check(1L, 5L, gitlab, true, Duration.ZERO);
+        verify(registrar).check(2L, 6L, gitlab, true, Duration.ZERO);
+        verify(registrar).check(3L, 7L, outline, true, Duration.ZERO);
     }
 
     @Test
     void shouldCheckNothingEveryFiveMinutesWhileTheServerMayChangeNothingAtAProvider() {
         instance.hold();
-        lenient().when(registrar.isDue(1L, gitlab)).thenReturn(true);
-        lenient().when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
+        lenient().when(registrar.isDue(1L, 5L, gitlab)).thenReturn(true);
+        lenient().when(registrar.isDueAgain(1L, 5L, gitlab)).thenReturn(true);
 
         upkeep.checkMissing();
         upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
         upkeep.onActivated(new ConnectionLifecycleEvent.Activated(5L, 1L, IntegrationKind.GITLAB));
 
-        verify(registrar, never()).check(anyLong(), any(), anyBoolean(), any());
-        verify(registrar, never()).checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean());
+        verify(registrar, never()).check(anyLong(), anyLong(), any(), anyBoolean(), any());
+        verify(registrar, never())
+                .checkAfterNewCredential(anyLong(), anyLong(), any(), anyBoolean(), any(), anyBoolean());
         verify(problems).reportRestoredAccess(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
     }
 
@@ -172,38 +195,38 @@ class ConnectionUpkeepTest extends BaseUnitTest {
         upkeep.onActivated(new ConnectionLifecycleEvent.Activated(5L, 1L, IntegrationKind.GITLAB));
 
         var order = inOrder(tokens, registrar);
-        order.verify(tokens).check(1L, renewal);
-        order.verify(registrar).check(eq(1L), eq(gitlab), eq(false), any());
-        verify(registrar, never()).check(anyLong(), eq(outline), anyBoolean(), any());
+        order.verify(tokens).check(1L, 5L, renewal);
+        order.verify(registrar).check(eq(1L), eq(5L), eq(gitlab), eq(false), any());
+        verify(registrar, never()).check(anyLong(), anyLong(), eq(outline), anyBoolean(), any());
     }
 
     @Test
     void shouldCheckTheWebhooksOfOneConnectionAtOnceWhenItGetsANewCredential() {
-        when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
+        when(registrar.isDueAgain(1L, 5L, gitlab)).thenReturn(true);
 
         upkeep.onCredentialsReplaced(replaced(null));
 
-        verify(registrar).checkAfterNewCredential(eq(1L), eq(gitlab), eq(false), any(), eq(false));
-        verify(registrar, never()).isDueAgain(anyLong(), eq(outline));
+        verify(registrar).checkAfterNewCredential(eq(1L), eq(5L), eq(gitlab), eq(false), any(), eq(false));
+        verify(registrar, never()).isDueAgain(anyLong(), anyLong(), eq(outline));
         verifyNoInteractions(problems);
     }
 
     /** A sync before the check could miss a change that comes before the new webhook. */
     @Test
     void shouldReportTheRestoredAccessOnceAndOnlyAfterTheCheckOfTheWebhooks() {
-        when(registrar.isDueAgain(1L, gitlab)).thenReturn(true);
+        when(registrar.isDueAgain(1L, 5L, gitlab)).thenReturn(true);
 
         upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
 
         var order = inOrder(registrar, problems);
-        order.verify(registrar).checkAfterNewCredential(eq(1L), eq(gitlab), eq(false), any(), eq(true));
+        order.verify(registrar).checkAfterNewCredential(eq(1L), eq(5L), eq(gitlab), eq(false), any(), eq(true));
         order.verify(problems).reportRestoredAccess(replaced(ConnectionProblemType.CREDENTIAL_REFUSED));
         verifyNoMoreInteractions(problems);
     }
 
     @Test
     void shouldReportTheRestoredAccessWhenTheCheckOfTheWebhooksFails() {
-        when(registrar.isDueAgain(1L, gitlab)).thenThrow(new IllegalStateException("a fault"));
+        when(registrar.isDueAgain(1L, 5L, gitlab)).thenThrow(new IllegalStateException("a fault"));
 
         upkeep.onCredentialsReplaced(replaced(ConnectionProblemType.CREDENTIAL_UNREADABLE));
 
@@ -225,8 +248,9 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         upkeep.onCredentialsReplaced(replaced(null));
 
-        verify(registrar).checkAfterNewCredential(eq(1L), eq(gitlab), eq(true), any(), eq(false));
-        verify(registrar, times(1)).checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean());
+        verify(registrar).checkAfterNewCredential(eq(1L), eq(5L), eq(gitlab), eq(true), any(), eq(false));
+        verify(registrar, times(1))
+                .checkAfterNewCredential(anyLong(), anyLong(), any(), anyBoolean(), any(), anyBoolean());
     }
 
     /** The automatic renewal of a token stores a new credential too. */
@@ -234,18 +258,19 @@ class ConnectionUpkeepTest extends BaseUnitTest {
     void shouldAskTheProviderNothingWhenANewCredentialFindsNothingDue() {
         upkeep.onCredentialsReplaced(replaced(null));
 
-        verify(tokens, never()).check(anyLong(), any());
-        verify(registrar, never()).checkAfterNewCredential(anyLong(), any(), anyBoolean(), any(), anyBoolean());
+        verify(tokens, never()).check(anyLong(), anyLong(), any());
+        verify(registrar, never())
+                .checkAfterNewCredential(anyLong(), anyLong(), any(), anyBoolean(), any(), anyBoolean());
     }
 
     @Test
     void shouldLookEveryFiveMinutesOnlyAtTheTokensThatAreDue() {
-        when(tokens.isDue(2L, renewal)).thenReturn(true);
+        when(tokens.isDue(2L, 6L, renewal)).thenReturn(true);
 
         upkeep.checkMissing();
 
-        verify(tokens).check(2L, renewal);
-        verify(tokens, times(1)).check(anyLong(), any());
+        verify(tokens).check(2L, 6L, renewal);
+        verify(tokens, times(1)).check(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -254,20 +279,20 @@ class ConnectionUpkeepTest extends BaseUnitTest {
 
         var order = inOrder(sharedTokens, tokens, registrar);
         order.verify(sharedTokens).compare(IntegrationKind.GITLAB);
-        order.verify(tokens).check(1L, renewal);
-        order.verify(tokens).check(3L, renewal);
-        order.verify(registrar).check(1L, gitlab, true, Duration.ZERO);
+        order.verify(tokens).check(1L, 5L, renewal);
+        order.verify(tokens).check(3L, 7L, renewal);
+        order.verify(registrar).check(1L, 5L, gitlab, true, Duration.ZERO);
     }
 
     @Test
     void shouldGoOnWhenTheComparisonOrOneTokenFails() {
         when(sharedTokens.compare(IntegrationKind.GITLAB)).thenThrow(new IllegalStateException("database unavailable"));
-        doThrow(new IllegalStateException("a fault")).when(tokens).check(1L, renewal);
+        doThrow(new IllegalStateException("a fault")).when(tokens).check(1L, 5L, renewal);
 
         upkeep.checkAll();
 
-        verify(tokens).check(2L, renewal);
-        verify(registrar).check(1L, gitlab, true, Duration.ZERO);
+        verify(tokens).check(2L, 6L, renewal);
+        verify(registrar).check(1L, 5L, gitlab, true, Duration.ZERO);
     }
 
     @Test

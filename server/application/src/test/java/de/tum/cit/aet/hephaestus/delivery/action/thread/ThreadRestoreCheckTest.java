@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -47,17 +48,24 @@ class ThreadRestoreCheckTest {
                 mapper.createObjectNode().put("resolutionId", id.toString()).put("generation", 1);
         when(messages.pending(1L, new ThreadMessages.Payload(id, 1))).thenReturn(true);
         when(owner.place(1L, id, 1, true)).thenReturn(place);
+        when(owner.connectionId(1L, id)).thenReturn(Optional.of(4L));
         when(writer.kind()).thenReturn(kind);
-        when(sources.findActive(1L, kind)).thenReturn(Optional.of(connection));
+        when(sources.findActive(1L, 4L)).thenReturn(Optional.of(connection));
         when(connection.connectionId()).thenReturn(4L);
+        when(connection.kind()).thenReturn(kind);
         when(connection.isAt(place.serverUrl())).thenReturn(true);
         when(writer.readResolved(place, address)).thenReturn(state);
         var adapter = new ThreadMessageAdapter(messages, owner, List.of(writer), sources, mapper);
         var check = new ActionCheck(
                 id, 1L, ActionKind.WORK_THREAD, "key", "delivery", payload, null, null, Instant.EPOCH, false);
 
+        when(connection.has(ConnectionProblemType.PROVIDER_SUSPENDED)).thenReturn(true, false);
+        assertThat(adapter.toolPaused(1L, payload)).isTrue();
+        assertThat(adapter.toolPaused(1L, payload)).isFalse();
         assertThat(adapter.check(check)).isEqualTo(expected);
-        verify(writer, times(2)).kind();
+        when(sources.findActive(1L, 4L)).thenReturn(Optional.empty());
+        assertThat(adapter.check(check)).isEqualTo(new CheckResult.Unknown());
+        verify(writer, times(3)).kind();
         verify(writer).readResolved(place, address);
         verifyNoMoreInteractions(writer);
     }

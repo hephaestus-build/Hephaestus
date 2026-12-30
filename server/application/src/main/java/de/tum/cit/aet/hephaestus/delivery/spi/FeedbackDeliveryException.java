@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import java.io.Serial;
@@ -38,7 +39,9 @@ public class FeedbackDeliveryException extends RuntimeException {
         if (TransientFailures.isTransientDatabase(failure)) throw failure;
         if (ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null)
             return CopyNotSentReason.RATE_LIMITED;
-        if (failure instanceof FeedbackNotSentException) return CopyNotSentReason.TARGET_UNAVAILABLE;
+        if (failure instanceof FeedbackNotSentException
+                || ProviderReply.causeOf(failure, ConnectionEndedException.class) != null)
+            return CopyNotSentReason.TARGET_UNAVAILABLE;
         return failure instanceof FeedbackDeliveryException delivery
                 ? delivery.reason
                 : CopyNotSentReason.PREPARATION_FAILED;

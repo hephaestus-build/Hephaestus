@@ -457,6 +457,10 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     results);
             String diagnostic = "capture %s%n%s%n%s".formatted(ended.getCapture(), String.join("\n", calls), runnerLog);
             assertThat(exit).as("runner exit, %s", diagnostic).isEqualTo(interrupted ? 137 : 0);
+            var capture = Objects.requireNonNull(ended.getCapture());
+            assertThat(capture.has("manifest")).isFalse();
+            assertThat(capture.path("sourceSummary").path("capturedAt").isString())
+                    .isTrue();
             assertThat((Long) Objects.requireNonNull(agents.get("answered")))
                     .as("successful agent call, %s", diagnostic)
                     .isPositive();
@@ -755,31 +759,35 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         providers.saveAndFlush(connection);
         link(first, IdentityProviderType.SLACK, "https://slack.com", team, "U1");
         link(second, IdentityProviderType.SLACK, "https://slack.com", team, "U2");
-        var slack = new SlackThreadTestSupport(jdbc);
+        var slack = new SlackThreadTestSupport(jdbc, connection.getId());
         slack.seedChannel(id, team, "C1", "ACTIVE");
         slack.seedThread(id, "C1", "1700000000.000000", "1700000001.000000", 2, "{" + first + "," + second + "}");
         message(
                 id,
+                connection.getId(),
                 team,
                 first,
                 "U1",
                 "1700000000.000000",
                 "I suggest we retry a timed-out payment because the bank sometimes replies late.");
-        message(id, team, second, "U2", "1700000001.000000", "Use an idempotency key.");
+        message(id, connection.getId(), team, second, "U2", "1700000001.000000", "Use an idempotency key.");
         long thread = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM slack_thread WHERE workspace_id=? AND slack_channel_id=? AND slack_thread_ts=?",
                 Long.class,
                 id,
                 "C1",
                 "1700000000.000000"));
-        var item = itemWriter.upsert(new ItemRegistration(id, Work.THREAD.kind(), thread, null, null));
+        var item = itemWriter.importRoot(
+                new ItemRegistration(id, Work.THREAD.kind(), thread, null, null), connection.getId());
         return new Fixture(item, null, List.of(first, second));
     }
 
-    private void message(long workspace, String team, long author, String subject, String ts, String text) {
+    private void message(
+            long workspace, long connectionId, String team, long author, String subject, String ts, String text) {
         var message = new SlackMessage();
         message.setWorkspaceId(workspace);
         message.setSlackTeamId(team);
+        message.setConnectionId(connectionId);
         message.setSlackChannelId("C1");
         message.setSlackTs(ts);
         message.setSlackThreadTs("1700000000.000000");

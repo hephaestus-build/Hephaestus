@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -46,6 +48,9 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
     ItemIndexService index;
 
     @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
     SqlReadMeasurement reads;
 
     @Autowired
@@ -64,6 +69,11 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
         var scenario = data.scenario();
         var workspace = scenario.workspace();
         var current = lookup.work(workspace, provider, true);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                        + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=? AND connection_id=?",
+                workspace.getId(),
+                current.connectionId());
         var earlier = earlier(current, provider);
         var foreign = lookup.work(data.scenario().workspace(), provider, true);
 

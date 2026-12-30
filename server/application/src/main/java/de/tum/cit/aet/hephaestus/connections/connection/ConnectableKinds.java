@@ -39,9 +39,4 @@ final class ConnectableKinds {
                 .filter(strategy -> strategy.reconnectsSource(appInstallation))
                 .isPresent();
     }
-
-    /** Joins the transaction that connected the source again. */
-    void reconnected(IntegrationKind kind, long workspaceId, String account) {
-        strategies.require(kind).reconnected(workspaceId, account);
-    }
 }

@@ -5,20 +5,26 @@ import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.input.BoundedInputStream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The paths of the evidence folders under the jobs root: where an attempt's folder is, which relative paths stay
@@ -51,6 +57,33 @@ final class EvidenceFolders {
         if (!resolved.startsWith(root) || resolved.equals(root))
             throw new IllegalArgumentException("Unsafe evidence path");
         return resolved;
+    }
+
+    static RecordedManifest readManifest(Path file, String digest, Set<String> paths, @Nullable SourceKind change) {
+        return readManifest(file, digest, paths, change, SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET);
+    }
+
+    @SuppressWarnings("PMD.PreserveStackTrace") // File errors can reveal paths of the captured work.
+    static RecordedManifest readManifest(
+            Path file, String digest, Set<String> paths, @Nullable SourceKind change, long limit) {
+        if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) throw RecordedManifest.invalid();
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.size(file) > limit) throw RecordedManifest.invalid();
+            // The file can grow after the size check. Read at most one extra byte to distinguish that from EOF.
+            var bounded = BoundedInputStream.builder()
+                    .setInputStream(input)
+                    .setMaxCount(limit + 1)
+                    .get();
+            var index = RecordedManifest.read(bounded, digest, paths, change);
+            if (bounded.getCount() > limit) throw RecordedManifest.invalid();
+            return index;
+        } catch (NoSuchFileException missing) {
+            throw new CheckoutUnverifiedException(
+                    CheckoutUnverifiedException.Reason.UNAVAILABLE, "The recorded manifest is missing");
+        } catch (IOException failure) {
+            if (Files.isSymbolicLink(file)) throw RecordedManifest.invalid();
+            throw new UncheckedIOException(failure);
+        }
     }
 
     static void requireDigest(String expected, String actual) {

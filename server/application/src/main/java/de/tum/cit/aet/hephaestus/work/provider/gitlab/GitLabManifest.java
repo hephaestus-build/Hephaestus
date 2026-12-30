@@ -11,10 +11,14 @@ import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,7 +26,19 @@ import org.springframework.stereotype.Component;
  * can be told that connecting GitLab would wake a dormant practice.
  */
 @Component
-public class GitLabManifest implements ScmManifest {
+public class GitLabManifest implements ScmManifest, SourceOperationManifest {
+    private Supplier<Optional<Reader>> operations = Optional::empty;
+
+    @Autowired
+    void configureReads(ObjectProvider<GitLabSourceReader> readers) {
+        operations = () -> Optional.ofNullable(readers.getIfAvailable());
+    }
+
+    @Override
+    public Optional<Reader> reader(ItemKind kind) {
+        if (!kind.equals(ScmItemEvents.ISSUE) && !kind.equals(ScmItemEvents.PULL_REQUEST)) return Optional.empty();
+        return operations.get();
+    }
 
     private static final Set<String> TABS = Set.of("diffs", "commits", "pipelines", "reports");
 

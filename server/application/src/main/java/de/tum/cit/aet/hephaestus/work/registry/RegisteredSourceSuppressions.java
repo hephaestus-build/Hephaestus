@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
@@ -29,13 +30,35 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
     private final Set<String> unattributedKindsLogged = ConcurrentHashMap.newKeySet();
 
     RegisteredSourceSuppressions(List<SourcePeople> holders, Removals people) {
-        var kinds =
-                holders.stream().flatMap(holder -> holder.itemKinds().stream()).toList();
+        var kinds = holders.stream()
+                .flatMap(holder -> holder.itemKinds().stream()
+                        .map(kind -> holder instanceof SourcePeople.Documents documents
+                                ? documents.tool() + ":" + kind
+                                : kind))
+                .toList();
         if (kinds.size() != new HashSet<>(kinds).size()) {
             throw new IllegalStateException("Each item kind requires exactly one person source attribution owner");
         }
         this.holders = List.copyOf(holders);
         this.people = people;
+    }
+
+    @Override
+    public SourceSuppression document(ItemRef item) {
+        var id = item.sourceId();
+        if (id == null || item.connectionId() == null) return SourceSuppression.ATTRIBUTION_UNKNOWN;
+        for (var holder : holders) {
+            if (holder instanceof SourcePeople.Documents documents
+                    && documents.tool().equals(item.sourceTool())
+                    && documents.itemKinds().contains(item.kind().value())
+                    && documents.owns(item)) {
+                return restricted(documents, item.workspaceId(), item.kind().value(), List.of(id))
+                                .isEmpty()
+                        ? SourceSuppression.NONE
+                        : SourceSuppression.PERSON_RESTRICTED;
+            }
+        }
+        return SourceSuppression.ATTRIBUTION_UNKNOWN;
     }
 
     @Override
@@ -61,7 +84,9 @@ class RegisteredSourceSuppressions implements SourceSuppressions {
 
     /** The one holder of the kind, or null when none attributes it, logged once for each kind in this process. */
     private @Nullable SourcePeople holder(String itemKind) {
-        for (var holder : holders) if (holder.itemKinds().contains(itemKind)) return holder;
+        for (var holder : holders)
+            if (!(holder instanceof SourcePeople.Documents)
+                    && holder.itemKinds().contains(itemKind)) return holder;
         if (unattributedKindsLogged.add(itemKind)) {
             // The kind alone: a source id, a person or an account must not reach the log.
             log.atError()

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
@@ -88,7 +89,7 @@ public class GitLabIssueDependencySyncService {
                 .toList();
         if (issuesToProcess.isEmpty()) return SyncResult.completed(0);
 
-        var access = gitlab.ofWorkspace(scopeId);
+        var access = GitLabReadTarget.access(gitlab, scopeId);
         long nativeId = repository.getNativeId();
 
         int totalDeps = 0;

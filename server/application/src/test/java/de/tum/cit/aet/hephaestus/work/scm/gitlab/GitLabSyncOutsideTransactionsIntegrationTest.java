@@ -104,7 +104,8 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl(SERVER + "/outside-group-" + unique);
         organization.setProviderId(Objects.requireNonNull(provider.getId()));
         group = organizations.saveAndFlush(organization);
-        when(repositorySources.providerId(scopeId)).thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
+        when(repositorySources.providerId(scopeId, IntegrationKind.GITLAB.path()))
+                .thenReturn(Optional.of(Objects.requireNonNull(provider.getId())));
 
         // A filter answers from the script, so no request leaves the test.
         WebClient gitlab = WebClient.builder()
@@ -128,6 +129,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"))))
                 .build();
         when(clients.forScope(eq(scopeId), any())).thenReturn(client);
+        when(clients.forConnection(eq(scopeId), any(), any())).thenReturn(client);
     }
 
     @Test
@@ -135,7 +137,8 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String listed = "gid://gitlab/WorkItems::Type/listed-" + group.getId();
         String gone = "gid://gitlab/WorkItems::Type/gone-" + group.getId();
         jdbc.update(
-                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES (?,?,?,true,?,now())",
+                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES"
+                        + " (?,?,?,true,?,now())",
                 gone,
                 "Requirement",
                 "GRAY",
@@ -167,7 +170,8 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         // GitLab's system-defined types have the same global id on every instance.
         String system = "gid://gitlab/WorkItems::Type/1";
         jdbc.update(
-                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES (?,?,?,true,?,now())",
+                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES"
+                        + " (?,?,?,true,?,now())",
                 system,
                 "Issue",
                 "BLUE",
@@ -187,7 +191,8 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheIssueTypesWhenAnotherGroupAnswersOnThePath() {
         String known = "gid://gitlab/WorkItems::Type/known-" + group.getId();
         jdbc.update(
-                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES (?,?,?,true,?,now())",
+                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES"
+                        + " (?,?,?,true,?,now())",
                 known,
                 "Task",
                 "BLUE",

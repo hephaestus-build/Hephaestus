@@ -97,8 +97,10 @@ class DocumentItemSourceTest extends BaseUnitTest {
         when(activeServers.recorded(7L, 21L)).thenReturn(Optional.of(connection));
         when(activeServers.active(7L)).thenReturn(List.of(connection));
         document.setId(19L);
+        document.setDocumentId("native-document");
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
+        document.setCollectionId("selected");
         document.setContentHash("body-hash");
         document.setTitle("Document");
         document.setBodyMarkdown("Full body");
@@ -125,6 +127,15 @@ class DocumentItemSourceTest extends BaseUnitTest {
         assertThat(capture.citableTexts())
                 .extracting(CitableText::path)
                 .contains("context/document.md", "context/document.json", "context/document.json#/title");
+    }
+
+    @Test
+    void shouldWithholdAnotherNativeDocumentEvenWhenTheLocalIdAndBodyMatch() {
+        readyDocument();
+        document.setDocumentId("another-native-document");
+        var pinned = source.pin(item, null);
+        when(projection.documentById(7L, 19L)).thenReturn(Optional.of(projected("Full body")));
+        assertThat(source.capture(pinned, request()).files()).isEmpty();
     }
 
     @Test
@@ -245,6 +256,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     void shouldCheckDocumentPermissionWithoutLoadingOrCopyingItsBody(SourceUsePurpose purpose) {
         owningDocument();
         when(permission.permits(7L, 19L)).thenReturn(true);
+        when(documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(7L, 19L)).thenReturn(true);
         assertThat(source.kinds()).containsExactly(DocumentEvents.DOCUMENT);
         assertThat(source.permits(item, purpose)).isTrue();
         verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
@@ -339,10 +351,10 @@ class DocumentItemSourceTest extends BaseUnitTest {
                         false,
                         null,
                         null,
+                        "native-document",
                         null,
                         null,
-                        null,
-                        41L)));
+                        19L)));
         var pinned = source.pin(item, null);
         var capture = source.capture(pinned, request());
         var record = source.record(pinned, capture.files());
@@ -372,10 +384,10 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 false,
                 null,
                 null,
+                "native-document",
                 null,
                 null,
-                null,
-                42L);
+                19L);
     }
 
     private static CaptureRequest request() {

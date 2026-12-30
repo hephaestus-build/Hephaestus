@@ -42,8 +42,8 @@ public class Item {
     @Column(updatable = false)
     private @Nullable Long connectionId;
 
-    /** The database records the original tool even if the adapter later leaves the installation. */
-    @Column(length = 48, insertable = false, updatable = false)
+    /** The original tool stays known even if the adapter leaves the installation. */
+    @Column(length = 48, updatable = false)
     private @Nullable String sourceTool;
 
     @Convert(converter = ItemKindConverter.class)

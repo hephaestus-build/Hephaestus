@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -108,8 +110,27 @@ public final class ScmVersion {
         return HexFormat.of().formatHex(hash.digest());
     }
 
+    static String objectId(@Nullable String value) {
+        if (value == null || !isObjectId(value)) throw versionUnavailable();
+        return value;
+    }
+
+    // A pin labels the work with its title, so work without one has no version either.
+    static String title(@Nullable String value) {
+        if (value == null || value.isBlank()) throw versionUnavailable();
+        return value;
+    }
+
+    static ItemCaptureException versionUnavailable() {
+        return new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version is unavailable");
+    }
+
+    private static boolean isObjectId(String value) {
+        return value.matches("[0-9a-f]{40}|[0-9a-f]{64}");
+    }
+
     private static void requireObjectId(String value) {
-        if (!value.matches("[0-9a-f]{40}|[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid Git object id");
+        if (!isObjectId(value)) throw new IllegalArgumentException("Invalid Git object id");
     }
 
     public static String contentHash(byte[] bytes) {

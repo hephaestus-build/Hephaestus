@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceJoinLinks.WorkspaceJoinLinkDTO;
 import java.time.Instant;
@@ -32,6 +33,9 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private WorkspaceRepository workspaces;
+
+    @Autowired
+    private WorkspaceQueryService queries;
 
     @Autowired
     private MembershipRepository memberships;
@@ -147,7 +151,8 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
         String expired = replace();
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
-                        "UPDATE workspace_join_link SET created_at=now()-interval '31 days', expires_at=now()-interval '1 day' WHERE workspace_id=?",
+                        "UPDATE workspace_join_link SET created_at=now()-interval '31 days', expires_at=now()-interval"
+                                + " '1 day' WHERE workspace_id=?",
                         workspaceId);
         open(slug, expired, student, false).expectStatus().isNotFound();
     }
@@ -192,6 +197,19 @@ class WorkspaceInvitationIntegrationTest extends AbstractWorkspaceIntegrationTes
         open(target, token, student, true).expectStatus().isOk();
         open(slug, token, student, false).expectStatus().isNotFound();
         connectActivitySource(organization, ensureGitHubProvider());
+        var connected = workspaces.findById(organization.getId()).orElseThrow();
+        long roster = WorkspaceTestFixtures.sourceId(organization.getId());
+        assertThat(queries.createdWorkspace(organization.getId()).hasRoster()).isFalse();
+        open(target, token, student, false).expectStatus().isOk();
+        assertThat(workspaceMembershipService
+                        .getMembership(organization.getId(), student)
+                        .getRole())
+                .isEqualTo(WorkspaceRole.MEMBER);
+        token = replace(target);
+        connected.setMembershipConnectionId(roster);
+        workspaces.saveAndFlush(connected);
+        connectActivitySource(organization, ensureGitLabProvider());
+        assertThat(queries.createdWorkspace(organization.getId()).hasRoster()).isTrue();
         client.get()
                 .uri(LINK, target)
                 .headers(h -> h.setBearerAuth(auth(owner)))

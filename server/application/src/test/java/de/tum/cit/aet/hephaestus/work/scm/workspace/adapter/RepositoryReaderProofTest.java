@@ -51,8 +51,43 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         when(repositories.findMonitoredRepositories(1)).thenReturn(List.of(row));
         when(row.getId()).thenReturn(2L);
         when(row.getMonitorId()).thenReturn(5L);
+        when(row.getConnectionId()).thenReturn(7L);
         when(row.getProviderId()).thenReturn(4L);
-        when(confirmations.availableMonitors(1)).thenReturn(List.of(new AvailableMonitor(5L, 3L, false)));
+        when(confirmations.availableMonitors(1))
+                .thenReturn(List.of(new AvailableMonitor(5L, 3L, false, 7L, 1L, null, NOW.minusSeconds(12))));
+    }
+
+    @Test
+    void publicGrantFollowsTheImportAndTimesOutAtTheOriginalDeadline() {
+        when(row.getPublicOnProvider()).thenReturn(true);
+        var observed = NOW.minusSeconds(42);
+        when(confirmations.availableMonitors(1))
+                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 1, observed, null)));
+        var grant = access.proof(1, 7, 2, 6).orElseThrow();
+        assertThat(grant.expiresAt()).isEqualTo(NOW.plusSeconds(18));
+        assertThat(access.proof(1, 8, 2, 6)).isEmpty();
+        when(confirmations.availableMonitors(1))
+                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 2, observed, null)));
+        assertThat(access.proof(1, 7, 2, 6).orElseThrow().dependency()).isNotEqualTo(grant.dependency());
+        when(confirmations.availableMonitors(1))
+                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 2, NOW.minusSeconds(60), null)));
+        assertThat(access.proof(1, 7, 2, 6)).isEmpty();
+        verifyNoInteractions(identities, providers, collaborators);
+    }
+
+    @Test
+    void privateGrantRequiresTheCurrentListingAndUsesItsTime() {
+        when(row.getPrivateOnProvider()).thenReturn(true);
+        when(identities.activeLinksForAccounts(Set.of(6L)))
+                .thenReturn(Map.of(6L, List.of(new IdentityView(10L, 4L, "15", ""))));
+        when(providers.findById(4L))
+                .thenReturn(Optional.of(
+                        new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://github.com")));
+        when(confirmations.listingEveryReader(1, 4, Set.of(5L), Set.of(15L)))
+                .thenReturn(Set.of(5L))
+                .thenReturn(Set.of());
+        assertThat(access.proof(1, 7, 2, 6).orElseThrow().expiresAt()).isEqualTo(NOW.plusSeconds(48));
+        assertThat(access.proof(1, 7, 2, 6)).isEmpty();
     }
 
     @Test

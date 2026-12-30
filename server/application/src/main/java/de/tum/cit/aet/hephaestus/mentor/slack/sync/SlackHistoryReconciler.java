@@ -2,11 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageDetails;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HistoryPage;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,7 +27,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
@@ -35,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Removes stored messages that Slack no longer holds, as a {@code message_deleted} event would. The event is lost when
@@ -70,20 +72,26 @@ public class SlackHistoryReconciler {
     private static final String DELETED_ROOT_WITH_REPLIES = "tombstone";
 
     private final SlackMessageRepository messageRepository;
+    private final SlackSyncWrites writes;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackMessageService slackMessageService;
     private final SlackIngestService ingestService;
     private final SlackSyncProperties properties;
     private final Clock clock;
+    private final ObjectMapper json;
 
     public SlackHistoryReconciler(
             SlackMessageRepository messageRepository,
+            SlackSyncWrites writes,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackMessageService slackMessageService,
             SlackIngestService ingestService,
             SlackSyncProperties properties,
-            Clock clock) {
+            Clock clock,
+            ObjectMapper json) {
+        this.json = json;
         this.messageRepository = messageRepository;
+        this.writes = writes;
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.slackMessageService = slackMessageService;
         this.ingestService = ingestService;
@@ -92,12 +100,13 @@ public class SlackHistoryReconciler {
     }
 
     /** The live rows whose thread root lies in the range. Read this before Slack is read for the same range. */
-    List<SlackLiveMessage> stored(long workspaceId, String channelId, String oldest, String latest) {
+    List<SlackLiveMessage> stored(long workspaceId, String teamId, String channelId, String oldest, String latest) {
         Instant now = clock.instant();
         String visible = SlackTs.ofInstant(now.minus(VISIBLE_HISTORY));
         String settled = SlackTs.ofInstant(now.minus(SETTLING));
         return messageRepository.findLiveInThreadRange(
                 workspaceId,
+                teamId,
                 channelId,
                 SlackTs.compare(oldest, visible) >= 0 ? oldest : visible,
                 SlackTs.compare(latest, settled) <= 0 ? latest : settled);
@@ -146,6 +155,7 @@ public class SlackHistoryReconciler {
             MessageGrant connection,
             List<SlackMonitoredChannel> channels,
             String retentionFloor,
+            @Nullable Instant startedAt,
             BooleanSupplier cancelled) {
         if (properties.reconcileRequestBudget() == 0) {
             return 0;
@@ -153,6 +163,7 @@ public class SlackHistoryReconciler {
         long workspaceId = connection.workspaceId();
         SlackSyncBudget budget =
                 new SlackSyncBudget(properties.reconcileRequestBudget(), properties.historyRequestInterval());
+        Instant checkedAt = monitoredChannelRepository.databaseNow();
         List<SlackMonitoredChannel> stalestFirst = channels.stream()
                 .sorted(Comparator.comparing(
                         SlackMonitoredChannel::getHistoryCheckedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
@@ -162,21 +173,36 @@ public class SlackHistoryReconciler {
             if (cancelled.getAsBoolean() || !budget.available()) {
                 break;
             }
+            Instant checked = channel.getHistoryCheckedAt();
+            if (startedAt != null && checked != null && !checked.isBefore(startedAt)) continue;
             try {
-                reconcileChannel(connection, channel, retentionFloor, budget, cancelled);
+                reconcileChannel(connection, channel, retentionFloor, budget, checkedAt, cancelled);
+            } catch (ConnectionEndedException | SyncRunLostException stop) {
+                throw stop;
+            } catch (SlackSyncWrites.Changed changed) {
+                // The next read uses the new state.
             } catch (RuntimeException e) {
-                failed++;
+                if (cancelled.getAsBoolean()) break;
                 if (SlackChannelHistorySyncService.hasLostConnection(e)) {
+                    failed++;
                     log.warn(
                             "slack.sync: the connection of workspaceId={} ended during its deletion check",
                             workspaceId);
                     break;
                 }
                 // The cursor stays for a retry; the channel goes to the back so a day that keeps failing holds no one.
-                monitoredChannelRepository.deferHistoryCheck(workspaceId, channel.getSlackChannelId(), clock.instant());
                 String reason = SlackChannelHistorySyncService.reasonOf(e);
-                monitoredChannelRepository.recordHistorySyncError(
-                        workspaceId, channel.getSlackChannelId(), "Deletion check failed (" + reason + ")");
+                try {
+                    writes.write(channel, () -> {
+                        monitoredChannelRepository.deferHistoryCheck(
+                                workspaceId, channel.getSlackChannelId(), checkedAt);
+                        monitoredChannelRepository.recordHistorySyncError(
+                                workspaceId, channel.getSlackChannelId(), "Deletion check failed (" + reason + ")");
+                    });
+                } catch (SlackSyncWrites.Changed changed) {
+                    continue;
+                }
+                failed++;
                 log.warn(
                         "slack.sync: deletion check failed for workspaceId={} channelId={}: {}",
                         workspaceId,
@@ -193,6 +219,7 @@ public class SlackHistoryReconciler {
             SlackMonitoredChannel channel,
             String retentionFloor,
             SlackSyncBudget budget,
+            Instant checkedAt,
             BooleanSupplier cancelled) {
         long workspaceId = connection.workspaceId();
         String channelId = channel.getSlackChannelId();
@@ -204,7 +231,7 @@ public class SlackHistoryReconciler {
         // Stored messages go back before the announcement only where activation read the history. Elsewhere the
         // announcement stays the floor: such a channel was told that earlier history is not read.
         String announced = SlackTs.ofInstant(announcedAt);
-        String first = messageRepository.findOldestLiveTs(workspaceId, channelId);
+        String first = messageRepository.findOldestLiveTs(workspaceId, channel.getSlackTeamId(), channelId);
         if (first == null || SlackTs.compare(announced, first) < 0) {
             first = announced;
         }
@@ -212,7 +239,7 @@ public class SlackHistoryReconciler {
         String cursor = channel.getHistoryCheckCursorTs();
         NavigableMap<Long, List<SlackLiveMessage>> days = new TreeMap<>(Collections.reverseOrder());
         if (SlackTs.compare(oldest, watermark) < 0) {
-            for (SlackLiveMessage row : stored(workspaceId, channelId, oldest, watermark)) {
+            for (SlackLiveMessage row : stored(workspaceId, channel.getSlackTeamId(), channelId, oldest, watermark)) {
                 Long micros = SlackTs.toEpochMicros(row.rootTs());
                 if (micros != null && (cursor == null || SlackTs.compare(row.rootTs(), cursor) < 0)) {
                     days.computeIfAbsent(micros / 1_000_000L / SECONDS_PER_DAY, day -> new ArrayList<>())
@@ -222,7 +249,9 @@ public class SlackHistoryReconciler {
         }
         if (days.isEmpty()) {
             if (cursor != null || channel.getHistoryCheckedAt() == null) {
-                monitoredChannelRepository.completeHistoryCheck(workspaceId, channelId, clock.instant());
+                writes.write(
+                        channel,
+                        () -> monitoredChannelRepository.completeHistoryCheck(workspaceId, channelId, checkedAt));
             }
             return;
         }
@@ -234,16 +263,22 @@ public class SlackHistoryReconciler {
                 if (wholeBudgetLeft && !budget.available() && !cancelled.getAsBoolean()) {
                     // A day that one night's whole budget cannot read would hold the channel forever: pass it.
                     log.warn(
-                            "slack.sync: one day of workspaceId={} channelId={} needs more than the deletion check budget",
+                            "slack.sync: one day of workspaceId={} channelId={} needs more than the deletion check"
+                                    + " budget",
                             workspaceId,
                             channelId);
-                    monitoredChannelRepository.recordHistoryCheckCursor(workspaceId, channelId, dayStart);
+                    writes.write(
+                            channel,
+                            () -> monitoredChannelRepository.recordHistoryCheckCursor(
+                                    workspaceId, channelId, dayStart));
                 }
                 return;
             }
-            monitoredChannelRepository.recordHistoryCheckCursor(workspaceId, channelId, dayStart);
+            writes.write(
+                    channel,
+                    () -> monitoredChannelRepository.recordHistoryCheckCursor(workspaceId, channelId, dayStart));
         }
-        monitoredChannelRepository.completeHistoryCheck(workspaceId, channelId, clock.instant());
+        writes.write(channel, () -> monitoredChannelRepository.completeHistoryCheck(workspaceId, channelId, checkedAt));
     }
 
     /** Every message Slack returns for the range of these rows by {@code ts}, or {@code null} when the read stopped. */
@@ -253,7 +288,6 @@ public class SlackHistoryReconciler {
             List<SlackLiveMessage> rows,
             SlackSyncBudget budget,
             BooleanSupplier cancelled) {
-        long workspaceId = connection.workspaceId();
         String channelId = channel.getSlackChannelId();
         Comparator<String> byInstant = SlackTs::compare;
         List<String> roots = rows.stream().map(SlackLiveMessage::rootTs).toList();
@@ -262,7 +296,7 @@ public class SlackHistoryReconciler {
         Map<String, Message> returned = new HashMap<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channel) || !budget.acquire(cancelled)) {
+            if (!budget.acquire(cancelled) || !writes.stillActive(channel)) {
                 return null;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
@@ -270,7 +304,8 @@ public class SlackHistoryReconciler {
             if (cancelled.getAsBoolean()) return null;
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
-                refreshEdit(workspaceId, channelId, message);
+                refreshEdit(channel, message);
+                writes.write(channel, () -> updateDetails(connection, channel, message, page.scopes()));
             }
             cursor = page.nextCursor();
         } while (cursor != null);
@@ -285,12 +320,11 @@ public class SlackHistoryReconciler {
             List<SlackLiveMessage> replies,
             SlackSyncBudget repliesBudget,
             BooleanSupplier cancelled) {
-        long workspaceId = connection.workspaceId();
         String channelId = channel.getSlackChannelId();
         Set<String> present = new HashSet<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channel) || !repliesBudget.acquire(cancelled)) {
+            if (!repliesBudget.acquire(cancelled) || !writes.stillActive(channel)) {
                 return false;
             }
             HistoryPage page;
@@ -304,9 +338,11 @@ public class SlackHistoryReconciler {
                 page = new HistoryPage(List.of(), null);
             }
             if (cancelled.getAsBoolean()) return false;
+            var scopes = page.scopes();
             for (Message reply : page.messages()) {
                 present.add(reply.getTs());
-                refreshEdit(workspaceId, channelId, reply);
+                refreshEdit(channel, reply);
+                writes.write(channel, () -> updateDetails(connection, channel, reply, scopes));
             }
             cursor = page.nextCursor();
         } while (cursor != null);
@@ -314,27 +350,71 @@ public class SlackHistoryReconciler {
         return true;
     }
 
-    private boolean active(long workspaceId, SlackMonitoredChannel channel) {
-        return monitoredChannelRepository
-                        .findConsentState(workspaceId, channel.getSlackTeamId(), channel.getSlackChannelId())
-                        .orElse(null)
-                == ConsentState.ACTIVE;
+    /** Update only a message that survived ingestion and has the same author, text and edit time. */
+    void updateDetails(
+            MessageGrant connection,
+            SlackMonitoredChannel channel,
+            Message message,
+            SlackMessageDetails.Scopes scopes) {
+        var epoch = channel.getConsentAnnouncementId();
+        var floor = channel.getIngestAfter();
+        var ts = message.getTs();
+        var author = message.getUser();
+        var body = message.getText();
+        if (epoch == null
+                || floor == null
+                || !Long.valueOf(connection.connectionId()).equals(channel.getConnectionId())
+                || connection.workspaceId() != channel.getWorkspaceId()
+                || !connection.teamId().equals(channel.getSlackTeamId())
+                || ts == null
+                || SlackTs.toInstant(ts) == null
+                || author == null
+                || author.isBlank()
+                || body == null
+                || body.isBlank()) return;
+        var edited = message.getEdited() == null
+                ? null
+                : SlackTs.toInstant(message.getEdited().getTs());
+        if (message.getEdited() != null && edited == null) return;
+        var details = SlackMessageDetails.observed(message, connection.teamId(), channel.getSlackChannelId(), scopes);
+        messageRepository.replaceDetails(
+                connection.workspaceId(),
+                new SlackMessageRepository.DetailsMonitor(
+                        connection.teamId(),
+                        channel.getSlackChannelId(),
+                        connection.connectionId(),
+                        epoch,
+                        floor,
+                        channel.getDetailsGeneration()),
+                new SlackMessageRepository.ObservedMessage(ts, author, body, edited),
+                details == null ? null : json.writeValueAsString(details));
     }
 
-    private void refreshEdit(long workspaceId, String channelId, Message message) {
+    private void refreshEdit(SlackMonitoredChannel channel, Message message) {
         if (message.getEdited() != null && !DELETED_ROOT_WITH_REPLIES.equals(message.getSubtype())) {
-            ingestService.refreshEdit(
-                    workspaceId,
-                    channelId,
-                    message.getTs(),
-                    Objects.requireNonNullElse(message.getText(), ""),
-                    message.getEdited().getTs(),
-                    EventSteps.untracked());
+            writes.write(
+                    channel,
+                    () -> ingestService.refreshEdit(
+                            channel.getWorkspaceId(),
+                            channel.getSlackTeamId(),
+                            channel.getSlackChannelId(),
+                            new SlackIngestService.Edit(
+                                    message.getTs(),
+                                    message.getThreadTs(),
+                                    message.getUser(),
+                                    message.getText(),
+                                    message.getEdited().getTs()),
+                            EventSteps.untracked()));
         }
     }
 
     private void remove(SlackMonitoredChannel channel, SlackLiveMessage message) {
-        ingestService.tombstoneMessage(
-                channel.getSlackTeamId(), channel.getSlackChannelId(), message.slackTs(), EventSteps.untracked());
+        writes.write(
+                channel,
+                () -> ingestService.tombstoneMessage(
+                        channel.getSlackTeamId(),
+                        channel.getSlackChannelId(),
+                        message.slackTs(),
+                        EventSteps.untracked()));
     }
 }

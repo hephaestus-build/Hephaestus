@@ -1,8 +1,7 @@
 /**
- * Versioned contract for the evidence an automated practice evaluation may observe.
+ * Versioned source contracts and admission of evidence for reviews and conversations.
  *
- * <p>The module owns only stable vocabulary and contract lookup. Collection, workspace materialisation,
- * practice configuration, and persistence remain in their respective feature modules.
+ * <p>The item's integration supplies the reader and proves current access to its fields.
  */
 @NamedInterface("evidence")
 @NullMarked

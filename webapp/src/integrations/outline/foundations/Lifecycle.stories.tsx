@@ -38,8 +38,12 @@ export const DocumentReferences = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("21:40", { selector: "mark" })).toHaveLength(1);
-		await expect(canvas.getByRole("heading", { level: 2, name: reference.title })).toBeVisible();
+		await expect(await canvas.findAllByText("21:40", { selector: "mark" })).toHaveLength(1);
+		const headings = canvas.getAllByRole("heading", { level: 2, name: reference.title });
+		await expect(headings).toHaveLength(2);
+		for (const heading of headings) {
+			await expect(heading).toBeVisible();
+		}
 		await expectNoPageOverflow();
 	},
 });

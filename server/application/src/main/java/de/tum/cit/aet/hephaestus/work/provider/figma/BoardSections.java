@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -67,19 +68,32 @@ class BoardSections implements BoardSectionReader {
             if (section == null) return UNAVAILABLE;
         }
         ids.add(section.id());
-        for (int pass = 0; pass < 12 && ids.size() < 40; pass++) {
-            int before = ids.size();
-            for (var node : board.elements()) {
-                if (node.parent() != null && ids.contains(node.parent())) ids.add(node.id());
-                if (ids.size() >= 40) break;
+        // Reserve the citation and its parents first. An oversized neighbor must not hide the cited note.
+        var shown = new HashMap<String, String>();
+        int budget = 16384;
+        for (var id : ids) {
+            var words = display(Objects.requireNonNull(byId.get(id)));
+            if (words == null || words.length() > budget) return UNAVAILABLE;
+            shown.put(id, words);
+            budget -= words.length();
+        }
+        // The index requires parents before children. Only follow a parent included in this excerpt.
+        boolean omitted = false;
+        for (var node : board.elements()) {
+            if (ids.contains(node.id()) || node.parent() == null || !ids.contains(node.parent())) continue;
+            var words = ids.size() >= 40 ? null : display(node);
+            if (words == null || words.length() > budget) {
+                omitted = true;
+                continue;
             }
-            if (before == ids.size()) break;
+            shown.put(node.id(), words);
+            ids.add(node.id());
+            budget -= words.length();
         }
         var result = new ArrayList<EvidencePiece.Node>();
-        int budget = 16384;
         for (var node : board.elements()) {
-            if (!ids.contains(node.id())) continue;
-            if (!node.id().equals(plain(node.id()))) return UNAVAILABLE;
+            var words = shown.get(node.id());
+            if (words == null) continue;
             String kind = switch (node) {
                 case SnapshotBoard.Section ignored -> "section";
                 case SnapshotBoard.Note n -> n.kind();
@@ -87,17 +101,6 @@ class BoardSections implements BoardSectionReader {
                 case SnapshotBoard.Cell ignored -> "cell";
                 case SnapshotBoard.Connector ignored -> "connector";
             };
-            String text = switch (node) {
-                case SnapshotBoard.Section n -> n.name();
-                case SnapshotBoard.Note n -> n.text();
-                case SnapshotBoard.Table ignored -> "";
-                case SnapshotBoard.Cell n -> n.text();
-                case SnapshotBoard.Connector n -> n.text();
-            };
-            if (text.length() > 2048) return UNAVAILABLE;
-            String shown = plain(text);
-            budget -= shown.length();
-            if (budget < 0) return UNAVAILABLE;
             var ref = new ProviderReference.Visible(
                     "AVAILABLE",
                     versionId + "/" + node.id(),
@@ -115,7 +118,7 @@ class BoardSections implements BoardSectionReader {
             var edge = node instanceof SnapshotBoard.Connector c ? c : null;
             result.add(new EvidencePiece.Node(
                     ref,
-                    shown,
+                    words,
                     link(versionId, ids, node.parent()),
                     edge == null ? null : link(versionId, ids, edge.from().element()),
                     edge == null ? null : link(versionId, ids, edge.to().element())));
@@ -125,10 +128,26 @@ class BoardSections implements BoardSectionReader {
                 source,
                 versionId.toString(),
                 capturedAt,
-                List.of(
-                        "This excerpt shows up to 40 elements from the submitted section. Colors and votes aren’t available."),
+                omitted
+                        ? List.of("Some elements of this submitted section are omitted. Colors and votes aren’t"
+                                + " available.")
+                        : List.of("This excerpt shows the submitted section. Colors and votes aren’t available."),
                 result,
                 versionId + "/" + elementId);
+    }
+
+    private static @Nullable String display(SnapshotBoard.Node node) {
+        if (!node.id().equals(plain(node.id()))) return null;
+        String text = switch (node) {
+            case SnapshotBoard.Section n -> n.name();
+            case SnapshotBoard.Note n -> n.text();
+            case SnapshotBoard.Table ignored -> "";
+            case SnapshotBoard.Cell n -> n.text();
+            case SnapshotBoard.Connector n -> n.text();
+        };
+        if (text.length() > 2048) return null;
+        var shown = plain(text);
+        return shown.length() <= 2048 ? shown : null;
     }
 
     private static @Nullable String link(UUID versionId, Set<String> ids, @Nullable String id) {

@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * the webapp admin plane guarded by {@link RequireAtLeastWorkspaceAdmin}, never in a Slack modal.
  *
  * <p>Revocation (+ erasure) is expressed only as {@code PATCH consentState=REVOKED} — deliberately no {@code DELETE}:
- * a REVOKED row stays as an audit record, and {@code register()} resurrects it to {@code PENDING}.
+ * the audit events survive erasure, and {@code register()} starts a new setup at {@code PENDING}.
  *
  * <p>The path variable is the Slack channel id — the natural key {@code (workspace_id, slack_channel_id)}. Every
  * method scopes on the {@link WorkspaceContext} workspace id, so a channel of another workspace resolves to 404.

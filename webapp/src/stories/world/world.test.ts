@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkFile } from "@/api/types.gen";
-import { zAdmittedWorkDetail, zSourceActivity, zWorkItem } from "@/api/zod.gen";
+import {
+	zAdmittedWorkDetail,
+	zPerson,
+	zPlaces,
+	zSourceActivity,
+	zTeamInfo,
+	zWorkItem,
+} from "@/api/zod.gen";
 import { toWire } from "@/test/to-wire";
 
 import {
@@ -544,6 +551,10 @@ describe("the story world", () => {
 		const details = pickedItems(world)
 			.filter((item) => item.readable)
 			.map((item) => toWire(workDetail(world, item)));
+		const { places, people } = selectPeople(world);
+		expect(zPlaces.safeParse(toWire(places)).error).toBeUndefined();
+		expect(zPerson.array().safeParse(toWire(people)).error).toBeUndefined();
+		expect(zTeamInfo.array().safeParse(toWire(selectWorkspace(world).teams)).error).toBeUndefined();
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();
 		expect(zSourceActivity.array().safeParse(activity).error).toBeUndefined();
 		expect(zAdmittedWorkDetail.array().safeParse(details).error).toBeUndefined();

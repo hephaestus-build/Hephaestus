@@ -239,7 +239,12 @@ public class SlackOAuthClient {
             @JsonProperty("ok") boolean ok,
             @JsonProperty("team_id") @Nullable String teamId,
             @JsonProperty("user_id") @Nullable String userId,
-            @JsonProperty("error") @Nullable String error) {}
+            @JsonProperty("error") @Nullable String error,
+            @JsonProperty("url") @Nullable String url) {
+        public BotIdentity(boolean ok, @Nullable String teamId, @Nullable String userId, @Nullable String error) {
+            this(ok, teamId, userId, error, null);
+        }
+    }
 
     /** Slack authentication status and its explicit revocation receipt. */
     @JsonIgnoreProperties(ignoreUnknown = true)

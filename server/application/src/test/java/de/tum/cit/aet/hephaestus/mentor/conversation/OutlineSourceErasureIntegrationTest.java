@@ -22,26 +22,30 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -60,6 +64,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -75,7 +80,11 @@ import tools.jackson.databind.node.ObjectNode;
  * what derives from those ({@code ConversationSourceErasure}). Each case erases the document on a real path: the
  * tombstone, the collection removal or the disconnect. Three cases ask the modules directly.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@TestPropertySource(
+        properties = {
+            "hephaestus.integration.outline.enabled=true",
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
+        })
 class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
@@ -114,7 +123,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private OutlineCollectionRepository collections;
+    private ApplicationContext beans;
 
     @Autowired
     private OutlineMirrorWriter mirror;
@@ -176,7 +185,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         ws = workspace.getId();
         main = conversations.findOrCreateMain(ws, accountId(developer));
         var outlineConnection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", TEAM));
+                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.com", TEAM));
         ConnectionFixtures.reachState(outlineConnection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outlineConnection);
     }
@@ -302,11 +311,6 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /** A later sync finds the document again and writes it as any other. */
     private OutlineDocument comesBack(OutlineDocument document) {
-        var registration = new OutlineCollection();
-        registration.setWorkspaceId(ws);
-        registration.setConnectionId(connection.getId());
-        registration.setCollectionId(document.getCollectionId());
-        collections.saveAndFlush(registration);
         var written = Objects.requireNonNull(mirror.upsertDocument(
                 outlineAccess.access(ws).orElseThrow(),
                 document.getDocumentId(),
@@ -317,7 +321,11 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                     row.setDeletedAt(null);
                 },
                 EventSteps.untracked()));
-        return documents.findById(written.id()).orElseThrow();
+        return OutlineTestFixtures.listed(
+                beans,
+                connection,
+                main.getAccountId(),
+                documents.findById(written.id()).orElseThrow());
     }
 
     /** O2: removing a collection erases exactly its locked documents' readers. */
@@ -398,7 +406,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isTrue();
 
         transactions.executeWithoutResult(status -> modules.forEach(module ->
-                module.erase(ws, DocumentEvents.DOCUMENT, List.of(document.getId()), ItemErasure.Reason.REMOVED_HERE)));
+                module.eraseDocuments(connection.toRef(), List.of(document.getId()), ItemErasure.Reason.REMOVED_HERE)));
 
         assertThat(redacted(read.answer(), kept.answer())).containsExactly(true, false);
         assertThat(redacted(read.question(), kept.question())).containsExactly(false, false);
@@ -413,7 +421,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Result result = resultOn(document);
 
         transactions.executeWithoutResult(status -> modules.forEach(module ->
-                module.erase(ws, DocumentEvents.DOCUMENT, List.of(document.getId()), ItemErasure.Reason.TOO_OLD)));
+                module.eraseDocuments(connection.toRef(), List.of(document.getId()), ItemErasure.Reason.TOO_OLD)));
 
         assertThat(redacted(read.answer(), read.toolResult())).containsExactly(false, false);
         assertThat(exists(result)).isFalse();
@@ -535,7 +543,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .filteredOn(owner ->
                         owner.covers(IntegrationKind.OUTLINE) && owner.rows() == ConnectionDataErasure.Rows.DERIVED)
                 .extracting(owner -> AopUtils.getTargetClass(owner).getSimpleName())
-                .containsExactly("ConnectionResultErasure", "OutlineAnswerErasure");
+                .containsExactly("ConnectionResultErasure", "OutlineAnswerErasure", "SourceDependencyErasure");
     }
 
     private void disconnect() {
@@ -628,6 +636,57 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .containsExactly(true, false, false);
     }
 
+    @Autowired
+    private ItemIndexService index;
+
+    @Test
+    void shouldEraseTheWithdrawnToolsContributionWithoutErasingTheSameNumberOnOutline() {
+        var wiki = document("Plan");
+        index.importRoot(
+                new ItemRegistration(ws, DocumentEvents.DOCUMENT, wiki.getId(), null, null), connection.getId());
+        var peer = answerReadingArchive(List.of(wiki), readCall(FILE), "Published.");
+        var mixed = answerReadingArchive(List.of(wiki), readCall(FILE), "Published and draft.");
+
+        // Restore the second source of an existing answer. A withdrawn adapter cannot admit a new read.
+        long id = Objects.requireNonNull(schemaOwner.queryForObject(
+                """
+                INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, origin, server_url, config)
+                VALUES (?, ?, ?, 'DISCONNECTED', ?, ?, '{"mode":"QUILLROOM"}') RETURNING id
+                """,
+                Long.class,
+                ws,
+                QuillroomConnection.KIND.name(),
+                UUID.randomUUID().toString(),
+                QuillroomConnection.SERVER,
+                QuillroomConnection.SERVER));
+        var source = new WorkspaceConnectionRef(QuillroomConnection.KIND, ws, null, id);
+        long item = Objects.requireNonNull(schemaOwner.queryForObject(
+                """
+                INSERT INTO item (workspace_id, kind, source_id, connection_id, source_tool)
+                VALUES (?, ?, ?, ?, ?) RETURNING id
+                """,
+                Long.class,
+                ws,
+                DocumentEvents.DOCUMENT.value(),
+                wiki.getId(),
+                id,
+                source.kind().name()));
+        assertThat(schemaOwner.update("""
+                INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
+                SELECT workspace_id, basis_id, turn_id, 'DOCUMENT_ITEM', ?, via, file
+                  FROM text_source
+                 WHERE workspace_id = ? AND turn_id = ? AND source_kind = 'OUTLINE_DOCUMENT'
+                """, Long.toString(item), ws, mixed.turn()))
+                .isEqualTo(1);
+        for (int attempt = 0; attempt < 2; attempt++)
+            transactions.executeWithoutResult(status -> modules.forEach(
+                    module -> module.eraseDocuments(source, List.of(wiki.getId()), ItemErasure.Reason.REMOVED_HERE)));
+        assertThat(redacted(peer.answer(), peer.toolResult(), mixed.answer(), mixed.toolResult()))
+                .containsExactly(false, false, true, true);
+        tombstone(wiki);
+        assertThat(redacted(peer.answer())).containsExactly(true);
+    }
+
     /** The rows go with their turn, and a second tombstone of the same document finds nothing new. */
     @Test
     void shouldBindTheArchiveFileByItsNameOnce() {
@@ -696,11 +755,17 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         document.setCollectionId(UUID.randomUUID().toString());
         document.setTitle(title);
         document.setBodyMarkdown("The " + title + " document.");
-        return documents.saveAndFlush(document);
+        return OutlineTestFixtures.listed(beans, connection, main.getAccountId(), document);
     }
 
     private Result resultOn(OutlineDocument document) {
-        var work = modelFixtures.work(workspace, "on-" + document.getId(), "docs.document", document.getId());
+        var work = modelFixtures.work(
+                workspace,
+                "on-" + document.getId(),
+                "docs.document",
+                document.getId(),
+                ReviewAudience.PERSONAL,
+                connection.getId());
         return modelFixtures.result(work, main.getAccountId(), "Pin the versions");
     }
 
@@ -731,16 +796,21 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
      * and answer are stored.
      */
     private Answered answerReadingArchive(List<OutlineDocument> archived, ObjectNode call, String answer) {
-        ConversationTurnService.Submission asked = ask("What do the docs say?");
-        ConversationTurn turn = claims.claim(asked.turn());
-        String prompt = paths.forTurn(ws, turn.getId(), BERLIN).prompt();
-        transactions.executeWithoutResult(status -> contextStore.bindSources(
-                ws,
-                turn.getId(),
+        return answerFromSources(
                 archived.stream()
                         .map(document ->
                                 new ConversationBasis.Source(SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))
-                        .toList()));
+                        .toList(),
+                call,
+                answer);
+    }
+
+    private Answered answerFromSources(List<ConversationBasis.Source> sources, ObjectNode call, String answer) {
+        ConversationTurnService.Submission asked = ask("What do the docs say?");
+        ConversationTurn turn = claims.claim(asked.turn());
+        String prompt = paths.forTurn(ws, turn.getId(), BERLIN).prompt();
+        transactions.executeWithoutResult(status ->
+                assertThat(contextStore.bindSources(ws, turn.getId(), sources)).isTrue());
         JsonNode result = ConversationLedgerFixtures.toolResult(
                 ConversationLedgerFixtures.piId(),
                 "call-1",

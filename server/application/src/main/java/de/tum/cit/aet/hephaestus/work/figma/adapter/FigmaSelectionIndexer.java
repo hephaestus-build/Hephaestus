@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.figma.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.FigJamSectionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
@@ -11,7 +12,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -66,11 +66,20 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
      * A note names the table cell under its centre, when the plugin found exactly one. A note that lies over a table
      * and names no cell names the tables under it instead, and the {@code NOT_PLACED} limitation counts it.
      */
-    private static final Set<String> PLACED = Set.of("cell", "tables");
+    private static final Set<String> PLACED = Set.of("cell", "tables", "bounds");
 
-    private static final Map<String, Set<String>> OPTIONAL_KEYS =
-            Map.of("sticky", PLACED, "shape", PLACED, "text", PLACED, "connector", Set.of("freeEnds"));
-    /** A stamp carries no text and no relation, so leaving it out leaves the text and its relations whole. */
+    private static final Map<String, Set<String>> OPTIONAL_KEYS = Map.of(
+            "sticky",
+            Set.of("cell", "tables", "displayedAuthor", "color", "bounds"),
+            "section",
+            Set.of("bounds"),
+            "shape",
+            PLACED,
+            "text",
+            PLACED,
+            "connector",
+            Set.of("freeEnds"));
+    /** The omission count describes the selection. It cannot identify a section or a voter. */
     private static final String STAMP = "STAMP";
 
     private static final String NOT_PLACED = "NOT_PLACED";
@@ -96,6 +105,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     @Override
     public SnapshotIndex index(byte[] normalized) {
+        return checked(normalized).index();
+    }
+
+    private record Checked(JsonNode root, SnapshotIndex index) {}
+
+    private static Checked checked(byte[] normalized) {
         if (normalized.length > MAX_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
         JsonNode root = readTree(normalized);
         if (!root.isObject()) throw refused(SnapshotRefusal.MALFORMED);
@@ -114,6 +129,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             @Nullable Set<String> keys = ELEMENT_KEYS.get(kind);
             if (keys == null) throw refused(SnapshotRefusal.UNSUPPORTED_CONTENT);
             requireKeys(element, keys, OPTIONAL_KEYS.getOrDefault(kind, Set.of()));
+            FigJamLayout.check(element);
             String id = string(element, "id");
             if (!ELEMENT_ID.matcher(id).matches()
                     || id.length() > SnapshotIndex.Element.MAX_ID_LENGTH
@@ -131,14 +147,36 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             if (overTables(element, byId)) notPlaced++;
         }
         // Every parent and connector end was checked against the document, and every line was split above.
-        return new SnapshotIndex(indexed, limitations(root.path("limitations"), notPlaced));
+        return new Checked(root, new SnapshotIndex(indexed, limitations(root.path("limitations"), notPlaced)));
     }
 
     /** The same document as {@link #index} reads it, as typed records: {@link #index} refuses what this refuses. */
     @Override
     public Optional<SnapshotBoard> board(byte[] normalized) {
-        var index = index(normalized);
-        return Optional.of(FigmaBoard.of(readTree(normalized).path("elements"), index.limitations()));
+        return Optional.of(selection(normalized).board());
+    }
+
+    public List<FigJamSectionDTO> sections(byte[] normalized) {
+        return FigJamLayout.sections(checked(normalized).root().path("elements"));
+    }
+
+    /** Absent breakdowns stay absent. An omission code is not a count of all nodes of that type. */
+    public record Selection(SnapshotBoard board, Map<String, Map<String, Integer>> nodeTypes) {}
+
+    public Selection selection(byte[] normalized) {
+        var checked = checked(normalized);
+        var breakdowns = new HashMap<String, Map<String, Integer>>();
+        for (var limitation : checked.root().path("limitations")) {
+            if (!limitation.has("nodeTypes")) continue;
+            var types = limitation.path("nodeTypes");
+            var counts = new HashMap<String, Integer>();
+            for (var type : types.propertyNames())
+                counts.put(type, types.path(type).intValue());
+            breakdowns.put(string(limitation, "code"), Map.copyOf(counts));
+        }
+        var board =
+                FigmaBoard.of(checked.root().path("elements"), checked.index().limitations());
+        return new Selection(board, Map.copyOf(breakdowns));
     }
 
     @SuppressWarnings("PMD.PreserveStackTrace") // The parser's message quotes the submitted document.
@@ -227,16 +265,16 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 yield new SnapshotIndex.Element(
                         id,
                         "figma.section",
-                        "Section " + shown(FigmaText.firstLine(name)),
+                        "Section " + FigmaText.shown(FigmaText.firstLine(name)),
                         parent,
-                        prefixed("Section", name));
+                        FigmaText.prefixed("Section", name));
             }
             case "table" -> {
                 int rows = count(element, "rows");
                 int columns = count(element, "columns");
                 bool(element, "headerRow");
                 bool(element, "headerColumn");
-                String size = plural(rows, "row") + " × " + plural(columns, "column");
+                String size = FigmaText.plural(rows, "row") + " × " + FigmaText.plural(columns, "column");
                 yield new SnapshotIndex.Element(id, "figma.table", "Table, " + size, parent, List.of("Table, " + size));
             }
             case "cell" -> cell(element, id, parent, byId, names, budget);
@@ -272,7 +310,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                             FigmaText.lines(text).size(),
                             budget);
         }
-        return new SnapshotIndex.Element(id, "figma." + kind, name, parent, prefixed(name, text));
+        return new SnapshotIndex.Element(id, "figma." + kind, name, parent, FigmaText.prefixed(name, text));
     }
 
     /** The cell a note names, which must be a cell of this document. */
@@ -335,8 +373,8 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         // their own elements, and the line says how many there are.
         int notes = names.placed().getOrDefault(id, 0);
         List<String> lines = text.isEmpty() && notes > 0
-                ? List.of(label + ": (no text of its own; " + plural(notes, "note") + " on it)")
-                : prefixed(label, text);
+                ? List.of(label + ": (no text of its own; " + FigmaText.plural(notes, "note") + " on it)")
+                : FigmaText.prefixed(label, text);
         return new SnapshotIndex.Element(id, "figma.cell", label, parent, lines);
     }
 
@@ -397,7 +435,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 throw refused(SnapshotRefusal.MALFORMED);
             if (limitation.has("nodeTypes")) checkNodeTypes(limitation.path("nodeTypes"), count);
             if (NOT_PLACED.equals(code)) counted = count;
-            if (!STAMP.equals(code)) read.add(new SnapshotIndex.Limitation(code, count));
+            read.add(new SnapshotIndex.Limitation(code, count));
         }
         if (counted != notPlaced) throw refused(SnapshotRefusal.MALFORMED);
         return read;
@@ -455,22 +493,6 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         JsonNode value = object.path(key);
         if (!value.isBoolean()) throw refused(SnapshotRefusal.MALFORMED);
         return value.booleanValue();
-    }
-
-    /** One citable line for each line of the text, each with its name; empty text is one line that says so. */
-    private static List<String> prefixed(String name, String text) {
-        List<String> lines = FigmaText.lines(text);
-        if (lines.isEmpty()) return List.of(name + ": " + FigmaText.EMPTY);
-        return lines.stream().map(line -> name + ": " + line).toList();
-    }
-
-    private static String shown(String text) {
-        return text.isEmpty() ? FigmaText.EMPTY : text;
-    }
-
-    private static String plural(int count, String noun) {
-        // Grouped, as the preview writes it: "1,000 rows".
-        return String.format(Locale.ROOT, "%,d", count) + " " + noun + (count == 1 ? "" : "s");
     }
 
     private static SnapshotRefusedException refused(SnapshotRefusal refusal) {

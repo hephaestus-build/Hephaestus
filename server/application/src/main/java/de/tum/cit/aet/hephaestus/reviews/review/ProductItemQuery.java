@@ -167,8 +167,17 @@ public class ProductItemQuery {
 
     @Transactional(readOnly = true)
     public Optional<ItemRef> atUrl(long workspaceId, String url) {
+        return resolveUrl(workspaceId, url, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<ItemRef> atUrl(long workspaceId, String url, @Nullable String sourceKey) {
+        return resolveUrl(workspaceId, url, sourceKey);
+    }
+
+    private Optional<ItemRef> resolveUrl(long workspaceId, String url, @Nullable String sourceKey) {
         var matched = urlResolvers.stream()
-                .flatMap(resolver -> resolver.resolve(workspaceId, url).stream())
+                .flatMap(resolver -> resolver.resolve(workspaceId, url, sourceKey).stream())
                 .limit(2)
                 .toList();
         if (matched.size() != 1) return Optional.empty();

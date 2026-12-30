@@ -9,13 +9,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
@@ -54,11 +57,12 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
     private final MembershipRepository memberships = mock(MembershipRepository.class);
     private final AuditLog auditLog = mock(AuditLog.class);
+    private final CurrentAccountUsers linked = mock(CurrentAccountUsers.class);
     private final FilterChain chain = mock(FilterChain.class);
     private final WorkspaceContextFilter filter = new WorkspaceContextFilter(
             workspaces,
             memberships,
-            mock(CurrentAccountUsers.class),
+            linked,
             mock(WorkspaceSlugHistoryRepository.class),
             JsonMapper.builder().build(),
             auditLog,
@@ -115,6 +119,27 @@ class WorkspaceContextFilterTest extends BaseUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(answer);
         verifyNoInteractions(chain);
+    }
+
+    @Test
+    void shouldKeepBothMemberIdentitiesWhenThereIsNoSingleActor() throws Exception {
+        var team = Workspace.create("team", "Team", "team", AccountType.ORG);
+        ReflectionTestUtils.setField(team, "id", 701L);
+        when(workspaces.findAnyKindByWorkspaceSlug("team")).thenReturn(Optional.of(team));
+        var member = new Membership();
+        member.setRole(Membership.WorkspaceRole.MEMBER);
+        when(memberships.findByWorkspace_IdAndId_AccountId(701L, 42L)).thenReturn(Optional.of(member));
+        when(linked.resolve())
+                .thenReturn(List.of(
+                        new ActorProfile(11L, 1L, "GITHUB", "https://github.com", "9", "ada", "Ada", true),
+                        new ActorProfile(22L, 2L, "GITLAB", "https://gitlab.com", "42", "coder", "Ada", true)));
+        signIn(42L);
+
+        filter.doFilter(get("/workspaces/team/context-echo"), new MockHttpServletResponse(), (_, _) -> {
+            assertThat(CurrentScmIdentityHolder.getUserId()).isEmpty();
+            assertThat(CurrentScmIdentityHolder.getAccountActorIds()).containsExactlyInAnyOrder(11L, 22L);
+        });
+        assertThat(CurrentScmIdentityHolder.getAccountActorIds()).isEmpty();
     }
 
     @Test

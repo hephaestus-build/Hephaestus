@@ -264,7 +264,9 @@ public class ReviewMemberAiPolicy {
         for (var item : items) {
             var source = item.sourceId();
             if (source == null) continue;
-            switch (sourceSuppressions.cause(workspaceId, item.kind().value(), source)) {
+            switch (item.kind().isDocument()
+                    ? sourceSuppressions.document(item)
+                    : sourceSuppressions.cause(workspaceId, item.kind().value(), source)) {
                 case NONE -> {}
                 case PERSON_RESTRICTED -> {
                     return ReviewJobCancellationReason.PERSON_DATA_ERASED;

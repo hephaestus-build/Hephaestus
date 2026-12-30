@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -27,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 @DynamicUpdate
 @Table(
         name = "repository_to_monitor",
+        indexes = @Index(name = "idx_monitor_provider_native", columnList = "provider_id,native_id,id"),
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_repository_to_monitor_workspace_id",
@@ -47,6 +49,10 @@ public class RepositoryToMonitor {
 
     @Column(nullable = false, updatable = false)
     private long connectionId;
+
+    /** A disconnect keeps the provider that issued the native ID. This key alone cannot confer access. */
+    @Column(nullable = false, updatable = false)
+    private long providerId;
 
     @NonNull
     private String nameWithOwner;

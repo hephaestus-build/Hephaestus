@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventVersionRequested;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadiness;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,37 +36,46 @@ class GitLabPendingItemVersion {
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ItemEventVersionRequested request) {
+        try {
+            resolve(request);
+        } catch (ConnectionEndedException ended) {
+            // A later pin request can use a renewed credential. This read cannot move to another import.
+            log.debug(
+                    "Stopped merge request diff base read: workspaceId={}, itemId={}",
+                    request.workspaceId(),
+                    request.itemId());
+        }
+    }
+
+    private void resolve(ItemEventVersionRequested request) {
         long workspaceId = request.workspaceId();
         var item = items.find(workspaceId, request.itemId()).orElse(null);
         if (item == null || item.removed() || !item.ref().kind().equals(ScmItemEvents.PULL_REQUEST)) return;
+        Long connection = item.ref().connectionId();
+        if (connection == null
+                || !IdentityProviderType.GITLAB.name().equals(item.ref().sourceTool())) return;
         Long sourceId = item.ref().sourceId();
         if (sourceId == null
                 || events.unresolved(workspaceId, request.itemId()).stream()
                         .noneMatch(event -> event.id().equals(request.eventId()))) return;
 
+        WorkReadTarget.withConnection(workspaceId, connection, () -> complete(workspaceId, connection, sourceId));
+    }
+
+    private boolean complete(long workspaceId, long connectionId, long sourceId) {
         var pull = pulls.findByIdWithRepository(sourceId).orElse(null);
-        if (pull == null || pull.getDeletedAt() != null) return;
+        if (pull == null || pull.getDeletedAt() != null) return false;
         var repository = pull.getRepository();
-        if (repository == null) return;
+        if (repository == null) return false;
         var project = admission.capture(workspaceId, repository).orElse(null);
-        if (project == null) return;
+        if (project == null || project.connection().connectionId() != connectionId) return false;
 
         Instant requestedAt = Instant.now();
-        GitLabMergeRequestReadinessReader.Facts facts;
-        try {
-            facts = reader.readForDiffBase(workspaceId, repository.getNameWithOwner(), pull.getNumber());
-        } catch (RuntimeException failure) {
-            log.warn(
-                    "Merge request diff base read will be retried: workspaceId={}, itemId={}, reason={}",
-                    workspaceId,
-                    request.itemId(),
-                    failure.getClass().getSimpleName());
-            return;
-        }
-        if (facts == null || facts.diffRefs() == null) return;
+        var facts = reader.readForDiffBase(workspaceId, repository.getNameWithOwner(), pull.getNumber());
+        if (facts == null || facts.diffRefs() == null) return false;
         var context = ProcessingContext.forSync(workspaceId, repository, IdentityProviderType.GITLAB)
                 .withObservedAt(requestedAt);
-        admission.runWrite(
+        return admission.runWrite(
                 project,
                 () -> readiness.completeDiffBase(
                         repository.getId(), repository.getNativeId(), pull.getNumber(), facts, context));

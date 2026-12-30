@@ -29,7 +29,8 @@ export const Unknown = meta.story({ args: { kind: "unknown", label: "New work ki
 export const PublishedDocument = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText("Document");
-		await expect(adapter.kind("docs.document")).toBe(Document);
+		// Storybook wraps function arguments to matchers. Compare the glyphs first.
+		await expect(Object.is(adapter.kind("docs.document"), Document)).toBe(true);
 		const published = presentation(
 			{
 				...reference,
@@ -37,10 +38,10 @@ export const PublishedDocument = meta.story({
 			},
 			adapter,
 		);
-		await expect(published.icon).toBe(Document);
-		await expect(published.mark).toBe(adapter.mark);
+		await expect(Object.is(published.icon, Document)).toBe(true);
+		await expect(Object.is(published.mark, adapter.mark)).toBe(true);
 		await expect(adapter.kind("unknown")).toBeUndefined();
-		await expect(adapter.state("docs.document", "PUBLISHED")?.icon).toBe(Publish);
+		await expect(Object.is(adapter.state("docs.document", "PUBLISHED")?.icon, Publish)).toBe(true);
 		await expect(adapter.state("docs.comment", "PUBLISHED")).toBeUndefined();
 	},
 });

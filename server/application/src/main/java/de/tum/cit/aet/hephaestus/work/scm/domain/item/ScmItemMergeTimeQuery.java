@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,10 +65,18 @@ public class ScmItemMergeTimeQuery implements ItemMergeTimeQuery {
                 .stream()
                 .collect(Collectors.toMap(Repository::getId, Function.identity()));
         var providers = access.providersFor(repositoryRows.values());
-        repositoryRows
-                .values()
-                .forEach(repository -> access.authorize(
-                        workspaceId, repository, Objects.requireNonNull(providers.get(repository.getProviderId()))));
+        var byId = supported.stream().collect(Collectors.toMap(ItemRef::itemId, Function.identity()));
+        var checked = new HashSet<Long>();
+        for (var row : complete) {
+            var repository = repositoryRows.get(row.getRepositoryId());
+            if (repository == null || !checked.add(Objects.requireNonNull(row.getRepositoryItemId()))) continue;
+            var ref = Objects.requireNonNull(byId.get(row.getId()));
+            access.authorize(
+                    workspaceId,
+                    ScmItemAccess.connectionId(ref),
+                    repository,
+                    Objects.requireNonNull(providers.get(repository.getProviderId())));
+        }
         Map<Long, Instant> result = new HashMap<>();
         for (var row : complete) {
             Instant at = row.getMergedAt();

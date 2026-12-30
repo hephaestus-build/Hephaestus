@@ -1,5 +1,6 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
+import { people } from "./people";
 
 export const activityNouns = {
 	PUBLISHED: { one: "document publication", many: "document publications" },
@@ -9,6 +10,7 @@ export const activityNouns = {
 export const adapter = {
 	activityMeasures: [{ kind: "docs.document", label: "Documents" }],
 	activityNouns: new Map(Object.entries(activityNouns)),
+	people,
 	provider: "OUTLINE",
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",

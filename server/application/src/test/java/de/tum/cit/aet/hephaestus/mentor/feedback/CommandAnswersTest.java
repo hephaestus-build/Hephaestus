@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,9 +44,22 @@ class CommandAnswersTest extends BaseUnitTest {
     private final ReviewFeedbackRepository records = mock(ReviewFeedbackRepository.class);
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final Messages messages = mock(Messages.class);
+    private final Evidence evidence = mock(Evidence.class);
     private final CommandAnswers answers = new CommandAnswers(
-            reviews, records, feedback, messages, mock(OwnerScope.class), mock(ApplicationEventPublisher.class));
+            reviews,
+            records,
+            feedback,
+            messages,
+            evidence,
+            mock(OwnerScope.class),
+            mock(ApplicationEventPublisher.class));
     private final UUID review = UUID.randomUUID();
+
+    CommandAnswersTest() {
+        var work = mock(Evidence.Work.class);
+        lenient().when(work.connectionId()).thenReturn(8L);
+        lenient().when(evidence.work(11L, 22L)).thenReturn(Optional.of(work));
+    }
 
     @ParameterizedTest
     @NullSource
@@ -159,6 +173,18 @@ class CommandAnswersTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStopAQueuedAnswerWhenTheWorkBelongsToAnotherConnection() {
+        var owner = new CommandAnswerOwner(evidence);
+        var original = new Message.Place("GITLAB", 8L, 22L, ADDRESS, "44");
+        assertThat(owner.mayGo(11L, original)).isTrue();
+
+        var other = mock(Evidence.Work.class);
+        when(other.connectionId()).thenReturn(9L);
+        when(evidence.work(11L, 22L)).thenReturn(Optional.of(other));
+        assertThat(owner.mayGo(11L, original)).isFalse();
+    }
+
+    @Test
     void shouldNotAnswerWithoutAnAddress() {
         answers.notStarted(11L, 22L, command(IntegrationKind.GITLAB, null), NotStarted.OTHER);
 
@@ -212,7 +238,7 @@ class CommandAnswersTest extends BaseUnitTest {
                 .isEqualTo(new Message(
                         "review-command:11:" + kind + ":44",
                         11L,
-                        new Message.Place(kind.name(), 22L, ADDRESS, "44"),
+                        new Message.Place(kind.name(), 8L, 22L, ADDRESS, "44"),
                         text));
         return text;
     }

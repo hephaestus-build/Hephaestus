@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.spi;
 
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,12 +15,9 @@ import org.jspecify.annotations.Nullable;
 public interface CitationVerifier {
     Set<ItemKind> kinds();
 
-    /**
-     * Checks captured side, commit and change-basis references, and names the element that each citation of a board
-     * version cites. No refusal means verified.
-     */
-    default CitationVerdict verify(CitationCheck check) {
-        return new CitationVerdict(List.of(), Map.of());
+    /** Load any stored facts before taking the copy lease. The returned check uses no database connection. */
+    default Function<CitationCheck, CitationVerdict> prepare(ItemRef item, ItemVersion version) {
+        return _ -> new CitationVerdict(List.of(), Map.of());
     }
 
     /** The captured change whose complete list of files can establish applicability. */

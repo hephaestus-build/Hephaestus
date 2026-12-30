@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials.StoredCredential;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
@@ -40,6 +41,9 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private ActiveConnections sources;
+
+    @Autowired
+    private ConnectionStatus connectionStatus;
 
     @Autowired
     private RecordedConnections recorded;
@@ -195,7 +199,7 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                             ended.lifecycleGeneration() - 1,
                             ConnectionPurpose.WORK))
                     .isInstanceOf(ConnectionEndedException.class);
-            assertThatThrownBy(() -> sources.hasToken(workspace.getId(), IntegrationKind.GITLAB))
+            assertThatThrownBy(() -> connectionStatus.hasToken(workspace.getId(), IntegrationKind.GITLAB))
                     .isInstanceOf(CredentialUnreadableException.class);
             assertThat(status.isRollbackOnly()).isFalse();
         });
@@ -250,6 +254,9 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long gitlab = gitLab(other).getId();
 
         assertThat(sources.findActive(mine.getId())).isEmpty();
+        assertThat(sources.findActive(mine.getId(), gitlab)).isEmpty();
+        assertThat(connectionStatus.hasToken(mine.getId(), gitlab)).isFalse();
+        assertThat(connectionStatus.hasToken(other.getId(), gitlab)).isTrue();
         assertThat(recorded.find(mine.getId(), gitlab)).isEmpty();
         assertThat(credentialOf(mine)).isEmpty();
         assertThat(sources.findActive(other.getId()).orElseThrow().connectionId())
@@ -266,6 +273,8 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(sources.findActive(workspace.getId())).isEmpty();
         assertThat(credentialOf(workspace)).isEmpty();
+        assertThat(sources.findActive(workspace.getId(), ended.getId())).isEmpty();
+        assertThat(connectionStatus.hasToken(workspace.getId(), ended.getId())).isFalse();
         var found = recorded.find(workspace.getId(), ended.getId()).orElseThrow();
         assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(recorded.findAll(workspace.getId())).containsExactly(found);

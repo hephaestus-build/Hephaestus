@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SourceItemsAdapter implements SourceItems {
     private final NamedParameterJdbcTemplate jdbc;
+    private final DocumentImports imports;
 
     @Override
     @WorkspaceAgnostic("A person's source ids bound the search for copies in every workspace that holds their work")
@@ -21,22 +22,26 @@ public class SourceItemsAdapter implements SourceItems {
         return jdbc.query(
                 """
                 WITH sources AS (
-                    SELECT workspace_id, id FROM item
+                    SELECT workspace_id, id, connection_id, source_tool FROM item
                     WHERE (kind IN ('scm.issue','scm.pull_request') AND source_id=ANY(:issues))
                        OR (kind='chat.thread' AND source_id=ANY(:threads))
-                       OR (kind='docs.document' AND source_id=ANY(:documents))
+                       OR (kind='docs.document' AND id=ANY(:documentItems))
                 )
                 SELECT workspace_id, id, bool_or(direct) FROM (
                     SELECT workspace_id, id, true AS direct FROM sources
                     UNION ALL
                     SELECT child.workspace_id, child.id, false FROM sources s JOIN item child
                         ON (child.workspace_id,child.parent_id)=(s.workspace_id,s.id)
+                        AND child.connection_id IS NOT DISTINCT FROM s.connection_id
+                        AND child.source_tool IS NOT DISTINCT FROM s.source_tool
                 ) matches GROUP BY workspace_id, id
                 """,
                 Map.of(
                         "issues", new SqlArrayValue("bigint", issuesAndPullRequests.toArray()),
                         "threads", new SqlArrayValue("bigint", threads.toArray()),
-                        "documents", new SqlArrayValue("bigint", documents.toArray())),
+                        "documentItems",
+                                new SqlArrayValue(
+                                        "bigint", imports.itemIds(documents).toArray())),
                 (row, index) -> new Match(row.getLong(1), row.getLong(2), row.getBoolean(3)));
     }
 }

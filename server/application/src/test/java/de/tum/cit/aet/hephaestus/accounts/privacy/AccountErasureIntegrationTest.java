@@ -49,6 +49,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -665,6 +666,79 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey(subject);
         links.saveAndFlush(identity);
         return Objects.requireNonNull(account.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseOnlyTheFrozenSlackTeamWhenAnOldSelectionContinuesOrResumes(boolean resume) {
+        var admin = new Account("Slack erasure operator");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long operator = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        var slack = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+        var identity = new PersonIdentity(Objects.requireNonNull(slack.getId()), "U1", "TA");
+        long workspace = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-choices"))
+                .getId();
+        var ended = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TA", null, null));
+        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(ended);
+        var current = new Connection(workspace, IntegrationKind.SLACK, new SlackConfig("TB", null, null));
+        ConnectionFixtures.reachState(current, ConnectionState.ACTIVE);
+        connections.saveAndFlush(current);
+        jdbc.update("""
+                INSERT INTO slack_participant_consent(workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
+                VALUES (?,'TA','U1',true,'2026-01-01T00:00:00Z'), (?,'TB','U1',true,'2026-02-01T00:00:00Z')
+                """, workspace, workspace);
+
+        var request = personData.preview(operator, null, List.of(identity)).request();
+        var id = request.getId();
+        String store = "slack_participant_consent";
+        var old = mapper.readValue("""
+                {"rows":[{"columns":{"workspace_id":"%d","slack_user_id":"U1"}}]}
+                """.formatted(workspace), PersonDataSelection.class);
+        var consent = TestDataOwner.contributors(catalogs).stream()
+                .filter(contributor -> contributor.store().equals(store))
+                .findFirst()
+                .orElseThrow();
+        var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
+        var other = new PersonScope(null, List.of(new PersonIdentity(identity.providerId(), "U1", "TB")), List.of());
+        var otherKeys = consent.select(other);
+        assertThat(otherKeys.rows()).hasSize(1);
+        assertThat(PersonDataBundles.records(consent, otherKeys, scope)).isEmpty();
+        assertThat(PersonDataBundles.records(consent, old, scope))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("slack_team_id").asString()).isEqualTo("TA");
+                    assertThat(row.path("ingestion_opted_out").asBoolean()).isTrue();
+                    assertThat(Instant.parse(row.path("decided_at").asString()))
+                            .isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
+                });
+
+        personData.requestErasure(id, operator, true, false);
+        var paused = pauseAfterStore(id, "slack_channel_consent_event");
+        var frozen = mapper.readValue(Objects.requireNonNull(paused.getSelectionsJson()), ObjectNode.class);
+        frozen.set(store, mapper.valueToTree(old));
+        jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen.toString(), id);
+        if (resume) {
+            jdbc.update("""
+                    UPDATE person_data_request SET state='FAILED', failure_code='STORE_ERASURE_FAILED' WHERE id=?
+                    """, id);
+            personData.requestErasure(id, operator, true, false);
+        }
+
+        // Check the step before the final sweep can find a missed row and repair it.
+        var erased = pauseAfterStore(id, store);
+        assertThat(PersonDataReceiptCounts.of(mapper, erased.getCompletedJson()))
+                .containsEntry(store, 1L);
+        personData.run(id);
+        assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(jdbc.queryForMap("""
+                SELECT slack_team_id, ingestion_opted_out FROM slack_participant_consent
+                WHERE workspace_id=? AND slack_user_id='U1'
+                """, workspace))
+                .containsEntry("slack_team_id", "TB")
+                .containsEntry("ingestion_opted_out", true);
+        assertThat(PersonDataBundles.records(consent, old, scope)).isEmpty();
     }
 
     @Test
@@ -2672,11 +2746,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     administrator.getId(),
                     Objects.requireNonNull(target.getId()).toString());
-            SlackThread shared = slackThread(workspace, "100.1", target, other);
+            SlackThread shared = slackThread(workspace, team, "100.1", target, other);
             sharedThreads.add(shared.getId());
             message(workspace, team, "100.1", "100.1", "UTARGET", target, "Target's collected work");
             message(workspace, team, "100.1", "200.1", "UOTHER", other, "Other person's shared reply");
-            SlackThread unrelated = slackThread(workspace, "300.1", other);
+            SlackThread unrelated = slackThread(workspace, team, "300.1", other);
             message(workspace, team, "300.1", "300.1", "UOTHER", other, "Unrelated conversation");
             targetDerived.add(seedDerivedConversation(workspace, shared.getId(), target, index == 1));
             otherDerived.add(seedDerivedConversation(workspace, unrelated.getId(), other));
@@ -2765,7 +2839,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(targetAccount, github, "4242", null);
         allStores.seedScm(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
         allStores.seedProviderEvent(firstWorkspace, 4242L, PersonErasureAllStoresFixture.CANARY);
-        allStores.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 4242L, 998500L);
+        long readerConnection = WorkspaceTestFixtures.retainedSource(firstWorkspace);
+        allStores.seedResourceReader(
+                firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 4242L, 998500L);
         installation("all-stores-personal", "target-github", AccountType.USER);
         // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
         // that the target made as an admin, and another person's own.
@@ -2791,7 +2867,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedScm(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
         otherSourceRows.seedProviderEvent(firstWorkspace, 8484L, "other-github");
-        otherSourceRows.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, 998600L);
+        otherSourceRows.seedResourceReader(
+                firstWorkspace, readerConnection, Objects.requireNonNull(github.getId()), 8484L, 998600L);
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
         link(otherAccount, outline, otherOutlineSubject, null);
         otherSourceRows.seedOutline(
@@ -2965,12 +3042,27 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var export = PersonDataBundles.of(
                 exportRunner, personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
+        var outlineStores = export.path("stores");
+        assertThat(outlineStores
+                        .path("outline_collection")
+                        .get(0)
+                        .path("reader_subject")
+                        .asString())
+                .isEqualTo(outlineSubject);
+        var comment = outlineStores.path("outline_comment").get(0);
+        assertThat(comment.path("author").asString()).isEqualTo(outlineSubject);
+        assertThat(comment.path("body").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
+        assertThat(comment.has("resolver")).isFalse();
+        var resolution = outlineStores.path("outline_comment_resolver").get(0);
+        assertThat(resolution.path("resolver").asString()).isEqualTo(outlineSubject);
+        assertThat(resolution.has("body")).isFalse();
+        assertThat(outlineStores.path("outline_revision").get(0).path("author").asString())
+                .isEqualTo(outlineSubject);
         Set<String> nonPersonalProjections = Set.of(
                 "organization",
                 "team",
                 "team_repository_permission",
                 "repository",
-                "outline_collection",
                 "slack_monitored_channel",
                 "workspace_onboarding_settings",
                 // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
@@ -3789,9 +3881,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         memberships.saveAndFlush(membership);
     }
 
-    private SlackThread slackThread(Workspace workspace, String root, User... participants) {
+    private SlackThread slackThread(Workspace workspace, String team, String root, User... participants) {
         SlackThread thread = new SlackThread();
         thread.setWorkspaceId(workspace.getId());
+        thread.setSlackTeamId(team);
         thread.setSlackChannelId("C1");
         thread.setSlackThreadTs(root);
         thread.setParticipantAccountIds(Arrays.stream(participants)

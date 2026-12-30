@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -46,8 +47,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.connection_id IS NULL)
                  OR (i.kind LIKE 'scm.%' AND EXISTS (
                      SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id)))
+            LIMIT 2
             """, nativeQuery = true)
-    Optional<Item> findSource(
+    List<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
 
     @Query(value = """
@@ -55,6 +57,18 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
               AND connection_id IS NOT DISTINCT FROM CAST(:connectionId AS bigint)
             """, nativeQuery = true)
     Optional<Item> findOnConnection(long workspaceId, String kind, long sourceId, @Nullable Long connectionId);
+
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
+              AND source_tool=:tool ORDER BY id
+            """)
+    List<Long> importedIds(long workspaceId, long connectionId, String tool);
+
+    @NativeQuery("""
+            SELECT id FROM item WHERE workspace_id=:workspaceId AND connection_id=:connectionId
+              AND source_tool=:tool AND kind=:kind AND source_id=ANY(CAST(:ids AS bigint[])) ORDER BY id
+            """)
+    List<Long> importedIds(long workspaceId, long connectionId, String tool, String kind, Long[] ids);
 
     /** Each item of the workspace that kept this native ID, removed or not. A source that came back has a new item. */
     @Query(
@@ -121,19 +135,23 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             "A person's erasure finds the workspaces of the person's sources; their source ids bound the read")
     @Query(
             value = "SELECT DISTINCT workspace_id FROM item WHERE kind IN (:kinds)"
-                    + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))",
+                    + " AND source_id = ANY(CAST(:sourceIds AS bigint[]))"
+                    + " AND (kind<>'docs.document' OR id = ANY(CAST(:documentItems AS bigint[])))",
             nativeQuery = true)
     List<Long> findWorkspaceIdsWithSources(
-            @Param("kinds") Collection<String> kinds, @Param("sourceIds") Long[] sourceIds);
+            @Param("kinds") Collection<String> kinds,
+            @Param("sourceIds") Long[] sourceIds,
+            @Param("documentItems") Long[] documentItems);
 
     @Modifying
     @Query(value = """
-            INSERT INTO item(workspace_id, connection_id, kind, source_id, parent_id, path, created_at)
-            VALUES (:#{#registration.workspaceId()}, :connectionId, :#{#registration.kind().value()},
+            INSERT INTO item(workspace_id, connection_id, source_tool, kind, source_id, parent_id, path, created_at)
+            VALUES (:#{#registration.workspaceId()}, :connectionId, :sourceTool, :#{#registration.kind().value()},
                     :#{#registration.sourceId()}, :#{#registration.parentId()}, :#{#registration.path()}, :at)
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int insertIfAbsent(ItemRegistration registration, @Nullable Long connectionId, Instant at);
+    int insertIfAbsent(
+            ItemRegistration registration, @Nullable Long connectionId, @Nullable String sourceTool, Instant at);
 
     /** Every child of one item, removed or not: a removed item can still have live items below it. */
     List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);

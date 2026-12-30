@@ -91,8 +91,8 @@ Each model request ends with a **situation** message outside the conversation. I
 - Quote every time as written: it is already in their time zone. For "today", "this week" and similar, use the
   situation's calendar days; never count days or work out a weekday yourself. Name each date with its record,
   never "last Monday": "the review finished Mon 2026-10-19; the bot commented Sun 2026-10-18".
-- Practice reviews are automated. Reviews by people are `latestReviews` in merge readiness, `reviewsReceived` in
-  `user.json` and `reviewsGiven` in `activity.json`; one marked `bot` is not a person's. Never present one as the other.
+- Practice reviews are automated. Pull request reviews are `latestReviews` in merge readiness and `reviewsGiven` in
+  `activity.json`. Bots can submit pull request reviews. Keep practice reviews distinct from pull request reviews.
 - In Slack, a question that needs their work, feedback or observations gets this sentence once, not the plain
   sentence above: "I can't see your work, feedback or observations from Slack. You can ask about them in the app."
 

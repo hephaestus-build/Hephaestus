@@ -18,7 +18,7 @@ public final class GitHubCorrectionTestFixture {
     public static InlineCommentWriter writer(HttpGraphQlClient client) {
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
-        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(gitHub.ofWorkspace(1L, 1L)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         lenient().when(access.graphQl(any(), any())).thenReturn(client);
         return new GitHubLineNoteWriter(
@@ -33,6 +33,6 @@ public final class GitHubCorrectionTestFixture {
     public static GitHubSummaryWriter summaryWriter(
             GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
         return new GitHubSummaryWriter(
-                gitHub, new GitHubPrNodeIdResolver(gitHub), egressGuard, targets, ScmFeedbackFixtures.formatter());
+                gitHub, new GitHubPrNodeIdResolver(), egressGuard, targets, ScmFeedbackFixtures.formatter());
     }
 }

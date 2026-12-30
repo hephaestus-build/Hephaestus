@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.ConnectionStatus;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
@@ -34,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class WorkspaceWorkSources {
     private final ActiveConnections scm;
+    private final ConnectionStatus connectionStatus;
     private final ConnectedProvider connections;
     private final WorkspaceRepositoryMonitors monitors;
     private final ReviewedMonitors reviewed;
@@ -47,19 +47,20 @@ public class WorkspaceWorkSources {
     public WorkspaceSetupDTO setup(long workspaceId) {
         var sources = new ArrayList<WorkSourceDTO>();
         var recorded = connections.sourceStates(workspaceId);
-        var active = recorded.stream()
-                .filter(row -> row.state() != SourceState.DISCONNECTED)
-                .toList();
         var remaining = new LinkedHashMap<Long, RecordedSource>();
         recorded.forEach(row -> remaining.put(row.id(), row));
-        if (active.stream()
-                        .filter(row -> row.kind().family() == IntegrationFamily.SCM)
-                        .count()
-                == 1)
-            scm.findActive(workspaceId).ifPresent(connection -> {
-                var row = remaining.remove(connection.connectionId());
-                if (row != null) sources.add(repositories(workspaceId, connection, row));
-            });
+        var active = scm.activeSources(workspaceId);
+        if (!active.isEmpty()) {
+            var byConnection = monitors.monitors(workspaceId).stream()
+                    .collect(Collectors.groupingBy(RepositoryToMonitor::getConnectionId));
+            for (var connection : active) {
+                var row = remaining.get(connection.connectionId());
+                if (row == null || row.state() == SourceState.DISCONNECTED) continue;
+                remaining.remove(connection.connectionId());
+                sources.add(repositories(
+                        workspaceId, connection, row, byConnection.getOrDefault(connection.connectionId(), List.of())));
+            }
+        }
         teams.findActive(workspaceId).ifPresent(team -> {
             var row = remaining.remove(team.connection().connectionId());
             if (row != null) sources.add(channels(team, row));
@@ -67,7 +68,7 @@ public class WorkspaceWorkSources {
         collections
                 .active(workspaceId, id -> {
                     var row = remaining.get(id);
-                    return row != null && row.state() == SourceState.ACTIVE && readableToken(workspaceId, row.kind());
+                    return row != null && row.state() == SourceState.ACTIVE && readableToken(workspaceId, id);
                 })
                 .forEach(state -> {
                     var row = remaining.remove(state.connectionId());
@@ -90,29 +91,27 @@ public class WorkspaceWorkSources {
         return new WorkspaceSetupDTO(sources.stream().noneMatch(WorkSourceDTO::ready), List.copyOf(sources));
     }
 
-    private boolean readableToken(long workspaceId, IntegrationKind kind) {
+    private boolean readableToken(long workspaceId, long connectionId) {
         try {
-            return scm.hasToken(workspaceId, kind);
+            return connectionStatus.hasToken(workspaceId, connectionId);
         } catch (CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             // The connection records the problem. Other sources can still be ready.
             return false;
         }
     }
 
-    private WorkSourceDTO repositories(long id, ActiveConnection connection, RecordedSource source) {
-        var repositories = monitors.monitors(id).stream()
-                .filter(monitor -> monitor.getConnectionId() == connection.connectionId())
-                .toList();
+    private WorkSourceDTO repositories(
+            long id, ActiveConnection connection, RecordedSource source, List<RepositoryToMonitor> repositories) {
         var admitted = reviewed.inScope(
                 id, repositories.stream().map(row -> row.getId()).collect(Collectors.toSet()));
         var selected = repositories.stream()
                 .filter(row -> admitted.contains(row.getId()))
                 .toList();
         boolean usable = source.state() == SourceState.ACTIVE
-                && scm.findForRequests(id)
+                && scm.findForRequests(id, connection.connectionId())
                         .filter(current -> current.fencingToken().equals(connection.fencingToken()))
                         .isPresent()
-                && (connection.authMode() == AuthMode.INSTALLATION_APP || readableToken(id, connection.kind()));
+                && (connection.authMode() == AuthMode.INSTALLATION_APP || readableToken(id, connection.connectionId()));
         boolean failed = selected.stream()
                 .anyMatch(row -> row.getUnavailableSince() != null
                         || row.getHistoricalBackfillSyncError() != null
@@ -153,7 +152,7 @@ public class WorkspaceWorkSources {
         var active = rows.stream().filter(row -> "ACTIVE".equals(row.state())).toList();
         boolean usable = source.state() == SourceState.ACTIVE
                 && provider.isPresent()
-                && readableToken(team.workspaceId(), team.connection().kind())
+                && readableToken(team.workspaceId(), team.connection().connectionId())
                 && teams.findUse(team.workspaceId())
                         .allowed()
                         .filter(team::equals)

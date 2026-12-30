@@ -130,8 +130,7 @@ public class SlackAppHomeService {
                 ? accountId.flatMap(id -> conversationAdmission.refusal(workspaceId, id))
                 : Optional.empty();
         boolean channelMessagesAllowed =
-                !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, slackUserId);
+                !participantConsentRepository.blocksIngestion(workspaceId, teamId, slackUserId);
         long activeChannels = monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
                 workspaceId, teamId, ConsentState.ACTIVE);
 
@@ -186,10 +185,12 @@ public class SlackAppHomeService {
                                 + (state.channelMessagesAllowed()
                                         ? "Allowed, " + activeChannelText
                                         : "Not allowed"))))),
-                section(
-                        s -> s.text(
-                                markdownText(
-                                        "*Context and privacy.* In the app, Hephaestus can use your linked work and messages you allow from monitored channels. These can include recent messages from before a channel was activated. In Slack, Hephaestus replies in direct messages. You can also read those replies in the app."))));
+                section(s ->
+                        s.text(markdownText("*Context and privacy.* In the app, Hephaestus can use your linked work and"
+                                + " messages you allow from monitored channels. These can include recent"
+                                + " messages from before a channel was activated. In Slack, Hephaestus"
+                                + " replies in direct messages. You can also read those replies in"
+                                + " the app."))));
     }
 
     record HomeOverviewState(
@@ -205,10 +206,10 @@ public class SlackAppHomeService {
             return List.of();
         }
         return List.of(
-                section(
-                        s -> s.text(
-                                markdownText(
-                                        "*Account settings.* Use this Home tab to control how Hephaestus uses your Slack messages. Open Hephaestus to manage your sign-in, your connected accounts, and your research participation."))),
+                section(s ->
+                        s.text(markdownText("*Account settings.* Use this Home tab to control how Hephaestus uses your"
+                                + " Slack messages. Open Hephaestus to manage your sign-in, your connected"
+                                + " accounts, and your research participation."))),
                 actions(a -> a.elements(asElements(button(b -> b.text(plainText("Open account settings"))
                         .url(url)
                         .actionId(ACTION_OPEN_HEPHAESTUS)
@@ -217,15 +218,19 @@ public class SlackAppHomeService {
 
     private static String leadText(HomeOverviewState state) {
         if (!state.conversationReady()) {
-            return "*Hephaestus unavailable.* Hephaestus is turned off or not set up for this workspace. You can still manage your privacy here.";
+            return "*Hephaestus unavailable.* Hephaestus is turned off or not set up for this workspace. You can still"
+                    + " manage your privacy here.";
         }
         if (!state.linked()) {
-            return "*Check your account access to use Hephaestus.* You need an active Hephaestus account that you linked to Slack. You also need a project identity in this workspace. You can still manage channel-message privacy here.";
+            return "*Check your account access to use Hephaestus.* You need an active Hephaestus account that you"
+                    + " linked to Slack. You also need a project identity in this workspace. You can still manage"
+                    + " channel-message privacy here.";
         }
         if (state.refusal().isPresent()) {
             return state.refusal().get().userMessage();
         }
-        return "*Your personal AI mentor.* Hephaestus gets to know you and helps you grow. In the Messages tab, ask about your team's practices and ways of working. Ask in the app about your own work and feedback.";
+        return "*Your personal AI mentor.* Hephaestus gets to know you and helps you grow. In the Messages tab, ask"
+                + " about your team's practices and ways of working. Ask in the app about your own work and feedback.";
     }
 
     private static String stateIcon(boolean ok) {
@@ -234,8 +239,14 @@ public class SlackAppHomeService {
 
     List<LayoutBlock> channelMessageBlocks(boolean allowed) {
         String status = allowed
-                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to record observations on your private Practices page and to answer you in the app. It also uses them in its reviews and answers for other people who wrote in the same thread. A workspace admin can try a practice on a thread and read the lines the trial quotes. If you turn this off, Hephaestus stops future use. It also deletes the messages already collected from you, and the observations and feedback about you that came from them."
-                : "*Channel-message context is not allowed.* Hephaestus does not use your messages in monitored channels.";
+                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to"
+                        + " record observations on your private Practices page and to answer you in the app. It also"
+                        + " uses them in its reviews and answers for other people who wrote in the same thread. A"
+                        + " workspace admin can try a practice on a thread and read the lines the trial quotes. If you"
+                        + " turn this off, Hephaestus stops future use. It also deletes the messages already collected"
+                        + " from you, and the observations and feedback about you that came from them."
+                : "*Channel-message context is not allowed.* Hephaestus does not use your messages in monitored"
+                        + " channels.";
         return List.of(
                 section(s -> s.text(markdownText(status))),
                 actions(a -> a.elements(asElements(
@@ -255,9 +266,8 @@ public class SlackAppHomeService {
     private static ConfirmationDialogObject channelMessageOptInConfirm() {
         return ConfirmationDialogObject.builder()
                 .title(plainText("Allow future channel messages?"))
-                .text(
-                        plainText(
-                                "Hephaestus can then use the new messages that you send in monitored channels. Hephaestus does not restore deleted data."))
+                .text(plainText("Hephaestus can then use the new messages that you send in monitored channels."
+                        + " Hephaestus does not restore deleted data."))
                 .confirm(plainText("Allow future messages"))
                 .deny(plainText("Cancel"))
                 .build();
