@@ -27,7 +27,8 @@ class ReviewFeedbackCountsAdapter implements ReviewFeedbackCounts {
     public Overview overview(long workspaceId, Instant from, Instant to, Long[] bucketStarts) {
         return new Overview(
                 figures.states(workspaceId, from, to),
-                figures.practices(workspaceId, from, to),
+                figures.practices(workspaceId, from, to).stream()
+                        .collect(Collectors.toMap(PracticeCount::practiceId, PracticeCount::reviews)),
                 figures.buckets(workspaceId, from, to, bucketStarts));
     }
 
