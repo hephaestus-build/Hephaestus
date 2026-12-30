@@ -112,7 +112,12 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
 
     @EventListener
     public void erased(SourceErased event) {
-        records.retire(event.workspaceId(), event.dependency());
+        // A board sender removes a submission from an account transaction. Require both the source and the person.
+        Long account = jdbc.getJdbcOperations().queryForObject("SELECT public.current_owner_account()", Long.class);
+        if (account == null) records.retire(event.workspaceId(), event.dependency(), null);
+        else
+            records.inWorkspace(
+                    event.workspaceId(), () -> records.retire(event.workspaceId(), event.dependency(), account));
     }
 
     @Override

@@ -183,29 +183,41 @@ class ArtifactRecords implements ArtifactIndex {
         return jdbc.update(
                 """
                 WITH due AS (
-                  SELECT workspace_id,id FROM artifact
-                  WHERE workspace_id=? AND id=ANY(?) AND metadata IS NOT NULL ORDER BY id FOR UPDATE
+                  SELECT workspace_id,id,(? AND state='ready' AND review_id IS NOT NULL) AS keep_link
+                  FROM artifact WHERE workspace_id=? AND id=ANY(?)
+                  AND (metadata IS NOT NULL OR (? AND review_id IS NOT NULL))
+                  ORDER BY id FOR UPDATE
                 ), removed AS (
                   DELETE FROM artifact_dependency d USING due
-                  WHERE d.workspace_id=due.workspace_id AND d.artifact_id=due.id
+                  WHERE NOT due.keep_link AND d.workspace_id=due.workspace_id AND d.artifact_id=due.id
                 )
-                UPDATE artifact a SET state=?,metadata=NULL,object_version=NULL,review_id=NULL
+                UPDATE artifact a SET state=?,metadata=NULL,object_version=NULL,
+                       review_id=CASE WHEN due.keep_link THEN a.review_id END
                 FROM due WHERE a.workspace_id=due.workspace_id AND a.id=due.id
                 """,
+                reason == Reason.EXPIRED,
                 workspaceId,
                 new SqlArrayValue("uuid", candidates.stream().map(Candidate::id).toArray()),
+                reason != Reason.EXPIRED,
                 reason == Reason.EXPIRED ? "expired" : "deleted");
     }
 
-    void retire(long workspaceId, String dependency) {
+    int retire(long workspaceId, String dependency, @Nullable Long account) {
         bind(workspaceId);
-        retire(workspaceId, jdbc.query("""
+        return retire(
+                workspaceId,
+                jdbc.query("""
                 SELECT a.id,a.review_id FROM artifact a
                 WHERE a.workspace_id=? AND EXISTS (
                   SELECT 1 FROM artifact_dependency d
                   WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key=?
                 )
-                """, Candidate::of, workspaceId, dependency), Reason.WITHDRAWN);
+                AND (CAST(? AS bigint) IS NULL OR EXISTS (
+                  SELECT 1 FROM artifact_dependency person
+                  WHERE person.workspace_id=a.workspace_id AND person.artifact_id=a.id AND person.account_id=?
+                ))
+                """, Candidate::of, workspaceId, dependency, account, account),
+                Reason.WITHDRAWN);
     }
 
     int retirePerson(long workspaceId, long account, List<UUID> frozen) {
@@ -227,7 +239,7 @@ class ArtifactRecords implements ArtifactIndex {
         retire(
                 workspaceId,
                 jdbc.query(
-                        "SELECT id,review_id FROM artifact WHERE workspace_id=? AND metadata IS NOT NULL",
+                        "SELECT id,review_id FROM artifact WHERE workspace_id=? AND (metadata IS NOT NULL OR review_id IS NOT NULL)",
                         Candidate::of,
                         workspaceId),
                 Reason.PURGED);
@@ -239,7 +251,7 @@ class ArtifactRecords implements ArtifactIndex {
     List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
         var candidates = jdbc.query("""
-                  SELECT id,review_id FROM artifact
+                  SELECT id,CASE WHEN state='ready' THEN review_id END AS review_id FROM artifact
                   WHERE workspace_id=? AND erased_at IS NULL AND (state IN ('deleted','expired') OR expires_at<=now()
                     OR (state='pending' AND created_at<now()-interval '5 minutes'))
                   ORDER BY expires_at,id LIMIT ?

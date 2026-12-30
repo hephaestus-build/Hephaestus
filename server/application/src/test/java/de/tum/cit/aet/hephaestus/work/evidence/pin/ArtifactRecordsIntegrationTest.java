@@ -151,15 +151,41 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             }
             assertThat(events.stream(ArtifactsRetiring.class)).isEmpty();
             var expiredKey = UUID.randomUUID().toString();
-
-            assertThat(records.begin(left, expiredKey, expired, Instant.now().minusSeconds(1), metadata))
+            assertThat(records.begin(left, expiredKey, expired, expiry, metadata))
                     .isTrue();
-            assertThat(records.due(left, 20)).containsExactly(new ArtifactRecords.Address(left, expired));
+            assertThat(records.publish(left, expired, "old")).isTrue();
+            transactions.executeWithoutResult(_ -> {
+                owners.ofWorkspaceJob(left);
+                jdbc.update("""
+                        UPDATE artifact SET created_at=now()-interval '2 days',expires_at=now()-interval '1 day'
+                        WHERE workspace_id=? AND id=?
+                        """, left, expired);
+            });
+            var address = new ArtifactRecords.Address(left, expired);
+            var expiredLink = new ArtifactsRetiring.Link(review, expired);
+            assertThat(records.due(left, 20)).containsExactly(address);
+            assertThat(records.due(left, 20)).containsExactly(address);
+            records.removed(address);
+            assertThat(records.find(left, expiredKey).orElseThrow().metadata()).isNull();
             assertThat(events.stream(ArtifactsRetiring.class))
-                    .containsExactly(new ArtifactsRetiring(
-                            left,
-                            List.of(new ArtifactsRetiring.Link(review, expired)),
-                            ArtifactsRetiring.Reason.EXPIRED));
+                    .containsExactly(
+                            new ArtifactsRetiring(left, List.of(expiredLink), ArtifactsRetiring.Reason.EXPIRED));
+            events.clear();
+            transactions.executeWithoutResult(_ -> {
+                owners.ofJob(positiveId());
+                erasure.erased(new SourceErased(left, "origin/item"));
+            });
+            assertThat(events.stream(ArtifactsRetiring.class)).isEmpty();
+            transactions.executeWithoutResult(_ -> {
+                owners.ofJob(contributor);
+                assertThat(store.select(person).rows()).hasSize(1);
+                erasure.erased(new SourceErased(left, "origin/item"));
+                assertThat(store.select(person).rows()).isEmpty();
+            });
+            assertThat(events.stream(ArtifactsRetiring.class))
+                    .containsExactly(
+                            new ArtifactsRetiring(left, List.of(expiredLink), ArtifactsRetiring.Reason.WITHDRAWN));
+            assertThat(records.due(left, 20)).isEmpty();
         } finally {
             for (long workspace : List.of(left, right)) {
                 transactions.executeWithoutResult(_ -> {
