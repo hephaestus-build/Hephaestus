@@ -283,11 +283,21 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	};
 	server.use(
 		http.get(path, () => HttpResponse.json(detail)),
-		http.get(resultPath, () => HttpResponse.json(record)),
+		http.get(resultPath, () =>
+			HttpResponse.json({
+				...record,
+				evidence: {
+					citations: record.problems.flatMap(({ citations }) => citations),
+					openQuestions: [],
+				},
+			}),
+		),
 	);
 	const client = renderRouteAt(page);
 	await screen.findByText("expect(route).toBeDefined()", {}, ROUTE_RENDER_WAIT);
-	screen.getByText("route.test.ts:37");
+	expect(screen.getByText("route.test.ts:37").closest("[id^=result-]")?.id).toBe(
+		`result-${resultId}`,
+	);
 	screen.getByText("The pull request changed after this review.");
 	screen.getByText("Check the last stop after a reload.");
 	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));

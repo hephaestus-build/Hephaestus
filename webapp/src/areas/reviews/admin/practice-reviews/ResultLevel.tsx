@@ -43,7 +43,7 @@ import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
-import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { type CorrectionReasonCopy, CorrectionReasonPopover } from "./CorrectionReason";
 import { levelFoldKey } from "./level-folds";
@@ -359,7 +359,8 @@ function EvidenceSection({ result }: { result: ReviewResultDetail }): ReactNode 
 			</Section>
 		);
 	}
-	const { citations, inapplicability } = result.evidence;
+	const { inapplicability } = result.evidence;
+	const { citations } = additionalEvidence(result.evidence.citations, result.problems);
 	if (citations.length === 0 && (result.problems.length > 0 || inapplicability)) {
 		return null;
 	}

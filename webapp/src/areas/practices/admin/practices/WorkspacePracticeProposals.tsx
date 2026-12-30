@@ -17,7 +17,6 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { Button } from "@/components/ui/button";
 import {
 	CodeBlock,
@@ -36,6 +35,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";

@@ -42,7 +42,6 @@ import {
 } from "@/components/patterns/status/status-def";
 import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
-import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -67,6 +66,7 @@ import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { DotSeparator } from "@/components/ui/separator";
 import { useNow } from "@/hooks/use-now";
+import { PracticeTestResult } from "@/integrations/citations/PracticeTestResult";
 import { refText } from "@/integrations/items/sentence";
 import { durationBetween, durationText } from "@/lib/dates";
 import { lazyComponent, useLazyComponent } from "@/lib/lazy-component";

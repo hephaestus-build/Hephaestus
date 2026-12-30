@@ -700,19 +700,23 @@ function repeatedQuotes(): ResultDetail {
 		verification: null,
 	};
 	const hidden = { ...quoted, quote: null };
+	const verified = {
+		...quoted,
+		verification: { status: "VERIFIED" as const, itemSha256: "a".repeat(64) },
+	};
 	const question = { openQuestion: "Is the limit documented?", wouldSettleIt: "The design notes." };
 	return {
 		...detailResult,
 		evidence: {
 			search: null,
 			inapplicability: null,
-			citations: [hidden, quoted, quoted],
+			citations: [hidden, quoted, verified, quoted],
 			openQuestions: [
 				{ ...question, citation: null },
 				{ ...question, citation: quoted },
 			],
 		},
-		problems: [{ ...problem, citations: [hidden, quoted] }],
+		problems: [{ ...problem, citations: [hidden, quoted, verified] }],
 		example: { note: "The description names a limit.", citation: quoted },
 		feedback: [ownFeedback("on-work")],
 	};
@@ -733,7 +737,7 @@ export const RepeatedQuotes = meta.story({
 			{ piece: "QUESTION", index: 1 },
 			{ piece: "EXAMPLE" },
 			{ piece: "CITATION", index: 1 },
-			{ piece: "CITATION", index: 2 },
+			{ piece: "CITATION", index: 3 },
 			{ piece: "COMMENT" },
 		]) {
 			await expect(canvas.getByText(JSON.stringify(locator))).toBeVisible();

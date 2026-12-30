@@ -188,7 +188,11 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 								<ul aria-label="Practice results" className="divide-y text-sm">
 									{review.results.map(
 										({ resultId, practiceName, outcome, explanation, evidence }) => (
-											<li key={resultId} className="grid gap-1 py-3 last:pb-0">
+											<li
+												id={`result-${resultId}`}
+												key={resultId}
+												className="grid scroll-mt-4 gap-1 py-3 last:pb-0"
+											>
 												<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 													<span className="font-medium wrap-anywhere">{practiceName}</span>
 													<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />

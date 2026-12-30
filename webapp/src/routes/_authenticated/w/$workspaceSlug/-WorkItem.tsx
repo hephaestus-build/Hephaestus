@@ -2,6 +2,7 @@ import { useQuery, useQueries } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import { getOwnResultOptions, getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { WorkResult, VisibleReference } from "@/api/types.gen";
+import { ProblemList } from "@/areas/reviews/practice-problems/ProblemList";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
 import { PageBack } from "@/components/patterns/details/PageBack";
@@ -9,7 +10,7 @@ import { ReviewLink } from "@/components/patterns/details/ReviewLink";
 import { WorkLink } from "@/components/patterns/details/WorkLink";
 import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-currentness";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
-import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
 import { refKey } from "@/integrations/items/ladder";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -248,22 +249,28 @@ function ObservationEvidence({
 	return (
 		<div className="grid min-w-0 gap-2 wrap-anywhere">
 			{hasText(note) && <p className="text-xs text-muted-foreground">{note}</p>}
+			{problems.length > 0 && (
+				<ProblemList
+					problems={problems}
+					numbered={problems.length > 1}
+					originalSuggestion={record.currentness !== "CURRENT" || record.markedIncorrectAt != null}
+					evidence={(problem, suggestion) => (
+						<CitationEvidence
+							reference={reference}
+							resultId={result.resultId}
+							problemId={problem.id}
+							citations={problem.citations}
+						>
+							{suggestion}
+						</CitationEvidence>
+					)}
+				/>
+			)}
 			<CitationEvidence
 				reference={reference}
 				resultId={result.resultId}
-				citations={record.evidence?.citations ?? []}
+				{...additionalEvidence(record.evidence?.citations ?? [], problems)}
 			/>
-			{problems.map((problem) => (
-				<CitationEvidence
-					key={problem.id}
-					reference={reference}
-					resultId={result.resultId}
-					problemId={problem.id}
-					citations={problem.citations}
-				>
-					{hasText(problem.nextStep) && <p>{problem.nextStep}</p>}
-				</CitationEvidence>
-			))}
 		</div>
 	);
 }
