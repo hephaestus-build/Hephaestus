@@ -11,6 +11,7 @@ import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -43,8 +44,10 @@ public class SessionRecord {
     private @Nullable Long accountId;
 
     @Enumerated(EnumType.STRING)
-    @Column(columnDefinition = "text")
+    @ColumnDefault("'OPEN'")
+    @Column(nullable = false, columnDefinition = "text")
     private State state;
 
+    @Column(nullable = false)
     private Instant createdAt;
 }

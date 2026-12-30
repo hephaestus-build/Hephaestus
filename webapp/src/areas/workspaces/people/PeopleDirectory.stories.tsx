@@ -36,6 +36,7 @@ async function openPerson(id: string) {
 	}
 	await userEvent.click(link);
 	const panel = await screen.findByRole("dialog");
+	await within(panel).findByRole("link", { name: "Open as page" });
 	await expectSettledVisible(panel);
 	return within(panel);
 }
@@ -425,7 +426,7 @@ export const MissingPlace = meta.story({
 	},
 	play: async () => {
 		const panel = await screen.findByRole("dialog", { name: "Membership" });
-		await expect(within(panel).getByText("Place unavailable")).toBeVisible();
+		await expect(await within(panel).findByText("Place unavailable")).toBeVisible();
 		await expect(within(panel).queryByRole("link")).not.toBeInTheDocument();
 	},
 });

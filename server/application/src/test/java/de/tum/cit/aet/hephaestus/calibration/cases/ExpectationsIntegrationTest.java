@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.calibration.cases.Expectations.Key;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -43,7 +42,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     private long first;
     private long second;
     private long version;
-    private Key work;
+    private Expectations.Key work;
 
     @BeforeEach
     void setUp() {
@@ -52,7 +51,7 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         first = Objects.requireNonNull(scenario.account().getId());
         second = admin(scenario);
         version = versionOf(scenario);
-        work = new Key(
+        work = new Expectations.Key(
                 savedCase(scenario), Objects.requireNonNull(scenario.practice().getId()), null, null);
     }
 
@@ -155,8 +154,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
         var other = data.scenario();
         long otherWorkspace = Objects.requireNonNull(other.workspace().getId());
         long otherAdmin = Objects.requireNonNull(other.account().getId());
-        var theirs =
-                new Key(work.caseId(), Objects.requireNonNull(other.practice().getId()), null, null);
+        var theirs = new Expectations.Key(
+                work.caseId(), Objects.requireNonNull(other.practice().getId()), null, null);
 
         assertThat(expectations.ofCases(otherWorkspace, List.of(work.caseId()))).isEmpty();
         assertThatThrownBy(() -> expectations.write(
@@ -202,17 +201,21 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<UUID> casesToEraseFor(long account) {
-        return owner.queryForList(
-                "SELECT id FROM public.person_calibration_captures(?,'[]'::jsonb,'{}'::bigint[],'[]'::jsonb)",
-                UUID.class,
-                account);
+        return owner
+                .queryForList(
+                        "SELECT id FROM public.person_calibration_captures(?,'[]'::jsonb,'{}'::bigint[],'[]'::jsonb)",
+                        UUID.class,
+                        account)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     @Test
     void shouldSelectTheTestCaseForErasureWhenAnExpectedAnswerIsAboutThePerson() {
         assertThat(casesToEraseFor(second)).isEmpty();
 
-        var aboutSecond = new Key(work.caseId(), work.practiceId(), second, "AUTHOR");
+        var aboutSecond = new Expectations.Key(work.caseId(), work.practiceId(), second, "AUTHOR");
         expectations.write(workspace, first, aboutSecond, version, ResultOutcome.NOT_MET, "No reason given.", 0);
 
         assertThat(casesToEraseFor(second)).containsExactly(work.caseId());

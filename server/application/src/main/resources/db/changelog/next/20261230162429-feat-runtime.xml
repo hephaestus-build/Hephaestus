@@ -1295,11 +1295,13 @@ BEGIN
     OR jsonb_typeof(read_policy->'sources')<>'array' THEN RETURN false; END IF;
   IF read_policy ? 'extensions' THEN
     IF jsonb_typeof(read_policy->'extensions')<>'array'
-      OR jsonb_array_length(read_policy->'extensions') NOT BETWEEN 1 AND 64
-      OR EXISTS (SELECT 1 FROM jsonb_array_elements(read_policy->'extensions') x
-        WHERE jsonb_typeof(x.value)<>'string' OR x.value#>>'{}' !~ '^[.][a-zA-Z0-9]{1,507}$')
-      OR (SELECT count(DISTINCT x.value)<>count(*) FROM jsonb_array_elements(read_policy->'extensions') x)
-      THEN RETURN false; END IF;
+      OR jsonb_array_length(read_policy->'extensions') NOT BETWEEN 1 AND 64 THEN RETURN false; END IF;
+    seen:=ARRAY[]::text[];
+    FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'extensions') LOOP
+      IF jsonb_typeof(e)<>'string' OR length(e#>>'{}')>508 OR e#>>'{}' !~ '^[.][a-zA-Z0-9]+$'
+        OR e#>>'{}'=ANY(seen) THEN RETURN false; END IF;
+      seen:=array_append(seen,e#>>'{}');
+    END LOOP;
   END IF;
   seen:=ARRAY[]::text[];
   FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'sources') LOOP
@@ -2168,7 +2170,8 @@ ALTER TABLE public.review
     ADD COLUMN cause_id varchar(512),
     ADD COLUMN cause_root varchar(512),
     ADD COLUMN question text,
-    ADD COLUMN question_sources jsonb,
+    ADD COLUMN question_sources jsonb CONSTRAINT ck_review_question_sources
+        CHECK (jsonb_typeof(question_sources) = 'array'),
     ADD CONSTRAINT ck_review_cause CHECK ((cause_source IS NULL) = (cause_id IS NULL)
         AND cause_source IN ('EVENT','SCHEDULE','PERSON','SESSION','TASK','MESSAGE','VERSION','RELEASE')),
     ADD CONSTRAINT ck_review_question CHECK (question IS NOT NULL OR question_sources IS NULL);

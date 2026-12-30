@@ -17,10 +17,12 @@ work.scm.context.MergeReadinessContentSource#describe -> PullRequestReviewReposi
 work.provider.github.GitHubActivity#current -> IssueRepository#findByIdWithRepository | HELD the indexed issue belongs to the repository admitted for this reader
 work.provider.github.GitHubActivity#current -> PullRequestRepository#findById | HELD the indexed pull request belongs to the repository admitted for this reader
 work.provider.github.GitHubActivity#current -> PullRequestReviewRepository#findById | HELD the review id comes from the admitted item on the same connection
-work.provider.github.GitHubActivity#pull -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
-work.provider.github.GitHubActivity#pull -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
+work.provider.gitlab.GitLabActivity#read -> PullRequestRepository#findById | HELD the origin query over the workspace returned the merge request
+work.provider.scm.ChangeDiscussion#read -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the admitted change names the pull request
+work.provider.scm.ChangeDiscussion#read -> PullRequestReviewCommentRepository#findRecentWithContextByPullRequestId | HELD the admitted change names the pull request
+work.provider.scm.ChangeDiscussion#read -> PullRequestReviewRepository#findRecentByPullRequestIdWithAuthor | HELD the admitted change names the pull request
 work.provider.github.GitHubCaptureAccess#admit -> RepositoryRepository#findById | CHECKED the reader grant binds the repository id to this workspace and connection
-work.provider.github.GitHubInlineErasure#deleted -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
+work.provider.scm.CommentErasure#erase -> ScmItemSourceQuery#commentItems | NO_REQUEST the provider deletion event names the repository and native comment
 work.scm.domain.capture.GeneralReviewCommentContentSource#capture -> PullRequestRepository#findById | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.GeneralReviewCommentContentSource#collect -> IssueCommentRepository#findRecentByIssueIdWithAuthor | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.capture.IssueContentSource#capture -> IssueRepository#countChildrenByParentIssueId | HELD the capture holds an item of the workspace that the source access admitted

@@ -420,7 +420,8 @@ class ResultHistoryContentSourceTest extends BaseUnitTest {
         lenient().when(entry.practiceName()).thenReturn("Explains why");
         when(entry.itemId()).thenReturn(item.itemId());
         when(entry.itemKind()).thenReturn(item.kind().value());
-        when(entry.revision()).thenReturn(itemVersion);
+        // Read only where the developer can open the work.
+        lenient().when(entry.revision()).thenReturn(itemVersion);
         when(entry.outcome()).thenReturn(ResultOutcome.NOT_MET);
         when(entry.recordedAt()).thenReturn(recordedAt);
         when(entry.item()).thenReturn(item);

@@ -115,12 +115,12 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public boolean mayGo(ActionKind kind, long workspaceId, JsonNode body, boolean writeStarted) {
-        if (kind == ActionKind.SLACK_CONSENT) {
+        if (kind.equals(SlackMessageAdapter.CONSENT)) {
             if (writeStarted) return true;
             requireWriteAllowed();
             return activation.holdCurrent(workspaceId, mapper.treeToValue(body, SlackConsentAnnouncement.class));
         }
-        if (kind == ActionKind.SLACK_NOTICE) {
+        if (kind.equals(SlackMessageAdapter.NOTICE)) {
             if (writeStarted) return true;
             requireWriteAllowed();
             var notice = mapper.treeToValue(body, SlackNotice.class);
@@ -159,12 +159,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public Plan prepare(ActionAttempt attempt) {
-        return switch (attempt.kind()) {
-            case SLACK_POST -> answer(attempt);
-            case SLACK_NOTICE -> notice(attempt);
-            case SLACK_CONSENT -> announcement(attempt);
-            default -> throw new IllegalArgumentException(attempt.kind().name());
-        };
+        if (attempt.kind().equals(SlackMessageAdapter.POST)) return answer(attempt);
+        if (attempt.kind().equals(SlackMessageAdapter.NOTICE)) return notice(attempt);
+        if (attempt.kind().equals(SlackMessageAdapter.CONSENT)) return announcement(attempt);
+        throw new IllegalArgumentException(attempt.kind().name());
     }
 
     private Plan answer(ActionAttempt attempt) {
@@ -372,12 +370,10 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        return switch (check.kind()) {
-            case SLACK_POST -> checkReply(check);
-            case SLACK_NOTICE -> checkNotice(check);
-            case SLACK_CONSENT -> checkAnnouncement(check);
-            default -> throw new IllegalArgumentException(check.kind().name());
-        };
+        if (check.kind().equals(SlackMessageAdapter.POST)) return checkReply(check);
+        if (check.kind().equals(SlackMessageAdapter.NOTICE)) return checkNotice(check);
+        if (check.kind().equals(SlackMessageAdapter.CONSENT)) return checkAnnouncement(check);
+        throw new IllegalArgumentException(check.kind().name());
     }
 
     private CheckResult checkReply(ActionCheck check) {
@@ -499,7 +495,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var client = slack.getIfAvailable();
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         if (client == null
-                || ((attempt.writeStarted() || attempt.kind() == ActionKind.SLACK_CONSENT)
+                || ((attempt.writeStarted() || attempt.kind().equals(SlackMessageAdapter.CONSENT))
                         && !client.isConnected(workspace))) return notConnected(attempt, workspace);
         try {
             var found = client.readWorkspaceMessages(
@@ -541,8 +537,8 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     @Override
     public void hold(ActionRef action) {
-        if (action.kind() == ActionKind.SLACK_NOTICE) return;
-        if (action.kind() == ActionKind.SLACK_CONSENT) {
+        if (action.kind().equals(SlackMessageAdapter.NOTICE)) return;
+        if (action.kind().equals(SlackMessageAdapter.CONSENT)) {
             activation.hold(
                     Objects.requireNonNull(action.workspaceId()),
                     SlackConsentAnnouncement.requestId(action.idempotencyKey()));
@@ -560,11 +556,11 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     @Override
     public void ended(ActionEnded ended) {
         if (ended.wanted() == Wanted.GONE) return;
-        if (ended.kind() == ActionKind.SLACK_NOTICE) {
+        if (ended.kind().equals(SlackMessageAdapter.NOTICE)) {
             if (ended.idempotencyKey().contains(":mentor:")) endMentorNotice(ended);
             return;
         }
-        if (ended.kind() == ActionKind.SLACK_CONSENT) {
+        if (ended.kind().equals(SlackMessageAdapter.CONSENT)) {
             Long micros = ended.state() == ActionState.DONE && ended.readbackRef() != null
                     ? Long.valueOf(ended.readbackRef())
                     : null;

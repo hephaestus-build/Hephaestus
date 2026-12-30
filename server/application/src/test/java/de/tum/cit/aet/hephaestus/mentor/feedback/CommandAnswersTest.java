@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.delivery.contract.Message;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded.NotStarted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contract.Evidence;
+import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,12 +47,16 @@ class CommandAnswersTest extends BaseUnitTest {
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final Messages messages = mock(Messages.class);
     private final Evidence evidence = mock(Evidence.class);
+    private final ItemOrigins origins = mock(ItemOrigins.class);
+    private final ItemOrigins.References words = mock(ItemOrigins.References.class);
     private final CommandAnswers answers = new CommandAnswers(
             reviews,
             records,
             feedback,
             messages,
             evidence,
+            origins,
+            words,
             mock(OwnerScope.class),
             mock(ApplicationEventPublisher.class));
     private final UUID review = UUID.randomUUID();
@@ -59,6 +65,10 @@ class CommandAnswersTest extends BaseUnitTest {
         var work = mock(Evidence.Work.class);
         lenient().when(work.connectionId()).thenReturn(8L);
         lenient().when(evidence.work(11L, 22L)).thenReturn(Optional.of(work));
+        lenient().when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("scm.pull_request", "GITLAB"));
+        lenient()
+                .when(words.name("GITLAB", "scm.pull_request"))
+                .thenReturn(new ItemOrigins.Name("merge request", "merge requests"));
     }
 
     @ParameterizedTest
@@ -162,14 +172,19 @@ class CommandAnswersTest extends BaseUnitTest {
                         + " now.");
     }
 
+    /** Any tool can carry the answer, so the words come from its declaration. */
     @Test
-    void shouldNameAPullRequestAndAGitHubAccountOnGitHub() {
-        answers.notStarted(11L, 22L, command(IntegrationKind.GITHUB, ADDRESS), NotStarted.NOT_ALLOWED);
+    void shouldUseTheWordsOfTheToolThatCarriesTheAnswer() {
+        var tool = new IntegrationKind("DRAW", IntegrationFamily.SCM, "Draw");
+        when(origins.origin(11L, 22L)).thenReturn(new ItemOrigins.Origin("draw.sheet", "DRAW"));
+        when(words.name("DRAW", "draw.sheet")).thenReturn(new ItemOrigins.Name("sheet", "sheets"));
 
-        assertThat(sent(IntegrationKind.GITHUB))
-                .isEqualTo("Hephaestus did not start a review: only the author or an assignee of this pull request, or"
-                        + " a workspace admin, can ask for a review, and only from a GitHub account that is linked to"
-                        + " their Hephaestus account.");
+        answers.notStarted(11L, 22L, command(tool, ADDRESS), NotStarted.NOT_ALLOWED);
+
+        assertThat(sent(tool))
+                .isEqualTo("Hephaestus did not start a review: only the author or an assignee of this sheet, or a"
+                        + " workspace admin, can ask for a review, and only from a Draw account that is linked to their"
+                        + " Hephaestus account.");
     }
 
     @Test

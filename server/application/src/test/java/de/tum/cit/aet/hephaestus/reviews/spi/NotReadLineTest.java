@@ -92,11 +92,16 @@ class NotReadLineTest extends BaseUnitTest {
         assertThat(NotReadLine.of(Map.of())).isNull();
     }
 
-    /** Each source of the catalog, with each kind of item that it can be captured for. */
+    /**
+     * Each source of the catalog, with each kind of item that it can be captured for. The published catalog also names
+     * the kind of a repository file, which no review has any more.
+     */
     private static Stream<Arguments> sources() {
         return new ClasspathSourceCatalogRegistry(new JsonMapper())
                 .current().sources().stream()
                         .flatMap(source -> source.itemKinds().stream()
+                                .filter(item -> DESCRIPTORS.stream()
+                                        .anyMatch(kind -> kind.kind().value().equals(item)))
                                 .map(item -> Arguments.of(item, source.kind().value())));
     }
 

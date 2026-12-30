@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.calibration.cases.Expectations;
 import de.tum.cit.aet.hephaestus.calibration.cases.Expectations.Expectation;
-import de.tum.cit.aet.hephaestus.calibration.cases.Expectations.Key;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TrialViewDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TryVersionDTO;
@@ -75,7 +74,7 @@ class TestCaseOperationsTest {
                         SECOND, List.of(expected(SECOND, ResultOutcome.MET))));
     }
 
-    private void workflow(String active, String version) {
+    private void workflow(@Nullable String active, String version) {
         when(drafts.read(WS, ADMIN, "review", version, false))
                 .thenReturn(new WorkflowDrafts.State(
                         active,
@@ -93,7 +92,8 @@ class TestCaseOperationsTest {
     }
 
     private static Expectation expected(UUID id, @Nullable ResultOutcome outcome) {
-        return new Expectation(new Key(id, 5, null, null), 51, outcome, "why", "person", 1, ADMIN, Instant.EPOCH);
+        return new Expectation(
+                new Expectations.Key(id, 5, null, null), 51, outcome, "why", "person", 1, ADMIN, Instant.EPOCH);
     }
 
     private static Report test(UUID id, String version, String outcome, List<String> limits) {
@@ -248,7 +248,7 @@ class TestCaseOperationsTest {
         operations.setExpectation(WS, ADMIN, FIRST, body);
 
         verify(expectations, times(1))
-                .write(WS, ADMIN, new Key(FIRST, 5, 99L, "AUTHOR"), 51, ResultOutcome.MET, "why", 0);
+                .write(WS, ADMIN, new Expectations.Key(FIRST, 5, 99L, "AUTHOR"), 51, ResultOutcome.MET, "why", 0);
     }
 
     @Test

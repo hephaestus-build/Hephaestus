@@ -6,8 +6,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -18,6 +22,8 @@ import org.springframework.stereotype.Service;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ConversationWorkLinks {
+    private static final Logger log = LoggerFactory.getLogger(ConversationWorkLinks.class);
+
     private final OpenableItems work;
 
     /** Asks the tools of the items, so the caller holds no transaction. */
@@ -31,6 +37,22 @@ public class ConversationWorkLinks {
         return items.isEmpty()
                 ? Set.of()
                 : work.open(workspaceId, accountId, items).items();
+    }
+
+    /** As {@link #open}, on {@code tools}, for a thread that must not wait for them. A failed check opens nothing. */
+    public void openOn(Executor tools, long workspaceId, long accountId, Set<Long> items, Consumer<Set<Long>> answer) {
+        tools.execute(() -> {
+            Set<Long> open;
+            try {
+                open = open(workspaceId, accountId, items);
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "Could not check the work that a Hephaestus message links to ({})",
+                        failure.getClass().getSimpleName());
+                open = Set.of();
+            }
+            answer.accept(open);
+        });
     }
 
     /** The items that the messages link to. */

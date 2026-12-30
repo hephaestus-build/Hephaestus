@@ -36,8 +36,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -315,59 +316,41 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long workspaceId = change.workspaceId();
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
-            change.entryIds()
-                    .forEach(entryId ->
-                            read(workspaceId, () -> entry(new Developer(workspaceId, accountId), entryId, null)));
-        }
-    }
-
-    /**
-     * Sends one message, which names only the work in {@code open}. The tools answer outside the reader's one thread,
-     * so a slow tool delays no other stream. The message is then read again, so a change that came meanwhile is not
-     * undone.
-     *
-     * @param open null while no tool was asked
-     */
-    private void entry(Developer developer, UUID entryId, @Nullable Set<Long> open) {
-        long workspaceId = developer.workspaceId();
-        long accountId = developer.accountId();
-        readFor(
-                developer,
-                null,
-                () -> owned(accountId, () -> {
-                            long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
-                            return timeline.liveEntry(workspaceId, accountId, entryId)
-                                    .map(entry -> new LiveEntry(entry, scopeEpoch));
-                        })
-                        .flatMap(live -> {
-                            var items = ConversationWorkLinks.items(List.of(live.entry()));
-                            if (open == null && !items.isEmpty()) {
-                                askTools(developer, entryId, items);
-                                return Optional.empty();
-                            }
-                            var shown = ConversationWorkLinks.withOpen(live.entry(), open == null ? Set.of() : open);
-                            return Optional.of(event(ENTRY, shown, live.scopeEpoch()));
-                        }));
-    }
-
-    private void askTools(Developer developer, UUID entryId, Set<Long> items) {
-        long workspaceId = developer.workspaceId();
-        try {
-            writers.execute(LoggingUtils.inWorkspace(workspaceId, () -> {
-                Set<Long> open;
-                try {
-                    open = work.open(workspaceId, developer.accountId(), items);
-                } catch (RuntimeException failure) {
-                    log.warn(
-                            "Could not check the work of a live Hephaestus message ({})",
-                            failure.getClass().getSimpleName());
-                    open = Set.of();
-                }
-                var known = open;
-                read(workspaceId, () -> entry(developer, entryId, known));
-            }));
-        } catch (RejectedExecutionException shuttingDown) {
-            // The replica stops; its streams close with it.
+            var developer = new Developer(workspaceId, accountId);
+            for (var entryId : change.entryIds()) {
+                Supplier<Optional<LiveEntry>> message = () -> owned(accountId, () -> {
+                    long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
+                    return timeline.liveEntry(workspaceId, accountId, entryId)
+                            .map(entry -> new LiveEntry(entry, scopeEpoch));
+                });
+                // Read again after the tools answered, so a change that came meanwhile is not undone.
+                Consumer<Set<Long>> sendAgain = open -> read(
+                        workspaceId,
+                        () -> readFor(
+                                developer,
+                                null,
+                                () -> message.get()
+                                        .map(live -> event(
+                                                ENTRY,
+                                                ConversationWorkLinks.withOpen(live.entry(), open),
+                                                live.scopeEpoch()))));
+                read(
+                        workspaceId,
+                        () -> readFor(
+                                developer,
+                                null,
+                                () -> message.get().flatMap(live -> {
+                                    var items = ConversationWorkLinks.items(List.of(live.entry()));
+                                    if (items.isEmpty())
+                                        return Optional.of(event(ENTRY, live.entry(), live.scopeEpoch()));
+                                    // The tools answer outside the reader's one thread, so a slow tool delays no other
+                                    // stream.
+                                    Executor tools =
+                                            check -> writers.execute(LoggingUtils.inWorkspace(workspaceId, check));
+                                    work.openOn(tools, workspaceId, accountId, items, sendAgain);
+                                    return Optional.empty();
+                                })));
+            }
         }
     }
 

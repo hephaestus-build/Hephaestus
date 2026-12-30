@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionEnded;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreTreatment;
 import java.lang.reflect.Method;
@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class RestoreCheckCoverageArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldDeclareARestoreScopeRuleForEveryActionKind() {
-        assertThat(ActionKind.values()).allSatisfy(kind -> {
+        assertThat(ActionTestSupport.KINDS).allSatisfy(kind -> {
             assertThat(kind.restoreScopeRule())
                     .as("%s restore scope rule", kind)
                     .isNotNull();

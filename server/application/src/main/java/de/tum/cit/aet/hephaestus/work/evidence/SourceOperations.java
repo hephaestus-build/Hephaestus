@@ -17,6 +17,9 @@ public interface SourceOperations {
     boolean permitsReader(
             Access original, long readerAccountId, String work, String revision, List<String> dependencies);
 
+    /** The files that {@code tree} names, for a caller that has just passed {@link #permits} for the same work. */
+    Optional<Files> files(Access access, String work, String revision, Tree tree);
+
     /** The caller authenticates these values independently of the request body. Zero denotes the system principal. */
     record Access(
             long workspaceId, long accountId, String ownerKind, String ownerId, long generation, String audience) {
@@ -48,16 +51,60 @@ public interface SourceOperations {
         }
     }
 
-    record Section(String scope, String status, List<Entry> entries, List<String> omissions) {
+    /**
+     * Each omission names what is missing for a reader.
+     *
+     * @param tree the pinned files that complete this section, too many to copy into the evidence object. The entries
+     *     are the ones among them that the change touches
+     */
+    record Section(
+            String scope,
+            String status,
+            List<Entry> entries,
+            List<String> omissions,
+            @Nullable Tree tree) {
+        public Section(String scope, String status, List<Entry> entries, List<String> omissions) {
+            this(scope, status, entries, omissions, null);
+        }
+
         public Section {
             entries = List.copyOf(entries);
             omissions = List.copyOf(omissions);
         }
     }
 
+    /** One immutable commit in the server's own copy of the repository. */
+    record Tree(SourceKind kind, String revision) {}
+
+    /** The files of a {@link Tree}. A copy that is gone throws. It never looks like an empty tree. */
+    interface Files {
+        /** Every path of the commit in order, also those whose text cannot be read. */
+        List<TreeFile> list();
+
+        /** The unchanged text, or null when the bytes are not UTF-8 text. */
+        @Nullable
+        String text(TreeFile file);
+    }
+
+    /**
+     * One path of a {@link Tree}.
+     *
+     * @param object the identity of the content
+     * @param holdsText false for a binary file, a symbolic link and a submodule: a text search misses nothing there
+     * @param unreadable why the text cannot be read, or null
+     */
+    record TreeFile(
+            String path,
+            String object,
+            long bytes,
+            boolean holdsText,
+            @Nullable String unreadable) {}
+
     /**
      * Source identifies this occurrence, including the side of a diff. Line numbers refer to the unchanged text.
-     * The writers are for erasure: neither the runtime nor the model receives them.
+     *
+     * @param writers each person whom the source names for words in this text, also one without an account. Empty when
+     *     the source names nobody. An erasure needs it, so it stays in the server: no model and no runtime gets it
      */
     record Entry(
             String source,

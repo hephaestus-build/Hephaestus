@@ -8,12 +8,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
 import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -82,7 +82,7 @@ class FeedbackCopyCleanupCustodyTest {
         when(actions.newestWithKeyPrefix(WORKSPACE, prefix))
                 .thenReturn(Optional.of(new LaneAction(
                         SEND,
-                        ActionKind.WORK_COMMENT,
+                        FeedbackSendAdapter.KIND,
                         prefix + key,
                         state,
                         8,

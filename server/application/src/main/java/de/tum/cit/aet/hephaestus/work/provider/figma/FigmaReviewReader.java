@@ -114,6 +114,7 @@ public class FigmaReviewReader implements SourceOperationManifest.Reader {
                 List.of(),
                 kind,
                 null,
+                // A board shows at most a display name. Its sender is an account, which the proof carries.
                 List.of());
         var omissions = new ArrayList<String>();
         if (content.extent() == CapturedExtent.PART_OF_PAGE)

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,6 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
  * session is the one that asks. This class refuses a request that names another session as its author.
  */
 @Service
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 class Together implements TogetherCalls {
     private static final String MENTOR = "mentor:";

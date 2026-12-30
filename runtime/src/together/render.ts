@@ -223,9 +223,9 @@ export function pictureText(picture: Picture, session?: Address) {
 		: parts.join("\n\n");
 }
 
-/** The one more turn of a work session that ended with these serious findings neither said nor left out. */
+/** The answer to a work session that wants to end its turn with these serious findings neither said nor left out. */
 export const unsaidText = (entries: readonly string[]) =>
-	`Your turn ended and these serious findings are neither said on the work nor left out: ${entries.join(", ")}. Say each one now, or leave it out with one of three reasons: fixed, saidThere (on this work already) or wrong (after a look at the code). What a person prefers decides how and when you say it, never whether. If you wait for somebody, say nothing now. You are not reminded of them again.`;
+	`Your turn is not over yet. These serious findings are neither said on the work nor left out: ${entries.join(", ")}. Say each one now, or leave it out with one of three reasons: fixed, saidThere (on this work already) or wrong (after a look at the code). What a person prefers decides how and when you say it, never whether. If you wait for somebody, end the turn again. You are not reminded of them again.`;
 
 /** A person as a work session knows them when it writes to them. */
 export function personText(picture: PersonPicture) {

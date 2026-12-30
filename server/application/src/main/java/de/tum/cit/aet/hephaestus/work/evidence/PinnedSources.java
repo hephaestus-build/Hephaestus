@@ -69,7 +69,8 @@ public final class PinnedSources {
 
     /**
      * Source identifies this occurrence, including the side of a diff. Line numbers refer to the unchanged text.
-     * The writers are for erasure: neither the runtime nor the model receives them.
+     *
+     * @param writers as in {@link SourceOperations.Entry}
      */
     public record Entry(
             String source,

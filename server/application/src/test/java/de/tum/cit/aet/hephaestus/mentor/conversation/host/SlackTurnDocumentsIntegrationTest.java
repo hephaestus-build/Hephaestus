@@ -516,7 +516,10 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var context = contexts.context(turn).context();
         var files = documents(context);
         assertThat(files.get(DeliveredFeedbackContentSource.OUTPUT_KEY)).contains(MARKER);
-        assertThat(files.get(ResultHistoryContentSource.OUTPUT_KEY)).contains(MARKER);
+        // The developer cannot open the reviewed work, so the history has the result and not the marked version.
+        assertThat(files.get(ResultHistoryContentSource.OUTPUT_KEY))
+                .contains(resultId.toString())
+                .doesNotContain(MARKER);
         assertThat(context.linkFeedback()).isTrue();
         assertThat(files.get("INDEX.md")).contains("inputs/context/results_history/");
         assertThat(contexts.admitsResult(turn, resultId)).isTrue();

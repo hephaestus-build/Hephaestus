@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 class StoredSlackAnswerDeletions implements SlackAnswerDeletions {
     private final AgentActionRepository actions;
     private final ActionStore store;
+    private final ActionKinds registry;
     private final SlackMessageAdapter.Owner owner;
 
     @Override
@@ -22,7 +23,7 @@ class StoredSlackAnswerDeletions implements SlackAnswerDeletions {
         if (answers.isEmpty()) return;
         for (var answer : answers)
             owner.hold(new ActionRef(
-                    answer.getId(), workspaceId, ActionKind.valueOf(answer.getKind()), answer.getIdempotencyKey()));
+                    answer.getId(), workspaceId, registry.of(answer.getKind()), answer.getIdempotencyKey()));
         var ids = answers.stream().map(AgentActionRepository.RefRow::getId).toList();
         var live = actions.lockSlackAnswers(workspaceId, team, channel, deliveryKey, ids);
         if (live.isEmpty()) return;

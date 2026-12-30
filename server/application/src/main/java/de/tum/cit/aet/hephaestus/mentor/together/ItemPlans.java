@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Done;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Reason;
 import de.tum.cit.aet.hephaestus.mentor.together.Answer.Refused;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>The session runtime holds the reference of each step: {@code runtime/src/together/protocol.ts}.
  */
 @Service
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ItemPlans {
     private static final String MENTOR_ENDED = "the Mentor ended";

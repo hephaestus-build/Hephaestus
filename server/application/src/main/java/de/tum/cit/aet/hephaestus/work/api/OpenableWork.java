@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,12 +37,12 @@ class OpenableWork implements OpenableItems {
     @Override
     public Opening open(long workspaceId, long accountId, Collection<Long> itemIds) {
         var ids = itemIds.stream().distinct().sorted().toList();
-        if (ids.isEmpty() || !members.isMember(workspaceId, accountId)) return Opening.NONE;
+        if (ids.isEmpty() || !members.isMember(workspaceId, accountId)) return Opened.NONE;
         var admitted = new ArrayList<Admitted>();
         for (var batch : batches(ids))
             admitted.addAll(admission.admit(workspaceId, accountId, rows.current(workspaceId, accountId, batch)));
-        if (admitted.isEmpty()) return Opening.NONE;
-        return new Opening(
+        if (admitted.isEmpty()) return Opened.NONE;
+        return new Opened(
                 admitted.stream().map(row -> row.ref().itemId()).collect(Collectors.toSet()),
                 () -> recheck(workspaceId, accountId, admitted));
     }
@@ -68,6 +69,15 @@ class OpenableWork implements OpenableItems {
         for (int from = 0; from < ids.size(); from += WorkDirectoryIndex.BATCH)
             batches.add(ids.subList(from, Math.min(ids.size(), from + WorkDirectoryIndex.BATCH)));
         return batches;
+    }
+
+    private record Opened(Set<Long> items, Supplier<Set<Long>> again) implements Opening {
+        private static final Opened NONE = new Opened(Set.of(), Set::of);
+
+        @Override
+        public Set<Long> recheck() {
+            return again.get();
+        }
     }
 
     /** The submitted versions are the rows of their sender, so each read names the reader as the owner. */

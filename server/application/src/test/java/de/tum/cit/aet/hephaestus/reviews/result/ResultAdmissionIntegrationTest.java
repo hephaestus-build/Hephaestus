@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -872,6 +873,20 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .containsExactly(
                         new ResultsAdmitted.ProblemNews(problem, ResultsAdmitted.News.FIRST, "MAJOR"),
                         new ResultsAdmitted.ProblemNews(problem, ResultsAdmitted.News.valueOf(state.name()), null));
+    }
+
+    @Test
+    void shouldTellAListenerWhyALateResultDoesNotHold() {
+        var newer = admitted("v2", 10, ResultOutcome.MET, CapturedTextProbe.NONE);
+        var late = admitted("v1", 40, ResultOutcome.MET, CapturedTextProbe.NONE);
+
+        assertThat(applicationEvents.stream(
+                                ResultsAdmitted.class,
+                                ResultsAdmitted::itemId,
+                                scenario.item().getId())
+                        .flatMap(admission -> admission.results().stream()))
+                .extracting(ResultsAdmitted.Admitted::resultId, ResultsAdmitted.Admitted::lapsed)
+                .containsExactly(tuple(newer, null), tuple(late, "NEWER_RESULT"));
     }
 
     @Test

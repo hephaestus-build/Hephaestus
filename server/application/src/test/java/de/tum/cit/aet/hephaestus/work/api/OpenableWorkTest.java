@@ -69,15 +69,16 @@ class OpenableWorkTest extends BaseUnitTest {
         toolShows.add(2L);
         var opening = local().open(WORKSPACE, READER, List.of(1L, 2L, 77L));
         assertThat(opening.items()).containsExactly(2L);
-        assertThat(opening.recheck().get()).containsExactly(2L);
+        assertThat(opening.recheck()).containsExactly(2L);
     }
 
     @Test
     void shouldOpenNothingForAnAccountThatIsNoMemberOrInAnotherWorkspace() {
-        toolShows.addAll(stored);
-        assertThat(local().open(WORKSPACE, 10, List.of(1L)).items()).isEmpty();
+        var tool = mock(ItemReferenceSource.Local.class);
+        assertThat(openable(tool).open(WORKSPACE, 10, List.of(1L)).items()).isEmpty();
         when(members.isMember(5, READER)).thenReturn(true);
-        assertThat(local().open(5, READER, List.of(1L)).items()).isEmpty();
+        assertThat(openable(tool).open(5, READER, List.of(1L)).items()).isEmpty();
+        verifyNoInteractions(tool);
     }
 
     @Test
@@ -88,7 +89,7 @@ class OpenableWorkTest extends BaseUnitTest {
         });
         var opening = local().open(WORKSPACE, READER, List.copyOf(stored));
         assertThat(opening.items()).isEqualTo(stored);
-        assertThat(opening.recheck().get()).isEqualTo(stored);
+        assertThat(opening.recheck()).isEqualTo(stored);
     }
 
     @Test
@@ -97,9 +98,9 @@ class OpenableWorkTest extends BaseUnitTest {
         var opening = local().open(WORKSPACE, READER, List.of(1L, 2L, 3L));
         toolShows.remove(1L);
         stored.remove(2L);
-        assertThat(opening.recheck().get()).containsExactly(3L);
+        assertThat(opening.recheck()).containsExactly(3L);
         when(members.isMember(WORKSPACE, READER)).thenReturn(false);
-        assertThat(opening.recheck().get()).isEmpty();
+        assertThat(opening.recheck()).isEmpty();
     }
 
     @Test
@@ -110,7 +111,7 @@ class OpenableWorkTest extends BaseUnitTest {
         when(proof.recheck()).thenReturn(Map.of(1L, preview())).thenReturn(Map.of());
         var opening = openable(live).open(WORKSPACE, READER, List.of(1L));
         assertThat(opening.items()).containsExactly(1L);
-        assertThat(opening.recheck().get()).isEmpty();
+        assertThat(opening.recheck()).isEmpty();
     }
 
     @Test
