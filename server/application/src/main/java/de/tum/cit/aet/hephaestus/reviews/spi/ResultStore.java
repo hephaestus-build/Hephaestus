@@ -6,7 +6,7 @@ import java.util.UUID;
 public interface ResultStore {
     /**
      * Admits the candidates of an attempt. {@code captured} answers whether an earlier problem's quoted text is still in
-     * the work that this attempt captured, so that problem lineage can record No longer present from complete proof.
+     * the work that this attempt captured, so that a sighting says that a problem is gone only from complete proof.
      */
     AdmissionReceipt admit(
             long workspaceId,

@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.runtime.RunResultCustody;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultProofAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -72,7 +71,6 @@ public class ResultSourceAuthorization implements ResultProofAccess {
     private final HistoryCustodyQuery custody;
     private final ResultRepository results;
     private final ReviewItemCustody custodies;
-    private final ClasspathSourceCatalogRegistry sources;
     private final Removals removals;
     private final PersonIdentityResolver people;
     private final People accounts;
@@ -805,14 +803,12 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         // Null when a cited or consulted source is not named, which withholds the result.
         var own = result.sourceKinds();
         if (own == null || refusals.readsWithheldPart(result, own, facts, audience, lookups)) return false;
-        try {
-            for (var kind : own) if (!sources.isSourceUsePermitted(new SourceKind(kind), purpose)) return false;
-            for (var quote : lookups.problemQuotes(result))
-                if (!sources.isSourceUsePermitted(new SourceKind(quote.source()), purpose)) return false;
-        } catch (IllegalArgumentException unavailable) {
-            return false;
-        }
-        return true;
+        return refusals.permitsKinds(own, purpose)
+                && refusals.permitsKinds(
+                        lookups.problemQuotes(result).stream()
+                                .map(EvidenceRepository.ProblemQuote::source)
+                                .toList(),
+                        purpose);
     }
 
     private boolean visibleSource(

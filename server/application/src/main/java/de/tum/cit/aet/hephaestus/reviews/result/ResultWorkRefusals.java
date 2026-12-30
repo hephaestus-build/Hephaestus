@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
@@ -43,6 +45,7 @@ class ResultWorkRefusals {
     private final SourceSuppressions sources;
     private final ReviewPracticeQueries practices;
     private final JsonMapper json;
+    private final ClasspathSourceCatalogRegistry catalog;
 
     /** What tells which part of its work a result could read. */
     interface SourceReads {
@@ -80,6 +83,15 @@ class ResultWorkRefusals {
     /** The one source access that owns {@code item}; empty when none or more than one do. */
     Optional<ItemSourceAccess> owner(ItemRef item) {
         return ItemSourceAccess.owner(access, item);
+    }
+
+    /** Whether {@code purpose} may use each of these source kinds. A name that no source has refuses. */
+    boolean permitsKinds(Collection<String> kinds, SourceUsePurpose purpose) {
+        try {
+            return kinds.stream().allMatch(kind -> catalog.isSourceUsePermitted(new SourceKind(kind), purpose));
+        } catch (IllegalArgumentException unavailable) {
+            return false;
+        }
     }
 
     /** The ids of the items among {@code items}, each of {@code kind} and with a source, whose source is suppressed. */
