@@ -74,6 +74,7 @@ export type EvidenceDiff = {
 	startLine: number;
 	suggestion?: string;
 	thread?: EvidenceThread;
+	url?: string;
 	version?: string;
 };
 
@@ -92,6 +93,7 @@ export type EvidenceLine = {
 	newLine?: number;
 	oldLine?: number;
 	text: string;
+	url?: string;
 };
 
 export type EvidenceMessage = {
@@ -706,6 +708,7 @@ export type VisibleReference = {
 	availability: string;
 	avatarUrl?: string;
 	id: string;
+	itemId?: string;
 	kind: string;
 	nativeLabel?: string;
 	noun: ProviderNoun;

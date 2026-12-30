@@ -208,6 +208,7 @@ export { getNotificationPreferences } from "./sdk/getNotificationPreferences.gen
 export { getOpenWork } from "./sdk/getOpenWork.gen.js";
 export { getOperatorStatement } from "./sdk/getOperatorStatement.gen.js";
 export { getOutlineApiKeyStatus } from "./sdk/getOutlineApiKeyStatus.gen.js";
+export { getOutlineComparison } from "./sdk/getOutlineComparison.gen.js";
 export { getOwnActivity } from "./sdk/getOwnActivity.gen.js";
 export { getOwnActivityBySource } from "./sdk/getOwnActivityBySource.gen.js";
 export { getOwnActivityWork } from "./sdk/getOwnActivityWork.gen.js";

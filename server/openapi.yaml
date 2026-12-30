@@ -169,6 +169,7 @@ tags:
      on both success and failure; only <code>Accept: application/json</code> requests get
      4xx JSON.
   name: o-auth-callback
+- name: outline-comparison
 - name: practice-catalog
 - description: "Draft practices and versions to try: workspace admins only (ADR 0118\
     \ decisions 7 and 10)."
@@ -8307,6 +8308,11 @@ paths:
         schema:
           type: string
           format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
       responses:
         "200":
           content:
@@ -8586,6 +8592,11 @@ paths:
         schema:
           type: string
           format: date-time
+      - in: query
+        name: team
+        required: false
+        schema:
+          type: string
       responses:
         "200":
           content:
@@ -23497,6 +23508,11 @@ paths:
         schema:
           type: string
       - in: query
+        name: team
+        required: false
+        schema:
+          type: string
+      - in: query
         name: cursor
         required: false
         schema:
@@ -23575,6 +23591,11 @@ paths:
           default: false
       - in: query
         name: source
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: team
         required: false
         schema:
           type: string
@@ -23690,6 +23711,60 @@ paths:
       summary: Read one item and its related work
       tags:
       - admitted-work
+  /workspaces/{workspaceSlug}/work/outline/{itemId}/comparison:
+    get:
+      operationId: getOutlineComparison
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlineComparison"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Compare two readable revisions of the same Outline document
+      tags:
+      - outline-comparison
   /workspaces/{workspaceSlug}/work/sources:
     get:
       operationId: getWorkSources
@@ -24052,6 +24127,8 @@ components:
         occurredAt:
           type: string
           format: date-time
+        url:
+          type: string
       required:
       - actorId
       - kind
@@ -28296,6 +28373,8 @@ components:
           type: string
         thread:
           $ref: "#/components/schemas/EvidenceThread"
+        url:
+          type: string
         version:
           type: string
       required:
@@ -28349,6 +28428,8 @@ components:
           type: integer
           format: int32
         text:
+          type: string
+        url:
           type: string
       required:
       - text
@@ -29581,6 +29662,21 @@ components:
       - displayName
       - id
       - slug
+    FigJamBounds:
+      type: object
+      properties:
+        height:
+          type: number
+          format: double
+        width:
+          type: number
+          format: double
+        x:
+          type: number
+          format: double
+        "y":
+          type: number
+          format: double
     FigJamDetail:
       type: object
       properties:
@@ -29595,9 +29691,36 @@ components:
           $ref: "#/components/schemas/VisibleReference"
       required:
       - sections
+    FigJamElement:
+      type: object
+      properties:
+        authorName:
+          type: string
+        bounds:
+          $ref: "#/components/schemas/FigJamBounds"
+        color:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - kind
+      - text
     FigJamSection:
       type: object
       properties:
+        bounds:
+          $ref: "#/components/schemas/FigJamBounds"
+        elements:
+          type: array
+          items:
+            $ref: "#/components/schemas/FigJamElement"
+        id:
+          type: string
         notes:
           type: array
           items:
@@ -29605,6 +29728,7 @@ components:
         title:
           type: string
       required:
+      - elements
       - notes
     FileNote:
       type: object
@@ -29865,11 +29989,17 @@ components:
         changedFiles:
           type: integer
           format: int32
+        changes:
+          $ref: "#/components/schemas/WorkChanges"
         checkRuns:
           $ref: "#/components/schemas/WorkCheckRuns"
+        commitUrl:
+          type: string
         deletions:
           type: integer
           format: int32
+        headSha:
+          type: string
         labels:
           type: array
           items:
@@ -29977,16 +30107,24 @@ components:
         changedFiles:
           type: integer
           format: int32
+        changes:
+          $ref: "#/components/schemas/WorkChanges"
         checkRuns:
           $ref: "#/components/schemas/WorkCheckRuns"
+        commitUrl:
+          type: string
         deletions:
           type: integer
           format: int32
+        headSha:
+          type: string
         labels:
           type: array
           items:
             $ref: "#/components/schemas/LabelInfo"
         pipelineStatus:
+          type: string
+        pipelineUrl:
           type: string
         sourceBranch:
           type: string
@@ -33412,6 +33550,46 @@ components:
       enum:
       - PENDING
       - COMPLETE
+    OutlineComment:
+      type: object
+      properties:
+        anchor:
+          type: string
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+        parent:
+          type: string
+        resolvedAt:
+          type: string
+          format: date-time
+        resolver:
+          $ref: "#/components/schemas/VisibleReference"
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - author
+      - body
+      - createdAt
+      - id
+      - updatedAt
+    OutlineComparison:
+      type: object
+      properties:
+        after:
+          type: string
+        before:
+          type: string
+      required:
+      - after
+      - before
     OutlineDetail:
       type: object
       properties:
@@ -33421,13 +33599,38 @@ components:
           type: string
         collectionIcon:
           type: string
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutlineComment"
         publishedAt:
           type: string
           format: date-time
         revision:
           type: string
+        revisions:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutlineRevision"
         text:
           type: string
+      required:
+      - comments
+      - revisions
+    OutlineRevision:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/VisibleReference"
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+      required:
+      - author
+      - createdAt
+      - id
     OverviewWindow:
       type: object
       properties:
@@ -42919,12 +43122,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SourceAction"
+        approvalCount:
+          type: integer
+          format: int32
         author:
           $ref: "#/components/schemas/VisibleReference"
         hasLinkedWork:
           type: boolean
         itemId:
           type: string
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/LabelInfo"
+        lastEditor:
+          $ref: "#/components/schemas/VisibleReference"
         occurrences:
           type: array
           items:
@@ -42934,10 +43146,22 @@ components:
           format: int32
         outcome:
           $ref: "#/components/schemas/ActivityOutcome"
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisibleReference"
+        pipelineStatus:
+          $ref: "#/components/schemas/CheckState"
         reference:
           $ref: "#/components/schemas/VisibleReference"
+        replyCount:
+          type: integer
+          format: int32
         scm:
           $ref: "#/components/schemas/ActivityWork"
+        stickyCount:
+          type: integer
+          format: int32
       required:
       - actions
       - hasLinkedWork
@@ -43009,6 +43233,8 @@ components:
         text:
           type: string
         threadId:
+          type: string
+        url:
           type: string
       required:
       - kind
@@ -44673,6 +44899,8 @@ components:
           type: string
         id:
           type: string
+        itemId:
+          type: string
         kind:
           type: string
         nativeLabel:
@@ -44887,11 +45115,31 @@ components:
         bytes:
           type: integer
           format: int64
+        name:
+          type: string
         type:
           type: string
       required:
       - bytes
       - type
+    WorkChanges:
+      type: object
+      properties:
+        baseSha:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkFile"
+        headSha:
+          type: string
+        partial:
+          type: boolean
+      required:
+      - baseSha
+      - files
+      - headSha
+      - partial
     WorkCheckRun:
       type: object
       properties:
@@ -44908,6 +45156,8 @@ components:
           type: string
           format: date-time
         state:
+          type: string
+        url:
           type: string
       required:
       - finished
@@ -44962,6 +45212,32 @@ components:
       - key
       - label
       - versionScheme
+    WorkFile:
+      type: object
+      properties:
+        additions:
+          type: integer
+          format: int32
+        deletions:
+          type: integer
+          format: int32
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceLine"
+        partial:
+          type: boolean
+        path:
+          type: string
+        status:
+          type: string
+        url:
+          type: string
+      required:
+      - lines
+      - partial
+      - path
+      - status
     WorkInWorkspace:
       type: object
       description: A workspace of the caller that knows a piece of work
@@ -45022,7 +45298,7 @@ components:
         reviewers:
           type: array
           description: "The pull request's reviewers besides its author, where each\
-            \ review stands; only open work lists them"
+            \ review stands"
           items:
             $ref: "#/components/schemas/Reviewer"
         state:
@@ -45067,6 +45343,8 @@ components:
       properties:
         author:
           type: string
+        authorName:
+          type: string
         details:
           $ref: "#/components/schemas/WorkMessageDetails"
         edited:
@@ -45079,6 +45357,8 @@ components:
         text:
           type: string
         ts:
+          type: string
+        url:
           type: string
       required:
       - author

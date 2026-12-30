@@ -396,6 +396,9 @@ export const ActivityOccurrenceSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		url: {
+			type: "string",
+		},
 	},
 	required: ["actorId", "kind", "occurredAt"],
 } as const;
@@ -5464,6 +5467,9 @@ export const EvidenceDiffSchema = {
 		thread: {
 			$ref: "#/components/schemas/EvidenceThread",
 		},
+		url: {
+			type: "string",
+		},
 		version: {
 			type: "string",
 		},
@@ -5532,6 +5538,9 @@ export const EvidenceLineSchema = {
 			format: "int32",
 		},
 		text: {
+			type: "string",
+		},
+		url: {
 			type: "string",
 		},
 	},
@@ -7042,6 +7051,28 @@ export const FeedbackWorkspaceRefSchema = {
 	required: ["displayName", "id", "slug"],
 } as const;
 
+export const FigJamBoundsSchema = {
+	type: "object",
+	properties: {
+		height: {
+			type: "number",
+			format: "double",
+		},
+		width: {
+			type: "number",
+			format: "double",
+		},
+		x: {
+			type: "number",
+			format: "double",
+		},
+		y: {
+			type: "number",
+			format: "double",
+		},
+	},
+} as const;
+
 export const FigJamDetailSchema = {
 	type: "object",
 	properties: {
@@ -7062,9 +7093,46 @@ export const FigJamDetailSchema = {
 	required: ["sections"],
 } as const;
 
+export const FigJamElementSchema = {
+	type: "object",
+	properties: {
+		authorName: {
+			type: "string",
+		},
+		bounds: {
+			$ref: "#/components/schemas/FigJamBounds",
+		},
+		color: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		text: {
+			type: "string",
+		},
+	},
+	required: ["id", "kind", "text"],
+} as const;
+
 export const FigJamSectionSchema = {
 	type: "object",
 	properties: {
+		bounds: {
+			$ref: "#/components/schemas/FigJamBounds",
+		},
+		elements: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/FigJamElement",
+			},
+		},
+		id: {
+			type: "string",
+		},
 		notes: {
 			type: "array",
 			items: {
@@ -7075,7 +7143,7 @@ export const FigJamSectionSchema = {
 			type: "string",
 		},
 	},
-	required: ["notes"],
+	required: ["elements", "notes"],
 } as const;
 
 export const FileNoteSchema = {
@@ -7355,12 +7423,21 @@ export const GitHubDetailSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		changes: {
+			$ref: "#/components/schemas/WorkChanges",
+		},
 		checkRuns: {
 			$ref: "#/components/schemas/WorkCheckRuns",
+		},
+		commitUrl: {
+			type: "string",
 		},
 		deletions: {
 			type: "integer",
 			format: "int32",
+		},
+		headSha: {
+			type: "string",
 		},
 		labels: {
 			type: "array",
@@ -7486,12 +7563,21 @@ export const GitLabDetailSchema = {
 			type: "integer",
 			format: "int32",
 		},
+		changes: {
+			$ref: "#/components/schemas/WorkChanges",
+		},
 		checkRuns: {
 			$ref: "#/components/schemas/WorkCheckRuns",
+		},
+		commitUrl: {
+			type: "string",
 		},
 		deletions: {
 			type: "integer",
 			format: "int32",
+		},
+		headSha: {
+			type: "string",
 		},
 		labels: {
 			type: "array",
@@ -7500,6 +7586,9 @@ export const GitLabDetailSchema = {
 			},
 		},
 		pipelineStatus: {
+			type: "string",
+		},
+		pipelineUrl: {
 			type: "string",
 		},
 		sourceBranch: {
@@ -11498,6 +11587,56 @@ export const OutlineCollectionSyncStatusSchema = {
 	enum: ["PENDING", "COMPLETE"],
 } as const;
 
+export const OutlineCommentSchema = {
+	type: "object",
+	properties: {
+		anchor: {
+			type: "string",
+		},
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		body: {
+			type: "string",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+		},
+		parent: {
+			type: "string",
+		},
+		resolvedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resolver: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["author", "body", "createdAt", "id", "updatedAt"],
+} as const;
+
+export const OutlineComparisonSchema = {
+	type: "object",
+	properties: {
+		after: {
+			type: "string",
+		},
+		before: {
+			type: "string",
+		},
+	},
+	required: ["after", "before"],
+} as const;
+
 export const OutlineDetailSchema = {
 	type: "object",
 	properties: {
@@ -11510,6 +11649,12 @@ export const OutlineDetailSchema = {
 		collectionIcon: {
 			type: "string",
 		},
+		comments: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OutlineComment",
+			},
+		},
 		publishedAt: {
 			type: "string",
 			format: "date-time",
@@ -11517,10 +11662,34 @@ export const OutlineDetailSchema = {
 		revision: {
 			type: "string",
 		},
+		revisions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OutlineRevision",
+			},
+		},
 		text: {
 			type: "string",
 		},
 	},
+	required: ["comments", "revisions"],
+} as const;
+
+export const OutlineRevisionSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		createdAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+		},
+	},
+	required: ["author", "createdAt", "id"],
 } as const;
 
 export const OverviewWindowSchema = {
@@ -23276,6 +23445,10 @@ export const SourceActivitySchema = {
 				$ref: "#/components/schemas/SourceAction",
 			},
 		},
+		approvalCount: {
+			type: "integer",
+			format: "int32",
+		},
 		author: {
 			$ref: "#/components/schemas/VisibleReference",
 		},
@@ -23284,6 +23457,15 @@ export const SourceActivitySchema = {
 		},
 		itemId: {
 			type: "string",
+		},
+		labels: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LabelInfo",
+			},
+		},
+		lastEditor: {
+			$ref: "#/components/schemas/VisibleReference",
 		},
 		occurrences: {
 			type: "array",
@@ -23298,11 +23480,28 @@ export const SourceActivitySchema = {
 		outcome: {
 			$ref: "#/components/schemas/ActivityOutcome",
 		},
+		participants: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/VisibleReference",
+			},
+		},
+		pipelineStatus: {
+			$ref: "#/components/schemas/CheckState",
+		},
 		reference: {
 			$ref: "#/components/schemas/VisibleReference",
 		},
+		replyCount: {
+			type: "integer",
+			format: "int32",
+		},
 		scm: {
 			$ref: "#/components/schemas/ActivityWork",
+		},
+		stickyCount: {
+			type: "integer",
+			format: "int32",
 		},
 	},
 	required: ["actions", "hasLinkedWork", "itemId", "occurrences", "omitted", "reference"],
@@ -23390,6 +23589,9 @@ export const SourceOccurrenceSchema = {
 			type: "string",
 		},
 		threadId: {
+			type: "string",
+		},
+		url: {
 			type: "string",
 		},
 	},
@@ -25334,6 +25536,9 @@ export const VisibleReferenceSchema = {
 		id: {
 			type: "string",
 		},
+		itemId: {
+			type: "string",
+		},
 		kind: {
 			type: "string",
 		},
@@ -25577,11 +25782,36 @@ export const WorkAttachmentSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		name: {
+			type: "string",
+		},
 		type: {
 			type: "string",
 		},
 	},
 	required: ["bytes", "type"],
+} as const;
+
+export const WorkChangesSchema = {
+	type: "object",
+	properties: {
+		baseSha: {
+			type: "string",
+		},
+		files: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkFile",
+			},
+		},
+		headSha: {
+			type: "string",
+		},
+		partial: {
+			type: "boolean",
+		},
+	},
+	required: ["baseSha", "files", "headSha", "partial"],
 } as const;
 
 export const WorkCheckRunSchema = {
@@ -25605,6 +25835,9 @@ export const WorkCheckRunSchema = {
 			format: "date-time",
 		},
 		state: {
+			type: "string",
+		},
+		url: {
 			type: "string",
 		},
 	},
@@ -25668,6 +25901,39 @@ export const WorkEventSchema = {
 		},
 	},
 	required: ["key", "label", "versionScheme"],
+} as const;
+
+export const WorkFileSchema = {
+	type: "object",
+	properties: {
+		additions: {
+			type: "integer",
+			format: "int32",
+		},
+		deletions: {
+			type: "integer",
+			format: "int32",
+		},
+		lines: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/EvidenceLine",
+			},
+		},
+		partial: {
+			type: "boolean",
+		},
+		path: {
+			type: "string",
+		},
+		status: {
+			type: "string",
+		},
+		url: {
+			type: "string",
+		},
+	},
+	required: ["lines", "partial", "path", "status"],
 } as const;
 
 export const WorkInWorkspaceSchema = {
@@ -25739,8 +26005,7 @@ export const WorkItemSchema = {
 		},
 		reviewers: {
 			type: "array",
-			description:
-				"The pull request's reviewers besides its author, where each review stands; only open work lists them",
+			description: "The pull request's reviewers besides its author, where each review stands",
 			items: {
 				$ref: "#/components/schemas/Reviewer",
 			},
@@ -25792,6 +26057,9 @@ export const WorkMessageSchema = {
 		author: {
 			type: "string",
 		},
+		authorName: {
+			type: "string",
+		},
 		details: {
 			$ref: "#/components/schemas/WorkMessageDetails",
 		},
@@ -25809,6 +26077,9 @@ export const WorkMessageSchema = {
 			type: "string",
 		},
 		ts: {
+			type: "string",
+		},
+		url: {
 			type: "string",
 		},
 	},

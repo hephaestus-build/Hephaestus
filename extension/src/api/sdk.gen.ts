@@ -572,6 +572,9 @@ import type {
 	GetOutlineApiKeyStatusData,
 	GetOutlineApiKeyStatusErrors,
 	GetOutlineApiKeyStatusResponses,
+	GetOutlineComparisonData,
+	GetOutlineComparisonErrors,
+	GetOutlineComparisonResponses,
 	GetOwnActivityBySourceData,
 	GetOwnActivityBySourceErrors,
 	GetOwnActivityBySourceResponses,
@@ -12808,6 +12811,28 @@ export const getWorkItem = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/items/{itemId}",
+		...options,
+	});
+
+/**
+ * Compare two readable revisions of the same Outline document
+ */
+export const getOutlineComparison = <ThrowOnError extends boolean = false>(
+	options: Options<GetOutlineComparisonData, ThrowOnError>,
+): RequestResult<GetOutlineComparisonResponses, GetOutlineComparisonErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetOutlineComparisonResponses,
+		GetOutlineComparisonErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
 		...options,
 	});
 

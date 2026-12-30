@@ -6487,11 +6487,22 @@ const sourceActivitySchemaResponseTransformer = (data: any) => {
 	if (data.author) {
 		data.author = visibleReferenceSchemaResponseTransformer(data.author);
 	}
+	if (data.labels) {
+		data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
+	}
+	if (data.lastEditor) {
+		data.lastEditor = visibleReferenceSchemaResponseTransformer(data.lastEditor);
+	}
 	data.occurrences = data.occurrences.map((item: any) =>
 		sourceOccurrenceSchemaResponseTransformer(item),
 	);
 	if (data.outcome) {
 		data.outcome = activityOutcomeSchemaResponseTransformer(data.outcome);
+	}
+	if (data.participants) {
+		data.participants = data.participants.map((item: any) =>
+			visibleReferenceSchemaResponseTransformer(item),
+		);
 	}
 	data.reference = visibleReferenceSchemaResponseTransformer(data.reference);
 	if (data.scm) {
@@ -6621,13 +6632,36 @@ const gitLabDetailSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const outlineCommentSchemaResponseTransformer = (data: any) => {
+	data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	data.createdAt = new Date(data.createdAt);
+	if (data.resolvedAt) {
+		data.resolvedAt = new Date(data.resolvedAt);
+	}
+	if (data.resolver) {
+		data.resolver = visibleReferenceSchemaResponseTransformer(data.resolver);
+	}
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+const outlineRevisionSchemaResponseTransformer = (data: any) => {
+	data.author = visibleReferenceSchemaResponseTransformer(data.author);
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
 const outlineDetailSchemaResponseTransformer = (data: any) => {
 	if (data.author) {
 		data.author = visibleReferenceSchemaResponseTransformer(data.author);
 	}
+	data.comments = data.comments.map((item: any) => outlineCommentSchemaResponseTransformer(item));
 	if (data.publishedAt) {
 		data.publishedAt = new Date(data.publishedAt);
 	}
+	data.revisions = data.revisions.map((item: any) =>
+		outlineRevisionSchemaResponseTransformer(item),
+	);
 	return data;
 };
 
