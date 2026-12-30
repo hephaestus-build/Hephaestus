@@ -1,4 +1,5 @@
 ---
+"hephaestus": patch
 ---
 
-The shared work list has no effect on a page until that page supplies its data.
+In a list of work from several tools, the last change appears on the right of each row. Select one type of work on a wide screen to see its own columns.

@@ -1,6 +1,7 @@
 import type { ActivityWork } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { PanelState } from "@/lib/panel-state";
@@ -15,7 +16,7 @@ export interface PersonWorkProps extends Pick<
 	"itemLink" | "placeLink" | "personLink"
 > {
 	period: ActivityPeriod;
-	state: PanelState<{ items: readonly ActivityWork[]; asOf: Date }>;
+	state: PanelState<{ items: readonly ActivityWork[] }>;
 	more?: MorePages;
 }
 
@@ -24,7 +25,7 @@ export function PersonWork({ period, state, more, ...links }: PersonWorkProps) {
 	if (state.status !== "ready") {
 		return <WorkList state={state} />;
 	}
-	const groups = personWorkGroups(state.items, state.asOf);
+	const groups = personWorkGroups(state.items);
 	const sources = toolOptions(groups.map((group) => group.origin));
 	const unavailable =
 		state.items.length >
@@ -50,7 +51,7 @@ export function PersonWork({ period, state, more, ...links }: PersonWorkProps) {
 						{open.content.length > 0 && (
 							<>
 								<SectionLabel as="span" className="block">
-									Still open
+									Open
 								</SectionLabel>
 								<WorkList state={{ status: "ready", page: open }} {...links} />
 							</>
@@ -58,7 +59,7 @@ export function PersonWork({ period, state, more, ...links }: PersonWorkProps) {
 						{recent.content.length > 0 && (
 							<>
 								<SectionLabel as="span" className="block">
-									{period.kind === "custom" ? "Work in this period" : "Recent work"}
+									Activity
 								</SectionLabel>
 								<WorkList state={{ status: "ready", page: recent }} {...links} />
 							</>
@@ -67,7 +68,7 @@ export function PersonWork({ period, state, more, ...links }: PersonWorkProps) {
 				);
 			})}
 			{state.items.length === 0 && more?.hasMore !== true && (
-				<WorkList state={{ status: "ready", page: { content: [], asOf: state.asOf } }} />
+				<EmptyState variant="plain" title="No activity in this period" />
 			)}
 			{unavailable && <p className="text-sm text-muted-foreground">Some work is unavailable.</p>}
 			{more && <LoadMore {...more} items="more work" loadOnPress />}

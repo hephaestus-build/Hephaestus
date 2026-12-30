@@ -2,10 +2,9 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { WORK_LOG, GITLAB_WORK_LOG } from "@/stories/activity-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import { daysBefore } from "@/stories/story-clock";
 import { PersonWork } from "./PersonWork";
 
-const asOf = minutesBefore(1);
 const items = WORK_LOG.slice(0, 3).map((row, i) => ({ ...row, itemId: `scoped-${i}` }));
 const onRetry = fn();
 const onLoadMore = fn();
@@ -13,7 +12,7 @@ const meta = preview.meta({
 	component: PersonWork,
 	args: {
 		period: { kind: "preset", preset: "30d" },
-		state: { status: "ready", items, asOf },
+		state: { status: "ready", items },
 		itemLink: (id) => <a href={`#work-${id}`} />,
 		placeLink: (key) => <a href={`#place-${key}`} />,
 		personLink: (key) => <a href={`#person-${key}`} />,
@@ -21,8 +20,8 @@ const meta = preview.meta({
 });
 export const Normal = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Still open")).toBeVisible();
-		await expect(canvas.getByText("Recent work")).toBeVisible();
+		await expect(canvas.getByText("Open")).toBeVisible();
+		await expect(canvas.getByText("Activity")).toBeVisible();
 		const lists = canvas.getAllByRole("list");
 		await expect(lists).toHaveLength(2);
 		const [open] = lists;
@@ -36,7 +35,12 @@ export const Normal = meta.story({
 		await expect(canvas.queryByRole("status")).toBeNull();
 	},
 });
-export const Empty = meta.story({ args: { state: { status: "ready", items: [], asOf } } });
+export const Empty = meta.story({
+	args: { state: { status: "ready", items: [] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No activity in this period")).toBeVisible();
+	},
+});
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 export const ErrorState = meta.story({
 	name: "Error",
@@ -53,27 +57,27 @@ export const Phone = meta.story({
 	},
 });
 export const TwoTools = meta.story({
-	args: { state: { status: "ready", items: [...items, ...GITLAB_WORK_LOG.slice(0, 2)], asOf } },
+	args: { state: { status: "ready", items: [...items, ...GITLAB_WORK_LOG.slice(0, 2)] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Still open")).toHaveLength(2);
-		await expect(canvas.getAllByText("Recent work")).toHaveLength(2);
+		await expect(canvas.getAllByText("Open")).toHaveLength(2);
+		await expect(canvas.getAllByText("Activity")).toHaveLength(2);
 	},
 });
 export const EarlierPeriod = meta.story({
 	args: {
 		period: { kind: "custom", from: daysBefore(12), to: daysBefore(6) },
-		state: { status: "ready", items: items.slice(1, 2), asOf },
+		state: { status: "ready", items: items.slice(1, 2) },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Work in this period")).toBeVisible();
-		await expect(canvas.queryByText("Still open")).toBeNull();
+		await expect(canvas.getByText("Activity")).toBeVisible();
+		await expect(canvas.queryByText("Open")).toBeNull();
 	},
 });
 export const Unavailable = meta.story({
-	args: { state: { status: "ready", items: WORK_LOG.slice(-1), asOf } },
+	args: { state: { status: "ready", items: WORK_LOG.slice(-1) } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Some work is unavailable.")).toBeVisible();
-		await expect(canvas.queryByText("No work in this period")).toBeNull();
+		await expect(canvas.queryByText("No activity in this period")).toBeNull();
 	},
 });
 export const More = meta.story({
@@ -109,7 +113,7 @@ export const LoadingMore = meta.story({
 });
 
 export const WithoutItemAddress = meta.story({
-	args: { state: { status: "ready", items: WORK_LOG.slice(0, 1), asOf } },
+	args: { state: { status: "ready", items: WORK_LOG.slice(0, 1) } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText(/Show open work on the Activity page/u)).toBeVisible();
 		await expect(canvas.getAllByRole("listitem")[0]?.querySelector('a[href^="#work-"]')).toBeNull();

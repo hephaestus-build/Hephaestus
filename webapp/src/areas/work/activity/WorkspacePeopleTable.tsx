@@ -205,7 +205,7 @@ function PeopleGrid({
 }: {
 	rows: ListRow[];
 	counted: boolean;
-	label: "People" | "Automation";
+	label: "People" | "Active people" | "Automation";
 	providers: string[];
 	showSource: boolean;
 	removedFocusId: string;
@@ -246,7 +246,7 @@ function PeopleGrid({
 						);
 					})}
 					{!counted && <TableHead>Weekly activity</TableHead>}
-					{label === "People" && <TableHead>Last activity</TableHead>}
+					{label !== "Automation" && <TableHead>Last activity</TableHead>}
 				</TableRow>
 			</TableHeader>
 			<TableBody className="@max-4xl/people:block">
@@ -307,7 +307,7 @@ function PeopleGrid({
 										<WeeklyActivity row={activity} />
 									</TableCell>
 								)}
-								{label === "People" && (
+								{label !== "Automation" && (
 									<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:overflow-hidden">
 										{activity?.account.lastWork && (
 											<PersonLastWork lastWork={activity.account.lastWork} />
@@ -330,7 +330,7 @@ export interface WorkspacePeopleListProps extends PeopleLinks {
 	syncing?: boolean;
 	byName?: boolean;
 	onByNameChange?: (byName: boolean) => void;
-	/** Show recent contributors without the toolbar, followed by this link to the People tab. */
+	/** Show recent contributors without the toolbar, followed by this link to the full list. */
 	allPeopleLink?: ReactElement;
 	limit?: number;
 }
@@ -448,7 +448,7 @@ export function WorkspacePeopleList({
 					listLink={listLink}
 					counted={state.providers !== undefined}
 					rows={visible}
-					label="People"
+					label={overview ? "Active people" : "People"}
 					providers={providers}
 					showSource={showSource}
 					removedFocusId={removedFocusId}
@@ -462,7 +462,7 @@ export function WorkspacePeopleList({
 			)}
 			{allPeopleLink ? (
 				<InlineLink render={allPeopleLink}>
-					All {formatNumber(total)} {total === 1 ? "person" : "people"}
+					Show all<span className="sr-only"> active people</span>
 				</InlineLink>
 			) : (
 				pages > 1 && (

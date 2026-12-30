@@ -146,10 +146,10 @@ export const Overview = meta.story({
 	args: { allPeopleLink: <a href="?list=people" /> },
 	play: async ({ canvas }) => {
 		await expect(
-			within(canvas.getByRole("table", { name: "People" })).getAllByRole("row"),
+			within(canvas.getByRole("table", { name: "Active people" })).getAllByRole("row"),
 		).toHaveLength(9);
 		await expect(canvas.queryByLabelText("Search people")).toBeNull();
-		await expect(canvas.getByRole("link", { name: "All 12 people" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Show all active people" })).toBeVisible();
 	},
 });
 export const Stale = meta.story({
