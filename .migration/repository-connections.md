@@ -11,6 +11,8 @@ A sync cannot restore the filters or the event evidence.
 
 Before the window, run this query on 1.0.0-rc.31 with a database role that can read all workspaces.
 Resolve suspended connections first.
+If your GitLab server uses an IPv6 address, use the same host name or normalized address in the connection and the provider record before you upgrade.
+Write all eight groups without leading zeros, as in `https://[2606:4700:4700:0:0:0:0:1111]:8443`.
 
 ```sql
 WITH sources AS (

@@ -3,7 +3,6 @@ import { exampleWireReference, exampleReference } from "@/stories/integrations/t
 
 import type {
 	AccountAiChoice,
-	ActivityCounts,
 	ActivityWork,
 	ActivityWorkList,
 	ConsentStatus,
@@ -14,7 +13,6 @@ import type {
 	PasskeyStatus,
 	ProductFeedbackSharing,
 	SlackUserPreferences,
-	ActivityPersonDetail,
 	ConnectionDetail,
 	ConnectionSummary,
 	ConnectionSyncStatus,
@@ -85,6 +83,7 @@ import {
 } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { mockMemberships, mockTeams } from "@/areas/workspaces/admin/members/fixtures";
 import type { Wire } from "@/lib/dates";
+import { activityFor } from "@/mocks/fixtures/activity";
 import { currentUser, linkedIdentities } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import {
@@ -708,36 +707,7 @@ function wholeRange(content: ActivityWork[]): ActivityWorkList {
 	return { content, coverage: people.coverage, from: people.from, to: people.to, tooLong: false };
 }
 
-const quiet = {
-	activeWeeks: 4,
-	comments: 6,
-	contributions: 5,
-	issuesOpened: 1,
-	peopleHelped: 2,
-	pullRequestsMerged: 2,
-	pullRequestsOpened: 3,
-	pullRequestsReviewed: 1,
-} satisfies ActivityCounts;
-const breakdown = {
-	approvals: 1,
-	changeRequests: 0,
-	codeComments: 2,
-	commentReviews: 0,
-	discussionComments: 4,
-	issuesClosed: 0,
-	pullRequestsClosed: 0,
-};
-export const ownActivity = {
-	actionSeries: { days: [], weeks: [] },
-	from: people.from,
-	to: people.to,
-	kind: "PERSON",
-	person: ada,
-	counts: quiet,
-	breakdown,
-	weeks: [],
-	repositories: [],
-} satisfies ActivityPersonDetail;
+export const ownActivity = activityFor(ada, people.from, people.to);
 
 /**
  * The workspace `acme`, its administration and the reader's own pages in it. The conversation has an
