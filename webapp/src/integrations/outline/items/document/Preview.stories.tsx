@@ -26,8 +26,7 @@ const renderReference = () => (
 export const Default = meta.story({
 	render: renderReference,
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Crossing the river")).toBeVisible();
-		canvas.getByRole("heading", { name: "Crossing the river" });
+		await expect(await canvas.findByRole("heading", { name: "Crossing the river" })).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -40,7 +39,12 @@ export const Phone = meta.story({
 		await expectNoPageOverflow();
 	},
 });
-export const InOutline = meta.story();
+export const InOutline = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Mira Vale")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
 
 export const Draft = meta.story({
 	args: { to: { ...d.reference, state: { code: "DRAFT", name: "Draft" } } },

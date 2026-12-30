@@ -76,12 +76,12 @@ const WorkContent = lazy(async () => {
 });
 
 export const adapter = {
-	workDetail({ outline, revision }, level) {
+	workDetail({ outline, revision, item }, level) {
 		if (!outline) {
 			return;
 		}
 		const detail = outline.revision === revision ? { ...outline, revision: undefined } : outline;
-		return { content: createElement(WorkContent, { detail, level }) };
+		return { content: createElement(WorkContent, { detail, level, place: item.reference.place }) };
 	},
 	...integration,
 	activity: (kind: string) => activities.get(kind),

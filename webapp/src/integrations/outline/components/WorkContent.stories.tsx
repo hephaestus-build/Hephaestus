@@ -10,6 +10,7 @@ const author = exampleReference({
 	kind: "person",
 	id: "14",
 	title: "Lena Ortiz",
+	url: "https://notes.example.org/people/lena",
 });
 const publishedAt = daysBefore(3);
 const text = `Keep the same scale when a reader filters the chart. If the scale changes, a quiet day can look as busy as the release.
@@ -30,6 +31,10 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Lena Ortiz/u })).toHaveAttribute(
+			"href",
+			author.url,
+		);
 		await expect(canvas.getByText("Lena Ortiz").closest("[data-agent-hidden]")).not.toBeNull();
 		const paragraph = await canvas.findByText(/Keep the same scale/u);
 		await expect(paragraph.closest("[data-agent-hidden]")).not.toBeNull();
@@ -87,5 +92,45 @@ export const Reflow = meta.story({
 		await expect(canvas.getByText("lena.ortiz")).toBeVisible();
 		await expect(canvas.findByText(/chart_axis_stays/u)).resolves.toBeVisible();
 		await expectNoPageOverflow();
+	},
+});
+
+const collection = exampleReference({
+	provider: "OUTLINE",
+	kind: "docs.collection",
+	id: "charts",
+	title: "Chart guidelines",
+	url: "https://notes.example.org/collection/charts",
+});
+export const InCollection = meta.story({
+	args: {
+		place: collection,
+		detail: {
+			author,
+			publishedAt,
+			text,
+			revision: "18",
+			collectionIcon: "📊",
+			collectionColor: "#0356D6",
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("📊")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Chart guidelines/u })).toHaveAttribute(
+			"href",
+			collection.url,
+		);
+		await expect(canvas.getByText("18")).toBeVisible();
+	},
+});
+export const UnavailableCollection = meta.story({
+	args: {
+		place: { availability: "UNAVAILABLE" },
+		detail: { text, collectionIcon: "📊", collectionColor: "#0356D6" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("📊")).toBeNull();
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.findByText(/Keep the same scale/u)).resolves.toBeVisible();
 	},
 });
