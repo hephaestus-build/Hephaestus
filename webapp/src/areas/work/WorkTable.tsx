@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useId, type ReactElement } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Spark } from "@/components/patterns/metrics/Spark";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -7,14 +7,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
 import { InlineLink } from "@/components/ui/inline-link";
-import {
-	Sheet,
-	SheetBody,
-	SheetTrigger,
-	SheetContent,
-	SheetHeader,
-	SheetTitle,
-} from "@/components/ui/sheet";
+import { SegmentedLink, SegmentedLinks } from "@/components/ui/segmented-control";
 import {
 	Table,
 	TableHeader,
@@ -23,7 +16,6 @@ import {
 	TableRow,
 	TableCell,
 } from "@/components/ui/table";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { WorkReference } from "@/integrations/items/WorkRow";
 import { PersonRow } from "@/integrations/levels/PersonRow";
 import { useWorkGlyph } from "@/integrations/registry";
@@ -54,45 +46,23 @@ function Count({ count }: { count: GroupCount }) {
 }
 
 function GroupBy({ groupBy, options }: Pick<WorkTableProps, "groupBy" | "options">) {
-	const mobile = useIsMobile();
-	const [open, setOpen] = useState(false);
+	const labelId = useId();
 	if (options.length < 2) {
 		return null;
 	}
-	const choices = options.map(({ key, label, link }) => (
-		<Button
-			key={key}
-			render={link}
-			size="sm"
-			variant={groupBy === key ? "secondary" : "ghost"}
-			aria-label={groupBy === key ? `${label} (selected)` : label}
-			onClick={() => setOpen(false)}
-		>
-			{label}
-		</Button>
-	));
-	if (!mobile) {
-		return (
-			<nav aria-label="Group by" className="flex items-center gap-1">
-				<span className="me-1 text-sm text-muted-foreground">Group by</span>
-				{choices}
-			</nav>
-		);
-	}
 	return (
-		<Sheet open={open} onOpenChange={setOpen}>
-			<SheetTrigger render={<Button variant="outline" size="sm" />}>
-				Group by · {options.find((option) => option.key === groupBy)?.label}
-			</SheetTrigger>
-			<SheetContent side="bottom">
-				<SheetHeader>
-					<SheetTitle>Group by</SheetTitle>
-				</SheetHeader>
-				<SheetBody aria-label="Group by">
-					<div className="grid gap-1">{choices}</div>
-				</SheetBody>
-			</SheetContent>
-		</Sheet>
+		<div className="flex flex-wrap items-center gap-2">
+			<span id={labelId} className="text-sm text-muted-foreground">
+				Group by
+			</span>
+			<SegmentedLinks aria-labelledby={labelId} currentId={groupBy}>
+				{options.map(({ key, label, link }) => (
+					<SegmentedLink key={key} itemId={key} render={link}>
+						{label}
+					</SegmentedLink>
+				))}
+			</SegmentedLinks>
+		</div>
 	);
 }
 
@@ -111,7 +81,9 @@ function GroupRow({
 	last: boolean;
 	links: Links;
 }) {
-	const { name, person, rows } = group;
+	const { person, rows } = group;
+	const name =
+		!person && group.detail !== undefined ? `${group.detail} / ${group.name}` : group.name;
 	const items = rows.status === "ready" ? rows.page.content.slice(0, 3) : [];
 	const first = items[0];
 
