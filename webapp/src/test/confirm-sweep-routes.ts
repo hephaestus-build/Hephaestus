@@ -73,7 +73,7 @@ export const SETTINGS_SECTION_ROUTES = {
 		url: "/settings/notifications",
 		heading: "Settings",
 		level: 2,
-		mustReach: ["Updates to your feedback", "Connection alerts", "New feedback"],
+		mustReach: ["Updates on your product feedback", "Connection alerts", "Product feedback inbox"],
 	},
 	ai: {
 		url: "/settings/ai",

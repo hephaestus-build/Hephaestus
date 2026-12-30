@@ -53,6 +53,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(OBLIGATORY_EMAILS)).toBeVisible();
+		await expect(canvas.getByText(/do not affect feedback from practice reviews/u)).toBeVisible();
 		const alerts = canvas.getByRole("switch", { name: "Connection alerts" });
 		await expect(alerts).toBeChecked();
 		await userEvent.click(alerts);
@@ -65,7 +66,7 @@ export const Default = meta.story({
 
 export const ReporterUpdates = meta.story({
 	play: async ({ canvas }) => {
-		const updates = canvas.getByRole("switch", { name: "Updates to your feedback" });
+		const updates = canvas.getByRole("switch", { name: "Updates on your product feedback" });
 		await expect(updates).toBeChecked();
 		await userEvent.click(updates);
 		await expect(updates).not.toBeChecked();
@@ -77,6 +78,15 @@ export const ReporterUpdates = meta.story({
 });
 
 export const InstanceAdmin = meta.story({
+	play: async ({ canvas }) => {
+		const inbox = canvas.getByRole("switch", { name: "Product feedback inbox" });
+		await expect(inbox).toBeChecked();
+		await userEvent.click(inbox);
+		await expect(ready.onChange).toHaveBeenCalledWith({ productFeedback: false });
+		await expect(
+			canvas.getByRole("switch", { name: "Updates on your product feedback" }),
+		).toBeChecked();
+	},
 	args: {
 		isAppAdmin: true,
 		state: {
@@ -101,8 +111,8 @@ export const FormerInstanceAdmin = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("switch", { name: "New feedback" }));
-		await expect(canvas.queryByRole("switch", { name: "New feedback" })).toBeNull();
+		await userEvent.click(canvas.getByRole("switch", { name: "Product feedback inbox" }));
+		await expect(canvas.queryByRole("switch", { name: "Product feedback inbox" })).toBeNull();
 	},
 });
 
