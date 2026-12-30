@@ -1,21 +1,16 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
-import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
-import org.apache.commons.io.input.BoundedInputStream;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonToken;
@@ -24,37 +19,21 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Reads the index of a copy without keeping the checkout's inventory in each concurrent answer. */
-@SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote paths of the captured work.
 public record RecordedManifest(JobFolderIndex index, Set<String> incompleteChanges) {
     private static final JsonMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
-    static RecordedManifest read(Path file, String digest, Set<String> paths, @Nullable SourceKind change) {
-        return read(file, digest, paths, change, SandboxGatewaySessions.WORKSPACE_BYTE_BUDGET);
+    static String manifestDigest(List<AttemptInputs.RecordedFile> files) {
+        return files.stream()
+                .filter(file -> file.path().equals(SandboxLayout.MANIFEST_PATH))
+                .map(AttemptInputs.RecordedFile::sha256)
+                .findFirst()
+                .orElseThrow(() -> new CheckoutUnverifiedException(
+                        CheckoutUnverifiedException.Reason.UNAVAILABLE, "The copy has no recorded manifest"));
     }
 
-    static RecordedManifest read(Path file, String digest, Set<String> paths, @Nullable SourceKind change, long limit) {
-        if (Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) throw invalid();
-        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-            if (Files.size(file) > limit) throw invalid();
-            // The file can grow after the size check. Read at most one extra byte to distinguish that from EOF.
-            var bounded = BoundedInputStream.builder()
-                    .setInputStream(input)
-                    .setMaxCount(limit + 1)
-                    .get();
-            var index = read(bounded, digest, paths, change);
-            if (bounded.getCount() > limit) throw invalid();
-            return index;
-        } catch (NoSuchFileException missing) {
-            throw new CheckoutUnverifiedException(
-                    CheckoutUnverifiedException.Reason.UNAVAILABLE, "The recorded manifest is missing");
-        } catch (IOException failure) {
-            if (Files.isSymbolicLink(file)) throw invalid();
-            throw new UncheckedIOException(failure);
-        }
-    }
-
+    @SuppressWarnings("PMD.PreserveStackTrace") // The parser can quote paths of the captured work.
     static RecordedManifest read(InputStream bytes, String digest, Set<String> paths, @Nullable SourceKind change) {
         var input = new DigestInputStream(bytes, ProvenanceDigest.sha256());
         try (var parser = JSON.createParser(input)) {
@@ -98,7 +77,7 @@ public record RecordedManifest(JobFolderIndex index, Set<String> incompleteChang
         }
     }
 
-    private static CheckoutUnverifiedException invalid() {
+    static CheckoutUnverifiedException invalid() {
         return new CheckoutUnverifiedException(
                 CheckoutUnverifiedException.Reason.MISMATCH, "The manifest differs from the recorded copy");
     }

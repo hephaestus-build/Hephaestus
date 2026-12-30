@@ -40,10 +40,12 @@ public class EvidenceFileReads {
 
     private final JobEvidenceFiles folders;
     private final FabricLayout layout;
+    private final AttemptInputs inputs;
 
-    public EvidenceFileReads(JobEvidenceFiles folders, FabricLayout layout) {
+    public EvidenceFileReads(JobEvidenceFiles folders, FabricLayout layout, AttemptInputs inputs) {
         this.folders = folders;
         this.layout = layout;
+        this.inputs = inputs;
     }
 
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
@@ -85,14 +87,14 @@ public class EvidenceFileReads {
 
     /** Get the digest before taking the live-copy fence. Open the index only while that fence holds. */
     public Supplier<RecordedManifest> prepareManifest(ReviewJob job, Set<String> paths, @Nullable SourceKind change) {
-        String digest = folders.manifestDigest(job);
+        String digest = RecordedManifest.manifestDigest(folders.runningFiles(job));
         Path file = directory(layout.jobsRoot(), job).resolve(SandboxLayout.MANIFEST_PATH);
-        return () -> RecordedManifest.read(file, digest, paths, change);
+        return () -> EvidenceFolders.readManifest(file, digest, paths, change);
     }
 
     /** The captured diff and its revisions, checked against the copy's recorded file list. */
     public Optional<String> pinnedChange(ReviewJob job) {
-        return folders.retainedFile(job, "context/change.json", TEXT_READ_LIMIT).map(bytes -> {
+        return inputs.retainedFile(job, "context/change.json", TEXT_READ_LIMIT).map(bytes -> {
             try {
                 return decoder().decode(ByteBuffer.wrap(bytes)).toString();
             } catch (IOException failure) {

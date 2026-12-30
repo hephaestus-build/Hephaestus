@@ -112,7 +112,7 @@ class JobEvidenceFilesTest extends BaseUnitTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-11T12:00:00Z"), ZoneOffset.UTC);
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()));
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()), mock(AttemptInputs.class));
     }
 
     private Optional<byte[]> read(JobEvidenceFiles files, ReviewJob job, String path, String sha) {

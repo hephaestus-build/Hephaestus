@@ -55,6 +55,9 @@ class EvidenceFileReadsTest extends BaseUnitTest {
 
     private final ReviewAttemptInputRepository rows = mock(ReviewAttemptInputRepository.class);
 
+    private final AttemptInputs inputs =
+            new AttemptInputs(rows, mock(CapturedCheckouts.class), mock(PlatformTransactionManager.class));
+
     private JobEvidenceFiles files() {
         AutoCloseable released = () -> {};
         var captures = mock(
@@ -69,11 +72,11 @@ class EvidenceFileReadsTest extends BaseUnitTest {
                 mock(EvidenceFolderPersonDataCatalog.class),
                 mock(EvidenceReceipts.class),
                 captures,
-                new AttemptInputs(rows, mock(CapturedCheckouts.class), mock(PlatformTransactionManager.class)));
+                inputs);
     }
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()));
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()), inputs);
     }
 
     private ReviewJob job() {
@@ -206,10 +209,10 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         byte[] bytes = json.writeValueAsBytes(manifest);
         var file = Files.write(root.resolve("INDEX.json"), bytes);
         String digest = ProvenanceDigest.sha256Hex(bytes);
-        var partial = RecordedManifest.read(file, digest, Set.of("before"), null);
+        var partial = EvidenceFolders.readManifest(file, digest, Set.of("before"), null);
         assertThat(partial.incompleteChanges()).containsExactly(source);
         assertThat(partial.index().citableTexts()).hasSize(1);
-        var complete = RecordedManifest.read(file, digest, Set.of("before"), new SourceKind(source));
+        var complete = EvidenceFolders.readManifest(file, digest, Set.of("before"), new SourceKind(source));
         assertThat(complete.incompleteChanges()).isEmpty();
         assertThat(complete.index().citableTexts()).hasSize(2);
     }
@@ -219,10 +222,10 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         var bytes = index();
         var index = Files.write(root.resolve("INDEX.json"), bytes);
         var digest = ProvenanceDigest.sha256Hex(bytes);
-        assertThat(RecordedManifest.read(index, digest, Set.of(), null, bytes.length)
+        assertThat(EvidenceFolders.readManifest(index, digest, Set.of(), null, bytes.length)
                         .index())
                 .isNotNull();
-        assertThatThrownBy(() -> RecordedManifest.read(index, digest, Set.of(), null, bytes.length - 1))
+        assertThatThrownBy(() -> EvidenceFolders.readManifest(index, digest, Set.of(), null, bytes.length - 1))
                 .isInstanceOf(CheckoutUnverifiedException.class);
     }
 
@@ -230,7 +233,7 @@ class EvidenceFileReadsTest extends BaseUnitTest {
     void shouldRejectATruncatedIndex() throws IOException {
         var bytes = index();
         var file = Files.write(root.resolve("INDEX.json"), Arrays.copyOf(bytes, bytes.length - 1));
-        assertThatThrownBy(() -> RecordedManifest.read(file, ProvenanceDigest.sha256Hex(bytes), Set.of(), null))
+        assertThatThrownBy(() -> EvidenceFolders.readManifest(file, ProvenanceDigest.sha256Hex(bytes), Set.of(), null))
                 .isInstanceOf(CheckoutUnverifiedException.class);
     }
 
@@ -247,10 +250,10 @@ class EvidenceFileReadsTest extends BaseUnitTest {
         var bytes = index();
         var file = root.resolve("INDEX.json");
         var digest = ProvenanceDigest.sha256Hex(bytes);
-        assertThatThrownBy(() -> RecordedManifest.read(file, digest, Set.of(RECORD), null))
+        assertThatThrownBy(() -> EvidenceFolders.readManifest(file, digest, Set.of(RECORD), null))
                 .isInstanceOf(CheckoutUnverifiedException.class);
         Files.writeString(file, new String(bytes, StandardCharsets.UTF_8) + " ");
-        assertThatThrownBy(() -> RecordedManifest.read(file, digest, Set.of(RECORD), null))
+        assertThatThrownBy(() -> EvidenceFolders.readManifest(file, digest, Set.of(RECORD), null))
                 .isInstanceOf(CheckoutUnverifiedException.class);
     }
 }

@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Tag;
@@ -41,7 +42,7 @@ class KeptCopyRetentionIntegrationTest extends BaseIntegrationTest {
     private AttemptInputs inputs;
 
     @Autowired
-    private JobEvidenceFiles folders;
+    private EvidenceFileReads reads;
 
     @Autowired
     private ReviewJobRepository jobs;
@@ -91,7 +92,7 @@ class KeptCopyRetentionIntegrationTest extends BaseIntegrationTest {
 
         inputs.removeEnded();
         if (since == Since.COPY_EXPIRED)
-            assertThatThrownBy(() -> folders.manifestDigest(job))
+            assertThatThrownBy(() -> reads.prepareManifest(job, Set.of(), null))
                     .isInstanceOfSatisfying(
                             CheckoutUnverifiedException.class,
                             failure -> assertThat(failure.reason())

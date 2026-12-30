@@ -159,11 +159,7 @@ public class JobEvidenceFiles {
         return receipts.hasAttemptCapture(job) ? Preparation.INTERRUPTED : Preparation.NEW;
     }
 
-    String manifestDigest(ReviewJob job) {
-        return manifestDigest(runningFiles(job));
-    }
-
-    private List<AttemptInputs.RecordedFile> runningFiles(ReviewJob job) {
+    List<AttemptInputs.RecordedFile> runningFiles(ReviewJob job) {
         var files = attemptInputs.list(job);
         if (!files.isEmpty()) return files;
         if (receipts.currentCopy(job)
@@ -173,15 +169,6 @@ public class JobEvidenceFiles {
                     CheckoutUnverifiedException.Reason.COPY_EXPIRED, "The recorded copy expired");
         throw new CheckoutUnverifiedException(
                 CheckoutUnverifiedException.Reason.UNAVAILABLE, "The running attempt has no recorded files");
-    }
-
-    private static String manifestDigest(List<AttemptInputs.RecordedFile> files) {
-        return files.stream()
-                .filter(file -> file.path().equals(SandboxLayout.MANIFEST_PATH))
-                .map(AttemptInputs.RecordedFile::sha256)
-                .findFirst()
-                .orElseThrow(() -> new CheckoutUnverifiedException(
-                        CheckoutUnverifiedException.Reason.UNAVAILABLE, "The copy has no recorded manifest"));
     }
 
     private boolean recorded(ReviewJob job) {
@@ -490,8 +477,11 @@ public class JobEvidenceFiles {
                             safePath(root, target.substring(0, target.length() - 1)),
                             contents.checkoutKeys().get(target)))
                     .toList();
-            var manifest = RecordedManifest.read(
-                            safePath(root, SandboxLayout.MANIFEST_PATH), manifestDigest(recorded), Set.of(), null)
+            var manifest = EvidenceFolders.readManifest(
+                            safePath(root, SandboxLayout.MANIFEST_PATH),
+                            RecordedManifest.manifestDigest(recorded),
+                            Set.of(),
+                            null)
                     .index();
             lease.shareWithRemovals();
             return Optional.of(new PreparedJobInputs(
@@ -580,11 +570,6 @@ public class JobEvidenceFiles {
     static void requireNoTransaction() {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("An evidence folder is rebuilt before any transaction starts");
-    }
-
-    /** A feedback-only attempt can read its retained change without rebuilding a checkout. */
-    Optional<byte[]> retainedFile(ReviewJob job, String path, long maxBytes) {
-        return attemptInputs.retainedFile(job, path, maxBytes);
     }
 
     private boolean live(ReviewJob job) {
