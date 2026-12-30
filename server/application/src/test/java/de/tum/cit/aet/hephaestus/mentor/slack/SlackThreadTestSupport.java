@@ -114,10 +114,10 @@ public final class SlackThreadTestSupport {
             String participantArrayLiteral) {
         jdbc.update(
                 "INSERT INTO slack_thread (workspace_id, connection_id, slack_team_id, slack_channel_id,"
-                    + " slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, created_at) VALUES"
-                    + " (?, (SELECT connection_id FROM slack_monitored_channel WHERE workspace_id=? AND"
-                    + " slack_channel_id=?), (SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?"
-                    + " AND slack_channel_id=?), ?, ?, ?, ?, ?, CAST(? AS bigint[]), now())",
+                        + " slack_thread_ts, first_ts, last_ts, message_count, participant_account_ids, created_at) VALUES"
+                        + " (?, (SELECT connection_id FROM slack_monitored_channel WHERE workspace_id=? AND"
+                        + " slack_channel_id=?), (SELECT slack_team_id FROM slack_monitored_channel WHERE workspace_id=?"
+                        + " AND slack_channel_id=?), ?, ?, ?, ?, ?, CAST(? AS bigint[]), now())",
                 workspaceId,
                 workspaceId,
                 channelId,
@@ -136,9 +136,9 @@ public final class SlackThreadTestSupport {
             long workspaceId, String teamId, String channelId, String ts, @Nullable String threadTs, String text) {
         jdbc.update(
                 "INSERT INTO slack_message (workspace_id,connection_id, slack_team_id, slack_channel_id, slack_ts,"
-                    + " slack_thread_ts, author_slack_user_id, text, ingested_at) VALUES (?, (SELECT connection_id"
-                    + " FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=? AND slack_team_id=?),"
-                    + " ?, ?, ?, ?, 'U1', ?, now())",
+                        + " slack_thread_ts, author_slack_user_id, text, ingested_at) VALUES (?, (SELECT connection_id"
+                        + " FROM slack_monitored_channel WHERE workspace_id=? AND slack_channel_id=? AND slack_team_id=?),"
+                        + " ?, ?, ?, ?, 'U1', ?, now())",
                 workspaceId,
                 workspaceId,
                 channelId,

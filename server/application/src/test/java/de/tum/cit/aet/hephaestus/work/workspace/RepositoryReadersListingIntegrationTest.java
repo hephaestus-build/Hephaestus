@@ -718,23 +718,28 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var other = monitor("unrelated-source");
         var read = read(monitor);
         var met = meetings.meet(
-                Tx.stopping(() -> {
-                    if (listing) {
-                        provider.recordRepositoryReaders(read, new ReaderListing.Listed(Set.of(11L)));
-                    } else {
-                        confirm(observations, read, true);
-                    }
-                    return true;
-                }, listing ? "store_repository_readers" : "store_repository_observation"),
+                Tx.stopping(
+                        () -> {
+                            if (listing) {
+                                provider.recordRepositoryReaders(read, new ReaderListing.Listed(Set.of(11L)));
+                            } else {
+                                confirm(observations, read, true);
+                            }
+                            return true;
+                        },
+                        listing ? "store_repository_readers" : "store_repository_observation"),
                 Tx.running(() -> transactions.execute(status -> {
                     assertThat(jdbc.queryForList("""
                             SELECT id FROM connection WHERE id IN (?, ?) FOR UPDATE SKIP LOCKED
                             """, Long.class, monitor.getConnectionId(), other.getConnectionId()))
                             .containsExactly(other.getConnectionId());
                     assertThat(jdbc.queryForList(
-                                    "SELECT id FROM identity_provider WHERE id = ? FOR NO KEY UPDATE NOWAIT", Long.class, gitHub))
+                                    "SELECT id FROM identity_provider WHERE id = ? FOR NO KEY UPDATE NOWAIT",
+                                    Long.class,
+                                    gitHub))
                             .containsExactly(gitHub);
-                    return jdbc.update("UPDATE connection SET state='DISCONNECTED' WHERE id=?", monitor.getConnectionId());
+                    return jdbc.update(
+                            "UPDATE connection SET state='DISCONNECTED' WHERE id=?", monitor.getConnectionId());
                 })));
         assertThat(met.secondWaited()).isTrue();
     }

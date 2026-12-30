@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import java.util.stream.IntStream;
 import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixtures.confirm;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -125,6 +124,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -2379,7 +2379,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
             listed(project, GUEST, List.of(reader));
             for (var endpoint : List.of("/people", "/people/" + author.getId())) {
-                get(endpoint, uri -> uri.queryParam("repo", gitlab)).isNotFound().expectBody(Void.class);
+                get(endpoint, uri -> uri.queryParam("repo", gitlab))
+                        .isNotFound()
+                        .expectBody(Void.class);
             }
         }
 
@@ -2979,15 +2981,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .actionSeries();
             var issued = new ActivityActionDTO(ActivityKind.REVIEW_COMMENTED, 1);
             var discussion = new ActivityActionDTO(ActivityKind.COMMENTED, 1);
-            var inline =
-                    new ActivityActionBucketDTO(monday, List.of(new ActivityActionDTO(ActivityKind.CODE_COMMENTED, 21)));
-            assertThat(series.days()).containsExactly(
-                    new ActivityActionBucketDTO(Instant.parse("2026-01-10T00:00:00Z"), List.of(issued)),
-                    new ActivityActionBucketDTO(Instant.parse("2026-01-11T00:00:00Z"), List.of(discussion)),
-                    inline);
-            assertThat(series.weeks()).containsExactly(
-                    new ActivityActionBucketDTO(Instant.parse("2026-01-05T00:00:00Z"), List.of(discussion, issued)),
-                    inline);
+            var inline = new ActivityActionBucketDTO(
+                    monday, List.of(new ActivityActionDTO(ActivityKind.CODE_COMMENTED, 21)));
+            assertThat(series.days())
+                    .containsExactly(
+                            new ActivityActionBucketDTO(Instant.parse("2026-01-10T00:00:00Z"), List.of(issued)),
+                            new ActivityActionBucketDTO(Instant.parse("2026-01-11T00:00:00Z"), List.of(discussion)),
+                            inline);
+            assertThat(series.weeks())
+                    .containsExactly(
+                            new ActivityActionBucketDTO(
+                                    Instant.parse("2026-01-05T00:00:00Z"), List.of(discussion, issued)),
+                            inline);
         }
 
         @Test
@@ -3489,9 +3494,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldOfferARepositoryOnlyForAnEventThatItShows() {
             PostgreSQLTestContainer.ownerJdbc()
-                    .update(
-                            "DELETE FROM workspace_organization WHERE workspace_id=?",
-                            workspace.getId());
+                    .update("DELETE FROM workspace_organization WHERE workspace_id=?", workspace.getId());
             recordEachKindNotShown(ada, DAY, monitored);
             assertThat(repositoryKeys()).isEmpty();
 

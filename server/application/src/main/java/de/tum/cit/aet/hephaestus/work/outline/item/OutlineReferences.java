@@ -24,6 +24,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.commonmark.node.Heading;
 import org.commonmark.node.Text;
@@ -102,7 +104,7 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                             .toList());
             var byDocument = events.stream()
                     .filter(event -> !event.at().isAfter(reader.get().now()) && allowed.containsAll(event.subjects()))
-                    .collect(java.util.stream.Collectors.groupingBy(OutlineActivityStore.Activity::id));
+                    .collect(Collectors.groupingBy(OutlineActivityStore.Activity::id));
             for (var row : rows) {
                 Long id = ids.get(row.getId());
                 if (id == null || !permitted.contains(row.getId())) continue;
@@ -190,7 +192,7 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
 
     /** Use source lines in the verified version. Never turn a title into an unverified Outline fragment. */
     static List<String> headings(String body, int line) {
-        var levels = new java.util.TreeMap<Integer, String>();
+        var levels = new TreeMap<Integer, String>();
         for (var block = MARKDOWN.parse(body).getFirstChild(); block != null; block = block.getNext()) {
             if (!(block instanceof Heading heading) || heading.getSourceSpans().isEmpty()) continue;
             if (heading.getSourceSpans().getFirst().getLineIndex() >= line) break;

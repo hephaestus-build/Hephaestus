@@ -51,9 +51,14 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
                   ORDER BY x.id FOR UPDATE OF x) held
             WHERE d.workspace_id=:workspaceId AND d.id=held.id RETURNING d.id
             """, nativeQuery = true)
-    List<Long> confirmListed(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId,
-            @Param("collectionId") String collectionId, @Param("registration") long registration,
-            @Param("generation") long generation, @Param("ids") Long[] ids, @Param("versions") Long[] versions);
+    List<Long> confirmListed(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("collectionId") String collectionId,
+            @Param("registration") long registration,
+            @Param("generation") long generation,
+            @Param("ids") Long[] ids,
+            @Param("versions") Long[] versions);
 
     boolean existsByWorkspaceIdAndId(Long workspaceId, Long id);
 
@@ -146,8 +151,12 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND r.outlineRevision=:revision AND r.deletedAt IS NULL AND d.deletedAt IS NULL
             ORDER BY CASE WHEN d.documentId=r.parentDocumentId THEN 0 ELSE 1 END,d.id
             """)
-    List<Relative> relatives(@Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId,
-            @Param("rootId") long rootId, @Param("revision") long revision, Pageable page);
+    List<Relative> relatives(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("rootId") long rootId,
+            @Param("revision") long revision,
+            Pageable page);
 
     /** Bound every parent step to the same selection. A parent has to pass the same reader and writer checks. */
     @NativeQuery("""
@@ -170,24 +179,42 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             SELECT DISTINCT id,native_id AS "nativeId",parent,title,slug,updated,archived,revision,
                     published,registration,generation,collection FROM ancestors
             """)
-    List<Reference> references(@Param("workspaceId") long workspaceId, @Param("source") Server source,
-            @Param("reader") Reader reader, @Param("ids") Collection<Long> ids);
+    List<Reference> references(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("ids") Collection<Long> ids);
 
     interface Reference {
         long getId();
+
         String getNativeId();
-        @Nullable String getParent();
-        @Nullable String getTitle();
-        @Nullable String getSlug();
-        @Nullable Instant getUpdated();
-        @Nullable Instant getArchived();
+
+        @Nullable
+        String getParent();
+
+        @Nullable
+        String getTitle();
+
+        @Nullable
+        String getSlug();
+
+        @Nullable
+        Instant getUpdated();
+
+        @Nullable
+        Instant getArchived();
+
         long getRevision();
 
         Instant getPublished();
 
         long getRegistration();
+
         long getGeneration();
-        @Nullable String getCollection();
+
+        @Nullable
+        String getCollection();
     }
 
     @NativeQuery("SELECT d.* FROM outline_document d WHERE d.workspace_id=:workspaceId AND d.id=:id " + SELECTED)
@@ -348,8 +375,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      * aggregate; coalesces an all-null/empty workspace to 0.
      */
     @Query(
-            value =
-                    "SELECT COALESCE(SUM(" + BODY_BYTES + "), 0) FROM outline_document WHERE workspace_id = :workspaceId",
+            value = "SELECT COALESCE(SUM(" + BODY_BYTES
+                    + "), 0) FROM outline_document WHERE workspace_id = :workspaceId",
             nativeQuery = true)
     long sumBodySizeByWorkspaceId(@Param("workspaceId") long workspaceId);
 
@@ -368,7 +395,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(
             value =
-                    "SELECT id, " + BODY_BYTES + " FROM outline_document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
+                    "SELECT id, " + BODY_BYTES
+                            + " FROM outline_document WHERE workspace_id = :workspaceId AND body_markdown IS NOT NULL ORDER BY last_materialized_at ASC NULLS FIRST, id ASC LIMIT :limit",
             nativeQuery = true)
     List<Object[]> findEvictionCandidates(@Param("workspaceId") long workspaceId, @Param("limit") int limit);
 

@@ -22,6 +22,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -273,12 +274,12 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
             String document,
             PageReader pages,
             String method,
-            Function<T, String> id,
+            Function<T, @Nullable String> id,
             ParameterizedTypeReference<OutlineResponse<List<T>>> response) {
         var url = resolveAndValidateServerUrl(server);
         var rows = new LinkedHashMap<String, T>();
         for (int page = 0; page < 5; page++) {
-            var params = new java.util.HashMap<String, Object>();
+            var params = new HashMap<String, Object>();
             params.put("documentId", document);
             params.put("offset", page * (PAGE_LIMIT - 1));
             params.put("limit", PAGE_LIMIT);
@@ -292,7 +293,8 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                 throw new OutlineApiException("The Outline activity page changed during the read");
             for (int i = page == 0 ? 0 : 1; i < part.size(); i++) {
                 var row = part.get(i);
-                if (row == null || id.apply(row) == null || rows.putIfAbsent(id.apply(row), row) != null)
+                var key = row == null ? null : id.apply(row);
+                if (row == null || key == null || key.isBlank() || rows.putIfAbsent(key, row) != null)
                     throw new OutlineApiException("Invalid Outline activity identifier");
             }
             if (part.size() < PAGE_LIMIT) return List.copyOf(rows.values());

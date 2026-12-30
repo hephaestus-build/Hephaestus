@@ -344,7 +344,7 @@ public class GitHubActivity {
                     .filter(issue -> Objects.equals(pull.requireRepository(), issue.getRepository())
                             && issue.getDeletedAt() == null
                             && !issue.isAuthoredTextErased())
-                    .sorted(Comparator.comparing(Issue::getNumber))
+                    .sorted(Comparator.comparingInt(Issue::getNumber))
                     .limit(LIMIT)
                     .toList();
             long repositoryItem = Objects.requireNonNull(item.parentId());
@@ -449,7 +449,7 @@ public class GitHubActivity {
         boolean original = revision.equals(comment.getOriginalCommitId());
         int line = original ? comment.getOriginalLine() : comment.getLine();
         Integer start = original ? comment.getOriginalStartLine() : comment.getStartLine();
-        if (line <= 0 || start != null && (start <= 0 || start > line)) return null;
+        if (line <= 0 || (start != null && (start <= 0 || start > line))) return null;
         return new Position(
                 comment.getPath(),
                 revision,

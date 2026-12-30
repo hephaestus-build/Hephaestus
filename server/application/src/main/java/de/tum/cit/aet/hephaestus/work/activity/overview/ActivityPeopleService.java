@@ -245,7 +245,8 @@ public class ActivityPeopleService {
         Map<Instant, List<ActivityActionDTO>> days = new LinkedHashMap<>();
         Map<Instant, List<ActivityActionDTO>> weeks = new LinkedHashMap<>();
         for (var row : queries.findActions(scope, range, person, own)) {
-            var kind = ActivityKind.of(ActivityEventType.valueOf(row.getEventType())).orElseThrow();
+            var kind = ActivityKind.of(ActivityEventType.valueOf(row.getEventType()))
+                    .orElseThrow();
             var buckets = row.getWeekly() ? weeks : days;
             buckets.computeIfAbsent(row.getBucketStart(), key -> new ArrayList<>())
                     .add(new ActivityActionDTO(kind, row.getOccurrences()));

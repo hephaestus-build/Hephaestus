@@ -472,8 +472,12 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspaceId(
                 workspaces.findById(connection.getWorkspaceId()).orElseThrow().getId());
-        WorkspaceTestFixtures.bindMonitor(monitor, WorkspaceTestFixtures.sourceId(
-                workspaces.findById(connection.getWorkspaceId()).orElseThrow().getId()));
+        WorkspaceTestFixtures.bindMonitor(
+                monitor,
+                WorkspaceTestFixtures.sourceId(workspaces
+                        .findById(connection.getWorkspaceId())
+                        .orElseThrow()
+                        .getId()));
         monitor.setNameWithOwner("course/" + suffix);
         monitor.setNativeId(suffix.equals("before") ? 1L : 2L);
         return monitors.saveAndFlush(monitor);

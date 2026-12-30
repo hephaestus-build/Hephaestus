@@ -122,7 +122,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                         AND attnum > 0 AND NOT attisdropped
                     """, String.class))
                     .containsExactlyInAnyOrder("organization_id", "workspace_id", "connection_id");
-            assertPolicies(table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY), new Policy("r", "true", null)));
+            assertPolicies(
+                    table, List.of(new Policy("*", WORKSPACE_POLICY, WORKSPACE_POLICY), new Policy("r", "true", null)));
             assertInvokerViews(table);
             return;
         }

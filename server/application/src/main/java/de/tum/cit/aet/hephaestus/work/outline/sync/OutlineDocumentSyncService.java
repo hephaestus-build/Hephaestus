@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import java.util.stream.Stream;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
@@ -38,8 +37,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -1117,7 +1118,7 @@ public class OutlineDocumentSyncService {
 
         private final Set<String> listed = new HashSet<>();
         // Limit independent comment and revision calls even on an unchanged, very large collection.
-        private final Map<Long, Listed> activity = new java.util.TreeMap<>();
+        private final Map<Long, Listed> activity = new TreeMap<>();
         private boolean checkedReader;
         private Optional<String> reader = Optional.empty();
         private int remaining;

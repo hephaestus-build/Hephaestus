@@ -35,7 +35,7 @@ public class OutlineActivityStore {
             OutlineDocumentSnapshot doc,
             Optional<List<Comment>> comments,
             Optional<List<Revision>> revisions) {
-        if (comments.isEmpty() && revisions.isEmpty()) return;
+        if (doc.version() == null || (comments.isEmpty() && revisions.isEmpty())) return;
         long workspaceId = grant.workspaceId();
         long connection = grant.connectionId();
         // confirmListed advanced the version once. Even a redaction between listing and lock invalidates this read.

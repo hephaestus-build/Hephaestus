@@ -70,7 +70,7 @@ class OutlineRelations implements WorkRelations {
                     && item.parentId() == null
                     && item.sourceId() != null
                     && connection.equals(item.connectionId())
-                    && root.sourceTool().equals(item.sourceTool())
+                    && IntegrationKind.OUTLINE.name().equals(item.sourceTool())
                     && root.kind().equals(item.kind())) targets.put(item.sourceId(), item);
         }
         if (targets.isEmpty()) return List.of();

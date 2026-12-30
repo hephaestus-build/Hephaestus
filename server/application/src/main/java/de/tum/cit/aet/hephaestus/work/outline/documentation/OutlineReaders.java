@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -67,7 +68,7 @@ public class OutlineReaders {
                 .toList();
         return choices.permittedWriters(people).stream()
                 .map(PersonCopyIdentity::subject)
-                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public record Reader(List<String> subjects, Instant since, Instant now, long lifecycle, long credential) {}

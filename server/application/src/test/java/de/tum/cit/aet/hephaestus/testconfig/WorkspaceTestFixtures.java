@@ -324,7 +324,8 @@ public final class WorkspaceTestFixtures {
                 ON CONFLICT (type,server_url) DO NOTHING
                 """, connectionId, monitor.getWorkspaceId());
         monitor.setConnectionId(connectionId);
-        monitor.setProviderId(Objects.requireNonNull(jdbc.queryForObject("""
+        monitor.setProviderId(
+                Objects.requireNonNull(jdbc.queryForObject("""
                 SELECT p.id FROM connection c JOIN identity_provider p ON p.type=c.kind AND p.server_url=c.server_url
                 WHERE c.id=? AND c.workspace_id=?
                 """, Long.class, connectionId, monitor.getWorkspaceId())));

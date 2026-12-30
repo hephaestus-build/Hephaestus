@@ -38,7 +38,8 @@ class RepositorySourceQuery implements RepositorySources {
                 .flatMap(provider -> catalog.sourceKinds().stream()
                         .filter(kind -> catalog.connectableKinds().contains(kind))
                         .filter(kind -> kind.providerType() == provider.type())
-                        .map(kind -> new Registration(kind, provider.serverUrl(), catalog.publicRepositoryProvesAccess(kind)))
+                        .map(kind -> new Registration(
+                                kind, provider.serverUrl(), catalog.publicRepositoryProvesAccess(kind)))
                         .findFirst());
     }
 

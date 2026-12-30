@@ -422,7 +422,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
         return new Contributor(row.person(page), row.kind());
     }
 
-    @Query(value = PUBLIC_PEOPLE + """
+    @Query(
+            value = PUBLIC_PEOPLE + """
         SELECT u.id, u.provider_id, u.login, u.name, u.avatar_url, u.html_url, false AS bot, false AS classified
         FROM "user" u WHERE u.id IN (SELECT id FROM public_people) AND lower(u.login) = lower(:login)
           AND EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
@@ -430,7 +431,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
               AND r.provider_id = u.provider_id AND e.repository_id IN (:#{#scope.repositoryIds()})
               AND""" + PUBLISHED + " AND " + OWNED_EVENT + PUBLIC_REPOSITORY_FILTER + """
           ) ORDER BY u.id LIMIT 2
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     List<ContributorRow> findPublicContributor(@Param("scope") ActivityScope scope, @Param("login") String login);
 
     @Query(value = """
@@ -554,7 +556,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     }
 
     /** Who acted in the period: reading the actors of all time costs more than the timeline itself. */
-    @Query(value = "WITH " + HIDDEN_ACTORS + """
+    @Query(
+            value = "WITH " + HIDDEN_ACTORS + """
         SELECT u.id FROM "user" u
         WHERE u.type = 'USER' AND u.id""" + NOT_HIDDEN + """
             AND NOT EXISTS (SELECT 1 FROM activity_automation a
@@ -565,7 +568,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                 WHERE e.workspace_id = :#{#scope.workspaceId()} AND e.actor_id = u.id AND""" + SHOWN + " AND " + OWNED_EVENT + """
                     AND e.repository_id IN (:#{#scope.repositoryIds()}) AND r.provider_id = u.provider_id
                     AND e.occurred_at >= :#{#range.from()} AND e.occurred_at < :#{#range.to()})
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     List<Long> findActorIds(@Param("scope") ActivityScope scope, @Param("range") TimeRange range);
 
     /** The repositories in which Hephaestus stores work of {@code :person}. */

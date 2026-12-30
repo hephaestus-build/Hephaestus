@@ -133,8 +133,7 @@ public class WorkspaceRepositoryMonitorsAdapter
         monitor.setNativeId(nativeId);
         if (workspaces.find(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
         monitor.setWorkspaceId(workspaceId);
-        long providerId = locks
-                .lockProviderId(workspaceId, connectionId)
+        long providerId = locks.lockProviderId(workspaceId, connectionId)
                 .orElseThrow(() -> new EntityNotFoundException("Repository source", connectionId));
         monitor.setConnectionId(connectionId);
         monitor.setProviderId(providerId);
@@ -164,9 +163,10 @@ public class WorkspaceRepositoryMonitorsAdapter
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void clear(long workspaceId, @Nullable Long connectionId) {
-        monitors.deleteAll(connectionId == null
-                ? monitors.findByWorkspaceId(workspaceId)
-                : monitors.findByWorkspaceIdAndConnectionId(workspaceId, connectionId));
+        monitors.deleteAll(
+                connectionId == null
+                        ? monitors.findByWorkspaceId(workspaceId)
+                        : monitors.findByWorkspaceIdAndConnectionId(workspaceId, connectionId));
         monitors.flush();
     }
 

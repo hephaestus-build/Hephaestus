@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
-import java.util.Arrays;
 import com.slack.api.model.Message;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
