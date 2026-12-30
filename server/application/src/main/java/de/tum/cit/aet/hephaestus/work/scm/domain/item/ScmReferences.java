@@ -90,6 +90,14 @@ public class ScmReferences {
             return Map.copyOf(selected);
         }
 
+        /** The tool of each connected server, also of a server that several connections share. */
+        public Map<Long, IntegrationKind> kinds() {
+            return sources.entrySet().stream()
+                    .collect(Collectors.toUnmodifiableMap(
+                            Map.Entry::getKey,
+                            entry -> entry.getValue().values().iterator().next().kind()));
+        }
+
         public Set<Long> connectionIds() {
             return sources.values().stream()
                     .flatMap(group -> group.keySet().stream())
