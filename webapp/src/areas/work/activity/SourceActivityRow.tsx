@@ -1,7 +1,7 @@
 import type { VisibleReference } from "@/api/types.gen";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { ItemContent } from "@/components/ui/item";
-import { refText } from "@/integrations/items/ladder";
+import { placeName, refText } from "@/integrations/items/ladder";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 import { ActivityTimelineFrame, type ActivityTimelineFrameProps } from "./ActivityTimeline";
@@ -50,7 +50,11 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 			title={
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
-						<WorkRowContent reference={reference} inPlace={inPlace} captions={[]} />
+						<WorkRowContent
+							reference={reference}
+							inPlace={inPlace || placeName(reference) === undefined}
+							captions={[]}
+						/>
 					</ItemContent>
 					<LinkedWorkAction
 						item={{ itemId: item.itemId, hasLinkedWork: item.hasLinkedWork, work: { reference } }}

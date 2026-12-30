@@ -288,6 +288,10 @@ export function ActivityTimelineRow({
 		isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined,
 	);
 	const { events, omitted, cutoff } = timelineRow(item, grammar);
+	const latestKind = item.occurrences[0]?.kind;
+	const showsAuthor =
+		(latestKind === "ISSUE_OPENED" || latestKind === "PULL_REQUEST_OPENED") &&
+		events[0]?.actor?.id === work?.author?.id;
 	return (
 		<ActivityTimelineFrame
 			{...props}
@@ -304,7 +308,7 @@ export function ActivityTimelineRow({
 							<WorkRowContent
 								inPlace={inPlace}
 								reference={work.reference}
-								author={work.author}
+								author={showsAuthor ? undefined : work.author}
 								captions={[]}
 							/>
 						)}

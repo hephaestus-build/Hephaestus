@@ -564,25 +564,54 @@ const channel = exampleReference({
 	id: "51",
 	nativeLabel: "#maps",
 });
+const collection = exampleReference({
+	provider: notes.origin.provider,
+	sourceKey: notes.origin.sourceKey,
+	kind: "docs.collection",
+	id: "52",
+	title: "Field notes",
+});
 function eventItem(
 	reference: SourceActivity["reference"],
 	kind: string,
+	day: number,
 	hour: number,
 ): SourceActivity {
-	const occurredAt = new Date(2026, 8, 24, hour);
+	const occurredAt = new Date(2026, 8, day, hour);
+	const actor = exampleReference({
+		provider: reference.origin.provider,
+		sourceKey: reference.origin.sourceKey,
+		kind: "person",
+		id: "31",
+		title: "Ari Rowan",
+	});
 	return {
 		reference,
 		itemId: reference.id,
 		lastOccurredAt: occurredAt,
 		hasLinkedWork: false,
 		omitted: 0,
-		occurrences: [{ kind, occurredAt }],
+		occurrences: [{ kind, occurredAt, actor }],
 	};
 }
+const replies = eventItem({ ...thread, place: channel }, "REPLIED", 26, 18);
 const sourceItems = [
-	eventItem(notes, "PUBLISHED", 13),
-	eventItem({ ...thread, place: channel }, "REPLIED", 18),
-	eventItem(board, "SUBMITTED", 15),
+	eventItem({ ...notes, place: collection }, "PUBLISHED", 22, 13),
+	{
+		...replies,
+		omitted: 3,
+		occurrences: [
+			...replies.occurrences,
+			{ kind: "REPLIED", occurredAt: new Date(2026, 8, 25, 11) },
+			{ kind: "REPLIED", occurredAt: new Date(2026, 8, 23, 11) },
+		],
+	},
+	eventItem(
+		{ ...board, noun: { one: "FigJam board", many: "FigJam boards" } },
+		"SUBMITTED",
+		24,
+		15,
+	),
 ];
 
 export const ConnectedWork = meta.story({
@@ -594,7 +623,11 @@ export const ConnectedWork = meta.story({
 		await expect(groups[1]).toHaveAccessibleName(/hephaestus-build/u);
 		await expect(groups[2]).toHaveAccessibleName(/Figma/u);
 		await expect(groups[3]).toHaveAccessibleName(/aet\/pipelines/u);
-		await expect(groups[4]).toHaveAccessibleName(/Outline/u);
+		await expect(groups[4]).toHaveAccessibleName(/Field notes/u);
+		await expect(canvas.getAllByText("Ada Lovelace")).toHaveLength(5);
+		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
+		await expect(canvas.getByText("Chen Wei")).toBeVisible();
+		await expect(canvas.getByText(/3 omitted/u)).toBeVisible();
 		await expect(
 			await canvas.findByRole("button", { name: /Where did the stops go.*Replied/u }),
 		).toBeVisible();
