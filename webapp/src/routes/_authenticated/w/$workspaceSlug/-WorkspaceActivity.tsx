@@ -57,7 +57,7 @@ import {
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
-import { overviewFromReads } from "@/areas/work/overview/overview-reads";
+import { countsOfSources, overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPage";
 import { groupLink } from "@/areas/work/work-pages";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -162,8 +162,8 @@ export function WorkspaceActivity() {
 	const workOverview = overviewFromReads({
 		period: { label: periodLabel(period), previous: capitalise(previousPeriodName(period) ?? "") },
 		people: ready,
-		summary: overviewReads?.summary.data,
-		year: overviewReads?.year.data,
+		summary: countsOfSources(overviewReads?.summary.data, selection.otherSources),
+		year: countsOfSources(overviewReads?.year.data, selection.otherSources),
 		activityLabel: (tool, kind) => {
 			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 			return noun === undefined ? undefined : capitalise(noun);

@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
 import { activityPeople, storyWorld } from "@/stories/world/world-api";
 
 import {
+	countsOfSources,
 	coverageOf,
 	measuresOf,
 	newcomersOf,
@@ -196,5 +197,47 @@ describe("yearsOf", () => {
 			current: { ...SUMMARY.current, counts: [count("SLACK", "unnamed", "2026-12-02", 1)] },
 		};
 		expect(yearsOf(unnamed, label)).toStrictEqual([]);
+	});
+});
+
+/** A count of one source of a tool that has two of them. */
+const fromSource = (sourceKey: string, value: number): SourceActivityCount => ({
+	...count("SLACK", "REPLIED", "2026-12-02", value),
+	origin: { provider: "SLACK", name: "Slack", sourceKey },
+});
+
+describe("countsOfSources", () => {
+	const answer: SourceActivitySummary = {
+		current: {
+			from: day("2026-12-01"),
+			to: day("2026-12-04"),
+			counts: [fromSource("slack:T1", 4), fromSource("slack:T2", 9)],
+		},
+		previous: {
+			from: day("2026-11-28"),
+			to: day("2026-12-01"),
+			counts: [fromSource("slack:T1", 2), fromSource("slack:T2", 5)],
+		},
+	};
+
+	it("keeps the counts of a source and drops those of another source of the same tool", () => {
+		const kept = countsOfSources(answer, ["slack:T2"]);
+		expect(kept?.current.counts.map((row) => row.count)).toStrictEqual([9]);
+		expect(kept?.previous?.counts.map((row) => row.count)).toStrictEqual([5]);
+		// The tool still has a row, with the counts of the source that stayed only.
+		assert(kept);
+		const [replies] = measuresOf(kept, (_, kind) => kind);
+		expect(replies?.total).toBe(9);
+		expect(replies?.previous).toBe(5);
+	});
+
+	it("keeps the days of the answer when no source of it remains", () => {
+		const kept = countsOfSources(answer, []);
+		expect(kept?.current).toStrictEqual({ ...answer.current, counts: [] });
+		expect(kept?.previous?.counts).toStrictEqual([]);
+	});
+
+	it("has nothing for a read without an answer", () => {
+		expect(countsOfSources(undefined, ["slack:T1"])).toBeUndefined();
 	});
 });
