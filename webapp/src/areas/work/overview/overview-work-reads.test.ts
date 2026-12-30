@@ -2,20 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import type { VisibleReference } from "@/api/types.gen";
 
+import type {
+	WorkCountGroup,
+	WorkCounts,
+	WorkDurations,
+	WorkItem as WorkReadItem,
+	WorkItemPage,
+} from "@/areas/work/work-reads";
 import {
 	attentionFromCounts,
 	flowFromReads,
 	openWorkFromLanes,
 	placeRowsFromCounts,
 	reviewingFromCounts,
+	waitingForReviewFromCounts,
 } from "./overview-work-reads";
-import type {
-	WorkCountGroup,
-	WorkCounts,
-	WorkDurations,
-	WorkItemPage,
-	WorkReadItem,
-} from "./work-reads";
 
 const AS_OF = new Date("2026-12-30T16:20:00Z");
 const PULL_REQUEST = { one: "pull request", many: "pull requests" };
@@ -53,15 +54,22 @@ const item = (id: string, openedAt: string | undefined, title = `Change ${id}`):
 	people: [],
 	openedAt: openedAt === undefined ? undefined : new Date(openedAt),
 });
-const page = (content: WorkReadItem[]): WorkItemPage => ({ content, asOf: AS_OF });
+const page = (content: WorkReadItem[]): WorkItemPage => ({ content });
 
-const failedChecks = (provider: string) =>
-	({ GITLAB: "Pipeline failed" })[provider] ?? "Checks failing";
+const sections = (provider: string) =>
+	({
+		GITHUB: { requests: "Review requests", changes: "Changes requested", failed: "Failing checks" },
+		GITLAB: {
+			requests: "Review requests",
+			changes: "Changes requested",
+			failed: "Failed pipelines",
+		},
+	})[provider];
 
 describe("attentionFromCounts", () => {
 	const mine = "kind=scm.pull_request&person=me&role=author";
 
-	it("gives one entry per state and tool, with the count's query and the earliest opening", () => {
+	it("gives one entry per section and tool, with the tool's title, the count's query and the earliest opening", () => {
 		const oldest = new Date("2026-12-20T09:12:00Z");
 		const attention = attentionFromCounts(
 			{
@@ -74,11 +82,11 @@ describe("attentionFromCounts", () => {
 				]),
 				failedChecks: counts([group({ tool: "gitlab" }, 3, `${mine}&tool=gitlab&waits=checks`)]),
 			},
-			failedChecks,
+			sections,
 		);
 		expect(attention).toStrictEqual([
 			{
-				key: "review-requests-GITHUB",
+				key: "requests-GITHUB",
 				label: "Review requests",
 				count: 7,
 				oldest,
@@ -87,7 +95,7 @@ describe("attentionFromCounts", () => {
 				query: "tool=GITHUB&waits=review&waitsFor=me",
 			},
 			{
-				key: "review-requests-GITLAB",
+				key: "requests-GITLAB",
 				label: "Review requests",
 				count: 2,
 				oldest: undefined,
@@ -96,7 +104,7 @@ describe("attentionFromCounts", () => {
 				query: "tool=gitlab&waits=review&waitsFor=me",
 			},
 			{
-				key: "changes-requested-GITHUB",
+				key: "changes-GITHUB",
 				label: "Changes requested",
 				count: 1,
 				oldest: undefined,
@@ -105,8 +113,8 @@ describe("attentionFromCounts", () => {
 				query: `${mine}&tool=GITHUB&waits=author`,
 			},
 			{
-				key: "checks-failing-GITLAB",
-				label: "Pipeline failed",
+				key: "failed-GITLAB",
+				label: "Failed pipelines",
 				count: 3,
 				oldest: undefined,
 				provider: "GITLAB",
@@ -122,21 +130,83 @@ describe("attentionFromCounts", () => {
 			changesRequested: counts([]),
 			failedChecks: counts([]),
 		};
-		expect(attentionFromCounts(nothing, failedChecks)).toStrictEqual([]);
+		expect(attentionFromCounts(nothing, sections)).toStrictEqual([]);
 	});
 
-	it("leaves out a state that a tool counts as zero", () => {
+	it("leaves out a section that a tool counts as zero", () => {
 		const attention = attentionFromCounts(
 			{
 				reviewRequests: counts([group({ tool: "GITHUB" }, 0, "waits=review")]),
 				changesRequested: counts([group({ tool: "GITHUB" }, 2, "waits=author")]),
 				failedChecks: counts([]),
 			},
-			failedChecks,
+			sections,
 		);
-		expect(attention.map(({ key, count }) => [key, count])).toStrictEqual([
-			["changes-requested-GITHUB", 2],
-		]);
+		expect(attention.map(({ key, count }) => [key, count])).toStrictEqual([["changes-GITHUB", 2]]);
+	});
+	it("has no entry for a tool that declares no review sections", () => {
+		const attention = attentionFromCounts(
+			{
+				reviewRequests: counts([group({ tool: "OUTLINE" }, 4, "waits=review")]),
+				changesRequested: counts([]),
+				failedChecks: counts([]),
+			},
+			sections,
+		);
+		expect(attention).toStrictEqual([]);
+	});
+});
+
+const title = (provider: string) =>
+	({ GITHUB: "Pull requests", GITLAB: "Merge requests" })[provider];
+
+describe("waitingForReviewFromCounts", () => {
+	it("gives one lane per tool under the tool's word, with the count's query and the rows of its page", () => {
+		const openedAt = "2026-12-20T09:12:00Z";
+		const waiting = waitingForReviewFromCounts({
+			counts: counts([
+				group({ tool: "github" }, 14, "tool=github&waits=review"),
+				group({ tool: "gitlab" }, 3, "tool=gitlab&waits=review"),
+				// A tool that waits for nothing and a tool without a word for its requests have no lane.
+				group({ tool: "bitbucket" }, 0, "tool=bitbucket&waits=review"),
+				group({ tool: "outline" }, 2, "tool=outline&waits=review"),
+			]),
+			pages: { GITHUB: page([item("8396", openedAt, "Work reads like the tool")]) },
+			title,
+		});
+		expect(waiting).toStrictEqual({
+			axis: "Open for",
+			query: "all",
+			lanes: [
+				{
+					key: "GITHUB",
+					label: "Pull requests",
+					provider: "GITHUB",
+					count: 14,
+					query: "tool=github&waits=review",
+					items: [
+						{
+							key: "8396",
+							label: "#8396 Work reads like the tool",
+							since: new Date(openedAt),
+							reference: reference("#8396", "Work reads like the tool"),
+						},
+					],
+				},
+				{
+					key: "GITLAB",
+					label: "Merge requests",
+					provider: "GITLAB",
+					count: 3,
+					query: "tool=gitlab&waits=review",
+					items: [],
+				},
+			],
+		});
+	});
+
+	it("is absent when no request waits for a review", () => {
+		expect(waitingForReviewFromCounts({ counts: counts([]), pages: {}, title })).toBeUndefined();
 	});
 });
 
@@ -179,6 +249,7 @@ describe("openWorkFromLanes", () => {
 			title: "Open pull requests",
 			provider: "GITHUB",
 			axis: "Open for",
+			query: "all",
 			lanes: [
 				{
 					key: "review",
@@ -236,7 +307,7 @@ describe("openWorkFromLanes", () => {
 });
 
 const durations = (
-	measure: string,
+	measure: WorkDurations["measure"],
 	n: number,
 	median?: number,
 	quartiles?: { lower: number; upper: number },
@@ -446,16 +517,10 @@ describe("placeRowsFromCounts", () => {
 			),
 			open: counts([group({ place: app }, 12, "o"), group({ place: quiet }, 1, "o")]),
 			reviewRequested: counts([group({ place: app }, 4, "r")]),
-			latest: counts([
-				group({ place: app }, 40, "l", { latest, people: 6 }),
-				group({ place: docs }, 2, "l"),
-			]),
+			latest: counts([group({ place: app }, 40, "l", { latest }), group({ place: docs }, 2, "l")]),
 		});
 		expect([...rows]).toStrictEqual([
-			[
-				app,
-				{ weeks: [3, 0, 5], open: 12, reviewRequested: 4, lastActivityAt: latest, peopleCount: 6 },
-			],
+			[app, { weeks: [3, 0, 5], open: 12, reviewRequested: 4, lastActivityAt: latest }],
 			[docs, { weeks: [0, 1, 0], open: 0, reviewRequested: 0, lastActivityAt: undefined }],
 			[quiet, { weeks: [0, 0, 0], open: 1, reviewRequested: 0 }],
 		]);

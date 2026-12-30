@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { workspacePeopleState } from "@/areas/work/activity/workspace-people";
@@ -93,6 +93,14 @@ export const Workspace = meta.story({
 		await expect(opened).toHaveBeenCalledWith(
 			"list:kind=github.pull_request&waits=review&waitsFor=me",
 		);
+		// One lane per tool, and one list of all of them.
+		const waiting = canvas.getByRole("list", { name: "Waiting for review" });
+		await expect(within(waiting).getByText("Pull requests")).toBeVisible();
+		await expect(within(waiting).getByText("Merge requests")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Show all waiting for review" }));
+		await expect(opened).toHaveBeenLastCalledWith(
+			"list:kind=scm.pull_request&state=open&waits=review",
+		);
 	},
 });
 
@@ -152,8 +160,8 @@ export const LargeWorkspace = meta.story({
 export const InALevel = meta.story({
 	args: {
 		state: { status: "ready", overview: worldOverview(WORLD, { placeId: REPOSITORY }) },
-		density: "level",
-		children: (
+		view: "level",
+		openWork: (
 			<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
 				Pull requests of this repository
 			</p>
@@ -166,6 +174,27 @@ export const InALevel = meta.story({
 			</div>
 		),
 	],
+});
+
+/** The reader's own view: what needs them, their open work from the page, the year and the trends. */
+export const Yours = meta.story({
+	args: {
+		view: "yours",
+		openWork: (
+			<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+				Your open work
+			</p>
+		),
+		trends: (
+			<p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+				Your trends
+			</p>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Review requests" })).toBeVisible();
+		await expect(canvas.queryByRole("heading", { name: /^Open pull requests/u })).toBeNull();
+	},
 });
 
 /** A workspace with no work yet: the period, and no block. */

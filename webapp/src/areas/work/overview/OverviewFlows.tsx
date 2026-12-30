@@ -88,6 +88,32 @@ function Flow({
 					{capitalise(flow.noun.many)}
 				</TableHead>
 			</TableRow>
+			{flow.stages !== undefined && flow.stages.length > 0 && (
+				<TableRow variant="static">
+					<TableCell colSpan={5}>
+						<ul className="flex flex-wrap gap-x-8 gap-y-1">
+							{flow.stages.map((stage) => (
+								<li key={stage.key} className="flex items-baseline gap-2">
+									<span className="text-muted-foreground">{stage.label}</span>
+									<span className="font-semibold tabular-nums">
+										<InlineLink
+											tone="inherit"
+											render={stage.count > 0 ? listLink?.(stage.query) : undefined}
+										>
+											{formatNumber(stage.count)}
+										</InlineLink>
+									</span>
+									{stage.before !== undefined && (
+										<span className="text-xs text-muted-foreground tabular-nums">
+											{previous} {formatNumber(stage.before)}
+										</span>
+									)}
+								</li>
+							))}
+						</ul>
+					</TableCell>
+				</TableRow>
+			)}
 			{rows.length === 0 && (
 				<TableRow variant="static">
 					<TableCell colSpan={5} className="text-muted-foreground">

@@ -48,10 +48,20 @@ export interface OverviewFact {
 	query?: string;
 }
 
-/** Something that waits for the reader, by its state in the tool: "Review requested". */
+/** The titles of a tool's review sections, as its declaration gives them (`reviewSections`). */
+export interface ReviewSectionTitles {
+	/** "Review requests" */
+	requests: string;
+	/** "Changes requested" */
+	changes: string;
+	/** "Failing checks", "Failed pipelines" */
+	failed: string;
+}
+
+/** Something that waits for the reader, under the title of its section in the tool. */
 export interface OverviewAttention {
 	key: string;
-	/** The state as the tool says it: "Review requested", "Changes requested", "Checks failing". */
+	/** The title of the section, from the tool's declaration: "Review requests", "Failing checks". */
 	label: string;
 	count: number;
 	/** The read gave only its first page, so there are more than `count`. */
@@ -77,9 +87,9 @@ export interface OverviewLaneItem extends WaitingItem {
 
 export interface OverviewLane extends Omit<WaitingLane, "items"> {
 	items: readonly OverviewLaneItem[];
-	/** How many the lane holds, where the read gave only its first rows. Left out, the items are all of them. */
-	count?: number;
 	query: string;
+	/** The tool of the lane, for its mark, where the lane has no icon of its own. */
+	provider?: string;
 }
 
 /** The open work of one kind of one tool, by its state there and by how long it is open. */
@@ -96,6 +106,21 @@ export interface OverviewOpenWork {
 	lanes: readonly OverviewLane[];
 	/** What the axis measures: "Open for". */
 	axis: string;
+	/** The filter of the list of all of them, behind "Show all". */
+	query?: string;
+}
+
+/**
+ * The open requests that wait for a review, by how long. It is about the requests, never about a
+ * person: no lane, no row and no number names a reviewer.
+ */
+export interface OverviewWaitingForReview {
+	/** One lane per tool, under the tool's own word for its requests: "Pull requests", "Merge requests". */
+	lanes: readonly OverviewLane[];
+	/** What the axis measures: "Open for". */
+	axis: string;
+	/** The filter of the list of all of them, behind "Show all". */
+	query: string;
 }
 
 /** One step on the way to the merge, by its standard name: "Time to first review". */
@@ -282,6 +307,8 @@ export interface WorkOverviewData {
 	/** What waits for the reader. */
 	attention?: readonly OverviewAttention[];
 	since?: OverviewSince;
+	/** Waiting for review: the open requests of every tool that wait for a review. */
+	waitingForReview?: OverviewWaitingForReview;
 	/** Open pull requests, open merge requests: one entry per kind of one tool. */
 	openWork?: readonly OverviewOpenWork[];
 	/** Review results: what the reviews of Hephaestus found. */
@@ -295,7 +322,7 @@ export interface WorkOverviewData {
 	newcomers?: { rows: readonly OverviewNewcomer[]; total?: { count: number; period: string } };
 	releases?: OverviewReleases;
 	/** "Contributions in the last year", or for a shorter history its true length, and one calendar per tool. */
-	years?: { title: string; tools: readonly OverviewYear[] };
+	years?: { tools: readonly OverviewYear[] };
 	/** Repositories, projects, channels, collections, teams: one table per kind that the scope holds. */
 	places?: readonly OverviewPlaceTable[];
 }

@@ -213,6 +213,33 @@ export const DenseLanes = meta.story({
 	},
 });
 
+/**
+ * A read gives the oldest rows of a long lane. The lane says how many it holds, and that the
+ * picture shows only the oldest of them.
+ */
+export const OldestOfMore = meta.story({
+	args: {
+		lanes: [
+			{
+				...lane(
+					"review",
+					"Review requested",
+					GitPullRequestIcon,
+					items("review", 50, 20 * DAY, 400 * DAY, 29),
+				),
+				count: 214,
+			},
+			lane("approved", "Approved", CheckIcon, items("approved", 4, 30 * MINUTE, 3 * DAY, 7)),
+		],
+	},
+	play: async ({ canvas }) => {
+		const [review, approved] = canvas.getAllByRole("listitem");
+		await expect(review).toHaveTextContent(/Review requested\s*214/u);
+		await expect(review).toHaveTextContent("Shows the oldest 50");
+		await expect(approved).not.toHaveTextContent("Shows the oldest");
+	},
+});
+
 /** A lane with one item has no typical age to mark. An empty lane keeps its row and opens nothing. */
 export const OneItemAndNone = meta.story({
 	args: {

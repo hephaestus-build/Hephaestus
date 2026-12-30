@@ -60,39 +60,46 @@ const label = (_provider: string, kind: string) =>
 		"document.updated": "Documents updated",
 	})[kind];
 
-const failedChecks = (provider: string) =>
-	({ GITLAB: "Pipeline failed" })[provider] ?? "Checks failing";
+const sections = (provider: string) =>
+	({
+		GITHUB: { requests: "Review requests", changes: "Changes requested", failed: "Failing checks" },
+		GITLAB: {
+			requests: "Review requests",
+			changes: "Changes requested",
+			failed: "Failed pipelines",
+		},
+	})[provider];
 
 describe("attentionOf", () => {
 	it("counts what the page's own grouping says needs the reader", () => {
 		const groups = groupOpenWork(OPEN_WORK);
-		const attention = attentionOf(OPEN_WORK, failedChecks);
+		const attention = attentionOf(OPEN_WORK, sections);
 		expect(attention.map(({ key, count: n }) => [key, n])).toStrictEqual([
-			["review-requests", groups["review-requested"].length],
-			["changes-requested", 1],
-			["checks-failing-GITHUB", 1],
+			["requests-GITHUB", groups["review-requested"].length],
+			["changes-GITHUB", 1],
+			["failed-GITHUB", 1],
 		]);
 		expect(groups["review-requested"].length).toBeLessThan(OPEN_WORK.reviewRequests.content.length);
 	});
 
 	it("has no entry when nothing asks anything of the reader", () => {
-		expect(attentionOf(NOTHING_OPEN, failedChecks)).toStrictEqual([]);
-		expect(attentionOf(ONLY_WAITING, failedChecks)).toStrictEqual([]);
+		expect(attentionOf(NOTHING_OPEN, sections)).toStrictEqual([]);
+		expect(attentionOf(ONLY_WAITING, sections)).toStrictEqual([]);
 	});
 
 	it("says that there are more when the read gave only its first page", () => {
-		expect(attentionOf(MANY_REVIEW_REQUESTS, failedChecks)).toMatchObject([
-			{ key: "review-requests", count: 8, more: true },
+		expect(attentionOf(MANY_REVIEW_REQUESTS, sections)).toMatchObject([
+			{ key: "requests-GITHUB", count: 8, more: true },
 		]);
 	});
 
-	it("keeps GitLab's word for a red pipeline", () => {
-		expect(attentionOf(GITLAB_OPEN_WORK, failedChecks).map(({ label: text }) => text)).toContain(
-			"Pipeline failed",
+	it("gives each tool the title of its own section", () => {
+		expect(attentionOf(GITLAB_OPEN_WORK, sections).map(({ label: text }) => text)).toContain(
+			"Failed pipelines",
 		);
-		expect(
-			attentionOf(GITLAB_OPEN_WORK, failedChecks).map(({ label: text }) => text),
-		).not.toContain("Checks failing");
+		expect(attentionOf(GITLAB_OPEN_WORK, sections).map(({ label: text }) => text)).not.toContain(
+			"Failing checks",
+		);
 	});
 });
 
@@ -157,7 +164,7 @@ describe("overviewFromReads", () => {
 			openWork: NOTHING_OPEN,
 			summary: { current: { from: day("2026-12-01"), to: day("2026-12-04"), counts: [] } },
 			activityLabel: label,
-			failedChecksLabel: failedChecks,
+			reviewSections: sections,
 		});
 		expect(overview).toStrictEqual({
 			period: {

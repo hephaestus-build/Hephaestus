@@ -1,6 +1,13 @@
 import { MIN_FOR_MEDIAN } from "@/components/patterns/metrics/age-scale";
 
 import type {
+	WorkCountGroup,
+	WorkCounts,
+	WorkDurationGroup,
+	WorkDurations,
+	WorkItemPage,
+} from "@/areas/work/work-reads";
+import type {
 	Noun,
 	OverviewAttention,
 	OverviewFlow,
@@ -8,14 +15,9 @@ import type {
 	OverviewLaneItem,
 	OverviewOpenWork,
 	OverviewReviewing,
+	OverviewWaitingForReview,
+	ReviewSectionTitles,
 } from "./work-overview";
-import type {
-	WorkCountGroup,
-	WorkCounts,
-	WorkDurationGroup,
-	WorkDurations,
-	WorkItemPage,
-} from "./work-reads";
 
 const DAY_MS = 24 * 3_600_000;
 /** The counts read gives at most this many groups, largest first. An answer that long may be cut. */
@@ -54,29 +56,29 @@ export interface AttentionCounts {
 }
 
 /**
- * What waits for the reader, one entry per state and tool, because two tools never add up. The
- * count's own query is the link, and `oldest` is the earliest opening. A state with nothing has no
- * entry.
+ * What waits for the reader, one entry per section and tool, because two tools never add up. The
+ * title is the tool's own, the count's own query is the link, and `oldest` is the earliest
+ * opening. A section with nothing and a tool that declares no review sections have no entry.
  */
 export function attentionFromCounts(
 	{ reviewRequests, changesRequested, failedChecks }: AttentionCounts,
-	/** A tool's own words for a request whose checks failed: "Checks failing", "Pipeline failed". */
-	failedChecksLabel: (provider: string) => string,
+	reviewSections: (provider: string) => ReviewSectionTitles | undefined,
 ): OverviewAttention[] {
-	const states: { key: string; counts: WorkCounts; label: (provider: string) => string }[] = [
-		{ key: "review-requests", counts: reviewRequests, label: () => "Review requests" },
-		{ key: "changes-requested", counts: changesRequested, label: () => "Changes requested" },
-		{ key: "checks-failing", counts: failedChecks, label: failedChecksLabel },
-	];
+	const sections = [
+		{ key: "requests", counts: reviewRequests },
+		{ key: "changes", counts: changesRequested },
+		{ key: "failed", counts: failedChecks },
+	] as const;
 	const entries: OverviewAttention[] = [];
-	for (const state of states) {
-		for (const { by, count, oldest } of state.counts.groups) {
+	for (const section of sections) {
+		for (const { by, count, oldest } of section.counts.groups) {
 			// The contract names a tool by its code in capitals, whatever case the read writes.
 			const provider = by.tool?.toUpperCase();
-			if (provider !== undefined && count.count > 0) {
+			const titles = provider === undefined ? undefined : reviewSections(provider);
+			if (provider !== undefined && titles !== undefined && count.count > 0) {
 				entries.push({
-					key: `${state.key}-${provider}`,
-					label: state.label(provider),
+					key: `${section.key}-${provider}`,
+					label: titles[section.key],
 					count: count.count,
 					oldest,
 					provider,
@@ -87,6 +89,62 @@ export function attentionFromCounts(
 		}
 	}
 	return entries;
+}
+
+/** The rows of a page as the items of a lane. A row without its opening has no place on the axis. */
+function laneItemsOf(page: WorkItemPage | undefined): OverviewLaneItem[] {
+	const items: OverviewLaneItem[] = [];
+	for (const { id, reference, openedAt } of page?.content ?? []) {
+		if (openedAt !== undefined) {
+			const name = [reference.nativeLabel, reference.title]
+				.filter((part) => part !== undefined)
+				.join(" ");
+			items.push({
+				key: id,
+				label: name === "" ? reference.noun.one : name,
+				since: openedAt,
+				reference,
+			});
+		}
+	}
+	return items;
+}
+
+export interface WaitingForReviewReads {
+	/** `kind=scm.pull_request&waits=review&by=tool` */
+	counts: WorkCounts;
+	/** The first rows of each tool by its code in capitals, oldest opening first: `tool=…&kind=scm.pull_request&waits=review&sort=openedAt&size=50`. */
+	pages: Readonly<Partial<Record<string, WorkItemPage>>>;
+	/** A tool's own word for its requests: "Pull requests", "Merge requests". A tool without one has no lane. */
+	title: (provider: string) => string | undefined;
+}
+
+/**
+ * The open requests that wait for a review, one lane per tool, because two tools never add up. A
+ * lane holds as many as its group counts, also when its page gave fewer rows. The total's own
+ * query is the list of all of them. Without a request that waits there is no block.
+ */
+export function waitingForReviewFromCounts({
+	counts,
+	pages,
+	title,
+}: WaitingForReviewReads): OverviewWaitingForReview | undefined {
+	const lanes: OverviewLane[] = [];
+	for (const { by, count } of counts.groups) {
+		const provider = by.tool?.toUpperCase();
+		const label = provider === undefined ? undefined : title(provider);
+		if (provider !== undefined && label !== undefined && count.count > 0) {
+			lanes.push({
+				key: provider,
+				label,
+				provider,
+				items: laneItemsOf(pages[provider]),
+				count: count.count,
+				query: count.query,
+			});
+		}
+	}
+	return lanes.length === 0 ? undefined : { lanes, axis: "Open for", query: counts.total.query };
 }
 
 export interface OpenWorkReads {
@@ -133,24 +191,15 @@ export function openWorkFromLanes({
 		if (group === undefined || group.count.count === 0) {
 			continue;
 		}
-		const items: OverviewLaneItem[] = [];
-		for (const { id, reference, openedAt } of pages[lane]?.content ?? []) {
-			// A row without its opening has no place on the axis. The lane still counts it.
-			if (openedAt !== undefined) {
-				const name = [reference.nativeLabel, reference.title]
-					.filter((part) => part !== undefined)
-					.join(" ");
-				items.push({
-					key: id,
-					label: name === "" ? reference.noun.one : name,
-					since: openedAt,
-					reference,
-				});
-			}
-		}
-		filled.push({ key: lane, label, items, count: group.count.count, query: group.count.query });
+		filled.push({
+			key: lane,
+			label,
+			items: laneItemsOf(pages[lane]),
+			count: group.count.count,
+			query: group.count.query,
+		});
 	}
-	return { key, title, provider, lanes: filled, axis: "Open for" };
+	return { key, title, provider, lanes: filled, axis: "Open for", query: lanes.total.query };
 }
 
 export interface FlowReads {
@@ -328,8 +377,6 @@ export interface OverviewPlaceNumbers {
 	open: number;
 	reviewRequested: number;
 	lastActivityAt?: Date;
-	/** How many people were active there in the period, once the read counts them. */
-	peopleCount?: number;
 }
 
 /**
@@ -366,13 +413,9 @@ export function placeRowsFromCounts({
 			rowOf(by.place).reviewRequested = count.count;
 		}
 	}
-	for (const { by, latest: at, people } of latest.groups) {
+	for (const { by, latest: at } of latest.groups) {
 		if (by.place !== undefined) {
-			const row = rowOf(by.place);
-			row.lastActivityAt = at;
-			if (people !== undefined) {
-				row.peopleCount = people;
-			}
+			rowOf(by.place).lastActivityAt = at;
 		}
 	}
 	return rows;

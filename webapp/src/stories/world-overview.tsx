@@ -24,6 +24,7 @@ import type {
 	OverviewReleases,
 	OverviewReviewing,
 	OverviewSince,
+	OverviewWaitingForReview,
 	OverviewYear,
 	WorkOverviewData,
 } from "@/areas/work/overview/work-overview";
@@ -345,6 +346,7 @@ function openWorkOf(scope: Scope): OverviewOpenWork[] {
 			title: `Open ${CHANGES[tool].noun.many}`,
 			provider: tool,
 			axis: "Open for",
+			query: queryOf(scope, `kind=${CHANGE_KIND[tool]}&state=open`),
 			lanes: LANES.map((lane) => ({
 				key: lane.key,
 				label: laneLabel(lane, tool),
@@ -362,6 +364,39 @@ function openWorkOf(scope: Scope): OverviewOpenWork[] {
 			})).filter((lane) => lane.items.length > 0),
 		};
 	});
+}
+
+/**
+ * The open requests of every tool that wait for a review: the lane "Review requested" of each
+ * tool, under the tool's word for its requests.
+ */
+function waitingForReviewOf(
+	scope: Scope,
+	open: readonly OverviewOpenWork[],
+): OverviewWaitingForReview | undefined {
+	const lanes = CHANGE_TOOLS.flatMap((tool) => {
+		const lane = open
+			.find(({ provider }) => provider === tool)
+			?.lanes.find(({ key }) => key === "review");
+		return lane === undefined
+			? []
+			: [
+					{
+						key: tool,
+						label: CHANGES[tool].title,
+						provider: tool,
+						query: lane.query,
+						items: lane.items,
+					},
+				];
+	});
+	return lanes.length > 0
+		? {
+				lanes,
+				axis: "Open for",
+				query: queryOf(scope, "kind=scm.pull_request&state=open&waits=review"),
+			}
+		: undefined;
 }
 
 // What waits for the reader
@@ -421,7 +456,7 @@ function attentionOf(scope: Scope): OverviewAttention[] | undefined {
 			},
 			{
 				key: `${path}-checks`,
-				label: laneLabel({ key: "checks", label: "Checks failing" }, tool),
+				label: tool === "GITLAB" ? "Failed pipelines" : "Failing checks",
 				count: red.length,
 				provider: tool,
 				kind: "scm.pull_request",
@@ -1250,14 +1285,9 @@ function yearsOf(
 			})),
 		});
 	}
-	const weeks = world.weekStarts.length;
 	return tools.length === 0
 		? undefined
 		: {
-				title:
-					weeks >= 52
-						? "Contributions in the last year"
-						: `Contributions in the last ${weeks} weeks`,
 				tools,
 			};
 }
@@ -1319,6 +1349,7 @@ export function worldOverview(world: World, options: WorldOverviewOptions = {}):
 		coverage: coverageOf(scope),
 		attention: attentionOf(scope),
 		since: sinceOf(scope),
+		waitingForReview: waitingForReviewOf(scope, openWork),
 		openWork: openWork.length > 0 ? openWork : undefined,
 		practices: practicesOf(scope),
 		flows: flows.length > 0 ? flows : undefined,

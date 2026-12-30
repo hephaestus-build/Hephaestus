@@ -16,11 +16,15 @@ export interface OverviewAttentionProps extends Pick<OverviewLinks, "listLink"> 
 }
 
 /**
- * What waits for the reader, by its state in the tool. Each state opens its work, oldest first.
+ * What waits for the reader, by its state in the tool and under the tool's own words. Each state
+ * opens its work, oldest first. The list has no heading of its own: its entries name themselves.
  */
 export function OverviewAttention({ attention, listLink }: OverviewAttentionProps) {
 	return (
-		<ul className="flex flex-wrap gap-3">
+		<ul
+			aria-label={attention.map((entry) => entry.label).join(", ")}
+			className="flex flex-wrap gap-3"
+		>
 			{attention.map((entry) => (
 				<li key={entry.key} className="min-w-64 flex-1 @2xl:flex-none">
 					<Entry entry={entry} listLink={listLink} />

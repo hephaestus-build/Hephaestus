@@ -23,6 +23,8 @@ export interface WaitingLane {
 	label: string;
 	icon?: ReactNode;
 	items: readonly WaitingItem[];
+	/** How many the lane holds, where the items are only the oldest of them. Left out, the items are all. */
+	count?: number;
 }
 
 export interface WaitingLanesProps {
@@ -91,6 +93,7 @@ export function WaitingLanes({
 				{lanes.map((lane) => {
 					const oldest = oldestOf(lane);
 					const drawn = oldest === undefined ? undefined : renderItem?.(oldest);
+					const held = lane.count ?? lane.items.length;
 					return (
 						<li
 							key={lane.key}
@@ -100,17 +103,17 @@ export function WaitingLanes({
 								<p className="flex items-center gap-1.5 text-sm">
 									{lane.icon}
 									<span className="font-medium">
-										<InlineLink render={lane.items.length > 0 ? laneLink?.(lane) : undefined}>
+										<InlineLink render={held > 0 ? laneLink?.(lane) : undefined}>
 											{lane.label}
 										</InlineLink>
 									</span>
 									<span
 										className={cn(
 											"tabular-nums",
-											lane.items.length === 0 ? "text-muted-foreground" : "font-semibold",
+											held === 0 ? "text-muted-foreground" : "font-semibold",
 										)}
 									>
-										{formatNumber(lane.items.length)}
+										{formatNumber(held)}
 									</span>
 								</p>
 								{oldest !== undefined && (
@@ -125,6 +128,11 @@ export function WaitingLanes({
 										) : (
 											<span className="min-w-0 truncate">{drawn}</span>
 										)}
+									</p>
+								)}
+								{oldest !== undefined && held > lane.items.length && (
+									<p className="text-xs text-muted-foreground tabular-nums">
+										Shows the oldest {formatNumber(lane.items.length)}
 									</p>
 								)}
 							</div>

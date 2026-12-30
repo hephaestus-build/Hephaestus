@@ -14,6 +14,12 @@ import { formatDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 
+import {
+	OVERVIEW_ORDER,
+	type OverviewBlock,
+	type OverviewView,
+	overviewRows,
+} from "./overview-order";
 import { OverviewAttention, OverviewSinceLine } from "./OverviewAttention";
 import { OverviewFlows } from "./OverviewFlows";
 import { OverviewMeasures } from "./OverviewMeasures";
@@ -24,6 +30,7 @@ import { OverviewReviewing } from "./OverviewReviewing";
 import { OverviewWork } from "./OverviewWork";
 import type {
 	OverviewCoverage,
+	OverviewLane,
 	OverviewLinks,
 	OverviewOpenWork,
 	OverviewReleases,
@@ -33,39 +40,42 @@ import type {
 export interface WorkOverviewProps extends OverviewLinks {
 	state: PanelState<{ overview: WorkOverviewData }>;
 	/**
-	 * `page` for the Overview tab and for the own page of a repository, team or channel; `level`
-	 * for the first block of one in the drawer stack, which keeps what is open and how long a
-	 * merge takes and leaves the rest to the page.
+	 * Which list of `overview-order.ts` the blocks follow: the workspace, the reader's own work, or
+	 * `level` for the first block of a repository, team or channel in the drawer stack.
 	 */
-	density?: "page" | "level";
-	/** The table of people of the page that holds the overview. It gets the heading "People". */
+	view?: OverviewView;
+	/** The short list of people, about eight rows with a link to all. It gets the heading "Active people". */
 	people?: ReactNode;
-	/** What the page puts under the first blocks: at density `level`, its own rows of work. */
-	children?: ReactNode;
+	/** The complete table of people. It gets the heading "People". */
+	allPeople?: ReactNode;
+	/** The page's own list of open work. It brings its own heading. */
+	openWork?: ReactNode;
+	/** The trends of the page. They bring their own heading. */
+	trends?: ReactNode;
 }
+
+type Slots = Pick<WorkOverviewProps, "people" | "allPeople" | "openWork" | "trends">;
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 const utcDay = (date: Date) => date.toISOString().slice(0, 10);
 
-const TWO_COLUMNS =
-	"flex flex-col gap-x-10 gap-y-8 @5xl:grid @5xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @5xl:items-start";
-/** One column of the two. On a narrow surface it dissolves, so the blocks keep one reading order. */
-const COLUMN = "contents @5xl:block @5xl:min-w-0 @5xl:space-y-8";
+const TWO_IN_A_ROW = "grid grid-cols-1 gap-x-10 gap-y-8 @5xl:grid-cols-2 @5xl:items-start";
+const THREE_IN_A_ROW = "grid grid-cols-1 gap-x-10 gap-y-8 @5xl:grid-cols-3 @5xl:items-start";
 
 /**
- * The overview of a workspace, a repository, a team or a channel: one component, and the data
- * decides which blocks it has. It reads from top to bottom: what needs the reader and what
- * happened since the last visit, who works on what, what is open and for how long and how long a
- * merge takes beside code reviews, new contributors and the counts of each tool, then what the
- * reviews of Hephaestus found, releases, the year, and the repositories and channels.
- * Every number and every mark opens the work behind it through the links that the page passes
- * in. It renders no header, no picker and no drawer of its own.
+ * The overview of a workspace, of the reader's own work, or of a repository, a team or a
+ * channel: one component, and the data decides which blocks it has. `overview-order.ts` decides
+ * their order. Every number and every mark opens the work behind it through the links that the
+ * page passes in; a link that the page does not pass is plain text. It renders no header, no
+ * picker and no drawer of its own.
  */
 export function WorkOverview({
 	state,
-	density = "page",
+	view = "workspace",
 	people,
-	children,
+	allPeople,
+	openWork,
+	trends,
 	...links
 }: WorkOverviewProps) {
 	if (state.status === "error") {
@@ -82,193 +92,317 @@ export function WorkOverview({
 		return <WorkOverviewSkeleton />;
 	}
 	const { overview } = state;
-	const page = density === "page";
-	const size = page ? "lg" : "md";
-	const { listLink } = links;
-	const attention = page ? (overview.attention ?? []) : [];
-	const since = page ? overview.since : undefined;
-	let attentionCount = 0;
-	for (const entry of attention) {
-		attentionCount += entry.count;
-	}
-	const practices =
-		page && overview.practices !== undefined && overview.practices.rows.length > 0
-			? overview.practices
-			: undefined;
-	const problemCount = openProblems(practices);
+	const slots = { people, allPeople, openWork, trends };
+	const size = view === "level" ? "md" : "lg";
+	const rows = overviewRows(OVERVIEW_ORDER[view].filter((block) => has(block, overview, slots)));
 	return (
 		<div className="@container space-y-8">
-			<Period label={overview.period.label} coverage={overview.coverage} listLink={listLink} />
-			{(attention.length > 0 || since !== undefined) && (
-				<div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-					{attention.length > 0 && (
-						<Section
-							size={size}
-							className="w-full @4xl:w-auto"
-							title={<Counted title="Needs your attention" count={attentionCount} />}
-						>
-							<OverviewAttention attention={attention} listLink={listLink} />
-						</Section>
-					)}
-					{since !== undefined && (
-						<div className="min-w-0 flex-1 basis-full @4xl:basis-0 @4xl:pb-3.5">
-							<OverviewSinceLine since={since} listLink={listLink} />
-						</div>
-					)}
-				</div>
-			)}
-			{page && people !== undefined && (
-				<Section size={size} title="People">
-					{people}
-				</Section>
-			)}
-			<Columns overview={overview} page={page} size={size} {...links} />
-			{practices !== undefined && (
-				<Section
-					size={size}
-					title={
-						<Counted
-							title="Review results"
-							count={problemCount}
-							unit={problemCount === 1 ? "open problem" : "open problems"}
-						/>
-					}
-				>
-					<OverviewPractices
-						practices={practices}
-						previous={overview.period.previous}
-						problemsLink={links.problemsLink}
-						itemLink={links.itemLink}
+			{rows.map((row) => {
+				const blocks = row.map((block) => (
+					<Block
+						key={block}
+						block={block}
+						overview={overview}
+						slots={slots}
+						size={size}
+						links={links}
 					/>
-				</Section>
-			)}
-			{children}
-			{page && overview.releases && overview.releases.milestones.length > 0 && (
-				<Releases releases={overview.releases} size={size} listLink={listLink} />
-			)}
-			{page && overview.years && overview.years.tools.length > 0 && (
-				<Section size={size} title={overview.years.title}>
-					<ul className="grid gap-x-10 gap-y-6 @5xl:grid-cols-2">
-						{overview.years.tools.map((year) => (
-							<li key={year.key} className="min-w-0 space-y-2">
-								{overview.years !== undefined && overview.years.tools.length > 1 && (
-									<Tool provider={year.provider} />
-								)}
-								<ActivityCalendar
-									days={year.days}
-									span={year.span}
-									noun={year.noun}
-									marks={year.marks}
-									weekLink={(week) =>
-										listLink?.(
-											`tool=${year.provider.toLowerCase()}&from=${utcDay(week)}&to=${utcDay(new Date(week.getTime() + WEEK_MS))}`,
-										)
-									}
-								/>
-							</li>
-						))}
-					</ul>
-				</Section>
-			)}
-			{overview.places !== undefined && <OverviewPlaces tables={overview.places} {...links} />}
+				));
+				return row.length === 1 ? (
+					blocks
+				) : (
+					<div key={row[0]} className={row.length === 2 ? TWO_IN_A_ROW : THREE_IN_A_ROW}>
+						{blocks}
+					</div>
+				);
+			})}
 		</div>
 	);
 }
 
 type Size = "lg" | "md";
 
-function openProblems(practices: WorkOverviewData["practices"]): number {
+/** Whether a block has anything to show: its data, or the slot that the page filled. */
+function has(block: OverviewBlock, overview: WorkOverviewData, slots: Slots): boolean {
+	switch (block) {
+		case "period": {
+			return true;
+		}
+		case "attention": {
+			return (overview.attention ?? []).length > 0 || overview.since !== undefined;
+		}
+		case "people":
+		case "allPeople":
+		case "openWork":
+		case "trends": {
+			return slots[block] !== undefined;
+		}
+		case "waitingForReview": {
+			return (overview.waitingForReview?.lanes ?? []).length > 0;
+		}
+		case "openRequests": {
+			return (overview.openWork ?? []).length > 0;
+		}
+		case "practices": {
+			return (overview.practices?.rows ?? []).length > 0;
+		}
+		case "flows": {
+			return (overview.flows ?? []).length > 0;
+		}
+		case "reviewing": {
+			return (overview.reviewing ?? []).length > 0;
+		}
+		case "newcomers": {
+			return (overview.newcomers?.rows ?? []).length > 0;
+		}
+		case "measures": {
+			return (overview.measures ?? []).some(({ total }) => total > 0);
+		}
+		case "releases": {
+			return (overview.releases?.milestones ?? []).length > 0;
+		}
+		case "years": {
+			return (overview.years?.tools ?? []).length > 0;
+		}
+		case "places": {
+			return (overview.places ?? []).length > 0;
+		}
+	}
+}
+
+interface BlockProps {
+	block: OverviewBlock;
+	overview: WorkOverviewData;
+	slots: Slots;
+	size: Size;
+	links: OverviewLinks;
+}
+
+/** One block under its heading. It knows its data and its links, and nothing of its place. */
+function Block({ block, overview, slots, size, links }: BlockProps): ReactNode {
+	const { listLink } = links;
+	switch (block) {
+		case "period": {
+			return (
+				<Period label={overview.period.label} coverage={overview.coverage} listLink={listLink} />
+			);
+		}
+		case "attention": {
+			return <Attention overview={overview} listLink={listLink} />;
+		}
+		case "people":
+		case "allPeople": {
+			return (
+				<Section size={size} title={block === "people" ? "Active people" : "People"}>
+					{slots[block]}
+				</Section>
+			);
+		}
+		case "openWork":
+		case "trends": {
+			return slots[block];
+		}
+		case "waitingForReview": {
+			return overview.waitingForReview === undefined ? null : (
+				<Lanes
+					title="Waiting for review"
+					lanes={overview.waitingForReview.lanes}
+					axis={overview.waitingForReview.axis}
+					query={overview.waitingForReview.query}
+					size={size}
+					{...links}
+				/>
+			);
+		}
+		case "openRequests": {
+			return <OpenRequests open={overview.openWork ?? []} size={size} links={links} />;
+		}
+		case "practices": {
+			return <Practices overview={overview} size={size} links={links} />;
+		}
+		case "flows": {
+			return (
+				<Section size={size} title="Time to merge">
+					<OverviewFlows
+						flows={overview.flows ?? []}
+						previous={overview.period.previous}
+						listLink={listLink}
+					/>
+				</Section>
+			);
+		}
+		case "reviewing":
+		case "newcomers":
+		case "measures": {
+			return <NarrowBlock block={block} overview={overview} size={size} links={links} />;
+		}
+		case "releases": {
+			return overview.releases === undefined ? null : (
+				<Releases releases={overview.releases} size={size} listLink={listLink} />
+			);
+		}
+		case "years": {
+			return <Years overview={overview} size={size} listLink={listLink} />;
+		}
+		case "places": {
+			return <OverviewPlaces tables={overview.places ?? []} {...links} />;
+		}
+	}
+}
+
+/** The blocks that can share a row: code reviews, new contributors and the counts of each tool. */
+function NarrowBlock({ block, overview, size, links }: Omit<BlockProps, "slots">) {
+	const { listLink } = links;
+	const reviewing = overview.reviewing ?? [];
+	if (block === "reviewing") {
+		return (
+			<Section size={size} title="Code reviews">
+				<ul className="space-y-6">
+					{reviewing.map((entry) => (
+						<li key={entry.key} className="space-y-2">
+							{reviewing.length > 1 && <Tool provider={entry.provider} />}
+							<OverviewReviewing reviewing={entry} listLink={listLink} />
+						</li>
+					))}
+				</ul>
+			</Section>
+		);
+	}
+	if (block === "newcomers" && overview.newcomers !== undefined) {
+		const { rows, total } = overview.newcomers;
+		return (
+			<Section size={size} title={<Counted title="New contributors" count={rows.length} />}>
+				<OverviewNewcomers rows={rows} total={total} {...links} />
+			</Section>
+		);
+	}
+	if (block === "measures") {
+		return (
+			<Section size={size} title="Activity">
+				<OverviewMeasures
+					measures={overview.measures ?? []}
+					period={overview.period.label}
+					previous={overview.period.previous}
+					listLink={listLink}
+				/>
+			</Section>
+		);
+	}
+	return null;
+}
+
+type Listed = { overview: WorkOverviewData; size: Size } & Pick<OverviewLinks, "listLink">;
+
+/**
+ * What waits for the reader, each state under its tool's own words, and beside it what happened
+ * since the last visit.
+ */
+function Attention({ overview, listLink }: Omit<Listed, "size">) {
+	const attention = overview.attention ?? [];
+	return (
+		<div className="flex flex-wrap items-center gap-x-10 gap-y-4">
+			{attention.length > 0 && <OverviewAttention attention={attention} listLink={listLink} />}
+			{overview.since !== undefined && (
+				<div className="min-w-0 flex-1 basis-full @4xl:basis-0">
+					<OverviewSinceLine since={overview.since} listLink={listLink} />
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** The open requests of each tool. Two tools stand side by side on a wide surface. */
+function OpenRequests({
+	open,
+	size,
+	links,
+}: {
+	open: readonly OverviewOpenWork[];
+	size: Size;
+	links: OverviewLinks;
+}) {
+	const blocks = open.map((entry) => (
+		<Lanes
+			key={entry.key}
+			title={entry.title}
+			lanes={entry.lanes}
+			axis={entry.axis}
+			query={entry.query}
+			size={size}
+			{...links}
+		/>
+	));
+	return open.length === 2 ? <div className={TWO_IN_A_ROW}>{blocks}</div> : blocks;
+}
+
+function Practices({
+	overview,
+	size,
+	links,
+}: {
+	overview: WorkOverviewData;
+	size: Size;
+	links: OverviewLinks;
+}) {
+	const { practices } = overview;
+	if (practices === undefined) {
+		return null;
+	}
 	let count = 0;
-	for (const row of practices?.rows ?? []) {
+	for (const row of practices.rows) {
 		count += row.elsewhere;
 		for (const open of Object.values(row.open)) {
 			count += open;
 		}
 	}
-	return count;
+	return (
+		<Section
+			size={size}
+			title={
+				<Counted
+					title="Review results"
+					count={count}
+					unit={count === 1 ? "open problem" : "open problems"}
+				/>
+			}
+		>
+			<OverviewPractices
+				practices={practices}
+				previous={overview.period.previous}
+				problemsLink={links.problemsLink}
+				itemLink={links.itemLink}
+			/>
+		</Section>
+	);
 }
 
-/**
- * The blocks that stand in two columns on a wide surface: what is open and the time to merge
- * beside code reviews, new contributors and the other counts. A side that has nothing gives its
- * room to the other.
- */
-function Columns({
-	overview,
-	page,
-	size,
-	...links
-}: { overview: WorkOverviewData; page: boolean; size: Size } & OverviewLinks) {
-	const { listLink } = links;
-	const flows = overview.flows ?? [];
-	const openWork = overview.openWork ?? [];
-	const reviewing = page ? (overview.reviewing ?? []) : [];
-	const newcomers =
-		page && overview.newcomers !== undefined && overview.newcomers.rows.length > 0
-			? overview.newcomers
-			: undefined;
-	const counted = page ? (overview.measures ?? []) : [];
-	const measures = counted.some(({ total }) => total > 0) ? counted : [];
-	const main = openWork.length > 0 || flows.length > 0;
-	const side = reviewing.length > 0 || newcomers !== undefined || measures.length > 0;
-	if (!main && !side) {
+/** One calendar for each tool, with the tool's name over it when there are two. */
+function Years({ overview, size, listLink }: Listed) {
+	const { years } = overview;
+	if (years === undefined) {
 		return null;
 	}
-	const both = main && side;
-	const column = both ? COLUMN : "space-y-8";
 	return (
-		<div className={both ? TWO_COLUMNS : undefined}>
-			{main && (
-				<div className={column}>
-					{openWork.map((open) => (
-						<OpenWork key={open.key} open={open} size={size} {...links} />
-					))}
-					{flows.length > 0 && (
-						<Section size={size} title="Time to merge">
-							<OverviewFlows
-								flows={flows}
-								previous={overview.period.previous}
-								listLink={listLink}
-							/>
-						</Section>
-					)}
-				</div>
-			)}
-			{side && (
-				<div className={column}>
-					{reviewing.length > 0 && (
-						<Section size={size} title="Code reviews">
-							<ul className="space-y-6">
-								{reviewing.map((entry) => (
-									<li key={entry.key} className="space-y-2">
-										{reviewing.length > 1 && <Tool provider={entry.provider} />}
-										<OverviewReviewing reviewing={entry} listLink={listLink} />
-									</li>
-								))}
-							</ul>
-						</Section>
-					)}
-					{newcomers !== undefined && (
-						<Section
-							size={size}
-							title={<Counted title="New contributors" count={newcomers.rows.length} />}
-						>
-							<OverviewNewcomers rows={newcomers.rows} total={newcomers.total} {...links} />
-						</Section>
-					)}
-					{measures.length > 0 && (
-						<Section size={size} title="Activity">
-							<OverviewMeasures
-								measures={measures}
-								period={overview.period.label}
-								previous={overview.period.previous}
-								listLink={listLink}
-							/>
-						</Section>
-					)}
-				</div>
-			)}
-		</div>
+		<Section size={size} title="Calendar">
+			<ul className="grid gap-x-10 gap-y-6 @5xl:grid-cols-2">
+				{years.tools.map((year) => (
+					<li key={year.key} className="min-w-0 space-y-2">
+						{years.tools.length > 1 && <Tool provider={year.provider} />}
+						<ActivityCalendar
+							days={year.days}
+							span={year.span}
+							noun={year.noun}
+							marks={year.marks}
+							weekLink={(week) =>
+								listLink?.(
+									`tool=${year.provider.toLowerCase()}&from=${utcDay(week)}&to=${utcDay(new Date(week.getTime() + WEEK_MS))}`,
+								)
+							}
+						/>
+					</li>
+				))}
+			</ul>
+		</Section>
 	);
 }
 
@@ -328,33 +462,50 @@ function Period({
 	);
 }
 
-/** The open requests of one tool by their state there and by how long they are open. */
-function OpenWork({
-	open,
-	size,
-	listLink,
-	itemLink,
-}: { open: OverviewOpenWork; size: Size } & OverviewLinks) {
-	const items = new Map(open.lanes.flatMap((lane) => lane.items.map((item) => [item.key, item])));
+interface LanesProps extends OverviewLinks {
+	/** "Waiting for review", "Open pull requests". */
+	title: string;
+	lanes: readonly OverviewLane[];
+	axis: string;
+	/** The filter of the list of all of them, behind "Show all". */
+	query?: string;
+	size: Size;
+}
+
+/** Open requests in lanes by how long they are open. A lane's name opens its list, and "Show all" the list of all lanes. */
+function Lanes({ title, lanes, axis, query, size, listLink, itemLink }: LanesProps) {
+	const items = new Map(lanes.flatMap((lane) => lane.items.map((item) => [item.key, item])));
 	let count = 0;
-	for (const lane of open.lanes) {
-		count += lane.items.length;
+	for (const lane of lanes) {
+		count += lane.count ?? lane.items.length;
 	}
+	const all = query === undefined || count === 0 ? undefined : listLink?.(query);
+	const inSentence = `${title.charAt(0).toLowerCase()}${title.slice(1)}`;
 	return (
-		<Section size={size} title={<Counted title={open.title} count={count} />}>
+		<Section
+			size={size}
+			title={<Counted title={title} count={count} />}
+			actions={
+				all && (
+					<InlineLink tone="muted" render={all}>
+						Show all<span className="sr-only">{inSentence}</span>
+					</InlineLink>
+				)
+			}
+		>
 			{count === 0 ? (
-				<p className="text-sm text-muted-foreground">
-					No {open.title.charAt(0).toLowerCase()}
-					{open.title.slice(1)}
-				</p>
+				<p className="text-sm text-muted-foreground">No {inSentence}</p>
 			) : (
 				<WaitingLanes
-					label={`${open.title} by status`}
-					lanes={open.lanes}
-					axisLabel={open.axis}
-					laneLink={(lane) =>
-						listLink?.(open.lanes.find(({ key }) => key === lane.key)?.query ?? "")
-					}
+					label={title}
+					lanes={lanes.map((lane) => ({
+						...lane,
+						icon:
+							lane.icon ??
+							(lane.provider === undefined ? undefined : <ToolMark provider={lane.provider} />),
+					}))}
+					axisLabel={axis}
+					laneLink={(lane) => listLink?.(lanes.find(({ key }) => key === lane.key)?.query ?? "")}
 					itemLink={(item) => itemLink?.(item.key)}
 					renderItem={(item) => {
 						const drawn = items.get(item.key);
@@ -371,12 +522,16 @@ function OpenWork({
 	);
 }
 
+function ToolMark({ provider }: { provider: string }) {
+	const Icon = useWorkGlyph("tool", provider);
+	return <Icon aria-hidden className="size-4 shrink-0" />;
+}
+
 /** A tool by its name and mark, over what is counted within it. */
 function Tool({ provider }: { provider: string }) {
-	const Icon = useWorkGlyph("tool", provider);
 	return (
 		<p className="flex items-center gap-1.5 text-sm font-medium">
-			<Icon aria-hidden className="size-4 shrink-0" />
+			<ToolMark provider={provider} />
 			{byProvider.get(provider)?.name ?? provider}
 		</p>
 	);
@@ -414,7 +569,7 @@ export function WorkOverviewSkeleton() {
 						<Skeleton key={index} className="h-10 w-full" />
 					))}
 				</div>
-				<div className={TWO_COLUMNS}>
+				<div className={TWO_IN_A_ROW}>
 					<div className="space-y-3">
 						<Skeleton className="h-6 w-48" />
 						{Array.from({ length: 4 }, (_, index) => (

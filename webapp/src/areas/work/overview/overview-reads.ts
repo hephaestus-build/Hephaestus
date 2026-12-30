@@ -8,6 +8,7 @@ import type {
 	OverviewMeasure,
 	OverviewNewcomer,
 	OverviewYear,
+	ReviewSectionTitles,
 	WorkOverviewData,
 } from "./work-overview";
 
@@ -24,8 +25,8 @@ export interface OverviewReads {
 	year?: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
-	/** A tool's own words for a request whose checks failed: "Checks failing", "Pipeline failed". */
-	failedChecksLabel: (provider: string) => string;
+	/** The titles of a tool's review sections, from its declaration. A tool without them has no entry in what waits for the reader. */
+	reviewSections: (provider: string) => ReviewSectionTitles | undefined;
 }
 
 const DAY_MS = 24 * 3_600_000;
@@ -46,57 +47,63 @@ function oldestOf(items: readonly WorkItem[]): Date | undefined {
 /**
  * What waits for the reader, from their own open work, by the page's own grouping: a review that
  * is requested from them and that nobody covered, and their own pull requests that came back. A
- * request to one of their teams is not in it. A state with nothing has no entry.
+ * request to one of their teams is not in it. Each tool has its own entries under its own titles,
+ * because two tools never add up. A section with nothing has no entry.
  */
 export function attentionOf(
 	open: OpenWork,
-	failedChecksLabel: OverviewReads["failedChecksLabel"],
+	reviewSections: OverviewReads["reviewSections"],
 ): OverviewAttention[] {
 	const groups = groupOpenWork(open);
-	const failing = groups.returned.filter((item) => item.checks === "FAILURE");
-	const failingByTool = new Map<string, WorkItem[]>();
-	for (const item of failing) {
-		const provider = providerOf(item);
-		if (provider !== undefined) {
-			failingByTool.set(provider, [...(failingByTool.get(provider) ?? []), item]);
-		}
-	}
 	const mine = "person=me&role=author&state=open";
-	const entries: (Omit<OverviewAttention, "count"> & { items: WorkItem[] })[] = [
+	const sections = [
 		{
-			key: "review-requests",
-			label: "Review requests",
+			key: "requests",
 			query: "waits=review&waitsFor=me",
 			items: groups["review-requested"],
 			more: open.reviewRequests.hasMore,
 		},
 		{
-			key: "changes-requested",
-			label: "Changes requested",
-			query: mine,
+			key: "changes",
+			query: `${mine}&waits=author`,
 			items: groups.returned.filter(
 				(item) => item.checks !== "FAILURE" || item.reviewDecision === "CHANGES_REQUESTED",
 			),
 			more: open.pullRequests.hasMore,
 		},
-		// Each tool keeps its own word for a failed check, so each tool has its own entry.
-		...[...failingByTool].map(([provider, items]) => ({
-			key: `checks-failing-${provider}`,
-			label: failedChecksLabel(provider),
-			query: `tool=${provider.toLowerCase()}&${mine}`,
-			items,
+		{
+			key: "failed",
+			query: `${mine}&waits=checks`,
+			items: groups.returned.filter((item) => item.checks === "FAILURE"),
 			more: open.pullRequests.hasMore,
-		})),
-	];
-	return entries
-		.filter((entry) => entry.items.length > 0)
-		.map(({ items, ...entry }) => ({
-			...entry,
-			count: items.length,
-			provider: items.map(providerOf).find((provider) => provider !== undefined),
-			kind: "scm.pull_request",
-			oldest: oldestOf(items),
-		}));
+		},
+	] as const;
+	const entries: OverviewAttention[] = [];
+	for (const section of sections) {
+		const byTool = new Map<string, WorkItem[]>();
+		for (const item of section.items) {
+			const provider = providerOf(item);
+			if (provider !== undefined) {
+				byTool.set(provider, [...(byTool.get(provider) ?? []), item]);
+			}
+		}
+		for (const [provider, items] of byTool) {
+			const titles = reviewSections(provider);
+			if (titles !== undefined) {
+				entries.push({
+					key: `${section.key}-${provider}`,
+					label: titles[section.key],
+					count: items.length,
+					more: section.more,
+					oldest: oldestOf(items),
+					provider,
+					kind: "scm.pull_request",
+					query: `tool=${provider.toLowerCase()}&${section.query}`,
+				});
+			}
+		}
+	}
+	return entries;
 }
 
 /** What the numbers rest on, where the people read says that the history is not complete. */
@@ -240,9 +247,9 @@ export function overviewFromReads({
 	summary,
 	year,
 	activityLabel,
-	failedChecksLabel,
+	reviewSections,
 }: OverviewReads): WorkOverviewData {
-	const attention = openWork === undefined ? [] : attentionOf(openWork, failedChecksLabel);
+	const attention = openWork === undefined ? [] : attentionOf(openWork, reviewSections);
 	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = measuresOf(summary, activityLabel);
 	const years = year === undefined ? [] : yearsOf(year, activityLabel);
@@ -252,6 +259,6 @@ export function overviewFromReads({
 		attention: attention.length > 0 ? attention : undefined,
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		measures: measures.length > 0 ? measures : undefined,
-		years: years.length > 0 ? { title: "Contributions in the last year", tools: years } : undefined,
+		years: years.length > 0 ? { tools: years } : undefined,
 	};
 }
