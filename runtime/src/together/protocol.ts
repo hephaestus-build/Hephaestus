@@ -502,9 +502,9 @@ export function leave(
 }
 
 /**
- * The serious findings that a work session neither said nor left out. After a turn that ends with
- * one, it gets one more turn. `key` names that turn: the same finding in the same version has the
- * same key, so it is reminded once, also after a restart.
+ * The serious findings that a work session neither said nor left out. When it wants to end its turn
+ * with one, it is reminded first. The same finding in the same version has the same `key`, so it is
+ * reminded once, also after a restart.
  */
 export const unsaid = (item: Pick<Item, "entries" | "problems">) =>
 	Object.entries(item.entries)
