@@ -311,10 +311,11 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** The request of a board review ({@link BoardReviews}); empty for any other review. */
+    /** The request of a board review ({@link BoardReviews}) or of a review with a question; empty for any other review. */
     @Query(
             value = "SELECT v.requested_by_id AS \"requestedById\" FROM review v"
-                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND " + BoardReviews.REVIEW_V,
+                    + " WHERE v.id = :reviewId AND v.workspace_id = :workspaceId AND (" + BoardReviews.REVIEW_V
+                    + " OR v.question IS NOT NULL)",
             nativeQuery = true)
     Optional<BoardRequest> findBoardRequest(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 

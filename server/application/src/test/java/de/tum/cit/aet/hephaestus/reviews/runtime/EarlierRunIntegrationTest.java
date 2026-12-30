@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -32,6 +33,9 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewTargetRepository targets;
+
+    @Autowired
+    private BoardReviewRequesters requesters;
 
     @Autowired
     private ReviewRequestTransactions transactions;
@@ -108,6 +112,22 @@ class EarlierRunIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(scenario.account().getId()));
 
         assertThat(answered(workspace, run)).isEmpty();
+    }
+
+    @Test
+    void shouldAskForTheRequesterOnlyWhileTheReviewCarriesTheirWords() {
+        var review = reviewed(scenario, NOON, NOON).getReviewId();
+        var requester = scenario.account().getId();
+        jdbc.update("UPDATE review SET requested_by_id=? WHERE id=?", requester, review);
+        assertThat(requesters.requesterOf(workspace, review)).as("no question").isEmpty();
+
+        jdbc.update("UPDATE review SET question='Is the retry safe?' WHERE id=?", review);
+
+        assertThat(requesters.requesterOf(workspace, review))
+                .hasValueSatisfying(asked -> assertThat(asked.accountId()).isEqualTo(requester));
+        assertThat(requesters.requesterOf(data.scenario().workspace().getId(), review))
+                .as("another workspace")
+                .isEmpty();
     }
 
     private List<UUID> earlier(UUID review) {
