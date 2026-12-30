@@ -64,7 +64,7 @@ import {
 	ActivityPage,
 	type YourWorkView,
 } from "@/areas/work/overview/ActivityPage";
-import { overviewFromReads } from "@/areas/work/overview/overview-reads";
+import { countsOfSources, overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { groupLink } from "@/areas/work/work-pages";
 import { PracticeReviewsOffNote } from "@/areas/workspaces/onboarding/PracticeReviewsOffNote";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
@@ -318,7 +318,10 @@ export function YourActivity() {
 interface OwnChartsRequest {
 	workspaceSlug: string;
 	period: ActivityPeriod;
-	selection: Pick<ReturnType<typeof activitySelection>, "readOther" | "sourceKey" | "choices">;
+	selection: Pick<
+		ReturnType<typeof activitySelection>,
+		"readOther" | "sourceKey" | "choices" | "otherSources"
+	>;
 	view: YourWorkView;
 	account: ActivityAccount;
 }
@@ -357,8 +360,8 @@ function useOwnCharts({ workspaceSlug, period, selection, view, account }: OwnCh
 				previous: capitalise(previousPeriodName(period) ?? ""),
 			},
 			// A read that is off keeps its last answer, so a tool that left the workspace would stay on the page.
-			summary: onCharts ? summary.data : undefined,
-			year: onCharts ? year.data : undefined,
+			summary: onCharts ? countsOfSources(summary.data, selection.otherSources) : undefined,
+			year: onCharts ? countsOfSources(year.data, selection.otherSources) : undefined,
 			activityLabel: (tool, kind) => {
 				const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
 				return noun === undefined ? undefined : capitalise(noun);

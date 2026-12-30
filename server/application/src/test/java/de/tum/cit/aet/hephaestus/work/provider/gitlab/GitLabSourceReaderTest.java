@@ -234,7 +234,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                 List.of(
                         new HeadPipelineDetails.Job("unit", "test", "SUCCESS", NOW, NOW, "/acme/service/-/jobs/1"),
                         new HeadPipelineDetails.Job("e2e", "test", "RUNNING", NOW, null, null)),
-                true));
+                true,
+                null));
         when(pulls.findById(3L)).thenReturn(Optional.of(pull));
         var comment = new ChangeDiscussion.Comment(9, "kim", NOW, null, "Please add a test.", writer);
         var gap = "Internal notes that Hephaestus may not read";
@@ -306,7 +307,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
         var pull = new PullRequest();
         pull.setHeadRefOid("b".repeat(40));
         pull.observeHeadChecks("a".repeat(40), CheckState.SUCCESS, true, NOW);
-        pull.setHeadPipelineDetails(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true));
+        pull.setHeadPipelineDetails(new HeadPipelineDetails("a".repeat(40), "/p", List.of(), true, null));
         assertThat(GitLabActivity.checks(pull, HOST)).isNull();
         pull.observeHeadChecks("b".repeat(40), CheckState.NO_PIPELINE, true, NOW.plusSeconds(1));
         pull.setHeadPipelineDetails(null);

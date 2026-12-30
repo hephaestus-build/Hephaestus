@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
@@ -50,7 +51,8 @@ class RuntimeStarts {
     private final JsonMapper json;
 
     @Scheduled(fixedDelay = 2000)
-    @SchedulerLock(name = "runtime-review-starts", lockAtMostFor = "PT2M")
+    @SchedulerLock(name = "runtime-review-starts", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
+    @WorkspaceAgnostic("Finds the workspaces with a review to start; each run is read and started in its own")
     public void dispatch() {
         for (long workspace : reviews.unfinishedReviewWorkspaces()) {
             for (var run : transactions.writeOfWorkspace(

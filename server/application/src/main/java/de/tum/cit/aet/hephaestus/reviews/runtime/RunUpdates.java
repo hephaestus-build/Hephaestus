@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -25,7 +27,7 @@ class RunUpdates {
     private final ReviewTargetRepository targets;
     private final Set<Subscription> subscriptions = ConcurrentHashMap.newKeySet();
 
-    record Change(long workspace, UUID run) {}
+    record Change(long workspaceId, UUID run) {}
 
     private record Subscription(Change key, ArrayBlockingQueue<Boolean> wake) {}
 
@@ -33,6 +35,7 @@ class RunUpdates {
             long position, long closed, boolean ended, boolean stopping, String status, String availability) {}
 
     @TransactionalEventListener
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void changed(Change change) {
         for (var subscription : subscriptions)
             if (subscription.key().equals(change)) subscription.wake().offer(true);

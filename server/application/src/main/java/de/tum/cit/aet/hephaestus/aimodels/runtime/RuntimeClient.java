@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.aimodels.runtime;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -9,8 +8,10 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -30,13 +31,11 @@ public class RuntimeClient {
             @Value("${hephaestus.runtime.url}") String url,
             @Value("${hephaestus.runtime.token}") String token) {
         if (token.isBlank() || token.length() < 32) throw new IllegalStateException("Missing runtime credential");
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build());
-        factory.setReadTimeout(Duration.ofSeconds(30));
         client = builder.baseUrl(url)
-                .requestFactory(factory)
+                .requestFactory(ClientHttpRequestFactoryBuilder.jdk()
+                        .build(HttpClientSettings.defaults()
+                                .withTimeouts(Duration.ofSeconds(5), Duration.ofSeconds(30))
+                                .withRedirects(HttpRedirects.DONT_FOLLOW)))
                 .defaultHeaders(headers -> headers.setBearerAuth(token))
                 .build();
     }

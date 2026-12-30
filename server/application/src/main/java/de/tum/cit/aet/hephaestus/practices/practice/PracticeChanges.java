@@ -114,7 +114,7 @@ public class PracticeChanges {
      */
     @Transactional
     public List<Saved> save(WorkspaceContext ctx, List<Draft> drafts) {
-        return save(ctx, drafts, null);
+        return saveAll(ctx, drafts, null);
     }
 
     record Compiled(long account, @Nullable WorkflowBaseDTO base, JsonNode content) {}
@@ -142,6 +142,10 @@ public class PracticeChanges {
 
     @Transactional
     public List<Saved> save(WorkspaceContext ctx, List<Draft> drafts, @Nullable Compiled compiled) {
+        return saveAll(ctx, drafts, compiled);
+    }
+
+    private List<Saved> saveAll(WorkspaceContext ctx, List<Draft> drafts, @Nullable Compiled compiled) {
         requireDistinct(drafts.stream().map(Draft::practiceSlug).toList());
         if (drafts.stream().anyMatch(draft -> draft.check() instanceof Check.Packaged)) catalog.acquire();
         lock(ctx);
