@@ -52,9 +52,9 @@ export const Default = meta.story({
 			"href",
 			"/w/ase/admin/members",
 		);
-		await expect(section.getByRole("link", { name: "Team and group setup" })).toHaveAttribute(
+		await expect(section.getByRole("link", { name: "People" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/teams",
+			"/w/ase/people",
 		);
 		const [ada] = section.getAllByRole("button", { name: /^Show again/u });
 		await userEvent.click(ada ?? section.getByRole("list"));

@@ -8,11 +8,10 @@ import {
 import { ChevronDown, EyeIcon, EyeOffIcon, Filter, Users } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
 import { type ReactElement, useMemo, useState } from "react";
-import { refKey, referenceScope, describeText } from "@/integrations/items/ladder";
+import { refKey } from "@/integrations/items/ladder";
 import { isVisibleReference } from "@/lib/item-reference";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
-import type { TeamInfo } from "@/api/types.gen";
 import {
 	ACCOUNT_STATUS_LABELS,
 	accountStatusLabel,
@@ -80,7 +79,8 @@ const SKELETON_WIDTHS: Record<string, string> = {
 interface WorkspaceMembersTableProps extends MemberControls {
 	members: WorkspaceMemberRow[];
 	rowCount: number;
-	teams: TeamInfo[];
+	/** GitHub teams to narrow the list by. Without one, the filter is not shown. */
+	teams: MemberTeam[];
 	loading?: boolean;
 	/**
 	 * Previous rows stay readable while the next answer loads. Hide their count until it arrives,
@@ -91,6 +91,12 @@ interface WorkspaceMembersTableProps extends MemberControls {
 	view: WorkspaceMembersTableView;
 	onViewChange: (patch: Partial<WorkspaceMembersTableView>) => void;
 	pageLinks?: PaginationLinks;
+}
+
+/** A GitHub team, by the id that the member list filters by. */
+export interface MemberTeam {
+	id: string;
+	name: string;
 }
 
 export interface WorkspaceMembersTableView {
@@ -276,19 +282,13 @@ export function WorkspaceMembersTable({
 		readerAccountId,
 	]);
 
-	const teamReferences = teams.map((team) => team.reference);
-	const teamScope = referenceScope(teamReferences);
 	const teamFilterItems = [
-		{ value: "all", label: "All teams", reference: undefined },
+		{ value: "all", label: "All teams" },
 		...teams
-			.map((team) => ({
-				value: String(team.id),
-				label: describeText(team.reference, "named", undefined, teamScope),
-				reference: team.reference,
-			}))
+			.map((team) => ({ value: team.id, label: team.name }))
 			.sort((a, b) => a.label.localeCompare(b.label)),
 	];
-	const selectedTeam = teamFilterItems.find((item) => item.value === view.team)?.reference;
+	const filtersByTeam = teams.length > 0 || view.team !== "all";
 	const pageSizeItems = [10, 20, 30, 40, 50].map((size) => ({
 		value: `${size}`,
 		label: `${size}`,
@@ -377,7 +377,7 @@ export function WorkspaceMembersTable({
 						value={view.q}
 						onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
 					/>
-					<ItemScope items={teamReferences}>
+					{filtersByTeam && (
 						<Select
 							value={view.team}
 							onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
@@ -388,31 +388,18 @@ export function WorkspaceMembersTable({
 								className="w-full sm:w-[200px]"
 								aria-label="Filter members by team"
 							>
-								{!selectedTeam && <Filter />}
-								<SelectValue placeholder="Filter by team">
-									{selectedTeam && (
-										<ItemReference to={selectedTeam} level="named" interactive={false} />
-									)}
-								</SelectValue>
+								{view.team === "all" && <Filter />}
+								<SelectValue placeholder="Filter by team" />
 							</SelectTrigger>
 							<SelectContent aria-label="Filter members by team">
-								{teamFilterItems.map(({ reference, value, label }) => (
-									<SelectItem
-										key={value}
-										value={value}
-										label={label}
-										disabled={reference !== undefined && !isVisibleReference(reference)}
-									>
-										{reference ? (
-											<ItemReference to={reference} level="named" interactive={false} />
-										) : (
-											label
-										)}
+								{teamFilterItems.map(({ value, label }) => (
+									<SelectItem key={value} value={value} label={label}>
+										{label}
 									</SelectItem>
 								))}
 							</SelectContent>
 						</Select>
-					</ItemScope>
+					)}
 				</div>
 				<div className="flex items-center gap-2">
 					<DropdownMenu>

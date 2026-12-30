@@ -1,11 +1,11 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { exampleReference } from "@/stories/integrations/test-data";
 
-import { listPlacesQueryKey, listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
-import type { CursorPageDtoPerson } from "@/api/types.gen";
+import { listGitHubTeamsQueryKey, listToolsQueryKey } from "@/api/@tanstack/react-query.gen";
+import type { CursorPageDtoPerson, GitHubTeam, Tool } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
@@ -38,7 +38,6 @@ function directory(name: string): CursorPageDtoPerson {
 					{
 						key: "17:7",
 						automated: false,
-						places: [],
 						reference: exampleReference({
 							provider: "GITHUB",
 							kind: "USER",
@@ -52,10 +51,40 @@ function directory(name: string): CursorPageDtoPerson {
 		],
 	};
 }
+
+const GITHUB = {
+	key: "GITHUB",
+	name: "GitHub",
+	connected: true,
+	activities: [],
+	placeKinds: [],
+	workKinds: [],
+} satisfies Tool;
+const PLATFORM = {
+	id: "42",
+	name: "Platform",
+	organizationId: "17",
+	server: "github.com",
+	membersVisible: true,
+} satisfies GitHubTeam;
+
+/** Acme has GitHub: one organization with one team. */
+function github() {
+	const acme = "*/workspaces/acme";
+	server.use(
+		http.get(`${acme}/tools`, () => HttpResponse.json([GITHUB])),
+		http.get(`${acme}/work/github/organizations`, () =>
+			HttpResponse.json([{ id: "17", name: "Atlas", server: "github.com", membersVisible: true }]),
+		),
+		http.get(`${acme}/work/github/teams`, () => HttpResponse.json([PLATFORM])),
+		http.get(`${acme}/work/github/repositories`, () => HttpResponse.json([])),
+		http.get(`${acme}/work/github/memberships`, () => HttpResponse.json([])),
+	);
+}
+
 /** A member of two workspaces, so the page can move from one to the other. */
 function member() {
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/places", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme"), workspaceListItem("globex", { id: 2 })]),
@@ -283,54 +312,44 @@ it("reads its people when a link to it is pointed at, and opens on them", async 
 	expect(reads).toStrictEqual(["globex", "acme"]);
 });
 
-it("keeps the name and place while following the server cursor", async () => {
+it("keeps the name and the team while following the server cursor", async () => {
 	member();
+	github();
 	const user = userEvent.setup();
 	const reads: URLSearchParams[] = [];
-	const { content } = directory("Jane Two");
+	const everybody = vi.fn(() => HttpResponse.json({ content: [] }));
+	const [jane] = directory("Jane Doe").content;
+	const row = (key: string, name: string) => ({
+		person: { ...jane, key, name },
+		memberships: [{ accountKey: "17:7" }],
+	});
 	server.use(
-		http.get("*/workspaces/acme/places", () =>
-			HttpResponse.json([
-				{
-					key: "org:one",
-					kind: "ORGANIZATION",
-					membersVisible: true,
-					tool: "GITHUB",
-					connections: [],
-					reference: exampleReference({
-						provider: "GITHUB",
-						kind: "ORGANIZATION",
-						id: "17",
-						title: "Atlas",
-					}),
-				},
-			]),
-		),
+		http.get("*/workspaces/acme/people", everybody),
 		http.get(
-			"*/workspaces/acme/people",
+			"*/workspaces/acme/work/github/teams/42/members",
 			({ request }) => {
 				reads.push(new URL(request.url).searchParams);
-				return HttpResponse.json({ ...directory("Jane Doe"), nextCursor: "a/b=3" });
+				return HttpResponse.json({ content: [row("one.7", "Jane Doe")], nextCursor: "a/b=3" });
 			},
 			{ once: true },
 		),
-		http.get("*/workspaces/acme/people", ({ request }) => {
+		http.get("*/workspaces/acme/work/github/teams/42/members", ({ request }) => {
 			reads.push(new URL(request.url).searchParams);
-			return HttpResponse.json({ content: content.map((row) => ({ ...row, key: "other.9" })) });
+			return HttpResponse.json({ content: [row("other.9", "Jane Two")] });
 		}),
 	);
-	renderRouteAtWithRouter("/w/acme/people?place=org%3Aone&q=Jane");
+	renderRouteAtWithRouter("/w/acme/people?tool=GITHUB&team=42&q=Jane");
 	await user.click(
 		await screen.findByRole("button", { name: "Show more people" }, ROUTE_RENDER_WAIT),
 	);
 	await screen.findByRole("link", { name: /^Jane Two/u });
 	screen.getByRole("link", { name: /^Jane Doe/u });
-	expect(
-		reads.map((params) => ["q", "place", "hidden", "cursor"].map((name) => params.get(name))),
-	).toStrictEqual([
-		["Jane", "org:one", "false", null],
-		["Jane", "org:one", "false", "a/b=3"],
+	expect(reads.map((params) => [params.get("q"), params.get("cursor")])).toStrictEqual([
+		["Jane", null],
+		["Jane", "a/b=3"],
 	]);
+	// The members of the team are the list: the page does not read everybody beside them.
+	expect(everybody).not.toHaveBeenCalled();
 });
 
 it("keeps the directory during a tools outage and hides it when the retry is refused", async () => {
@@ -353,44 +372,109 @@ it("keeps the directory during a tools outage and hides it when the retry is ref
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 });
 
-it("skips a restricted roster during preload", async () => {
+it("does not read everybody during preload when the address names a team", async () => {
 	const read = vi.fn(() => HttpResponse.json(directory("Jane Doe")));
-	server.use(
-		http.get("*/workspaces/acme/places", () =>
-			HttpResponse.json([{ key: "proj", membersVisible: false }]),
-		),
-		http.get("*/workspaces/acme/tools", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/people", read),
-	);
-	await preloadPeople(testQueryClient(), "acme", "proj");
+	github();
+	server.use(http.get("*/workspaces/acme/people", read));
+	const client = testQueryClient();
+	await preloadPeople(client, "acme", true);
 	expect(read).not.toHaveBeenCalled();
+	expect(
+		client.getQueryData(listGitHubTeamsQueryKey({ path: { workspaceSlug: "acme" } })),
+	).toStrictEqual([PLATFORM]);
 });
-it("discards refused people, places and tools even when the preload has no mounted page", async () => {
+
+it("discards refused people, teams and tools even when the preload has no mounted page", async () => {
 	const client = testQueryClient({ staleTime: 0 });
-	const keys = [
-		listToolsQueryKey({ path: { workspaceSlug: "acme" } }),
-		listPlacesQueryKey({ path: { workspaceSlug: "acme" } }),
+	const tools = listToolsQueryKey({ path: { workspaceSlug: "acme" } });
+	const refused = [
+		listGitHubTeamsQueryKey({ path: { workspaceSlug: "acme" } }),
 		peopleRead("acme").queryKey,
 	];
-	server.use(
-		http.get("*/workspaces/acme/places", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/tools", () => HttpResponse.json([])),
-		http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))),
-	);
-	await preloadPeople(client, "acme");
+	const keys = [tools, ...refused];
+	github();
+	server.use(http.get("*/workspaces/acme/people", () => HttpResponse.json(directory("Jane Doe"))));
+	await preloadPeople(client, "acme", false);
 	for (const key of keys) {
 		expect(client.getQueryData(key)).toBeDefined();
 	}
 	for (const status of [403, 503]) {
+		// The tools still answer: without them the preload would not ask for the teams.
 		server.use(
-			http.get("*/workspaces/acme/places", () => HttpResponse.json({ status }, { status })),
-			http.get("*/workspaces/acme/tools", () => HttpResponse.json({ status }, { status })),
+			http.get("*/workspaces/acme/work/github/teams", () =>
+				HttpResponse.json({ status }, { status }),
+			),
 			http.get("*/workspaces/acme/people", () => HttpResponse.json({ status }, { status })),
 		);
-		await preloadPeople(client, "acme");
-		for (const key of keys) {
+		await preloadPeople(client, "acme", false);
+		for (const key of refused) {
 			expect(client.getQueryState(key)?.error).toMatchObject({ status });
 			expect(client.getQueryData(key)).toBeUndefined();
 		}
 	}
+	for (const status of [403, 503]) {
+		server.use(
+			http.get("*/workspaces/acme/tools", () => HttpResponse.json({ status }, { status })),
+		);
+		await preloadPeople(client, "acme", false);
+		expect(client.getQueryState(tools)?.error).toMatchObject({ status });
+		expect(client.getQueryData(tools)).toBeUndefined();
+	}
+});
+
+/** Acme with GitHub, where nobody is in the team Platform. */
+function emptyTeam() {
+	member();
+	github();
+	server.use(
+		http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })),
+		http.get("*/workspaces/acme/work/github/teams/42/members", () =>
+			HttpResponse.json({ content: [] }),
+		),
+	);
+}
+
+describe("a team in workspace activity", () => {
+	const address = "/w/acme/people?detail=place:github.team.42";
+
+	it("lets an admin hide the team where it is, and reads the teams again", async () => {
+		const user = userEvent.setup();
+		emptyTeam();
+		let hidden = false;
+		const writes: unknown[] = [];
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/members/me", () =>
+				HttpResponse.json(ownMembership("ADMIN")),
+			),
+			http.get("*/workspaces/acme", () => HttpResponse.json(workspaceListItem("acme"))),
+			http.get("*/workspaces/acme/work/github/teams", () =>
+				HttpResponse.json([{ ...PLATFORM, hidden }]),
+			),
+			http.patch("*/workspaces/acme/work/github/teams/42", async ({ request }) => {
+				writes.push(await request.json());
+				hidden = true;
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		renderRouteAtWithRouter(address);
+		const panel = within(
+			await screen.findByRole("dialog", { name: "Platform" }, ROUTE_RENDER_WAIT),
+		);
+		panel.getByText("Shown in workspace activity");
+		await user.click(panel.getByRole("button", { name: "Hide Platform from workspace activity" }));
+		await panel.findByRole("button", { name: "Show Platform in workspace activity" });
+		panel.getByText("Hidden from workspace activity");
+		expect(writes).toStrictEqual([{ hidden: true }]);
+	});
+
+	it("offers a member no way to hide it", async () => {
+		emptyTeam();
+		renderRouteAtWithRouter(address);
+		const panel = within(
+			await screen.findByRole("dialog", { name: "Platform" }, ROUTE_RENDER_WAIT),
+		);
+		await panel.findByText("No people");
+		expect(panel.queryByText("Shown in workspace activity")).toBeNull();
+		expect(panel.queryByRole("button", { name: /workspace activity/u })).toBeNull();
+	});
 });

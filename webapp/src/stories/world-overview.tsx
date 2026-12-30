@@ -50,7 +50,7 @@ import {
 	type WorldPlace,
 	type WorldSize,
 } from "./world/world-model";
-import { selectPeople } from "./world/world-people-api";
+import { readWithGap } from "./world/world-people-api";
 import { DAY, WEEK } from "./world/world-types";
 
 /**
@@ -764,11 +764,7 @@ function placeTablesOf(scope: Scope): OverviewPlaceTable[] {
  */
 function coverageOf(scope: Scope): OverviewCoverage | undefined {
 	const { world } = scope;
-	const gaps = new Set(
-		selectPeople(world)
-			.places.filter((place) => scope.placeIds.has(place.key) && place.coverage?.complete === false)
-			.map((place) => place.key),
-	);
+	const gaps = new Set(readWithGap(world).filter((id) => scope.placeIds.has(id)));
 	const first = world.places.find((place) => gaps.has(place.id));
 	if (first === undefined) {
 		return undefined;

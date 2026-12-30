@@ -1,5 +1,5 @@
 import { linkOptions } from "@tanstack/react-router";
-import { teamNames, teamSetupLabel } from "@/runtime/tool-navigation";
+import { teamNames } from "@/runtime/tool-navigation";
 
 import type { WorkspaceListItem } from "@/api/types.gen";
 
@@ -43,12 +43,6 @@ function sharedAdminPages(workspaceSlug: string) {
 				tab: "Members",
 				link: linkOptions({ to: "/w/$workspaceSlug/admin/members", params }),
 				keywords: ["people", "roles"],
-			},
-			{
-				id: "team-setup",
-				tab: teamSetupLabel,
-				link: linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
-				keywords: [...teamNames.flatMap(({ one }) => [`hide a ${one}`, `${one} setup`]), "labels"],
 			},
 		],
 	} satisfies Record<string, NavigationPage[]>;
