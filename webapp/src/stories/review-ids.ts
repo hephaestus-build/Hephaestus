@@ -156,7 +156,6 @@ export const reviewIds: Readonly<Record<string, string>> = {
 	PublicHeader: "PT-84",
 	LevelFacts: "PT-85",
 	ActivityCalendar: "PT-86",
-	MilestoneTimeline: "PT-87",
 	ShareBar: "PT-88",
 	Spark: "PT-89",
 	WaitingLanes: "PT-90",
