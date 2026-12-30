@@ -2,7 +2,9 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { withStandardPage } from "@/stories/decorators";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
@@ -39,6 +41,29 @@ export const Default = meta.story({
 		const title = canvas.getByRole("heading", { level: 1 });
 		const description = canvas.getByText("Choose which features workspace members can use.");
 		await expect(getComputedStyle(title).fontFamily).toBe(getComputedStyle(description).fontFamily);
+	},
+});
+
+export const Repository = meta.story({
+	args: {
+		title: (
+			<ItemReference
+				to={exampleReference({
+					provider: "GITLAB",
+					kind: "scm.repository",
+					id: "42",
+					path: "platform/billing-service",
+				})}
+				level="placed"
+				interactive={false}
+			/>
+		),
+		description: "Review report",
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
+			"platform/billing-service",
+		);
 	},
 });
 

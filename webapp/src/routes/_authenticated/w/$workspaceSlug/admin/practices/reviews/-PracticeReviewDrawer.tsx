@@ -1,7 +1,7 @@
 import { hashKey, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { WorkspacePracticeDefinitionPreview } from "@/areas/practices/admin/practices/WorkspacePracticeDefinitionPreview";
-import { refText } from "@/integrations/items/sentence";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { currentDefinition } from "@/lib/practice-definition";
 
 import {
@@ -282,12 +282,16 @@ function traceTitle(
 	record: RecordRef,
 	lineage: ReviewLineage | undefined,
 	practice: string | undefined,
-): string {
+) {
 	const item = lineage?.nodes.find((node) => node.kind === "ITEM")?.item ?? undefined;
-	const work = item ? refText(item.reference, "short") : "the work";
+	const work = item ? (
+		<ItemReference to={item.reference} level="short" interactive={false} />
+	) : (
+		"the work"
+	);
 	switch (record.kind) {
 		case "review": {
-			return `Review of ${work}`;
+			return <>Review of {work}</>;
 		}
 		case "result": {
 			const result = lineage?.nodes.find((node) => node.result?.id === record.id)?.result;
@@ -300,10 +304,14 @@ function traceTitle(
 			return problem?.summary ?? PRACTICE_REVIEW_LEVEL_LABELS.problem;
 		}
 		case "feedback": {
-			return `Feedback on ${work}`;
+			return <>Feedback on {work}</>;
 		}
 		case "item": {
-			return item ? refText(item.reference, "named") : PRACTICE_REVIEW_LEVEL_LABELS.item;
+			return item ? (
+				<ItemReference to={item.reference} level="named" interactive={false} />
+			) : (
+				PRACTICE_REVIEW_LEVEL_LABELS.item
+			);
 		}
 		case "practice": {
 			return practice ?? PRACTICE_REVIEW_LEVEL_LABELS.practice;

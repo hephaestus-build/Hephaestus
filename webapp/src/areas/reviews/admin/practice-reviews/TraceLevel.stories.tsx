@@ -2,9 +2,12 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { refText } from "@/integrations/items/sentence";
 
-import { eventLabel, untouchedItemTrace } from "@/areas/reviews/practice-trace/fixtures";
+import {
+	eventLabel,
+	reviewItem,
+	untouchedItemTrace,
+} from "@/areas/reviews/practice-trace/fixtures";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
@@ -142,7 +145,11 @@ const meta = preview.meta({
 	tags: ["drawer-level"],
 	args: {
 		path: PATH,
-		title: "Review of #1423",
+		title: (
+			<>
+				Review of <ItemReference to={reviewItem.reference} level="short" interactive={false} />
+			</>
+		),
 		chain: { status: "ready", lineage: wholeReview },
 		here: { kind: "review" },
 		onOpen: fn(),
@@ -362,7 +369,16 @@ export const LoadError = meta.story({
 });
 
 const richReviewArgs = {
-	title: `Review of ${refText(richReviewFixture.review.item.reference)}`,
+	title: (
+		<>
+			Review of{" "}
+			<ItemReference
+				to={richReviewFixture.review.item.reference}
+				level="short"
+				interactive={false}
+			/>
+		</>
+	),
 	description: <ItemReference to={richReviewFixture.review.item.reference} level="placed" />,
 	chain: { status: "ready", lineage: richReviewFixture.lineage },
 	review: richReviewFixture.review,

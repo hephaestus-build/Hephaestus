@@ -3,8 +3,6 @@ import { AlertCircleIcon, DownloadIcon, InfoIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { refText } from "@/integrations/items/sentence";
-import { isAvailableReference } from "@/lib/item-reference";
 
 import type {
 	ProblemBaselineState,
@@ -136,7 +134,13 @@ export function ReviewReportPage({
 						Back to the review
 					</PageBackLink>
 				}
-				title={review === undefined ? "Review report" : refText(review.item.reference, "placed")}
+				title={
+					review === undefined ? (
+						"Review report"
+					) : (
+						<ItemReference to={review.item.reference} level="placed" />
+					)
+				}
 				status={
 					review !== undefined && (
 						<StatusBadge
@@ -225,9 +229,6 @@ function ReportMetadata({ review, report }: { review: ReviewDetail; report?: Sca
 	const { itemVersion } = review;
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-			{isAvailableReference(review.item.reference) && (
-				<ItemReference to={review.item.reference} level="short" />
-			)}
 			{report !== undefined && itemVersion !== null && (
 				<span>
 					{report.ref}
