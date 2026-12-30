@@ -16,13 +16,8 @@ import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { PersonActivitySections, type ActivityRepositoryState } from "./PersonActivitySections";
 
-export interface PersonActivityLevelProps {
-	nested?: boolean;
-	path: LevelPath;
+export interface PersonActivityBodyProps {
 	userId?: number;
-	/** The person as the people list carries them; no profile is shown until it arrives. */
-	user?: ActivityPersonIdentity;
-	identityLoading?: boolean;
 	/** The period has no matching person, or the route cannot identify them. */
 	absent?: ActivityAbsence;
 	scope?: string;
@@ -36,7 +31,16 @@ export interface PersonActivityLevelProps {
 	hideAction?: ReactElement;
 }
 
-function identityOf(user: ActivityPersonIdentity | undefined): PersonIdentity {
+export interface PersonActivityLevelProps extends PersonActivityBodyProps {
+	nested?: boolean;
+	path: LevelPath;
+	/** The person as the people list carries them; no profile is shown until it arrives. */
+	user?: ActivityPersonIdentity;
+	identityLoading?: boolean;
+}
+
+/** The header's person, from the row that the people list carries. */
+export function activityPersonIdentity(user: ActivityPersonIdentity | undefined): PersonIdentity {
 	if (user === undefined) {
 		return { name: "Person", accounts: [] };
 	}
@@ -58,9 +62,26 @@ function identityOf(user: ActivityPersonIdentity | undefined): PersonIdentity {
 export function PersonActivityLevel({
 	nested,
 	path,
-	userId,
 	user,
 	identityLoading,
+	...body
+}: PersonActivityLevelProps) {
+	return (
+		<>
+			<PersonLevelHeader
+				nested={nested}
+				path={path}
+				loading={identityLoading}
+				{...activityPersonIdentity(user)}
+			/>
+			<PersonActivityBody {...body} />
+		</>
+	);
+}
+
+/** What a person's level shows under its header, whichever header the page gives it. */
+export function PersonActivityBody({
+	userId,
 	absent = false,
 	scope,
 	period,
@@ -69,15 +90,9 @@ export function PersonActivityLevel({
 	workLog,
 	automationAction,
 	hideAction,
-}: PersonActivityLevelProps) {
+}: PersonActivityBodyProps) {
 	return (
 		<>
-			<PersonLevelHeader
-				nested={nested}
-				path={path}
-				loading={identityLoading}
-				{...identityOf(user)}
-			/>
 			<DrawerBody className="flex flex-col gap-8 pt-2">
 				{scope !== undefined && <p className="text-sm text-muted-foreground">{scope}</p>}
 				{absent === false ? (

@@ -1,8 +1,7 @@
 import { millisecondsInDay } from "date-fns/constants";
 import { ChevronRightIcon } from "lucide-react";
-import { use, useId, useState } from "react";
+import { useId, useState } from "react";
 import { InfoTip } from "@/components/patterns/content/InfoTip";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { type DateSpan, utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -34,7 +33,7 @@ import {
 	countedWeeksSummary,
 	type PreviousPeriod,
 } from "./activity-buckets";
-import { ActivityDetailSource, useActivityGrammar } from "./activity-grammar";
+import { useActivityGrammar } from "./activity-grammar";
 import {
 	activityCategory,
 	activityKind,
@@ -46,9 +45,10 @@ import {
 } from "./activity-kind-defs";
 import { contributionsNote } from "./activity-people-rows";
 import { periodLabel, type ActivityPeriod } from "./activity-period";
-import { ACTIVITY_CATEGORIES, categoryLevel, type ActivityCategory } from "./activity-search";
+import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-search";
 import type { ActivityTally } from "./activity-tally";
 import { CountCell, KindRow, SeriesRow, signed } from "./ActivityTrendChart";
+import { CategoryLink } from "./CategoryLink";
 import type { ActivityPeopleState } from "./workspace-people";
 
 /** Workspace totals come from the filtered series. The people list can omit contributors. */
@@ -222,7 +222,6 @@ function TrendGroup({
 	dated: boolean;
 	personal?: { tally: ActivityTally; previous?: PreviousPeriod };
 }) {
-	const source = use(ActivityDetailSource);
 	const summaryId = useId();
 	const unit = interval.toLowerCase();
 	const Icon = def.icon;
@@ -248,15 +247,14 @@ function TrendGroup({
 			<div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-b pb-1.5">
 				<p className="text-sm font-semibold">
 					{opens ? (
-						<DetailStackLink
-							entry={categoryLevel(category)}
-							levelSearch={source === undefined ? undefined : { source }}
+						<CategoryLink
+							category={category}
 							aria-label={`Items in ${def.label}`}
 							className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
 						>
 							{def.label}
 							<ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-						</DetailStackLink>
+						</CategoryLink>
 					) : (
 						def.label
 					)}

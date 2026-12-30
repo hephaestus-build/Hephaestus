@@ -4,8 +4,8 @@ import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 import {
 	type DetailStackEntry,
 	detailStackSchema,
-	parseDetailStack,
 } from "@/components/patterns/details/drawer/detail-stack";
+import { parseWorkLevels, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { pageViewSchema } from "@/lib/commands/page-view";
 import { toDayParam } from "@/lib/date-range-search";
 import { multiValue } from "@/lib/search-params";
@@ -16,16 +16,50 @@ export const ACTIVITY_CATEGORIES = ["pull-requests", "reviews", "comments", "iss
 
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
-/** A member can open an item from the timeline or from a category's timeline. */
-export const SELF_ACTIVITY_LEVEL_KINDS = ["activity", "item"] as const;
+/** Your tab opens one category of the reader's work, an item, and a part of the item. */
+export const SELF_WORK_LEVEL_KINDS = ["activity", "item", "part"] as const;
 
 /**
- * Workspace activity opens a person by login, `person:ada`, and one category of that person's
- * activity over it: `[person:ada, activity:reviews]` is Ada's reviews.
+ * The Workspace tab also opens a person, by login as today's reads name them: `person:ada`. A
+ * category opens over its person: `[person:ada, activity:reviews]` is Ada's reviews.
  */
-export const WORKSPACE_ACTIVITY_LEVEL_KINDS = ["person", ...SELF_ACTIVITY_LEVEL_KINDS] as const;
+export const WORKSPACE_WORK_LEVEL_KINDS = ["person", ...SELF_WORK_LEVEL_KINDS] as const;
 
-export type ActivityLevel = DetailStackEntry<(typeof WORKSPACE_ACTIVITY_LEVEL_KINDS)[number]>;
+export type WorkStackKind = (typeof WORKSPACE_WORK_LEVEL_KINDS)[number];
+
+const LEVEL_ID_MAX = 512;
+
+/**
+ * The levels the address opens on a tab with these kinds, up to the first one that no link could
+ * have put there (`parseWorkLevels`) or that no read answers: an item id that is none, a category
+ * the page does not know, or a category with no person on a tab that opens people.
+ */
+export function workStack<TKind extends WorkStackKind>(
+	raw: string[] | undefined,
+	kinds: readonly TKind[],
+): WorkLevel<TKind>[] {
+	const opensPeople = kinds.some((kind) => kind === "person");
+	return parseWorkLevels(raw, kinds, ({ kind, id }, context) => {
+		if (id.length > LEVEL_ID_MAX) {
+			return false;
+		}
+		if (kind === "item") {
+			return WORK_ITEM_ID.test(id);
+		}
+		if (kind === "activity") {
+			return isActivityCategory(id) && (!opensPeople || context.person !== undefined);
+		}
+		return true;
+	});
+}
+
+/** The category that the open levels list, if one is open. */
+export function openCategory(levels: readonly WorkLevel[]): ActivityCategory | undefined {
+	const id = levels.find(({ kind }) => kind === "activity")?.id;
+	return id !== undefined && isActivityCategory(id) ? id : undefined;
+}
+
+type ActivityLevel = DetailStackEntry<"person" | "activity">;
 
 export function categoryLevel(category: ActivityCategory): ActivityLevel {
 	return { kind: "activity", id: category };
@@ -33,79 +67,6 @@ export function categoryLevel(category: ActivityCategory): ActivityLevel {
 
 export function personLevel(login: string): ActivityLevel {
 	return { kind: "person", id: login };
-}
-
-type ActivityLevelTarget =
-	| {
-			kind: "activity";
-			category: ActivityCategory;
-			/** Whose activity the level lists; without one, the page's. */
-			person?: string;
-	  }
-	| { kind: "person"; login: string };
-
-/** A level of the stack, with what it shows. */
-export type ActivityStackEntry = ActivityLevel & { target: ActivityLevelTarget };
-
-type WorkStackEntry =
-	| ActivityStackEntry
-	| (DetailStackEntry<"item"> & { target: { kind: "item"; itemId: string } });
-
-/**
- * The levels the URL opens on a page with these kinds, up to the first a hand-edited URL could not
- * have reached: a category the page does not know, a second person, a second category level for
- * the same owner, or a category with no owner on a page that opens people. A level past that point
- * would open a drawer with nothing true to fill it.
- */
-export function activityLevels(
-	raw: string[] | undefined,
-	kinds: readonly ActivityLevel["kind"][],
-): ActivityStackEntry[] {
-	return parseActivityStack(raw, kinds).filter(
-		(entry): entry is ActivityStackEntry => entry.kind !== "item",
-	);
-}
-export function parseActivityStack(
-	raw: string[] | undefined,
-	kinds: readonly ActivityLevel["kind"][],
-): WorkStackEntry[] {
-	const entries: WorkStackEntry[] = [];
-	const owners = new Set<string>();
-	let person: string | undefined;
-	for (const level of parseDetailStack(raw, kinds)) {
-		if (level.kind === "item") {
-			// Following a link from the drawer opens the item's page.
-			if (WORK_ITEM_ID.test(level.id)) {
-				entries.push({ kind: "item", id: level.id, target: { kind: "item", itemId: level.id } });
-			}
-			break;
-		}
-		const target = levelTarget(level, person);
-		const owner = level.kind === "person" ? "person" : `activity:${person ?? ""}`;
-		const ownerless =
-			target?.kind === "activity" && person === undefined && kinds.includes("person");
-		if (target === undefined || ownerless || owners.has(owner)) {
-			break;
-		}
-		owners.add(owner);
-		if (target.kind === "person") {
-			person = target.login;
-		}
-		entries.push({ ...level, target });
-	}
-	return entries;
-}
-
-function levelTarget(
-	level: ActivityLevel,
-	person: string | undefined,
-): ActivityLevelTarget | undefined {
-	if (level.kind === "person") {
-		return { kind: "person", login: level.id };
-	}
-	return isActivityCategory(level.id)
-		? { kind: "activity", category: level.id, person }
-		: undefined;
 }
 
 function isActivityCategory(value: string): value is ActivityCategory {
@@ -171,7 +132,7 @@ export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	view: pageViewSchema,
 	// An invalid source must fail the route's connection lookup. Absence would widen the read.
 	source: z.coerce.string().min(1).max(128).optional().catch(""),
-	...detailStackSchema(WORKSPACE_ACTIVITY_LEVEL_KINDS).shape,
+	...detailStackSchema(WORKSPACE_WORK_LEVEL_KINDS).shape,
 });
 
 export type WorkSearch = z.infer<typeof workSearchSchema>;

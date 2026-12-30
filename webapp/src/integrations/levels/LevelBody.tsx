@@ -53,6 +53,8 @@ export function LevelBlock({ title, count, action, children }: LevelBlockProps) 
 	return (
 		<Section
 			data-slot="level-block"
+			// One level under the title of the level.
+			level={3}
 			size="sm"
 			title={<TitleWithCount title={title} count={count} />}
 			actions={action}
@@ -89,7 +91,7 @@ export function LevelSection({
 	return (
 		<div data-slot="level-section" className="border-t last:border-b">
 			<Collapsible defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
-				<h2 className="text-sm font-medium">
+				<h3 className="text-sm font-medium">
 					<CollapsibleTrigger
 						className={cn(
 							"group/section flex min-h-10 w-full items-center gap-2 rounded-sm text-start hover:text-highlight pointer-coarse:min-h-11",
@@ -104,7 +106,7 @@ export function LevelSection({
 							<TitleWithCount title={title} count={count} />
 						</span>
 					</CollapsibleTrigger>
-				</h2>
+				</h3>
 				<CollapsibleContent>
 					<div className="pt-1 pb-4">
 						{loading ? (

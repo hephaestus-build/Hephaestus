@@ -156,6 +156,40 @@ it("reads only the missing merger before the reader opens the other item and fol
 	expect(router.state.location.pathname).toBe("/w/acme/work");
 });
 
+it("opens an item of the address as a level over Work, and a linked item in its place", async () => {
+	const reads: string[] = [];
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		readItems(reads),
+	);
+	const { router } = renderRouteAtWithRouter(`${timeline}&detail=item:${request.id}`);
+	const closes = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.pathname).toBe("/w/acme/work");
+	expect(router.state.location.maskedLocation).toBeUndefined();
+	// One level reads back from the address as its plain value.
+	expect(router.state.location.search.detail).toBe(`item:${request.id}`);
+	const level = within(await screen.findByRole("dialog"));
+	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(page);
+
+	const user = userEvent.setup();
+	await user.click(closes);
+	await waitFor(
+		() => expect(router.state.location.search.detail).toBe("item:902"),
+		ROUTE_RENDER_WAIT,
+	);
+	expect(router.state.location.state.workTrail).toStrictEqual([`item:${request.id}`]);
+	// The level names itself for a screen reader, and the work shows its own title.
+	await screen.findAllByRole(
+		"heading",
+		{ level: 2, name: /Saved stops disappear/u },
+		ROUTE_RENDER_WAIT,
+	);
+
+	await user.click(await screen.findByRole("button", { name: /Back to/u }, ROUTE_RENDER_WAIT));
+	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
+	expect(router.state.location.state.workTrail).toBeUndefined();
+});
+
 it("opens the exact heading of a document and returns to the full text", async () => {
 	const title = "Bus #3: 50% & rail";
 	const reference = exampleReference({

@@ -1,9 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { millisecondsInWeek } from "date-fns/constants";
 import { type ReactElement, useState } from "react";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Spark } from "@/components/patterns/metrics/Spark";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
@@ -22,15 +19,17 @@ import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useNow } from "@/hooks/use-now";
 import { ItemReference } from "@/integrations/items/ItemReference";
+import { personLevel } from "@/integrations/levels/level-kinds";
+import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { byProvider } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { hasText, nameOrder } from "@/lib/text";
 import { ActivityProvider } from "./activity-grammar";
-import { categoryLevel, personLevel } from "./activity-search";
 import { contributionWeekRows } from "./activity-tally";
 import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./ActivityCountCell";
 import { ActivityEmpty } from "./ActivityEmpty";
+import { CategoryLink } from "./CategoryLink";
 import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
 import { PersonLastWork } from "./PersonLastWork";
 import type { WorkspacePeopleRow, WorkspacePeopleState } from "./workspace-people";
@@ -45,19 +44,16 @@ interface PeopleLinks {
 const pageSize = 25;
 
 function workLink(row: WorkspacePeopleRow, category?: CountedCategory) {
-	const person = personLevel(row.account.person.login);
-	const source = row.sourceKey === undefined ? undefined : { source: row.sourceKey };
+	const { login } = row.account.person;
 	if (category === undefined) {
-		return <DetailStackLink entry={person} levelSearch={source} />;
+		return (
+			<WorkLevelLink
+				level={personLevel(login)}
+				levelSearch={row.sourceKey === undefined ? undefined : { source: row.sourceKey }}
+			/>
+		);
 	}
-	const detail = [detailStackKey(person), detailStackKey(categoryLevel(category))];
-	return (
-		<Link
-			to="."
-			resetScroll={false}
-			search={(previous: Record<string, unknown>) => ({ ...previous, ...source, detail })}
-		/>
-	);
+	return <CategoryLink category={category} person={login} source={row.sourceKey} />;
 }
 
 function Person({
