@@ -123,7 +123,7 @@ public class GitLabRepositorySelectionService {
     private static ResponseStatusException gitLabNotActive(String slug) {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                LoggingUtils.sanitizeForLog("The workspace “" + slug + "” has no active GitLab connection."
-                        + " Only a connected GitLab workspace chooses which projects it follows."));
+                LoggingUtils.sanitizeForLog("This GitLab connection is unavailable in “" + slug
+                        + "”. Choose an active GitLab connection."));
     }
 }

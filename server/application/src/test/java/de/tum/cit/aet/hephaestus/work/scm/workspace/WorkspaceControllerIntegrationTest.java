@@ -67,6 +67,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -508,6 +509,20 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .jsonPath("$.length()")
                 .isEqualTo(0);
 
+        for (var method : List.of(HttpMethod.POST, HttpMethod.DELETE)) {
+            webTestClient
+                    .method(method)
+                    .uri(
+                            "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
+                            workspaceAlpha.getWorkspaceSlug(),
+                            repository.getNameWithOwner(),
+                            WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isEqualTo(HttpStatus.CONFLICT)
+                    .expectBody(Void.class);
+        }
         String[] alphaRepositories = webTestClient
                 .get()
                 .uri(
@@ -558,9 +573,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}&connectionId={connectionId}",
-                                workspaceBeta.getWorkspaceSlug(),
-                        "acme/unsynced-repo", WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
+                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
+                        workspaceBeta.getWorkspaceSlug(),
+                        "acme/unsynced-repo",
+                        WorkspaceTestFixtures.sourceId(workspaceBeta.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -570,9 +586,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         webTestClient
                 .delete()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}&connectionId={connectionId}",
-                                workspaceAlpha.getWorkspaceSlug(),
-                        "acme/unsynced-repo", WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
+                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
+                        workspaceAlpha.getWorkspaceSlug(),
+                        "acme/unsynced-repo",
+                        WorkspaceTestFixtures.sourceId(workspaceAlpha.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -739,9 +756,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ProblemDetail problem = webTestClient
                 .post()
                 .uri(
-                        "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}&connectionId={connectionId}",
-                                workspace.getWorkspaceSlug(),
-                        "acme/test-repo", WorkspaceTestFixtures.sourceId(workspace.getId()))
+                        "/workspaces/{slug}/repositories?nameWithOwner={path}&connectionId={id}",
+                        workspace.getWorkspaceSlug(),
+                        "acme/test-repo",
+                        WorkspaceTestFixtures.sourceId(workspace.getId()))
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -1123,7 +1141,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .getResponseBody();
 
             assertThat(problem).isNotNull();
-            assertThat(problem.getDetail()).contains("no active GitLab connection");
+            assertThat(problem.getDetail()).contains("This GitLab connection is unavailable");
             assertThat(WorkspaceTestFixtures.selectionOf(refused.getId())).isNotEqualTo(RepositorySelection.SELECTED);
         }
     }

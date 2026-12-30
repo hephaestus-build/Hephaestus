@@ -70,7 +70,7 @@ public class GitLabStoppedProjectService {
             return;
         }
         StoppedProjects stopped = current.orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.CONFLICT, "This workspace has no GitLab connection to remove project work from."));
+                HttpStatus.CONFLICT, "This GitLab connection is unavailable. Choose an active GitLab connection."));
         StoppedProject project = stoppedProjects(workspaceId, stopped).stream()
                 .filter(candidate -> candidate.itemId() == repositoryItemId)
                 .findFirst()
