@@ -94,7 +94,7 @@ class ItemReadersAdapterTest extends BaseUnitTest {
                 item(REFUSED, PULL_REQUEST, PRIVATE, null),
                 Map.entry(
                         FILE_OF_SAME_REPOSITORY,
-                        new Stored(FILE_OF_SAME_REPOSITORY, "scm.file", null, PRIVATE, "README.md", null)));
+                        new Stored(FILE_OF_SAME_REPOSITORY, "scm.file", null, PRIVATE, null)));
         lenient().when(work.items(eq(WORKSPACE), anySet())).thenAnswer(call -> {
             Set<Long> ids = call.getArgument(1);
             return stored.values().stream()
@@ -182,10 +182,10 @@ class ItemReadersAdapterTest extends BaseUnitTest {
     }
 
     private static Map.Entry<Long, Stored> repository(long id) {
-        return Map.entry(id, new Stored(id, "scm.repository", source(id), null, null, null));
+        return Map.entry(id, new Stored(id, "scm.repository", source(id), null, null));
     }
 
     private static Map.Entry<Long, Stored> item(long id, String kind, long repository, @Nullable Instant removedAt) {
-        return Map.entry(id, new Stored(id, kind, source(id), repository, null, removedAt));
+        return Map.entry(id, new Stored(id, kind, source(id), repository, removedAt));
     }
 }
