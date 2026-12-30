@@ -28,7 +28,7 @@ import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
 import { setChangeSourceInput } from "@/stories/change-source-input";
 import { nextFrame } from "@/test/async";
 
-import "@/styles.css";
+import "./preview.css";
 
 // A component reads the time from `useNow`; in a story that is the story clock, so the fixtures and
 // the render read one instant even when a run crosses midnight (`src/stories/story-clock.ts`).
@@ -140,7 +140,10 @@ const withToastHost: Decorator = (Story, { viewMode }) => (
 DecoratorHelpers.initializeThemeState(["light", "dark"], "light");
 
 const withTheme: Decorator = (Story, context) => {
-	const theme = DecoratorHelpers.pluckThemeFromContext(context) === "dark" ? "dark" : "light";
+	// Story globals override the toolbar, including a theme passed in the URL.
+	const comparison = window.frameElement?.closest("iframe")?.dataset.reviewTheme;
+	const requested = comparison ?? DecoratorHelpers.pluckThemeFromContext(context);
+	const theme = requested === "dark" ? "dark" : "light";
 	return (
 		<ThemeProvider
 			key={theme}

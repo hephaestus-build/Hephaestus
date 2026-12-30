@@ -22,12 +22,12 @@ public class InstallationNotFoundException extends RuntimeException {
     private final long installationId;
 
     public InstallationNotFoundException(long installationId, Throwable cause) {
-        super("GitHub installation " + installationId + " not found (deleted or inaccessible)", cause);
+        super("GitHub installation " + installationId + " is missing. Install the GitHub App again.", cause);
         this.installationId = installationId;
     }
 
     public InstallationNotFoundException(long installationId) {
-        super("GitHub installation " + installationId + " not found (deleted or inaccessible)");
+        super("GitHub installation " + installationId + " is missing. Install the GitHub App again.");
         this.installationId = installationId;
     }
 

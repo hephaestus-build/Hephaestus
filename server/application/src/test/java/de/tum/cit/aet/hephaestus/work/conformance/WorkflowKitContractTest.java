@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
@@ -39,7 +38,7 @@ class WorkflowKitContractTest extends BaseUnitTest {
             context.register(ItemDescriptorRegistry.class);
             context.refresh();
             var mapper = JsonMapper.builder().build();
-            var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()).current();
+            var catalog = new ClasspathSourceCatalogRegistry(mapper).current();
             var sources = new TreeSet<SourceKind>();
             var imports = new TreeSet<String>();
             var records = new TreeMap<String, String>();

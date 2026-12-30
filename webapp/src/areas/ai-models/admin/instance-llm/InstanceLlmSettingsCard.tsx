@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { InstanceLlmSettings, UpdateInstanceLlmSettingsRequest } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -30,27 +31,31 @@ export function InstanceLlmSettingsCard({
 	if (loading || !settings) {
 		// The form's own shape, so the card does not grow when the settings arrive.
 		return (
-			<Card aria-busy="true">
+			<Card>
 				<CardHeader>
 					<CardTitle>Settings</CardTitle>
 					<CardDescription>{DESCRIPTION}</CardDescription>
 				</CardHeader>
-				<CardContent className="space-y-4">
-					<div className="space-y-2">
-						<Skeleton className="h-4 w-40" />
-						<Skeleton className="h-24 w-full" />
-						<Skeleton className="h-4 w-3/4" />
-					</div>
-					<div className="flex items-start justify-between gap-4">
-						<div className="w-full space-y-2">
-							<Skeleton className="h-4 w-56" />
-							<Skeleton className="h-4 w-full" />
+				<CardContent>
+					<LoadingRegion label="Loading model settings…">
+						<div className="space-y-4">
+							<div className="space-y-2">
+								<Skeleton className="h-4 w-40" />
+								<Skeleton className="h-24 w-full" />
+								<Skeleton className="h-4 w-3/4" />
+							</div>
+							<div className="flex items-start justify-between gap-4">
+								<div className="w-full space-y-2">
+									<Skeleton className="h-4 w-56" />
+									<Skeleton className="h-4 w-full" />
+								</div>
+								<Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+							</div>
+							<div className="flex justify-end">
+								<Skeleton className="h-7 w-24" />
+							</div>
 						</div>
-						<Skeleton className="h-5 w-9 shrink-0 rounded-full" />
-					</div>
-					<div className="flex justify-end">
-						<Skeleton className="h-7 w-24" />
-					</div>
+					</LoadingRegion>
 				</CardContent>
 			</Card>
 		);

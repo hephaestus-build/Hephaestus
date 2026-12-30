@@ -5,8 +5,8 @@ export const productAreas = [
 		id: "accounts",
 		name: "Accounts",
 		task: "Sign in, manage sessions or change your privacy choices.",
-		example: "settings-SettingsPage",
-		link: "Your settings",
+		example: "settings-SettingsDialog",
+		link: "Settings",
 	},
 	{
 		id: "workspaces",
@@ -106,7 +106,7 @@ export function patternGroup(key: string) {
 export const rootLabels: Record<string, string> = {
 	ui: "Primitives",
 	patterns: "Patterns",
-	product: "Product",
+	product: "Product areas",
 };
 
 export function primitiveFile(part: string) {

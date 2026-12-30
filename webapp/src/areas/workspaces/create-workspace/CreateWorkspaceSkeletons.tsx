@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { Card, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,21 +11,13 @@ import { useSpinDelay } from "@/lib/use-spin-delay";
  * stand-in that shows and goes at once reads as a fault. A caller mounts one only while the read is
  * on its way, so it has no minimum time to hold. `ssr: false`, or a stand-in that mounts with the
  * read in flight shows at once.
- *
- * The shapes are aria-hidden, and a screen reader hears what loads instead. No `aria-busy`: the
- * stand-in leaves when the content arrives, and a busy ancestor can hold back the label.
  */
 function WhileLoading({ label, children }: { label: string; children: ReactNode }) {
 	const shown = useSpinDelay(true, { delay: 1000, minDuration: 0, ssr: false });
 	if (!shown) {
 		return null;
 	}
-	return (
-		<div>
-			<span className="sr-only">{label}</span>
-			<div aria-hidden>{children}</div>
-		</div>
-	);
+	return <LoadingRegion label={label}>{children}</LoadingRegion>;
 }
 
 /**

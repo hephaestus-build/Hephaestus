@@ -17,10 +17,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -90,7 +91,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ConnectionLocks locks;
 
     @Autowired
-    private SyncJobService jobs;
+    private SyncRequests requests;
 
     /** What a caller says about its event proves nothing, also if it uses the words of a person's connect. */
     @ParameterizedTest
@@ -103,7 +104,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         long generation = stopped.getLifecycleGeneration();
         long credentialGeneration = stopped.getCredentialsGeneration();
         String selectSync = "SELECT status, cancel_requested, finished_at FROM sync_job WHERE id = ?";
-        long syncId = Objects.requireNonNull(sync.job().getId());
+        long syncId = Objects.requireNonNull(sync.getId());
         var closed = jdbc.queryForMap(selectSync, syncId);
         assertThat(closed).containsEntry("status", "CANCELLED");
         assertThatThrownBy(() -> connectionLifecycle.connectNew(stopped, cause(event, "second", "Invalid")))
@@ -116,7 +117,6 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(current.getCredentialsEncrypted()).isNull();
         assertThat(reasons(current)).containsExactly("Disconnected");
         assertThat(jdbc.queryForMap(selectSync, syncId)).isEqualTo(closed);
-        jobs.failStarted(sync, "The connection ended");
     }
 
     @ParameterizedTest
@@ -279,7 +279,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     void shouldIgnoreLateAnswersWhenTheTokenIsReplacedAndTheConnectionEndsDuringASync() {
         var original = connection();
         long workspaceId = original.getWorkspaceId();
-        var sync = beginSync(original);
+        beginSync(original);
 
         assertThat(replaceToken(original, "replacement", original.fencingToken()))
                 .isPresent();
@@ -296,7 +296,6 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("replacement");
 
         disconnect(original, "during-the-sync");
-        jobs.failStarted(sync, "The sync noticed the end late");
 
         assertThat(replaceToken(original, "answer-after-the-disconnect", replaced.fencingToken()))
                 .isEmpty();
@@ -315,14 +314,17 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(auditCount(current)).isZero();
     }
 
-    private SyncJobService.Started beginSync(Connection connection) {
-        return jobs.beginJob(new SyncJobRequest(
-                connection.getWorkspaceId(),
-                connection.getId(),
-                IntegrationKind.GITHUB,
-                SyncJobType.RECONCILIATION,
-                SyncJobTrigger.MANUAL,
-                null));
+    private SyncJob beginSync(Connection connection) {
+        return requests.request(
+                        new SyncJobRequest(
+                                connection.getWorkspaceId(),
+                                connection.getId(),
+                                IntegrationKind.GITHUB,
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.MANUAL,
+                                null),
+                        null)
+                .orElseThrow();
     }
 
     private void disconnect(Connection connection, String correlation) {

@@ -46,6 +46,7 @@ import type {
 	CheckResearchRemovalsResponse,
 	ClearConversationVoteResponse,
 	ClearOwnFeedbackResponseResponse,
+	ClearPracticeCaseExpectedResponse,
 	CreateConnectionResponse,
 	CreateHostPairingResponse,
 	CreateMentoringPlanResponse,
@@ -113,8 +114,6 @@ import type {
 	GetPublicActivityPersonResponse,
 	GetPublicActivityPersonWorkResponse,
 	GetPublicActivityResponse,
-	GetPublicUsagePeriodResponse,
-	GetPublicUsageResponse,
 	GetRestoreNoticeResponse,
 	GetReviewCallResponse,
 	GetReviewFeedbackResponse,
@@ -181,6 +180,7 @@ import type {
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
+	ListSlackOptOutsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspaceNoticesResponse,
 	ListWorkspacesResponse,
@@ -225,6 +225,7 @@ import type {
 	SetMentoringPlanContactResponse,
 	SetMentoringPlanStatusResponse,
 	SetOwnMilestoneResponse,
+	SetPracticeCaseExpectedResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeStateResponse,
 	SetReviewScheduleEnabledResponse,
@@ -1002,32 +1003,6 @@ export const makeMyProductFeedbackPrivateResponseTransformer = async (
 	data: any,
 ): Promise<MakeMyProductFeedbackPrivateResponse> => {
 	data = myProductFeedbackSchemaResponseTransformer(data);
-	return data;
-};
-
-const publicUsagePeriodSchemaResponseTransformer = (data: any) => {
-	data.firstDay = new Date(data.firstDay);
-	data.lastDay = new Date(data.lastDay);
-	data.releasedOn = new Date(data.releasedOn);
-	return data;
-};
-
-const publicUsageSchemaResponseTransformer = (data: any) => {
-	data.periods = data.periods.map((item: any) => publicUsagePeriodSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getPublicUsageResponseTransformer = async (
-	data: any,
-): Promise<GetPublicUsageResponse> => {
-	data = publicUsageSchemaResponseTransformer(data);
-	return data;
-};
-
-export const getPublicUsagePeriodResponseTransformer = async (
-	data: any,
-): Promise<GetPublicUsagePeriodResponse> => {
-	data = publicUsagePeriodSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -2719,8 +2694,16 @@ export const startPracticeTrialResponseTransformer = async (
 	return data;
 };
 
+const expectedAnswerSchemaResponseTransformer = (data: any) => {
+	data.setAt = new Date(data.setAt);
+	return data;
+};
+
 const savedCaseSchemaResponseTransformer = (data: any) => {
 	data.capturedAt = new Date(data.capturedAt);
+	if (data.expected) {
+		data.expected = expectedAnswerSchemaResponseTransformer(data.expected);
+	}
 	data.expiresAt = new Date(data.expiresAt);
 	if (data.noteEditedAt) {
 		data.noteEditedAt = new Date(data.noteEditedAt);
@@ -2743,6 +2726,20 @@ export const listPracticeCasesResponseTransformer = async (
 export const savePracticeCaseResponseTransformer = async (
 	data: any,
 ): Promise<SavePracticeCaseResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const clearPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<ClearPracticeCaseExpectedResponse> => {
+	data = savedCaseSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setPracticeCaseExpectedResponseTransformer = async (
+	data: any,
+): Promise<SetPracticeCaseExpectedResponse> => {
 	data = savedCaseSchemaResponseTransformer(data);
 	return data;
 };
@@ -4279,6 +4276,18 @@ export const registerSlackChannelResponseTransformer = async (
 	data: any,
 ): Promise<RegisterSlackChannelResponse> => {
 	data = slackMonitoredChannelSchemaResponseTransformer(data);
+	return data;
+};
+
+const slackOptOutSchemaResponseTransformer = (data: any) => {
+	data.optedOutAt = new Date(data.optedOutAt);
+	return data;
+};
+
+export const listSlackOptOutsResponseTransformer = async (
+	data: any,
+): Promise<ListSlackOptOutsResponse> => {
+	data = data.map((item: any) => slackOptOutSchemaResponseTransformer(item));
 	return data;
 };
 

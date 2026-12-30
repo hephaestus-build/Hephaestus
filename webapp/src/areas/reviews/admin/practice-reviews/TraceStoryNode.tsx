@@ -100,7 +100,7 @@ export function StoryNode({
 				}}
 				className={cn(
 					card,
-					"group/open hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+					"group/open hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring",
 					row ? "focus-visible:-outline-offset-2 focus-visible:ring-inset" : "relative pr-14",
 				)}
 			>
@@ -131,7 +131,7 @@ export function StoryNode({
 				<div
 					data-step-facts
 					className={cn(
-						"rounded-md border border-dashed bg-muted/30 px-2.5 py-2 text-xs",
+						"rounded-md border border-dashed bg-muted/50 px-2.5 py-2 text-xs",
 						row ? "mx-1.5 mb-1.5 ml-[2.125rem]" : "mt-1.5",
 					)}
 				>

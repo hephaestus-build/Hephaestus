@@ -6,7 +6,13 @@ import { startCase, storyName } from "./component-name";
 // oxlint-disable-next-line import/no-relative-parent-imports -- Storybook loads this configuration outside the app resolver.
 import { productAreas, rootLabels } from "../src/stories/story-groups";
 
-function label({ name, type }: { name: string; type: string }) {
+function label({ name, type, id }: { name: string; type: string; id: string }) {
+	if (id === "design-system-start--docs") {
+		return "How to build here";
+	}
+	if (id === "design-system-library--docs") {
+		return "Component library";
+	}
 	if (type === "story") {
 		return storyName(name);
 	}
@@ -14,8 +20,17 @@ function label({ name, type }: { name: string; type: string }) {
 		return rootLabels[name] ?? startCase(name);
 	}
 	if (type === "group") {
+		if (name === "Filters and results") {
+			return "Lists, tables and filters";
+		}
+		if (name === "Metrics") {
+			return "Charts and metrics";
+		}
+		if (name === "Status and errors") {
+			return "Empty, loading and error states";
+		}
 		return (
-			productAreas.find(({ id }) => id === name)?.name ??
+			productAreas.find((area) => area.id === name)?.name ??
 			(name.includes(" ") ? name : startCase(name))
 		);
 	}
@@ -33,7 +48,7 @@ addons.setConfig({
 	theme: create({
 		base: "light",
 		brandTitle: "Hephaestus",
-		brandUrl: "./?path=/docs/design-system-foundations--docs",
+		brandUrl: "./?path=/docs/design-system-start--docs",
 		brandTarget: "_self",
 		colorPrimary: ember,
 		colorSecondary: ember,

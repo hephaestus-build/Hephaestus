@@ -1,20 +1,15 @@
 package de.tum.cit.aet.hephaestus.operations.usage;
 
-import org.jspecify.annotations.Nullable;
+import org.jspecify.annotations.NonNull;
 
 /**
- * The figures of one released half-year. Each is rounded down, and null when it is not published. No figure counts
- * one workspace or one person.
+ * The three totals of the public usage page. Trials count nowhere.
  *
- * @param workspaces workspaces with at least one practice review in the period
- * @param reviewedPeople distinct people with an observation recorded in the period
- * @param reviewedWork distinct pull requests and merge requests with a judged or reused observation
- * @param practiceReviews practices checked in the reviews of the period, one per practice and review
- * @param feedbackDelivered practice feedback delivered in the period
+ * @param workspaces workspaces with at least one result
+ * @param reviewedPeople people with at least one result, each counted once
+ * @param reviewedWork pieces of work with at least one result, such as a pull request
  */
 public record PublicUsageFiguresDTO(
-        @Nullable Long workspaces,
-        @Nullable Long reviewedPeople,
-        @Nullable Long reviewedWork,
-        @Nullable Long practiceReviews,
-        @Nullable Long feedbackDelivered) {}
+        @NonNull Long workspaces,
+        @NonNull Long reviewedPeople,
+        @NonNull Long reviewedWork) {}

@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
@@ -20,10 +22,10 @@ public interface StoredEvents {
     int deleteResource(long workspaceId, IntegrationKind provider, String resource);
 
     /**
-     * Deletes the provider's queued, leased and failed events and the handled events of the named producer.
+     * Deletes the provider's queued, leased and failed events.
      * A handler that loses its event cannot commit a later write or settle the lease.
      */
-    int deleteForDisconnect(long workspaceId, IntegrationKind provider, String producer);
+    int deleteForDisconnect(long workspaceId, IntegrationKind provider);
 
     /**
      * Ends one provider's unhandled and failed events about this resource and empties their payloads. This waits for
@@ -32,6 +34,14 @@ public interface StoredEvents {
      * of that event is claimed. A purge then waits there, and not for one of these events.
      */
     int endAbout(long workspaceId, IntegrationKind provider, String resource);
+
+    /**
+     * Ends one provider's unhandled and failed events whose content has one of these names and matches, and empties their
+     * payloads. As with {@link #endAbout}, this waits for an open step and the handler commits no step after it. An event
+     * that arrives after the read stays, so the caller holds a lock that keeps such an event out. Pass all names of one
+     * transaction at once, so that it locks the events in id order.
+     */
+    int endNaming(long workspaceId, IntegrationKind provider, Collection<String> names, Predicate<byte[]> matches);
 
     /**
      * Whether an earlier event that shares a resource with the one that this thread handles is not handled

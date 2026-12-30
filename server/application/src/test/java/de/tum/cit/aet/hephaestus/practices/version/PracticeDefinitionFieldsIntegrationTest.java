@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.definition;
-import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.onPredecessorContract;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.rename;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.reviewedBy;
 import static de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures.withAbout;
@@ -62,7 +61,7 @@ class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrati
                         true,
                         true),
                 new Change("about", base, withAbout(base, null), true, true),
-                new Change("reads", base, onPredecessorContract(base), true, true),
+                new Change("reads", base, with(base, "reads", new PracticeReads(List.of())), true, true),
                 new Change("reviewedBy", base, reviewedBy(base, ReviewedByKind.NOBODY), true, false),
                 new Change(
                         "reviewedBy",

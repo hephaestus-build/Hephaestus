@@ -10,24 +10,22 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncSourceRequests;
 import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,7 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @ConditionalOnServerRole
-public class SyncRuns {
+public class SyncRuns implements SyncSourceRequests {
     static final String SERVER_LOST = "The server stopped three times during this sync.";
 
     /** A source that waits after a job is read again after this time, so that the jobs do not follow each other. */
@@ -75,7 +73,7 @@ public class SyncRuns {
     private final AsyncTaskExecutor executor;
     private final Map<IntegrationKind, IntegrationSyncRunner> runners = new EnumMap<>(IntegrationKind.class);
     private final Map<IntegrationKind, Semaphore> slots = new EnumMap<>(IntegrationKind.class);
-    private final AtomicLong oldestWaitingSeconds = new AtomicLong();
+    private final Map<IntegrationKind, AtomicLong> oldestWaitingSeconds = new EnumMap<>(IntegrationKind.class);
 
     public SyncRuns(
             SyncJobService jobs,
@@ -95,17 +93,18 @@ public class SyncRuns {
         this.transactions = transactions;
         this.executor = executor;
         for (var runner : runners) {
-            runner.schedule().ifPresent(cron -> {
-                this.runners.put(runner.kind(), runner);
-                slots.put(runner.kind(), new Semaphore(RUNS_PER_TOOL));
-                // An invalid schedule stops the start, as Spring does for a scheduled method.
-                if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
-            });
+            this.runners.put(runner.kind(), runner);
+            slots.put(runner.kind(), new Semaphore(RUNS_PER_TOOL));
+            String cron = runner.schedule();
+            // An invalid schedule stops the start, as Spring does for a scheduled method.
+            if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
+            var age = new AtomicLong();
+            oldestWaitingSeconds.put(runner.kind(), age);
+            Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, age, AtomicLong::get)
+                    .tag("kind", runner.kind().name())
+                    .description("Seconds that the oldest eligible sync of this tool has waited. Zero when none waits.")
+                    .register(meters);
         }
-        Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, oldestWaitingSeconds, AtomicLong::get)
-                .description(
-                        "Seconds that the oldest sync job that a server can take now has waited; 0 when none waits")
-                .register(meters);
     }
 
     private record Claim(SyncJobService.Started started, WorkspaceConnectionRef source) {}
@@ -117,12 +116,6 @@ public class SyncRuns {
 
     public SyncJobType resumeType(IntegrationKind kind) {
         return runner(kind).resumeType();
-    }
-
-    Set<IntegrationKind> kindsThatDoNotContinue() {
-        return Arrays.stream(IntegrationKind.values())
-                .filter(kind -> !continues(kind))
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** As {@link SyncRequests#request}, and a free thread takes the job at once. */
@@ -138,7 +131,7 @@ public class SyncRuns {
     @TransactionalEventListener(fallbackExecution = true)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void onSourceAdded(SourceAdded event) {
-        if (continues(event.kind())) sourceAdded(event.workspaceId(), event.connectionId(), event.kind());
+        if (continues(event.kind())) requestWaiting(event.workspaceId(), event.connectionId(), event.kind());
     }
 
     /**
@@ -146,7 +139,12 @@ public class SyncRuns {
      * source. It never fails the caller. If the request is refused, {@link #tick} finds the source, or after a failed job
      * the next scheduled read does.
      */
-    public void sourceAdded(long workspaceId, long connectionId, IntegrationKind kind) {
+    @Override
+    public void sourceAdded(WorkspaceConnectionRef source) {
+        requestWaiting(source.workspaceId(), source.connectionId(), source.kind());
+    }
+
+    private void requestWaiting(long workspaceId, long connectionId, IntegrationKind kind) {
         try {
             Integer asked = transactions.execute(status -> rows.askAgain(workspaceId, connectionId));
             if (asked == null || asked == 0) request(waitingSources(workspaceId, connectionId, kind), null);
@@ -165,21 +163,24 @@ public class SyncRuns {
     @Scheduled(fixedDelay = 60, initialDelay = 10, timeUnit = TimeUnit.SECONDS)
     @WorkspaceAgnostic("Asks for the due jobs of every workspace; each request and claim is scoped to its own")
     public void tick() {
-        if (runners.isEmpty() || !jobs.isRunning()) return;
+        if (!jobs.isRunning()) return;
         if (!Boolean.TRUE.equals(transactions.execute(status -> jobRows.maintenanceBarrierLifted()))) return;
         takeFromLostServers();
+        if (runners.isEmpty()) return;
         Instant now = rows.databaseNow();
         for (var connection : connections.findActive(runners.keySet())) askIfDue(connection, now);
-        oldestWaitingSeconds.set(rows.findWaiting(kinds()).stream()
-                .filter(waiting -> requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId()))
-                .mapToLong(SyncRunRepository.Waiting::getWaitedSeconds)
-                .max()
-                .orElse(0));
+        var oldest = new EnumMap<IntegrationKind, Long>(IntegrationKind.class);
+        for (var waiting : rows.findWaiting(kinds())) {
+            if (requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId())) {
+                oldest.merge(IntegrationKind.valueOf(waiting.getKind()), waiting.getWaitedSeconds(), Math::max);
+            }
+        }
+        oldestWaitingSeconds.forEach((kind, age) -> age.set(oldest.getOrDefault(kind, 0L)));
         runners.keySet().forEach(this::wake);
     }
 
     private void takeFromLostServers() {
-        for (long jobId : rows.findLost(kinds())) {
+        for (long jobId : rows.findLost()) {
             // After a pause of the database, this server's own jobs can look lost until their next heartbeat.
             if (jobs.runsHere(jobId)) continue;
             transactions.executeWithoutResult(status -> rows.takeFromLostServer(jobId, SERVER_LOST)
@@ -223,7 +224,7 @@ public class SyncRuns {
     private boolean schedulePassed(SyncConnections.Active connection, Instant now) {
         Instant last = rows.findLastFullRequest(connection.workspaceId(), connection.connectionId())
                 .orElse(connection.since());
-        String cron = runner(connection.kind()).schedule().orElseThrow();
+        String cron = runner(connection.kind()).schedule();
         Instant next = CronSchedules.nextRun(cron, last.atZone(ZoneId.systemDefault()));
         return next != null && !next.isAfter(now);
     }
@@ -284,7 +285,7 @@ public class SyncRuns {
         requests.recheckUnavailableRepositories(job);
         if (job.getType() == SyncJobType.BACKFILL) runner.backfill(claim.source(), handle);
         else if (job.getTrigger() == SyncJobTrigger.SYSTEM) runner.readWaiting(claim.source(), handle);
-        else runner.reconcile(claim.source(), handle, job.getType());
+        else runner.reconcile(claim.source(), handle);
     }
 
     private @Nullable Claim claimNext(IntegrationKind kind) {
@@ -306,14 +307,8 @@ public class SyncRuns {
     private @Nullable Claim claim(SyncRunRepository.Waiting waiting) {
         var source = requests.holdActiveSource(waiting.getWorkspaceId(), waiting.getConnectionId());
         requests.refuseWhileProviderSuspends(waiting.getWorkspaceId(), waiting.getConnectionId());
-        UUID hold = UUID.randomUUID();
-        if (jobRows.markRunning(waiting.getId(), hold) == 0) return null;
-        SyncJob job = jobRows.findById(waiting.getId()).orElseThrow();
-        SyncJobHandle handle = jobs.handleOf(job);
-        handle.claimed(hold, job.getStartedAt());
-        // The previous release only marked a waiting job that an admin canceled.
-        handle.refreshCancellation(job.isCancelRequested());
-        return new Claim(new SyncJobService.Started(job, handle), source.toRef());
+        var started = jobs.claim(waiting.getId());
+        return started == null ? null : new Claim(started, source.toRef());
     }
 
     private IntegrationSyncRunner runner(IntegrationKind kind) {

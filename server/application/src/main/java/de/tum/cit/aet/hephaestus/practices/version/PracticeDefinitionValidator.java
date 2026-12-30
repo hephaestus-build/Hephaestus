@@ -24,27 +24,8 @@ public class PracticeDefinitionValidator {
     private final ClasspathSourceCatalogRegistry sources;
     private final ItemDescriptorRegistry items;
 
-    /** Validates a definition that a person authored: it must pin the current source contract. */
     public void validate(ItemKind kind, PracticeDefinition definition) {
-        requireNoScript(definition);
-        validate(kind, definition, false);
-    }
-
-    /**
-     * Validates a definition that the catalog holds, or that a new version keeps from the version before it. It may
-     * keep an earlier pin while every source it reads is identical in the current contract
-     * (item-source-contract.mdx, Compatible earlier versions).
-     */
-    public void validateBundled(ItemKind kind, PracticeDefinition definition) {
-        requireNoScript(definition);
-        validate(kind, definition, true);
-    }
-
-    private static void requireNoScript(PracticeDefinition definition) {
         if (definition.script() != null) throw new InvalidInputException(SCRIPT_REFUSED);
-    }
-
-    private void validate(ItemKind kind, PracticeDefinition definition, boolean bundled) {
         var descriptor = items.require(kind);
         var capabilities = descriptor.reviewCapabilities();
         text(definition.name(), 3, 128, "practice name");
@@ -80,9 +61,9 @@ public class PracticeDefinitionValidator {
         // Every reviewer keeps the reads and scan, so a reviewer change can be undone; only Hephaestus uses
         // them.
         boolean automated = definition.reviewedBy().by() == ReviewedByKind.HEPHAESTUS;
-        validateReads(kind, definition.reads(), automated, bundled);
+        validateReads(kind, definition.reads(), automated);
         var scan = definition.scan();
-        if (scan != null) validateScan(kind, scan, automated, bundled);
+        if (scan != null) validateScan(kind, scan, automated);
         if (definition.appliesWhen() != null) {
             for (var clause : definition.appliesWhen().anyOf()) {
                 String aspect = clause.changedPath() != null
@@ -113,22 +94,14 @@ public class PracticeDefinitionValidator {
         }
     }
 
-    private void validateScan(ItemKind kind, ScanDefinition scan, boolean automated, boolean bundled) {
+    private void validateScan(ItemKind kind, ScanDefinition scan, boolean automated) {
         if (!items.require(kind).reviewCapabilities().scanItemKinds().contains(scan.itemKind())) {
             throw new InvalidInputException("This item kind does not support the selected scan item kind.");
         }
-        validateReads(scan.itemKind(), scan.reads(), automated, bundled);
+        validateReads(scan.itemKind(), scan.reads(), automated);
     }
 
-    private void validateReads(ItemKind kind, PracticeReads reads, boolean automated, boolean bundled) {
-        boolean current = reads.contract().equals(sources.current().version().value());
-        boolean keptEarlierPin = bundled
-                && sources.acceptsPin(
-                        reads.contract(),
-                        reads.sources().stream().map(PracticeReadSource::source).toList());
-        if (!current && !keptEarlierPin) {
-            throw new InvalidInputException("Choose the current source contract for a new definition.");
-        }
+    private void validateReads(ItemKind kind, PracticeReads reads, boolean automated) {
         var applicable = sources.current().sourcesFor(kind.value());
         for (var source : reads.sources()) {
             if (!applicable.contains(source.source())) {

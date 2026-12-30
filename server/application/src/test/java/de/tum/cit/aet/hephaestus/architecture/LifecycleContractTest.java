@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -62,8 +61,6 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         MentorAttempt.State.class,
                         Set.of(MentorAttempt.State.QUEUED),
                         Set.of(MentorAttempt.State.ENDED)),
-                new Contract<>(
-                        MentorSource.State.class, Set.of(MentorSource.State.LIVE), Set.of(MentorSource.State.DELETED)),
                 new Contract<>(
                         MentorCheckIn.State.class,
                         EnumSet.allOf(MentorCheckIn.State.class),

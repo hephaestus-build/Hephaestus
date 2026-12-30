@@ -72,9 +72,9 @@ public class FeedbackStoreService {
         }
         var marked = markedComments.onWork(row, children, markedComments.of(row));
         if (row.getDestination() == FeedbackDestination.ON_WORK && !marked.isEmpty()) {
-            // Accepted also while a send runs: a refusal would tell staff of a send that the developer's request
-            // queued. When that send ends, a comment that is still posted gets another try. A comment whose restore was
-            // not confirmed gets one only if the developer asked for its removal; otherwise it needs a later retry.
+            // Accepted also while a send runs. When that send ends, a comment that is still posted gets another try.
+            // A comment whose restore was not confirmed gets one only if the developer asked for its removal.
+            // Otherwise it needs a later retry.
             copies.askCorrectionAgain(workspaceId, feedbackId, marked);
             if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isEmpty()) sendQueue.queueMarkRemoval(row);
             return;
@@ -99,10 +99,7 @@ public class FeedbackStoreService {
         sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
     }
 
-    /**
-     * One answer for each reason. The reasons differ when the developer asked to remove a comment, and staff must not
-     * learn that.
-     */
+    /** One answer for each reason, because the feedback detail does not show a removal that the developer asked for. */
     private static ResponseStatusException notRetryable() {
         return conflict("This feedback cannot be retried.");
     }

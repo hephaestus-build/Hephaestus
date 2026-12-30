@@ -166,7 +166,7 @@ SELECT d.id, 20, d.id, 1, jsonb_build_object(
     'name', d.name,
     'reviewOn', '{"events":[],"state":{}}'::jsonb,
     'appliesWhen', NULL, 'about', 'AUTHOR',
-    'reads', '{"contract":"2.0.0","sources":[{"source":"scm.pull-request.diff","need":"REQUIRED"}]}'::jsonb,
+    'reads', '{"sources":[{"source":"scm.pull-request.diff","need":"REQUIRED"}]}'::jsonb,
     'reviewedBy', '{"by":"HEPHAESTUS","humanReason":null,"limits":[]}'::jsonb,
     'criteria', 'Synthetic extension fixture only. No model reviews this practice.',
     'script', NULL, 'scan', NULL, 'lineNotes', true,

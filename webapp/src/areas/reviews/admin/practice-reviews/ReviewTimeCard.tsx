@@ -1,5 +1,6 @@
 import { TimerIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import type { ReviewTiming } from "@/api/types.gen";
@@ -75,11 +76,12 @@ export function ReviewTimeCard({
 		);
 	} else if (state.status === "loading") {
 		body = (
-			<div aria-busy="true" className="flex flex-col gap-3">
-				<span className="sr-only">Loading the review time…</span>
-				<Skeleton className="h-6 w-16" />
-				<Skeleton className="h-4 w-full" />
-			</div>
+			<LoadingRegion label="Loading the review time…">
+				<div className="flex flex-col gap-3">
+					<Skeleton className="h-6 w-16" />
+					<Skeleton className="h-4 w-full" />
+				</div>
+			</LoadingRegion>
 		);
 	} else {
 		body = (

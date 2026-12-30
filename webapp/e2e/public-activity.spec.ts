@@ -128,6 +128,11 @@ test.describe("narrow touch", () => {
 	}) => {
 		await openPublicWorkspace(page);
 		const peopleAddress = page.url();
+		// iOS Safari zooms the page when a field with text under 16px takes the focus.
+		await expect(page.getByRole("searchbox", { name: "Search people" })).toHaveCSS(
+			"font-size",
+			"16px",
+		);
 		await page
 			.getByRole("table", { name: "People", exact: true })
 			.getByRole("link", { name: PERSON, exact: true })

@@ -89,13 +89,9 @@ public sealed interface AdminAction {
 
     record PublicActivityChanged(long actor, boolean allowed) implements AdminAction {}
 
-    record OperatorStatementChanged(long actor, boolean previousNotEmployer, boolean notEmployer)
-            implements AdminAction {}
+    record OperatorStatementChanged(long actor) implements AdminAction {}
 
     record PublicUsageChanged(long actor, boolean allowed) implements AdminAction {}
-
-    record PublicUsageWithdrawn(
-            long actor, String period, @Nullable String figure) implements AdminAction {}
 
     record PublicAddressConfirmed(
             long actor, String address, @Nullable String previousAddress, String previousState)

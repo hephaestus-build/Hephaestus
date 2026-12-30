@@ -18,8 +18,7 @@ public class PrivacyJobMetrics implements CleanupRuns {
         ACCOUNT_ERASURE("account_erasure"),
         AUTH_EVENT_RETENTION("auth_event_retention"),
         EXPORT_GENERATION("export_generation"),
-        EXPORT_RETENTION("export_retention"),
-        SUPPORT_SHARE_RETENTION("support_share_retention");
+        EXPORT_RETENTION("export_retention");
 
         private final String tag;
 

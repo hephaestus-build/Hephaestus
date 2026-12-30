@@ -57,7 +57,7 @@ function ReviewDrawer({
 					)}
 					<div className="space-y-2 border-t pt-4">
 						<h3 className="font-medium">Cover the empty workspace</h3>
-						<p className="max-w-prose leading-relaxed text-muted-foreground">
+						<p className="max-w-prose text-muted-foreground">
 							The new list uses the first repository as its default. Add a test for a workspace with
 							no repositories so the first visit still works.
 						</p>

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.platform.errors.DeferredUntilException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
@@ -81,18 +81,11 @@ public sealed interface ProviderReply {
 
     /** Carries an observed deadline through a failed or deferred transport read. */
     @NamedInterface(name = "provider", propagate = false)
-    final class ThrottleException extends RuntimeException implements TransientFailure {
+    final class ThrottleException extends DeferredUntilException {
         private static final long serialVersionUID = 1L;
 
-        private final Instant until;
-
         public ThrottleException(Instant until) {
-            super("Provider throttled until " + until);
-            this.until = until;
-        }
-
-        public Instant until() {
-            return until;
+            super(until);
         }
     }
 

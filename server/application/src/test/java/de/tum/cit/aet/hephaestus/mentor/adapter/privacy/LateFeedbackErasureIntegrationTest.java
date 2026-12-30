@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -124,7 +126,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(store("feedback_copy").externalDeliveries(Objects.requireNonNull(resumed.get("feedback_copy"))))
                 .as("the administrator is asked to remove the late copy")
-                .extracting(PersonDataContributor.ExternalDelivery::locator)
+                .extracting(ExternalDelivery::locator)
                 .contains("late-ref");
         eraseInOrder(resumed);
         assertThat(count("SELECT count(*) FROM result WHERE id=?", result)).isZero();
@@ -222,7 +224,7 @@ class LateFeedbackErasureIntegrationTest extends BaseIntegrationTest {
     private Map<String, Long> eraseInOrder(Map<String, PersonDataSelection> frozen) {
         Map<String, Long> erased = new HashMap<>();
         practices.contributors().stream()
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .sorted(Comparator.comparingInt(store -> TestDataOwner.position(store.store())))
                 .forEach(store -> erased.put(
                         store.store(),
                         Objects.requireNonNull(transactions.execute(

@@ -5,7 +5,7 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * The actions of the GitHub events about work items, repositories and people. Each event has its own enum, and an
- * unknown action becomes {@code UNKNOWN}. {@code GitHubInstallationAction} has the actions of an App installation.
+ * unknown action becomes {@code UNKNOWN}.
  */
 @NamedInterface(name = "github-common", propagate = false)
 public sealed interface GitHubEventAction {

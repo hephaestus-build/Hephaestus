@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
@@ -59,6 +60,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             + "de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.REVOKED "
             + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
     int revokeConsent(@Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
+
+    /** The job start and the channel reads it is compared with must use the same clock. */
+    @WorkspaceAgnostic("Reads the clock of the database and no table")
+    @Query(value = "SELECT now()", nativeQuery = true)
+    Instant databaseNow();
 
     /** Allow-listed channels for a workspace in one consent state, stalest history sync first (nulls first). */
     @Query(
@@ -182,14 +188,24 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             @Param("slackChannelId") String slackChannelId,
             @Param("channelName") String channelName);
 
-    /**
-     * Every workspace with at least one channel in the given consent state. Deliberately unscoped: the nightly
-     * reconciliation is fleet-wide and must discover its own tenants before it can scope anything.
-     */
-    @Query(
-            value = "SELECT DISTINCT workspace_id FROM slack_monitored_channel WHERE consent_state = :consentState",
-            nativeQuery = true)
-    List<Long> findDistinctWorkspaceIdsByConsentState(@Param("consentState") String consentState);
+    String ACTIVE_TEAM = " FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId "
+            + "AND c.consentState = ACTIVE AND c.consentAnnouncedAt IS NOT NULL AND c.ingestAfter IS NOT NULL ";
+    String UNREAD = "c.historySyncedAt IS NULL AND c.lastSyncError IS NULL";
+
+    @Query("SELECT count(c) > 0" + ACTIVE_TEAM + "AND " + UNREAD)
+    boolean existsWaiting(@Param("workspaceId") long workspaceId, @Param("teamId") String teamId);
+
+    @Query("SELECT c" + ACTIVE_TEAM + "AND ((" + UNREAD + ") OR c.historySyncedAt >= :startedAt) ORDER BY c.id")
+    List<SlackMonitoredChannel> findWaiting(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("startedAt") @Nullable Instant startedAt);
+
+    /** A pause followed by a resume starts a different monitoring period, even on the same row. */
+    @Query("SELECT count(c) > 0 FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.id = :id "
+            + "AND c.consentState = ACTIVE AND c.ingestAfter = :ingestAfter")
+    boolean existsActivePeriod(
+            @Param("workspaceId") long workspaceId, @Param("id") long id, @Param("ingestAfter") Instant ingestAfter);
 
     /**
      * Shares one allow-list row, so a change of its consent and each erasure of the channel wait for a write under it. Empty

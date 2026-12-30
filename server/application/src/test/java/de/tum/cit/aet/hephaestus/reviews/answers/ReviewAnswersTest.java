@@ -315,7 +315,7 @@ class ReviewAnswersTest extends BaseUnitTest {
         var definition = mock(PracticeDefinition.class);
         lenient()
                 .when(definition.reads(level))
-                .thenReturn(new PracticeReads("3.2.0", List.of(new PracticeReadSource(source, need))));
+                .thenReturn(new PracticeReads(List.of(new PracticeReadSource(source, need))));
         var practice = mock(PinnedPractice.class);
         lenient().when(practice.definition()).thenReturn(definition);
         lenient().when(practice.level()).thenReturn(level);
@@ -398,7 +398,7 @@ class ReviewAnswersTest extends BaseUnitTest {
                 })
                 .toList();
         var manifest = new JobFolderIndex(
-                new SourceContractVersion("3.2.0"),
+                new SourceContractVersion("3.4.0"),
                 "a".repeat(64),
                 kind.value(),
                 Instant.EPOCH,

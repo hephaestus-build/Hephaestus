@@ -1,5 +1,6 @@
 import { isSameDay, startOfDay, subDays } from "date-fns";
 import { type ReactNode, useId } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import type { ActivityWork, RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
@@ -88,13 +89,12 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 	}
 	if (state.status === "loading") {
 		return (
-			<div aria-busy="true">
-				<span className="sr-only">Loading activity…</span>
-				<div aria-hidden className="space-y-2">
+			<LoadingRegion label="Loading activity…">
+				<div className="space-y-2">
 					<Skeleton className="h-4 w-24" />
 					<WorkLogRowsSkeleton rows={SKELETON_ROWS} />
 				</div>
-			</div>
+			</LoadingRegion>
 		);
 	}
 	// The work already read stays, but a reader must know it may be out of date.

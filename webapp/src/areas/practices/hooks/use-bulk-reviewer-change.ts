@@ -3,7 +3,6 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 
 import {
-	getPracticeDefinitionOptionsOptions,
 	getPracticeQueryKey,
 	listPracticesQueryKey,
 	updatePracticeMutation,
@@ -36,8 +35,8 @@ function practices(count: number): string {
 }
 
 /**
- * Changes who reviews many practices, one save at a time, as the practice editor saves one: a new version under the
- * current source contract, in the catalog's structure scope. A practice that a newer version changed meanwhile, or
+ * Changes who reviews many practices, one save at a time, as the practice editor saves one: a new version
+ * in the catalog's structure scope. A practice that a newer version changed meanwhile, or
  * that its new reviewer cannot review, is left as it is, and the summary names it with the server's reason.
  */
 export function useBulkReviewerChange(workspaceSlug: string) {
@@ -57,20 +56,6 @@ export function useBulkReviewerChange(workspaceSlug: string) {
 			return;
 		}
 		setBulk({ done: 0, total: changing.length });
-		let sourceContract: string;
-		try {
-			({ sourceContract } = await queryClient.query(
-				getPracticeDefinitionOptionsOptions({ path: { workspaceSlug } }),
-			));
-		} catch (error) {
-			// Each new version needs the current source contract, so without it nothing is saved.
-			setBulk(null);
-			toast.error(`We could not change ${practices(changing.length)}. Nothing was saved.`, {
-				description: problemDetailOf(error),
-				action: { label: "Retry", onAction: async () => setManyReviewers(selected, reviewer) },
-			});
-			return;
-		}
 		const failed: { name: string; reason: string; stale: boolean }[] = [];
 		for (const [index, practice] of changing.entries()) {
 			const { definition } = practice.currentVersion;
@@ -90,7 +75,7 @@ export function useBulkReviewerChange(workspaceSlug: string) {
 						path: { workspaceSlug, practiceSlug: practice.slug },
 						body: {
 							expectedVersionId: practice.currentVersion.id,
-							definition: withReviewer(definition, reviewer, sourceContract),
+							definition: withReviewer(definition, reviewer),
 						},
 					});
 					queryClient.setQueryData(

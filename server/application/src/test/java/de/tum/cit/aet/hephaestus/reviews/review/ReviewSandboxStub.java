@@ -99,6 +99,12 @@ final class ReviewSandboxStub implements SandboxClaims {
     /** How much of the work the captured version's folder index says that it holds, by review. */
     private final Map<String, String> extents = new ConcurrentHashMap<>();
 
+    private volatile Consumer<Map<String, byte[]>> observer = workspace -> {};
+
+    void observeWorkspace(Consumer<Map<String, byte[]>> observer) {
+        this.observer = observer;
+    }
+
     private record MeasuringClaim(String base, Map<String, String> headers) {}
 
     private volatile boolean checkHandoff;
@@ -203,6 +209,7 @@ final class ReviewSandboxStub implements SandboxClaims {
         claims.clear();
         measured.clear();
         served.clear();
+        observer = workspace -> {};
         calls.clear();
         judged.clear();
         files = null;
@@ -368,6 +375,7 @@ final class ReviewSandboxStub implements SandboxClaims {
     private @Nullable Loss measure(String name, String proxy, String base, Map<String, String> token, String credential)
             throws IOException, InterruptedException {
         var workspace = untar(send(base + "/runtime/workspace", token, null).body());
+        observer.accept(workspace);
         JsonNode input = mapper.readTree(workspace.get("review.json"));
         if (checkHandoff)
             checkHandoff(base, token, input.path("feedback").path("measuring").asBoolean());
@@ -388,6 +396,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                 handOn(base, token, "SERVER_UNAVAILABLE");
                 return Loss.AFTER_FIRST_START;
             }
+            String evidenceCall = slug;
             if (programsFail || workspace.containsKey(SandboxLayout.PROVIDER_CONFIG_FILENAME)) {
                 var callBase = base + "/review/calls";
                 var root = mapper.createObjectNode()
@@ -422,6 +431,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                 call.putObject("asked").put("prompt", "Review " + slug).putArray("parts");
                 var started = mapper.readTree(post(callBase, token, call));
                 String id = started.path("id").asString();
+                evidenceCall = id;
                 if (!started.has("answer")) {
                     put(callBase + "/" + id + "/start", token, mapper.createObjectNode());
                     var session = new HashMap<>(token);
@@ -453,6 +463,7 @@ final class ReviewSandboxStub implements SandboxClaims {
                     results.add(ReviewAnswerFixtures.result(
                                     slug, fixture, person.path("id").asLong())
                             .result());
+            checkEvidence(base, token, evidenceCall, results);
             end.set("facts", mapper.valueToTree(WorkflowFacts.empty()));
             put(base + "/review/results/" + slug, token, end);
             if (loss.compareAndSet(Loss.AFTER_FIRST_STAGE, null)) return Loss.AFTER_FIRST_STAGE;
@@ -477,6 +488,22 @@ final class ReviewSandboxStub implements SandboxClaims {
         return null;
     }
 
+    private void checkEvidence(String base, Map<String, String> token, String call, ArrayNode results)
+            throws IOException, InterruptedException {
+        var quotes = results.findParents("quote");
+        if (quotes.isEmpty()) return;
+        var request = mapper.createObjectNode().put("call", call);
+        request.putArray("values").addAll(quotes);
+        var checked = mapper.readTree(post(base + "/review/evidence", token, request));
+        if (checked.size() != quotes.size()) throw new IllegalStateException("Expected one place per quote.");
+        for (int i = 0; i < quotes.size(); i++) {
+            var check = checked.path(i);
+            if (!(check.path("place") instanceof ObjectNode place))
+                throw new IllegalStateException(check.path("refused").asString());
+            ((ObjectNode) quotes.get(i)).setAll(place);
+        }
+    }
+
     private void checkHandoff(String base, Map<String, String> headers, boolean measuring)
             throws IOException, InterruptedException {
         if (measuring) {
@@ -485,6 +512,10 @@ final class ReviewSandboxStub implements SandboxClaims {
         }
         var previous = Objects.requireNonNull(measuringClaim);
         if (!previous.base().equals(base)) throw new IllegalStateException("Feedback moved to another run.");
+        var request = mapper.createObjectNode().put("call", "feedback");
+        request.putArray("values");
+        var response = send(base + "/review/evidence", headers, mapper.writeValueAsBytes(request));
+        calls.add(new Call("feedback/evidence", response.statusCode(), ""));
         var old = new LinkedHashMap<>(headers);
         old.put("Authorization", previous.headers().get("Authorization"));
         for (String route : List.of("/runtime/workspace", "/review/feedback/readers")) {

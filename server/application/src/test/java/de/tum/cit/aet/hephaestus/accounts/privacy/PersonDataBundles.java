@@ -13,7 +13,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The preview's records, read in one repeatable-read snapshot, for the store tests. No route returns them (ADR 0164).
+ * The preview's records, read in one repeatable-read snapshot, for the store tests. No route returns them.
  */
 public final class PersonDataBundles {
     private PersonDataBundles() {}

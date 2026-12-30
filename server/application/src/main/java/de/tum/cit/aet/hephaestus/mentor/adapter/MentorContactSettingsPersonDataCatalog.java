@@ -33,7 +33,6 @@ public class MentorContactSettingsPersonDataCatalog implements PersonDataCatalog
                 "t.account_id = :account",
                 "account_id,initiative,preferred_route,paused,revision,created_at,updated_at",
                 "account_id",
-                "",
-                387));
+                ""));
     }
 }

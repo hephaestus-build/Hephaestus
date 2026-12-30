@@ -107,20 +107,6 @@ groups:
         annotations:
           summary: The outbox could not record an action's result or end, so its email, issue or record did not move on
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The release runs each hour. A failure fires; a run that finds nothing due is a success. The second operand counts
-      # a series that is new in the window, because the failure series appears with its first failure.
-      - alert: HephaestusUsageReleaseFailing
-        expr: >-
-          sum(
-            increase(practice_usage_release_runs_total{job="hephaestus",outcome="failure"}[2h]) > 0
-            or (practice_usage_release_runs_total{job="hephaestus",outcome="failure"} > 0
-              unless practice_usage_release_runs_total{job="hephaestus",outcome="failure"} offset 2h)
-          ) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: Hephaestus in numbers could not release its due half-years; the page keeps showing the last release
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusProductFeedbackMoveRefused
         expr: sum(increase(product_feedback_steps_total{job="hephaestus",step="transition",outcome="refused"}[1h])) > 0
         labels:
@@ -148,12 +134,14 @@ groups:
           summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusSyncWaiting
-        expr: max(integration_sync_oldest_waiting_seconds{job="hephaestus"}) > 1800
+        expr: |
+          max by (kind) (integration_sync_oldest_waiting_seconds{job="hephaestus",kind!="SLACK"}) > 1800
+          or max by (kind) (integration_sync_oldest_waiting_seconds{job="hephaestus",kind="SLACK"}) > 43200
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: A sync that a server can run has waited for more than 30 minutes
+          summary: A {{ $labels.kind }} sync has waited longer than the limit for this tool
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A missing repository and a refused read are normal for some repositories, and a refused credential has
       # its own alert. The full sync runs at least once a day by default, so the rule asks for the others in two windows.
@@ -672,13 +660,6 @@ groups:
         annotations:
           summary: The AI provider failed at least three of the mentor's review calls in 45 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - alert: HephaestusMentorAnswerTextMissing
-        expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
-        labels:
-          severity: warning
-        annotations:
-          summary: The mentor refused to post an answer. Missing answer text indicates a defect.
-          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorBoardFeedbackSilent
         expr: sum(increase(mentor_review_board_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
         labels:
@@ -798,8 +779,7 @@ groups:
           summary: Person erasure keeps waiting for a later pass
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonErasureStuck
-        # A reply delete's bounded retry ends 24 h after its first attempt, and a mentor post removal's wait 24 h after
-        # its enqueue. The wait for open writes ends after 24 h too; an hour more is a stuck wait.
+        # A reply delete and the wait for open writes each have a 24-hour bound. An hour more is a stuck wait.
         expr: max(person_data_erasure_waiting_oldest_seconds{job="hephaestus"}) > 90000
         labels:
           severity: warning
@@ -1222,7 +1202,7 @@ groups:
       # These sweeps run at least each hour, and an empty backlog also counts as a run.
       - alert: HephaestusPrivacyJobNotRunning
         expr: >-
-          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|saved_case_retention|support_share_retention|board_result_cleanup"}[4h])) == 0
+          sum by (exported_job) (increase(privacy_job_completed_total{job="hephaestus",exported_job=~"account_erasure|captured_work_expiry|connection_erasure|conversation_copy_retention|conversation_retention|export_retention|saved_case_retention|board_result_cleanup"}[4h])) == 0
         for: 90m
         labels:
           severity: warning

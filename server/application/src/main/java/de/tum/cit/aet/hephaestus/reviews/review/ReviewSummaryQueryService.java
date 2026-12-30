@@ -39,9 +39,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -274,7 +275,6 @@ public class ReviewSummaryQueryService {
             jobCounts = runtime.jobCounts(ws, ids);
             progress = progressService.progress(
                     ws, page.stream().collect(Collectors.toMap(Review::getId, Review::getStatus)));
-            practices = practiceSummaries.read(ws, ids, false);
             var scans = page.stream()
                     .filter(review -> review.getKind() == ReviewKind.SCAN)
                     .map(Review::getId)
@@ -289,11 +289,15 @@ public class ReviewSummaryQueryService {
             outcomes = decisions(ws, page, false);
             feedback = feedbackCounts.byReview(ws, ids);
             refs = pageReferences.read(ws, page);
-            readChanges(ws, page);
+            practices = scans.isEmpty()
+                    ? practiceSummaries.read(ws, ids, false, Set.of())
+                    : readPracticesAndChanges(ws, ids, page);
         }
 
-        /** The baselines that the frozen reports of the page name, read at once. */
-        private void readChanges(long ws, List<Review> page) {
+        private record Baseline(@Nullable String itemVersion, FrozenScanReport report) {}
+
+        /** Include the baseline versions in the page's one read of practice versions, even for an off-page baseline. */
+        private ReviewPracticeSummaries.Reads readPracticesAndChanges(long ws, List<UUID> ids, List<Review> page) {
             var frozen = new LinkedHashMap<Review, FrozenScanReport>();
             for (var review : page) {
                 var report = review.getReport();
@@ -308,21 +312,36 @@ public class ReviewSummaryQueryService {
                     .distinct()
                     .toList();
             // Read for every page that holds a scan, so that a page costs the same statements whatever it holds.
-            if (page.stream().noneMatch(review -> review.getKind() == ReviewKind.SCAN)) return;
-            var baselines = reviews.findByWorkspaceIdAndIdIn(ws, baselineIds).stream()
-                    .collect(Collectors.toMap(Review::getId, Function.identity()));
+            var baselines = new HashMap<UUID, Baseline>();
+            for (var baseline : reviews.findByWorkspaceIdAndIdIn(ws, baselineIds)) {
+                var report = baseline.getReport();
+                if (report != null)
+                    baselines.put(
+                            baseline.getId(),
+                            new Baseline(baseline.getItemVersion(), json.convertValue(report, FrozenScanReport.class)));
+            }
+            var versionIds = Stream.concat(
+                            frozen.values().stream(),
+                            baselines.values().stream().map(Baseline::report))
+                    .flatMap(report -> report.practices().stream())
+                    .map(practice -> Long.valueOf(practice.practiceVersionId()))
+                    .collect(Collectors.toSet());
+            var reads = practiceSummaries.read(ws, ids, false, versionIds);
+            var digests = reads.reviewDigests();
             frozen.forEach((review, report) -> {
                 var baselineId = report.baselineScanId();
                 var baseline = baselineId == null ? null : baselines.get(baselineId);
                 // A baseline that is gone, or that closed without a frozen report, leaves the change unknown.
-                if (baselineId == null || baseline == null || baseline.getReport() == null) return;
+                if (baselineId == null || baseline == null) return;
                 changes.put(
                         review.getId(),
                         report.changeSince(
                                 baselineId,
-                                Objects.equals(review.getItemVersion(), baseline.getItemVersion()),
-                                json.convertValue(baseline.getReport(), FrozenScanReport.class)));
+                                Objects.equals(review.getItemVersion(), baseline.itemVersion()),
+                                baseline.report(),
+                                digests));
             });
+            return reads;
         }
 
         private void addResults(ReviewRepository.PracticeResultCounts row) {

@@ -1,4 +1,4 @@
-/** Validates the shipped source-use approvals and practice policies. Folder proofs are tested by the JVM. */
+/** Validates the shipped source catalog and practice policies. Folder proofs are tested by the JVM. */
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,17 +10,16 @@ import { shippedPractices } from "./lib/shipped-practices.ts";
 const root = path.resolve(import.meta.dirname, "..");
 const contractsRoot = path.join(root, "server/application/src/main/resources/contracts/source-use");
 const contractEntries = await readdir(contractsRoot, { withFileTypes: true });
-const contractVersions = contractEntries
-	.filter((entry) => entry.isDirectory())
-	.map((entry) => entry.name)
-	.toSorted();
-if (contractVersions.length === 0) {
-	throw new Error("No source-use contract versions found");
+const versions = contractEntries.filter((entry) => entry.isDirectory());
+const [contract] = versions;
+if (versions.length !== 1 || contract === undefined) {
+	throw new Error("Expected one shipped source-use contract");
 }
+const version = contract.name;
+const directory = path.join(contractsRoot, version);
 const schemaIds = new Map<string, string>();
-const catalogSchemaIds = new Map<string, string>();
-const schemaId = (version: string, file: string): string => {
-	const id = schemaIds.get(`${version}/${file}`);
+const schemaId = (file: string): string => {
+	const id = schemaIds.get(file);
 	if (id === undefined) {
 		throw new Error(`Missing source-use schema ${version}/${file}`);
 	}
@@ -71,24 +70,15 @@ addFormats(ajv);
 const readSchema = async (file: string, label: string): Promise<Record<string, unknown>> =>
 	asRecord(await readJsonFile(file), label);
 
-for (const version of contractVersions) {
-	const versionDir = path.join(contractsRoot, version);
-	for (const file of await readdir(versionDir)) {
-		if (!file.endsWith(".schema.json")) {
-			continue;
-		}
-		const label = `${version}/${file}`;
-		const schema = await readSchema(path.join(versionDir, file), label);
-		validateSchemaDocumentation(schema, label);
-		schemaIds.set(label, asString(schema.$id, `${label} $id`));
-		if (file.endsWith("-source-catalog.schema.json")) {
-			if (catalogSchemaIds.has(version)) {
-				throw new Error(`${version} declares multiple source catalog schemas`);
-			}
-			catalogSchemaIds.set(version, asString(schema.$id, `${label} $id`));
-		}
-		ajv.addSchema(schema);
+for (const file of await readdir(directory)) {
+	if (!file.endsWith(".schema.json")) {
+		continue;
 	}
+	const label = `${version}/${file}`;
+	const schema = await readSchema(path.join(directory, file), label);
+	validateSchemaDocumentation(schema, label);
+	schemaIds.set(file, asString(schema.$id, `${label} $id`));
+	ajv.addSchema(schema);
 }
 
 const validate = (id: string, value: unknown, label: string): void => {
@@ -103,8 +93,8 @@ const expectRejection = (id: string, value: unknown, label: string): void => {
 	}
 };
 
-const validateReviewedBySchema = (version: string): void => {
-	const id = schemaId(version, "practice-automated-review-policy.schema.json");
+const validateReviewedBySchema = (): void => {
+	const id = schemaId("practice-automated-review-policy.schema.json");
 	const reason = {
 		code: "NEEDS_A_PERSON",
 		description: "This practice needs context no source carries.",
@@ -145,34 +135,26 @@ const validateReviewedBySchema = (version: string): void => {
 	}
 };
 
-for (const version of contractVersions) {
-	const directory = path.join(contractsRoot, version);
-	const bytes = await readFile(path.join(directory, "catalog.json"));
-	const catalogSchemaId = catalogSchemaIds.get(version);
-	if (catalogSchemaId === undefined) {
-		throw new Error(`${version} has no source catalog schema`);
-	}
-	validate(catalogSchemaId, parseJson(bytes.toString("utf8")), `${version}/catalog.json`);
-	validate(
-		schemaId(version, "source-use-decisions.schema.json"),
-		await readJsonFile(path.join(directory, "source-use-decisions.json")),
-		`${version}/source-use-decisions.json`,
-	);
-	const schema = await readSchema(
-		path.join(directory, "automated-review-readiness-report.schema.json"),
-		version,
-	);
-	const digest = asString(
-		at(schema, ["properties", "catalogDigest", "const"], version),
-		`${version} catalog digest`,
-	);
-	if (digest !== createHash("sha256").update(bytes).digest("hex")) {
-		throw new Error(`${version} readiness schema has a stale catalog digest`);
-	}
-	validateReviewedBySchema(version);
+const bytes = await readFile(path.join(directory, "catalog.json"));
+validate(
+	schemaId("item-source-catalog.schema.json"),
+	parseJson(bytes.toString("utf8")),
+	`${version}/catalog.json`,
+);
+const schema = await readSchema(
+	path.join(directory, "automated-review-readiness-report.schema.json"),
+	version,
+);
+const digest = asString(
+	at(schema, ["properties", "catalogDigest", "const"], version),
+	`${version} catalog digest`,
+);
+if (digest !== createHash("sha256").update(bytes).digest("hex")) {
+	throw new Error(`${version} readiness schema has a stale catalog digest`);
 }
+validateReviewedBySchema();
 
 const practices = shippedPractices.groups.flatMap((group) => group.practices);
 console.log(
-	`Source-use contracts: ${contractVersions.length} version(s) validated (${contractVersions.join(", ")}); ${practices.length} bundled practices.`,
+	`Source-use contract: ${version} validated with ${practices.length} bundled practices.`,
 );

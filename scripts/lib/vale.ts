@@ -14,7 +14,6 @@ import {
 	approvedWords,
 	contractions,
 	exclamationForVale,
-	negativeContractions,
 	pleading,
 	productTerms,
 	steRoot,
@@ -127,16 +126,6 @@ async function generateWordStyles(directory: string): Promise<void> {
 			ignorecase: true,
 			message: 'Write "%s" instead of "%s". Choose the full form that keeps the meaning.',
 			swap: Object.fromEntries(contractions.map(({ from, to }) => [from, to])),
-		}),
-	);
-	await writeFile(
-		path.join(styles, "STE", "NegativeContractions.yml"),
-		stringify({
-			extends: "substitution",
-			level: "error",
-			ignorecase: true,
-			message: 'Write "%s" instead of "%s". Spell out a negative contraction.',
-			swap: Object.fromEntries(negativeContractions.map(({ from, to }) => [from, to])),
 		}),
 	);
 	await writeFile(

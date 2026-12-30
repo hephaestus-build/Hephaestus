@@ -1551,6 +1551,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         slackMessageBy("1700000201.000100", "U-opted-out", "Words of a participant who opted out");
         slackMessageBy("1700000202.000100", "U-staying", "Words of a participant who stays");
         slackMessageBy("1700000204.000100", "U-also-opted-out", "Words of a second participant who opted out");
+        long waiting = waitingSlackEventBy("U-opted-out");
+        long stayingWaiting = waitingSlackEventBy("U-staying");
         long thread = slackThread("1700000203." + System.nanoTime() % 1_000_000, linked);
         var conversation = SlackThreadTestSupport.seedBoundConversation(
                 reviews,
@@ -1580,6 +1582,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
 
         assertThat(slackMessagesOf("U-opted-out")).isZero();
+        assertThat(eventState(waiting)).isEqualTo("DONE/0");
+        assertThat(eventState(stayingWaiting)).startsWith("QUEUED/").isNotEqualTo("QUEUED/0");
         assertThat(slackMessagesOf("U-also-opted-out"))
                 .as("recovery withdraws every Slack user that the fact lists")
                 .isZero();
@@ -2745,6 +2749,28 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """, String.class, mark));
     }
 
+    @Test
+    void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        long connectionId = Objects.requireNonNull(connections.save(slack).getId());
+        long grant = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO slack_personal_context_grant
+                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
+                VALUES (?,?,?,'T-restore','UTARGET',1,1,now()) RETURNING id
+                """, Long.class, workspace.getId(), ownerAccount, connectionId));
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                """);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT revoked_at IS NOT NULL FROM slack_personal_context_grant WHERE id=?",
+                        Boolean.class,
+                        grant))
+                .isTrue();
+    }
+
     /** No fact names a withdrawn confirmation, so a recovery asks each person again. */
     @Test
     void shouldAskAgainWhetherTheAiChoiceCoversPersonalConversations(@Autowired AccountDirectory directory)
@@ -3179,6 +3205,28 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 ts,
                 author,
                 text));
+    }
+
+    private long waitingSlackEventBy(String author) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO provider_event
+                  (workspace_id, provider, subject, scope_key, delivery_key, about, payload, state, attempt, failures,
+                   lease_epoch, available_at)
+                VALUES (?, 'slack', 'slack.T-restore.C-restore.message', 'restore', ?, '{}', convert_to(?, 'UTF8'),
+                        'QUEUED', 0, 0, 0, now() + interval '1 day')
+                RETURNING id
+                """,
+                Long.class,
+                workspace.getId(),
+                UUID.randomUUID().toString(),
+                "{\"event\":{\"type\":\"message\",\"user\":\"" + author + "\",\"text\":\"words\"}}"));
+    }
+
+    /** The state of the event and the length of its payload. */
+    private String eventState(long id) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT state || '/' || length(payload) FROM provider_event WHERE id = ?", String.class, id));
     }
 
     private long slackMessagesOf(String author) {

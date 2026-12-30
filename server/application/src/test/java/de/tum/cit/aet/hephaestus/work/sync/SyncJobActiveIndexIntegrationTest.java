@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -36,7 +37,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +56,9 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private SyncJobService syncJobService;
+
+    @Autowired
+    private SyncRequests requests;
 
     @Autowired
     private SyncJobRepository syncJobRepository;
@@ -109,15 +112,24 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 null);
     }
 
-    private SyncJobStatus status(SyncJobService.Started started) {
-        return syncJobRepository.findById(started.job().getId()).orElseThrow().getStatus();
+    private SyncJob request(SyncJobRequest request) {
+        return requests.request(request, null).orElseThrow();
+    }
+
+    private SyncJobService.Started claim(SyncJob job) {
+        return Objects.requireNonNull(
+                transactions.execute(status -> Objects.requireNonNull(syncJobService.claim(job.getId()))));
+    }
+
+    private SyncJobStatus status(SyncJob started) {
+        return syncJobRepository.findById(started.getId()).orElseThrow().getStatus();
     }
 
     @Test
     void shouldPageHistoryByJobIdWhenTwoJobsHaveTheSameCreationTime() {
-        var first = syncJobService.beginJob(reconciliation());
-        syncJobService.executeBody(first, handle -> {});
-        var second = syncJobService.beginJob(reconciliation());
+        var first = request(reconciliation());
+        syncJobService.runClaimed(claim(first), handle -> {});
+        var second = request(reconciliation());
         jdbcTemplate.update(
                 "UPDATE sync_job SET created_at = now() WHERE workspace_id = ? AND connection_id = ?",
                 workspace.getId(),
@@ -126,19 +138,17 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         var page = PageRequest.of(0, 1, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         var latest = syncStatusService.getJobs(workspace.getId(), connection.getId(), page);
         assertThat(latest.getTotalElements()).isEqualTo(2);
-        assertThat(latest.getContent())
-                .extracting(SyncJobDTO::id)
-                .containsExactly(second.job().getId());
+        assertThat(latest.getContent()).extracting(SyncJobDTO::id).containsExactly(second.getId());
         assertThat(syncStatusService
                         .getJobs(workspace.getId(), connection.getId(), page.next())
                         .getContent())
                 .extracting(SyncJobDTO::id)
-                .containsExactly(first.job().getId());
+                .containsExactly(first.getId());
 
         transactions.executeWithoutResult(
                 status -> assertThat(syncJobRepository.pruneOldJobs(workspace.getId(), connection.getId(), 1))
                         .isEqualTo(1));
-        assertThat(syncJobRepository.findById(first.job().getId())).isEmpty();
+        assertThat(syncJobRepository.findById(first.getId())).isEmpty();
         assertThat(status(second)).isEqualTo(SyncJobStatus.PENDING);
     }
 
@@ -149,17 +159,16 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldRejectAnotherWorkspacesConnectionBeforeReapingItsJobAndAtTheForeignKey() {
+    void shouldRejectAnotherWorkspacesConnectionAtAdmissionAndAtTheForeignKey() {
         var other = createWorkspace(
                 "other-sync-" + System.nanoTime(),
                 "Other sync workspace",
                 "other-sync-org",
                 AccountType.ORG,
                 persistUser("other-sync-owner-" + System.nanoTime()));
-        var stranded = syncJobService.beginJob(reconciliation());
+        var stranded = request(reconciliation());
         jdbcTemplate.update(
-                "UPDATE sync_job SET created_at = now() - interval '3 minutes' WHERE id = ?",
-                stranded.job().getId());
+                "UPDATE sync_job SET created_at = now() - interval '3 minutes' WHERE id = ?", stranded.getId());
         var request = new SyncJobRequest(
                 other.getId(),
                 connection.getId(),
@@ -170,14 +179,12 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(syncConnections.findForSync(other.getId(), connection.getId()))
                 .isEmpty();
-        assertThatThrownBy(() -> syncJobService.beginJob(request)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> request(request)).isInstanceOf(EntityNotFoundException.class);
         assertThat(status(stranded)).isEqualTo(SyncJobStatus.PENDING);
 
         // Updating the existing row avoids a second active job that could fail on the unique index instead.
         assertThatThrownBy(() -> jdbcTemplate.update(
-                        "UPDATE sync_job SET workspace_id = ? WHERE id = ?",
-                        other.getId(),
-                        stranded.job().getId()))
+                        "UPDATE sync_job SET workspace_id = ? WHERE id = ?", other.getId(), stranded.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("sfk_sync_job_connection_workspace");
     }
@@ -193,7 +200,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace.getId(),
                 connection.getId());
 
-        assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
+        assertThatThrownBy(() -> request(reconciliation()))
                 .isInstanceOf(SyncStateConflictException.class)
                 .hasMessageContaining("DISCONNECTED");
     }
@@ -220,7 +227,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void assertAdmissionWaitsAndFails(HeldTransaction change, String state) throws Exception {
-        var admission = CompletableFuture.supplyAsync(() -> syncJobService.beginJob(reconciliation()));
+        var admission = CompletableFuture.supplyAsync(() -> request(reconciliation()));
         change.commitAfter(admission, () -> assertThat(admission).isNotDone());
 
         assertThatThrownBy(() -> admission.get(10, TimeUnit.SECONDS))
@@ -233,68 +240,28 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldReserveNoSyncSlotWhileAMigrationRunsAndCancelOneReservedBeforeIt() throws Exception {
-        var reserved = syncJobService.beginJob(reconciliation());
-        var ran = new AtomicBoolean();
-
+    void shouldKeepTheSameRequestWhileAMigrationBlocksItsClaim() throws Exception {
+        var reserved = request(reconciliation());
         try (var _ = RunningMigration.start(dataSource)) {
-            assertThat(syncJobService.executeBody(reserved, handle -> ran.set(true)))
-                    .isFalse();
-            SyncJob job = syncJobRepository.findById(reserved.job().getId()).orElseThrow();
-            assertThat(job.getStatus())
-                    .as("a sync reserved before the migration is not left PENDING")
-                    .isEqualTo(SyncJobStatus.CANCELLED);
-            assertThat(job.getErrorSummary()).isEqualTo(SyncJobService.MIGRATION_RAN);
-
-            assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
-                    .isInstanceOf(MaintenanceInProgressException.class);
-            assertThat(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                            workspace.getId(), connection.getId(), SyncJobStatus.ACTIVE))
-                    .as("no slot is reserved during the migration")
-                    .isEmpty();
+            var blocked = transactions.execute(status -> syncJobService.claim(reserved.getId()));
+            assertThat(blocked).isNull();
+            assertThat(status(reserved)).isEqualTo(SyncJobStatus.PENDING);
+            assertThatThrownBy(() -> request(reconciliation())).isInstanceOf(MaintenanceInProgressException.class);
         }
-        assertThat(ran).isFalse();
-
-        syncJobService.run(reconciliation(), handle -> ran.set(true));
-        assertThat(ran).isTrue();
-    }
-
-    @Test
-    void shouldCancelASyncWhoseClaimATableLockRefusedAndRecordItAtTheNextHeartbeat() throws Exception {
-        var started = syncJobService.beginJob(reconciliation());
-        var ran = new AtomicBoolean();
-
-        try (java.sql.Connection ddl = dataSource.getConnection();
-                var statement = ddl.createStatement()) {
-            ddl.setAutoCommit(false);
-            statement.execute("LOCK TABLE sync_job IN ACCESS EXCLUSIVE MODE");
-            try {
-                assertThat(syncJobService.executeBody(started, handle -> ran.set(true)))
-                        .isFalse();
-            } finally {
-                ddl.rollback();
-            }
-        }
-        assertThat(ran).isFalse();
-        assertThat(status(started)).isEqualTo(SyncJobStatus.PENDING);
-
-        syncJobService.refreshLeases();
-
-        SyncJob job = syncJobRepository.findById(started.job().getId()).orElseThrow();
-        assertThat(job.getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
-        assertThat(job.getErrorSummary()).isEqualTo(SyncJobService.DATABASE_BUSY);
+        syncJobService.runClaimed(claim(reserved), handle -> {});
+        assertThat(status(reserved)).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
 
     @Test
     void shouldCountOnlyASuccessfulSyncAsARead() {
         var since = Instant.EPOCH;
-        syncJobService.run(reconciliation(), handle -> {
+        syncJobService.runClaimed(claim(request(reconciliation())), handle -> {
             throw new IllegalStateException("provider error");
         });
-        syncJobService.run(reconciliation(), SyncJobHandle::reportCancelled);
+        syncJobService.runClaimed(claim(request(reconciliation())), SyncJobHandle::reportCancelled);
         assertThat(hasReadSince(since)).isFalse();
 
-        syncJobService.run(reconciliation(), handle -> {});
+        syncJobService.runClaimed(claim(request(reconciliation())), handle -> {});
         assertThat(hasReadSince(since)).isTrue();
         assertThat(hasReadSince(Instant.now().plusSeconds(60))).isFalse();
     }
@@ -307,13 +274,13 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     /** A sync that ran keeps its success when its progress and its outcome had to wait for a table lock. */
     @Test
     void shouldRecordASuccessThatATableLockKeptFromBeingWrittenAsASuccess() throws Exception {
-        var started = syncJobService.beginJob(reconciliation());
+        var started = request(reconciliation());
 
         try (java.sql.Connection ddl = dataSource.getConnection();
                 var statement = ddl.createStatement()) {
             ddl.setAutoCommit(false);
             try {
-                syncJobService.executeBody(started, handle -> {
+                syncJobService.runClaimed(claim(started), handle -> {
                     try {
                         statement.execute("LOCK TABLE sync_job IN ACCESS EXCLUSIVE MODE");
                     } catch (SQLException e) {
@@ -330,7 +297,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                     assertThat(jdbcTemplate.queryForObject(
                                     "SELECT items_processed FROM sync_job WHERE id = ?",
                                     Integer.class,
-                                    started.job().getId()))
+                                    started.getId()))
                             .as("the flush writes the progress that the lock refused")
                             .isEqualTo(1);
                     try {
@@ -348,21 +315,6 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         syncJobService.refreshLeases();
 
         assertThat(status(started)).isEqualTo(SyncJobStatus.SUCCEEDED);
-    }
-
-    /** A PENDING job that no runner claimed, such as on a replica that stopped, frees the slot after two minutes. */
-    @Test
-    void shouldLetTheNextSyncTakeTheSlotOfAnUnclaimedJobAfterTwoMinutes() {
-        var stranded = syncJobService.beginJob(reconciliation());
-        jdbcTemplate.update(
-                "UPDATE sync_job SET created_at = now() - interval '3 minutes' WHERE id = ?",
-                stranded.job().getId());
-        var ran = new AtomicBoolean();
-
-        syncJobService.run(reconciliation(), handle -> ran.set(true));
-
-        assertThat(ran).isTrue();
-        assertThat(status(stranded)).isEqualTo(SyncJobStatus.FAILED);
     }
 
     @Test
@@ -422,7 +374,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void concurrentBeginJob_exactlyOneWins_theOtherGetsConflictNotIntegrityError() throws Exception {
+    void concurrentRequests_exactlyOneWins_theOtherGetsConflictNotIntegrityError() throws Exception {
         int threads = 2;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CyclicBarrier barrier = new CyclicBarrier(threads);
@@ -436,7 +388,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 futures.add(pool.submit(() -> {
                     try {
                         barrier.await(5, TimeUnit.SECONDS);
-                        syncJobService.beginJob(new SyncJobRequest(
+                        request(new SyncJobRequest(
                                 workspace.getId(),
                                 connection.getId(),
                                 IntegrationKind.GITHUB,
@@ -459,7 +411,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         assertThat(unexpected)
-                .as("no DataIntegrityViolationException or other 500-class error should escape beginJob")
+                .as("no DataIntegrityViolationException or other 500-class error should escape admission")
                 .isEmpty();
         assertThat(successes.get())
                 .as("exactly one concurrent trigger created a job")
@@ -615,28 +567,5 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(persisted.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(persisted.getErrorSummary()).isNull();
         assertThat(persisted.getItemsProcessed()).isEqualTo(8);
-    }
-
-    @Test
-    @Transactional
-    void reaperUpdate_rechecksLeaseAfterSelectingCandidate() {
-        SyncJob job = syncJobRepository.saveAndFlush(new SyncJob(
-                workspace.getId(),
-                connection.getId(),
-                IntegrationKind.GITHUB,
-                SyncJobType.RECONCILIATION,
-                SyncJobTrigger.MANUAL,
-                null));
-        assertThat(syncJobRepository.markRunning(job.getId(), HOLD)).isEqualTo(1);
-        jdbcTemplate.update("UPDATE sync_job SET heartbeat_at = now() - interval '1 hour' WHERE id = ?", job.getId());
-        assertThat(syncJobRepository.findAbandoned(List.of("GITHUB"), 900))
-                .extracting(SyncJob::getId)
-                .contains(job.getId());
-
-        jdbcTemplate.update("UPDATE sync_job SET heartbeat_at = now() WHERE id = ?", job.getId());
-
-        assertThat(syncJobRepository.markAbandoned(job.getId(), "stale", 900)).isZero();
-        assertThat(syncJobRepository.findById(job.getId()).orElseThrow().getStatus())
-                .isEqualTo(SyncJobStatus.RUNNING);
     }
 }

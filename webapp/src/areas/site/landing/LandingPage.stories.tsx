@@ -2,8 +2,8 @@ import type { ComponentProps } from "react";
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import Footer from "@/components/patterns/navigation/Footer";
-import Header from "@/components/patterns/navigation/Header";
+import { PublicFooter } from "@/components/patterns/navigation/shell/PublicFooter";
+import { PublicHeader } from "@/components/patterns/navigation/shell/PublicHeader";
 import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -17,21 +17,16 @@ const meta = preview.meta({
 	render: (args: ComponentProps<typeof LandingPage>) => (
 		<>
 			<SkipToContent />
-			<Header
-				publicLanding
-				version="1.0.0"
-				environmentName="Production"
-				isProduction
+			<PublicHeader
 				session="signed-out"
 				sessionRetryPending={false}
-				onLogin={args.onSignIn}
-				onLogout={fn()}
+				onSignIn={args.onSignIn}
 				onRetrySession={fn()}
 			/>
 			<main id="main-content" tabIndex={-1}>
 				<LandingPage {...args} />
 			</main>
-			<Footer isProduction />
+			<PublicFooter />
 		</>
 	),
 });
@@ -44,7 +39,6 @@ export const Phone = meta.story({
 	play: async ({ args, canvas }) => {
 		const header = within(canvas.getByRole("banner"));
 		const signIn = header.getByRole("button", { name: "Sign in" });
-		await expect(header.queryByRole("link", { name: /Code on GitHub/u })).toBeNull();
 		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
 		await expect(hero.getAllByText("Example conversation")).toHaveLength(1);
 		for (const element of [
@@ -79,8 +73,6 @@ export const KeyboardPath = meta.story({
 		const links = [
 			canvas.getByRole("link", { name: "Skip to main content" }),
 			header.getByRole("link", { name: "Hephaestus home" }),
-			header.getByRole("link", { name: /^Code on GitHub/u }),
-			header.getByRole("button", { name: "Change theme" }),
 			header.getByRole("button", { name: "Sign in" }),
 			canvas.getByRole("link", { name: /^What can I ask/u }),
 			canvas.getByRole("link", { name: /^Run it yourself/u }),
@@ -93,7 +85,7 @@ export const KeyboardPath = meta.story({
 		for (const link of [
 			closing.getByRole("link", { name: /^Code on GitHub/u }),
 			closing.getByRole("link", { name: "Developed at the Technical University of Munich" }),
-			footer.getByRole("link", { name: /^AET Team/u }),
+			footer.getByRole("link", { name: "About" }),
 		]) {
 			await userEvent.tab();
 			await expect(link).toHaveFocus();

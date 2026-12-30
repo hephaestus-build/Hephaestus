@@ -1,5 +1,6 @@
 import { formatDuration, intervalToDuration } from "date-fns";
 import type { ReactNode, Ref } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { IdentityProviderView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -46,10 +47,9 @@ export function ConfirmAccessDialog({
 	let body: ReactNode;
 	if (state.status === "loading") {
 		body = (
-			<>
-				<span className="sr-only">Loading sign-in options…</span>
+			<LoadingRegion label="Loading sign-in options…">
 				<Skeleton className="h-9 w-full" />
-			</>
+			</LoadingRegion>
 		);
 	} else if (state.status === "error") {
 		body = (
@@ -85,9 +85,7 @@ export function ConfirmAccessDialog({
 						</DialogDescription>
 					)}
 				</DialogHeader>
-				<DialogBody className="flex flex-col gap-2" aria-busy={state.status === "loading"}>
-					{body}
-				</DialogBody>
+				<DialogBody className="flex flex-col gap-2">{body}</DialogBody>
 			</DialogContent>
 		</Dialog>
 	);

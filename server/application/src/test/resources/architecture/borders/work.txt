@@ -2,26 +2,17 @@
 Connections ConnectionLocks
 Connections ConnectionState
 Connections GitHubApp
-Connections GitHubEventResources
-Connections GitHubInstallationAction
 Connections GitHubTokenAccounts
 Connections InstallationConnections
 Connections InstallationNotFoundException
 Connections InstallationRefusedException
 Connections LockedConnection
-Connections OutlineApiException
-Connections OutlineDeletionCheck
-Connections OutlineEventResources
-Connections OutlineEventType
 Connections RecordedConnection
 Connections RecordedConnections
 Connections SyncConnections
-Connections connection database-reads
 Mentor ConversationContextFence
 Mentor ConversationEntryService
 Mentor ConversationService
-Mentor MentorWorkspaceErasure
-Mentor Producer
 Mentor SlackChannelMessageHandler
 Mentor SlackIngestService
 Mentor SlackMessageService

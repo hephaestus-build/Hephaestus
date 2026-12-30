@@ -5,8 +5,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What erasures restrict and what an unfinished erasure request froze, for work that repairs the data a provider sync
- * stored again and must leave the frozen rows to their request (#6185).
+ * What erasures restrict and what an unfinished erasure request froze. Work that repairs the data that a provider sync
+ * stored again reads it, to leave the frozen rows to their request (#6185). The Mentor reads what its own steps will
+ * still redact (#5668).
  */
 public interface ErasureRequestRows {
     /** Every exact identity that an erasure restricts with no team, once per provider row and subject. */
@@ -31,4 +32,14 @@ public interface ErasureRequestRows {
      * row meanwhile.
      */
     Held held(PersonIdentity identity);
+
+    /**
+     * What an ERASING or FAILED request froze.
+     *
+     * @param completed the stores whose step has a receipt
+     */
+    record Unfinished(PersonScope scope, Map<String, PersonDataSelection> selections, Set<String> completed) {}
+
+    /** Every request that an erasure still has to finish. It locks nothing and joins the caller's transaction. */
+    List<Unfinished> unfinished();
 }

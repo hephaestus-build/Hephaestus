@@ -36,7 +36,8 @@ class ProblemTypeCatalogTest {
                 .map(ReviewRefusal::label)
                 .forEach(label -> assertThat(german).containsKey(label.code()));
         Stream.of(ItemCaptureCode.values())
-                .map(code -> MentoringCopy.code("work-unreadable.", code.shownToStaff()))
+                .filter(code -> code != ItemCaptureCode.CONSENT_WITHHELD)
+                .map(code -> MentoringCopy.code("work-unreadable.", code))
                 .forEach(code -> assertThat(german).containsKey(code));
     }
 

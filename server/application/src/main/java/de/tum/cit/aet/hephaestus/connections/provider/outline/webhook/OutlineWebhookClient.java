@@ -1,11 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public interface OutlineWebhookClient {
-    List<OutlineWebhookSubscription> listWebhookSubscriptions(String serverUrl, String token);
+    record Subscription(
+            @Nullable String id,
+            @Nullable String name,
+            @Nullable String url,
+            @Nullable Boolean enabled) {}
+
+    List<Subscription> listWebhookSubscriptions(String serverUrl, String token);
 
     @Nullable
     String createWebhookSubscription(

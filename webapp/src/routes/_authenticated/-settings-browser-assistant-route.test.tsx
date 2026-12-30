@@ -9,14 +9,14 @@ import { nextFrame } from "@/test/async";
 import { installModelContext } from "@/test/model-context";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/ai"), ROUTE_RENDER_WAIT.timeout);
 
 afterEach(() => {
 	delete document.modelContext;
 	window.localStorage.clear();
 });
 
-const SWITCH = "Let this browser’s assistant use Hephaestus pages";
+const SWITCH = "Browser assistant";
 /** `currentUser` in the mock fixtures has the id 42. */
 const GRANT_KEY = "hephaestus:browser-assistant:42";
 
@@ -36,8 +36,8 @@ function serve({ pageTools, choice }: { pageTools: boolean; choice: AiChoice | n
 
 /** Both answers that the setting depends on are in, and the page rendered them. */
 async function settingsLoaded() {
-	renderRouteAt("/settings");
-	await screen.findByRole("button", { name: "Save AI choice" }, ROUTE_RENDER_WAIT);
+	renderRouteAt("/settings/ai");
+	await screen.findByRole("radio", { name: /^Cloud /u }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(answered).toStrictEqual({ aiChoice: true }));
 	await nextFrame();
 }

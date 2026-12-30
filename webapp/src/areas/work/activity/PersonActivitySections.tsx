@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -85,12 +86,13 @@ export function PersonActivitySections({
 							/>
 						)}
 						{repositories.status === "loading" && (
-							<div className="space-y-3" aria-busy="true">
-								<span className="sr-only">Loading repository counts…</span>
-								{Array.from({ length: 3 }, (_, index) => (
-									<Skeleton key={index} className="h-10 w-full" />
-								))}
-							</div>
+							<LoadingRegion label="Loading repository counts…">
+								<div className="space-y-3">
+									{Array.from({ length: 3 }, (_, index) => (
+										<Skeleton key={index} className="h-10 w-full" />
+									))}
+								</div>
+							</LoadingRegion>
 						)}
 						{repositories.status === "error" && (
 							<QueryErrorAlert

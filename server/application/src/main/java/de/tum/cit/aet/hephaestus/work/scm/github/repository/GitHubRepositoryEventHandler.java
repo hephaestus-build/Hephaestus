@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -96,7 +96,7 @@ public class GitHubRepositoryEventHandler extends WorkEventHandling<GitHubReposi
     protected void handlePayload(Event delivery, GitHubRepositoryEventDTO event, EventSteps attempt) {
         var repository = event.repository();
         if (event.actionType() == GitHubEventAction.Repository.DELETED && repository != null && repository.id() != null)
-            waitingEvents.end(delivery, GitHubEventResources.repository(repository.id()), attempt);
+            waitingEvents.end(delivery, Kind.REPOSITORY.withId(repository.id()), attempt);
         writeOnce(attempt, () -> handleEvent(delivery, event));
     }
 

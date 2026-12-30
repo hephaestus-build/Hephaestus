@@ -495,3 +495,9 @@ This replaces the rule on `ReviewCapabilities.triable` in the amendment of 2026-
 - The notices of a monitored Slack channel say that an admin can try a practice on a thread.
 
 `PracticeTestOnAnyWorkIntegrationTest` runs a trial, a saved case and a comparison on each kind.
+
+## One source contract — 2026-12-29
+
+This update supersedes the older contract example of 2026-11-22 and the rule about accepted pins of 2026-12-24.
+A practice names its sources and the capture quality it needs.
+A new source contract alone does not change the question that a trial answers.

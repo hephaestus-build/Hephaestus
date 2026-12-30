@@ -147,7 +147,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("validateGitLabToken", "gitlab-token-validation"),
                         Map.entry("listGitLabProjects", "gitlab-token-validation"),
                         Map.entry("getPublicUsage", "public-usage"),
-                        Map.entry("getPublicUsagePeriod", "public-usage"),
                         Map.entry("getPublicActivity", "public-activity"),
                         Map.entry("getPublicActivityPerson", "public-activity"),
                         Map.entry("getPublicActivityPersonWork", "public-activity"),
@@ -216,6 +215,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("startPracticeTrial", "start-work"),
                         Map.entry("savePracticeCase", "start-work"),
                         Map.entry("editPracticeCaseNote", "start-work"),
+                        Map.entry("setPracticeCaseExpected", "start-work"),
+                        Map.entry("clearPracticeCaseExpected", "start-work"),
                         Map.entry("planPracticeComparison", "start-work"),
                         Map.entry("startPracticeComparison", "start-work"),
                         Map.entry("reviewRepository", "start-work"),
@@ -428,10 +429,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         var limited = filter(props());
         limited.doFilter(
                 new MockHttpServletRequest("GET", "/api/public/usage"),
-                new MockHttpServletResponse(),
-                mock(FilterChain.class));
-        limited.doFilter(
-                new MockHttpServletRequest("GET", "/api/public/usage/2026-04"),
                 new MockHttpServletResponse(),
                 mock(FilterChain.class));
         assertThat(store).containsOnlyKeys("public-usage:ip:127.0.0.1");

@@ -149,7 +149,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository$Question(
-            v.id, v.practice.id, v.definition, v.workflowVersionId, v.workflowPracticeKey)
+            v.id, v.practice.id, v.definition, v.reviewDigest, v.workflowVersionId, v.workflowPracticeKey)
         FROM PracticeVersion v
         WHERE v.workspaceId = :workspaceId AND v.id IN :ids
         """)
@@ -159,6 +159,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             long versionId,
             long practiceId,
             JsonNode definition,
+            String reviewDigest,
             @Nullable Long workflowVersionId,
             @Nullable String workflowPracticeKey) {}
 
@@ -198,26 +199,20 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
         String getDefinition();
 
-        String getCurrentDefinition();
-
         long getVersionId();
 
         int getNumber();
 
         long getCurrentId();
-
-        boolean getSameWorkflow();
     }
 
     /**
      * Drafts, and proposed versions of practices in use that were never in use themselves and whose stored definition or
-     * package differs from the current one. A published version stays until its first use. The caller drops the ones that
-     * differ only in accepted pins ({@link SourceContractPins#forEdit}).
+     * package differs from the current one. A published version stays until its first use.
      */
     @Query(value = """
             SELECT p.id AS "practiceId", p.updated_at AS "updatedAt", p.slug, p.kind, g.slug AS "groupSlug", p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
-                CAST(live.definition AS text) AS "currentDefinition", p.current_version_id AS "currentId",
-                (v.workflow_version_id, v.workflow_practice_key) IS NOT DISTINCT FROM (live.workflow_version_id, live.workflow_practice_key) AS "sameWorkflow"
+                p.current_version_id AS "currentId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
             LEFT JOIN practice_group g ON g.workspace_id = p.workspace_id AND g.id = p.group_id

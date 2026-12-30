@@ -27,7 +27,7 @@ it("finds controls by task and recovers from an empty search", () => {
 	);
 	expect(screen.queryByRole("link", { name: "Input" })).toBeNull();
 	fireEvent.input(search, { target: { value: "missing control" } });
-	expect(screen.getByText(/No matching controls/u).textContent).toContain("No matching controls");
+	expect(screen.getByText(/No matching examples/u).textContent).toContain("No matching examples");
 	fireEvent.input(search, { target: { value: "" } });
 	expect(screen.getByRole("link", { name: "Tree" }).getAttribute("href")).toBe(
 		"./?path=/docs/ui-navigation-tree--docs",
@@ -44,6 +44,6 @@ it("ranks matching components and keeps the initial examples closed until reques
 	fireEvent.input(search, { target: { value: "sgmctl" } });
 	await screen.findByRole("link", { name: "Segmented Control" });
 	fireEvent.input(search, { target: { value: "input" } });
-	await screen.findByRole("link", { name: "OTP Input" });
+	await screen.findByRole("link", { name: "Password Input" });
 	expect(document.querySelector("section h3 a")?.textContent).toBe("Input");
 });

@@ -1,8 +1,5 @@
 # debt: shrink-only
 # A module still uses a hidden type, entity or repository of another module.
-mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics
-mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Job
-mentor -> de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics$Outcome
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink
 mentor -> de.tum.cit.aet.hephaestus.reviews.job.ReviewJob
@@ -40,12 +37,6 @@ mentor -> de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabRevi
 mentor -> de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler$SystemNote
 mentor -> de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor
 mentor -> de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService
-mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException
-mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle
-mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest
-mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobService
-mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger
-mentor -> de.tum.cit.aet.hephaestus.work.sync.SyncJobType
 reviews -> de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool
 reviews -> de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool$Capture

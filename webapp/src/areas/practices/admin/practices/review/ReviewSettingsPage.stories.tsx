@@ -146,7 +146,9 @@ export const PastWork = meta.story({
 export const FeedbackModeLoading = meta.story({
 	args: { sections: { ...sections, "feedback-mode": <FeedbackModeSkeleton /> } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("tabpanel")).toHaveTextContent("Loading feedback settings…");
+		await expect(
+			await within(canvas.getByRole("tabpanel")).findByText("Loading feedback settings…"),
+		).toHaveAttribute("role", "status");
 	},
 });
 
@@ -173,7 +175,9 @@ export const AutomatedReviewLoading = meta.story({
 		sections: { ...sections, "automated-review": withSchedule(<ReviewSettingsSkeleton />) },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("tabpanel")).toHaveTextContent("Loading review settings…");
+		await expect(
+			await within(canvas.getByRole("tabpanel")).findByText("Loading review settings…"),
+		).toHaveAttribute("role", "status");
 	},
 });
 

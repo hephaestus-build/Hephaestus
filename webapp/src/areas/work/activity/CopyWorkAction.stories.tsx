@@ -77,7 +77,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async () => {
 		const panel = await dialog();
-		panel.getByText("Loading the text…");
+		await panel.findByText("Loading the text…");
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });

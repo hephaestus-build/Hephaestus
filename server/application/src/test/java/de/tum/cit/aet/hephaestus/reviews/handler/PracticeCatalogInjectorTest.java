@@ -112,7 +112,6 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 List.of(),
                 List.of("docs/*.md"),
                 new PracticeReads(
-                        "3.3.0",
                         List.of(new PracticeReadSource(new SourceKind("docs.document.core"), ReadNeed.COMPLETE))));
         var definition = new PracticeDefinition(
                 d.name(),

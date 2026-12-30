@@ -57,7 +57,7 @@ public class GitHubCommitBackfillService {
         // The repository row is of github.com, so access to another server cannot fetch it.
         String cloneUrl = GitCloneUrl.require(PersonSourceNamespace.GITHUB_DEFAULT_URL, repository.getNameWithOwner());
         var credential = credentials
-                .find(scopeId, IntegrationKind.GITHUB, cloneUrl)
+                .findForSync(scopeId, IntegrationKind.GITHUB, cloneUrl)
                 .orElseThrow(
                         () -> new IllegalStateException("The workspace has no GitHub access for a commit backfill"));
         gitRepositoryManager.ensureRepository(key, cloneUrl, credential);

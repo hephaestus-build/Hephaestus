@@ -278,6 +278,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	ClearPracticeCaseExpectedData,
+	ClearPracticeCaseExpectedErrors,
+	ClearPracticeCaseExpectedResponses,
 	CloseResearchDisclosureData,
 	CloseResearchDisclosureErrors,
 	CloseResearchDisclosureResponses,
@@ -685,9 +688,6 @@ import type {
 	GetPublicActivityResponses,
 	GetPublicUsageData,
 	GetPublicUsageErrors,
-	GetPublicUsagePeriodData,
-	GetPublicUsagePeriodErrors,
-	GetPublicUsagePeriodResponses,
 	GetPublicUsagePolicyData,
 	GetPublicUsagePolicyErrors,
 	GetPublicUsagePolicyResponses,
@@ -980,6 +980,9 @@ import type {
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
+	ListSlackOptOutsData,
+	ListSlackOptOutsErrors,
+	ListSlackOptOutsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -1247,6 +1250,9 @@ import type {
 	SetOwnMilestoneData,
 	SetOwnMilestoneErrors,
 	SetOwnMilestoneResponses,
+	SetPracticeCaseExpectedData,
+	SetPracticeCaseExpectedErrors,
+	SetPracticeCaseExpectedResponses,
 	SetPracticeFeedbackModeData,
 	SetPracticeFeedbackModeErrors,
 	SetPracticeFeedbackModeResponses,
@@ -1406,9 +1412,6 @@ import type {
 	WithdrawPersonalAiScopeData,
 	WithdrawPersonalAiScopeErrors,
 	WithdrawPersonalAiScopeResponses,
-	WithdrawPublicUsageData,
-	WithdrawPublicUsageErrors,
-	WithdrawPublicUsageResponses,
 	WorkspaceCreateLlmConnectionData,
 	WorkspaceCreateLlmConnectionErrors,
 	WorkspaceCreateLlmConnectionResponses,
@@ -4050,32 +4053,6 @@ export const updatePublicUsagePolicy = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Withdraw a released period or one of its figures from the public usage page, for good
- */
-export const withdrawPublicUsage = <ThrowOnError extends boolean = false>(
-	options: Options<WithdrawPublicUsageData, ThrowOnError>,
-): RequestResult<WithdrawPublicUsageResponses, WithdrawPublicUsageErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		WithdrawPublicUsageResponses,
-		WithdrawPublicUsageErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/public-usage/withdrawals",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Get the instance-wide silent mode
  */
 export const adminGetSilentMode = <ThrowOnError extends boolean = false>(
@@ -5008,7 +4985,7 @@ export const makeMyProductFeedbackPrivate = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * Read the released half-years of Hephaestus in numbers
+ * Read the totals of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,
@@ -5017,18 +4994,6 @@ export const getPublicUsage = <ThrowOnError extends boolean = false>(
 		url: "/public/usage",
 		...options,
 	});
-
-/**
- * Read one released half-year of Hephaestus in numbers
- */
-export const getPublicUsagePeriod = <ThrowOnError extends boolean = false>(
-	options: Options<GetPublicUsagePeriodData, ThrowOnError>,
-): RequestResult<GetPublicUsagePeriodResponses, GetPublicUsagePeriodErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPublicUsagePeriodResponses,
-		GetPublicUsagePeriodErrors,
-		ThrowOnError
-	>({ url: "/public/usage/{period}", ...options });
 
 /**
  * Read human contributions to public repositories
@@ -9862,7 +9827,7 @@ export const savePracticeCase = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Delete the saved work and its note
+ * Delete the saved work, its note and its expected answer
  */
 export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 	options: Options<DeletePracticeCaseData, ThrowOnError>,
@@ -9881,6 +9846,58 @@ export const deletePracticeCase = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
 		...options,
+	});
+
+/**
+ * Clear the expected answer for saved work
+ */
+export const clearPracticeCaseExpected = <ThrowOnError extends boolean = false>(
+	options: Options<ClearPracticeCaseExpectedData, ThrowOnError>,
+): RequestResult<
+	ClearPracticeCaseExpectedResponses,
+	ClearPracticeCaseExpectedErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).delete<
+		ClearPracticeCaseExpectedResponses,
+		ClearPracticeCaseExpectedErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		...options,
+	});
+
+/**
+ * Set the expected answer for saved work
+ */
+export const setPracticeCaseExpected = <ThrowOnError extends boolean = false>(
+	options: Options<SetPracticeCaseExpectedData, ThrowOnError>,
+): RequestResult<SetPracticeCaseExpectedResponses, SetPracticeCaseExpectedErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetPracticeCaseExpectedResponses,
+		SetPracticeCaseExpectedErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -12132,6 +12149,24 @@ export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/slack/channels/candidates",
+		...options,
+	});
+
+/**
+ * List the people who opted out of Slack message use
+ */
+export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackOptOutsData, ThrowOnError>,
+): RequestResult<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs",
 		...options,
 	});
 

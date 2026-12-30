@@ -25,6 +25,7 @@ import { contextSize, packParts } from "./host/parts.ts";
 import { runReview } from "./host/review.ts";
 import { json, workflowMessageSchema } from "./lib/core/ipc.ts";
 import { workflowFailure } from "./lib/core/workflow-failure.ts";
+import { result as resultSchema } from "./lib/result.ts";
 import { SOURCES, type Json } from "./lib/workflow.ts";
 
 const SOURCE = "docs.document.core";
@@ -605,6 +606,19 @@ void test("the message limit refuses oversized requests and the deadline stops a
 	});
 	await assert.rejects(endless.run(never, Date.now() + 400), AttemptEndedError);
 	assert.equal(endless.local.results.size, 0);
+});
+
+void test("the answer tool asks for a reason about the work for each outcome", () => {
+	const explanation = /where.*why it matters.*at most three short sentences/u;
+	const instructions = {
+		MET: explanation,
+		NOT_MET: explanation,
+		DOES_NOT_APPLY: /one short sentence.*does not apply/u,
+		COULD_NOT_DETERMINE: /question.*open/u,
+	};
+	for (const { shape } of resultSchema.options) {
+		assert.match(shape.reason.description ?? "", instructions[shape.outcome.value]);
+	}
 });
 
 void test("captured text stays in a data block even when it looks like a close tag", async (t) => {

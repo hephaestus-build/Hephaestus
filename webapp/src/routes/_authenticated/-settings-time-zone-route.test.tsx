@@ -8,7 +8,7 @@ import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
 import { ROUTE_RENDER_WAIT, renderRouteAt, loadRouteCode } from "@/test/router-harness";
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/settings/general"), ROUTE_RENDER_WAIT.timeout);
 
 // The page is not workspace-scoped, so the reader belongs to no workspace here.
 beforeEach(() => {
@@ -29,14 +29,14 @@ function recordWrites(settings: { practiceFeedbackDeliveryEnabled: boolean; time
 	return settingsWrites;
 }
 
-describe("time zone in User settings", () => {
+describe("time zone in the settings", () => {
 	it("saves the zone that the person picks", async () => {
 		const user = userEvent.setup();
 		const writes = recordWrites({
 			practiceFeedbackDeliveryEnabled: true,
 			timeZone: "Europe/Berlin",
 		});
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/general");
 
 		const trigger = await screen.findByRole("combobox", { name: "Time zone" }, ROUTE_RENDER_WAIT);
 		expect(trigger.textContent).toContain("Europe/Berlin");
@@ -53,7 +53,7 @@ describe("time zone in User settings", () => {
 
 	it("shows UTC and writes nothing on load when no zone is saved", async () => {
 		const writes = recordWrites({ practiceFeedbackDeliveryEnabled: true });
-		renderRouteAt("/settings");
+		renderRouteAt("/settings/general");
 
 		const trigger = await screen.findByRole("combobox", { name: "Time zone" }, ROUTE_RENDER_WAIT);
 		expect(trigger.textContent).toContain("UTC");

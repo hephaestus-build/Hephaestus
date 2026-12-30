@@ -49,7 +49,7 @@ const UP: RestoreBarrierView = {
 		send(3, "FOUND", "FILE_ISSUE", { workspaceSlug: undefined }),
 		send(4, "REPEATS", "WORK_COMMENT", { operation: "EDIT" }),
 		send(5, "SUPPRESSED", "EMAIL", { workspaceSlug: undefined }),
-		send(6, "LOCATED", "MENTOR_EFFECT"),
+		send(6, "LOCATED", "WORK_COMMENT", { operation: "RETRACT" }),
 		send(7, "REPEATS", "SLACK_POST"),
 	],
 };

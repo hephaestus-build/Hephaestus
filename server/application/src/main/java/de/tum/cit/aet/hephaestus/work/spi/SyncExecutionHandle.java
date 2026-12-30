@@ -14,6 +14,11 @@ import org.jspecify.annotations.Nullable;
  */
 public interface SyncExecutionHandle {
     /**
+     * A first read must not infer deletions from absence. Everything not yet fetched would look deleted.
+     */
+    boolean firstRead();
+
+    /**
      * When the job started, also when another server started it. A source that was read after this time needs no second
      * read in the same job. Null when the caller does not know it.
      */

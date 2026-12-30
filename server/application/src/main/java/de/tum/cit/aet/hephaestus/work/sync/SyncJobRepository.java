@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Instant;
@@ -21,12 +20,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
 
-    /**
-     * A PENDING job that no runner claimed within two minutes: its runner did not start it, as when its claim and its
-     * outcome could not be written and its replica then stopped. The slot frees then, not at the heartbeat expiry.
-     */
-    String UNCLAIMED = "OR (status = 'PENDING' AND created_at < now() - interval '2 minutes')";
-
     Optional<SyncJob> findByIdAndWorkspaceId(Long id, long workspaceId);
 
     /** Job history page. Callers supply the sort (see {@code SyncStatusService}, {@code createdAt} desc). */
@@ -38,9 +31,6 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     boolean existsByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
-
-    boolean existsByWorkspaceIdAndStatusAndKindIn(
-            long workspaceId, SyncJobStatus status, Collection<IntegrationKind> kinds);
 
     /** The one-active-job guard's read: present result means the connection already has a job in flight. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
@@ -61,40 +51,6 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     /** Most recent job that has actually finished — the source for connection health derivation. */
     Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
             long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
-
-    /** Most recent finished job of one of {@code types}. */
-    Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndTypeInAndStatusInOrderByFinishedAtDesc(
-            long workspaceId, long connectionId, Collection<SyncJobType> types, Collection<SyncJobStatus> statuses);
-
-    /**
-     * Zombie sweep across every workspace: {@code PENDING}/{@code RUNNING} jobs whose lease
-     * (heartbeat, falling back to creation time before the first heartbeat lands) is stale. Only of the tools whose
-     * jobs do not continue.
-     */
-    @WorkspaceAgnostic("Cross-workspace zombie sweep; caller is the @ConditionalOnServerRole sweeper")
-    @Query(
-            value = "SELECT * FROM sync_job WHERE status IN ('PENDING', 'RUNNING') AND kind IN (:kinds) "
-                    + "AND (COALESCE(heartbeat_at, created_at) < now() - make_interval(secs => :leaseTtlSeconds) "
-                    + UNCLAIMED + ")",
-            nativeQuery = true)
-    List<SyncJob> findAbandoned(
-            @Param("kinds") Collection<String> kinds, @Param("leaseTtlSeconds") long leaseTtlSeconds);
-
-    /**
-     * Same as {@link #findAbandoned} but scoped to one connection — run inline before the
-     * one-active-job guard rejects a manual trigger, so a crashed prior run never blocks
-     * "Sync now" for the full sweep interval.
-     */
-    @Query(
-            value = "SELECT * FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId "
-                    + "AND status IN ('PENDING', 'RUNNING') "
-                    + "AND (COALESCE(heartbeat_at, created_at) < now() - make_interval(secs => :leaseTtlSeconds) "
-                    + UNCLAIMED + ")",
-            nativeQuery = true)
-    List<SyncJob> findAbandonedForConnection(
-            @Param("workspaceId") long workspaceId,
-            @Param("connectionId") long connectionId,
-            @Param("leaseTtlSeconds") long leaseTtlSeconds);
 
     /**
      * Asks the runner to stop, and ends a job that no server runs. Guarded so that it never touches a job that already
@@ -127,18 +83,6 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
             @Param("connectionId") long connectionId,
             @Param("reason") String reason);
 
-    /** Status-guarded bulk reap for the zombie sweep — only rows still in a non-terminal status flip. */
-    @WorkspaceAgnostic("ID-based reap; ids come from the cross-workspace zombie sweep")
-    @Modifying(clearAutomatically = true)
-    @Query(
-            value = "UPDATE sync_job SET status = 'FAILED', finished_at = now(), error_summary = :reason "
-                    + "WHERE id = :id AND status IN ('PENDING', 'RUNNING') "
-                    + "AND (COALESCE(heartbeat_at, created_at) < now() - make_interval(secs => :leaseTtlSeconds) "
-                    + UNCLAIMED + ")",
-            nativeQuery = true)
-    int markAbandoned(
-            @Param("id") long id, @Param("reason") String reason, @Param("leaseTtlSeconds") long leaseTtlSeconds);
-
     /** Takes the maintenance barrier for the transaction; false while a migration runs or waits. Reads no table. */
     @WorkspaceAgnostic("Reads a database-wide advisory lock and no table")
     @Query(value = "SELECT " + MaintenanceBarrier.LIFTED, nativeQuery = true)
@@ -163,7 +107,7 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * never ran has no hold.
      *
      * <p>Deliberately does not filter on {@code cancelRequested}: the outcome belongs to the runner that
-     * executed the body (see {@code SyncJobService#executeBody}), so a cancel request the runner never
+     * executed the body (see {@code SyncJobService#runClaimed}), so a cancel request the runner never
      * honored must not turn its reported outcome into CANCELLED.
      */
     @WorkspaceAgnostic("ID-based terminal transition; jobId comes from the active in-process handle")

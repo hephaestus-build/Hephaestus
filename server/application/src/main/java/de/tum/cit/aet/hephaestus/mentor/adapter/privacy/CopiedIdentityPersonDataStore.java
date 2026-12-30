@@ -21,8 +21,7 @@ final class CopiedIdentityPersonDataStore extends CopyingPersonDataStore {
             ObjectMapper mapper,
             PersonBindings bindings,
             String table,
-            String ownColumns,
-            int order) {
+            String ownColumns) {
         super(
                 jdbc,
                 mapper,
@@ -32,8 +31,7 @@ final class CopiedIdentityPersonDataStore extends CopyingPersonDataStore {
                 ofThePerson(table),
                 "id,workspace_id," + ownColumns + ",provider_type,provider_origin,subject,team_id,only_named",
                 "id,workspace_id",
-                "",
-                order);
+                "");
         this.jdbc = jdbc;
         this.table = table;
     }

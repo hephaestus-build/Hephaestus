@@ -30,7 +30,7 @@ public record VersionContent(
         return pin != null && pin.practiceId() == practiceId ? pin : null;
     }
 
-    public record Reads(String contract, List<Read> sources) {
+    public record Reads(List<Read> sources) {
         public Reads {
             sources = List.copyOf(sources);
         }

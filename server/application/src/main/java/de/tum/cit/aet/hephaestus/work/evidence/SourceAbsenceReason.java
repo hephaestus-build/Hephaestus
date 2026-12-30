@@ -6,7 +6,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
  * review prompt.
  */
 public enum SourceAbsenceReason {
-    /** {@code NOT_COLLECTED}: no use decision permits this source for this purpose. */
+    /** {@code NOT_COLLECTED}: the catalog does not permit this use of the source. */
     GOVERNANCE_NOT_EFFECTIVE,
     /** The existing workspace or integration access check refuses this area or repository. */
     ACCESS_NOT_PERMITTED,

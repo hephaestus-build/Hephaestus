@@ -3,6 +3,7 @@ import { createRouter } from "@tanstack/react-router";
 import { COMPLETE_REVIEW } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { commandList } from "@/lib/commands/command-list";
 import { isRecord } from "@/lib/is-record";
+import { isolated } from "@/lib/isolate-text";
 import { openablePages } from "@/lib/page-tools/openable-pages";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
@@ -23,20 +24,16 @@ type RouteId = keyof FileRoutesById;
  * adds belongs in one group: `-confirm-sweep-account-route.test.tsx` fails until it is.
  */
 export const ACCOUNT_ROUTES = {
-	"/_authenticated/settings": {
-		url: "/settings",
-		heading: "Your settings",
-		mustReach: [
-			"Personal admin protection",
-			"Comments on your work",
-			"Your product feedback updates",
-			"Workspace connection alerts",
-			"New product feedback",
-		],
+	"/_authenticated/settings/": { url: "/settings", heading: "Settings", level: 2 },
+	"/_authenticated/settings/$section": {
+		url: "/settings/security",
+		heading: "Settings",
+		level: 2,
+		mustReach: ["Personal admin protection"],
 	},
 	"/_authenticated/product-feedback": {
 		url: "/product-feedback",
-		heading: "Product feedback you sent",
+		heading: "Feedback you sent",
 	},
 	"/_authenticated/our-work": { url: "/our-work", heading: "Personal goal" },
 	"/_authenticated/integrations": {
@@ -55,7 +52,7 @@ export const ACCOUNT_ROUTES = {
 	},
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
-		heading: "Connect an MCP client",
+		heading: `Allow ${isolated("Claude Code")} to access ${isolated("Acme")}?`,
 	},
 	"/_authenticated/join/$workspaceSlug/confirm": {
 		url: "/join/acme/confirm",
@@ -67,6 +64,24 @@ export const ACCOUNT_ROUTES = {
 		heading: "Confirm with your passkey",
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
+
+/** The other sections of the settings, which are one route. Its first section is `/settings` itself. */
+export const SETTINGS_SECTION_ROUTES = {
+	general: { url: "/settings/general", heading: "Settings", level: 2 },
+	notifications: {
+		url: "/settings/notifications",
+		heading: "Settings",
+		level: 2,
+		mustReach: ["Updates to your feedback", "Connection alerts", "New feedback"],
+	},
+	ai: {
+		url: "/settings/ai",
+		heading: "Settings",
+		level: 2,
+		mustReach: ["Comments on your work"],
+	},
+	privacy: { url: "/settings/privacy", heading: "Settings", level: 2 },
+} satisfies Record<string, SweptRoute>;
 
 export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/": { url: "/admin", heading: "Overview" },
@@ -104,11 +119,7 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
 		heading: "Settings",
-		mustReach: [
-			"Allow public activity pages",
-			"Publish Hephaestus in numbers",
-			"Personal admin protection",
-		],
+		mustReach: ["Allow public activity pages", "Publish statistics", "Personal admin protection"],
 	},
 	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
 	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },
@@ -259,7 +270,7 @@ export const PRACTICE_ADMIN_ROUTES = {
 export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
-		heading: "Mentoring plans",
+		heading: "Goal and plans",
 	},
 	"/_authenticated/w/$workspaceSlug/conversation": {
 		url: "/w/acme/conversation",
@@ -330,6 +341,7 @@ export function signedInPageIds(): string[] {
 
 const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	ACCOUNT_ROUTES,
+	SETTINGS_SECTION_ROUTES,
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
 	GITLAB_WORKSPACE_ROUTES,
@@ -373,14 +385,22 @@ export function openablePageRoutes(): OpenablePage[] {
 			if (command?.kind !== "page") {
 				continue;
 			}
-			const { href, pathname } = router.buildLocation(command.link);
+			const { href, pathname } = router.buildLocation(
+				// The settings open over any page. Their own address shows them alone.
+				command.link.mask ?? command.link,
+			);
 			const swept = ALL_SWEPT_ROUTES.find(
 				({ url }) => new URL(url, "http://localhost").pathname === pathname,
 			);
 			if (swept === undefined) {
 				throw new Error(`${href}: the command "${id}" opens a page that no sweep group renders.`);
 			}
-			pages.set(href, { name: `${command.label} (${id})`, url: href, heading: swept.heading });
+			pages.set(href, {
+				name: `${command.label} (${id})`,
+				url: href,
+				heading: swept.heading,
+				level: swept.level,
+			});
 		}
 	}
 	return [...pages.values()];

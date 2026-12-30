@@ -119,8 +119,8 @@ class ScmItemRecordTest extends BaseUnitTest {
                         staging, HEAD, "d".repeat(40), bytes.length, 1, true, Set.of()));
         var source = RepositoryTreeContentSource.KIND;
         var capture = service.capture(
-                pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.3.0", 3));
-        var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+                pinned, new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.4.0", 3));
+        var catalogs = new ClasspathSourceCatalogRegistry(mapper);
         try (var prepared = new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
                 .build(ScmItemEvents.FILE, Map.of(source, capture))) {
             var manifest = Objects.requireNonNull(prepared.manifest());
@@ -179,7 +179,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         staging, HEAD, "d".repeat(40), bytes.length, 1, true, Set.of()))
                 .thenThrow(new IllegalStateException("The second snapshot fails"));
         var request = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "3.3.0", 3);
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(RepositoryTreeContentSource.KIND), "3.4.0", 3);
 
         assertThatThrownBy(() ->
                         service.captureEach(pinned, List.of(request, request), ScmCapturePreparation.fromMirror()))
@@ -249,8 +249,8 @@ class ScmItemRecordTest extends BaseUnitTest {
         permitted.add("src/a.ts");
         var contribution = service.capture(
                 pinned,
-                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.3.0", 3, permitted));
-        var catalogs = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(source), "3.4.0", 3, permitted));
+        var catalogs = new ClasspathSourceCatalogRegistry(mapper);
         try (var prepared = new JobFolderIndexBuilder(catalogs, mapper, Clock.systemUTC())
                 .build(ScmItemEvents.FILE, Map.of(source, contribution))) {
             var manifest = Objects.requireNonNull(prepared.manifest());
@@ -306,7 +306,7 @@ class ScmItemRecordTest extends BaseUnitTest {
                         UUID.randomUUID(),
                         0,
                         Set.of(source),
-                        "3.3.0",
+                        "3.4.0",
                         3,
                         inventory.stream().map(ScmFileVersions.Entry::path).collect(Collectors.toSet())));
         assertThat(contribution.stateOverrides())

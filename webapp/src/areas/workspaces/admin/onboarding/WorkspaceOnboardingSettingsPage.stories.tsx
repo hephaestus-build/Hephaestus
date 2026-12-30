@@ -207,7 +207,7 @@ export const EditAndDiscard = meta.story({
 			"Saves the onboarding settings of this workspace.",
 		);
 		const ask = canvas.getByRole("switch", { name: SWITCH });
-		await expect(ask).toHaveAccessibleDescription(/finish it later from Your AI choice/u);
+		await expect(ask).toHaveAccessibleDescription(/finish it later in their settings/u);
 		await expect(ask).toHaveAccessibleDescription(/Practice reviews do not wait for an answer/u);
 		await expectGenuinelyDisabled(save);
 		await userEvent.click(ask);

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSyncResult;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
@@ -54,6 +56,9 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     private WorkspaceRoots workspaces;
 
     @Mock
+    private ConnectionLocks locks;
+
+    @Mock
     private WorkspaceLookup workspaceLookup;
 
     @Mock
@@ -66,10 +71,10 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     private WorkspaceRepositoryMonitors monitors;
 
     @Mock
-    private ObjectProvider<GitLabDataSyncTrigger> dataSyncTriggerProvider;
+    private ObjectProvider<GitLabScopeSync> scopeSyncProvider;
 
     @Mock
-    private GitLabDataSyncTrigger dataSyncTrigger;
+    private GitLabScopeSync scopeSync;
 
     @Mock
     private SyncExecutionHandle handle;
@@ -96,7 +101,8 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     void setUp() {
         lenient().when(actorSelector.connectedProviderId(anyLong())).thenReturn(Optional.of(CONNECTED_PROVIDER_ID));
 
-        lenient().when(dataSyncTriggerProvider.getObject()).thenReturn(dataSyncTrigger);
+        lenient().when(locks.holdActive(1L, IntegrationKind.GITLAB)).thenReturn(Optional.of(mock()));
+        lenient().when(scopeSyncProvider.getObject()).thenReturn(scopeSync);
 
         groupSyncService = gitLabGroupSyncService;
 
@@ -112,7 +118,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
         return new GitLabInitializationService(
                 workspaceLookup,
                 groupSyncService,
-                dataSyncTriggerProvider,
+                scopeSyncProvider,
                 sources,
                 new GitLabOrganizationLinkService(
                         workspaces,
@@ -123,6 +129,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
                         actorSelector,
                         monitors,
                         sources,
+                        locks,
                         mock()),
                 repositoryMonitors);
     }
@@ -294,11 +301,14 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
     class FirstRead {
         @Test
         void shouldRunSync() {
+            when(gitLabGroupSyncService.syncGroupProjects(anyLong(), any(), any()))
+                    .thenReturn(GitLabSyncResult.completed(List.of(), 1, 0, 0));
+            when(scopeSync.afterDiscovery(1L, handle)).thenReturn(true);
             when(workspaceLookup.find(1L)).thenReturn(Optional.of(workspace));
 
             initService().syncNewConnection(1L, handle);
 
-            verify(dataSyncTrigger).syncInitial(1L, handle);
+            verify(scopeSync).afterDiscovery(1L, handle);
         }
 
         @Test
@@ -307,7 +317,7 @@ class GitLabInitializationServiceTest extends BaseUnitTest {
 
             initService().syncNewConnection(99L, handle);
 
-            verifyNoInteractions(dataSyncTrigger);
+            verifyNoInteractions(scopeSync);
         }
     }
 

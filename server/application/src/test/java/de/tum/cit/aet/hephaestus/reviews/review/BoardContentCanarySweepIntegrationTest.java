@@ -162,7 +162,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "The instance's practice catalog; no review content."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
-            Map.entry("/public/usage/{period}", "Instance-wide counts that never name a review (ADR 0125)."),
             Map.entry(
                     "/public/workspaces/{slug}/activity/people/{login}",
                     "Public activity of provider work by login; it holds no review content (ADR 0045)."),
@@ -259,7 +258,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/product-feedback/mine",
                     "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
             Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
-            Map.entry("/public/usage", "PublicUsageDTO: rounded instance-wide counts (ADR 0125)."),
+            Map.entry("/public/usage", "PublicUsageDTO: instance-wide counts."),
             Map.entry(
                     "/public/workspaces/{slug}/activity",
                     "PublicActivityDTO: provider activity counts by login (ADR 0045)."),

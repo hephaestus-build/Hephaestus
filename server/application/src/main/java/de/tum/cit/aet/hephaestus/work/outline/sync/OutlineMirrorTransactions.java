@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Delivery;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Removal;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -26,6 +29,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,11 +56,12 @@ import org.springframework.transaction.interceptor.TransactionAspectSupport;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
+@RequiredArgsConstructor
 public class OutlineMirrorTransactions {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorTransactions.class);
 
-    private final DocumentRequests access;
+    private final Outline access;
     private final ConnectionLocks locks;
     private final SyncRunFence fence;
     private final OutlineDocumentRepository documentRepository;
@@ -67,25 +72,6 @@ public class OutlineMirrorTransactions {
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
-
-    public OutlineMirrorTransactions(
-            DocumentRequests access,
-            ConnectionLocks locks,
-            SyncRunFence fence,
-            OutlineDocumentRepository documentRepository,
-            OutlineCollectionRepository collectionRepository,
-            OutlineRosterIdentityResolver people,
-            OutlineDocumentErasure erasure,
-            StoredEvents inbox) {
-        this.access = access;
-        this.locks = locks;
-        this.fence = fence;
-        this.documentRepository = documentRepository;
-        this.collectionRepository = collectionRepository;
-        this.people = people;
-        this.erasure = erasure;
-        this.inbox = inbox;
-    }
 
     /**
      * Upserts one mirrored document. The row is re-read inside this transaction rather than carried in from the
@@ -98,12 +84,12 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable OutlineDocumentSnapshot upsertDocument(
-            DocumentGrant grant,
+            Access grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
             EventSteps attempt) {
-        if (!access.isCurrent(grant)) return null;
+        if (!access.accepts(grant, Outline.Check.CURRENT)) return null;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
         boolean claimed = attempt.claim("outline.document.upsert." + connectionId + "." + documentId);
@@ -130,7 +116,7 @@ public class OutlineMirrorTransactions {
         }
         // Disconnect locks the connection before the collection. Take the nonblocking share in that
         // order too, before an insert can wait for the connection through its foreign key.
-        if (!locks.tryShare(workspaceId, grant.connection())) {
+        if (!locks.tryShare(workspaceId, ConnectionFencingToken.from(grant.grant()))) {
             throw new ObjectOptimisticLockingFailureException(OutlineDocument.class, documentId);
         }
         fence.check();
@@ -139,7 +125,7 @@ public class OutlineMirrorTransactions {
         String collectionId = doc.getCollectionId();
         if (collectionId != null
                 && collectionRepository
-                        .shareForWrite(workspaceId, connectionId, collectionId)
+                        .shareForWrite(workspaceId, connectionId, collectionId, false)
                         .isEmpty()) {
             // Losing the registration must also undo any author admissions and the inbox claim.
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
@@ -159,7 +145,7 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable OutlineDocumentSnapshot updateDocument(
-            DocumentGrant grant,
+            Access grant,
             String documentId,
             @Nullable Instant sourceUpdatedAt,
             Consumer<OutlineDocument> mutator,
@@ -181,52 +167,58 @@ public class OutlineMirrorTransactions {
      * before it or not at all.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void endEvents(WorkspaceConnectionRef source, String resource, String id, EventSteps attempt) {
-        if (sharesStored(source) && attempt.claim("outline.deletion.end-events." + id))
-            inbox.endAbout(source.workspaceId(), IntegrationKind.OUTLINE, resource);
+    public void endEvents(Delivery proof, Resource resource, String id, EventSteps attempt) {
+        if (shares(proof, resource == Resource.COLLECTION ? id : null)
+                && attempt.claim("outline.deletion.end-events." + id))
+            inbox.endAbout(proof.source().workspaceId(), IntegrationKind.OUTLINE, resource.key(id));
     }
 
     /**
-     * Clears our copy of a deleted document. It needs no grant, because it stores nothing new: the workspace can be
-     * suspended, and Outline can refuse the key.
-     *
-     * @param deletedAt when it was deleted: a newer copy stays. A copy with the same time is cleared,
-     *     because an earlier notice that Outline sent late already has the time of the deletion.
+     * A proved deletion needs no key. Keep newer copies, but clear a tie because a late notice of an earlier
+     * change can already have the time of the deletion.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void clearDocument(WorkspaceConnectionRef source, String documentId, Instant deletedAt, EventSteps attempt) {
-        if (!sharesStored(source)) return;
+    public void clearDocument(Removal proof, EventSteps attempt) {
+        Instant deletedAt = Objects.requireNonNull(proof.at());
+        if (!shares(proof, null)) return;
+        var source = proof.source();
         change(
                 source.workspaceId(),
                 source.connectionId(),
-                documentId,
+                proof.id(),
                 doc -> !doc.isDeleted() && !ProviderStateVersion.isOlder(deletedAt, doc.getOutlineUpdatedAt()),
                 doc -> OutlineMirrorRetentionService.clear(doc, Instant.now(), deletedAt),
                 attempt);
     }
 
     /**
-     * Marks the registered collection as deleted in Outline and clears each of its documents in the same transaction. The
-     * mark comes first: it waits for the writes that share the registration, and a later one finds it deleted. So no
-     * write can put a document in the collection behind this. It also clears the documents of a collection that is marked
-     * already. Like {@link #clearDocument}, it needs no grant.
+     * Mark and clear in one transaction. A sync needs its exact grant. A deletion proved by a delivery needs no key.
+     * Hold even an existing mark until the documents are clear, so a replacement cannot take its place.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventSteps attempt) {
-        if (!sharesStored(source)
-                || !attempt.claim("outline.collection.cleared." + source.connectionId() + "." + collectionId)) return;
-        collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(
-                        source.workspaceId(), source.connectionId(), collectionId)
-                .filter(row -> row.getState() != MirrorState.DELETED)
-                .ifPresent(row -> {
-                    row.setState(MirrorState.DELETED);
-                    // Nothing waits for a sync any more.
-                    row.setSyncStatus(SyncStatus.COMPLETE);
-                    row.setLastSyncError("Collection was deleted in Outline");
-                    collectionRepository.saveAndFlush(row);
-                });
-        erasure.collectionDeletedInOutline(source.workspaceId(), source.connectionId(), collectionId);
+    public boolean markCollectionDeleted(Delivery proof, String collectionId, EventSteps attempt) {
+        if (!shares(proof, null)) return false;
+        var source = proof.source();
+        long workspace = source.workspaceId();
+        long connection = source.connectionId();
+        if (!attempt.claim("outline.collection.cleared." + connection + "." + collectionId)) return true;
+        var row = collectionRepository
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace, connection, collectionId)
+                .orElse(null);
+        if (row == null) {
+            if (!(proof instanceof Removal)) return false;
+        } else if (row.getState() == MirrorState.DELETED) {
+            if (collectionRepository
+                    .shareForWrite(workspace, connection, collectionId, true)
+                    .isEmpty()) return false;
+        } else {
+            row.setState(MirrorState.DELETED);
+            row.setSyncStatus(SyncStatus.COMPLETE);
+            row.setLastSyncError("Collection was deleted in Outline");
+            collectionRepository.saveAndFlush(row);
+        }
+        erasure.collectionDeletedInOutline(workspace, connection, collectionId);
+        return true;
     }
 
     private @Nullable OutlineDocumentSnapshot change(
@@ -260,7 +252,7 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void updateCollection(
-            DocumentGrant grant,
+            Access grant,
             String collectionId,
             String purpose,
             Consumer<OutlineCollection> mutator,
@@ -270,7 +262,7 @@ public class OutlineMirrorTransactions {
         long connectionId = grant.connectionId();
         if (!attempt.claim("outline.collection." + purpose + "." + connectionId + "." + collectionId)) return;
         collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, connectionId, collectionId)
                 .filter(row -> row.getState() != MirrorState.DELETED)
                 .ifPresentOrElse(
                         row -> {
@@ -285,7 +277,7 @@ public class OutlineMirrorTransactions {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean evictBodies(DocumentGrant grant, List<Long> ids) {
+    public boolean evictBodies(Access grant, List<Long> ids) {
         if (!shares(grant)) return false;
         documentRepository.evictBodies(grant.workspaceId(), ids);
         return true;
@@ -299,25 +291,32 @@ public class OutlineMirrorTransactions {
      * @return rows deleted
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public long dropStaleTombstones(DocumentGrant grant, Instant cutoff, EventSteps attempt) {
+    public long dropStaleTombstones(Access grant, Instant cutoff, EventSteps attempt) {
         // Alone: a document that comes back during the deletion would fail the whole step.
-        if (locks.hold(grant.workspaceId(), grant.connection()).isEmpty()) return 0;
-        fence.check();
         long workspaceId = grant.workspaceId();
+        if (locks.hold(workspaceId, ConnectionFencingToken.from(grant.grant())).isEmpty()) return 0;
+        fence.check();
         if (!attempt.claim("outline.tombstones.prune." + workspaceId)) return 0;
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
     }
 
-    private boolean sharesStored(WorkspaceConnectionRef source) {
+    /** The grant authorizes the mark. The committed mark lets cleanup finish after a pause or key change. */
+    private boolean shares(Delivery proof, @Nullable String markedCollection) {
+        if (proof instanceof Access grant && markedCollection == null) return shares(grant);
+        var source = proof.source();
         if (!locks.shareStored(
                 source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId())))
             return false;
         fence.check();
-        return true;
+        if (proof instanceof Removal) return true;
+        String id = Objects.requireNonNull(markedCollection);
+        return collectionRepository
+                .shareForWrite(source.workspaceId(), source.connectionId(), id, true)
+                .isPresent();
     }
 
-    private boolean shares(DocumentGrant grant) {
-        if (!locks.share(grant.workspaceId(), grant.connection())) return false;
+    private boolean shares(Access grant) {
+        if (!locks.share(grant.workspaceId(), ConnectionFencingToken.from(grant.grant()))) return false;
         fence.check();
         return true;
     }

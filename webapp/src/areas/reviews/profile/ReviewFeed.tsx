@@ -1,5 +1,6 @@
 import { PulseIcon } from "@primer/octicons-react";
 import type { ReactNode } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
@@ -123,11 +124,12 @@ export function ReviewFeed({
 
 export function ReviewFeedSkeleton({ rows }: { rows: number }) {
 	return (
-		<div className="flex flex-col gap-2.5" aria-busy="true">
-			<span className="sr-only">Loading reviews…</span>
-			{Array.from({ length: rows }, (_, index) => (
-				<Skeleton key={index} className="h-24 w-full" />
-			))}
-		</div>
+		<LoadingRegion label="Loading reviews…">
+			<div className="flex flex-col gap-2.5">
+				{Array.from({ length: rows }, (_, index) => (
+					<Skeleton key={index} className="h-24 w-full" />
+				))}
+			</div>
+		</LoadingRegion>
 	);
 }

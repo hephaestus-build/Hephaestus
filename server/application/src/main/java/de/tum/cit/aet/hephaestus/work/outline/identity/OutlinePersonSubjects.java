@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
@@ -26,7 +26,7 @@ public class OutlinePersonSubjects {
             """;
 
     private final IdentityProviderLookup providers;
-    private final DocumentHistory sources;
+    private final Outline sources;
 
     public record At(long workspaceId, long connectionId, String origin, String team, String subject) {}
 
@@ -36,7 +36,7 @@ public class OutlinePersonSubjects {
                 .flatMap(identity -> origin(identity).map(origin -> Map.entry(origin, identity)).stream())
                 .collect(Collectors.groupingBy(
                         Map.Entry::getKey, Collectors.mapping(Map.Entry::getValue, Collectors.toList())));
-        return sources.findAt(byOrigin.keySet()).stream()
+        return sources.at(byOrigin.keySet()).stream()
                 .flatMap(source -> at(source, byOrigin).stream())
                 .toList();
     }
@@ -49,7 +49,7 @@ public class OutlinePersonSubjects {
                 .flatMap(provider -> ScmOrigin.of(provider.serverUrl()));
     }
 
-    private static List<At> at(DocumentServer source, Map<String, List<PersonIdentity>> byOrigin) {
+    private static List<At> at(Server source, Map<String, List<PersonIdentity>> byOrigin) {
         String origin = source.origin();
         if (origin == null) return List.of();
         return byOrigin.getOrDefault(origin, List.of()).stream()

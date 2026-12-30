@@ -167,9 +167,7 @@ The migration entry of a stopped change can give its own rollback notes.
 2. Open **Instance administration → Overview** and read **Configuration readiness**.
 3. Resolve each item under **Action required**.
 4. Verify an authenticated read through the public gateway.
-5. Check that both legal pages are your own, as [Publish the legal pages](./legal-pages#check-that-it-worked) describes.
-   `/legal-overrides/privacy.md` and `/legal-overrides/imprint.md` return `200` and `text/markdown`.
-   A `404` means that the server serves the placeholder pages. Then set `server.legalOverrides` and create its ConfigMap.
+5. [Check your imprint, privacy notice and accessibility statement](./legal-pages#check-that-it-worked).
 6. Run the sandbox isolation gate against each template and require every check to pass.
 7. Run one practice review in **Automatic** mode with the work copy on, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
    Watch it end with a result.

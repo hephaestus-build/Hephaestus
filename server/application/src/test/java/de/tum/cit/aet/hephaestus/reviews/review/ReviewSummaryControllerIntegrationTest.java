@@ -6,10 +6,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewChangeDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDifference;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -47,6 +50,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -185,6 +190,44 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(manyTrace.value().reviews()).hasSize(10);
         assertThat(manyList.cost().statements()).isEqualTo(fewList.cost().statements());
         assertThat(manyTrace.cost().statements()).isEqualTo(fewTrace.cost().statements());
+    }
+
+    @Test
+    void shouldKeepTheSetupAfterAGuidanceEditWhenTheEarlierScanIsOnAnotherPage(@Autowired JsonMapper json) {
+        var scanned = scans.scenario();
+        var ws = scanned.owner().workspace().getId();
+        var earlier = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now().minusSeconds(120));
+        var before = scans.result(scanned, earlier);
+        // The baseline froze before the upgrade changed the digest of each stored version.
+        jdbc.sql("""
+                UPDATE review SET report = jsonb_set(report, '{practices,0,reviewDigest}', '"v6:old"')
+                WHERE workspace_id = :ws AND id = :id
+                """).param("ws", ws).param("id", earlier.getId()).update();
+
+        var practice = scanned.owner().practice();
+        var edited = practice.getCurrentVersion().getDefinition();
+        ((ObjectNode) edited.path("guidance")).put("goingWell", "You name the issue.");
+        versions.append(practice, json.treeToValue(edited, PracticeDefinition.class), null);
+        var later = scans.scan(scanned, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
+        var after = scans.result(scanned, later);
+        assertThat(after.getPracticeVersionId()).isNotEqualTo(before.getPracticeVersionId());
+
+        var everything = new ReviewFilterParams(null, null, null, null, null, null, null, null, null, null);
+        var page = summaries.list(ws, everything, PageRequest.of(0, 1));
+        assertThat(jdbc.sql("""
+                        SELECT report #>> '{practices,0,reviewDigest}' FROM review
+                        WHERE workspace_id = :ws AND id = :id
+                        """)
+                        .param("ws", ws)
+                        .param("id", earlier.getId())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("v6:old");
+        assertThat(page.getContent()).singleElement().satisfies(summary -> {
+            assertThat(summary.id()).isEqualTo(later.getId());
+            assertThat(summary.change())
+                    .isEqualTo(new ReviewChangeDTO(earlier.getId(), ReviewDifference.SAME, ReviewDifference.SAME));
+        });
     }
 
     private Practice practice() {
@@ -615,15 +658,11 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(0);
     }
 
-    /**
-     * ADR 0125 decision 1: what a person set for themselves is private. The same review, with only its stored reasons
-     * changed from a person's setting to another cause, gives staff the same bytes on every route.
-     */
+    /** An admin reads the stored reason, also when a person's own setting stopped the review (ADR 0202 rule 1). */
     @ParameterizedTest
     @EnumSource(names = {"PERSONAL", "OPERATIONAL"})
-    void shouldGiveStaffTheSameAnswersWhetherOrNotAPersonsSettingStoppedTheReview(ReviewAudience audience) {
-        boolean personal = audience == ReviewAudience.PERSONAL;
-        var result = personal
+    void shouldTellAnAdminThatAPersonsSettingStoppedTheReview(ReviewAudience audience) {
+        var result = audience == ReviewAudience.PERSONAL
                 ? data.result(scenario, ResultOutcome.MET, Instant.now())
                 : data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
         var job = data.job(result);
@@ -642,9 +681,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .param("item", result.getItemId())
                 .update();
 
-        var byAnotherCause = staffAnswers(
-                result, job, event, "ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "MODEL_UNAVAILABLE", "The model is off.");
-        var byASetting = staffAnswers(
+        var answers = staffAnswers(
                 result,
                 job,
                 event,
@@ -653,12 +690,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 "MEMBER_AI_DECLINED",
                 "The AI choice of a person of this review does not allow it.");
 
-        assertThat(byASetting).isEqualTo(byAnotherCause);
-        String answers = String.join("\n", byASetting);
-        assertThat(answers).contains("ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE");
-        assertThat(answers.contains("No review model was available for this work."))
-                .as("only the jobs say it, and a personal review shows none")
-                .isEqualTo(!personal);
+        assertThat(answers).allSatisfy(answer -> assertThat(answer).contains("CONSENT_WITHHELD"));
+        assertThat(answers.getLast()).contains("MEMBER_AI_DECLINED");
     }
 
     private List<String> staffAnswers(
@@ -683,7 +716,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         return Stream.of(
                         "/practices/reviews",
                         "/practices/reviews/" + result.getReviewId(),
-                        "/practices/reviews/" + result.getReviewId() + "/coverage",
                         "/practices/items/" + result.getItemId() + "/trace")
                 .map(path -> Objects.requireNonNull(get(path)
                         .expectStatus()

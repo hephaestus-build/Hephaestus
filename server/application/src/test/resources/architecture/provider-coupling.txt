@@ -74,14 +74,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB | Na
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB | Names the provider type of GitLab sign-ins, which no longer names its kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE | Names the provider type of Outline links, which no longer names its kind.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK | Names the provider type of Slack sign-ins, which no longer names its kind.
-de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectKeys.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectRepository.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffects.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorIntake.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorRequest.java SLACK
-de/tum/cit/aet/hephaestus/mentor/runtime/MessageKindRules.java SLACK
 de/tum/cit/aet/hephaestus/mentor/spi/Transport.java SLACK
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java FIGMA | Name the provider in the existing exhaustive alert labels.
 de/tum/cit/aet/hephaestus/delivery/notification/WorkspaceAlertEmailListener.java GITHUB
@@ -110,7 +102,6 @@ de/tum/cit/aet/hephaestus/reviews/review/ReviewWriters.java scm.pull_request_rev
 de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITHUB
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITLAB
-de/tum/cit/aet/hephaestus/reviews/adapter/UsageReleaseRepository.java scm.pull_request
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITHUB
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB

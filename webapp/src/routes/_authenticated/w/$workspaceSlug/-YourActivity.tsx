@@ -1,5 +1,6 @@
 import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { settingsLink } from "@/lib/commands/settings-pages";
 import { entryLabel } from "@/lib/navigation-labels";
 import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
@@ -201,7 +202,7 @@ export function YourActivity() {
 	);
 }
 
-// Activity uses this workspace provider's identity, including in user view; the sign-in identity can differ.
+// Activity uses this workspace provider's identity; the sign-in identity can differ.
 function providerLogin(
 	membership: WorkspaceMembership,
 	providerType: ProviderType,
@@ -212,10 +213,7 @@ function providerLogin(
 	return hasText(identityLogin) ? identityLogin : undefined;
 }
 
-/**
- * Whose activity the page reads. The link to connect an account is offered only to the account's own
- * reader: in a user view, the settings it would open are the viewer's.
- */
+/** Whose activity the page reads. */
 function accountOf(
 	membership: UseQueryResult<WorkspaceMembership, unknown>,
 	login: string | undefined,
@@ -237,8 +235,7 @@ function accountOf(
 		status: "none",
 		settingsLink: (
 			<Link
-				to="/settings"
-				hash="connected-accounts"
+				{...settingsLink("account", "connected-accounts")}
 				className={buttonVariants({ variant: "outline" })}
 			>
 				Connect an account

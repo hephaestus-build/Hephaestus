@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLin
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import java.time.Instant;
 import java.util.Collection;
@@ -381,7 +382,7 @@ public class GitLabCollaboratorSyncService {
                 previousCursor = cursor;
                 page++;
             }
-        } catch (InterruptedException | ProviderReply.ThrottleException e) {
+        } catch (SyncRunLostException | InterruptedException | ProviderReply.ThrottleException e) {
             throw e;
         } catch (Exception e) {
             log.warn("Collaborator sync failed: projectPath={}", safeProjectPath, e);

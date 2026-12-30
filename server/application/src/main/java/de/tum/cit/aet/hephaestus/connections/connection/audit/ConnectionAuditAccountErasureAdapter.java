@@ -1,17 +1,17 @@
 package de.tum.cit.aet.hephaestus.connections.connection.audit;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** Keeps connection lifecycle facts without the erased account's attribution or free text. */
 @Component
+@ErasesColumns({"connection_audit.actor_account_id", "connection_audit.actor_ref", "connection_audit.detail"})
 @RequiredArgsConstructor
-class ConnectionAuditAccountErasureAdapter implements AccountErasureContributor {
+public class ConnectionAuditAccountErasureAdapter {
     private final JdbcTemplate jdbc;
 
-    @Override
     public void eraseAccount(long accountId) {
         jdbc.update(
                 "UPDATE connection_audit SET actor_account_id=NULL,actor_ref=NULL,detail=NULL WHERE actor_account_id=?",

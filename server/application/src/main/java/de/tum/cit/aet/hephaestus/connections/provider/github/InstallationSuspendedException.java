@@ -12,6 +12,9 @@ public class InstallationSuspendedException extends InstallationRefusedException
     private static final long serialVersionUID = 1L;
 
     public InstallationSuspendedException(long installationId, Throwable cause) {
-        super(installationId, "Installation " + installationId + " is suspended. GitHub gives it no token.", cause);
+        super(
+                installationId,
+                "Installation " + installationId + " is suspended. Check the installation on GitHub.",
+                cause);
     }
 }

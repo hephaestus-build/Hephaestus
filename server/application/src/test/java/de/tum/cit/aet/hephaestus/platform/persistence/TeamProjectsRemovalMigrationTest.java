@@ -67,14 +67,13 @@ class TeamProjectsRemovalMigrationTest {
                     AND r.id IS NULL
                 """)).containsExactly("Check the title.");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT concat_ws(' ', p.kind, p.state, v.number, v.definition #>> '{reads,contract}',
+                SELECT concat_ws(' ', p.kind, p.state, v.number,
                     v.definition #>> '{reads,sources,0,source}')
                 FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
                 WHERE p.workspace_id = 979800 AND p.id = 979801 ORDER BY v.number
                 """))
                 .containsExactly(
-                        "design.board STOPPED 1 3.3.0 design.work.elements",
-                        "design.board STOPPED 2 3.3.0 design.work.elements");
+                        "design.board STOPPED 1 design.work.elements", "design.board STOPPED 2 design.work.elements");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT v.definition->>'script' FROM practice p JOIN practice_version v ON v.id = p.current_version_id
                 WHERE p.id = 979801 AND p.state = 'STOPPED' AND v.workflow_version_id IS NULL

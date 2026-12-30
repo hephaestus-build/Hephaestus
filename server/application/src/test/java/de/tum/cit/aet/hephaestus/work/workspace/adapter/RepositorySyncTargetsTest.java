@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.work.workspace.metrics.MonitoredRepositoryMetri
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.ConfiguredOrganizationFilter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
@@ -121,12 +120,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private static WorkspaceScopeFilter syncOnly(
             Set<String> organizations, List<WorkspaceRepositoryExclusion> exclusions) {
         var properties = new SyncSchedulerProperties(
-                true,
-                7,
-                "0 0 3 * * *",
-                15,
-                null,
-                new SyncSchedulerProperties.FilterProperties(organizations, Set.of()));
+                7, "0 0 3 * * *", 15, null, new SyncSchedulerProperties.FilterProperties(organizations, Set.of()));
         return new WorkspaceScopeFilter(properties, new ConfiguredOrganizationFilter(properties), exclusions);
     }
 

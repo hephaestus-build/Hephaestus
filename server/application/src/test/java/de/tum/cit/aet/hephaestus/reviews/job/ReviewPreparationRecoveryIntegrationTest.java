@@ -156,9 +156,7 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 d.reviewOn(),
                 d.appliesWhen(),
                 d.about(),
-                new PracticeReads(
-                        d.reads().contract(),
-                        List.of(new PracticeReadSource(LinkedWorkItemContentSource.KIND, ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(LinkedWorkItemContentSource.KIND, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),

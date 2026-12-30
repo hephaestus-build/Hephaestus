@@ -23,7 +23,15 @@ public class GitCredentials {
     public Optional<GitCredential> find(long workspaceId, IntegrationKind kind, String cloneUrl) {
         var source = source(kind).orElse(null);
         if (source == null) return Optional.empty();
-        return switch (source.find(workspaceId, cloneUrl)) {
+        return credential(source.find(workspaceId, cloneUrl));
+    }
+
+    public Optional<GitCredential> findForSync(long workspaceId, IntegrationKind kind, String cloneUrl) {
+        return source(kind).flatMap(source -> credential(source.findForSync(workspaceId, cloneUrl)));
+    }
+
+    private static Optional<GitCredential> credential(GitAccess access) {
+        return switch (access) {
             case GitAccess.Granted granted -> Optional.of(granted.credential());
             case GitAccess.None _ -> Optional.empty();
             case GitAccess.Unavailable unavailable ->

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.LinkedHashSet;
@@ -45,9 +44,8 @@ public class GitHubHeadCheckRunsReread {
     public void reread(long scopeId, String nameWithOwner) {
         try {
             rereadHeads(scopeId, nameWithOwner);
-        } catch (ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (RuntimeException e) {
+            rethrowIfStopped(e);
             log.warn(
                     "Check run re-read failed: repoName={}, error={}",
                     sanitizeForLog(nameWithOwner),
@@ -78,7 +76,8 @@ public class GitHubHeadCheckRunsReread {
                     scopeId,
                     nameWithOwner,
                     sha,
-                    runs -> recorder.observe(repository.getId(), runs, context, EventSteps.untracked()));
+                    runs -> recorder.observe(repository.getId(), runs, context, EventSteps.untracked()),
+                    true);
         }
     }
 }

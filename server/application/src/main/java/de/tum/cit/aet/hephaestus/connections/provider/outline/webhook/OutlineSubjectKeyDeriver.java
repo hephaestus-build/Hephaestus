@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventResources;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -94,17 +93,17 @@ public class OutlineSubjectKeyDeriver {
 
     private static List<String> resources(JsonNode payload) {
         String event = textOrEmpty(payload, "event");
-        if (OutlineEventType.reportsDeletion(event)) return List.of();
+        if (Resource.reportsDeletion(event)) return List.of();
         JsonNode about = payload.path("payload");
-        OutlineEventType type = OutlineEventType.of(event).orElse(null);
+        Resource type = Resource.of(event).orElse(null);
         var resources = new ArrayList<String>();
         String id = textOrEmpty(about, "id");
-        if (type == OutlineEventType.DOCUMENT) {
-            if (!id.isBlank()) resources.add(OutlineEventResources.document(id));
+        if (type == Resource.DOCUMENT) {
+            if (!id.isBlank()) resources.add(Resource.DOCUMENT.key(id));
             String collection = textOrEmpty(about.path("model"), "collectionId");
-            if (!collection.isBlank()) resources.add(OutlineEventResources.collection(collection));
-        } else if (type == OutlineEventType.COLLECTION && !id.isBlank()) {
-            resources.add(OutlineEventResources.collection(id));
+            if (!collection.isBlank()) resources.add(Resource.COLLECTION.key(collection));
+        } else if (type == Resource.COLLECTION && !id.isBlank()) {
+            resources.add(Resource.COLLECTION.key(id));
         }
         return resources;
     }
@@ -115,7 +114,7 @@ public class OutlineSubjectKeyDeriver {
             subscriptionId = UNKNOWN_TOKEN;
         }
         String event = textOrEmpty(payload, "event");
-        String eventToken = OutlineEventType.of(event).isPresent() ? sanitize(event) : UNKNOWN_TOKEN;
+        String eventToken = Resource.of(event).isPresent() ? sanitize(event) : UNKNOWN_TOKEN;
         return SUBJECT_PREFIX + subscriptionId + "." + eventToken;
     }
 

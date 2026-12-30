@@ -48,10 +48,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookUrl;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
@@ -1488,7 +1488,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             when(client.listWebhookSubscriptions(anyString(), anyString())).thenAnswer(call -> {
                 inspect();
                 return live.stream()
-                        .map(id -> new OutlineWebhookSubscription().id(id).url(hookUrl(id.equals(freshRemoteKey()))))
+                        .map(id -> new Subscription(id, null, hookUrl(id.equals(freshRemoteKey())), null))
                         .toList();
             });
             when(client.deleteWebhookSubscription(anyString(), anyString(), anyString()))

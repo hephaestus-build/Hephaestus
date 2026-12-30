@@ -221,6 +221,7 @@
 		"hephaestus/no-manual-query-key": "error",
 		"hephaestus/destructive-is-a-button": "error",
 		"hephaestus/no-unsafe-definition-lookup": "error",
+		"hephaestus/no-busy-announcement": "error",
 		"hephaestus/no-spinner-in-button": "error",
 		"hephaestus/confirm-keeps-focus": "error"
 		// The rules that read a Storybook story object are scoped to story files in `overrides`.
@@ -272,9 +273,9 @@
 			"rules": { "hephaestus/owned-interaction": "error" }
 		},
 		{
-			// A focus ring is a box-shadow, which forced colors drops; the outline is what it draws instead.
+			// More opacities of one gray look alike (DESIGN.md § Headings and text).
 			"files": ["src/**"],
-			"rules": { "hephaestus/focus-outline-in-forced-colors": "error" }
+			"rules": { "hephaestus/one-soft-fill": "error" }
 		},
 		{
 			// A test drives the router as a step of its scenario, where no reader scrolls.
@@ -286,18 +287,13 @@
 			// A registry install keeps upstream's classes: `webapp/AGENTS.md` § `src/components/ui/`.
 			"files": ["src/components/ui/**"],
 			"rules": {
-				"hephaestus/focus-outline-in-forced-colors": "off",
 				"hephaestus/no-context-provider": "off"
 			}
 		},
 		{
 			// Vocabulary maps are consumed indirectly, beyond the plugin's one-hop analysis.
 			// Scanning all strings everywhere misreads element ids such as "outline-token" as CSS.
-			"files": [
-				"src/lib/**",
-				"src/areas/*/lib/**",
-				"src/components/patterns/navigation/Header.tsx"
-			],
+			"files": ["src/lib/**", "src/areas/*/lib/**"],
 			// Docs heading slugs, such as "outline-integration", are not classes.
 			"excludeFiles": ["src/lib/doc-targets.ts"],
 			"rules": { "shadcn/no-raw-colors": ["error", { "scanAllStrings": true }] }

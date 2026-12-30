@@ -92,7 +92,6 @@ erDiagram
         BIGINT id PK
         BIGINT version "NOT NULL"
         BOOLEAN public_usage_allowed
-        JSONB public_usage_withdrawn "NOT NULL"
     }
 
     ReleaseActivation {
@@ -141,14 +140,6 @@ erDiagram
         TIMESTAMPTZ removal_required_at
         TIMESTAMPTZ removed_at
         BIGINT workspace_id FK "NOT NULL"
-    }
-
-    UsageRelease {
-        DATE period_start PK
-        JSONB figures "NOT NULL"
-        DATE period_end "NOT NULL"
-        TIMESTAMPTZ computed_at "NOT NULL"
-        SMALLINT schema_version "NOT NULL"
     }
 
     Account["Account · Accounts"]

@@ -3,9 +3,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { queryLoadState } from "@/lib/panel-state";
 
 import { listGlobalContributorsOptions } from "@/api/@tanstack/react-query.gen";
+import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import { AboutPage } from "@/areas/site/about/AboutPage";
-import { PROJECT_LEAD } from "@/areas/site/about/project-lead";
-import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
+import { TEAM } from "@/areas/site/about/team";
+import { useSiteReader } from "@/areas/site/hooks/use-site-reader";
+import environment from "@/environment";
 import { pageHead } from "@/lib/page-title";
 
 export const Route = createFileRoute("/about")({
@@ -14,21 +16,28 @@ export const Route = createFileRoute("/about")({
 });
 
 function AboutContainer() {
+	const reader = useSiteReader();
 	const query = useQuery({
 		...listGlobalContributorsOptions(),
 		gcTime: Number.POSITIVE_INFINITY,
 	});
 
-	// Filter out the project manager and bots
-	const people = (query.data ?? []).filter(
-		(contributor) => contributor.id !== PROJECT_LEAD.id && !contributor.login.includes("[bot]"),
+	const contributors = (query.data ?? []).filter(
+		({ id, login }) => !isBot(login) && TEAM.every((member) => member.id !== id),
 	);
 
 	return (
 		<AboutPage
-			back={<PageBack parent={HOME_BACK_PARENT} />}
-			projectManager={PROJECT_LEAD}
-			contributors={{ people, state: queryLoadState(query) }}
+			reader={reader}
+			build={environment.build}
+			environmentName={environment.deployment.nameBesideProduction}
+			showPublicUsage={usePublicUsagePublished()}
+			people={{ team: TEAM, contributors, contributorsState: queryLoadState(query) }}
 		/>
 	);
+}
+
+/** GitHub marks most bots in their login. Copilot commits under an account without the mark. */
+function isBot(login: string): boolean {
+	return login.endsWith("[bot]") || login.toLowerCase() === "copilot";
 }

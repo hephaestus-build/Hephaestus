@@ -56,12 +56,12 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
      * Each query that reads a channel to lock it, with the classes that may call it because they take the workspace first
      * or wait for nothing that a purge waits for. The settlement of a consent announcement ({@code SlackChannelActivation})
      * and the start of a join ({@code SlackJoinAdapter}) lock the channel before the outbox action, as a workspace
-     * erasure does. The webhook receiver ({@code SlackMentorHandoff}) takes it as its last lock. This rule does not see
+     * erasure does. The webhook receiver ({@code SlackMessageAdmission}) takes it as its last lock. This rule does not see
      * an update of a channel, which locks it too, or a new locking query.
      */
     private static final Map<String, Set<String>> CHANNEL_LOCKS = Map.of(
             "findForUpdate", Set.of("SlackChannelLocks", "SlackChannelActivation", "SlackJoinAdapter"),
-            "holdForWrite", Set.of("SlackIngestService", "SlackMentorHandoff"),
+            "holdForWrite", Set.of("SlackIngestService", "SlackMessageAdmission"),
             "lockByWorkspaceId", Set.of("SlackChannelLocks", "SlackDataEraser"));
 
     @Test
@@ -126,7 +126,6 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
             // Instance-admin person scope spans workspaces but pins an exact provider/native key.
             "SlackThreadRepository.findPersonSourceIds",
             "SlackMessageRepository.findDistinctWorkspaceIds",
-            "SlackMonitoredChannelRepository.findDistinctWorkspaceIdsByConsentState",
             // The agent-owned ThreadCandidateSource SPI's settled-thread scan is an inherently cross-workspace
             // sweep (each returned candidate carries its own workspace_id); its caller chain
             // (SlackThreadCandidateSource.settledCandidates → agent's ConversationThreadTriggerScheduler) is
@@ -185,7 +184,7 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
      * {@code @Param}-annotated native/JPQL methods are covered by the parameter scan.
      */
     private static boolean nameCarriesWorkspaceParam(JavaMethod method) {
-        // "ByWorkspaceId" (not bare "WorkspaceId") so fleet enumerators like findDistinctWorkspaceIdsByConsentState
+        // "ByWorkspaceId" (not bare "WorkspaceId") so fleet enumerators like findDistinctWorkspaceIds
         // do NOT count as scoped — they must go through the explicit allowlist.
         if (method.getName().contains("ByWorkspaceId")) {
             return true;
@@ -213,8 +212,10 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .filter(m -> m.getName().equals("findByWorkspaceIdAndSlackChannelId"))
                 .findFirst()
                 .orElseThrow();
-        JavaMethod unscopedEnumerator = repo.getMethods().stream()
-                .filter(m -> m.getName().equals("findDistinctWorkspaceIdsByConsentState"))
+        JavaMethod unscopedEnumerator = classes.stream()
+                .filter(c -> c.getSimpleName().equals("SlackMessageRepository"))
+                .flatMap(c -> c.getMethods().stream())
+                .filter(m -> m.getName().equals("findDistinctWorkspaceIds"))
                 .findFirst()
                 .orElseThrow();
         assertThat(nameCarriesWorkspaceParam(scopedDerived)).isTrue();

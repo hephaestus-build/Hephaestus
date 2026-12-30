@@ -15,6 +15,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Counts and completion times remain after the acting administrator's exact account reference is erased. */
 final class PersonDataStoreAdministrationContributor implements PersonDataCatalog.Store {
+    static final String STORE = "person_data_store_administration";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -25,12 +27,7 @@ final class PersonDataStoreAdministrationContributor implements PersonDataCatalo
 
     @Override
     public String store() {
-        return "person_data_store_administration";
-    }
-
-    @Override
-    public int getOrder() {
-        return 950;
+        return STORE;
     }
 
     @Override
@@ -62,7 +59,7 @@ final class PersonDataStoreAdministrationContributor implements PersonDataCatalo
                 key.columns().get("account"));
     }
 
-    /** The administrator's own part of each receipt: what the store held is the other person's (ADR 0197). */
+    /** The administrator's own part of each receipt: what the store held is the other person's. */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         List<JsonNode> rows = new ArrayList<>();

@@ -1,121 +1,84 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobConflictException;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import de.tum.cit.aet.hephaestus.work.sync.SyncStateConflictException;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.annotation.Propagation;
 
-/** Hands the start of a workspace to the sync of the tool that it is connected to. */
+/** Requests a read of the changes that a workspace missed during a pause. */
 @Component
-class WorkspaceSyncStarter implements WorkspaceSyncStart {
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class WorkspaceSyncStarter {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceSyncStarter.class);
 
+    private final WorkspaceEventScope scope;
     private final ActiveConnections sources;
-    private final Map<IntegrationKind, WorkspaceDataSyncTrigger> triggers;
+    private final SyncRuns runs;
 
-    private final ObjectProvider<SyncRuns> runs;
-
-    WorkspaceSyncStarter(
-            ActiveConnections sources, List<WorkspaceDataSyncTrigger> triggers, ObjectProvider<SyncRuns> runs) {
-        this.runs = runs;
-        this.sources = sources;
-        this.triggers = triggers.stream()
-                .collect(Collectors.toUnmodifiableMap(WorkspaceDataSyncTrigger::kind, Function.identity()));
-    }
-
-    @Override
-    public boolean hasSource(long workspaceId) {
-        // The server start enumerates only tools that still need a start. A resume calls start directly.
-        return sources.findActive(workspaceId)
-                .filter(source -> triggers.containsKey(source.kind()))
-                .filter(source -> !source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
-                .isPresent();
-    }
-
-    @Override
-    public void start(WorkspaceContext workspace, boolean fullSync) {
+    @Async("monitoringExecutor")
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    public void onResumed(WorkspaceResumedEvent event) {
+        long workspaceId = event.workspaceId();
         try {
-            var source = sources.findActive(workspace.id()).orElse(null);
-            if (source == null) {
-                log.info("Skipped sync: reason=noActiveSource, workspaceId={}", workspace.id());
-                return;
-            }
-            // The log lines of the sync name the installation.
-            WorkspaceContextHolder.setContext(new WorkspaceContext(
-                    workspace.id(),
-                    workspace.slug(),
-                    workspace.displayName(),
-                    workspace.accountType(),
-                    InstallationFacts.installationOf(source).orElse(null),
-                    workspace.roles()));
-            if (!hasNeededToken(workspace.id(), source)) return;
-            var trigger = triggers.get(source.kind());
-            if (trigger == null) {
-                if (fullSync) resume(workspace.id(), source);
-                return;
-            }
-            trigger.syncOnStartup(workspace.id(), fullSync);
-            log.info("Completed monitoring: workspaceId={}", workspace.id());
+            if (scope.admitted(workspaceId).isEmpty()) return;
+            var source = sources.findActive(workspaceId).orElse(null);
+            if (source == null || !hasNeededToken(workspaceId, source)) return;
+            resume(workspaceId, source);
         } catch (SyncJobConflictException
                 | TaskRejectedException
                 | DataAccessException
                 | TransactionException
                 | MaintenanceInProgressException later) {
-            // Leave the resume open while another job or a temporary failure prevents the roster read.
             throw later;
-        } catch (Exception e) {
+        } catch (EntityNotFoundException | SyncStateConflictException ended) {
+            // The connection ended or the workspace paused again. A later resume makes its own request.
+        } catch (RuntimeException failure) {
             log.error(
-                    "Failed monitoring: workspaceId={}, errorType={}",
-                    workspace.id(),
-                    e.getClass().getName(),
-                    e);
-        } finally {
-            WorkspaceContextHolder.clearContext();
+                    "Failed to request sync on resume: workspaceId={}, errorType={}",
+                    workspaceId,
+                    failure.getClass().getName());
         }
     }
 
     private void resume(long workspaceId, ActiveConnection source) {
-        var stored = runs.getIfAvailable();
-        if (stored == null
-                || !stored.continues(source.kind())
-                || source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) {
+        if (!runs.continues(source.kind()) || source.has(ConnectionProblemType.PROVIDER_SUSPENDED)) {
             return;
         }
         try {
-            stored.request(
+            runs.request(
                     new SyncJobRequest(
                             workspaceId,
                             source.connectionId(),
                             source.kind(),
-                            stored.resumeType(source.kind()),
+                            runs.resumeType(source.kind()),
                             SyncJobTrigger.LIFECYCLE,
                             null),
                     null);
         } catch (SyncJobConflictException waiting) {
             var active = waiting.activeJob();
-            if (active.getType() != stored.resumeType(source.kind()) || active.getTrigger() == SyncJobTrigger.SYSTEM) {
+            if (active.getType() != runs.resumeType(source.kind()) || active.getTrigger() == SyncJobTrigger.SYSTEM) {
                 throw waiting;
             }
             // A job of the requested type continues in its own row.

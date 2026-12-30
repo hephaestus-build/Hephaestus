@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -235,8 +236,14 @@ public class GitLabNoteReconciliationService {
                                 "gid://gitlab/DiffNote/" + id,
                                 "gid://gitlab/DiscussionNote/" + id))
                         .toList();
-                transactions.executeWithoutResult(status -> deletedComments.mark(
-                        repository.getId(), IdentityProviderType.GITLAB, parent.getId(), false, refs));
+                transactions.executeWithoutResult(status -> {
+                    // A project check binds this transaction to one workspace. The same note can have receipts in
+                    // several.
+                    if (admission.held(read.connection())) {
+                        deletedComments.mark(
+                                repository.getId(), IdentityProviderType.GITLAB, parent.getId(), false, refs);
+                    }
+                });
             }
             Integer removed = transactions.execute(status -> {
                 if (cancellation.stopsHere()
@@ -281,6 +288,8 @@ public class GitLabNoteReconciliationService {
             });
             // A cancel can also stop the removal itself, and the notes of this parent then stay.
             return new Outcome(Objects.requireNonNull(removed), cancellation.stopsHere(), 0);
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (RuntimeException e) {
             outage.failed(e);
             if (!admission.current(start)) return new Outcome(0, false, 0);

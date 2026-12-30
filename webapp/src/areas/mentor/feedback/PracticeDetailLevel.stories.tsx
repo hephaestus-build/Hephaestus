@@ -3,7 +3,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ResultList } from "@/api/types.gen";
 
-import { ARRIVAL_STILL_MS } from "@/areas/mentor/feedback/ArrivalHighlight";
+import { ARRIVAL_STILL_MS } from "@/components/patterns/details/ArrivalHighlight";
 import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
@@ -426,7 +426,7 @@ export const SelectedObservationStillLoading = meta.story({
 	},
 	play: async () => {
 		await expectSettledVisible(await screen.findByRole("tabpanel", { name: /^Observations/u }));
-		screen.getByText("Loading the observation you opened…");
+		await screen.findByText("Loading the observation you opened…");
 		await expect(screen.queryByText("No observations match your filters")).not.toBeInTheDocument();
 	},
 });
@@ -782,7 +782,7 @@ export const FeedbackOnTheWorkOnly = meta.story({
 		await expectSettledVisible(await screen.findByText("No feedback yet"));
 		await expect(
 			screen.getByText(
-				"A card appears when reviews find the same problem in at least two pieces of your work. Comments stay on the original work. Open an observation to find links to comments.",
+				"A card appears when reviews find problems with the same practice in at least two pieces of your work. Comments stay on the original work. Open an observation to find links to comments.",
 			),
 		).toBeVisible();
 		await expect(screen.queryByText("Current feedback")).not.toBeInTheDocument();

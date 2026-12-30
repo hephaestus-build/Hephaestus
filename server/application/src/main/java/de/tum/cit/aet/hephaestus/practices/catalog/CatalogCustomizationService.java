@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionValidator;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -44,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class CatalogCustomizationService {
     private final CatalogService catalogService;
     private final CatalogEntryRepository entries;
-    private final SourceContractPins pins;
+    private final PracticeDefinitionValidator validator;
     private final PracticeFiles files;
     private final StoredWorkflows workflows;
     private final CatalogLock lock;
@@ -69,7 +69,7 @@ public class CatalogCustomizationService {
         var current = practice(catalog, slug);
         var proposed = checked(catalog, slug, input);
         var shipped = current.shipped();
-        var fields = pins.changes(
+        var fields = PracticeDefinitionMerge.changes(
                 shipped == null ? null : shipped.definition(),
                 current.effective().definition(),
                 proposed.definition());
@@ -119,9 +119,7 @@ public class CatalogCustomizationService {
             throw new InvalidInputException("A catalog practice keeps its item kind.");
         if (input.workflow() != null && input.useStandard())
             throw new InvalidInputException("Choose a package or Standard.");
-        var requested = input.definition().toDefinition();
-        var definition = current.map(entry -> pins.forEdit(entry.effective().definition(), requested))
-                .orElseGet(() -> pins.forNew(requested));
+        var definition = input.definition().toDefinition();
         var workflow = input.useStandard()
                 ? null
                 : input.workflow() == null
@@ -129,7 +127,7 @@ public class CatalogCustomizationService {
                         : workflows.checked(input.workflow());
         var document = new CatalogPracticeDocument(kind, input.groupSlug(), definition, workflow);
         if (workflow != null) workflows.requireFit(kind, definition, workflow);
-        pins.validateKeepingPin(kind, definition);
+        validator.validate(kind, definition);
         files.requireSavable(document, workflow == null ? Map.of() : workflow.files());
         if (document.groupSlug() != null) group(catalog, document.groupSlug());
         return document;
@@ -322,23 +320,22 @@ public class CatalogCustomizationService {
         var shipped = current.shipped();
         if (shipped == null) throw new EntityNotFoundException("Catalog practice release", slug);
         var definition = PracticeDefinitionMerge.apply(
-                pins.changes(
+                PracticeDefinitionMerge.changes(
                         current.base() == null ? null : current.base().definition(),
                         current.effective().definition(),
                         shipped.definition()),
                 current.effective().definition(),
                 shipped.definition(),
                 choices);
-        definition = pins.forCatalog(current.effective().definition(), definition);
         if (workflowChoice == PracticeReleaseChoice.OFFERED) definition = definition.withoutScript();
-        pins.validateKeepingPin(current.effective().kind(), definition);
+        validator.validate(current.effective().kind(), definition);
         var selected = workflowChoice == PracticeReleaseChoice.OFFERED
                 ? shipped.workflow()
                 : current.effective().workflow();
         if (selected != null) workflows.requireFit(current.effective().kind(), definition, selected);
         var merged = new CatalogPracticeDocument(
                 current.effective().kind(), current.effective().groupSlug(), definition, selected);
-        if (!pins.same(merged, shipped)) files.requireSavable(merged, selected == null ? Map.of() : selected.files());
+        if (!merged.equals(shipped)) files.requireSavable(merged, selected == null ? Map.of() : selected.files());
         var before = snapshot(current);
         var entry = row(CatalogEntryType.PRACTICE, slug);
         entry.setKind(current.effective().kind());

@@ -20,6 +20,7 @@ END $$;
 
 DO $$
 DECLARE
+    versionless constant boolean := EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1');
     teams constant boolean := to_regclass('public.project_team') IS NOT NULL;
     captures constant boolean := EXISTS (SELECT FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'captured_work' AND column_name = 'account_id');
@@ -63,7 +64,8 @@ BEGIN
         PERFORM pg_temp.put('practice', base || jsonb_build_object('id', 979800 + seeded.n, 'slug', 'team-projects-' || seeded.n,
             'kind', seeded.kind, 'current_version_id', 979800 + seeded.n, 'state', 'ACTIVE'));
         PERFORM pg_temp.put('practice_version', base || jsonb_build_object('id', 979800 + seeded.n, 'practice_id', 979800 + seeded.n,
-            'number', 1, 'definition', seeded.definition::jsonb, 'meaning_key', 979800 + seeded.n));
+            'number', 1, 'definition', CASE WHEN versionless THEN seeded.definition::jsonb #- '{reads,contract}'
+                ELSE seeded.definition::jsonb END, 'meaning_key', 979800 + seeded.n));
     END LOOP;
 
     IF teams THEN

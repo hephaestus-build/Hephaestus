@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection.Grant;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -12,4 +13,16 @@ import org.springframework.modulith.NamedInterface;
  */
 @NamedInterface(name = "connection", propagate = false)
 public record ConnectionFencingToken(
-        long connectionId, IntegrationKind kind, long lifecycleGeneration, long credentialGeneration) {}
+        long connectionId, IntegrationKind kind, long lifecycleGeneration, long credentialGeneration) {
+    public static ConnectionFencingToken from(Grant grant) {
+        for (var kind : IntegrationKind.values()) {
+            if (kind.path().equals(grant.connection().tool()))
+                return new ConnectionFencingToken(
+                        grant.connection().connectionId(),
+                        kind,
+                        grant.lifecycleGeneration(),
+                        grant.credentialGeneration());
+        }
+        throw new IllegalArgumentException("Unknown connection tool");
+    }
+}

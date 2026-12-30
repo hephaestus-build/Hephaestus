@@ -102,7 +102,7 @@ function AccordionContent({
 		>
 			<div
 				className={cn(
-					"pb-3 leading-relaxed wrap-anywhere [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
+					"pb-3 wrap-anywhere [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
 					className,
 				)}
 			>

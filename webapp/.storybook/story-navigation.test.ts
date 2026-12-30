@@ -5,6 +5,7 @@ import { parseSync } from "vite-plus";
 import { expect, it } from "vitest";
 
 import { recipes, workflows } from "@/stories/recipes";
+import { reviewIds } from "@/stories/review-ids";
 import { productAreas } from "@/stories/story-groups";
 
 import { componentIndex, sharedStories } from "./shared-stories";
@@ -58,9 +59,22 @@ it("links each workflow step to an exported story and each example to its docs",
 it("connects a page to a shared pattern and the pattern to its primitive", () => {
 	const { graph } = componentIndex(sharedStories().titles);
 	const settings = "patterns/Page structure/SettingsSections";
-	expect(graph["product/accounts/settings/SettingsPage"]).toContain(settings);
+	expect(graph["product/workspaces/admin/settings/WorkspaceSettingsPage"]).toContain(settings);
 	expect(graph[settings]).toContain("ui/Navigation/section-index");
-	expect(graph["product/accounts/settings/SettingsPage"]).not.toContain(
+	expect(graph["product/workspaces/admin/settings/WorkspaceSettingsPage"]).not.toContain(
 		"ui/Navigation/section-index",
 	);
+});
+
+it("keeps review IDs unique", () => {
+	const ids = Object.values(reviewIds);
+	expect(new Set(ids).size).toBe(ids.length);
+});
+
+const reviewed = [...sharedStories().titles.values()].filter((title) =>
+	/^(?:ui|patterns)\//u.test(title),
+);
+it.each(reviewed)("gives %s a review ID", (title) => {
+	const component = path.posix.basename(title);
+	expect(reviewIds[component]).toMatch(/^(?:PT|UI)-\d+$/u);
 });

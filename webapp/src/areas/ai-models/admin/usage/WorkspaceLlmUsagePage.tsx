@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
@@ -83,21 +84,23 @@ export function WorkspaceLlmUsagePage({
 // Skeletons must not duplicate the report's landmark regions.
 function UsageSkeleton() {
 	return (
-		<div className="space-y-8" aria-busy="true">
-			<div className="space-y-3">
-				<Skeleton className="h-7 w-40" />
-				<div className="grid gap-4 md:grid-cols-2">
-					{["shared", "provider"].map((slot) => (
-						<StatTileSkeleton key={slot}>
-							<Skeleton className="h-1.5 w-full" />
-						</StatTileSkeleton>
-					))}
+		<LoadingRegion label="Loading model usage…">
+			<div className="space-y-8">
+				<div className="space-y-3">
+					<Skeleton className="h-7 w-40" />
+					<div className="grid gap-4 md:grid-cols-2">
+						{["shared", "provider"].map((slot) => (
+							<StatTileSkeleton key={slot}>
+								<Skeleton className="h-1.5 w-full" />
+							</StatTileSkeleton>
+						))}
+					</div>
+				</div>
+				<div className="space-y-3">
+					<Skeleton className="h-7 w-32" />
+					<LlmUsageByJobTypeTable purses={["SHARED"]} />
 				</div>
 			</div>
-			<div className="space-y-3">
-				<Skeleton className="h-7 w-32" />
-				<LlmUsageByJobTypeTable purses={["SHARED"]} />
-			</div>
-		</div>
+		</LoadingRegion>
 	);
 }

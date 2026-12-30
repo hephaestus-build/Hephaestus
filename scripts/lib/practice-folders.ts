@@ -16,16 +16,29 @@ const index = z.strictObject({
 		}),
 	),
 });
+const reads = z.strictObject(
+	{
+		sources: z.array(
+			z.object({ source: z.string(), need: z.enum(["REQUIRED", "COMPLETE", "OPTIONAL"]) }),
+		),
+	},
+	{
+		error: (issue) =>
+			issue.code === "unrecognized_keys" && issue.keys.includes("contract")
+				? "Remove the contract line from reads."
+				: undefined,
+	},
+);
 const header = z.object({
 	format: z.literal("hephaestus.practice/1"),
 	group: slug,
 	kind: z.string(),
 	name: z.string(),
 	reviewOn: z.object({ events: z.array(z.string()) }),
-	reads: z.object({ contract: z.string() }),
+	reads,
 	reviewedBy: z.object({ by: z.string() }),
 	lineNotes: z.boolean().default(false),
-	scan: z.unknown().optional(),
+	scan: z.object({ reads }).nullish(),
 	guidance: z
 		.object({
 			whyItMatters: z.string().nullable().default(null),
