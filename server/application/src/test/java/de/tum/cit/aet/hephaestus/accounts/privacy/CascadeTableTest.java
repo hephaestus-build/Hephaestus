@@ -566,7 +566,9 @@ class CascadeTableTest extends BaseUnitTest {
      * store.
      */
     static final Set<String> STORE_ROWS = Set.of(
+            "Calibration sessions",
             "PostgreSQL GitHub App installations",
+            "PostgreSQL Mentor profile",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
             "PostgreSQL own changes to a Mentoring Plan",
@@ -611,7 +613,8 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL silent mode",
             "PostgreSQL publications of practice versions",
             "PostgreSQL saved cases",
-            "PostgreSQL work-copy generations");
+            "PostgreSQL work-copy generations",
+            "PostgreSQL workflow decisions");
 
     /**
      * The dependent kinds that each store of the person-data map holds. A store that holds none is in
