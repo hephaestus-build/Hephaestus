@@ -104,7 +104,7 @@ Use [If migration fails](./upgrade#if-migration-fails).
      It keeps the agent image on each node, because a cold pull takes longer than the start of a sandbox.
 10. Start the server.
     Do phase 3 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) with the recorded server count.
-11. Run the sandbox isolation gate for each template, as [Sandbox templates](./sandboxes#sandbox-templates) describes.
+11. Check [runtime isolation and readiness](./sandboxes#sandbox-isolation-gate).
     The gate needs a running server, because a sandbox must reach the gateway.
     If a check fails, scale the servers to 0 before work resumes.
     Then fix the policy enforcement of the network plugin before you continue.
