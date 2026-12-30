@@ -1,7 +1,7 @@
 import { expect, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { gitlabMergeRequest } from "@/areas/reviews/practice-trace/fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "@/integrations/citations/readers";
+import { openProfileReview, tracedMergeRequest } from "@/stories/profile-reviews-story-mock-data";
 
 import type { ResultDetail, ResultList } from "@/api/types.gen";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
@@ -10,7 +10,6 @@ import { formatDate, formatDay, formatTime } from "@/lib/dates";
 import { observationFeedbackRows } from "@/stories/feedback-rows";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
-	detailFeedback,
 	detailResult,
 	listedResult,
 	ownFeedback,
@@ -35,7 +34,11 @@ function sectionOf(label: HTMLElement): HTMLElement {
 
 const strength: ResultDetail = {
 	...metWithExample,
-	id: "00000000-0000-0000-0000-000000000101",
+	id: "00000000-0000-4000-8000-000000000401",
+	reviewId: openProfileReview.review.id,
+	item: tracedMergeRequest,
+	origin: openProfileReview.review.origin,
+	recordedAt: openProfileReview.review.createdAt,
 	practiceSlug: "explains-decisions",
 	practiceName: "Explain significant decisions",
 	summary: "The reasoning is recorded next to the changed behavior",
@@ -49,7 +52,7 @@ const strength: ResultDetail = {
 		citations: [
 			{
 				sourceKind: "scm.pull-request.diff",
-				sourcePath: "owner/repo#4821",
+				sourcePath: "acme/api!1423",
 				path: "server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/AgentClient.java",
 				side: "NEW",
 				commit: null,
@@ -62,7 +65,7 @@ const strength: ResultDetail = {
 			},
 			{
 				sourceKind: "scm.pull-request.diff",
-				sourcePath: "owner/repo#4821",
+				sourcePath: "acme/api!1423",
 				path: "server/application/src/main/resources/application.yml",
 				side: "NEW",
 				commit: null,
@@ -73,7 +76,7 @@ const strength: ResultDetail = {
 			},
 		],
 	},
-	feedback: [detailFeedback],
+	feedback: openProfileReview.feedback,
 };
 
 const outcomes: ResultList[] = [
@@ -150,7 +153,6 @@ export const OpenedCitation = meta.story({
 });
 
 export const Default = meta.story({
-	args: { result: { ...strength, item: gitlabMergeRequest } },
 	play: async ({ canvas, userEvent }) => {
 		const row = canvas.getByRole("button", { name: /The reasoning is recorded/u });
 		await expect(row).toHaveAttribute("aria-expanded", "true");
@@ -177,6 +179,10 @@ export const Default = meta.story({
 		// Each destination is numbered as the problems are, and its links read as links at rest.
 		await expect(feedback.querySelector("[data-destination-number]")).toHaveTextContent("1");
 		const [comment] = within(feedback).getAllByRole("link", { name: /^Read (?:the )?comment/u });
+		await expect(comment).toHaveAttribute(
+			"href",
+			`${tracedMergeRequest.reference.url ?? ""}#note_2481902`,
+		);
 		await expect(getComputedStyle(comment ?? feedback).textDecorationLine).toContain("underline");
 		await expect(
 			getComputedStyle(feedback.querySelector("[data-observation-feedback]") ?? feedback)
@@ -327,9 +333,9 @@ export const MarkedIncorrectWithReason = meta.story({
 
 /** The capture of the work left something out, and the open observation says what. */
 export const PartlyReadWork = meta.story({
-	args: { result: { ...strength, notRead: "Hidden layers and images were not read." } },
+	args: { result: { ...strength, notRead: "The review did not read binary files." } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Hidden layers and images were not read.")).toBeVisible();
+		await expect(canvas.getByText("The review did not read binary files.")).toBeVisible();
 	},
 });
 
@@ -394,7 +400,7 @@ export const OutcomeWithoutDetails = meta.story({
 
 export const MobileReflow = meta.story({
 	args: {
-		result: { ...strength, outcome: "NOT_MET", severity: "MAJOR", origin: "BACKFILL" },
+		result: { ...detailResult, origin: "BACKFILL", feedback: [] },
 	},
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -656,7 +662,7 @@ function repeatedQuotes(): ResultDetail {
 	}
 	const quoted = {
 		sourceKind: "scm.pull-request.core",
-		sourcePath: "owner/repo#1",
+		sourcePath: "HephaestusTest/practice-validation#902",
 		path: "inputs/context/metadata.json",
 		side: null,
 		commit: null,
