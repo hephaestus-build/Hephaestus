@@ -16,7 +16,9 @@ const work = {
 	createdAt: daysBefore(1),
 	updatedAt: hoursBefore(1),
 } satisfies WorkContentProps["detail"]["work"];
+const discussions = { partial: false, threads: [] };
 const detail = {
+	discussions,
 	work: { ...work, checks: "PENDING", reviewDecision: "REVIEW_REQUIRED" },
 	sourceBranch: "routes/restore-on-reload",
 	targetBranch: "main",
@@ -164,7 +166,7 @@ export const IncompleteJobs = meta.story({
 	},
 });
 export const NoJobs = meta.story({
-	args: { detail: { work, labels: [], checkRuns: { ...checkRuns, runs: [] } } },
+	args: { detail: { work, discussions, labels: [], checkRuns: { ...checkRuns, runs: [] } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No jobs for this commit.")).toBeVisible();
 		await expect(canvas.queryByText("Changes")).toBeNull();
@@ -186,6 +188,7 @@ export const Issue = meta.story({
 					title: "The map clears after a reload",
 				}),
 			},
+			discussions,
 			labels: detail.labels,
 			body: "When I reload a saved route, I see an empty map. The address still has the route ID.",
 		},
@@ -193,7 +196,12 @@ export const Issue = meta.story({
 });
 export const ChecksOnly = meta.story({
 	args: {
-		detail: { work: { ...work, checks: "NO_PIPELINE" }, labels: [], targetBranch: "main" },
+		detail: {
+			work: { ...work, checks: "NO_PIPELINE" },
+			discussions,
+			labels: [],
+			targetBranch: "main",
+		},
 		level: 3,
 	},
 	play: async ({ canvas }) => {
@@ -203,7 +211,7 @@ export const ChecksOnly = meta.story({
 	},
 });
 export const UnknownPipeline = meta.story({
-	args: { detail: { work, labels: [], pipelineStatus: "UNKNOWN" } },
+	args: { detail: { work, discussions, labels: [], pipelineStatus: "UNKNOWN" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Pipeline status unknown")).toBeVisible();
 	},

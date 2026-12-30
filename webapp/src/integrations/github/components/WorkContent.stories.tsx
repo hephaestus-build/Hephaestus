@@ -36,7 +36,9 @@ const labels = [
 		}),
 	},
 ];
+const discussions = { partial: false, threads: [] };
 const detail = {
+	discussions,
 	work: {
 		id: 18,
 		type: "PULL_REQUEST",
@@ -188,6 +190,7 @@ export const Issue = meta.story({
 				author,
 				createdAt: hoursBefore(2),
 			},
+			discussions,
 			labels,
 			sourceBranch: detail.sourceBranch,
 			targetBranch: detail.targetBranch,
@@ -235,6 +238,7 @@ export const SourceOnly = meta.story({
 	args: {
 		detail: {
 			work: { id: 18, type: "PULL_REQUEST", reference: openPull, state: "OPEN", isDraft: false },
+			discussions,
 			labels: [],
 			sourceBranch: detail.sourceBranch,
 		},

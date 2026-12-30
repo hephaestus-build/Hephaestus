@@ -36,6 +36,7 @@ const events = [
 	{ kind: "PULL_REQUEST_OPENED", occurredAt: minutesBefore(47) },
 ];
 const detail = {
+	discussions: { partial: false, threads: [] },
 	work: {
 		id: 18,
 		type: "PULL_REQUEST",
