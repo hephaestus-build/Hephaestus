@@ -132,7 +132,7 @@ function CitationReader({ request, children }: OwnReaderProps) {
 
 /** Both released quotations remain visible when the source has no surrounding lines. */
 export const OpenedCitation = meta.story({
-	args: { ownEvidence: true },
+	args: { ownEvidence: true, result: { ...strength, feedback: [] } },
 	decorators: [
 		(Story) => (
 			<EvidenceReaderContext
@@ -142,8 +142,13 @@ export const OpenedCitation = meta.story({
 			</EvidenceReaderContext>
 		),
 	],
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getAllByText(/without the surrounding lines/u)).toHaveLength(2);
+		await expect(canvas.getByText("agent.timeout: 90s")).toBeVisible();
+		const unavailable = "This evidence isn’t available.";
+		await expect(canvas.queryByText(unavailable)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show work details" }));
+		await expect(await canvas.findByText(unavailable)).toBeVisible();
 		await expect(canvas.getByText("agent.timeout: 90s")).toBeVisible();
 	},
 });
@@ -731,8 +736,8 @@ export const RepeatedQuotes = meta.story({
 		),
 	],
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(JSON.stringify({ piece: "HEADER" }))).toBeNull();
 		for (const locator of [
-			{ piece: "HEADER" },
 			{ piece: "PROBLEM", problemId: detailResult.problems[0]?.id, index: 1 },
 			{ piece: "QUESTION", index: 1 },
 			{ piece: "EXAMPLE" },
