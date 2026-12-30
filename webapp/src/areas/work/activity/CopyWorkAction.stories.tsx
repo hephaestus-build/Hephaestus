@@ -68,7 +68,7 @@ export const TooLong = meta.story({
 	args: { state: { status: "tooLong" } },
 	play: async () => {
 		const panel = await dialog();
-		await expect(panel.getByText(/Choose a shorter range/u)).toBeVisible();
+		await expect(panel.getByText(/Choose a shorter period/u)).toBeVisible();
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });
@@ -87,7 +87,7 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", copy: { ...complete, count: 0 } } },
 	play: async () => {
 		const panel = await dialog();
-		await expect(panel.getByText("No activity in this range.")).toBeVisible();
+		await expect(panel.getByText("No activity in this period.")).toBeVisible();
 		await expect(panel.queryByRole("button", { name: /^Copy/u })).not.toBeInTheDocument();
 	},
 });

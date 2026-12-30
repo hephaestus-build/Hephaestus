@@ -1,5 +1,6 @@
 import { HistoryIcon, UsersIcon } from "lucide-react";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { LevelNotAvailable } from "@/integrations/levels/LevelStates";
 
 /** A missing match differs from a match whose identity the route cannot resolve. */
 export type ActivityAbsence = boolean | "unavailable";
@@ -14,12 +15,14 @@ export function ActivityEmpty({
 	peopleTitle?: string;
 	absent?: ActivityAbsence;
 }) {
-	const title = absent === "unavailable" ? "This person’s activity is unavailable" : peopleTitle;
-	const Icon = title === undefined ? HistoryIcon : UsersIcon;
+	if (absent === "unavailable") {
+		return <LevelNotAvailable what="person" />;
+	}
+	const Icon = peopleTitle === undefined ? HistoryIcon : UsersIcon;
 	return (
 		<EmptyState
 			icon={<Icon />}
-			title={title ?? "No activity in this range"}
+			title={peopleTitle ?? "No activity in this period"}
 			description={syncing && "A sync is still running, so more work may appear here."}
 		/>
 	);

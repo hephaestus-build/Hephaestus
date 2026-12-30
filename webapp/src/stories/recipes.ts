@@ -122,7 +122,7 @@ export const recipes = [
 	},
 	{
 		task: "Filter a list",
-		reason: "Keep filters together. Reset returns focus to the group when the last filter clears.",
+		reason: "Keep filters together. Clear returns focus to the group when the last filter leaves.",
 		links: [
 			{ label: "Button", href: primitiveDocs(primitiveFile("Button")) },
 			{ label: "Filter toolbar", href: patternDocs("results", "FilterToolbar") },

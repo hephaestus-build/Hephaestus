@@ -64,7 +64,12 @@ export const Default = meta.story({
 		const [today] = canvas.getAllByRole("list");
 		await expect(today).toHaveAccessibleName("Today");
 		// Two reviews and forty comments on Chen's pull request are one row.
-		await expect(canvas.getByRole("img", { name: "40 comments on code" })).toBeVisible();
+		const request = await canvas.findByText("hephaestus-build/Hephaestus#2287");
+		const row = request.closest("li");
+		if (!row) {
+			throw new Error("Missing pull request row");
+		}
+		await expect(within(row).getByRole("img", { name: "40 comments on code" })).toBeVisible();
 		await expect(
 			canvas.getByText("Changes requested", { selector: "[aria-hidden=true]" }),
 		).toBeVisible();
@@ -72,8 +77,8 @@ export const Default = meta.story({
 		await expect(canvas.getByText("A piece of work that is no longer available")).toBeVisible();
 
 		await expect(canvas.getByRole("img", { name: "Commented" })).toBeVisible();
-		await expect(canvas.getByText("Chen Wei")).toBeVisible();
-		await expect(canvas.getAllByRole("link", { name: /^Ada Lovelace/u })).toHaveLength(3);
+		await expect(within(row).getByText("chen")).toBeVisible();
+		await expect(canvas.getAllByText("ada")).toHaveLength(3);
 	},
 });
 
@@ -258,7 +263,7 @@ export const Empty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity in this period")).toBeVisible();
 	},
 });
 
@@ -277,7 +282,7 @@ export const EmptyWhileSyncing = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity in this period")).toBeVisible();
 		await expect(canvas.getByText(/A sync is still running/u)).toBeVisible();
 	},
 });
@@ -296,9 +301,21 @@ export const GitLab = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("A piece of work that is no longer available")).toBeVisible();
-		await expect(
-			canvas.getAllByRole("link", { name: /!\d+.*Merge request.*Merged/u }),
-		).toHaveLength(2);
+		for (const [number, title] of [
+			["2294", /Show the review decision beside the reviewers/u],
+			["2287", /Group the timeline by the work it happened on/u],
+		] as const) {
+			const address = await canvas.findByText(`aet/pipelines!${number}`);
+			const row = address.closest("li");
+			if (!row) {
+				throw new Error("Missing merge request row");
+			}
+			await expect(within(row).getByRole("img", { name: "Merge request · Merged" })).toBeVisible();
+			await expect(within(row).getByRole("link", { name: title })).toHaveAttribute(
+				"href",
+				`https://gitlab.example.com/aet/pipelines/-/merge_requests/${number}`,
+			);
+		}
 	},
 });
 
@@ -422,7 +439,10 @@ export const ByPlace = meta.story({
 		).not.toBeNull();
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 		await expect(within(repository).getAllByRole("listitem")).toHaveLength(5);
-		await expect(within(project).getByRole("link", { name: /!42/u })).toBeVisible();
+		await expect(await within(project).findByText("!42")).toBeVisible();
+		await expect(
+			within(project).getByRole("link", { name: "Split the pipeline into build and test stages" }),
+		).toHaveAttribute("href", "/w/atlas/work/items/8300");
 		await userEvent.click(canvas.getByRole("button", { name: "Show all 6" }));
 		await expect(
 			within(repository).getByRole("link", { name: /Verify the database/u }),
@@ -458,7 +478,7 @@ export const EmptyPageWithCursor = meta.story({
 		subject: { people: "several" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("No activity in this range")).toBeNull();
+		await expect(canvas.queryByText("No activity in this period")).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Show earlier activity" })).toBeEnabled();
 	},
 });
@@ -740,7 +760,7 @@ export const NoCodeAccount = meta.story({
 		await expect(
 			await canvas.findByRole("button", { name: /Crossing the river.*Published/u }),
 		).toBeVisible();
-		await expect(canvas.queryByText("No activity in this range")).toBeNull();
+		await expect(canvas.queryByText("No activity in this period")).toBeNull();
 		await expectNoPageOverflow();
 	},
 });

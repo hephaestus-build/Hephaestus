@@ -70,6 +70,8 @@ export class World extends AsyncDisposableStack {
 	readonly workspace: string;
 	// Every request to the model, with the session it came from.
 	readonly prompts: { owner: string; raw: string }[] = [];
+	// What the model was asked to sum up, when a conversation was too long for it.
+	readonly summed: string[] = [];
 	// Every call that a session made to Java, in order.
 	readonly calls: { owner: string; op: string; key: string; cause?: unknown }[] = [];
 	readonly looks = new Map<string, { item: string; question: string }>();
@@ -82,6 +84,8 @@ export class World extends AsyncDisposableStack {
 	readonly elsewhere: string[] = [];
 	// Changed by a release: the model that Java binds.
 	model = "one";
+	// The size of its context, in tokens.
+	context = 200_000;
 	// What Java says about the retention: by default nothing is old, and nothing is asked again.
 	retention = {
 		messages: "2000-01-01T00:00:00Z",
@@ -151,7 +155,7 @@ export class World extends AsyncDisposableStack {
 				return {
 					id: "instance:17",
 					digest: createHash("sha256").update(this.model).digest("hex"),
-					context: 200_000,
+					context: this.context,
 					maxOutput: 16_384,
 				};
 			}
@@ -227,9 +231,13 @@ export class World extends AsyncDisposableStack {
 			}
 		}
 	}
-	private complete(raw: string): Call | "stop" {
+	private complete(raw: string): Call | "stop" | { summary: string } {
 		const { messages } = z.object({ messages: z.array(wireMessage) }).parse(JSON.parse(raw));
 		const texts = messages.map((message) => ({ role: message.role, text: textOf(message) }));
+		if (texts[0]?.text.startsWith("You are a context summarization assistant") === true) {
+			this.summed.push(texts.at(-1)?.text ?? "");
+			return { summary: `Summary ${String(this.summed.length)}` };
+		}
 		const last = texts.findLastIndex(
 			({ role, text }) => role === "user" && text.startsWith("Input of this turn."),
 		);
@@ -296,19 +304,23 @@ export class World extends AsyncDisposableStack {
 						index: 0,
 						delta: {
 							role: "assistant",
-							tool_calls: [
-								{
-									index: 0,
-									id: `call-${randomUUID()}`,
-									type: "function",
-									function: { name: call.name, arguments: JSON.stringify(call.arguments) },
-								},
-							],
+							...("summary" in call
+								? { content: call.summary }
+								: {
+										tool_calls: [
+											{
+												index: 0,
+												id: `call-${randomUUID()}`,
+												type: "function",
+												function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+											},
+										],
+									}),
 						},
-						finish_reason: "tool_calls",
+						finish_reason: "summary" in call ? "stop" : "tool_calls",
 					},
 				],
-				usage: { prompt_tokens: 120, completion_tokens: 10 },
+				usage: { prompt_tokens: Math.ceil(raw.length / 4), completion_tokens: 10 },
 			};
 			response.setHeader("Content-Type", "text/event-stream");
 			response.end(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`);
