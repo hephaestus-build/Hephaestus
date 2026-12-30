@@ -235,7 +235,18 @@ class RuntimeStarts {
                 about.put("kind", "person")
                         .put("id", String.valueOf(target.getPerson()))
                         .put("role", Objects.requireNonNull(practice.about()).name());
-            wire.putObject("practice")
+            var definition = wire.putObject("practice");
+            var scan = practice.definition().scan();
+            if (scan != null
+                    && scan.itemKind().value().equals("scm.file")
+                    && scan.include().stream().allMatch(glob -> glob.matches("\\*\\*/\\*\\.[a-zA-Z0-9]+"))) {
+                definition.set(
+                        "extensions",
+                        json.valueToTree(scan.include().stream()
+                                .map(glob -> glob.substring(4))
+                                .toList()));
+            }
+            definition
                     .put("key", assignment.practiceSlug())
                     .put("version", Long.toString(target.getPracticeVersionId()))
                     .put("name", practice.name())

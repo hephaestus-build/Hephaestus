@@ -30,9 +30,31 @@ export class Author extends WorkerEntrypoint {
 		const { path } = this;
 		const used = new Map<string, number>();
 		const logs: Promise<unknown>[] = [];
+		// Nested parallel checks share one bridge. Wait here before the loader refuses a full window.
+		const waiting: (() => void)[] = [];
+		let available = 32;
+		async function request(body: string) {
+			if (available > 0) {
+				available -= 1;
+			} else {
+				const { promise, resolve } = Promise.withResolvers<null>();
+				waiting.push(() => resolve(null));
+				await promise;
+			}
+			try {
+				return await bridge.call(body);
+			} finally {
+				const resume = waiting.shift();
+				if (resume) {
+					resume();
+				} else {
+					available += 1;
+				}
+			}
+		}
 		async function call(op: string, fields: object = {}) {
 			const result = reply.parse(
-				JSON.parse(await bridge.call(JSON.stringify({ op, path: path.getStore(), ...fields }))),
+				JSON.parse(await request(JSON.stringify({ op, path: path.getStore(), ...fields }))),
 			);
 			if (!result.ok) {
 				throw new Error(result.reason);
@@ -126,7 +148,7 @@ export class Author extends WorkerEntrypoint {
 							target: target?.id,
 							evidence: (evidence ?? []).map((r) => ({
 								receipt: r.receipt.id,
-								pages: r.pages.map((p) => p.id),
+								pages: r.pages.map(({ id, from, to }) => ({ id, from, to })),
 							})),
 							focus,
 							tools,

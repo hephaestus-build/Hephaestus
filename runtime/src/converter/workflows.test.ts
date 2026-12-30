@@ -809,3 +809,50 @@ await test("safe, uncertain and absent input traces have different results", asy
 		assert.equal(result.outcome, outcome);
 	}
 });
+
+function line(pages: Page[]) {
+	const first = pages[0];
+	assert.ok(first);
+	return { ...first, text: first.text.split("\n")[0] ?? "", to: first.from };
+}
+const changePractice = {
+	...target,
+	practice: { ...target.practice, required: ["change"] },
+} satisfies Target;
+await test("large changes split by file and hunk without dropping problems or hiding a failed part", async () => {
+	const body = "+ a changed statement\n".repeat(3200);
+	const files = [
+		page("a.java", body),
+		page("b.java", body),
+		page("c.java", `@@ -1 +1 @@\n${body}@@ -2 +2 @@\n${body}`),
+	];
+	const result = await run(standard, { change: files }, ({ pages }) => verdict(line(pages), true), [
+		changePractice,
+	]);
+	assert.ok(result.calls.length >= 3);
+	assert.equal(
+		result.calls
+			.flatMap((c) => c.pages)
+			.map((p) => p.text)
+			.join("\n")
+			.replaceAll("\n", ""),
+		files
+			.map((p) => p.text)
+			.join("")
+			.replaceAll("\n", ""),
+	);
+	assert.ok(result.value?.kind === "result" && result.value.judgment.outcome === "NOT_MET");
+	assert.equal(result.value.judgment.problems.length, result.calls.length);
+	const gap = await run(
+		standard,
+		{ change: files },
+		({ pages }) => {
+			if (pages[0]?.path === "a.java") {
+				throw failure;
+			}
+			return verdict(line(pages));
+		},
+		[changePractice],
+	);
+	assert.equal(gap.outcome, "partial");
+});

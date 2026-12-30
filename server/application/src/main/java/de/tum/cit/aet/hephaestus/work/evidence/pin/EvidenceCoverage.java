@@ -41,11 +41,15 @@ final class EvidenceCoverage {
             return switch (EvidenceQuery.text(closure, "kind")) {
                 case "result" -> {
                     var judgment = closure.path("judgment");
-                    yield checkClaims(judgment.path(
-                                    judgment.path("outcome").asString().equals("NOT_MET") ? "problems" : "evidence"))
+                    yield checkClaims(
+                                    judgment.path(
+                                            judgment.path("outcome").asString().equals("NOT_MET")
+                                                    ? "problems"
+                                                    : "evidence"),
+                                    "NOT_MET".equals(judgment.path("outcome").asString()))
                             && (!judgment.has("example") || quote(judgment.path("example")));
                 }
-                case "checked" -> checkClaims(closure.path("evidence"));
+                case "checked" -> checkClaims(closure.path("evidence"), false);
                 case "unchecked", "partial" -> true;
                 default -> false;
             };
@@ -80,7 +84,7 @@ final class EvidenceCoverage {
                 if (!list) citable.add(span);
             }
             if (query.path("op").asString().equals("search")
-                    && query.path("mode").asString().equals("literal")
+                    && (query.path("mode").asString().equals("literal") || EvidenceQuery.referenceSearch(query))
                     && !query.has("glob")
                     && !query.has("cursor")
                     && receipt.path("status").asString().equals("complete")
@@ -112,7 +116,7 @@ final class EvidenceCoverage {
         }
     }
 
-    private boolean checkClaims(JsonNode claims) {
+    private boolean checkClaims(JsonNode claims, boolean closureIsProblem) {
         if (!claims.isArray() || claims.isEmpty()) return false;
         for (var claim : claims) {
             switch (EvidenceQuery.text(claim, "kind")) {
@@ -128,7 +132,9 @@ final class EvidenceCoverage {
                 }
             }
             var quotes = claim.path("quotes");
-            if (!quotes.isArray() || quotes.isEmpty()) return false;
+            if (!quotes.isArray()
+                    || (quotes.isEmpty() && !(claim.path("kind").asString("").equals("missing") && closureIsProblem)))
+                return false;
             for (var quote : quotes) if (!quote(quote)) return false;
         }
         return true;

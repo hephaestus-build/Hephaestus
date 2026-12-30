@@ -321,7 +321,9 @@ final class RuntimeProtocol {
                         text(claim, "scope").equals(text(search, "scope"))
                                 && text(search, "status").equals("complete")
                                 && text(claim, "expected").equals(text(search.path("query"), "pattern"))
-                                && text(search.path("query"), "mode").equals("literal")
+                                && text(search.path("query"), "op").equals("search")
+                                && Set.of("literal", "issueReference").contains(text(search.path("query"), "mode"))
+                                && !search.path("query").has("cursor")
                                 && !search.has("cursor")
                                 && !search.path("query").has("glob")
                                 && search.path("matches").isIntegralNumber()
@@ -329,7 +331,13 @@ final class RuntimeProtocol {
                         "invalid");
             } else require(text(claim, "kind").equals("observed"), "invalid");
             fields(claim, names);
-            for (var quote : some(claim, "quotes")) quote(quote);
+            var quotes = claim.path("quotes");
+            require(
+                    quotes.isArray()
+                            && (!quotes.isEmpty()
+                                    || (problems && text(claim, "kind").equals("missing"))),
+                    "invalid");
+            for (var quote : quotes) quote(quote);
         }
     }
 

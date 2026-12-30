@@ -40,7 +40,12 @@ const command = z.discriminatedUnion("op", [
 		role: id,
 		prompt: z.string().max(65_536),
 		target: id.optional(),
-		evidence: z.array(z.strictObject({ receipt: id, pages: z.array(id) })),
+		evidence: z.array(
+			z.strictObject({
+				receipt: id,
+				pages: z.array(z.strictObject({ id, from: z.int().positive(), to: z.int().positive() })),
+			}),
+		),
 		focus: z.array(quote).optional(),
 		schema: z.record(z.string(), z.unknown()),
 		round: z.int().min(1).max(2),
@@ -220,14 +225,15 @@ export async function runReview(host: Host, a: Start) {
 		where: string[],
 		packet: object,
 		session?: ReturnType<typeof conversation>,
+		small?: object,
 	) {
 		const rejections = session && session.rejections.length > 0 ? session.rejections : undefined;
 		let raw = JSON.stringify({ ...packet, rejections });
 		if (new TextEncoder().encode(raw).length > 120_000) {
-			if (!rejections) {
+			if (!rejections && !small) {
 				return;
 			}
-			raw = JSON.stringify({ kind: "agent", rejections });
+			raw = JSON.stringify(small ?? { kind: "agent", rejections });
 		}
 		const key = await sha(JSON.stringify(where));
 		return host.step.do(`detail-${key}`, policy, async () =>
@@ -488,12 +494,14 @@ export async function runReview(host: Host, a: Start) {
 					}
 
 					if (c.op === "read") {
-						value = await collect(where, c.query, scope);
-						detail = await detailOf(["read", ...where], {
-							kind: "read",
-							input: c.query,
-							output: value,
-						});
+						const result = await collect(where, c.query, scope);
+						value = result;
+						detail = await detailOf(
+							["read", ...where],
+							{ kind: "read", input: c.query, output: result },
+							undefined,
+							{ kind: "read", input: c.query, output: { receipt: result.receipt } },
+						);
 					}
 					if (c.op === "agent") {
 						const response = await agent(c, where, calls, scope, child);

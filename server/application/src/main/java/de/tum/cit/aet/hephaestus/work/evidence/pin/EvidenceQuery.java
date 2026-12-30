@@ -7,10 +7,30 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Only predicates over manifest entries. No path reaches the filesystem. */
 record EvidenceQuery(
         String op, String scope, String key, int start, boolean incomplete, Predicate<SourceOperations.Entry> accepts) {
+    private static final JsonMapper RECORDS = JsonMapper.builder().build();
+    private static final Pattern REFERENCE =
+            Pattern.compile("#[0-9]+|/issues/[0-9]+|[A-Za-z][A-Za-z0-9]*-[0-9]+|(?:^|/)[0-9]+(?:$|[-_/])");
+
+    static boolean referenceSearch(JsonNode query) {
+        return "issueReference".equals(query.path("mode").asString(""));
+    }
+
+    private static boolean hasReference(SourceOperations.Entry entry) {
+        if (!entry.path().equals("item/record.json")) return false;
+        var record = RECORDS.readTree(entry.text());
+        for (String field : Set.of("title", "body", "headBranch")) {
+            var value = record.path(field);
+            if (!value.isString()) throw invalid();
+            if (REFERENCE.matcher(value.asString()).find()) return true;
+        }
+        return false;
+    }
+
     static final Set<String> SCOPES = Set.of(
             "record",
             "discussion",
@@ -88,6 +108,11 @@ record EvidenceQuery(
                 String pattern = text(query, "pattern");
                 if (pattern.length() > 256) throw invalid();
                 yield switch (text(query, "mode")) {
+                    case "issueReference" -> {
+                        if (!scope.equals("record") || !pattern.equals("issue reference") || query.has("glob"))
+                            throw invalid();
+                        yield EvidenceQuery::hasReference;
+                    }
                     case "literal" -> entry -> entry.text().contains(pattern);
                     case "regex" -> {
                         // Repetition of groups uses recursive matching. Only allow repetition of individual atoms.

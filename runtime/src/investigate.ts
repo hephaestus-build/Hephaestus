@@ -96,17 +96,28 @@ interface Options {
 }
 type Observation = Extract<Claim, { kind: "observed" }>;
 const span = ({ source, revision, from, to }: Span) => ({ source, revision, from, to });
-export function selectPages(reads: Read[], selection: { receipt: string; pages: string[] }): Read {
+export function selectPages(
+	reads: Read[],
+	selection: { receipt: string; pages: { id: string; from: number; to: number }[] },
+): Read {
 	const full = reads.find((r) => r.receipt.id === selection.receipt);
 	if (!full) {
 		throw new WorkflowError("UNAVAILABLE");
 	}
-	const pages = selection.pages.map((key) => {
-		const page = full.pages.find((p) => p.id === key);
-		if (!page) {
+	const pages = selection.pages.map(({ id, from, to }) => {
+		const page = full.pages.find((p) => p.id === id);
+		if (!page || from > to || from < page.from || to > page.to) {
 			throw new WorkflowError("UNAVAILABLE");
 		}
-		return page;
+		if (from === page.from && to === page.to) {
+			return page;
+		}
+		const lines = (value: string) =>
+			value
+				.split("\n")
+				.slice(from - page.from, to - page.from + 1)
+				.join("\n");
+		return { ...page, from, to, text: lines(page.text), plain: lines(page.plain) };
 	});
 	return { receipt: full.receipt, pages };
 }
@@ -258,6 +269,11 @@ export async function investigate(
 		const index = session.calls;
 		const raw = await askOnce(ask, session, limits, next, answerRequired, options, short);
 		if (raw === null) {
+			session.rejections.push({
+				attempt: session.calls,
+				reason: "ANSWER_TOO_LONG",
+				field: "answer",
+			});
 			session.corrected = true;
 			answerRequired = true;
 			messages.pop();
@@ -303,11 +319,14 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 		initial.some((r) => r.pages.length > 0) &&
 		initial.every(
 			({ receipt }) =>
-				receipt.query.op === "source" &&
-				receipt.status === "complete" &&
+				(receipt.query.op === "source" ||
+					(receipt.query.op === "search" && receipt.query.mode === "issueReference")) &&
+				(receipt.status === "complete" ||
+					(receipt.status === "partial" && receipt.cursor !== undefined)) &&
 				["record", "change", "issues"].includes(receipt.scope),
 		) &&
-		target.practice.required.includes("change") &&
+		(target.practice.required.includes("change") ||
+			target.practice.key === "describe-what-and-why") &&
 		target.practice.required.every((scope) =>
 			initial.some(({ receipt }) => receipt.scope === scope),
 		) &&
@@ -370,6 +389,7 @@ function decode(raw: string, short: Short, format: Options["format"]): Decoded {
 		if (short) {
 			dropSeverity(value);
 		} else if ("judgment" in value) {
+			value.judgment = unpack(value.judgment);
 			dropSeverity(value.judgment);
 		}
 	}
@@ -500,4 +520,19 @@ function validate(options: Options, value: unknown, sources: Read[], observation
 		issue = "INVALID_ANSWER";
 	}
 	return issue;
+}
+
+function unpack(value: unknown) {
+	if (typeof value !== "string") {
+		return value;
+	}
+	try {
+		const parsed: unknown = JSON.parse(value);
+		if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+			return parsed;
+		}
+	} catch {
+		return value;
+	}
+	return value;
 }

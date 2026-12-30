@@ -18,6 +18,7 @@ export interface Target {
 		name: string;
 		text: string;
 		required: readonly Scope[];
+		extensions?: readonly string[];
 	};
 	about: { kind: "work" } | { kind: "person"; id: string; role: string };
 	thread?: string;
@@ -77,7 +78,13 @@ export type Scope =
 export type Query = (
 	| { op: "source"; scope: Scope }
 	| { op: "list"; root: string; glob?: string }
-	| { op: "search"; scope: Scope; mode: "literal" | "regex"; pattern: string; glob?: string }
+	| {
+			op: "search";
+			scope: Scope;
+			mode: "literal" | "regex" | "issueReference";
+			pattern: string;
+			glob?: string;
+	  }
 	| { op: "range"; path: string; from: number; to: number }
 	| { op: "diff"; base: string; glob?: string }
 	| { op: "history"; path: string }
@@ -138,7 +145,10 @@ type Missing = {
 		search: Receipt & { status: "complete"; scope: K };
 	};
 }[Scope];
-export type Claim = { statement: string; quotes: Some<Quote> } & ({ kind: "observed" } | Missing);
+export type Claim = { statement: string } & (
+	| { kind: "observed"; quotes: Some<Quote> }
+	| (Missing & { quotes: readonly Quote[] })
+);
 export type Problem = Claim & {
 	severity: "TRIVIAL" | "MINOR" | "MAJOR" | "CRITICAL";
 	why?: string;

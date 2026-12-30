@@ -305,9 +305,18 @@ void test("a quote from a different revision triggers one correction", async () 
 void test("only the chosen host pages are visible to a model", async () => {
 	const { selectPages } = await import("#src/investigate.ts");
 	const full = { ...original, pages: [page, { ...page, id: "b", text: "different" }] };
-	assert.deepEqual(selectPages([full], { receipt: "r", pages: ["a"] }), original);
-	assert.throws(() => selectPages([full], { receipt: "other", pages: ["a"] }), /UNAVAILABLE/u);
-	assert.throws(() => selectPages([full], { receipt: "r", pages: ["c"] }), /UNAVAILABLE/u);
+	assert.deepEqual(selectPages([full], { receipt: "r", pages: [page] }), original);
+	const selected = selectPages([full], { receipt: "r", pages: [{ id: page.id, from: 2, to: 2 }] });
+	assert.equal(selected.pages[0]?.text, "    two");
+	assert.throws(
+		() => selectPages([full], { receipt: "r", pages: [{ ...page, to: 3 }] }),
+		/UNAVAILABLE/u,
+	);
+	assert.throws(() => selectPages([full], { receipt: "other", pages: [page] }), /UNAVAILABLE/u);
+	assert.throws(
+		() => selectPages([full], { receipt: "r", pages: [{ ...page, id: "c" }] }),
+		/UNAVAILABLE/u,
+	);
 });
 
 void test("a diff presents exact citation coordinates both initially and after a read", async () => {
@@ -599,4 +608,79 @@ void test("a complete change and record distinguish an empty list of issues from
 		about,
 	);
 	assert.equal(answer.parse(result.value).kind, "result");
+});
+
+void test("one encoded judgment is parsed and still needs verified quotes", async () => {
+	const judgment = { outcome: "MET", summary: "OK", evidence: good.evidence };
+	for (const text of [
+		JSON.stringify(judgment),
+		JSON.stringify(JSON.stringify(judgment)),
+		`${JSON.stringify(judgment)} trailing`,
+		JSON.stringify(judgment).replace("one", "fake"),
+	]) {
+		const session = conversation();
+		const result = await investigate(
+			options,
+			[original],
+			async () => assert.fail(),
+			async (_messages, index) =>
+				index === 0 ? JSON.stringify({ kind: "result", judgment: text }) : JSON.stringify(good),
+			undefined,
+			session,
+		);
+		if (text === JSON.stringify(judgment)) {
+			assert.deepEqual(result.value, { kind: "result", judgment });
+			assert.equal(session.calls, 1);
+		} else {
+			assert.equal(session.calls, 2);
+		}
+	}
+});
+void test("a missing reference cites the verified empty search without an unrelated line", async () => {
+	const receipt = {
+		...original.receipt,
+		id: "no-reference",
+		query: { op: "search", scope: "record", mode: "issueReference", pattern: "issue reference" },
+		matches: 0,
+	} satisfies Read["receipt"];
+	const draft = {
+		outcome: "NOT_MET",
+		summary: "Link the issue.",
+		observations: [
+			{
+				missing: "issue reference",
+				statement: "No issue in the title, description or branch.",
+				severity: "MINOR",
+			},
+		],
+	};
+	const ask = async () => JSON.stringify(draft);
+	const result = await investigate(
+		{ ...options, tools: false },
+		[change, { receipt, pages: [] }],
+		async () => assert.fail(),
+		ask,
+		changeTarget,
+	);
+	const value = answer.parse(result.value);
+	assert.ok(value.kind === "result" && value.judgment.outcome === "NOT_MET");
+	assert.deepEqual(value.judgment.problems[0], {
+		kind: "missing",
+		expected: "issue reference",
+		scope: "record",
+		search: receipt,
+		quotes: [],
+		statement: draft.observations[0]?.statement,
+		severity: "MINOR",
+	});
+	await assert.rejects(
+		investigate(
+			{ ...options, tools: false },
+			[change],
+			async () => assert.fail(),
+			ask,
+			changeTarget,
+		),
+		/INVALID_ANSWER/u,
+	);
 });

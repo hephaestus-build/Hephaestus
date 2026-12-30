@@ -42,7 +42,14 @@ export const pin = z.strictObject({
 export const version = ref.extend({ workflow: id, digest: z.string().regex(/^[a-f0-9]{64}$/u) });
 export const target = z.strictObject({
 	id,
-	practice: z.strictObject({ key: id, version: id, name: id, text, required: scope.array() }),
+	practice: z.strictObject({
+		key: id,
+		version: id,
+		name: id,
+		text,
+		required: scope.array(),
+		extensions: id.array().max(64).optional(),
+	}),
 	about: z.union([
 		z.strictObject({ kind: z.literal("work") }),
 		z.strictObject({ kind: z.literal("person"), id, role: id }),
@@ -131,7 +138,7 @@ export const query = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("search"),
 		scope,
-		mode: z.enum(["literal", "regex"]),
+		mode: z.enum(["literal", "regex", "issueReference"]),
 		pattern: id,
 		glob,
 		cursor,
@@ -201,7 +208,10 @@ const severity = {
 	severity: problemSeverity,
 	why: statement.optional(),
 };
-const problem = z.union([observed.extend(severity), missing.extend(severity)]);
+const problem = z.union([
+	observed.extend(severity),
+	missing.extend({ ...severity, quotes: z.array(quote) }),
+]);
 export const answer = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("unchecked"), reason }),
 	z.strictObject({ kind: z.literal("partial"), missing: z.tuple([omission], omission) }),
@@ -286,17 +296,7 @@ export function checked(value: unknown, reads: readonly Read[]): Answer {
 	const j = a.kind === "checked" ? a : a.judgment;
 	const claims = "problems" in j ? j.problems : j.evidence;
 	for (const c of claims) {
-		if (
-			c.kind === "missing" &&
-			(c.scope !== c.search.scope ||
-				!reads.some((r) => equal(c.search, r.receipt)) ||
-				c.search.matches !== 0 ||
-				c.search.query.op !== "search" ||
-				c.search.query.mode !== "literal" ||
-				c.search.query.pattern !== c.expected ||
-				c.search.query.glob !== undefined ||
-				c.search.query.cursor !== undefined)
-		) {
+		if (c.kind === "missing" && !proven(c, reads)) {
 			return { kind: "unchecked", reason: "UNPROVEN_ABSENCE" };
 		}
 		if (!verifyQuotes(c.quotes, reads)) {
@@ -360,4 +360,23 @@ export function admission(
 		})
 		.refine((value) => (value.kind === "result") === (value.id !== undefined));
 	return z.strictObject({ kind: z.literal("official"), closure: result });
+}
+
+function proven(
+	c: Pick<z.infer<typeof missing>, "scope" | "expected" | "search">,
+	reads: readonly Read[],
+) {
+	const q = c.search.query;
+	return (
+		c.scope === c.search.scope &&
+		c.search.matches === 0 &&
+		q.op === "search" &&
+		q.scope === c.scope &&
+		(q.mode === "literal" ||
+			(q.mode === "issueReference" && q.scope === "record" && c.expected === "issue reference")) &&
+		q.pattern === c.expected &&
+		q.glob === undefined &&
+		q.cursor === undefined &&
+		reads.some((r) => r.receipt.status === "complete" && equal(c.search, complete.parse(r.receipt)))
+	);
 }

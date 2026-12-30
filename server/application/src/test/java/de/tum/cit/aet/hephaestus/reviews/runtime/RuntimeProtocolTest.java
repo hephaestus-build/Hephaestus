@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class RuntimeProtocolTest {
@@ -58,5 +59,20 @@ class RuntimeProtocolTest {
         RuntimeProtocol.closure(body);
         first.put("override", "complete");
         assertThatThrownBy(() -> RuntimeProtocol.closure(body)).hasMessage("invalid");
+    }
+
+    @Test
+    void shouldRequireTheRecordedSearchInsteadOfAnUnrelatedQuoteForAMissingReference() {
+        var judgment = json.readTree("""
+            {"summary":"No reference","outcome":"NOT_MET","problems":[{"kind":"missing","statement":"No reference",
+            "expected":"issue reference","scope":"record","quotes":[],"severity":"MINOR","search":{"status":"complete",
+            "scope":"record","matches":0,"query":{"op":"search","scope":"record","mode":"issueReference","pattern":"issue reference"}}}]}
+            """);
+        RuntimeProtocol.judgment(judgment);
+        var claim = (ObjectNode) judgment.at("/problems/0");
+        claim.put("kind", "observed").remove("search");
+        claim.remove("expected");
+        claim.remove("scope");
+        assertThatThrownBy(() -> RuntimeProtocol.judgment(judgment)).hasMessage("invalid");
     }
 }

@@ -79,7 +79,10 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
             String statement = readerText(claim, "statement");
             if (text(claim, "kind").equals("missing")) {
                 missing.add(readerText(claim, "expected"));
-                scopes.add(readerText(claim, "scope"));
+                scopes.add(
+                        "issueReference".equals(claim.at("/search/query/mode").asString(""))
+                                ? "Pull request title, description and branch"
+                                : readerText(claim, "scope"));
             }
             explanation.add(statement);
             if (outcome == ResultOutcome.NOT_MET) {

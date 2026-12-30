@@ -35,6 +35,12 @@ record PinnedRead(JsonNode pin, String binding, SourceOperations.Snapshot snapsh
         receipt.put("scope", request.scope());
         receipt.set("query", query);
         String status = section.status();
+        if (EvidenceQuery.referenceSearch(query)
+                && status.equals("complete")
+                && entries.stream()
+                                .filter(e -> e.path().equals("item/record.json"))
+                                .count()
+                        != 1) status = "unavailable";
         if (request.incomplete() && status.equals("complete")) status = "partial";
         if (Set.of("complete", "partial").contains(status)) {
             if (request.op().equals("references")

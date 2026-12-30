@@ -342,4 +342,62 @@ class EvidenceServiceTest {
         assertThatThrownBy(() -> evidence.read(new PinnedSources.Access(7, 5, "mentor", "5", 2, "PERSONAL"), read))
                 .isInstanceOf(SecurityException.class);
     }
+
+    @Test
+    void shouldProveAnAbsentReferenceOnlyOnThePinnedTitleDescriptionAndBranch() {
+        var query = JSON.readTree("""
+            {"op":"search","scope":"record","mode":"issueReference","pattern":"issue reference"}
+            """);
+        var pin = JSON.createObjectNode().put("revision", "a");
+        for (String value : List.of(
+                "Fix #123", "org/repo#12", "https://example.test/issues/13", "ABC-12", "work/123-title", "plain")) {
+            for (String field : List.of("title", "body", "headBranch")) {
+                var record = JSON.createObjectNode()
+                        .put("title", "Improve startup")
+                        .put("body", "## Tests")
+                        .put("headBranch", "work")
+                        .put(field, value);
+                var entry = new SourceOperations.Entry(
+                        "s",
+                        "a",
+                        "item/record.json",
+                        record.toString(),
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        new SourceKind("scm.record"),
+                        null);
+                var work = new PinnedRead(
+                        pin,
+                        "binding",
+                        new SourceOperations.Snapshot(
+                                "a",
+                                now,
+                                now.plusSeconds(60),
+                                List.of("origin"),
+                                List.of(3L),
+                                List.of(new SourceOperations.Section("record", "complete", List.of(entry), List.of())),
+                                "proof"));
+                var receipt = work.read(query).path("receipt");
+                var closure = JSON.createObjectNode().put("kind", "result");
+                closure.set("pin", pin);
+                var step = closure.putArray("coverage").addObject().put("step", "check");
+                step.putArray("receipts").add(receipt);
+                for (String key : List.of("omitted", "read", "presented")) step.putArray(key);
+                var problem = closure.putObject("judgment")
+                        .put("outcome", "NOT_MET")
+                        .putArray("problems")
+                        .addObject()
+                        .put("kind", "missing")
+                        .put("scope", "record")
+                        .put("expected", "issue reference");
+                problem.set("search", receipt);
+                problem.putArray("quotes");
+                assertThat(work.verifies(closure)).isEqualTo(value.equals("plain"));
+                step.putArray("receipts");
+                assertThat(work.verifies(closure)).isFalse();
+            }
+        }
+    }
 }
