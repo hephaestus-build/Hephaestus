@@ -3,34 +3,11 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
 import { adapter } from "@/integrations/slack/artwork";
+import { itemPageParts } from "@/stories/integrations/item-page-parts";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ThreadMessages } from "./ThreadMessages";
 import { ThreadPage } from "./ThreadPage";
 import { threadPeople, threadWork } from "./work-example";
-
-function slots(name: string) {
-	return {
-		review: (
-			<section aria-label="Your latest review" className="rounded-lg border p-4 text-sm">
-				<h2 className="font-medium">Your latest review</h2>
-				<p className="text-muted-foreground">1 observation on this {name}</p>
-			</section>
-		),
-		history: (
-			<section aria-label="History" className="text-sm">
-				<h2 className="font-medium">History</h2>
-				<p className="text-muted-foreground">3 events</p>
-			</section>
-		),
-		links: (
-			<section aria-label="Linked work" className="text-sm">
-				<h2 className="font-medium">Linked work</h2>
-				<p className="text-muted-foreground">Closes #412</p>
-			</section>
-		),
-		partLink: (anchor: string) => <a href={`#${encodeURIComponent(anchor)}`} />,
-	};
-}
 
 const { reference } = threadWork.item;
 const open = (
@@ -39,7 +16,7 @@ const open = (
 	</InlineLink>
 );
 const page = {
-	...slots("thread"),
+	...itemPageParts("thread"),
 	reference,
 	level: 2,
 	density: "page",
