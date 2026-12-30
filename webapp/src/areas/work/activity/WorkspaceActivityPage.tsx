@@ -151,8 +151,6 @@ export function WorkspaceActivityPage({
 				</TabsContent>
 				<TabsContent value="people" keepMounted={people.status === "ready"}>
 					<div className="space-y-8">
-						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-						{view === "people" && <LatestActivity state={timeline} />}
 						<Section
 							size="lg"
 							title="Activity by person"
@@ -169,6 +167,8 @@ export function WorkspaceActivityPage({
 								syncing={syncing}
 							/>
 						</Section>
+						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
+						{view === "people" && <LatestActivity state={timeline} />}
 						{ready && ready.automation.length > 0 && (
 							<Section
 								size="lg"
