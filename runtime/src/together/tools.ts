@@ -490,6 +490,25 @@ export function mentorOnly<C>(seat: Seat<C>) {
 	const tool = define<C>();
 	const write = writer(seat);
 	return {
+		quiet: tool({
+			name: "quiet",
+			description:
+				'Your person said "not now". Give the day until which they want quiet, as YYYY-MM-DD, or leave "until" out when they want it no longer. Every session then writes to them only what is serious. The others learn the day and never the reason. Tell the person so.',
+			parameters: obj({ until: opt(str()) }),
+			run: async (a, api) => {
+				if (a.until !== undefined && !/^\d{4}-\d{2}-\d{2}$/u.test(a.until)) {
+					return "Refused: give the day as YYYY-MM-DD, and nothing else.";
+				}
+				const request = {
+					mentor: seat.session,
+					...(a.until === undefined ? {} : { until: a.until }),
+				};
+				await write(api, "quiet", request, async (key) => seat.call("quiet", { ...request, key }));
+				return a.until === undefined
+					? "The quiet is over for every session."
+					: `Every session holds back until ${a.until}. Only something serious still goes out.`;
+			},
+		}),
 		advise: tool({
 			name: "advise",
 			description:

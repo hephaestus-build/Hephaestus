@@ -133,7 +133,10 @@ export class Database {
 	private readonly acknowledged = new Set<string>();
 	private readonly newsRead = new Map<string, number>();
 	private readonly sent = new Map<string, Response<"send">>();
-	private readonly actions = new Map<string, { item: Id; action: unknown; briefings: Id[] }>();
+	private readonly actions = new Map<
+		string,
+		{ item: Id; action: Request<"say">["action"]; briefings: Id[] }
+	>();
 	private readonly reactions = new Map<string, string>();
 	private readonly gone = new Set<Address>();
 	private tick = 0;
@@ -162,6 +165,7 @@ export class Database {
 			end: (r) => this.end(r),
 			brief: (r) => this.brief(r),
 			release: (r) => this.release(r),
+			quiet: (r) => this.quiet(r),
 			person: (r) => this.person(r),
 			look: (r) => this.look(r.session, r.matter),
 			start: (r) => this.start(r),
@@ -267,6 +271,7 @@ export class Database {
 			state: "open" | "repaired";
 			text: string;
 			personal?: true;
+			serious?: true;
 		}[],
 	) {
 		for (const result of results) {
@@ -838,6 +843,40 @@ export class Database {
 					person === undefined || !("person" in point.about) || point.about.person === person,
 			);
 	}
+	private quiet({ key, mentor, until }: Request<"quiet">) {
+		this.quietFor(key, mentor, personOf(mentor), until);
+		return { ok: true } as const;
+	}
+	/** The time has come. Java's clock calls it. */
+	quietEnds(person: Id, key: string) {
+		this.quietFor(key, "the clock", person);
+	}
+	private quietFor(key: string, by: string, person: Id, until?: string) {
+		for (const [id, item] of this.items) {
+			const before = item.n;
+			protocol.quiet(item, key, by, person, until);
+			this.news(id, before + 1);
+		}
+	}
+	/** What a person was asked or told on other work that these readers may open, newest first. */
+	private askedElsewhere(person: Id, here: Id, readers: Id[]) {
+		return this.comments
+			.filter((comment) => comment.item !== here)
+			.flatMap((comment) => {
+				const intent = this.items.get(comment.item)?.intents[comment.key];
+				const entry = intent?.covers.find((key) => key.split("|")[1] === person);
+				const text = this.actions.get(comment.key)?.action.input.text;
+				if (entry === undefined || text === undefined) {
+					return [];
+				}
+				const answer = this.reactions.get(`${comment.item}|${entry}`);
+				const sources: Ref[] = [{ kind: "item", id: comment.item }];
+				return readers.every((reader) => sources.every((source) => this.opens(reader, source)))
+					? [{ text, sources, ...(answer === undefined ? {} : { answer }) }]
+					: [];
+			})
+			.toReversed();
+	}
 	private person({ session, item: id, person }: Request<"person">): PersonPicture {
 		const item = this.item(id);
 		const readers = this.people({ item: id });
@@ -847,6 +886,8 @@ export class Database {
 		);
 		return {
 			person,
+			...(item.quiet[person] === undefined ? {} : { quietUntil: item.quiet[person] }),
+			asked: this.askedElsewhere(person, id, readers),
 			points: this.points(session, person),
 			said: entries
 				.filter(([, entry]) => entry.state === "said" || entry.state === "saying")
@@ -1136,7 +1177,13 @@ export class Database {
 	private take(request: Request<"take">): Response<"take"> {
 		const item = this.item(request.item);
 		const before = item.n;
-		const answer = protocol.take(item, request.mentor, request.token, request.entries);
+		const answer = protocol.take(
+			item,
+			request.mentor,
+			request.token,
+			request.entries,
+			request.asked,
+		);
 		if (!answer.ok) {
 			return answer;
 		}

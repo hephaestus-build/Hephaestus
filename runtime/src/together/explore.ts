@@ -51,6 +51,10 @@ export interface World {
 		decisions: Record<string, Decision>;
 		toldPrivately: Record<string, number>;
 		reviewed: number;
+		/** Texts that were let through although their person wanted quiet. */
+		disturbed: string[];
+		/** Who wants quiet now. */
+		quiet?: string;
 	};
 	left: Budget;
 }
@@ -72,6 +76,8 @@ export interface Budget {
 	refuse: number;
 	/** The sender stops looking and nobody can prove what the try did. */
 	unproven: number;
+	/** A person says "not now"; the time ends later. */
+	quiet: number;
 }
 /** A deliberately broken protocol. The exploration must find each one. */
 export type Fault =
@@ -84,6 +90,9 @@ export type Fault =
 	| "no release needed"
 	| "no marker"
 	| "an unproven text is free again"
+	| "two voices"
+	| "quiet is only a wish"
+	| "a preference keeps it off the work"
 	| "every news stops always";
 export interface Scenario {
 	problems: number;
@@ -92,10 +101,12 @@ export interface Scenario {
 	/** Two threads: the first problem is in the first thread, the others in the second. */
 	threads?: 2;
 	/**
-	 * The Mentors have already said everything in private: all of them, or only the first one.
+	 * The Mentors have left everything to the work session: all of them, or only the first one.
 	 * Use it where a Mentor is not the subject: it keeps the number of states small.
 	 */
 	quiet?: true | 1;
+	/** The first problem is serious. */
+	serious?: true;
 	budget: Partial<Budget>;
 	fault?: Fault;
 }
@@ -132,6 +143,7 @@ const none: Budget = {
 	timeout: 0,
 	refuse: 0,
 	unproven: 0,
+	quiet: 0,
 };
 
 function start(scenario: Scenario): World {
@@ -146,12 +158,14 @@ function start(scenario: Scenario): World {
 			problem: `P${index + 1}`,
 			people: [people[index % people.length] ?? ""],
 			state: "open" as const,
+			...(scenario.serious === true && index === 0 ? { serious: true as const } : {}),
 		})),
 	);
 	if (scenario.quiet !== undefined) {
 		for (const person of scenario.quiet === true ? people : people.slice(0, 1)) {
-			protocol.take(db, mentorOf(person), "m", open(db, "private", person));
-			protocol.spoken(db, mentorOf(person), "m", "said");
+			for (const key of open(db, "private", person)) {
+				protocol.leave(db, mentorOf(person), key, "left to the work session");
+			}
 		}
 	}
 	return {
@@ -166,7 +180,7 @@ function start(scenario: Scenario): World {
 				{ alive: true, up: true, recovered: true, tokens: 0, spoke: [] },
 			]),
 		),
-		truth: { decisions: {}, toldPrivately: {}, reviewed: 1 },
+		truth: { decisions: {}, toldPrivately: {}, reviewed: 1, disturbed: [] },
 		left: { ...none, ...scenario.budget },
 	};
 }
@@ -177,7 +191,8 @@ const open = (db: protocol.Item, place: protocol.Place, person?: string) =>
 			([, entry]) =>
 				entry.place === place &&
 				(person === undefined || entry.person === person) &&
-				(entry.state === "planned" || (entry.state === "said" && entry.owes === true)),
+				((entry.state === "planned" && !protocol.waitsForQuiet(db, entry)) ||
+					(entry.state === "said" && entry.owes === true)),
 		)
 		.map(([key]) => key);
 const hard = (db: protocol.Item) =>
@@ -199,7 +214,7 @@ function steps(world: World, fault: Fault | undefined): Step[] {
 			});
 		}
 	};
-	outside(world, add, spend);
+	outside(world, fault, add, spend);
 	inFlight(world, fault, add, spend);
 	sender(world, fault, add, spend);
 	workSession(world, fault, add, spend);
@@ -209,7 +224,7 @@ function steps(world: World, fault: Fault | undefined): Step[] {
 	return out;
 }
 
-function outside(world: World, add: Add, spend: Spend) {
+function outside(world: World, fault: Fault | undefined, add: Add, spend: Spend) {
 	spend("push", "a push arrives", (next) => {
 		protocol.push(next.db, `push-${String(next.left.push)}`, "B");
 		next.truth.reviewed = 0;
@@ -251,6 +266,27 @@ function outside(world: World, add: Add, spend: Spend) {
 	spend("change", "another look changes P1", (next) => {
 		protocol.resultChanged(next.db, `look-change-${String(next.left.change)}`, "P1", "changed");
 	});
+	const [first] = world.of.people;
+	if (first !== undefined && world.truth.quiet === undefined) {
+		spend("quiet", `${first} says "not now"`, (next) => {
+			protocol.quiet(next.db, "quiet", mentorOf(first), first, "2027-01-04");
+			if (fault === "a preference keeps it off the work") {
+				const entry = next.db.entries[protocol.entryKey("P1", first, "work")];
+				if (entry?.state === "planned") {
+					entry.state = "closed";
+				}
+			}
+			if (fault === "quiet is only a wish") {
+				next.db.quiet = {};
+			}
+			next.truth.quiet = first;
+		});
+	} else if (first !== undefined) {
+		add("the quiet time ends", true, (next) => {
+			protocol.quiet(next.db, "quiet-ends", "the clock", first);
+			delete next.truth.quiet;
+		});
+	}
 	for (const person of [...world.of.people, undefined]) {
 		spend("briefing", `the briefing about ${person ?? "the item"} changes`, (next) => {
 			const by = person === undefined ? `workspace:${workspace}` : mentorOf(person);
@@ -510,8 +546,11 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 			add(`the Mentor of ${person} takes what is open in private`, true, (next) => {
 				const fresh = `m${String(mine(next).tokens)}`;
 				mine(next).tokens += 1;
-				if (protocol.take(next.db, mentor, fresh, open(next.db, "private", person)).ok) {
+				const entries = open(next.db, "private", person);
+				const fresher = entries.filter((key) => next.db.entries[key]?.state === "planned");
+				if (protocol.take(next.db, mentor, fresh, entries).ok) {
 					mine(next).holding = fresh;
+					disturbs(next, fresher);
 				}
 			});
 		}
@@ -538,6 +577,15 @@ function theMentor(world: World, person: string, fault: Fault | undefined, add: 
 	});
 }
 
+/** Kept apart from the protocol: a text went out to somebody who wants quiet, and it is not serious. */
+function disturbs(world: World, entries: readonly string[]) {
+	const person = world.truth.quiet;
+	for (const key of entries) {
+		if (personOf(key) === person && world.db.problems[problemOf(key)]?.serious !== true) {
+			world.truth.disturbed.push(key);
+		}
+	}
+}
 function sendNow(world: World, fault: Fault | undefined, thread: string) {
 	const { db, work } = world;
 	const view = work.view.filter(
@@ -561,6 +609,9 @@ function sendNow(world: World, fault: Fault | undefined, thread: string) {
 	work.last = request;
 	const answer = protocol.send(db, request);
 	if (answer.ok) {
+		if (kind === "tell") {
+			disturbs(world, covers);
+		}
 		world.truth.decisions[key] = {
 			decidedOn: work.seen,
 			covers,
@@ -586,6 +637,30 @@ function sendNow(world: World, fault: Fault | undefined, thread: string) {
 	work.view = open(db, "work");
 }
 
+/** One voice for one point, once in each place, and none that disturbs somebody who wants quiet. */
+function voices(world: World, told: Record<string, number>): string | undefined {
+	const { db } = world;
+	for (const [entry, count] of Object.entries(world.truth.toldPrivately)) {
+		if (count > 1) {
+			return `said twice in private: ${entry}`;
+		}
+		// A Mentor that ended between its answer and the record of it is the one exception.
+		const person = personOf(entry);
+		const onTheWork = told[protocol.entryKey(problemOf(entry), person, "work")] ?? 0;
+		if (
+			onTheWork > 0 &&
+			world.mentors[person]?.alive === true &&
+			db.problems[problemOf(entry)]?.serious !== true
+		) {
+			return `two voices on one point: ${entry} is also on the work`;
+		}
+	}
+	const [disturbed] = world.truth.disturbed;
+	if (disturbed !== undefined) {
+		return `not serious, and written to somebody who wants quiet: ${disturbed}`;
+	}
+	return undefined;
+}
 /** What must hold in every state. Returns the first sentence that is false. */
 function always(world: World, fault: Fault | undefined): string | undefined {
 	const { db } = world;
@@ -602,10 +677,9 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 			}
 		}
 	}
-	for (const [entry, count] of Object.entries(world.truth.toldPrivately)) {
-		if (count > 1) {
-			return `said twice in private: ${entry}`;
-		}
+	const wrong = voices(world, told);
+	if (wrong !== undefined) {
+		return wrong;
 	}
 	for (const message of world.net) {
 		if (message.what !== "comment") {
@@ -642,6 +716,19 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 	return undefined;
 }
 
+/** The sentence for an open problem that has no text on the work, if that is wrong. */
+function untold(world: World, problem: protocol.Problem): string | undefined {
+	if (problem.state !== "open") {
+		return undefined;
+	}
+	if (problem.serious === true) {
+		return `lost: ${problem.id} is serious and was never told on the work`;
+	}
+	const inPrivate = protocol.entryKey(problem.id, problem.people[0] ?? "", "private");
+	return problem.version === 1 && world.truth.toldPrivately[inPrivate] === undefined
+		? `lost: ${problem.id} is open and was told nowhere`
+		: undefined;
+}
 /** What must hold when nothing more can happen. */
 function atRest(world: World): string | undefined {
 	const { db } = world;
@@ -665,8 +752,9 @@ function atRest(world: World): string | undefined {
 			(comment) => world.truth.decisions[comment.key]?.covers.includes(key) === true,
 		);
 		const tell = comments.find((comment) => world.truth.decisions[comment.key]?.kind === "tell");
-		if (problem.state === "open" && problem.version === 1 && !tell) {
-			return `lost: ${id} is open and was never told on the work`;
+		const lost = tell === undefined ? untold(world, problem) : undefined;
+		if (lost !== undefined) {
+			return lost;
 		}
 		if (tell !== undefined) {
 			const decidedOn = world.truth.decisions[tell.key]?.decidedOn ?? 0;
@@ -706,6 +794,18 @@ const key = (world: World) => {
 };
 const short = (text: string) => createHash("md5").update(text).digest("base64");
 
+/** The faults that act on the plan after each step. */
+function breakEntries(world: World, fault: Fault | undefined) {
+	for (const entry of Object.values(world.db.entries)) {
+		if (fault === "two voices" && entry.elsewhere === true) {
+			entry.state = "planned";
+			delete entry.elsewhere;
+		}
+		if (fault === "no take-back") {
+			delete entry.owes;
+		}
+	}
+}
 /** Visit every reachable state once. */
 export function explore(scenario: Scenario, limit = 4_000_000): Found {
 	const first = start(scenario);
@@ -752,11 +852,7 @@ export function explore(scenario: Scenario, limit = 4_000_000): Found {
 		for (const step of next) {
 			const after = structuredClone(world);
 			step.run(after);
-			if (scenario.fault === "no take-back") {
-				for (const entry of Object.values(after.db.entries)) {
-					delete entry.owes;
-				}
-			}
+			breakEntries(after, scenario.fault);
 			const hash = key(after);
 			let to = seen.get(short(hash));
 			if (to === undefined) {

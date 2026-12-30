@@ -392,3 +392,18 @@ await test("a Mentor learns how its person answered, and has one open question a
 	db.call("release", { person: "maya", proposal: "proposal-3", answer: "no" });
 	assert.match(wake(db, mayas).text, /Not released\. Do not propose the same again: "No jokes\."/u);
 });
+
+await test("a Mentor passes on the day of the quiet and nothing else", async () => {
+	const db = database();
+	const mentor = mentorOnly(seat(db, mayas));
+	assert.match(
+		await mentor.quiet.run({ until: "until her mother is out of hospital" }, withMaya),
+		/^Refused: give the day/u,
+	);
+	assert.match(await mentor.quiet.run({ until: "2027-01-04" }, withMaya), /holds back until 2027/u);
+	const quiet = () =>
+		db.call("person", { session: work7, item: "pr-7", person: "maya" }).quietUntil;
+	assert.equal(quiet(), "2027-01-04");
+	await mentor.quiet.run({}, { ...withMaya, turn: "m2" });
+	assert.equal(quiet(), undefined);
+});

@@ -55,6 +55,10 @@ export interface PersonPicture {
 	person: Id;
 	/** The briefing points about this person that apply now. */
 	points: Point[];
+	/** They want quiet until then. Only what is serious is written to them. Nobody learns why. */
+	quietUntil?: string;
+	/** What they were asked or told on other work, newest first, and what they answered. */
+	asked: { text: string; answer?: string; sources: Ref[] }[];
 	/** What was already told to them on this item, where, and how they answered. */
 	said: { problem: Id; place: Entry["place"]; state: Entry["state"]; reaction?: string }[];
 	/** Their earlier work in the open, as far as the readers of this work may open it. */
@@ -125,6 +129,11 @@ export interface Together {
 		| { person: Id; end: Id },
 		{ ok: true; written: Id[] }
 	>;
+	/**
+	 * A person said "not now" to their Mentor. It holds for every session until the time comes or the
+	 * person ends it (`until` absent). Java has the clock and ends it. The reason is never a part of it.
+	 */
+	quiet: Pair<{ key: string; mentor: Address; until?: string }, { ok: true }>;
 	person: Pair<{ session: Address; item: Id; person: Id }, PersonPicture>;
 	look: Pair<{ session: Address; matter: Ref }, Picture>;
 	start: Pair<
@@ -178,7 +187,8 @@ export interface Together {
 	>;
 	/** A Mentor takes private entries before it talks about them, and gets the evidence. */
 	take: Pair<
-		{ item: Id; mentor: Address; token: string; entries: string[] },
+		/** `asked`: the person asked about it in this turn. Without it, a point that is told on the work is refused. */
+		{ item: Id; mentor: Address; token: string; entries: string[]; asked?: true },
 		| {
 				ok: true;
 				n: number;

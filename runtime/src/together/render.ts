@@ -185,6 +185,9 @@ export function pictureText(picture: Picture, session?: Address) {
 					const place = entry.place === "work" ? "on the work" : "in private";
 					const notes = [
 						problem?.personal === true ? "for this person only" : "",
+						problem?.serious === true && entry.place === "work" && entry.state === "planned"
+							? "serious: it must be said on the work, whatever the person prefers; their wish decides how"
+							: "",
 						problem !== undefined && problem.state !== "open"
 							? `the result is ${problem.state}`
 							: "",
@@ -219,6 +222,11 @@ export function personText(picture: PersonPicture) {
 	);
 	return [
 		`About ${picture.person}`,
+		...(picture.quietUntil === undefined
+			? []
+			: [
+					`They want quiet until ${picture.quietUntil}. Until then write to them only what is serious, or an answer to their own question. Do not mention the quiet or guess a reason.`,
+				]),
 		...section(
 			"What their Mentor asks you to keep in mind",
 			picture.points.map(
@@ -226,6 +234,13 @@ export function personText(picture: PersonPicture) {
 			),
 		),
 		...section("What they were already told here", said),
+		...section(
+			"What they were asked or told on other work. Do not ask again what they answered",
+			picture.asked.map(
+				(one) =>
+					`- ${quote(one.text)}${one.answer === undefined ? "" : ` They answered: ${quote(one.answer)}`}`,
+			),
+		),
 		...section(
 			"Their earlier work that the readers of this item may open",
 			picture.history.map((one) => `- ${quote(one.text)}`),

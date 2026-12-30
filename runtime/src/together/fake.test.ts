@@ -4,7 +4,7 @@ import test from "node:test";
 import type { Draft } from "./contract.ts";
 import { Database, type Facts } from "./fake.ts";
 import type { Address, Ref, Source } from "./forms.ts";
-import { pictureText } from "./render.ts";
+import { personText, pictureText } from "./render.ts";
 
 // Invented people. Maya wrote pull request 7. Jonas reviews it. Lea reads the repository.
 // Ada administers the workspace. Tom is in the workspace and cannot open the repository.
@@ -875,4 +875,92 @@ await test("a comment that the tool refused, or that nobody can prove, is shown 
 	assert.equal(entry()?.state, "said");
 	assert.equal(db.items.get("pr-7")?.intents.w4?.state, "confirmed");
 	assert.equal(db.comments.length, 1);
+});
+
+const tell = (db: Database, key: string, covers: string[], item = "pr-7") =>
+	db.call("say", {
+		item,
+		key,
+		by: `work:${item}`,
+		kind: "tell",
+		covers,
+		dependsOn: [],
+		seen: db.items.get(item)?.n ?? 0,
+		action: { name: "comment", input: { text: `About ${covers.join(" ")}` } },
+	});
+
+await test("one point has one voice, unless the person asks", () => {
+	const db = new Database(facts());
+	review(db);
+	const take = (entry: string, more: { asked?: true } = {}) =>
+		db.call("take", { item: "pr-7", mentor: mayas, token: "m1", entries: [entry], ...more });
+	assert.equal(tell(db, "w1", ["P1|maya|work"]).ok, true);
+	assert.partialDeepStrictEqual(take("P1|maya|private"), { ok: false, reason: "told" });
+	assert.equal(take("P1|maya|private", { asked: true }).ok, true);
+
+	const other = new Database(facts());
+	review(other);
+	other.call("take", {
+		item: "pr-7",
+		mentor: mayas,
+		token: "m1",
+		entries: ["P1|maya|private"],
+	});
+	assert.partialDeepStrictEqual(tell(other, "w1", ["P1|maya|work"]), { ok: false, reason: "told" });
+	// The Mentor never answered: the work session can say it.
+	other.call("spoken", { item: "pr-7", mentor: mayas, token: "m1", outcome: "free" });
+	assert.equal(tell(other, "w2", ["P1|maya|work"]).ok, true);
+});
+
+await test("not now: every session holds back until the day, and something serious still goes out", () => {
+	const db = new Database(facts());
+	db.reviewCompleted("pr-7", "review-1", "A", [
+		{ problem: "P1", people: ["maya"], state: "open", text: "A name" },
+		{ problem: "P2", people: ["maya"], state: "open", text: "Deletes all rows", serious: true },
+	]);
+	db.takeWakes();
+	db.call("quiet", { key: "q1", mentor: mayas, until: "2027-01-04" });
+	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
+	// Also on work that she joins later.
+	const picture = personText(
+		db.call("person", { session: "work:pr-9", item: "pr-9", person: "maya" }),
+	);
+	assert.match(picture, /They want quiet until 2027-01-04/u);
+	assert.partialDeepStrictEqual(tell(db, "w1", ["P1|maya|work"]), { ok: false, reason: "quiet" });
+	assert.partialDeepStrictEqual(
+		db.call("leave", { item: "pr-7", by: work7, entry: "P2|maya|work", reason: "she wants quiet" }),
+		{ ok: false, reason: "serious" },
+	);
+	assert.match(
+		pictureText(db.call("look", { session: work7, matter: pr7 })),
+		/P2\|maya\|work: for maya on the work, planned \(serious/u,
+	);
+	assert.equal(tell(db, "w2", ["P2|maya|work"]).ok, true);
+	db.takeWakes();
+	db.quietEnds("maya", "q1:ends");
+	assert.ok(db.takeWakes().some((wake) => wake.session === work7));
+	assert.equal(tell(db, "w3", ["P1|maya|work"]).ok, true);
+});
+
+await test("a new work session knows what its author was asked and answered on other work", () => {
+	const db = new Database(facts());
+	db.reviewCompleted("pr-9", "review-9", "A", [
+		{ problem: "P9", people: ["maya"], state: "open", text: "Based on another branch" },
+	]);
+	tell(db, "w9", ["P9|maya|work"], "pr-9");
+	db.reply("pr-9", "reply-9", "t9", "P9|maya|work", "Yes, on purpose.");
+	const onPr7 = db.call("person", { session: work7, item: "pr-7", person: "maya" });
+	assert.deepEqual(
+		onPr7.asked.map((one) => one.answer),
+		["Yes, on purpose."],
+	);
+	assert.match(
+		personText(onPr7),
+		/Do not ask again what they answered\n- "About P9.*Yes, on purpose/u,
+	);
+	// Tom reads the document and cannot open the pull request.
+	assert.deepEqual(
+		db.call("person", { session: "work:doc-3", item: "doc-3", person: "maya" }).asked,
+		[],
+	);
 });
