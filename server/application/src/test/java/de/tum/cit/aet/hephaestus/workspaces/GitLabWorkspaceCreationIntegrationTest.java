@@ -645,18 +645,20 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 ConnectionWebhookFixtures.groupHook(99L, ownership));
         hooks.put(99L, new WebhookInfo(99L, oldRoute));
         var nextHook = new AtomicLong(100);
-        doAnswer(call -> List.copyOf(hooks.values())).when(webhookProvider).listGroupWebhooks(workspace.getId(), 42L);
+        doAnswer(call -> List.copyOf(hooks.values()))
+                .when(webhookProvider)
+                .listGroupWebhooks(workspace.getId(), previousId, 42L);
         doAnswer(call -> List.copyOf(hooks.values()))
                 .when(webhookProvider)
                 .listGroupWebhooksWithCredentials(DEFAULT_INSTANCE, "previous-test-token", 42L);
         doAnswer(call -> {
-                    WebhookConfig config = call.getArgument(2);
+                    WebhookConfig config = call.getArgument(3);
                     var fresh = new WebhookInfo(nextHook.getAndIncrement(), config.url());
                     hooks.put(fresh.id(), fresh);
                     return fresh;
                 })
                 .when(webhookProvider)
-                .registerGroupWebhook(eq(workspace.getId()), eq(42L), any(WebhookConfig.class));
+                .registerGroupWebhook(eq(workspace.getId()), eq(previousId), eq(42L), any(WebhookConfig.class));
         // The pending-cleanup scenario needs an unconfirmed deletion, rather than the double's default success.
         doAnswer(call -> {
                     call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
