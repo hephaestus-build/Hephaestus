@@ -29,6 +29,7 @@ import { workspaceListGateOptions } from "@/runtime/auth/guard";
 
 import { workTabs } from "./-work-tabs";
 import { WorkItemLinks } from "./-WorkItemLinks";
+import { WorkScope } from "./-WorkScope";
 
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
 async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string, source?: string) {
@@ -193,8 +194,10 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 function Work() {
 	const { view = "yours" } = Route.useSearch();
 	return (
-		<WorkItemLinks>
-			<TabView key={view} tab={workTabs[view]} />
-		</WorkItemLinks>
+		<WorkScope view={view}>
+			<WorkItemLinks>
+				<TabView key={view} tab={workTabs[view]} />
+			</WorkItemLinks>
+		</WorkScope>
 	);
 }
