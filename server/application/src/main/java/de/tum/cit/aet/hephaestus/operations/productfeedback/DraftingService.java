@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The report state and quota behind a sandbox draft run. Routing validates and redacts the answer. */
+/** The report state and quota behind a draft run. Routing validates and redacts the answer. */
 @Service
 @ConditionalOnServerRole
 class DraftingService implements ProductFeedbackDrafts, ProductFeedbackDraftCalls {
@@ -53,14 +55,15 @@ class DraftingService implements ProductFeedbackDrafts, ProductFeedbackDraftCall
         Long model = destination.getLlmModelId();
         if (filing == null || report == null || model == null || !filing.isFileDisclosed()) return Optional.empty();
         String input = filing.getPromptInput();
-        if (input == null) return Optional.empty();
+        Instant deadline = deadline(filing);
+        if (input == null || deadline == null) return Optional.empty();
         String user = DraftPrompt.user(
                 report.getKind(),
                 input,
                 filing.getPageRoute(),
                 report.getAppVersion(),
                 Snapshot.read(destination.getSnapshot()));
-        return Optional.of(new DraftCall(model, DraftPrompt.SYSTEM, user, DraftPrompt.MAX_OUTPUT_TOKENS));
+        return Optional.of(new DraftCall(model, DraftPrompt.SYSTEM, user, DraftPrompt.MAX_OUTPUT_TOKENS, deadline));
     }
 
     @Override
@@ -159,6 +162,15 @@ class DraftingService implements ProductFeedbackDrafts, ProductFeedbackDraftCall
             meters.failed(refused);
             throw refused;
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @WorkspaceAgnostic("A report draft has no workspace")
+    public List<Subject> expired() {
+        return filings.expiredDrafts(clock.instant().minus(EXPIRY)).stream()
+                .map(filing -> new Subject(filing.getFeedbackId(), filing.getAttempt()))
+                .toList();
     }
 
     /** The run's deadline, after which the report routes without a draft. */

@@ -195,7 +195,8 @@ export interface WorkOverviewData {
 		label: string;
 		/** "Previous 30 days" */
 		previous: string;
-		span: DateSpan;
+		/** The days that the server counted. Left out until a read of the period says them. */
+		span?: DateSpan;
 	};
 	/** What the numbers rest on, when that is not everything or not current. */
 	coverage?: OverviewCoverage;

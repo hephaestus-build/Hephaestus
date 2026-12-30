@@ -7730,6 +7730,7 @@ export const zPerson = z.object({
 	key: z.string(),
 	member: zAccountRef.optional(),
 	name: z.string(),
+	workspaceRole: zMembershipWorkspaceRole.optional(),
 });
 
 /**

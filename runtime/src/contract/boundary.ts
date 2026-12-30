@@ -11,6 +11,7 @@ import type {
 	Query,
 	Question,
 	Read,
+	Reason,
 	Ref,
 	Result,
 } from "./review.ts";
@@ -35,13 +36,27 @@ interface Session {
 }
 type Owner = Run | Durable | Session;
 type Status = "queued" | "running" | "waiting" | "finished" | "failed" | "canceled";
+/** One model call without tools, sources or a workspace. Only this start uses the scope `instance`. */
+interface TextStart {
+	mode: "text";
+	run: string;
+	system: string;
+	prompt: string;
+	deadline: string;
+}
 // What started a run: an event, a person or another look, and when.
-type Start = Assignment & {
+type ReviewStart = Assignment & {
 	review: string;
 	pin: Pin;
 	cause: Started;
 	question?: Question;
 } & ({ mode: "official" } | { mode: "trial"; trial: Trial; session?: string });
+type Start = ReviewStart | TextStart;
+/** The one record of a text run. */
+type TextEnd = { run: string; position: 1; kind: "text" } & (
+	| { state: "finished"; text: string }
+	| { state: "failed"; reason: Reason }
+);
 type Event =
 	// What a durable session receives. A wake says only that its inbox holds something.
 	| Envelope
@@ -216,7 +231,7 @@ export interface Java {
 			),
 		{ recorded: true }
 	>;
-	record: Pair<RunEvent, { position: number }>;
+	record: Pair<RunEvent | TextEnd, { position: number }>;
 	close: Pair<
 		Closure,
 		| { kind: "official"; closure: Exclude<Closure, { kind: "result" }> | Result }

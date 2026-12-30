@@ -17,7 +17,7 @@ import {
 	version,
 	quote,
 	equal,
-	type Start,
+	type ReviewStart,
 } from "./schema.ts";
 import { wait, selector } from "./signals.ts";
 import { type Host, sha, policy } from "./transport.ts";
@@ -96,7 +96,7 @@ const span = ({ source: sourceId, revision, from, to }: Read["pages"][number]) =
 function attemptsOf(op: string, calls: string[]) {
 	return op === "agent" ? { calls } : {};
 }
-export async function runReview(host: Host, a: Start) {
+export async function runReview(host: Host, a: ReviewStart) {
 	const { run, pin, review, targets } = a;
 	let replaying: Awaited<ReturnType<typeof replay>>;
 	const ids = targets.map((t) => t.id);
@@ -296,7 +296,7 @@ export async function runReview(host: Host, a: Start) {
 	async function reuse(
 		c: Agent,
 		where: string[],
-		target: Start["targets"][number] | undefined,
+		target: ReviewStart["targets"][number] | undefined,
 		selected: Read[],
 	) {
 		const prior = replaying;
@@ -337,7 +337,7 @@ export async function runReview(host: Host, a: Start) {
 	// What the same step read and concluded in the earlier run is data for the model. The prompt
 	// of the workflow says what to do with it.
 	const memories = new Map<string, string | undefined>();
-	async function remember(key: string, where: string[], target?: Start["targets"][number]) {
+	async function remember(key: string, where: string[], target?: ReviewStart["targets"][number]) {
 		const earlier = target?.earlier;
 		if (!earlier || memories.has(key)) {
 			return memories.get(key);

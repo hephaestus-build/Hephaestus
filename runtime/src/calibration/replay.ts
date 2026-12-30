@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WorkflowError } from "#src/channel.ts";
 import type { Read, Target } from "#src/contract/review.ts";
-import { equal, query, type Start } from "#src/schema.ts";
+import { equal, query, type ReviewStart } from "#src/schema.ts";
 import { sha, type Host } from "#src/transport.ts";
 
 const packet = z.strictObject({
@@ -114,7 +114,7 @@ export function samePath(path: string[], saved: z.infer<typeof packet>, target?:
 	);
 }
 
-export async function replay(host: Host, a: Start) {
+export async function replay(host: Host, a: ReviewStart) {
 	if (a.mode !== "trial" || !("originalOutput" in a.trial)) {
 		return;
 	}

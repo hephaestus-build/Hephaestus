@@ -92,7 +92,8 @@ public class ProxyAccounting {
      * under the purse that its row would have counted under, which can differ from the route's.
      */
     void budgetHeld(UsageFundingSource purse, @Nullable Long workspaceId) {
-        budgetBlocked(true, workspaceId == null ? "installation" : UsageFundingSource.capTag(purse));
+        // The ledger counts a refusal of the installation budget.
+        if (workspaceId != null) budgetBlocked(true, UsageFundingSource.capTag(purse));
     }
 
     // The admission points count their refusals at a cap in the same counter, under their own surface.
