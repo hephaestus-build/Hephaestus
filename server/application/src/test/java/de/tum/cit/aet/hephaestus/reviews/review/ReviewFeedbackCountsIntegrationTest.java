@@ -1,21 +1,34 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Each condition of which feedback the review pages count, alone, for the counts per review and per result. */
 class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
@@ -74,6 +87,13 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                     i < 3 ? to : from.plusSeconds(7200));
         }
 
+        var board = data.result(data.onOtherWork(scenario), ResultOutcome.MET, from.minusSeconds(1), from);
+        rows.asBoardReview(board.getReviewId());
+        var privateResult = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, from.minusSeconds(1));
+        rows.feedbackAt(
+                privateResult.getReviewId(), privateResult, "CONVERSATION", "WITHHELD", "ITEM_MERGED", false, from);
+        data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, to);
+
         var bucket = overview.overview(workspaceId, range).buckets().getFirst();
         assertThat(bucket.reviews()).isZero();
         assertThat(bucket.results()).isNull();
@@ -90,6 +110,9 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback.withheld()).isNull();
             assertThat(feedback.delivered()).isZero();
         });
+        assertThat(counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()})
+                        .reviewsByPractice())
+                .isEqualTo(Map.of(scenario.practice().getId(), 7));
     }
 
     @Test
@@ -130,9 +153,115 @@ class ReviewFeedbackCountsIntegrationTest extends BaseIntegrationTest {
                         .extracting(row -> row.withheld())
                         .isEqualTo(5));
         assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
-                        .practices())
-                .hasSize(5)
-                .allMatch(row -> row.practiceId() == local.practice().getId());
+                        .reviewsByPractice())
+                .isEqualTo(Map.of(local.practice().getId(), 5));
+
+        for (int i = 0; i < 20; i++) {
+            withheld(data.operationalResult(data.onOtherWork(local), ResultOutcome.MET, from), "ON_WORK");
+        }
+        assertThat(counts.overview(workspaceId, range.from(), range.to(), new Long[] {from.getEpochSecond()})
+                        .reviewsByPractice())
+                .isEqualTo(Map.of(local.practice().getId(), 25));
+        var larger = reads.measure(() -> overview.overview(workspaceId, range));
+        assertThat(larger.sql())
+                .filteredOn(sql -> sql.contains("practice_id"))
+                .isNotEmpty()
+                .allSatisfy(sql -> assertThat(sql).doesNotContainIgnoringCase("unnest("));
+    }
+
+    @Test
+    void shouldCountOneReviewForEachPracticeWhenOnePieceLinksBothResults(
+            @Autowired ResultRepository results, @Autowired ReviewOverviewRepository overview) {
+        var local = data.scenario();
+        long workspaceId = local.workspace().getId();
+        var from = Instant.parse("2026-03-10T00:00:00Z");
+        var to = from.plusSeconds(86400);
+        var template = data.result(local, ResultOutcome.MET, from);
+        long person = Objects.requireNonNull(local.account().getId());
+        var review = data.continuingReview(local, person, 0, 2);
+        rows.audience(review.getId(), ReviewAudience.OPERATIONAL);
+        // Give both pinned practices a result for the same version of the work.
+        var ids = jdbc.sql("""
+                INSERT INTO result
+                SELECT copy.* FROM result r
+                JOIN review_practice p ON p.workspace_id=r.workspace_id AND p.review_id=:review
+                CROSS JOIN LATERAL jsonb_populate_record(r, jsonb_build_object(
+                    'id', gen_random_uuid(), 'ended_at', r.recorded_at, 'end_reason', 'REPLACED',
+                    'review_id', p.review_id, 'item_version', CAST(:version AS text),
+                    'practice_id', p.practice_id, 'practice_version_id', p.practice_version_id)) copy
+                WHERE r.workspace_id=:ws AND r.id=:template
+                RETURNING id
+                """)
+                .param("ws", workspaceId)
+                .param("template", template.getId())
+                .param("review", review.getId())
+                .param("version", review.getItemVersion())
+                .query(UUID.class)
+                .list();
+        assertThat(ids).hasSize(2);
+        var first = results.findByIdAndWorkspaceId(ids.getFirst(), workspaceId).orElseThrow();
+        var second = results.findByIdAndWorkspaceId(ids.getLast(), workspaceId).orElseThrow();
+        var piece = rows.feedback(review.getId(), first, "ON_WORK", "WITHHELD", "ITEM_MERGED", false);
+        jdbc.sql("""
+                INSERT INTO text_source(id, workspace_id, feedback_id, person_account_id, result_id, ordinal)
+                VALUES (gen_random_uuid(), :ws, :piece, :person, :result, 1)
+                """)
+                .param("ws", workspaceId)
+                .param("piece", piece)
+                .param("person", person)
+                .param("result", second.getId())
+                .update();
+
+        var figures = counts.overview(workspaceId, from, to, new Long[] {from.getEpochSecond()});
+        assertThat(figures.reviewsByPractice()).isEqualTo(Map.of(first.getPracticeId(), 1, second.getPracticeId(), 1));
+        assertThat(figures.states()).contains(new ReviewFeedbackCounts.StateCount(null, null, 1, 1));
+        assertThat(overview.resultReviews(workspaceId, from, to)).isOne();
+    }
+
+    @Test
+    void shouldKeepOneSnapshotWhenFeedbackCommitsAfterTheOutcomeRead(
+            @Autowired ReviewOverviewService overview,
+            @Autowired ReviewOverviewRepository repository,
+            @Autowired ReviewPracticeQueries practices,
+            @Autowired PlatformTransactionManager transactions,
+            @Autowired AutowireCapableBeanFactory beans) {
+        var from = Instant.parse("2026-03-10T00:00:00Z");
+        var range = new TimeRange(from, from.plusSeconds(86400));
+        var local = data.scenario();
+        long workspaceId = local.workspace().getId();
+        for (int i = 0; i < 4; i++) {
+            withheld(data.operationalResult(data.onOtherWork(local), ResultOutcome.NOT_MET, from), "ON_WORK");
+        }
+        var fifth = data.operationalResult(local, ResultOutcome.NOT_MET, from.minusSeconds(1));
+        var writer = new TransactionTemplate(transactions);
+        writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var feedback = mock(ReviewFeedbackCounts.class);
+        when(feedback.overview(eq(workspaceId), eq(from), eq(range.to()), any(Long[].class)))
+                .thenAnswer(call -> {
+                    writer.executeWithoutResult(status -> rows.feedbackAt(
+                            fifth.getReviewId(), fifth, "PRACTICE_PAGE", "WITHHELD", "ITEM_MERGED", false, from));
+                    return counts.overview(workspaceId, from, range.to(), call.getArgument(3));
+                });
+        // Let Spring apply the service's transaction settings to this read with an intervening commit.
+        var reader = (ReviewOverviewService) beans.initializeBean(
+                new ReviewOverviewService(repository, feedback, practices, Clock.systemUTC()), "overviewWithWriter");
+
+        var first = reader.overview(workspaceId, range);
+        assertThat(first.feedback()).isNull();
+        assertThat(first.practices().getFirst().feedback()).isNull();
+        assertThat(first.buckets().getFirst().feedback()).isNull();
+
+        var next = overview.overview(workspaceId, range);
+        assertThat(next.results()).isNull();
+        assertThat(next.feedback())
+                .isNotNull()
+                .extracting(row -> row.withheld())
+                .isEqualTo(5);
+        assertThat(next.practices().getFirst().feedback())
+                .isNotNull()
+                .extracting(row -> row.withheld())
+                .isEqualTo(5);
+        assertThat(next.buckets().getFirst().feedback()).isEqualTo(5);
     }
 
     @Test

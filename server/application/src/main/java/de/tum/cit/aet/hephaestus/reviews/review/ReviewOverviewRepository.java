@@ -55,21 +55,11 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
             nativeQuery = true)
     List<StatusCount> statuses(long ws, Instant from, Instant to);
 
-    /** The same review can contribute both an observation and feedback, also on different days. */
+    /** The range total covers staff results alone, even when feedback brings other reviews into a practice. */
     @Query(value = """
-        WITH observations AS (
-          SELECT r.practice_id,r.review_id FROM result r
-          WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT + """
-        )
-        SELECT CAST(NULL AS bigint) AS practiceId, count(DISTINCT review_id) AS reviews FROM observations
-        UNION ALL
-        SELECT practice_id, count(DISTINCT review_id) FROM (
-          SELECT practice_id,review_id FROM observations
-          UNION ALL
-          SELECT practice_id,review_id FROM unnest(CAST(:practiceIds AS bigint[]),CAST(:reviewIds AS uuid[])) AS f(practice_id,review_id)
-        ) parts GROUP BY practice_id
-        """, nativeQuery = true)
-    List<CellReviews> cellReviews(long ws, Instant from, Instant to, Long[] practiceIds, UUID[] reviewIds);
+        SELECT count(DISTINCT r.review_id) FROM result r
+        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + BoardAudience.STAFF_RESULT, nativeQuery = true)
+    int resultReviews(long ws, Instant from, Instant to);
 
     @Query(
             value = """
@@ -123,13 +113,6 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
         ReviewStatus getStatus();
 
         int getCount();
-    }
-
-    interface CellReviews {
-        @Nullable
-        Long getPracticeId();
-
-        int getReviews();
     }
 
     interface BucketCount {
