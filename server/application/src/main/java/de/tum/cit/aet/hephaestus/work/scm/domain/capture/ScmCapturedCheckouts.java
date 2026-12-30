@@ -89,22 +89,21 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
 
     private void fetch(RepositoryKey repository, CheckoutKey key) {
         long workspaceId = repository.workspaceId();
-        var permitted = preparer.permittedRepositories(workspaceId)
-                .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM connection is unavailable"));
-        var project = permitted.repositories().stream()
+        var matches = preparer.permittedRepositories(workspaceId).stream()
                 .filter(candidate -> candidate.id() == key.repositoryId())
-                .findFirst()
-                .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "The workspace no longer monitors the repository"));
-        String cloneUrl = GitCloneUrl.of(permitted.serverUrl(), project.path())
+                .toList();
+        if (matches.size() != 1) throw unverified(Reason.UNAVAILABLE, "The repository has no unique active import");
+        var project = matches.getFirst();
+        String cloneUrl = GitCloneUrl.of(project.serverUrl(), project.path())
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM server is unavailable"));
         var credential = credentials
-                .find(workspaceId, permitted.kind(), cloneUrl)
+                .find(workspaceId, project.connectionId(), project.kind(), cloneUrl)
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM credentials are unavailable"));
         git.ensureRepository(repository, cloneUrl, credential);
         Integer review = key.review();
         if (!holds(repository, key.commit()) && review != null) {
             credentials
-                    .reviewHead(permitted.kind(), review)
+                    .reviewHead(project.kind(), review)
                     .ifPresent(ref -> git.fetchRemoteCommit(repository, cloneUrl, ref, key.commit(), credential));
         }
         if (!holds(repository, key.commit()))

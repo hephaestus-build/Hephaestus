@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
@@ -20,6 +21,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -51,6 +53,21 @@ public class ScmCaptureContributors {
 
     ScmRangeAuthors.People commitPeople(PreparedReview range) {
         return rangeAuthors.of(range);
+    }
+
+    Optional<Set<PersonIdentity>> changeAuthors(PreparedReview range) {
+        var people = commitPeople(range);
+        if (!people.complete()) return Optional.empty();
+        var rows = users.findAllById(List.copyOf(people.userIds()));
+        if (rows.size() != people.userIds().size()) return Optional.empty();
+        var contributor = consent.contributorsFor(rows);
+        var authors = new HashSet<PersonIdentity>();
+        for (var user : rows) {
+            var person = contributor.apply(user);
+            if (!consent.permitsChange(person)) return Optional.empty();
+            authors.add(person.identity());
+        }
+        return Optional.of(Set.copyOf(authors));
     }
 
     /** Commit records are the messages of the diff's change authors, so one refusal keeps all of them out. */

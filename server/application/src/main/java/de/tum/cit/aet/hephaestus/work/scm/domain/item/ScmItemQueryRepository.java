@@ -255,7 +255,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                 SELECT i.id, work.id AS pull_id, work.issue_type, work.merged_at, work.repository_id,
                     repository_item.id AS repository_item_id
                 FROM item i
-                LEFT JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id
+                LEFT JOIN item parent ON parent.id=i.parent_id AND parent.workspace_id=i.workspace_id AND parent.connection_id=i.connection_id AND parent.source_tool=i.source_tool
                 LEFT JOIN pull_request_review review ON i.kind=:reviewKind
                     AND review.id=i.source_id AND parent.kind=:pullKind
                     AND parent.source_id=review.pull_request_id
@@ -263,6 +263,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
                     WHEN i.kind=:reviewKind THEN review.pull_request_id END
                     AND (review.id IS NULL OR review.provider_id=work.provider_id)
                 LEFT JOIN item repository_item ON repository_item.workspace_id=i.workspace_id
+                    AND repository_item.connection_id=i.connection_id AND repository_item.source_tool=i.source_tool
                     AND repository_item.kind=:repositoryKind AND repository_item.source_id=work.repository_id
                     AND repository_item.id=CASE WHEN i.kind=:pullKind THEN i.parent_id ELSE parent.parent_id END
                 WHERE i.workspace_id=:workspaceId AND i.id IN (:ids)

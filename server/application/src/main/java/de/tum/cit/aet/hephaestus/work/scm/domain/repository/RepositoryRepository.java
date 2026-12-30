@@ -230,12 +230,19 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     Set<Long> findMonitoredRepositoryIds(@Param("workspaceId") long workspaceId);
 
     @Query(value = """
-              SELECT EXISTS (SELECT FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
-                  JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
-                  WHERE r.id=:repositoryId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
-                    AND rtm.unavailable_since IS NULL AND proof.is_current AND\s\
-              """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)
+        SELECT EXISTS (SELECT FROM repository r JOIN repository_to_monitor rtm ON rtm.name_with_owner=r.name_with_owner
+            JOIN repository_proof proof ON proof.monitor_id=rtm.id AND proof.workspace_id=rtm.workspace_id
+            WHERE r.id=:repositoryId AND rtm.workspace_id=:workspaceId AND rtm.connection_id=:connectionId
+              AND rtm.unavailable_since IS NULL AND proof.is_current AND\s\
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + ")", nativeQuery = true)
     boolean isMonitoredOnConnection(long workspaceId, long connectionId, long repositoryId);
+
+    @Query("""
+        SELECT (COUNT(m) > 0) FROM Repository r JOIN RepositoryToMonitor m ON m.nameWithOwner=r.nameWithOwner
+        WHERE r.id=:repositoryId AND m.workspaceId=:workspaceId AND m.connectionId=:connectionId
+            AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
+        """)
+    boolean monitors(long workspaceId, long connectionId, long repositoryId);
 
     /** Requires the workspace monitor's exact path, native identity and configured SCM provider. */
     @Query("""

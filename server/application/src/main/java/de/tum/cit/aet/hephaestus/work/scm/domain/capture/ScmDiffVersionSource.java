@@ -6,5 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 public interface ScmDiffVersionSource {
     IntegrationKind kind();
 
-    ScmDiffVersion capture(long workspaceId, String projectPath, int number, String base, String head);
+    ScmDiffVersion capture(
+            long workspaceId, long connectionId, String projectPath, int number, String base, String head);
 }

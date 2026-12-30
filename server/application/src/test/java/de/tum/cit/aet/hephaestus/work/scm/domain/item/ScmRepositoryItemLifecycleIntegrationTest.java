@@ -328,7 +328,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                             fixture.repository().getNameWithOwner())));
         } else {
             monitorService.removeRepositoryFromMonitor(
-                    fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
+                    fixture.workspace().getWorkspaceSlug(),
+                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                    fixture.repository().getNameWithOwner());
         }
 
         assertActive(fixture.workspace(), itemId, type == IdentityProviderType.GITLAB);
@@ -354,16 +356,23 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                             fixture.repository().getNameWithOwner())));
         } else {
             monitorService.removeRepositoryFromMonitor(
-                    fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
+                    fixture.workspace().getWorkspaceSlug(),
+                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                    fixture.repository().getNameWithOwner());
             assertThat(repositories.findById(fixture.repository().getId())).isPresent();
-            var stopped = stoppedProjects.getStoppedProjects(fixture.workspace().getId());
+            var stopped = stoppedProjects.getStoppedProjects(
+                    fixture.workspace().getId(),
+                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()));
             assertThat(stopped)
                     .singleElement()
                     .satisfies(project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(itemId)));
             // A GitLab Stop announces a change too: count from the removal on.
             changesBefore = monitoringChanges(fixture);
             stoppedProjects.removeStoppedProject(
-                    fixture.workspace().getId(), itemId, stopped.getFirst().stopReceipt());
+                    fixture.workspace().getId(),
+                    WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                    itemId,
+                    stopped.getFirst().stopReceipt());
         }
 
         assertActive(fixture.workspace(), itemId, false);
@@ -397,7 +406,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long issueItem = memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
 
         monitorService.removeRepositoryFromMonitor(
-                fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
+                fixture.workspace().getWorkspaceSlug(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                fixture.repository().getNameWithOwner());
 
         assertThat(monitors.findById(monitor.getId())).isEmpty();
         assertThat(stops.find(fixture.workspace().getId())
@@ -431,18 +442,30 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow()
                 .getId();
         assertThat(scope.repositories(fixture.workspace().getId())).containsKeys(holder, siblingItem);
-        access.authorize(fixture.workspace().getId(), stopped);
+        access.authorize(
+                fixture.workspace().getId(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                stopped);
 
-        monitorService.removeRepositoryFromMonitor(fixture.workspace().getWorkspaceSlug(), stopped.getNameWithOwner());
+        monitorService.removeRepositoryFromMonitor(
+                fixture.workspace().getWorkspaceSlug(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                stopped.getNameWithOwner());
 
         assertThat(scope.repositories(fixture.workspace().getId()))
                 .doesNotContainKey(holder)
                 .containsKey(siblingItem);
-        assertThatThrownBy(() -> access.authorize(fixture.workspace().getId(), stopped))
+        assertThatThrownBy(() -> access.authorize(
+                        fixture.workspace().getId(),
+                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                        stopped))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         denied -> assertThat(denied.code()).isEqualTo(ItemCaptureCode.ITEM_NOT_VISIBLE));
-        access.authorize(fixture.workspace().getId(), sibling);
+        access.authorize(
+                fixture.workspace().getId(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                sibling);
         assertThat(repositories.findById(stopped.getId())).isPresent();
         assertActive(fixture.workspace(), holder, true);
         memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);
@@ -488,7 +511,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> lifecycle.onMonitoringChanged(new RepositoryMonitoringChangedEvent(
-                        leaving.getId(), List.of(fixture.repository().getId()))));
+                        leaving.getId(),
+                        WorkspaceTestFixtures.sourceId(leaving.getId()),
+                        List.of(fixture.repository().getId()))));
         var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
         indexing.commitAfter(erasure);
         erasure.get(20, TimeUnit.SECONDS);
@@ -568,12 +593,18 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     void shouldRegisterAndRestoreAnEmptyGitLabRepositoryWhenDiscoveryBindsIt() {
         var fixture = fixture(IdentityProviderType.GITLAB);
 
-        assertThat(gitLabMonitors.monitorAll(fixture.workspace(), List.of(fixture.repository())))
+        assertThat(gitLabMonitors.monitorAll(
+                        fixture.workspace(),
+                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                        List.of(fixture.repository())))
                 .isEqualTo(1);
         assertThat(monitoringChanges(fixture))
                 .as("A new project changes what running answers may read")
                 .isEqualTo(1);
-        assertThat(gitLabMonitors.monitorAll(fixture.workspace(), List.of(fixture.repository())))
+        assertThat(gitLabMonitors.monitorAll(
+                        fixture.workspace(),
+                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                        List.of(fixture.repository())))
                 .isZero();
         assertThat(monitoringChanges(fixture))
                 .as("The next discovery finds the same project")
@@ -587,7 +618,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         syncTargets.removeSyncTarget(monitor.getId());
         assertActive(fixture.workspace(), itemId, false);
-        assertThat(gitLabMonitors.monitorAll(fixture.workspace(), List.of(fixture.repository())))
+        assertThat(gitLabMonitors.monitorAll(
+                        fixture.workspace(),
+                        WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                        List.of(fixture.repository())))
                 .isEqualTo(1);
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
         assertActive(fixture.workspace(), itemId, true);

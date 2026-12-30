@@ -37,7 +37,8 @@ public class ScmRepositoryItemLifecycle {
     @Transactional
     public void onWithdrawn(RepositoryWithdrawnFromWorkspaceEvent event) {
         for (long repositoryId : event.repositoryIds()) {
-            var source = new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId);
+            var source =
+                    new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), repositoryId, event.connectionId());
             writer.idsOfSources(event.workspaceId(), List.of(source))
                     .keySet()
                     .forEach(itemId -> removeWithWork(event.workspaceId(), itemId));
@@ -87,42 +88,41 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onMonitoringChanged(RepositoryMonitoringChangedEvent event) {
-        index(event.workspaceId(), event.repositoryIds(), event.retainIndex());
+        index(event.workspaceId(), event.connectionId(), event.repositoryIds(), event.retainIndex());
     }
 
     /** The first sync stores the repository after its monitor, so this is where its item appears. */
     @EventListener
     @Transactional
     public void onMonitoringConfirmed(MonitoredRepositoriesConfirmedEvent event) {
-        index(event.workspaceId(), event.repositoryIds(), false);
+        index(event.workspaceId(), event.connectionId(), event.repositoryIds(), false);
     }
 
-    private void index(long workspaceId, List<Long> repositoryIds, boolean retainIndex) {
+    private void index(long workspaceId, long connectionId, List<Long> repositoryIds, boolean retainIndex) {
         var monitored = new ArrayList<Repository>();
         for (long repositoryId : repositoryIds.stream().distinct().sorted().toList()) {
-            if (!repositories.isMonitored(workspaceId, repositoryId)) {
+            if (!repositories.monitors(workspaceId, connectionId, repositoryId)) {
                 if (retainIndex) continue;
-                writer.findSource(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId)
+                writer.findOnConnection(workspaceId, connectionId, ScmItemEvents.REPOSITORY.value(), repositoryId)
                         .ifPresent(item -> stop(workspaceId, item.itemId(), repositoryId));
                 continue;
             }
             repositories.claimForIndex(repositoryId);
             var repository = repositories.findById(repositoryId).orElseThrow();
             // Empty when a removal committed since the check above. It has already unindexed the repository.
-            if (queries.claimMonitoringWorkspaces(repository.getId(), workspaceId)
-                    .isEmpty()) continue;
+            if (!queries.claimMonitoringWorkspaces(repository.getId(), workspaceId)
+                    .contains(new ScmItemSourceQuery.Import(workspaceId, connectionId))) continue;
             monitored.add(repository);
         }
         var providers = access.providersFor(monitored);
         for (var repository : monitored) {
             long repositoryId = repository.getId();
-            long connectionId;
             try {
-                connectionId = access.authorize(
-                                workspaceId,
-                                repository,
-                                Objects.requireNonNull(providers.get(repository.getProviderId())))
-                        .connectionId();
+                access.authorize(
+                        workspaceId,
+                        connectionId,
+                        repository,
+                        Objects.requireNonNull(providers.get(repository.getProviderId())));
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;

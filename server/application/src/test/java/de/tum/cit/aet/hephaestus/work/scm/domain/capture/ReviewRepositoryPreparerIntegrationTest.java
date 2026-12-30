@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtur
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -161,7 +162,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                 false,
                 new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspaceId, null, connectionId));
         credentials = mock(GitCredentials.class);
-        when(credentials.find(eq(workspaceId), eq(IntegrationKind.GITLAB), startsWith(serverUrl + "/")))
+        when(credentials.find(eq(workspaceId), anyLong(), eq(IntegrationKind.GITLAB), startsWith(serverUrl + "/")))
                 .thenReturn(Optional.of(signIn("private-token")));
         var git = mock(GitRepositoryManager.class);
         when(git.isRepositoryCloned(any())).thenReturn(true);

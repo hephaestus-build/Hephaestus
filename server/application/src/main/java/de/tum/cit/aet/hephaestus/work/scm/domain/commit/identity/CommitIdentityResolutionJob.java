@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityS
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider.Scope;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -159,8 +160,8 @@ public class CommitIdentityResolutionJob {
     }
 
     /** The scopes that monitor each of these repositories, by the id of the repository. */
-    private Map<Long, List<Long>> monitoringScopes(List<? extends CommitRepositoryRow> queue) {
-        Map<Long, List<Long>> monitoring = new HashMap<>();
+    private Map<Long, List<Scope>> monitoringScopes(List<? extends CommitRepositoryRow> queue) {
+        Map<Long, List<Scope>> monitoring = new HashMap<>();
         queue.stream()
                 .collect(Collectors.groupingBy(CommitRepositoryRow::getProviderId))
                 .forEach((providerId, repositories) -> {
@@ -177,8 +178,8 @@ public class CommitIdentityResolutionJob {
     }
 
     /** The repositories that no usable connection reads. Their emails wait, and they hold up no other repository. */
-    private Set<Long> withoutConnection(List<? extends CommitRepositoryRow> queue, Map<Long, List<Long>> monitoring) {
-        Map<Long, Optional<ActiveConnection>> usable = new HashMap<>();
+    private Set<Long> withoutConnection(List<? extends CommitRepositoryRow> queue, Map<Long, List<Scope>> monitoring) {
+        Map<Scope, Optional<ActiveConnection>> usable = new HashMap<>();
         var originById = origins.requireByIds(
                 queue.stream().map(CommitRepositoryRow::getProviderId).collect(Collectors.toSet()));
         return queue.stream()
@@ -214,20 +215,20 @@ public class CommitIdentityResolutionJob {
     }
 
     /** Deferred emails need a turn only after a new scope or a rotated credential can read them. */
-    private boolean everyScopePaused(List<Long> monitoring) {
-        var scopeIds = Set.copyOf(monitoring);
+    private boolean everyScopePaused(List<Scope> monitoring) {
+        var scopeIds = monitoring.stream().map(Scope::connectionId).collect(Collectors.toSet());
         return scopeIds.isEmpty() || pauses.countPausedScopes(scopeIds) == scopeIds.size();
     }
 
     private Turn resolve(
             PendingRepository repository,
-            List<Long> scopeIds,
+            List<Scope> scopeIds,
             int budget,
             Map<CredentialGeneration, Instant> pausedThisRun,
             Set<Long> lostThisRun) {
         var origin = origins.findById(repository.getProviderId()).orElseThrow();
         var provider = provider(origin).orElseThrow();
-        var triedScopes = new HashSet<Long>();
+        var triedConnections = new HashSet<Long>();
         List<PendingEmail> unanswered = List.of();
         boolean credentialLost = false;
         boolean outage = false;
@@ -238,8 +239,8 @@ public class CommitIdentityResolutionJob {
                     .toList();
             var selected = candidates.stream()
                     .filter(access -> access.pausedUntil() == null
-                            && !triedScopes.contains(access.scopeId())
-                            && !lostThisRun.contains(access.scopeId()))
+                            && !triedConnections.contains(access.connection().connectionId())
+                            && !lostThisRun.contains(access.connection().connectionId()))
                     .findFirst()
                     .orElse(null);
             if (selected == null) {
@@ -255,7 +256,7 @@ public class CommitIdentityResolutionJob {
                     .filter(email -> email.getEmail() != null)
                     .map(CommitIdentityResolutionJob::question)
                     .collect(Collectors.toCollection(LinkedHashSet::new));
-            triedScopes.add(selected.scopeId());
+            triedConnections.add(selected.connection().connectionId());
             reads++;
             var batch = provider.answer(
                     repository.getNameWithOwner(),
@@ -277,7 +278,7 @@ public class CommitIdentityResolutionJob {
             }
             if (stop instanceof CredentialLost) {
                 credentialLost = true;
-                lostThisRun.add(selected.scopeId());
+                lostThisRun.add(selected.connection().connectionId());
             }
             boolean hadDueWork = unanswered.stream().anyMatch(PendingEmail::isDue);
             // A lost credential never had its say, so no later read of this turn charges its emails an attempt.
@@ -333,8 +334,9 @@ public class CommitIdentityResolutionJob {
     }
 
     private Optional<RepositoryAccess> access(
-            long scopeId, IdentityProviderLookup.Provider origin, Map<CredentialGeneration, Instant> pausedThisRun) {
-        return usableConnection(scopeId)
+            Scope scope, IdentityProviderLookup.Provider origin, Map<CredentialGeneration, Instant> pausedThisRun) {
+        long scopeId = scope.workspaceId();
+        return usableConnection(scope)
                 .filter(connection -> reads(connection, origin))
                 .map(connection -> {
                     var generation = CredentialGeneration.of(connection.fencingToken());
@@ -353,14 +355,14 @@ public class CommitIdentityResolutionJob {
     }
 
     /** The connection of the scope, unless the provider refused its credential or paused its installation. */
-    private Optional<ActiveConnection> usableConnection(long scopeId) {
+    private Optional<ActiveConnection> usableConnection(Scope scope) {
         try {
             return connections
-                    .findForRequests(scopeId)
+                    .findForRequests(scope.workspaceId(), scope.connectionId())
                     .filter(connection -> !connection.has(ConnectionProblemType.CREDENTIAL_REFUSED)
                             && !connection.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                     .filter(connection -> connection.authMode() == AuthMode.INSTALLATION_APP
-                            || connections.hasToken(scopeId, connection.kind()));
+                            || connections.hasToken(scope.workspaceId(), scope.connectionId()));
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. Another workspace may still have access.
             return Optional.empty();

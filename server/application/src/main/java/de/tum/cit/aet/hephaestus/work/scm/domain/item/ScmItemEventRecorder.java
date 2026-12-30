@@ -122,11 +122,16 @@ public class ScmItemEventRecorder {
                         false);
         }
         if (!linkedChange) return;
-        for (long workspace : audience.workspaces()) {
-            for (var parent : queries.closingPullRequests(workspace, issue.id())) {
+        for (var source : audience.imports()) {
+            long workspace = source.workspaceId();
+            for (var parent : queries.closingPullRequests(workspace, source.connectionId(), issue.id())) {
                 // A workspace that monitors only the pull request cannot receive the linked issue's update.
                 var holder = claim(parent.getRepositoryId());
-                var target = new Audience(holder, queries.claimMonitoringWorkspaces(holder.getId(), workspace));
+                var target = new Audience(
+                        holder,
+                        queries.claimMonitoringWorkspaces(holder.getId(), workspace).stream()
+                                .filter(source::equals)
+                                .toList());
                 pinUnresolved(target, parent.getSourceId());
                 record(
                         target,
@@ -197,7 +202,7 @@ public class ScmItemEventRecorder {
                     event.repeated());
     }
 
-    private record Audience(Repository repository, List<Long> workspaces) {}
+    private record Audience(Repository repository, List<ScmItemSourceQuery.Import> imports) {}
 
     private Repository claim(long repositoryId) {
         repositories.claimForIndex(repositoryId);
@@ -222,12 +227,14 @@ public class ScmItemEventRecorder {
         String sourceKey = ScmEventIdentity.of(event);
         var repository = audience.repository();
         long repositoryId = repository.getId();
-        if (audience.workspaces().isEmpty()) return;
+        if (audience.imports().isEmpty()) return;
         var provider = access.provider(repository);
-        for (long workspace : audience.workspaces()) {
+        for (var source : audience.imports()) {
+            long workspace = source.workspaceId();
             long connectionId;
             try {
-                connectionId = access.authorize(workspace, repository, provider).connectionId();
+                connectionId = access.authorize(workspace, source.connectionId(), repository, provider)
+                        .connectionId();
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;
@@ -344,8 +351,10 @@ public class ScmItemEventRecorder {
      * occasion, and the old one is never pinned to later work.
      */
     private void pinUnresolved(Audience audience, long pullRequestId) {
-        for (long workspace : audience.workspaces()) {
-            var item = writer.findSource(workspace, ScmItemEvents.PULL_REQUEST.value(), pullRequestId)
+        for (var source : audience.imports()) {
+            long workspace = source.workspaceId();
+            var item = writer.findOnConnection(
+                            workspace, source.connectionId(), ScmItemEvents.PULL_REQUEST.value(), pullRequestId)
                     .orElse(null);
             if (item == null || events.unresolved(workspace, item.itemId()).isEmpty()) continue;
             writer.lock(workspace, item.itemId());
@@ -393,7 +402,8 @@ public class ScmItemEventRecorder {
                         ReviewRefusalRecorder.record(
                                 meters, "submission", invalid.code().name());
                         log.error(
-                                "Pending occasion evidence could not be completed: workspaceId={}, itemId={}, eventId={}, reason={}",
+                                "Pending occasion evidence could not be completed: workspaceId={}, itemId={},"
+                                        + " eventId={}, reason={}",
                                 workspace,
                                 item.itemId(),
                                 event.id(),

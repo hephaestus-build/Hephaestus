@@ -69,7 +69,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
     void shouldRefuseAFileWhenAnotherConnectionMonitorsTheSameRepository() {
         var fixture = fixture();
         assertThat(fixture.service().permits(FILE, PURPOSE)).isTrue();
-        when(fixture.access().authorize(eq(1L), same(fixture.repository()), any()))
+        when(fixture.access().authorize(eq(1L), eq(41L), same(fixture.repository()), any()))
                 .thenReturn(
                         new WorkspaceConnectionRef(GRANT.kind(), GRANT.workspaceId(), GRANT.providerAccountId(), 42));
         for (var audience : SourceReadAudience.values())
@@ -81,7 +81,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var fixture = fixture();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Changed origin"))
                 .when(fixture.access())
-                .authorize(eq(1L), same(fixture.repository()), any());
+                .authorize(eq(1L), eq(41L), same(fixture.repository()), any());
         assertThat(fixture.service().permits(FILE, PURPOSE)).isFalse();
     }
 
@@ -179,7 +179,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isTrue();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unmonitored"))
                 .when(fixture.access())
-                .authorize(eq(1L), same(fixture.repository()), any());
+                .authorize(eq(1L), eq(41L), same(fixture.repository()), any());
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
     }
 
@@ -354,7 +354,9 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             lenient()
                     .when(index.find(item.workspaceId(), item.itemId()))
                     .thenReturn(Optional.of(new ItemIndexService.IndexedItem(item, false, GRANT.connectionId())));
-        lenient().when(access.authorize(eq(1L), same(repository), any())).thenReturn(GRANT);
+        lenient()
+                .when(access.authorize(eq(1L), eq(41L), same(repository), any()))
+                .thenReturn(GRANT);
         lenient().when(repositories.findById(3L)).thenReturn(Optional.of(repository));
         var service = new ScmItemSourceAccess(
                 items, index, repositories, reviews, access, contributors, removals, sources, identities, accounts);

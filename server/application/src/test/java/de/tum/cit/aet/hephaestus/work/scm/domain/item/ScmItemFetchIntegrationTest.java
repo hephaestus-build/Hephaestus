@@ -304,7 +304,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         when(git.isEnabled()).thenReturn(true);
-        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(URL + "/")))
+        when(credentials.find(anyLong(), anyLong(), eq(IntegrationKind.GITLAB), startsWith(URL + "/")))
                 .thenAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
                     return Optional.of(signIn("token"));
@@ -746,15 +746,15 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             gitLab.enqueue(new MockResponse.Builder()
                     .addHeader("Content-Type", "application/json")
                     .body("""
-                            {"data":{"project":{"issue":{"id":"%1$s","notes":{
-                              "count":1,"pageInfo":{"hasNextPage":false,"endCursor":"cursor"},
-                              "nodes":[{"id":"gid://gitlab/Note/%2$d","body":"An issue note","system":false,
-                                "internal":false,"url":"https://gitlab.example.test/note/%2$d",
-                                "author":{"id":"gid://gitlab/User/%3$d","username":"author-%3$d","name":"Author",
-                                  "avatarUrl":null,"webUrl":"https://gitlab.example.test/author-%3$d",
-                                  "publicEmail":"","bot":false},
-                                "createdAt":"2025-01-03T10:00:00Z","updatedAt":"2025-01-03T10:00:00Z"}]}}}}}
-                            """.formatted(
+                        {"data":{"project":{"issue":{"id":"%1$s","notes":{
+                          "count":1,"pageInfo":{"hasNextPage":false,"endCursor":"cursor"},
+                          "nodes":[{"id":"gid://gitlab/Note/%2$d","body":"An issue note","system":false,
+                            "internal":false,"url":"https://gitlab.example.test/note/%2$d",
+                            "author":{"id":"gid://gitlab/User/%3$d","username":"author-%3$d","name":"Author",
+                              "avatarUrl":null,"webUrl":"https://gitlab.example.test/author-%3$d",
+                              "publicEmail":"","bot":false},
+                            "createdAt":"2025-01-03T10:00:00Z","updatedAt":"2025-01-03T10:00:00Z"}]}}}}}
+                        """.formatted(
                             gitLabParentId(item), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), authorId))
                     .build());
             var application = new GitLabGraphQlClientProvider(GitLabCallsFixture.over(
@@ -764,7 +764,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             when(clients.forScope(eq(item.workspaceId()), any()))
                     .thenAnswer(call -> application.forScope(item.workspaceId(), call.<Duration>getArgument(1)));
 
-            assertThat(discussionReader().read(item.workspaceId(), target).outcome())
+            assertThat(discussionReader()
+                            .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)
+                            .outcome())
                     .isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
         }
 
@@ -837,7 +839,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                                 ProcessingContext.forSync(
                                         item.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB)),
                         "AND issue_type = 'ISSUE' AND NOT retired FOR NO KEY UPDATE"),
-                Tx.running(() -> discussionReader().read(item.workspaceId(), target)));
+                Tx.running(() -> discussionReader()
+                        .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)));
 
         assertThat(result.secondWaited()).as("the reader waits for the issue").isTrue();
         assertThat(result.second().outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
@@ -1055,6 +1058,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var unavailable = new IllegalStateException("version unavailable");
         when(diffVersions.capture(
                         fixture.workspaceId(),
+                        fixture.connectionId(),
                         fixture.repository().getNameWithOwner(),
                         7,
                         "b".repeat(40),
@@ -1334,7 +1338,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         .when(git)
                         .ensureRepository(any(), anyString(), any());
             case "no credential" ->
-                doReturn(Optional.empty()).when(credentials).find(anyLong(), eq(IntegrationKind.GITLAB), anyString());
+                doReturn(Optional.empty())
+                        .when(credentials)
+                        .find(anyLong(), anyLong(), eq(IntegrationKind.GITLAB), anyString());
             case "commit unreadable" ->
                 doThrow(new GitOperationException("Cannot read", new IllegalStateException("ada@example.com")))
                         .when(git)
@@ -1430,7 +1436,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private CaptureRequest diffRequest() {
         when(diffVersions.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(diffVersions.capture(anyLong(), anyString(), eq(7), anyString(), anyString()))
+        when(diffVersions.capture(anyLong(), anyLong(), anyString(), eq(7), anyString(), anyString()))
                 .thenReturn(new ScmDiffVersion(71, "b".repeat(40), "b".repeat(40), "a".repeat(40)));
         return new CaptureRequest(
                 UUID.randomUUID(),

@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -400,8 +401,11 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
 
     private ItemSnapshot repository(ItemRef item, @Nullable ItemVersion requested) {
         Repository repository = repositories.require(Objects.requireNonNull(item.sourceId()));
-        WorkspaceConnectionRef integration = repositories.authorize(item.workspaceId(), repository);
-        var key = repositories.remote(item.workspaceId(), repository).key();
+        WorkspaceConnectionRef integration =
+                repositories.authorize(item.workspaceId(), ScmItemAccess.connectionId(item), repository);
+        var key = repositories
+                .remote(item.workspaceId(), ScmItemAccess.connectionId(item), repository)
+                .key();
         if (requested == null && repository.getDefaultBranch() == null) throw versionUnavailable();
         String sha = requested == null
                 ? tree.resolve(key, "refs/heads/" + Objects.requireNonNull(repository.getDefaultBranch()))
@@ -430,7 +434,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                                         requested.baseVersion(), "File version has no repository version"),
                                 null));
         Repository repository = repositories.require(Objects.requireNonNull(parent.sourceId()));
-        var key = repositories.remote(item.workspaceId(), repository).key();
+        var key = repositories
+                .remote(item.workspaceId(), ScmItemAccess.connectionId(item), repository)
+                .key();
         var inventory = tree.inventory(key, holder.version().value());
         var file = inventory.stream()
                 .filter(e -> e.path().equals(item.path()))
@@ -491,9 +497,32 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 if (!authorize(parent, work).equals(integration)) throw ScmItemAccess.invisible();
                 return workCapture.missingDiscussion(work, integration.kind());
             });
-            target.ifPresent(work -> workLookup.readDiscussion(item.workspaceId(), integration.kind(), work));
+            target.ifPresent(work -> workLookup.readDiscussion(
+                    item.workspaceId(), integration.connectionId(), integration.kind(), work));
         }
         return captureEach(pinned, List.of(request), preparation).getFirst();
+    }
+
+    /** The people of the pinned change, without a provider call or a copy of their work. */
+    public Optional<Set<PersonIdentity>> changeAuthors(ItemSnapshot pinned) {
+        if (!workCapture.readsCommits(pinned.item().kind())) return Optional.empty();
+        try {
+            return transactions.snapshot(() -> {
+                ScmWorkCapture.requireUnchanged(pinned, pinItem(pinned.item(), pinned.version()));
+                return workCapture.changeAuthors(pinned);
+            });
+        } catch (ItemCaptureException | GitOperationException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    /** Reads only the current pinned diff that this server's mirror already holds. */
+    public CaptureContribution captureChange(ItemSnapshot pinned, CaptureRequest request) {
+        if (!ScmWorkCapture.retains(pinned.item().kind())
+                || request.eventId() != null
+                || !request.sources().equals(Set.of(PullRequestContentSource.DIFF))) throw ScmItemAccess.invisible();
+        return captureEach(pinned, List.of(request), ScmCapturePreparation.fromMirror())
+                .getFirst();
     }
 
     /**
@@ -589,7 +618,9 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
         long repositoryId = Objects.requireNonNull(repository.getId());
         CapturedReferences.repository(repositoryId);
         personCopies.recordRepository(repositoryId);
-        var key = repositories.remote(holder.workspaceId(), repository).key();
+        var key = repositories
+                .remote(holder.workspaceId(), ScmItemAccess.connectionId(holder), repository)
+                .key();
         String sha = pinned.item().kind().equals(ScmItemEvents.FILE)
                 ? Objects.requireNonNull(pinned.version().baseVersion())
                 : pinned.version().value();
@@ -695,7 +726,7 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
     private WorkspaceConnectionRef authorize(ItemRef workItem, Repository repository) {
         ItemRef holder = items.parent(workItem, ScmItemEvents.REPOSITORY);
         if (!Objects.equals(holder.sourceId(), repository.getId())) throw ScmItemAccess.invisible();
-        return repositories.authorize(workItem.workspaceId(), repository);
+        return repositories.authorize(workItem.workspaceId(), ScmItemAccess.connectionId(workItem), repository);
     }
 
     private static String objectId(@Nullable String value) {

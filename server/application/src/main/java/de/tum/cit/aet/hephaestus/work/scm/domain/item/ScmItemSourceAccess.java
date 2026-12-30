@@ -277,7 +277,8 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         return facts.repository(Objects.requireNonNull(source.item().sourceId()))
                 .map(row -> {
                     // Monitoring or the connection can change between checks in the same batch.
-                    var grant = access.authorize(source.item().workspaceId(), row, facts.provider(row));
+                    var grant = access.authorize(
+                            source.item().workspaceId(), facts.connectionId(source.item()), row, facts.provider(row));
                     if (grant.connectionId() != facts.connectionId(source.item())) throw ScmItemAccess.invisible();
                     return new ItemReadRule.Repository(source, true);
                 });

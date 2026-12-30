@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
@@ -112,6 +113,8 @@ public class ScmItemAccess {
             if (removed.code() != ItemCaptureCode.ITEM_REMOVED) throw removed;
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent item has been removed", removed);
         }
+        if (!Objects.equals(parent.connectionId(), item.connectionId())
+                || !Objects.equals(parent.sourceTool(), item.sourceTool())) throw invisible();
         if (!parent.kind().equals(kind))
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Parent has the wrong kind");
         return parent;
@@ -164,6 +167,12 @@ public class ScmItemAccess {
         String prefix = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW) ? "Review of " : "";
         String label = number == null ? title : prefix + manifest.nativeNumber(kind, number);
         return new ItemLabel(id, label, prefix + title, noun, number, container, url, provider);
+    }
+
+    static long connectionId(ItemRef item) {
+        Long id = item.connectionId();
+        if (id == null) throw invisible();
+        return id;
     }
 
     static ItemCaptureException invisible() {

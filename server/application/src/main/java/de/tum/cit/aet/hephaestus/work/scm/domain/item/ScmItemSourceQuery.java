@@ -25,8 +25,8 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
     record IssueItem(long id, String tool) {}
 
     @Query(
-            value =
-                    "SELECT workspace_id AS workspaceId,id AS itemId FROM item WHERE kind=:kind AND source_id=:sourceId",
+            value = "SELECT workspace_id AS workspaceId,id AS itemId FROM item WHERE kind=:kind AND"
+                    + " source_id=:sourceId",
             nativeQuery = true)
     List<WorkspaceItem> deletedItems(@Param("kind") String kind, @Param("sourceId") long sourceId);
 
@@ -37,11 +37,12 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
             AND monitor_covers_repository(pm.workspaceId, pm.connectionId, pm.nativeId, pm.providerId, p.repository.nativeId, p.repository.providerId) = true
         JOIN RepositoryToMonitor im ON im.nameWithOwner = i.repository.nameWithOwner
             AND monitor_covers_repository(im.workspaceId, im.connectionId, im.nativeId, im.providerId, i.repository.nativeId, i.repository.providerId) = true
-        WHERE pm.workspaceId = :workspaceId AND im.workspaceId = :workspaceId
+        WHERE pm.workspaceId = :workspaceId AND im.workspaceId = :workspaceId AND pm.connectionId=im.connectionId AND pm.connectionId=:connectionId
           AND i.id = :issueId AND p.deletedAt IS NULL AND i.deletedAt IS NULL
         ORDER BY p.repository.id, p.id
         """)
-    List<LinkedWork> closingPullRequests(@Param("workspaceId") long workspaceId, @Param("issueId") long issueId);
+    List<LinkedWork> closingPullRequests(
+            @Param("workspaceId") long workspaceId, long connectionId, @Param("issueId") long issueId);
 
     /**
      * The workspaces that monitor this repository, or {@code workspaceId} alone if it does. Their monitors stay until the
@@ -49,7 +50,7 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
      * committed before is not in the answer. NOWAIT, because a removal that runs now can wait for a row of the caller.
      */
     @Query(value = """
-        SELECT m.workspace_id FROM repository_to_monitor m
+        SELECT m.workspace_id AS workspaceId, m.connection_id AS connectionId FROM repository_to_monitor m
         JOIN (SELECT s.workspace_id, s.connection_id, r.provider_id, r.native_id, r.name_with_owner
               FROM repository r JOIN workspace_source_provider s ON s.provider_id=r.provider_id
               WHERE r.id=:repositoryId AND s.sync_problem IS NULL) source
@@ -59,8 +60,10 @@ public interface ScmItemSourceQuery extends Repository<Issue, Long> {
         ORDER BY m.workspace_id, m.native_id, m.id FOR KEY SHARE OF m NOWAIT
         """, nativeQuery = true)
     @Transactional(propagation = Propagation.MANDATORY)
-    List<Long> claimMonitoringWorkspaces(
+    List<Import> claimMonitoringWorkspaces(
             @Param("repositoryId") long repositoryId, @Param("workspaceId") @Nullable Long workspaceId);
+
+    record Import(long workspaceId, long connectionId) {}
 
     interface LinkedWork {
         long getSourceId();

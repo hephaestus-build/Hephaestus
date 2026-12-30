@@ -181,7 +181,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
         GitTestFixtures.disableSigning(upstream.getRepository());
 
         credentials = mock(GitCredentials.class);
-        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(SERVER_URL + "/")))
+        when(credentials.find(anyLong(), anyLong(), eq(IntegrationKind.GITLAB), startsWith(SERVER_URL + "/")))
                 .thenReturn(Optional.of(CREDENTIAL));
         var properties = new GitRepositoryProperties(true, 1, 1024 * 1024, 1L << 40);
         var locks = new GitRepositoryLockManager();
@@ -242,7 +242,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldFetchNothingWhenTheConnectionGivesNoCredential() {
-        when(credentials.find(anyLong(), any(), anyString())).thenReturn(Optional.empty());
+        when(credentials.find(anyLong(), anyLong(), any(), anyString())).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))
                 .isInstanceOf(RepositoryCheckoutException.class)

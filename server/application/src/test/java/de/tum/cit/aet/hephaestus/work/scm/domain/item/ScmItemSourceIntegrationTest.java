@@ -467,10 +467,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 connections, workspace, fixture.provider().getServerUrl());
         long replacement = WorkspaceTestFixtures.sourceId(id);
         jdbc.update("""
-                UPDATE repository_to_monitor SET connection_id=?, proof_connection_id=NULL,
-                    proof_access_generation=NULL, public_observation_at=NULL, repository_visibility_confirmed_at=NULL
-                WHERE workspace_id=?
-                """, replacement, id);
+            UPDATE repository_to_monitor SET connection_id=?, proof_connection_id=NULL,
+                proof_access_generation=NULL, public_observation_at=NULL, repository_visibility_confirmed_at=NULL
+            WHERE workspace_id=?
+            """, replacement, id);
         confirmPublic(id);
         var current = writer.importRoot(registration, replacement);
         assertThat(references.references(id, 73L, List.of(unbound, previous, current)))
@@ -481,7 +481,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private void confirmPublic(long workspace) {
         jdbc.update(
-                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(), public_observation_at=now(), "
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at=now(),"
+                        + " public_observation_at=now(), "
                         + WorkspaceTestFixtures.WITH_CURRENT_ACCESS + " WHERE workspace_id=?",
                 workspace);
     }
@@ -1098,7 +1099,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         assertThat(jdbc.queryForList(
-                        "SELECT item_version || '|' || found_by FROM item_event WHERE workspace_id=? AND item_id=? AND name=?",
+                        "SELECT item_version || '|' || found_by FROM item_event WHERE workspace_id=? AND item_id=? AND"
+                                + " name=?",
                         String.class,
                         item.workspaceId(),
                         item.itemId(),
@@ -1574,7 +1576,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                    "UPDATE review_item SET detail=coalesce(detail,'{}'::jsonb)||CAST(? AS jsonb) WHERE workspace_id=?"
+                            + " AND (workspace_id,review_id,practice_id,item_id)=(SELECT"
+                            + " workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                     complete,
                     result.getWorkspaceId(),
                     result.getId());
@@ -1759,13 +1763,17 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         retainCustody(result, copy(fixture, maker).withMadeChange(true));
         // The receipt of the capture is emptied before the result goes.
         jdbc.update(
-                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND"
+                        + " (workspace_id,review_id,practice_id,item_id)=(SELECT"
+                        + " workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 resultData.job(result),
                 result.getWorkspaceId(),
                 result.getId());
         jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " SELECT gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE (workspace_id,review_id,practice_id,item_id)=(SELECT workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) SELECT"
+                        + " gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE"
+                        + " (workspace_id,review_id,practice_id,item_id)=(SELECT"
+                        + " workspace_id,review_id,practice_id,item_id FROM result WHERE id=?)",
                 result.getId());
         assertThat(deliverable(result)).isTrue();
         assertThat(standing(result)).isTrue();
@@ -2085,8 +2093,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
-                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,sourceKind}',to_jsonb(CAST(? AS text))),"
-                            + "source_kinds=ARRAY[CAST(? AS text)] WHERE workspace_id=? AND id=?",
+                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,sourceKind}',to_jsonb(CAST(? AS"
+                            + " text))),source_kinds=ARRAY[CAST(? AS text)] WHERE workspace_id=? AND id=?",
                     kind.value(),
                     kind.value(),
                     result.getWorkspaceId(),
@@ -2265,7 +2273,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(fixture.repository().getNameWithOwner() + "#" + issue.getNumber());
 
         monitorService.removeRepositoryFromMonitor(
-                fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
+                fixture.workspace().getWorkspaceSlug(),
+                WorkspaceTestFixtures.sourceId(fixture.workspace().getId()),
+                fixture.repository().getNameWithOwner());
 
         assertThat(monitored.repositories(workspaceId)).doesNotContainKey(holder.itemId());
         assertThatThrownBy(() -> sources.pin(item, null))
@@ -2281,13 +2291,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
                 .hasValueSatisfying(kept -> assertThat(kept.getRemovedAt()).isNull());
 
-        var stopped = stoppedProjects.getStoppedProjects(workspaceId);
+        var stopped = stoppedProjects.getStoppedProjects(workspaceId, WorkspaceTestFixtures.sourceId(workspaceId));
         assertThat(stopped)
                 .singleElement()
                 .satisfies(
                         project -> assertThat(project.repositoryItemId()).isEqualTo(String.valueOf(holder.itemId())));
         stoppedProjects.removeStoppedProject(
-                workspaceId, holder.itemId(), stopped.getFirst().stopReceipt());
+                workspaceId,
+                WorkspaceTestFixtures.sourceId(workspaceId),
+                holder.itemId(),
+                stopped.getFirst().stopReceipt());
 
         assertThat(itemRows.findByIdAndWorkspaceId(holder.itemId(), workspaceId))
                 .hasValueSatisfying(
@@ -2562,8 +2575,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private List<Map<String, @Nullable Object>> sourcePublications(ItemRef item) {
         return jdbc.queryForList(
-                "SELECT id,status FROM event_publication WHERE event_type=?"
-                        + " AND (serialized_event::jsonb->>'workspaceId')::bigint=? AND (serialized_event::jsonb->>'itemId')::bigint=?",
+                "SELECT id,status FROM event_publication WHERE event_type=? AND"
+                        + " (serialized_event::jsonb->>'workspaceId')::bigint=? AND"
+                        + " (serialized_event::jsonb->>'itemId')::bigint=?",
                 ItemSourceObserved.class.getName(),
                 item.workspaceId(),
                 item.itemId());
@@ -2595,9 +2609,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     ScmEventPayload.IssueData.from(linked), Set.of("title"), progressContext(issueOwner, type)));
         });
 
-        assertThat(sourceQuery.closingPullRequests(issueOwner.workspace().getId(), issue.getId()))
+        assertThat(sourceQuery.closingPullRequests(
+                        issueOwner.workspace().getId(),
+                        WorkspaceTestFixtures.sourceId(issueOwner.workspace().getId()),
+                        issue.getId()))
                 .isEmpty();
-        assertThat(sourceQuery.closingPullRequests(pullOwner.workspace().getId(), issue.getId()))
+        assertThat(sourceQuery.closingPullRequests(
+                        pullOwner.workspace().getId(),
+                        WorkspaceTestFixtures.sourceId(pullOwner.workspace().getId()),
+                        issue.getId()))
                 .isEmpty();
         assertThat(jdbc.queryForList(
                         """
@@ -2635,7 +2655,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
-                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND name=?",
+                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND"
+                                        + " name=?",
                                 Boolean.class,
                                 item.workspaceId(),
                                 item.itemId(),
@@ -2665,7 +2686,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
-                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND name=?",
+                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND"
+                                        + " name=?",
                                 Boolean.class,
                                 pull.workspaceId(),
                                 pull.itemId(),
@@ -2693,7 +2715,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForObject(
-                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND name=?",
+                                "SELECT state = 'EXPIRED' FROM review_occasion WHERE workspace_id=? AND item_id=? AND"
+                                        + " name=?",
                                 Boolean.class,
                                 setup.item().workspaceId(),
                                 setup.item().itemId(),
@@ -3395,9 +3418,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(jdbc.queryForList("""
-                SELECT p->>'subject' FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') p
-                WHERE c.job_id=? AND c.state='READY'
-                """, String.class, job.getId()))
+            SELECT p->>'subject' FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') p
+            WHERE c.job_id=? AND c.state='READY'
+            """, String.class, job.getId()))
                 .containsExactlyInAnyOrder(
                         Long.toString(fixture.author().getNativeId()),
                         Long.toString(committer.getNativeId()),
