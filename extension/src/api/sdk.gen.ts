@@ -7879,6 +7879,25 @@ export const countWorkspaceConfigAuditEvents = <ThrowOnError extends boolean = f
 		...options,
 	});
 
+export const listConnectedTools = <ThrowOnError extends boolean = false>(
+	options: Options<ListConnectedToolsData, ThrowOnError>,
+): RequestResult<ListConnectedToolsResponses, ListConnectedToolsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListConnectedToolsResponses,
+		ListConnectedToolsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connected-tools",
+		...options,
+	});
+
 export const list = <ThrowOnError extends boolean = false>(
 	options: Options<ListData, ThrowOnError>,
 ): RequestResult<ListResponses, ListErrors, ThrowOnError> =>
@@ -9479,25 +9498,6 @@ export const saveNote = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-export const listConnectedTools = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectedToolsData, ThrowOnError>,
-): RequestResult<ListConnectedToolsResponses, ListConnectedToolsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListConnectedToolsResponses,
-		ListConnectedToolsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/mentor/tools",
-		...options,
 	});
 
 /**
