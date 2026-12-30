@@ -17,6 +17,8 @@ export interface Diff {
 	linkSide?: "OLD" | "NEW";
 	location?: string;
 	selection?: Selection;
+	/** Facts about the file at the end of its bar, such as its status and its line counts. */
+	meta?: ReactNode;
 }
 
 // A suggestion can supply the start lines. Other excerpts need a hunk header before we number them.
@@ -171,6 +173,7 @@ export function GitLabDiff({
 						</>
 					)}
 					{!children && validRange(selection) && <GitLabLineRange selection={selection} />}
+					{diff.meta}
 				</div>
 			)}
 			{children ? renderLines(lines.slice(0, split)) : annotatedLines()}

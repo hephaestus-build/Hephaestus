@@ -95,9 +95,6 @@ export interface NativeActivity {
 	decisive: boolean;
 }
 
-/** Code hosts put the review between the request summary and the conversation. */
-export type ItemContent = ReactElement | ((afterSummary: ReactElement) => ReactElement);
-
 export interface ItemLinks {
 	partLink?: (anchor: string) => ReactElement;
 	resultLink?: (id: string) => ReactElement;
@@ -128,8 +125,6 @@ export interface Artwork {
 		| {
 				renderItem?: (parts: ItemParts) => ReactElement;
 				renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
-				content?: ItemContent;
-				sidebar?: ReactElement;
 				historyDetails?: ReactElement;
 				discussions?: WorkDiscussions;
 				shownCommit?: string;

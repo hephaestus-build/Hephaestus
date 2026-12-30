@@ -31,14 +31,3 @@ export function sidebarParts(detail: GitLabDetail) {
 		report: request && testReport?.sha === headSha ? testReport : undefined,
 	};
 }
-
-export function hasSidebar(detail: GitLabDetail) {
-	const { reviewers, labels, jobs, latestCommit, report } = sidebarParts(detail);
-	return (
-		reviewers.length > 0 ||
-		labels.length > 0 ||
-		jobs !== undefined ||
-		latestCommit !== undefined ||
-		report !== undefined
-	);
-}

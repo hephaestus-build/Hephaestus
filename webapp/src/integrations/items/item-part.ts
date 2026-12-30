@@ -67,7 +67,7 @@ export function boardPart(anchor: string, figma: FigJamDetail) {
 			}
 		}
 	}
-	return;
+	return undefined;
 }
 
 export function partLabel(anchor: string, response: GetWorkItemResponse): string | null {

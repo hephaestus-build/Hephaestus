@@ -43,6 +43,7 @@ const meta = preview.meta({
 		links: <p>Closes #41</p>,
 		history: <p>Casey Park approved these changes</p>,
 		open: <a href={reference.url}>Open in GitHub</a>,
+		partLink: (anchor) => <a href={`#${anchor}`} />,
 	},
 	parameters: { layout: "padded" },
 });
@@ -90,6 +91,13 @@ export const PullRequest = meta.story({
 			/src.*route-editor.*route\.ts.*route\.test\.ts.*trim-stops\.ts.*save\(stops\);.*Can we save an empty route/u,
 		);
 		await expect(within(files).getByText("Unresolved")).toBeVisible();
+		await expect(
+			within(files).getByRole("link", { name: "src/route-editor/route.ts" }),
+		).toHaveAttribute("href", "#file:src/route-editor/route.ts");
+		await expect(within(files).getByRole("link", { name: /^24/u })).toHaveAttribute(
+			"href",
+			"https://git.example.org/atlas/web/pull/18/files#routeR24",
+		);
 	},
 });
 

@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-Open a finding from a review to see it beside the changed line in a pull request or merge request. On wide screens, you can read the work with its details and related items beside it.
+Read a pull request, merge request, thread, document or board in the order you know from its tool. Follow a finding to the line, message, passage or board section it refers to. If the exact location is unavailable, the review keeps the available evidence.
