@@ -1,8 +1,8 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
-import { Mark } from "@/integrations/slack/components/Mark";
 import { formatTime } from "@/lib/dates";
 import { people } from "./people";
+import { tool } from "./tool";
 
 export const activityNouns = {
 	CREATED: { one: "first message", many: "first messages" },
@@ -10,6 +10,7 @@ export const activityNouns = {
 };
 
 export const adapter = {
+	...tool,
 	people,
 	partLabel(anchor, { discussion }) {
 		const message = discussion?.messages.find(({ ts }) => anchor === `message:${ts}`);
@@ -32,13 +33,8 @@ export const adapter = {
 		},
 	],
 	activityNouns: new Map(Object.entries(activityNouns)),
-	provider: "SLACK",
-	publicHost: "slack.com",
 	scopeKind: "chat.channel",
 	places: "Channels",
-	name: "Slack",
-	mark: Mark,
-	order: 2,
 	artwork: async (): Promise<Artwork> => {
 		const { adapter: artwork } = await import("./artwork");
 		return artwork;

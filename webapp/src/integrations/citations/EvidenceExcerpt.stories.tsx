@@ -7,7 +7,8 @@ import { ReviewFrame } from "@/stories/ReviewFrame";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { BoardSelection } from "./BoardSelection";
-import { EvidenceExcerpt, ReviewedItem } from "./EvidenceFrame";
+import { ReviewedItem } from "./evidence-scope";
+import { EvidenceExcerpt } from "./EvidenceFrame";
 import { FindingTargets, FindingTarget } from "./FindingTarget";
 import {
 	board,

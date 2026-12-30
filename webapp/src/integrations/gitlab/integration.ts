@@ -1,11 +1,11 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
-import { Mark } from "@/integrations/gitlab/components/Mark";
 import { filePartLabel } from "@/integrations/items/file-part";
 import { columns } from "@/integrations/items/work-columns";
 import { people } from "./people";
-import { mergeRequest, project, group } from "./vocabulary";
+import { tool } from "./tool";
 
 export const adapter = {
+	...tool,
 	people,
 	reviewSections: {
 		requests: "Review requested",
@@ -50,18 +50,8 @@ export const adapter = {
 			],
 		},
 	],
-	provider: "GITLAB",
-	publicHost: "gitlab.com",
 	scopeKind: "scm.project",
 	places: "Projects",
-	name: "GitLab",
-	mark: Mark,
-	nouns: new Map([
-		["scm.team", group],
-		["scm.pull_request", mergeRequest],
-		["scm.repository", project],
-	]),
-	order: 1,
 	artwork: async (): Promise<Artwork> => {
 		const { adapter: artwork } = await import("./artwork");
 		return artwork;

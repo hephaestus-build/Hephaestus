@@ -31,7 +31,8 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
-import { ItemReference, RefGroup, ItemScope } from "@/integrations/items/ItemReference";
+import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { formatDayTime, formatTime, formatWeekdayDay } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";

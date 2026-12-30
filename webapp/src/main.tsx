@@ -15,6 +15,8 @@ import { installEarlyRouteCode } from "@/runtime/route-code";
 import { useUpdateNotice } from "@/runtime/use-update-notice";
 
 import "./styles.css";
+// oxlint-disable-next-line import/no-unassigned-import -- Most pages draw a table. With the first load, no page fetches it again.
+import "@/components/ui/table";
 
 import { applyStateChangingHeaders } from "@/runtime/auth/auth-client";
 import { useAuth } from "@/runtime/auth/AuthContext";
