@@ -78,6 +78,35 @@ function extent(items: WaterfallData): [number, number] | undefined {
 	return Number.isFinite(start) ? [start, end] : undefined;
 }
 
+/** Steps of a time axis in milliseconds, each round on a clock. */
+const CLOCK_STEPS = [
+	1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10_800, 21_600, 43_200,
+].map((seconds) => seconds * 1000);
+const DAY = 86_400_000;
+
+/**
+ * At most `max` times of the range, at a step that is round on a clock. UI SDK's own ticks are
+ * round in the decimal system, so from a minute on they fall on times such as 100 s.
+ */
+function clockTicks([from, to]: readonly [number, number], max: number): number[] {
+	const least = (to - from) / max;
+	if (!(least > 0)) {
+		return [];
+	}
+	const power = 10 ** Math.floor(Math.log10(least));
+	const step =
+		least < 1000
+			? [1, 2, 5, 10].map((factor) => factor * power).find((size) => size > least)
+			: CLOCK_STEPS.find((size) => size > least);
+	const size = step ?? Math.floor(least / DAY + 1) * DAY;
+	const ticks: number[] = [];
+	// A tick at the end of the range has no room for its label.
+	for (let time = Math.ceil(from / size) * size; time <= to - size / 4; time += size) {
+		ticks.push(time);
+	}
+	return ticks;
+}
+
 const barLabel: NonNullable<ComponentProps<typeof Root>["getBarLabel"]> = (
 	item: WaterfallSpan,
 	{ start, duration },
@@ -138,18 +167,16 @@ function Waterfall({
 				<WaterfallColumnHeader className="ps-1">{spanLabel}</WaterfallColumnHeader>
 				<WaterfallColumnHeader className="min-w-0">
 					<span className="@xl/waterfall:sr-only">Time</span>
-					<WaterfallAxis maxTicks={5} className="relative hidden h-4 @xl/waterfall:block">
-						{({ ticks }) =>
-							ticks.map(({ time, label }) => (
-								<WaterfallTick
-									key={time}
-									time={time}
-									className="absolute start-(--waterfall-tick) border-s ps-1 whitespace-nowrap"
-								>
-									{label}
-								</WaterfallTick>
-							))
-						}
+					<WaterfallAxis className="relative hidden h-4 @xl/waterfall:block">
+						{clockTicks(shown ?? [0, 0], 5).map((time) => (
+							<WaterfallTick
+								key={time}
+								time={time}
+								className="absolute start-(--waterfall-tick) border-s ps-1 whitespace-nowrap"
+							>
+								{duration(time)}
+							</WaterfallTick>
+						))}
 					</WaterfallAxis>
 				</WaterfallColumnHeader>
 				<WaterfallColumnHeader className="pe-1 text-end wrap-anywhere">
