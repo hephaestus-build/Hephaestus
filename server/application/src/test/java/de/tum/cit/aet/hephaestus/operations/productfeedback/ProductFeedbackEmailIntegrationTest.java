@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestCo
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;

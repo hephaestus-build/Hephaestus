@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.IssueErasure;
-import de.tum.cit.aet.hephaestus.operations.productfeedback.ReportDeletion;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.ReportIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;

@@ -37,7 +37,9 @@ interface DraftReportRepository extends Repository<LlmUsageEvent, UUID>, ReportD
 
     @NativeQuery("""
             SELECT count(*) FROM (
-                SELECT id FROM llm_usage_event WHERE run_id = ANY(:runs) ORDER BY id FOR UPDATE
+                SELECT id FROM llm_usage_event
+                WHERE workspace_id IS NULL AND run_id = ANY(:runs)
+                ORDER BY id FOR UPDATE
             ) held
             """)
     long lockCalls(@Param("runs") UUID[] runs);

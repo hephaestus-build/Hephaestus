@@ -1,11 +1,15 @@
-package de.tum.cit.aet.hephaestus.operations.productfeedback;
+package de.tum.cit.aet.hephaestus.operations.productfeedback.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.aimodels.contract.ReportDraftCleanup;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.IssueErasure;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.ProductFeedbackConsentRepository;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
@@ -22,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class ReportDeletion implements AccountAbsorptionContributor {
+    private static final RowMapper<UUID> REPORT_ID = (rs, row) -> Objects.requireNonNull(rs.getObject(1, UUID.class));
+
     private final IssueErasure issues;
     private final ReportDraftCleanup drafts;
     private final JdbcClient jdbc;
@@ -42,15 +48,15 @@ public class ReportDeletion implements AccountAbsorptionContributor {
         issues.ofAccount(accountId);
         deleteLocked(jdbc.sql("SELECT id FROM product_feedback WHERE account_id = ? ORDER BY id FOR UPDATE")
                 .param(accountId)
-                .query(UUID.class)
+                .query(REPORT_ID)
                 .list());
     }
 
-    void ofWorkspace(long workspaceId) {
+    public void ofWorkspace(long workspaceId) {
         issues.ofWorkspace(workspaceId);
         deleteLocked(jdbc.sql("SELECT id FROM product_feedback WHERE workspace_id = ? ORDER BY id FOR UPDATE")
                 .param(workspaceId)
-                .query(UUID.class)
+                .query(REPORT_ID)
                 .list());
     }
 
@@ -62,11 +68,11 @@ public class ReportDeletion implements AccountAbsorptionContributor {
                         WHERE feedback_id = ANY(?) ORDER BY feedback_id FOR UPDATE
                         """)
                 .param(new SqlArrayValue("uuid", ids.toArray()))
-                .query(UUID.class)
+                .query(REPORT_ID)
                 .list();
         return deleteLocked(jdbc.sql("SELECT id FROM product_feedback WHERE id = ANY(?) ORDER BY id FOR UPDATE")
                 .param(new SqlArrayValue("uuid", ids.toArray()))
-                .query(UUID.class)
+                .query(REPORT_ID)
                 .list());
     }
 

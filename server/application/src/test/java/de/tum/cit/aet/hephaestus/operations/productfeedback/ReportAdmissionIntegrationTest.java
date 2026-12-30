@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCal
 import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ProductfeedbackPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -438,6 +440,22 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     @Test
+    void shouldSettleAnOpenDraftBeforeDeletingItsPersonalSpace() {
+        long model = draftingModel();
+        long space = PersonalSpaceFixtures.insert(jdbc, author);
+        UUID report = send(workspaces.findById(space).orElseThrow(), false);
+        UUID call = draftCall(report, model).open();
+        var opened = usage(call);
+        assertThat(opened).containsEntry("call_state", "OPEN").containsEntry("source_id", report);
+        assertThat(opened.get("run_id")).isNotNull();
+
+        transactions.executeWithoutResult(status -> lifecycle.erasePersonalSpace(author));
+
+        assertThat(workspaces.existsById(space)).isFalse();
+        assertSettled(report, call);
+    }
+
+    @Test
     void shouldRefuseTheCallThatWaitedForWorkspacePurge() {
         long model = draftingModel();
         Workspace workspace = workspaceOfAuthor();
@@ -476,7 +494,10 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 .containsEntry("measurement_verification", "VERIFIED")
                 .containsEntry("run_id", null)
                 .doesNotContainEntry("source_id", report);
-        assertThat(jdbc.queryForObject("SELECT cost_usd FROM llm_usage_event WHERE id = ?", BigDecimal.class, call))
+        assertThat(jdbc.queryForObject(
+                        "SELECT cost_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
+                        BigDecimal.class,
+                        call))
                 .isEqualByComparingTo("0.000036");
     }
 
@@ -489,23 +510,23 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         UUID call = draftCall(report, model).open();
         var bound = usage(call).get("cost_bound_usd");
         jdbc.update("""
-                INSERT INTO agent_run(id, kind, band, concurrency_key, deadline)
-                VALUES (gen_random_uuid(), 'DRAFT_REPORT', 'BACKGROUND', ?, now() + interval '1 hour')
+                INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, deadline)
+                VALUES (gen_random_uuid(), NULL, 'DRAFT_REPORT', 'BACKGROUND', ?, now() + interval '1 hour')
                 """, new ProductFeedbackDrafts.Subject(report, 2).key());
         UUID settled = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, model_kind,
+                INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt, model_kind,
                     funding_source, call_state, initial_pricing_state, pricing_state, cost_usd, occurred_at, started_at)
-                VALUES (?, 'REPORT_DRAFT', 'PRODUCT_FEEDBACK_DRAFT', ?, 2, 'CHAT', 'INSTANCE', 'SETTLED',
+                VALUES (?, NULL, 'REPORT_DRAFT', 'PRODUCT_FEEDBACK_DRAFT', ?, 2, 'CHAT', 'INSTANCE', 'SETTLED',
                         'PRICED', 'PRICED', 0.15, now(), now())
                 """, settled, report);
         var previous = usage(settled);
         UUID probe = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, model_kind,
+                INSERT INTO llm_usage_event(id, workspace_id, job_type, source_type, source_id, source_attempt, model_kind,
                     funding_source, settle_after, call_state, initial_pricing_state, pricing_state, cost_usd,
                     occurred_at, started_at)
-                VALUES (?, 'PROBE', 'PROBE', ?, 0, 'CHAT', 'INSTANCE', now(), 'ENDED', 'PRICED', 'PRICED', 1, now(), now())
+                VALUES (?, NULL, 'PROBE', 'PROBE', ?, 0, 'CHAT', 'INSTANCE', now(), 'ENDED', 'PRICED', 'PRICED', 1, now(), now())
                 """, probe, report);
         var originalProbe = usage(probe);
         sentAMinuteAgo();
@@ -548,7 +569,10 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
 
         assertThat(usage(call)).isEqualTo(before);
         assertThat(left()).containsEntry("reports", 1L).containsEntry("filings", 1L);
-        assertThat(jdbc.queryForObject("SELECT id FROM agent_run WHERE id = ?", UUID.class, before.get("run_id")))
+        assertThat(jdbc.queryForObject(
+                        "SELECT id FROM agent_run WHERE workspace_id IS NULL AND id = ?",
+                        UUID.class,
+                        before.get("run_id")))
                 .isEqualTo(before.get("run_id"));
         accountStep();
         assertSettled(report, call);
@@ -598,7 +622,10 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(met.first()).isEqualTo(2L);
         assertThat(met.second()).isEqualTo("ENDED");
         assertThat(usage(call)).containsEntry("run_id", null).containsEntry("source_id", detached.get("source_id"));
-        assertThat(jdbc.queryForObject("SELECT cost_usd FROM llm_usage_event WHERE id = ?", BigDecimal.class, call))
+        assertThat(jdbc.queryForObject(
+                        "SELECT cost_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
+                        BigDecimal.class,
+                        call))
                 .isEqualByComparingTo("0.000036");
         assertSettled(second, other);
     }
@@ -658,7 +685,7 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
     }
 
     private Map<String, @Nullable Object> usage(UUID call) {
-        return jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE id = ?", call);
+        return jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", call);
     }
 
     private void assertSettled(UUID report, UUID call) {
@@ -672,7 +699,9 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
                 .containsEntry("run_id", null)
                 .doesNotContainEntry("source_id", report);
         assertThat(jdbc.queryForObject(
-                        "SELECT cost_bound_usd FROM llm_usage_event WHERE id = ?", BigDecimal.class, call))
+                        "SELECT cost_bound_usd FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?",
+                        BigDecimal.class,
+                        call))
                 .isPositive();
     }
 
@@ -680,14 +709,15 @@ class ReportAdmissionIntegrationTest extends AbstractProductFeedbackFilingIntegr
         assertThat(jdbc.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, report))
                 .isEmpty();
         assertThat(jdbc.queryForList(
-                        "SELECT id FROM agent_run WHERE kind = 'DRAFT_REPORT' AND split_part(concurrency_key, ':', 2) = ?",
+                        "SELECT id FROM agent_run WHERE workspace_id IS NULL AND kind = 'DRAFT_REPORT' AND split_part(concurrency_key, ':', 2) = ?",
                         UUID.class,
                         report.toString()))
                 .isEmpty();
     }
 
     private @Nullable String callState(UUID call) {
-        return jdbc.queryForObject("SELECT call_state FROM llm_usage_event WHERE id = ?", String.class, call);
+        return jdbc.queryForObject(
+                "SELECT call_state FROM llm_usage_event WHERE workspace_id IS NULL AND id = ?", String.class, call);
     }
 
     /** The first model call of the report's draft. A sandbox already holds the run. */

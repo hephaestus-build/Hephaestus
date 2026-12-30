@@ -137,6 +137,18 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
         }
 
         if (!privateRows) {
+            // A report must go through draft cleanup before either owner can be deleted.
+            if (relation.equals("public.product_feedback")) {
+                var owners = jdbc.queryForList("""
+                        SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                        WHERE conrelid = to_regclass(?) AND contype = 'f' AND confdeltype NOT IN ('c','n')
+                        """, String.class, relation);
+                assertThat(owners)
+                        .containsExactlyInAnyOrder(
+                                "FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE RESTRICT",
+                                "FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE RESTRICT");
+                return;
+            }
             // The queue and audit rows predate private runs. Only these shared references can block deletion.
             var blocking = jdbc.queryForList("""
                     SELECT conname FROM pg_constraint WHERE conrelid = to_regclass(?) AND contype = 'f'

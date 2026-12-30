@@ -61,7 +61,7 @@ class PilotRoleCoverageTest extends HephaestusArchitectureTest {
             "operations.productfeedback.GitHubLogins",
             "operations.productfeedback.IssueErasure",
             "operations.productfeedback.ProductFeedbackMeters",
-            "operations.productfeedback.ReportDeletion",
+            "operations.productfeedback.adapter.ReportDeletion",
             "operations.productfeedback.ReportIssues",
             // The change log and the privacy journal, fences and restrictions that writers in every role pass.
             "accounts.auditlog.internal.ConfigAuditRecorder",
