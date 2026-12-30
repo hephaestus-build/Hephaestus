@@ -164,7 +164,13 @@ public class GitLabDiscussionSyncService {
                             var stored = RefusedReviewRetry.run(() -> admission.write(
                                     read,
                                     () -> processDiscussion(
-                                            discussionNode, pr, repository, providerId, scopeId, head)));
+                                            discussionNode,
+                                            pr,
+                                            repository,
+                                            providerId,
+                                            scopeId,
+                                            read.connection().connectionId(),
+                                            head)));
                             if (stored.isEmpty()) {
                                 notes.read = ScmDiscussionRead.of(Outcome.NOT_ADMITTED);
                                 continue;
@@ -385,9 +391,11 @@ public class GitLabDiscussionSyncService {
                 workspaceId, Objects.requireNonNull(repository.getId()), since);
     }
 
-    private static CommentRead commentRead(Map<String, Object> note, @Nullable String head) {
+    private static CommentRead commentRead(Map<String, Object> note, @Nullable String head, long connectionId) {
         return new CommentRead(
-                head, Boolean.FALSE.equals(note.get("internal")) && Boolean.FALSE.equals(note.get("system")));
+                head,
+                Boolean.FALSE.equals(note.get("internal")) && Boolean.FALSE.equals(note.get("system")),
+                connectionId);
     }
 
     /** A missing note limits evidence independently of the page that the read reached. */
@@ -564,6 +572,7 @@ public class GitLabDiscussionSyncService {
             Repository repository,
             Long providerId,
             Long scopeId,
+            long connectionId,
             @Nullable String head) {
         String discussionGlobalId = (String) discussionNode.get("id");
         if (discussionGlobalId == null) {
@@ -597,9 +606,19 @@ public class GitLabDiscussionSyncService {
 
         if (isDiffDiscussion) {
             return processDiffDiscussion(
-                    discussionNode, discussionGlobalId, resolved, noteNodes, pr, repository, providerId, scopeId, head);
+                    discussionNode,
+                    discussionGlobalId,
+                    resolved,
+                    noteNodes,
+                    pr,
+                    repository,
+                    providerId,
+                    scopeId,
+                    connectionId,
+                    head);
         } else {
-            return processGeneralDiscussion(discussionGlobalId, noteNodes, pr, repository, providerId, scopeId, head);
+            return processGeneralDiscussion(
+                    discussionGlobalId, noteNodes, pr, repository, providerId, scopeId, connectionId, head);
         }
     }
 
@@ -616,6 +635,7 @@ public class GitLabDiscussionSyncService {
             Repository repository,
             Long providerId,
             Long scopeId,
+            long connectionId,
             @Nullable String head) {
         int diffNotes = 0;
         int missed = 0;
@@ -723,8 +743,8 @@ public class GitLabDiscussionSyncService {
                     scopeId,
                     true,
                     authorId);
-            PullRequestReviewComment comment =
-                    reviewCommentProcessor.findOrCreateComment(noteData, commentContext, commentRead(noteNode, head));
+            PullRequestReviewComment comment = reviewCommentProcessor.findOrCreateComment(
+                    noteData, commentContext, commentRead(noteNode, head, connectionId));
 
             if (comment != null) {
                 diffNotes++;
@@ -786,6 +806,7 @@ public class GitLabDiscussionSyncService {
             Repository repository,
             Long providerId,
             Long scopeId,
+            long connectionId,
             @Nullable String head) {
         int generalNotes = 0;
         int missed = 0;
@@ -828,7 +849,12 @@ public class GitLabDiscussionSyncService {
                                 : null);
 
                 if (issueCommentProcessor.processFromSync(
-                                syncData, pr, providerId, scopeId, discussionGlobalId, commentRead(noteNode, head))
+                                syncData,
+                                pr,
+                                providerId,
+                                scopeId,
+                                discussionGlobalId,
+                                commentRead(noteNode, head, connectionId))
                         != null) {
                     generalNotes++;
                 } else if (!issueCommentProcessor.isErasedAuthor(syncData, providerId)

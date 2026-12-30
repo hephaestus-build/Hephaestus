@@ -202,7 +202,8 @@ public class GitHubIssueCommentSyncService {
             pageCount++;
             if (pageCount >= MAX_PAGINATION_PAGES) {
                 log.warn(
-                        "Reached maximum pagination limit for remaining comment sync: repoName={}, issueNumber={}, limit={}",
+                        "Reached maximum pagination limit for remaining comment sync: repoName={}, issueNumber={},"
+                                + " limit={}",
                         safeNameWithOwner,
                         issue.getNumber(),
                         MAX_PAGINATION_PAGES);
@@ -222,7 +223,8 @@ public class GitHubIssueCommentSyncService {
                 if (response == null || !response.isValid()) {
                     if (isNotFoundError(response, parentPath)) {
                         log.debug(
-                                "Skipped remaining comment sync: reason=issueDeletedFromGitHub, repoName={}, issueNumber={}",
+                                "Skipped remaining comment sync: reason=issueDeletedFromGitHub, repoName={},"
+                                        + " issueNumber={}",
                                 safeNameWithOwner,
                                 issue.getNumber());
                         deletedFromGitHub = true;
@@ -279,7 +281,9 @@ public class GitHubIssueCommentSyncService {
                 if (isPullRequest) {
                     var head = response.field(parentPath + ".headRefOid");
                     read = new CommentRead(
-                            head.getErrors().isEmpty() && head.getValue() instanceof String sha ? sha : null, true);
+                            head.getErrors().isEmpty() && head.getValue() instanceof String sha ? sha : null,
+                            true,
+                            grant.connection().connectionId());
                 }
                 for (var node : connection.getNodes()) fetched.add(new FetchedComment(node, read));
 
@@ -290,7 +294,8 @@ public class GitHubIssueCommentSyncService {
             } catch (FieldAccessException e) {
                 if (isNotFoundError(e.getResponse(), parentPath)) {
                     log.debug(
-                            "Skipped remaining comment sync: reason=issueDeletedFromGitHub, repoName={}, issueNumber={}",
+                            "Skipped remaining comment sync: reason=issueDeletedFromGitHub, repoName={},"
+                                    + " issueNumber={}",
                             safeNameWithOwner,
                             issue.getNumber());
                     deletedFromGitHub = true;

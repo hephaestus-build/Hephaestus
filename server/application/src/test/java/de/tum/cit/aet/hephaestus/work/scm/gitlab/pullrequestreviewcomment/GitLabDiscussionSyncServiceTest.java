@@ -329,7 +329,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(discussionPage(List.of(discussion("a1", general), discussion("a2", diff)), false));
         when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
-        var unknown = new CommentRead("b".repeat(40), false);
+        var unknown = new CommentRead("b".repeat(40), false, 1L);
         verify(issueCommentProcessor).processFromSync(any(), any(), any(), any(), any(), eq(unknown));
         verify(reviewCommentProcessor).findOrCreateComment(any(), any(), eq(unknown));
     }

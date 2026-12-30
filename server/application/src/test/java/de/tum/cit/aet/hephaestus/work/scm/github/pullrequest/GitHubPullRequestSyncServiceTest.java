@@ -407,7 +407,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
-            verify(issueCommentProcessor).process(any(), eq(PR_NUMBER), any(), eq(new CommentRead(head, true)));
+            verify(issueCommentProcessor).process(any(), eq(PR_NUMBER), any(), eq(new CommentRead(head, true, 1L)));
             verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "next");
         }
 

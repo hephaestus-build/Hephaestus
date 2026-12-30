@@ -129,6 +129,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 return Outcome.NOT_ADMITTED;
             var outcome = storeDiscussion(
                     workspaceId,
+                    connectionId,
                     current,
                     messages,
                     submitted,
@@ -150,12 +151,14 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
 
     private Outcome storeDiscussion(
             long workspaceId,
+            long connectionId,
             PullRequest current,
             EmbeddedCommentsDTO messages,
             EmbeddedReviewsDTO submitted,
             EmbeddedReviewThreadsDTO inline,
             @Nullable String head) {
-        if (!storeComments(workspaceId, current, messages, new CommentRead(head, true))) return Outcome.NOTE_NOT_STORED;
+        if (!storeComments(workspaceId, current, messages, new CommentRead(head, true, connectionId)))
+            return Outcome.NOTE_NOT_STORED;
         var context = ProcessingContext.forSync(workspaceId, current.requireRepository(), IdentityProviderType.GITHUB);
         for (var review : submitted.reviews()) {
             if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;

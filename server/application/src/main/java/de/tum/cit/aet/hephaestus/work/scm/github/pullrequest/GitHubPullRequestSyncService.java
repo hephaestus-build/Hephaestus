@@ -355,6 +355,7 @@ public class GitHubPullRequestSyncService {
                     ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
                             .withObservedAt(fetchedAt);
                     return processPullRequestPage(
+                            pageGrant.connection().connectionId(),
                             pullRequests,
                             threadReads,
                             context,
@@ -381,7 +382,8 @@ public class GitHubPullRequestSyncService {
                 // out cleanly.
                 if (!hasMore && cursor != null && reportedTotalCount > 0 && totalPRsSynced < reportedTotalCount) {
                     log.info(
-                            "Forcing pagination past hasNextPage=false (GitHub GraphQL ~500-node bug): fetched={}, totalCount={}, repo={}",
+                            "Forcing pagination past hasNextPage=false (GitHub GraphQL ~500-node bug): fetched={},"
+                                    + " totalCount={}, repo={}",
                             totalPRsSynced,
                             reportedTotalCount,
                             safeNameWithOwner);
@@ -398,7 +400,8 @@ public class GitHubPullRequestSyncService {
                         if (oldestUpdatedAt != null
                                 && oldestUpdatedAt.toInstant().isBefore(effectiveSyncTimestamp)) {
                             log.debug(
-                                    "Stopping incremental PR sync: oldestUpdatedAt={} is before effectiveSyncTimestamp={}",
+                                    "Stopping incremental PR sync: oldestUpdatedAt={} is before"
+                                            + " effectiveSyncTimestamp={}",
                                     oldestUpdatedAt,
                                     effectiveSyncTimestamp);
                             hasMore = false;
@@ -602,7 +605,9 @@ public class GitHubPullRequestSyncService {
         SyncResult.Status finalStatus = abortReason != null ? abortReason : discussionReads.status();
 
         log.info(
-                "Completed pull request sync: repoName={}, prCount={}, reviewCount={}, reviewCommentCount={}, commentCount={}, prsWithReviewPagination={}, prsWithThreadPagination={}, prsWithCommentPagination={}, resumed={}, stoppedByIncremental={}, status={}",
+                "Completed pull request sync: repoName={}, prCount={}, reviewCount={}, reviewCommentCount={},"
+                        + " commentCount={}, prsWithReviewPagination={}, prsWithThreadPagination={},"
+                        + " prsWithCommentPagination={}, resumed={}, stoppedByIncremental={}, status={}",
                 safeNameWithOwner,
                 totalPRsSynced,
                 totalReviewsSynced,
@@ -748,6 +753,7 @@ public class GitHubPullRequestSyncService {
      * and review threads.
      */
     private PageSyncResult processPullRequestPage(
+            long connectionId,
             List<PullRequestWithReviewThreads> pullRequests,
             Map<String, SyncResult.Status> threadReads,
             ProcessingContext context,
@@ -773,7 +779,7 @@ public class GitHubPullRequestSyncService {
             // resolves against the PullRequest rows the IssueRepository lookup skips.
             EmbeddedCommentsDTO embeddedComments = prWithReviews.embeddedComments();
             var branch = prWithReviews.pullRequest().head();
-            var commentRead = new CommentRead(branch == null ? null : branch.sha(), true);
+            var commentRead = new CommentRead(branch == null ? null : branch.sha(), true, connectionId);
             for (GitHubCommentDTO commentDTO : embeddedComments.comments()) {
                 if (issueCommentProcessor.process(commentDTO, entity.getNumber(), context, commentRead) != null) {
                     commentsSynced++;
@@ -858,7 +864,8 @@ public class GitHubPullRequestSyncService {
 
             if (response == null || !response.isValid()) {
                 log.warn(
-                        "PR update probe returned invalid response, continuing with the pull request page query: repoName={}",
+                        "PR update probe returned invalid response, continuing with the pull request page query:"
+                                + " repoName={}",
                         safeNameWithOwner);
                 return true;
             }
@@ -873,7 +880,8 @@ public class GitHubPullRequestSyncService {
             Object rawUpdatedAt = nodes.get(0).get("updatedAt");
             if (rawUpdatedAt == null) {
                 log.warn(
-                        "PR update probe returned null updatedAt, continuing with the pull request page query: repoName={}",
+                        "PR update probe returned null updatedAt, continuing with the pull request page query:"
+                                + " repoName={}",
                         safeNameWithOwner);
                 return true;
             }
