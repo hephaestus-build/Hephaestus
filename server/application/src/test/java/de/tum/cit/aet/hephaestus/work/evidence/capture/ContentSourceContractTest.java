@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.agentruns.context;
+package de.tum.cit.aet.hephaestus.work.evidence.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

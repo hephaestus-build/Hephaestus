@@ -890,7 +890,6 @@ tasks.jacocoTestCoverageVerification {
                 listOf(
                     "de.tum.cit.aet.hephaestus.work.integrations.outline.webhook",
                     "de.tum.cit.aet.hephaestus.connections.integrations.outline.webhook",
-                    "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
