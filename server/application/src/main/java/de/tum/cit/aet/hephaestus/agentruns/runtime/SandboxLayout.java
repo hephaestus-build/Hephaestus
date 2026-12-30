@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import java.time.Duration;
-import java.util.regex.Pattern;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -31,8 +30,6 @@ public final class SandboxLayout {
     /** Workspace-relative prefix for the read-only input subtree. */
     public static final String INPUTS_PREFIX = "inputs/";
 
-    public static final String REPO_MOUNT = WORKSPACE_ROOT + "/repos/reviewed";
-
     /** Workspace-relative prefix the agent cites for repo files ({@code repos/reviewed/<path>}). */
     public static final String REPO_MOUNT_RELATIVE = "repos/reviewed/";
 
@@ -45,15 +42,6 @@ public final class SandboxLayout {
     public static final String CONTEXT_PREFIX = "context/";
 
     public static final String MANIFEST_PATH = "INDEX.json";
-
-    /**
-     * Workspace-relative prefix for what earlier reviews recorded and already said.
-     *
-     * <p>Separate from {@link #CONTEXT_PREFIX}, which contains the work under review. A history path
-     * identifies authorized records from earlier reviews when staged; naming the path does not
-     * establish availability or complete coverage.
-     */
-    public static final String HISTORY_PREFIX = INPUTS_PREFIX + "history/";
 
     /** Workspace-relative prefix for per-practice catalog files (index, criteria). */
     public static final String PRACTICES_PREFIX = INPUTS_PREFIX + "practices/";
@@ -93,15 +81,9 @@ public final class SandboxLayout {
 
     public static final String NODE_PACKAGE_JSON_FILENAME = "package.json";
 
-    /** Workspace-relative filename of the shared provider-registration ES module both runners import. */
-    public static final String PROVIDER_HELPER_FILENAME = "pi-provider.js";
-
     /** Workspace-relative directory for Pi SDK session JSONL files. */
     public static final String SESSIONS_DIR = ".sessions";
 
     /** Time for the last gateway calls after the model deadline. */
     public static final Duration GATEWAY_GRACE = Duration.ofMinutes(10);
-
-    /** Practice slug pattern enforced at the handler boundary as defense-in-depth against FS-path injection. */
-    public static final Pattern PRACTICE_SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
 }
