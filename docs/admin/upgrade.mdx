@@ -141,6 +141,55 @@ The work files and the review details can expire at different times.
    If the process stops, keep the roles stopped. Resolve the cause and repeat the inspection.
    The transfer checks existing copies and refuses conflicting content.
 
+## Convert stored workflows
+
+After you [transfer the review history](#transfer-review-history-to-object-storage), keep every role stopped.
+Use the runtime image of the target release for a separate Job.
+Use `node` as its entry point.
+
+Connect to PostgreSQL directly or through a session pool.
+A transaction pool can release the connection that holds the migration lock.
+Set `PGHOST`, `PGPORT`, `PGDATABASE` and `PGUSER` for the application role.
+Mount the PostgreSQL password file and set `PGPASSFILE` to its path.
+Give only the conversion Job these credentials.
+
+Check the shipped packages without a database connection.
+Then inspect all workspaces in one read-only transaction.
+
+```sh
+node /app/dist/converter/convert.mjs --check-release
+node /app/dist/converter/convert.mjs --inspect
+```
+
+Save the JSON report and check the counts before you continue.
+
+| Field | What it counts |
+|---|---|
+| `originals` | Stored workflow versions before conversion |
+| `successors` | New versions, including the default workflow where a practice needs it |
+| `pins` | Practice versions that select a workflow, including the drafts in `drafts` |
+| `refusals` | Read-only versions, refused selections and conflicts by reason |
+| `pending` | Workspaces that still need conversion |
+
+A refused version keeps its source. The converter does not run that source or substitute the default workflow.
+If the counts agree with the backup and the rehearsal, set `DIGEST` to the report's `digest`.
+Use the same image and database.
+
+```sh
+node /app/dist/converter/convert.mjs --apply "$DIGEST"
+```
+
+The Job locks the migration and the practice catalog.
+It checks the inspection again and commits one workspace at a time.
+It verifies the packages, selections and refusals of each completed workspace before it skips that workspace.
+Check that the final report has the same digest and zero pending workspaces.
+
+If conversion stops, keep every role stopped.
+Check database access, the schema and the locks. Run `--inspect` again.
+If the digest is unchanged, repeat `--apply` with that digest.
+If it changed, investigate the change before you accept another report.
+If a workspace has incomplete or inconsistent output, [restore the backup](#if-migration-fails) before you retry.
+
 ## Validate the actual production data
 
 Run a restricted copy of production on the production host, so that the production data stays on that host.
