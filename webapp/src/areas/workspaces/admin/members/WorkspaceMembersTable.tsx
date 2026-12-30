@@ -508,6 +508,7 @@ export function WorkspaceMembersTable({
 			}))
 			.sort((a, b) => a.label.localeCompare(b.label)),
 	];
+	const selectedTeam = teamFilterItems.find((item) => item.value === view.team)?.reference;
 	const pageSizeItems = [10, 20, 30, 40, 50].map((size) => ({
 		value: `${size}`,
 		label: `${size}`,
@@ -607,8 +608,12 @@ export function WorkspaceMembersTable({
 								className="w-full sm:w-[200px]"
 								aria-label="Filter members by team"
 							>
-								<Filter />
-								<SelectValue placeholder="Filter by team" />
+								{!selectedTeam && <Filter />}
+								<SelectValue placeholder="Filter by team">
+									{selectedTeam && (
+										<ItemReference to={selectedTeam} level="named" interactive={false} />
+									)}
+								</SelectValue>
 							</SelectTrigger>
 							<SelectContent aria-label="Filter members by team">
 								{teamFilterItems.map(({ reference, value, label }) => (

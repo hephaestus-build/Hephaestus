@@ -21,7 +21,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const link = canvas.getByRole("link", {
-			name: "Ada Lindqvist (opens in a new tab) @ada-lindqvist",
+			name: "Ada Lindqvist (opens in a new tab) GitHub @ada-lindqvist",
 		});
 		await userEvent.tab();
 		await expectFocusRing(link);
@@ -63,7 +63,7 @@ export const WithoutPhoto = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("AL")).toBeVisible();
 		await expect(canvas.getByRole("link")).toHaveAccessibleName(
-			"Ada Lindqvist (opens in a new tab) @ada-lindqvist",
+			"Ada Lindqvist (opens in a new tab) GitHub @ada-lindqvist",
 		);
 	},
 });

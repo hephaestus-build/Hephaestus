@@ -7,6 +7,7 @@ import { PersonAvatar } from "@/components/ui/avatar";
 import { FOCUS_RING } from "@/components/ui/focus";
 import { OutboundMark } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { avatarOfSize } from "@/lib/avatar";
 
 interface ContributorGridProps {
@@ -93,7 +94,11 @@ export function ContributorGrid({
 								{name}
 								<OutboundMark wordsOnly />
 							</span>
-							<span className="text-muted-foreground">@{login}</span>
+							<AccountRef
+								provider="GITHUB"
+								name={`@${login}`}
+								className={cn("text-muted-foreground", layout === "card" && "justify-center")}
+							/>
 						</span>
 					</a>
 				</li>

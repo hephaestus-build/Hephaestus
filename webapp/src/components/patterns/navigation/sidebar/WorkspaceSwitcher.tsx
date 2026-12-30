@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 
@@ -33,14 +34,14 @@ function WorkspaceIdentity({
 	const name =
 		firstNonBlank(workspace?.displayName, workspace?.workspaceSlug) ?? "Select a workspace";
 	const login = workspace?.accountLogin?.trim();
-	const site = workspace?.sites.length === 1 ? workspace.sites[0] : undefined;
-	const image = isAvailableReference(site) ? site.avatarUrl : undefined;
+	const onlySite = workspace?.sites.length === 1 ? workspace.sites[0] : undefined;
+	const site = isAvailableReference(onlySite) ? onlySite : undefined;
 	const suspended = workspace?.status === "SUSPENDED";
 	return (
 		<>
 			{/* Square, as an organization is: the round pictures are people. */}
 			<Avatar aria-hidden size="sm" shape="square">
-				<AvatarImage src={image ?? undefined} alt="" />
+				<AvatarImage src={site?.avatarUrl ?? undefined} alt="" />
 				<AvatarFallback>
 					{workspace ? name.slice(0, 2).toUpperCase() : <WorkspaceIcon aria-hidden />}
 				</AvatarFallback>
@@ -55,7 +56,11 @@ function WorkspaceIdentity({
 					{name}
 				</span>
 				{inList && login !== undefined && login !== "" && login !== name.trim() && (
-					<span className="text-xs text-muted-foreground">{login}</span>
+					<AccountRef
+						provider={site?.origin.provider}
+						name={login}
+						className="text-xs text-muted-foreground"
+					/>
 				)}
 				{suspended && <span className="text-xs leading-4 text-warning">Suspended</span>}
 			</span>
