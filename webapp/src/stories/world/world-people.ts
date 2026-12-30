@@ -55,6 +55,7 @@ function castPerson(entry: CastEntry, index: number, random: Random): WorldPerso
 		hasAvatar: entry.noAvatar !== true,
 		activeFrom,
 		activeTo,
+		outside: entry.role === "occasional" || entry.role === "newcomer",
 		weight: ROLE_WEIGHT[entry.role] * (kind === "PERSON" ? random.logNormal(1, 0.7) : 1),
 	};
 }
@@ -88,6 +89,7 @@ function student(
 		activeFrom: member === 3 ? 11 : 9,
 		// One student of the smallest team stopped after the winter break.
 		activeTo: teamIndex === 4 && member === 1 ? 18 : LAST_WEEK,
+		outside: false,
 		weight: random.logNormal(1, 0.8),
 		teamPlaceId,
 	};
@@ -123,6 +125,32 @@ export function isActive(person: WorldPerson, week: number): boolean {
 	return person.away === undefined || week < person.away[0] || week > person.away[1];
 }
 
+/** What each team reaches. The maintainers reach every repository of their organization. */
+const TEAM_REPOSITORIES: Record<string, string[]> = {
+	"gh:a@maintainers": [
+		"tidewater",
+		"tidewater-ui",
+		"tidewater-docs",
+		"tidewater-cli",
+		"gauge-sdk-python",
+		"gauge-sdk-typescript",
+		"helm-charts",
+		"tidewater-rfcs",
+		".github",
+	].map((name) => `gh:a/${name}`),
+	"gh:a@ingest": ["gh:a/tidewater", "gh:a/helm-charts"],
+	"gh:a@ui": ["gh:a/tidewater-ui"],
+	"gh:a@ui/a11y": ["gh:a/tidewater-ui", "gh:a/tidewater-docs"],
+	"gh:a@docs": ["gh:a/tidewater-docs", "gh:a/tidewater-rfcs"],
+	"gh:a@sdk": ["gh:a/gauge-sdk-python", "gh:a/gauge-sdk-typescript", "gh:a/tidewater-cli"],
+	"gh:a@sdk/python": ["gh:a/gauge-sdk-python"],
+	"gh:a@sdk/typescript": ["gh:a/gauge-sdk-typescript"],
+	"gh:a@release-managers": ["gh:a/tidewater", "gh:a/tidewater-ui", "gh:a/helm-charts"],
+	"gh:a@contributors": ["gh:a/tidewater-rfcs"],
+	"gh:b@plugin-authors": ["gh:b/harbor-plugins", "gh:b/tide-predict-experiments"],
+	"gh:b@labs-admins": ["gh:b/security-advisories", "gh:b/legacy-importer"],
+};
+
 export const humansOn = (people: readonly WorldPerson[], tool: Tool): WorldPerson[] =>
 	people.filter((person) => person.kind === "PERSON" && person.handles[tool] !== undefined);
 
@@ -149,7 +177,7 @@ export function fillTeams(
 		"gh:a@sdk/python": core.slice(1, 3),
 		"gh:a@sdk/typescript": core.slice(3, 4),
 		"gh:a@release-managers": withRole("maintainer").slice(0, 2),
-		"gh:a@contributors": github,
+		"gh:a@contributors": github.filter((person) => !person.outside),
 		"gh:b@plugin-authors": withRole("regular", "occasional").filter((_, index) => index % 2 === 0),
 		"gh:b@labs-admins": withRole("maintainer").slice(0, 1),
 	};
@@ -157,6 +185,7 @@ export function fillTeams(
 		const team = places.get(key);
 		if (team !== undefined) {
 			team.memberIds = list.map((person) => person.id);
+			team.repositoryIds = (TEAM_REPOSITORIES[key] ?? []).filter((id) => places.has(id));
 		}
 	}
 	for (const teamPlaceId of teamPlaceIds) {

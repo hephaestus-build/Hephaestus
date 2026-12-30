@@ -22,6 +22,7 @@ import type {
 	PublicActivity,
 	PublicActivityWork,
 	RepositoryInfo,
+	Reviewer,
 	SourceActivity,
 	SourceOccurrence,
 	TeamInfo,
@@ -47,8 +48,10 @@ import {
 	type WorldMoment,
 	type WorldPerson,
 	type WorldPlace,
+	type WorldRelease,
 	type WorldSize,
 } from "./world-model";
+import { practiceReview } from "./world-practice";
 import { createRandom, type Random } from "./world-random";
 import { CHECK_NAMES, LABELS, STICKY_TEXTS, paragraph, threadReply } from "./world-text";
 
@@ -287,10 +290,18 @@ export function repositoryInfo(world: World, place: WorldPlace): RepositoryInfo 
 	};
 }
 
+/** When a review was asked for and by whom. The generated `Reviewer` of this branch does not carry it yet. */
+export type RequestedReviewer = Reviewer & { requestedAt?: Date; requestedBy?: UserInfo };
+export type WorldWorkItem = Omit<WorkItem, "reviewers"> & {
+	reviewers?: RequestedReviewer[];
+	milestone?: string;
+};
+
 /** A pull request, merge request or issue as the work lists read it. */
-export function workItem(world: World, item: WorldItem): WorkItem {
+export function workItem(world: World, item: WorldItem): WorldWorkItem {
 	return {
 		id: item.sequence,
+		milestone: item.milestone,
 		type: item.kind === "scm.issue" ? "ISSUE" : "PULL_REQUEST",
 		state: item.scmState ?? "OPEN",
 		isDraft: item.isDraft,
@@ -304,6 +315,11 @@ export function workItem(world: World, item: WorldItem): WorkItem {
 		reviewers: item.reviewers.map((reviewer) => ({
 			state: reviewer.state,
 			user: userInfo(world, reviewer.personId, item.tool),
+			requestedAt: reviewer.requestedAt,
+			requestedBy:
+				reviewer.requestedById === undefined
+					? undefined
+					: userInfo(world, reviewer.requestedById, item.tool),
 		})),
 		requestedTeams: item.requestedTeamIds.map((teamId) => {
 			const team = findPlace(world, teamId);
@@ -321,13 +337,31 @@ export interface WorldScope {
 	readableOnly?: boolean;
 }
 
+/**
+ * Whether work belongs to a place. A team has no work of its own: its work is what its members,
+ * and the members of the teams below it, opened in the team's tool.
+ */
+function inPlace(world: World, placeId: string): (item: WorldItem) => boolean {
+	const place = findPlace(world, placeId);
+	const ids = placeIdsUnder(world, placeId);
+	if (place.kind !== "scm.team") {
+		return (item) => ids.has(item.placeId);
+	}
+	const members = new Set(
+		world.places.filter((entry) => ids.has(entry.id)).flatMap((entry) => entry.memberIds),
+	);
+	return (item) =>
+		item.tool === place.tool && item.authorId !== undefined && members.has(item.authorId);
+}
+
 export function itemsIn(world: World, scope: WorldScope = {}): WorldItem[] {
-	const placeIds = scope.placeId === undefined ? undefined : placeIdsUnder(world, scope.placeId);
+	const here = scope.placeId === undefined ? () => true : inPlace(world, scope.placeId);
+	const { personId, tool } = scope;
 	return world.items.filter(
 		(item) =>
-			(placeIds === undefined || placeIds.has(item.placeId)) &&
-			(scope.tool === undefined || item.tool === scope.tool) &&
-			(scope.personId === undefined || item.participantIds.includes(scope.personId)) &&
+			here(item) &&
+			(tool === undefined || item.tool === tool) &&
+			(personId === undefined || item.participantIds.includes(personId)) &&
 			(scope.readableOnly !== true || item.readable),
 	);
 }
@@ -395,6 +429,7 @@ export function sourceActivity(world: World, item: WorldItem): SourceActivity {
 		occurrences: shown.map((event) => occurrence(world, item, event)),
 		omitted: events.length - shown.length,
 		hasLinkedWork: item.links.length > 0,
+		outcome: practiceReview(world, item)?.outcome,
 		labels: item.labels.map((name) => labelInfo(item, name)),
 		participants: item.participantIds.map((personId) =>
 			personReference(findPerson(world, personId), item.tool),
@@ -604,17 +639,17 @@ function outlineDetail(world: World, item: WorldItem): OutlineDetail {
 			item.authorId === undefined
 				? undefined
 				: personReference(findPerson(world, item.authorId), "OUTLINE"),
-		publishedAt: events.find((event) => event.kind === "DOCUMENT_PUBLISHED")?.at,
+		publishedAt: events.find((event) => event.kind === "PUBLISHED")?.at,
 		revision: `${item.id}-r${item.commits}`,
 		revisions: events
-			.filter((event) => event.kind === "DOCUMENT_EDITED")
+			.filter((event) => event.kind === "REVISED")
 			.map((event, index) => ({
 				id: `${item.id}-r${index + 1}`,
 				createdAt: event.at,
 				author: person(event),
 			})),
 		comments: events
-			.filter((event) => event.kind === "DOCUMENT_COMMENTED")
+			.filter((event) => event.kind === "COMMENTED")
 			.map((event, index) => ({
 				id: `${item.id}-c${index + 1}`,
 				createdAt: event.at,
@@ -623,19 +658,28 @@ function outlineDetail(world: World, item: WorldItem): OutlineDetail {
 				body: threadReply(random),
 				resolvedAt: random.chance(0.4) ? item.updatedAt : undefined,
 			})),
-		text: Array.from(
-			{ length: sections },
-			(_, index) =>
-				`## ${random.pick(["Context", "What happened", "Decision", "Steps", "Open questions", "Timeline", "Who does what", "Checklist"])}${index > 7 ? ` ${index}` : ""}\n\n${paragraph(random, random.int(2, 7))}`,
-		).join("\n\n"),
+		text: [
+			...(item.title.startsWith("Decision:")
+				? [`## Decision\n\n${item.title.slice(10)}. ${paragraph(random, 2)}`]
+				: []),
+			...Array.from(
+				{ length: sections },
+				(_, index) =>
+					`## ${random.pick(["Context", "What happened", "Decision", "Steps", "Open questions", "Timeline", "Who does what", "Checklist"])}${index > 7 ? ` ${index}` : ""}\n\n${paragraph(random, random.int(2, 7))}`,
+			),
+		].join("\n\n"),
 	};
 }
 
 function figJamDetail(world: World, item: WorldItem): FigJamDetail {
 	const random = createRandom(world.seed).fork(`board:${item.id}`);
-	const notes = eventsOf(world, item.id).filter((event) => event.kind === "STICKY_ADDED");
+	// The tool reports no author event for a note, only the name on it.
+	const authors = world.people.filter(
+		(person) => person.kind === "PERSON" && person.handles.FIGMA !== undefined,
+	);
 	const titles = ["Went well", "To improve", "Ideas", "Actions", "Questions"];
-	const sectionCount = Math.min(titles.length, Math.max(1, Math.ceil(notes.length / 9)));
+	const sectionCount = Math.min(titles.length, Math.max(1, Math.ceil(item.commentCount / 9)));
+	const notes = Array.from({ length: item.commentCount }, (_, index) => index);
 	return {
 		submittedAt: item.updatedAt,
 		submittedBy:
@@ -648,24 +692,23 @@ function figJamDetail(world: World, item: WorldItem): FigJamDetail {
 			notes: [],
 			bounds: { x: section * 1300, y: 0, width: 1200, height: 900 },
 			elements: notes
-				.filter((_, index) => index % sectionCount === section)
-				.map((event, index) => ({
-					id: `${item.id}-n${section}-${index}`,
-					kind: "STICKY",
-					text: random.pick(STICKY_TEXTS),
-					color: random.pick(["yellow", "green", "blue", "pink", "orange"]),
-					authorName:
-						event.actorId === undefined
-							? undefined
-							: (findPerson(world, event.actorId).name ??
-								findPerson(world, event.actorId).handles.FIGMA),
-					bounds: {
-						x: section * 1300 + 40 + (index % 5) * 220,
-						y: 80 + Math.floor(index / 5) * 220,
-						width: 200,
-						height: 200,
-					},
-				})),
+				.filter((note) => note % sectionCount === section)
+				.map((note, index) => {
+					const author = random.chance(0.9) ? random.pick(authors) : undefined;
+					return {
+						id: `${item.id}-n${note + 1}`,
+						kind: "STICKY",
+						text: random.pick(STICKY_TEXTS),
+						color: random.pick(["yellow", "green", "blue", "pink", "orange"]),
+						authorName: author?.name ?? author?.handles.FIGMA,
+						bounds: {
+							x: section * 1300 + 40 + (index % 5) * 220,
+							y: 80 + Math.floor(index / 5) * 220,
+							width: 200,
+							height: 200,
+						},
+					};
+				}),
 		})),
 	};
 }
@@ -694,6 +737,7 @@ export function linksOf(world: World, item: WorldItem): WorldLink[] {
 
 /** The detail read of one readable piece of work, in the layout of its tool. */
 export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
+	const review = practiceReview(world, item);
 	const events = eventsOf(world, item.id);
 	const shown = events.slice(-200);
 	const relations: WorkRelation[] = linksOf(world, item)
@@ -714,6 +758,8 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 		history: shown.map((event) => occurrence(world, item, event)),
 		omitted: events.length - shown.length,
 		relations,
+		outcome: review?.outcome,
+		results: review?.results,
 		github: scm && item.tool === "GITHUB" ? scmDetail(world, item) : undefined,
 		gitlab: scm && item.tool === "GITLAB" ? gitLabDetail(world, item) : undefined,
 		discussion: item.kind === "chat.thread" ? slackDiscussion(world, item) : undefined,
@@ -846,20 +892,18 @@ const toActions = (actions: Map<ActivityKind, number>): ActivityAction[] =>
 	[...actions].map(([kind, count]) => ({ kind, count }));
 
 function scmEventsIn(world: World, scope: WorldScope): WorldEvent[] {
-	const placeIds = scope.placeId === undefined ? undefined : placeIdsUnder(world, scope.placeId);
-	const itemById = new Map(world.items.map((item) => [item.id, item]));
-	return world.events.filter((event) => {
-		const item = itemById.get(event.itemId);
-		return (
-			item !== undefined &&
-			item.readable &&
+	const items = new Set(
+		itemsIn(world, { placeId: scope.placeId, tool: scope.tool, readableOnly: true })
+			.filter((item) => item.kind.startsWith("scm."))
+			.map((item) => item.id),
+	);
+	return world.events.filter(
+		(event) =>
+			items.has(event.itemId) &&
 			event.at >= world.from &&
 			isActivityKind(event.kind) &&
-			(placeIds === undefined || placeIds.has(item.placeId)) &&
-			(scope.tool === undefined || item.tool === scope.tool) &&
-			(scope.personId === undefined || event.actorId === scope.personId)
-		);
-	});
+			(scope.personId === undefined || event.actorId === scope.personId),
+	);
 }
 
 function byWeek(world: World, events: WorldEvent[]): WorldEvent[][] {
@@ -1032,23 +1076,47 @@ export interface WorldWeek {
 	comments: number;
 	messages: number;
 	documentEdits: number;
-	boardNotes: number;
+	/** Times that somebody submitted a board. The tool reports no single note. */
+	boardSubmissions: number;
 	activePeople: number;
 	/** Pull requests and merge requests that were open when the week ended. */
 	openAtEnd: number;
 	/** Hours from opening to the first review of a person, for work opened this week; the median. */
 	medianHoursToFirstReview?: number;
+	releases: WorldRelease[];
 	moments: WorldMoment[];
 }
 
 /** The flow of each week in a scope, across the tools. The API has no read of this shape yet. */
+/** Hours from opening to the first review of a person, for the changes opened in a week; the median. */
+function medianWait(
+	world: World,
+	week: WorldEvent[],
+	itemById: Map<string, WorldItem>,
+): number | undefined {
+	const waits: number[] = [];
+	for (const event of week.filter((entry) => entry.kind === "PULL_REQUEST_OPENED")) {
+		const authorId = itemById.get(event.itemId)?.authorId;
+		const first = eventsOf(world, event.itemId).find(
+			(other) =>
+				other.kind.startsWith("REVIEW_") &&
+				other.actorId !== authorId &&
+				other.actorId !== world.cast.reviewBot,
+		);
+		if (first !== undefined) {
+			waits.push((first.at.getTime() - event.at.getTime()) / 3_600_000);
+		}
+	}
+	waits.sort((first, second) => first - second);
+	return waits[Math.floor((waits.length - 1) / 2)];
+}
+
 export function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 	const items = itemsIn(world, { ...scope, personId: undefined });
-	const ids = new Set(items.map((item) => item.id));
 	const itemById = new Map(items.map((item) => [item.id, item]));
 	const events = world.events.filter(
 		(event) =>
-			ids.has(event.itemId) &&
+			itemById.has(event.itemId) &&
 			event.at >= world.from &&
 			(scope.personId === undefined || event.actorId === scope.personId),
 	);
@@ -1057,32 +1125,22 @@ export function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 		const start = need(world.weekStarts[index], "week");
 		const end = Math.min(world.now.getTime(), start.getTime() + WEEK);
 		const count = (...kinds: string[]) => week.filter((event) => kinds.includes(event.kind)).length;
-		const waits: number[] = [];
-		for (const event of week) {
-			if (event.kind === "PULL_REQUEST_OPENED") {
-				const item = itemById.get(event.itemId);
-				const first = eventsOf(world, event.itemId).find(
-					(other) =>
-						other.kind.startsWith("REVIEW_") &&
-						other.actorId !== item?.authorId &&
-						other.actorId !== world.cast.reviewBot,
-				);
-				if (first !== undefined) {
-					waits.push((first.at.getTime() - event.at.getTime()) / 3_600_000);
-				}
-			}
-		}
-		waits.sort((first, second) => first - second);
+		const on = (itemKind: string, ...kinds: string[]) =>
+			week.filter(
+				(event) =>
+					itemById.get(event.itemId)?.kind === itemKind &&
+					(kinds.length === 0 || kinds.includes(event.kind)),
+			).length;
 		return {
 			start,
 			opened: count("PULL_REQUEST_OPENED", "ISSUE_OPENED"),
 			merged: count("PULL_REQUEST_MERGED"),
 			closed: count("PULL_REQUEST_CLOSED", "ISSUE_CLOSED"),
 			reviews: count("REVIEW_APPROVED", "REVIEW_CHANGES_REQUESTED", "REVIEW_COMMENTED"),
-			comments: count("COMMENTED", "CODE_COMMENTED", "DOCUMENT_COMMENTED"),
-			messages: count("MESSAGE_POSTED", "REPLY_POSTED"),
-			documentEdits: count("DOCUMENT_CREATED", "DOCUMENT_EDITED", "DOCUMENT_PUBLISHED"),
-			boardNotes: count("BOARD_CREATED", "STICKY_ADDED"),
+			comments: count("COMMENTED", "CODE_COMMENTED"),
+			messages: on("chat.thread"),
+			documentEdits: on("docs.document", "CREATED", "REVISED", "PUBLISHED"),
+			boardSubmissions: on("design.board"),
 			activePeople: new Set(week.map((event) => event.actorId).filter((id) => id !== undefined))
 				.size,
 			openAtEnd: changes.filter(
@@ -1090,13 +1148,22 @@ export function weeklyFlow(world: World, scope: WorldScope = {}): WorldWeek[] {
 					item.createdAt.getTime() <= end &&
 					(item.closedAt === undefined || item.closedAt.getTime() > end),
 			).length,
-			medianHoursToFirstReview:
-				waits.length === 0 ? undefined : waits[Math.floor((waits.length - 1) / 2)],
+			medianHoursToFirstReview: medianWait(world, week, itemById),
+			releases: world.releases.filter(
+				(release) =>
+					itemPlaceIn(scope, world, release.placeId) &&
+					release.publishedAt.getTime() >= start.getTime() &&
+					release.publishedAt.getTime() < end,
+			),
 			moments: world.calendar.filter(
 				(moment) => moment.fromWeek <= index && moment.toWeek >= index,
 			),
 		};
 	});
+}
+
+function itemPlaceIn(scope: WorldScope, world: World, placeId: string): boolean {
+	return scope.placeId === undefined || placeIdsUnder(world, scope.placeId).has(placeId);
 }
 
 // Selectors for a story
@@ -1191,8 +1258,11 @@ export function teamInfo(world: World, place: WorldPlace): TeamInfo {
 		parentId: parent?.kind === "scm.team" ? world.places.indexOf(parent) + 1 : undefined,
 		privacy: place.isPrivate ? "SECRET" : "VISIBLE",
 		reference: placeReference(place),
-		repoPermissionCount: 0,
-		repositories: [],
+		repoPermissionCount: place.repositoryIds.length,
+		repositories: place.repositoryIds
+			.map((id) => findPlace(world, id))
+			.filter((entry) => entry.readable)
+			.map((entry) => repositoryInfo(world, entry)),
 	};
 }
 
@@ -1210,6 +1280,10 @@ export function selectWorkspace(world: World) {
 			itemCount: items.filter((item) => item.tool === tool).length,
 		})),
 		weeks: weeklyFlow(world),
+		releases: releasesIn(world),
+		milestones: milestonesIn(world),
+		waitingForReview: waitingForReview(world),
+		waitingForFirstAnswer: waitingForFirstAnswer(world),
 		people: activityPeople(world),
 		teams: world.places
 			.filter((place) => place.kind === "scm.team" && place.readable)
@@ -1243,6 +1317,13 @@ export function selectPlace(world: World, placeId: string) {
 		members: place.memberIds.map((personId) => userInfo(world, personId, place.tool)),
 		totals: totals(world, items),
 		weeks: weeklyFlow(world, { placeId }),
+		releases: releasesIn(world, { placeId }),
+		milestones: milestonesIn(world, { placeId }),
+		waitingForReview: waitingForReview(world, { placeId }),
+		waitingForFirstAnswer: waitingForFirstAnswer(world, { placeId }),
+		repositories: place.repositoryIds
+			.map((id) => findPlace(world, id))
+			.map((entry) => ({ place: entry, reference: placeReference(entry) })),
 		people: activityPeople(world, { placeId }),
 		work: items.filter((item) => item.kind.startsWith("scm.")).map((item) => workItem(world, item)),
 		activity: items.filter((item) => item.readable).map((item) => sourceActivity(world, item)),
@@ -1280,6 +1361,7 @@ export function selectPerson(world: World, personId: number) {
 					},
 		detail: activityPersonDetail(world, personId),
 		weeks: weeklyFlow(world, { personId }),
+		waitingForReview: waitingForReview(world, { personId }),
 		openWork: {
 			viewerId: personId,
 			pullRequests: list(
@@ -1323,6 +1405,8 @@ export function selectItem(world: World, itemId: string) {
 		/** Absent when the reader may not open the work in its tool. */
 		detail: item.readable ? workDetail(world, item) : undefined,
 		links: linksOf(world, item),
+		/** What Hephaestus said about it, with the place of each open point. */
+		practice: item.readable ? practiceReview(world, item) : undefined,
 		place: selectPlace(world, item.placeId).path,
 	};
 }
@@ -1338,6 +1422,8 @@ export function selectPublicPage(world: World): {
 	work: PublicActivityWork[];
 	weeks: WorldWeek[];
 	calendar: WorldMoment[];
+	releases: ReturnType<typeof releasesIn>;
+	goodFirstIssues: WorldWorkItem[];
 } {
 	const publicPlaces = world.places.filter(
 		(place) =>
@@ -1405,10 +1491,156 @@ export function selectPublicPage(world: World): {
 					repository: publicRepository(findPlace(world, item.placeId)),
 				},
 			})),
-		weeks: weeklyFlow(world, { tool: "GITHUB", readableOnly: true }).map((week) => week),
+		weeks: weeklyFlow(world, { tool: "GITHUB", readableOnly: true }),
+		releases: world.releases
+			.filter((release) => {
+				const place = findPlace(world, release.placeId);
+				return place.readable && !place.isPrivate;
+			})
+			.map((release) => releaseNotes(world, release)),
+		goodFirstIssues: world.items
+			.filter(
+				(item) =>
+					item.state === "OPEN" &&
+					item.readable &&
+					item.tool === "GITHUB" &&
+					!findPlace(world, item.placeId).isPrivate &&
+					item.labels.includes("good first issue"),
+			)
+			.map((item) => workItem(world, item)),
 		calendar: world.calendar.filter(
 			(moment) =>
 				moment.kind === "release" || moment.kind === "holiday" || moment.kind === "newcomers",
 		),
+	};
+}
+
+export interface WorldRequest {
+	item: WorldWorkItem;
+	reviewer: UserInfo;
+	requestedAt: Date;
+	requestedBy?: UserInfo;
+}
+
+/** The review requests that nobody answered yet, the oldest first. */
+export function waitingForReview(world: World, scope: WorldScope = {}): WorldRequest[] {
+	const requests: WorldRequest[] = [];
+	for (const item of itemsIn(world, { ...scope, personId: undefined }).filter(
+		(entry) => entry.state === "OPEN" && entry.readable,
+	)) {
+		for (const reviewer of item.reviewers.filter(
+			(entry) =>
+				entry.state === "REQUESTED" &&
+				(scope.personId === undefined || entry.personId === scope.personId),
+		)) {
+			requests.push({
+				item: workItem(world, item),
+				reviewer: userInfo(world, reviewer.personId, item.tool),
+				requestedAt: reviewer.requestedAt,
+				requestedBy:
+					reviewer.requestedById === undefined
+						? undefined
+						: userInfo(world, reviewer.requestedById, item.tool),
+			});
+		}
+	}
+	requests.sort((first, second) => first.requestedAt.getTime() - second.requestedAt.getTime());
+	return requests;
+}
+
+/** Open work of people from outside the organization that no person answered, the oldest first. */
+export function waitingForFirstAnswer(world: World, scope: WorldScope = {}): WorldWorkItem[] {
+	const outside = new Set(
+		world.people.filter((person) => person.outside).map((person) => person.id),
+	);
+	const automated = new Set(
+		world.people.filter((person) => person.kind !== "PERSON").map((person) => person.id),
+	);
+	const unanswered = (item: WorldItem) =>
+		eventsOf(world, item.id).every(
+			(event) =>
+				event.actorId === undefined ||
+				event.actorId === item.authorId ||
+				automated.has(event.actorId),
+		);
+	const waiting = itemsIn(world, scope).filter(
+		(item) =>
+			item.state === "OPEN" &&
+			item.readable &&
+			item.kind.startsWith("scm.") &&
+			item.authorId !== undefined &&
+			outside.has(item.authorId) &&
+			unanswered(item),
+	);
+	waiting.sort((first, second) => first.createdAt.getTime() - second.createdAt.getTime());
+	return waiting.map((item) => workItem(world, item));
+}
+
+/** A release with what went in. */
+export function releaseNotes(world: World, release: WorldRelease) {
+	const place = findPlace(world, release.placeId);
+	return {
+		tag: release.tag,
+		isPrerelease: release.isPrerelease,
+		publishedAt: release.publishedAt,
+		author:
+			release.authorId === undefined ? undefined : userInfo(world, release.authorId, "GITHUB"),
+		repository: repositoryInfo(world, place),
+		url: `https://${HOSTS.GITHUB}/${place.path}/releases/tag/${release.tag}`,
+		work: release.itemIds.map((id) => workItem(world, findItem(world, id))),
+	};
+}
+
+export function releasesIn(world: World, scope: WorldScope = {}) {
+	return world.releases
+		.filter(
+			(release) =>
+				itemPlaceIn(scope, world, release.placeId) && findPlace(world, release.placeId).readable,
+		)
+		.map((release) => releaseNotes(world, release));
+}
+
+export function milestonesIn(world: World, scope: WorldScope = {}) {
+	return world.milestones
+		.filter((milestone) => itemPlaceIn(scope, world, milestone.placeId))
+		.map((milestone) => ({
+			...milestone,
+			repository: repositoryInfo(world, findPlace(world, milestone.placeId)),
+			open: world.items
+				.filter(
+					(item) =>
+						item.placeId === milestone.placeId &&
+						item.milestone === milestone.title &&
+						item.state === "OPEN",
+				)
+				.map((item) => workItem(world, item)),
+		}));
+}
+
+/** What happened since a moment, by what it was: the page of somebody who was away. */
+export function since(world: World, moment: Date, scope: WorldScope = {}) {
+	const items = itemsIn(world, { ...scope, readableOnly: true });
+	const touched = items.filter((item) => item.updatedAt >= moment);
+	const week = Math.floor((moment.getTime() - world.from.getTime()) / WEEK);
+	return {
+		since: moment,
+		changes: touched.length,
+		merged: touched
+			.filter(
+				(item) => item.state === "MERGED" && item.closedAt !== undefined && item.closedAt >= moment,
+			)
+			.map((item) => workItem(world, item)),
+		releases: releasesIn(world, scope).filter((release) => release.publishedAt >= moment),
+		newPeople: world.people
+			.filter((person) => person.kind === "PERSON" && person.activeFrom > week)
+			.map((person) => userInfo(world, person.id)),
+		busyThreads: touched
+			.filter((item) => item.kind === "chat.thread" && item.commentCount > 10)
+			.map((item) => sourceActivity(world, item)),
+		documentsChanged: touched
+			.filter((item) => item.kind === "docs.document")
+			.map((item) => sourceActivity(world, item)),
+		/** The ids of the work that is new since the moment, for the mark on a row. */
+		newItemIds: touched.filter((item) => item.createdAt >= moment).map((item) => item.id),
 	};
 }

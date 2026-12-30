@@ -48,6 +48,8 @@ export interface WorldPlace {
 	/** The share of its tool's work that lands here. 0: nothing in these 26 weeks. */
 	weight: number;
 	memberIds: number[];
+	/** The repositories that a team reaches. */
+	repositoryIds: string[];
 }
 
 export interface WorldPerson {
@@ -64,6 +66,8 @@ export interface WorldPerson {
 	/** Weeks away, both included. Requests to this person wait. */
 	away?: readonly [number, number];
 	weight: number;
+	/** Not a member of the organization: a contributor from outside. */
+	outside: boolean;
 	/** The course team, for a student. */
 	teamPlaceId?: string;
 }
@@ -76,6 +80,14 @@ export type WorldItemKind =
 	| "design.board";
 
 export type WorldLinkKind = "CLOSES" | "MENTIONS" | "DISCUSSED_IN" | "DESCRIBED_IN" | "PLANNED_ON";
+
+export interface WorldReviewer {
+	personId: number;
+	state: ReviewerState;
+	/** When the review was asked for. A request that still waits is counted from here. */
+	requestedAt: Date;
+	requestedById?: number;
+}
 
 export interface WorldItem {
 	id: string;
@@ -97,7 +109,8 @@ export interface WorldItem {
 	closedAt?: Date;
 	labels: string[];
 	assigneeIds: number[];
-	reviewers: { personId: number; state: ReviewerState }[];
+	reviewers: WorldReviewer[];
+	milestone?: string;
 	requestedTeamIds: string[];
 	reviewDecision?: ReviewDecision;
 	checks?: CheckState;
@@ -144,6 +157,12 @@ export interface WorldCast {
 	longName: number;
 	noName: number;
 	student: number;
+	/** A developer with two requests that wait and one piece of feedback on own work. */
+	developer: number;
+	/** A reviewer with ten requests that wait. */
+	busyReviewer: number;
+	/** A contributor from outside the organization. */
+	outsider: number;
 }
 
 /** Work that a story asks for by what it is. */
@@ -157,6 +176,36 @@ export interface WorldPicks {
 	retroBoard: string;
 	closedToReader: string;
 	longestTitle: string;
+	/** The developer's own open pull request, with one open point of practice feedback. */
+	feedbackPullRequest: string;
+	/** A question in Slack that became an issue, a pull request and a recorded decision. */
+	decisionThread: string;
+	decisionDocument: string;
+	/** A pull request of somebody from outside that nobody answered. */
+	firstAnswerWaiting: string;
+	/** The place of the course team that merged nothing for two weeks. */
+	quietTeam: string;
+	/** The place of the team that a lead looks at before the weekly meeting. */
+	leadTeam: string;
+}
+
+export interface WorldRelease {
+	tag: string;
+	placeId: string;
+	publishedAt: Date;
+	authorId?: number;
+	isPrerelease: boolean;
+	/** The merged pull requests that went in since the release before. */
+	itemIds: string[];
+}
+
+export interface WorldMilestone {
+	title: string;
+	placeId: string;
+	state: "OPEN" | "CLOSED";
+	dueOn?: Date;
+	openCount: number;
+	closedCount: number;
 }
 
 export interface World {
@@ -174,6 +223,9 @@ export interface World {
 	items: WorldItem[];
 	/** Oldest first. */
 	events: WorldEvent[];
+	/** Newest first. */
+	releases: WorldRelease[];
+	milestones: WorldMilestone[];
 	cast: WorldCast;
 	picks: WorldPicks;
 }
