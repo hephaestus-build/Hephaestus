@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.AdmittedLlmModel;
@@ -83,14 +82,11 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
     @Mock
     private WorkspaceModelAssignment assignment;
 
-    @Mock
-    private LlmConnectionHealth health;
-
     private RunModelAdmissionAdapter models;
 
     @BeforeEach
     void setUp() {
-        models = new RunModelAdmissionAdapter(assignments, resolver, admission, mapper, health);
+        models = new RunModelAdmissionAdapter(assignments, resolver, admission, mapper);
     }
 
     private void assignmentResolves() {
@@ -177,16 +173,6 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
         assertThat(models.cost(mapper.createObjectNode().put("fundingSource", "WORKSPACE"), 1, 1))
                 .as("a price that names no pricing state is not free")
                 .isEmpty();
-    }
-
-    @Test
-    void shouldPauseATargetWhoseConnectionBreakerIsOpen() {
-        when(health.isOpen(UsageFundingSource.WORKSPACE, 3L)).thenReturn(true);
-        when(health.isOpen(UsageFundingSource.INSTANCE, 4L)).thenReturn(false);
-
-        assertThat(models.isPaused(ROUTE.target())).isTrue();
-        assertThat(models.isPaused(new ModelTarget(UsageFundingSource.INSTANCE, 4L, 9L, null)))
-                .isFalse();
     }
 
     @Test

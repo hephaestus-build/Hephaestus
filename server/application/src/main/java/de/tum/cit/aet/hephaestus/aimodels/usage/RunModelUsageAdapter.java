@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCosts;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
-import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
@@ -16,20 +15,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
- * {@link RunModelUsage} from the ledger. Reads join the caller's transaction; {@code latestFailure} and the
- * reads of a review's usage and spend open a read-only one when there is none.
+ * {@link RunModelUsage} from the ledger. Reads join the caller's transaction. The reads of a review's
+ * usage and spend open a read-only one when there is none.
  */
 @Service
 @RequiredArgsConstructor
 class RunModelUsageAdapter implements RunModelUsage, ReviewCosts {
 
-    private final LlmUsageRecorder recorder;
     private final LlmUsageEventRepository events;
-
-    @Override
-    public @Nullable ModelCallFailure latestFailure(long workspaceId, UUID runId, int epoch) {
-        return recorder.latestFailure(workspaceId, runId, epoch);
-    }
 
     @Override
     public @Nullable BigDecimal turnAttemptCost(long workspaceId, UUID turnId, int attempt) {

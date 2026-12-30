@@ -5,10 +5,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
@@ -35,7 +33,6 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;
     private final ObjectMapper mapper;
-    private final LlmConnectionHealth health;
 
     // The assignment admission locks is the one the route named, read in the route's workspace.
     @Override
@@ -55,11 +52,6 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
                 admitted.price().fundingSource(),
                 LlmPriceJson.write(admitted.price()),
                 assignment.getTimeoutSeconds());
-    }
-
-    @Override
-    public boolean isPaused(ModelTarget target) {
-        return health.isOpen(target.scope(), target.connectionId());
     }
 
     @Override

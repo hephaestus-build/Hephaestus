@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
@@ -31,8 +30,7 @@ public final class RunModelPortFixtures {
                 mock(WorkspaceModelAssignmentRepository.class),
                 mock(LlmModelResolver.class),
                 mock(LlmAdmissionService.class),
-                mapper,
-                mock(LlmConnectionHealth.class));
+                mapper);
     }
 
     /** The routes that {@code routing} decides, as the running application answers them. */
