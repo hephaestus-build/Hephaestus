@@ -17,7 +17,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftCallFixture;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftFixture;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftRuns;
@@ -75,6 +78,9 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     private LlmModelRepository models;
 
     @Autowired
+    private LlmModelPriceRepository prices;
+
+    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -112,6 +118,14 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         BudgetFixtures.installation(jdbc, null);
         var connection = connections.save(LlmCatalogTestFixtures.connection("draft-" + System.nanoTime()));
         model = models.save(LlmCatalogTestFixtures.model(connection, "draft-" + System.nanoTime(), "draft-upstream"));
+        // A model without a price serves no call.
+        var price = new LlmModelPrice();
+        price.setModel(model);
+        price.setPricingMode(PricingMode.PRICED);
+        price.setPer1mInputUsd(new BigDecimal("2"));
+        price.setPer1mOutputUsd(new BigDecimal("8"));
+        price.setEffectiveFrom(Instant.now());
+        prices.save(price);
         ProductFeedbackDestination destination = destination();
         previousPublic = destination.getPublicRepository();
         previousPrivate = destination.getPrivateRepository();
