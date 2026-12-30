@@ -580,6 +580,7 @@ function reviewedChange(
 			results: [
 				{
 					resultId: "12",
+					explanation: finding,
 					practiceName: "Handle errors",
 					outcome: "NOT_MET",
 					evidence: (
@@ -595,6 +596,60 @@ function reviewedChange(
 
 const saveFinding =
 	"Show what happens if saving fails. Can the rider try again without entering the stops a second time?";
+const pullDetail = FilesChanged.composed.args.detail;
+const lineState = reviewedChange(
+	{
+		...pullDetail,
+		discussions: {
+			...pullDetail.discussions,
+			threads: pullDetail.discussions.threads.map((entry) => ({ ...entry, resolved: false })),
+		},
+	},
+	24,
+	saveFinding,
+);
+const line = "file:src/route-editor/route.ts:NEW:24";
+const lineFinding = lineState.review.results[0];
+if (!lineFinding) {
+	throw new Error("The line needs a result.");
+}
+const atLine = {
+	state: lineState,
+	frame: "panel" as const,
+	part: line,
+	lineResult: { anchor: line, result: lineFinding, history: "First found in commit d8be241" },
+	resultLink: (id: string) => <a href={`#practice-${id}`} />,
+};
+export const ReviewedLine = meta.story({
+	args: atLine,
+	play: async ({ canvas, canvasElement }) => {
+		await expect(await canvas.findByText("Can we save an empty route?")).toBeVisible();
+		await expect(canvasElement).toHaveTextContent("save(stops);");
+		await expect(canvas.getByRole("link", { name: "Handle errors" })).toHaveAttribute(
+			"href",
+			"#practice-12",
+		);
+		await expect(canvas.getByText(saveFinding)).toBeVisible();
+		await expect(canvas.getByText("First found in commit d8be241")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const WithoutReview = meta.story({
+	args: { ...atLine, state: { ...lineState, review: undefined } },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Can we save an empty route?")).toBeVisible();
+		await expect(canvas.queryByText(saveFinding)).toBeNull();
+		await expect(canvas.queryByText("First found in commit d8be241")).toBeNull();
+	},
+});
+export const OtherLine = meta.story({
+	args: { ...atLine, part: "file:src/route-editor/route.ts:OLD:24" },
+	play: async ({ canvas, canvasElement }) => {
+		await canvas.findByText("Can we save an empty route?");
+		await expect(canvasElement).toHaveTextContent("save(stops);");
+		await expect(canvas.queryByText(saveFinding)).toBeNull();
+	},
+});
 export const ReviewedPullRequest = meta.story({
 	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding) },
 	play: async ({ canvas, userEvent }) => {

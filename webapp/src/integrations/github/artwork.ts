@@ -164,9 +164,9 @@ export const adapter = {
 			discussions: github.discussions,
 			work: github.work,
 			renderItem: (parts) => createElement(WorkPage, { detail: github, ...parts }),
-			renderPart: (anchor) =>
+			renderPart: (anchor, { threadId }) =>
 				filePart(anchor, github.work.type === "PULL_REQUEST" ? github.changes : undefined) &&
-				createElement(WorkPart, { detail: github, anchor }),
+				createElement(WorkPart, { detail: github, anchor, threadId }),
 		};
 	},
 	...integration,

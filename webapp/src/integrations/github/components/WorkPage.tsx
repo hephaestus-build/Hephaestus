@@ -23,7 +23,7 @@ import { GitHubReviewers } from "@/integrations/github/items/pull-request/MergeB
 import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/repository/Repository";
 import { filePart } from "@/integrations/items/item-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
+import { commentLine, ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
 import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";
 import { displayHost } from "@/integrations/registry";
 import { address } from "@/lib/external-address";
@@ -65,12 +65,22 @@ export function commentAuthor(person: ProviderReference | undefined): GitHubActo
 	};
 }
 
-function useThreads(detail: GitHubDetail, onNavigate?: () => void) {
+function useThreads(detail: GitHubDetail, onNavigate?: () => void, threadId?: string) {
 	const now = new Date(useNow());
 	const changes = detail.work.type === "PULL_REQUEST" ? detail.changes : undefined;
 	const { findings, context } = useReviewLines(changes, undefined, () => null, onNavigate);
 	const threads = reviewThreads(
-		detail,
+		threadId === undefined
+			? detail
+			: {
+					...detail,
+					discussions: {
+						...detail.discussions,
+						threads: detail.discussions.threads.filter(
+							(thread) => thread.id === threadId || commentLine(changes, thread) !== undefined,
+						),
+					},
+				},
 		findings,
 		({ anchor, comments, outdated, resolved }, line) => {
 			const replies = comments.map(({ author, body, createdAt, url }) => ({
@@ -514,8 +524,16 @@ export function WorkPage({
 }
 
 /** One file of the changes, or the lines around one line of it, with their review threads. */
-export function WorkPart({ detail, anchor }: { detail: GitHubDetail; anchor: string }) {
-	const { notes } = useThreads(detail);
+export function WorkPart({
+	detail,
+	anchor,
+	threadId,
+}: {
+	detail: GitHubDetail;
+	anchor: string;
+	threadId?: string;
+}) {
+	const { notes, unplaced } = useThreads(detail, undefined, threadId);
 	const part = filePart(anchor, detail.changes);
 	if (!part) {
 		return null;
@@ -525,18 +543,21 @@ export function WorkPart({ detail, anchor }: { detail: GitHubDetail; anchor: str
 	const number = side === "OLD" ? line?.oldLine : line?.newLine;
 	const { additions, deletions } = file;
 	return (
-		<GitHubDiff
-			diff={{
-				location: file.path,
-				url: file.url,
-				text: "",
-				notes,
-				lines: line ? file.lines.slice(Math.max(0, at - 3), at + 4) : file.lines,
-				linkSide: /^(?:deleted|removed)$/iu.test(file.status) ? "OLD" : "NEW",
-				changes: additions != null && deletions != null ? { additions, deletions } : undefined,
-				selection:
-					side && number !== undefined ? { side, startLine: number, endLine: number } : undefined,
-			}}
-		/>
+		<div className={cn(s.base, s.stack)}>
+			<GitHubDiff
+				diff={{
+					location: file.path,
+					url: file.url,
+					text: "",
+					notes,
+					lines: line ? file.lines.slice(Math.max(0, at - 3), at + 4) : file.lines,
+					linkSide: /^(?:deleted|removed)$/iu.test(file.status) ? "OLD" : "NEW",
+					changes: additions != null && deletions != null ? { additions, deletions } : undefined,
+					selection:
+						side && number !== undefined ? { side, startLine: number, endLine: number } : undefined,
+				}}
+			/>
+			{line && hasText(threadId) && unplaced}
+		</div>
 	);
 }
