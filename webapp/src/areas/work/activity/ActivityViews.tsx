@@ -2,12 +2,12 @@ import { type ReactNode, useId } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { periodLabel, type ActivityPeriod } from "./activity-period";
-import type { WorkSearch } from "./activity-search";
+import type { ActivityList } from "./activity-search";
 import { ActivityPeriodPicker, type ActivityPeriodPickerProps } from "./ActivityPeriodPicker";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
 import { workLogCopy } from "./PersonActivitySections";
 
-interface ActivityViewsProps<View extends WorkSearch["list"]> extends ActivityPeriodPickerProps {
+interface ActivityViewsProps<View extends ActivityList> extends ActivityPeriodPickerProps {
 	view: View;
 	onViewChange: (view: View) => void;
 	itemsOnly: boolean;
@@ -17,7 +17,7 @@ interface ActivityViewsProps<View extends WorkSearch["list"]> extends ActivityPe
 	children: ReactNode;
 }
 
-export function ActivityViews<View extends WorkSearch["list"]>({
+export function ActivityViews<View extends ActivityList>({
 	view,
 	onViewChange,
 	itemsOnly,

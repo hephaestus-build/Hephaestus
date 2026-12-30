@@ -645,7 +645,7 @@ describe("Your activity", () => {
 			}),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/work");
-		await screen.findByText("No activity in this range", undefined, ROUTE_RENDER_WAIT);
+		await screen.findByRole("tab", { name: "People", selected: true }, ROUTE_RENDER_WAIT);
 		expect(router.state.location.search.view).toBe("workspace");
 		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
 		expect(readsOf("/activity/me/by-source")).toHaveLength(1);

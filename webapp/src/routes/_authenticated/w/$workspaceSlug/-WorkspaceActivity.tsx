@@ -96,7 +96,7 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
 function workspaceList(search: WorkSearch) {
 	const detailStack = activityLevels(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
-	const view = search.list === "open" ? "timeline" : search.list;
+	const view = search.list === "open" ? "timeline" : (search.list ?? "people");
 	const peopleEnabled =
 		view !== "timeline" || detailStack.some(({ target }) => target.kind === "person");
 	return {
