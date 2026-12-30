@@ -66,9 +66,6 @@ class CascadeTableTest extends BaseUnitTest {
          */
         WITHDRAW,
 
-        /** The credentials of the dependent are revoked in the transaction of the cause. */
-        REVOKE,
-
         /** Nothing changes. The cell states why, or names the issue that owns the gap. */
         KEEP
     }
@@ -96,7 +93,6 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String PERSON_ERASURE = "accounts.privacy.ConversationTurnPersonErasureIntegrationTest#";
     private static final String SANDBOX_ERASURE = "accounts.privacy.ConversationSandboxErasureIntegrationTest#";
     private static final String SLACK = "mentor.slack.conversation.SlackConversationProjectorIntegrationTest#";
-    private static final String SANDBOX_RUNS = "mentor.conversation.host.TurnSandboxRunKindIntegrationTest#";
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
     private static final String BASIS = "mentor.conversation.ConversationBasisIntegrationTest#";
     private static final String CLAIMED = "accounts.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
@@ -117,24 +113,15 @@ class CascadeTableTest extends BaseUnitTest {
             PERSON_ERASURE + "shouldDiscardTheRunningTurnOfADeveloperWhoseErasureRuns";
     private static final String WITHDRAW_PROOF =
             SLACK + "shouldWithdrawThePendingReplyAndSendNothingWhenItsQuestionIsRemoved";
-    private static final String REVOCATION_PROOF =
-            SANDBOX_RUNS + "shouldRevokeTheWorkspacesConversationSandboxInTheAccessChangeTransaction";
     private static final String NARROWING_PROOF =
             CONTEXT + "shouldTellTheWorkersOfTheWorkspaceWhenWhatItsTurnsMayReadChanges";
-    private static final String AI_CHOICE_PROOF =
-            SANDBOX_RUNS + "shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenTheDeveloperChangesTheirAiChoice";
-    private static final String WIRED_REVOCATION_PROOF =
-            SANDBOX_RUNS + "shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenAnAccessChangeIsAnnounced";
 
-    /** How each source erasure changes the context, which revokes the workspace's conversation sandboxes. */
+    /** How each source erasure changes the context, which every server hears. */
     private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active connection"
             + " (ConnectionLifecycle), a channel erasure, an SCM mirror erasure, a repository removal and a"
-            + " withdrawal of a repository's kept work announce the change. Each change revokes the workspace's"
-            + " conversation sandboxes. A document that Outline deleted, alone or with its collection, or that an"
-            + " admin's collection removal erased, revokes the sandboxes of the accounts whose turns read it"
-            + " (ConversationSourceErasure).";
+            + " withdrawal of a repository's kept work announce the change.";
 
-    /** Each source erasure's context change and the revocation that a change makes. */
+    /** Each source erasure's context change and who hears of it. */
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
             "connections.connection.ConnectionErasuresTest#"
                     + "shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources",
@@ -147,19 +134,18 @@ class CascadeTableTest extends BaseUnitTest {
             "work.scm.domain.item.ScmRepositoryItemLifecycleIntegrationTest#"
                     + "shouldRemoveTheItemBeforeDeletingTheLastMonitoredRepository",
             NARROWING_PROOF,
-            REVOCATION_PROOF,
-            WIRED_REVOCATION_PROOF,
-            SANDBOX_RUNS + "shouldRevokeTheSandboxAndRefuseTheRunningAttemptWhenARepositoryIsWithdrawn",
             OUTLINE_SOURCE + "shouldStoreNoWordsOfAnAttemptWhoseDocumentIsTombstonedBeforeItEnds");
 
     /** Every server drops the partial answers of a workspace whose context changed. */
     private static final List<String> PARTIAL_DROPPED = List.of(
-            "mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace",
-            SANDBOX_RUNS + "shouldAnswerBusyWhileAnErasureHoldsTheWorkspacesContextFence",
-            SANDBOX_RUNS + "shouldAdmitNoModelCallAfterAContextChangeRevokedTheSandbox");
+            "mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
 
-    private static final String PARTIAL_REVOKED =
-            "The context change revokes the sandboxes, so the attempt writes no later frame.";
+    /** The agent runtime of the conversations is not in this version, and the earlier one is gone. */
+    private static final String NO_RUNNING_TURN = "No turn runs in this version. The change that runs turns again"
+            + " decides this cell with its own fence and test.";
+
+    private static final String NO_SANDBOX = "No server runs a sandbox. A row that an earlier version left goes with the"
+            + " person's erasure.";
 
     /** The gap of every stored dependent under a narrowing: #4907 owns the authorization generations of ADR 0134. */
     private static final String NARROWING_GAP =
@@ -245,9 +231,7 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.DISCARD,
                     Stream.concat(CONTEXT_CHANGE_PROOFS.stream(), Stream.of(SLACK_ENTRIES_PROOF))
                             .toList(),
-                    CONTEXT_CHANGING_ERASURES + " The revocation refuses the attempt's next write, and a Slack"
-                            + " disconnect also stops every Slack turn. The revocation waits for a write in flight,"
-                            + " which commits before the erasure."),
+                    CONTEXT_CHANGING_ERASURES + " A Slack disconnect also stops every Slack turn."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.ANSWERING_TURN,
@@ -260,36 +244,36 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.ANSWERING_TURN,
-                    Action.DISCARD,
-                    List.of(NARROWING_PROOF, AI_CHOICE_PROOF, REVOCATION_PROOF, WIRED_REVOCATION_PROOF),
-                    "The sandbox revocation is the fence: the attempt's next write is refused."),
+                    Action.KEEP,
+                    List.of(),
+                    NO_RUNNING_TURN),
             // PARTIAL_ANSWER
             new Cell(
                     CascadeCause.REMOVAL,
                     CascadeDependent.PARTIAL_ANSWER,
                     Action.EVICT,
-                    List.of(
-                            "mentor.conversation.host.TurnSandboxRunKindIntegrationTest#shouldFenceBothReplicasWhenConversationHistoryIsRemoved"),
+                    List.of("mentor.conversation.ConversationTurnProgressTest#"
+                            + "shouldForgetTheAnswerOnceTheTurnNoLongerRuns"),
                     "An epoch check also rejects old partials while a replica has yet to hear the removal."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.PARTIAL_ANSWER,
                     Action.EVICT,
                     PARTIAL_DROPPED,
-                    PARTIAL_REVOKED),
+                    ""),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.PARTIAL_ANSWER,
                     Action.EVICT,
                     PARTIAL_DROPPED,
                     "The erasure step holds the context fence of each workspace it selects, so a frame there is"
-                            + " refused while it runs. " + PARTIAL_REVOKED),
+                            + " refused while it runs."),
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.PARTIAL_ANSWER,
                     Action.EVICT,
                     PARTIAL_DROPPED,
-                    PARTIAL_REVOKED),
+                    ""),
             // DERIVED_ANSWER
             new Cell(
                     CascadeCause.REMOVAL,
@@ -406,16 +390,15 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(
                     CascadeCause.REMOVAL,
                     CascadeDependent.SANDBOX,
-                    Action.REVOKE,
-                    List.of(
-                            "mentor.conversation.host.TurnSandboxRunKindIntegrationTest#shouldFenceBothReplicasWhenConversationHistoryIsRemoved"),
-                    ""),
+                    Action.KEEP,
+                    List.of(),
+                    NO_SANDBOX),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.SANDBOX,
-                    Action.REVOKE,
-                    CONTEXT_CHANGE_PROOFS,
-                    CONTEXT_CHANGING_ERASURES),
+                    Action.KEEP,
+                    List.of(),
+                    NO_SANDBOX),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.SANDBOX,
@@ -426,9 +409,9 @@ class CascadeTableTest extends BaseUnitTest {
             new Cell(
                     CascadeCause.NARROWING,
                     CascadeDependent.SANDBOX,
-                    Action.REVOKE,
-                    List.of(NARROWING_PROOF, AI_CHOICE_PROOF, REVOCATION_PROOF, WIRED_REVOCATION_PROOF),
-                    ""),
+                    Action.KEEP,
+                    List.of(),
+                    NO_SANDBOX),
             // MODEL_PROVIDER_COPY
             new Cell(CascadeCause.REMOVAL, CascadeDependent.MODEL_PROVIDER_COPY, Action.KEEP, List.of(), PROVIDER),
             new Cell(

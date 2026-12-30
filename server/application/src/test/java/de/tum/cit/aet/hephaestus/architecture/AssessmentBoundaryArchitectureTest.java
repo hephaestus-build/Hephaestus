@@ -93,7 +93,6 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     // SealedReviewReads exists for the board seal alone. It returns only the rows of a board review, which name no
     // person. The board seal hands no row on: its commit check returns ids and outcomes to its one caller.
     private static final DescribedPredicate<JavaClass> BOARD_SEAL_COMMIT = named(".mentor.runtime.BoardFeedbackCommit");
-    private static final DescribedPredicate<JavaClass> BOARD_SEAL_CALLER = named(".mentor.runtime.ReviewKindRules");
     private static final DescribedPredicate<JavaClass> BOARD_SEAL =
             resideInAnyPackage("..mentor.review.board..").or(BOARD_SEAL_COMMIT);
     private static final DescribedPredicate<JavaClass> SEALED_BOARD_ROWS = equivalentTo(SealedReviewReads.class)
@@ -103,14 +102,9 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .or(equivalentTo(AdmittedProblemSnapshot.class))
             .or(equivalentTo(ResultCandidate.class));
     private static final ArchRule ASSESSMENT_BOUNDARY = noClasses()
-            .that(CONSUMER.and(not(BOARD_SEAL)).and(not(BOARD_SEAL_CALLER)))
+            .that(CONSUMER.and(not(BOARD_SEAL)))
             .should()
             .dependOnClassesThat(RAW_ACCESS)
-            .because("the assessment port checks the readers of each observation");
-    private static final ArchRule BOARD_SEAL_CALLER_BOUNDARY = noClasses()
-            .that(BOARD_SEAL_CALLER)
-            .should()
-            .dependOnClassesThat(RAW_ACCESS.and(not(BOARD_SEAL_COMMIT)))
             .because("the assessment port checks the readers of each observation");
     private static final ArchRule BOARD_SEAL_BOUNDARY = noClasses()
             .that(BOARD_SEAL)
@@ -183,7 +177,6 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldReadObservationsThroughTheAssessmentPort() {
         ASSESSMENT_BOUNDARY.check(classes);
-        BOARD_SEAL_CALLER_BOUNDARY.check(classes);
         BOARD_SEAL_BOUNDARY.check(classes);
         BOARD_SEAL_COMMIT_SURFACE.check(classes);
         DECLARED_SQL.check(classes);

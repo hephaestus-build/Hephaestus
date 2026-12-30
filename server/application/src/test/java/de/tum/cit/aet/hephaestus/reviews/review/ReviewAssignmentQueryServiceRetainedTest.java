@@ -46,8 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * How many reads one retained run's attribution and its reviews' recorded states cost, that a run's selection is all
- * or nothing, and that counts are never partly read. The persisted scope of the queries is proven against PostgreSQL in
- * {@code ReviewAttemptsContentSourceIntegrationTest}.
+ * or nothing, and that counts are never partly read.
  */
 class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
     private static final long WORKSPACE = 1;

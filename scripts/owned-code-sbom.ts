@@ -13,7 +13,6 @@ const roots = ["webapp/src", "extension/src", "docker", "server/application/src/
 export const OWNED_ASSET_ROOTS = [
 	"webapp/public",
 	"extension/public",
-	"docker/agents/pi/patches",
 	"patches",
 ];
 export const OWNED_FIELDS = ["Owned from", "Package", "License", "Changes"];

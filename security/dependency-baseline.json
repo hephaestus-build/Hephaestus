@@ -1,20 +1,4 @@
 {
-	"docker/agents/pi/pnpm-lock.yaml": {
-		"envPackages": 0,
-		"packages": 142,
-		"importers": {
-			".": {
-				"direct": {
-					"prod": 2,
-					"dev": 1
-				},
-				"transitive": {
-					"prod": 121,
-					"all": 142
-				}
-			}
-		}
-	},
 	"docker/agents/practice-scripts/pnpm-lock.yaml": {
 		"envPackages": 0,
 		"packages": 6,

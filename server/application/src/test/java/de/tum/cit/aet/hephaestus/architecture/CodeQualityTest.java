@@ -459,8 +459,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
-                    "EvidenceCaptures", // Exists on every server, but only the agent runtime, which has AgentSandboxes,
-                    // starts a capture.
                     "PracticeService", // Only a catalog practice with a workflow needs WorkflowVersionService, which
                     // exists on the server role.
                     "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
@@ -498,19 +496,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // removal waits for authorization.
                     "OutlineResourceAdapter", // The client is conditional on Outline runtime; without it a removal
                     // waits for authorization.
-                    "TurnContextLoads", // Context loaders are optional beans of each integration; a server
-                    // without one, or with Git mirrors off, still serves the folder's documents
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
                     // call
-                    "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call
-                    "PersonalModelAdmissionAdapter", // RunModelCalls is agent-runtime only; without it no personal
-                    // model is set up, so readiness and the call agree
+                    "PersonalModelAdmissionAdapter", // RunModelCalls is optional; without it no personal model
+                    // is set up, so readiness and the call agree
                     "ToolActionStore", // Whoever proposes actions may supply a gate and take receipts. A server without
                     // such an owner asks nobody
-                    "OutlineCommentCalls", // The Outline clients are conditional on Outline; without them the actions
+                    "OutlineCommentCalls" // The Outline clients are conditional on Outline; without them the actions
                     // are not offered
-                    "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
-                    // runtime reports the queue stall without its dispatch hold counts
                     );
 
             ArchCondition<JavaField> beJustifiedProvider =

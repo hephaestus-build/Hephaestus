@@ -275,12 +275,9 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		`${chart}/templates/runtime.yaml`,
 		"runtime/Dockerfile",
 		"docker/postgres/Dockerfile",
-		`${java}/reviews/answers/ReviewFeedbackController.java`,
 		"server/application/src/main/resources/application.yml",
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
 		`${java}/accounts/auth/AuthProperties.java`,
-		`${java}/agentruns/AgentCapacityProperties.java`,
-		`${java}/agentruns/job/AgentProperties.java`,
 		`${java}/operations/release/ReleaseProperties.java`,
 		`${java}/platform/backup/BackupScheduleProperties.java`,
 		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
@@ -335,17 +332,13 @@ void test("a change to runtime deployment runs the lowest minor and Calico", asy
 		assert.equal(values.has("observability"), false, profile);
 	}
 
-	for (const file of [
-		`${java}/connections/provider/slack/client/SlackProperties.java`,
-		"server/application/src/main/resources/agent/turn.ts",
-	]) {
-		assert.ok(stage.matches(file) && existsSync(file) && !narrow.matches(file), file);
-		assert.ok(tooling.matches(file), file);
-	}
+	const slack = `${java}/connections/provider/slack/client/SlackProperties.java`;
+	assert.ok(stage.matches(slack) && existsSync(slack) && !narrow.matches(slack));
+	assert.ok(tooling.matches(slack));
 
 	// Only the latest k3s runs what these two packages do: the turn drills call the model through the
-	// proxy, and the release history drill reads the revisions of the rollouts.
-	for (const name of ["aimodels/proxy", "operations/release/kubernetes"]) {
+	// runtime, and the release history drill reads the revisions of the rollouts.
+	for (const name of ["aimodels/runtime", "operations/release/kubernetes"]) {
 		const members = files.filter((file) => file.startsWith(`${java}/${name}/`));
 		assert.ok(members.length > 0, name);
 		for (const file of members) {

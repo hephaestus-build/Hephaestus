@@ -152,7 +152,6 @@ for (const file of [
 	"evals/package.json",
 	"runtime/package.json",
 	"scripts/api-generator/package.json",
-	"docker/agents/pi/package.json",
 ]) {
 	const workspaceManifest = asRecord(readJsonFileSync(file), file);
 	const workspaceScripts = workspaceManifest.scripts;
@@ -240,11 +239,8 @@ for (const name of installPolicy) {
 		throw new Error(`pnpm-workspace.yaml must set ${name}: it is part of the install policy`);
 	}
 }
-// Each agent image is its own pnpm project: nothing the root sets reaches it unless it is restated.
-const imageWorkspaceFiles = [
-	"docker/agents/pi/pnpm-workspace.yaml",
-	"docker/agents/practice-scripts/pnpm-workspace.yaml",
-];
+// The workflow toolkit is its own pnpm project: nothing the root sets reaches it unless it is restated.
+const imageWorkspaceFiles = ["docker/agents/practice-scripts/pnpm-workspace.yaml"];
 for (const file of imageWorkspaceFiles) {
 	const imageWorkspace = asRecord(parse(readFileSync(file, "utf8")), file);
 	for (const name of installPolicy) {
@@ -254,24 +250,6 @@ for (const file of imageWorkspaceFiles) {
 			);
 		}
 	}
-}
-const imageManifest = asRecord(
-	readJsonFileSync("docker/agents/pi/package.json"),
-	"docker/agents/pi/package.json",
-);
-const { engines: imageEngines } = imageManifest;
-if (!isRecord(imageEngines) || imageEngines.pnpm !== version) {
-	throw new Error(`docker/agents/pi/package.json must pin pnpm ${version} through engines`);
-}
-// The image build emits the gateway with its own compiler; the gate type-checks it with the root's.
-const { typescript } = catalog;
-if (
-	asRecord(imageManifest.devDependencies, "docker/agents/pi/package.json#devDependencies")
-		.typescript !== typescript
-) {
-	throw new Error(
-		`docker/agents/pi/package.json must pin typescript ${String(typescript)}, as the pnpm catalog does`,
-	);
 }
 expectConfig("allowBuilds", {
 	workerd: false,
@@ -606,24 +584,24 @@ for (const step of setupSteps.filter(isRecord)) {
 	}
 }
 
-const agentDockerfile = readFileSync("docker/agents/pi/Dockerfile", "utf8");
-// The agent image installs with the pnpm that the repository pins, by digest.
+const runtimeDockerfile = readFileSync("runtime/Dockerfile", "utf8");
+// The runtime image installs with the pnpm that the repository pins, by digest.
 const pnpmImage = new RegExp(
 	`ghcr\\.io/pnpm/pnpm:${version.replaceAll(".", String.raw`\.`)}@(?<digest>sha256:[a-f0-9]{64})`,
 	"u",
 );
-if (pnpmImage.exec(agentDockerfile) === null) {
-	throw new Error(`docker/agents/pi/Dockerfile must use the digest-pinned pnpm ${version} image`);
+if (pnpmImage.exec(runtimeDockerfile) === null) {
+	throw new Error(`runtime/Dockerfile must use the digest-pinned pnpm ${version} image`);
 }
-// Those settings only bind if the image copies them and lets pnpm read them.
+// The install policy only binds if the image copies the workspace settings and lets pnpm read them.
 if (
-	!/^COPY pi\/package\.json pi\/pnpm-lock\.yaml pi\/pnpm-workspace\.yaml \.\/$/mu.test(
-		agentDockerfile,
-	) ||
-	!/^RUN pnpm install --prod --frozen-lockfile --ignore-scripts$/mu.test(agentDockerfile)
+	!/^COPY package\.json pnpm-lock\.yaml pnpm-workspace\.yaml \.\/$/mu.test(runtimeDockerfile) ||
+	!/^RUN pnpm --filter @hephaestus\/workflow install --ignore-scripts --frozen-lockfile$/mu.test(
+		runtimeDockerfile,
+	)
 ) {
 	throw new Error(
-		"docker/agents/pi/Dockerfile must install from its own workspace settings, without lifecycle scripts",
+		"runtime/Dockerfile must install from the workspace settings, without lifecycle scripts",
 	);
 }
 // Spelled so that this file passes the scan below.

@@ -521,7 +521,7 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private record Opened(LlmBudgetHold verdict, @Nullable UUID call) {}
 
-    /** As {@code ProxyCallLedger} opens a mentor attempt's call: the hold, then the row, in one transaction. */
+    /** The hold, then the row, in one transaction. */
     private Opened open(long workspace, LlmPriceSnapshot price, BigDecimal bound) {
         return Objects.requireNonNull(transactions.execute(tx -> {
             var verdict = budget.hold(

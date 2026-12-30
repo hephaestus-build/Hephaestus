@@ -115,9 +115,9 @@
 			"allowedVersions": "<19.3"
 		},
 		{
-			"description": "The Pi image compiles with the catalog's TypeScript, and gate:toolchain requires the two to match",
+			"description": "The compiler of the repository updates apart from the other packages",
 			"matchPackageNames": ["typescript"],
-			"matchFileNames": ["pnpm-workspace.yaml", "docker/agents/pi/package.json"],
+			"matchFileNames": ["pnpm-workspace.yaml"],
 			"groupName": "TypeScript"
 		},
 		{
