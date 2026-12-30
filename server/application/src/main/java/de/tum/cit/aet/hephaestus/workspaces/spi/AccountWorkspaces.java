@@ -47,7 +47,7 @@ public interface AccountWorkspaces {
             @Nullable PersonIdentity person);
 
     /** The provider reports the name of the account. Null or blank keeps the name. */
-    void renameAccount(long workspaceId, @Nullable String accountLogin);
+    void renameAccount(long workspaceId, long connectionId, @Nullable String accountLogin);
 
     /**
      * Pauses the workspace because the app that it used was uninstalled. Nothing is erased.

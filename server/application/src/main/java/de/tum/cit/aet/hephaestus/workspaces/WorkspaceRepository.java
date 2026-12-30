@@ -146,8 +146,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own slug")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query(
-            "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
+    @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind ="
+            + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
 
     /**
@@ -158,8 +158,14 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id")
     Optional<String> findAccountLogin(@Param("id") Long id);
 
-    @Query(
-            "SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
+    @Query("SELECT w.accountLogin FROM Workspace w WHERE w.id = :id AND w.membershipConnectionId = :connectionId")
+    Optional<String> findRosterLogin(@Param("id") long id, @Param("connectionId") long connectionId);
+
+    @Query("SELECT w.membershipConnectionId FROM Workspace w WHERE w.id = :id")
+    Optional<Long> findRosterConnection(@Param("id") long id);
+
+    @Query("SELECT w FROM Workspace w WHERE lower(w.accountLogin) = lower(:login) AND w.kind ="
+            + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     List<Workspace> findAllByAccountLoginIgnoreCase(@Param("login") String login);
 
     /** The workspaces, in any status, that are named after the provider account of a person with this login. */
@@ -171,8 +177,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      * The team workspace with this slug. A personal space has a slug too, but only {@link #findAnyKindByWorkspaceSlug}
      * finds it, so no other path into a workspace reaches one.
      */
-    @Query(
-            "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
+    @Query("SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind ="
+            + " de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlug(@Param("slug") String workspaceSlug);
 
     /**
@@ -292,8 +298,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** Suspends a personal space: the request filter and the run claim admit only an active workspace. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
-            value =
-                    "UPDATE workspace SET status = 'SUSPENDED' WHERE id = :id AND kind = 'PERSONAL' AND status = 'ACTIVE'",
+            value = "UPDATE workspace SET status = 'SUSPENDED' WHERE id = :id AND kind = 'PERSONAL' AND status ="
+                    + " 'ACTIVE'",
             nativeQuery = true)
     int suspendPersonalSpace(@Param("id") long id);
 

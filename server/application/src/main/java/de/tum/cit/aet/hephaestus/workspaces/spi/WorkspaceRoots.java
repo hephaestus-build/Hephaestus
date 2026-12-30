@@ -49,7 +49,7 @@ public interface WorkspaceRoots {
     /** Designates the organization's connection while the creator holds the new workspace. */
     void designateRoster(long workspaceId, long connectionId);
 
-    void renameAccount(long workspaceId, String accountLogin);
+    void renameAccount(long workspaceId, long connectionId, String accountLogin);
 
     /**
      * Links the organization to a workspace that has none, if {@link #beginConnection} takes that workspace. So a
@@ -57,7 +57,7 @@ public interface WorkspaceRoots {
      *
      * @return whether the workspace has this organization afterwards
      */
-    boolean linkOrganization(long workspaceId, long organizationId);
+    boolean linkOrganization(long workspaceId, long connectionId, long organizationId);
 
     /** Unbinds the organization and writes it at once, so a following count of its workspaces sees it. */
     void unlinkOrganization(long workspaceId);

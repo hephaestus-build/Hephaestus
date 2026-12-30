@@ -95,8 +95,9 @@ public class AccountWorkspacesAdapter implements AccountWorkspaces {
 
     @Override
     @Transactional
-    public void renameAccount(long workspaceId, @Nullable String accountLogin) {
-        if (accountLogin != null && !accountLogin.isBlank()) roots.renameAccount(workspaceId, accountLogin);
+    public void renameAccount(long workspaceId, long connectionId, @Nullable String accountLogin) {
+        if (accountLogin != null && !accountLogin.isBlank())
+            roots.renameAccount(workspaceId, connectionId, accountLogin);
     }
 
     @Override
