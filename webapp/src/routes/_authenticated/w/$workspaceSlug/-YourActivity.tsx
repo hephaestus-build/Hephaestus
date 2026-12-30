@@ -89,7 +89,7 @@ export function YourActivity() {
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
 	const openWork = useOpenWork({
 		workspaceSlug,
-		source: selection.choices.length > 1 ? selection.selected?.sourceKey : undefined,
+		source: selection.sourceKey,
 		enabled: scope.enabled,
 	});
 	const overview = useActivityPerson(scope);

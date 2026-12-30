@@ -68,6 +68,7 @@ const counts = {
 	activeWeeks: 1,
 };
 const people = {
+	actionSeries: { days: [], weeks: [] },
 	from: "2026-09-01T00:00:00Z",
 	to: "2026-10-01T00:00:00Z",
 	// The server lists people by id, not by name: a tie must still read in name order.
@@ -193,6 +194,7 @@ function servePeople(answers: readonly (Wire<ActivityPeople> | { status: number 
 }
 
 const personDetail = {
+	actionSeries: { days: [], weeks: [] },
 	from: people.from,
 	to: people.to,
 	person: people.people[1]?.person,
@@ -380,41 +382,54 @@ describe("Your activity", () => {
 
 	const readsOf = (path: string) => reads.filter((url) => apiPathOf(url).endsWith(path));
 
-	it("keeps the selected connection on your totals, comparisons and work", async () => {
-		server.use(
-			http.get("*/workspaces", () =>
-				HttpResponse.json([
-					workspaceListItem("acme", {
-						activitySources: [
-							exampleReference({
-								provider: "GITHUB",
-								kind: "site",
-								id: "1",
-								host: "github.com",
-								sourceKey: "17",
-							}),
-							exampleReference({
-								provider: "GITLAB",
-								kind: "site",
-								id: "2",
-								host: "gitlab.test",
-								sourceKey: "18",
-							}),
-						],
-					}),
-				]),
-			),
-		);
-		renderRouteAtWithRouter("/w/acme/work?view=yours&source=18");
-		await screen.findByRole("link", { name: /^Merge requests/u }, ROUTE_RENDER_WAIT);
-		await waitFor(() => expect(readsOf("/activity/me/work").length).toBeGreaterThan(0));
-		await waitFor(() =>
-			expect(readsOf("/activity/me/open-work").at(-1)?.searchParams.get("source")).toBe("18"),
-		);
-		for (const path of ["/activity/me", "/activity/me/work"]) {
-			expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:18"]);
-		}
+	it("does not resolve a disconnected source against another connection", async () => {
+		renderRouteAtWithRouter("/w/acme/work?view=yours&source=missing&repo=acme/api");
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(readsOf("/activity/me")).toHaveLength(0);
+		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+		expect(readsOf("/activity/me/work")).toHaveLength(0);
 	});
+
+	it.each(["view=yours&", ""])(
+		"keeps the selected connection on your totals, comparisons and work (%s)",
+		async (view) => {
+			server.use(
+				http.get("*/workspaces", () =>
+					HttpResponse.json([
+						workspaceListItem("acme", {
+							activitySources: [
+								exampleReference({
+									provider: "GITHUB",
+									kind: "site",
+									id: "1",
+									host: "github.com",
+									sourceKey: "17",
+								}),
+								exampleReference({
+									provider: "GITLAB",
+									kind: "site",
+									id: "2",
+									host: "gitlab.test",
+									sourceKey: "18",
+								}),
+							],
+						}),
+					]),
+				),
+			);
+			renderRouteAtWithRouter(`/w/acme/work?${view}source=18`);
+			await screen.findByRole("link", { name: /^Merge requests/u }, ROUTE_RENDER_WAIT);
+			await waitFor(() => expect(readsOf("/activity/me/work").length).toBeGreaterThan(0));
+			await waitFor(() =>
+				expect(readsOf("/activity/me/open-work").at(-1)?.searchParams.get("source")).toBe("18"),
+			);
+			for (const path of ["/activity/me", "/activity/me/work"]) {
+				for (const read of readsOf(path)) {
+					expect(read.searchParams.getAll("repo")).toStrictEqual(["source:18"]);
+				}
+			}
+		},
+	);
 
 	it("reads your Activity for the workspace identity", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=yours");

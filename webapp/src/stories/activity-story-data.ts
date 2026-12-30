@@ -873,6 +873,7 @@ export function peopleOf(
 	const span = spanOf(DEFAULT_ACTIVITY_PRESET);
 	return {
 		...span,
+		actionSeries: { days: [], weeks: [] },
 		people,
 		automation: options.automation ?? [],
 		coverage: { since: daysBefore(400), completeRepositories: 2, totalRepositories: 2 },

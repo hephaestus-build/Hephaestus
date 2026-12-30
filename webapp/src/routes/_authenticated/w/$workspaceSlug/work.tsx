@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 
 import {
 	getOpenWorkOptions,
@@ -13,19 +13,21 @@ import {
 	type WorkSearch,
 	workSearchSchema,
 } from "@/areas/work/activity/activity-search";
+import { activitySelection } from "@/areas/work/activity/activity-source";
 import { TabView } from "@/components/patterns/page/TabView";
 import type { PageView } from "@/lib/commands/navigation-entry";
 import { resolvePageView } from "@/lib/commands/page-view";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageTitle } from "@/lib/page-title";
 import { carriedSearchParams } from "@/lib/search-params";
+import { workspaceListGateOptions } from "@/runtime/auth/guard";
 
 import { workTabs } from "./-work-tabs";
 
 /** Work that waits for them now counts as their own, also with nothing done in the period. */
-async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string) {
+async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string, source?: string) {
 	const openWork = await queryClient.query({
-		...getOpenWorkOptions({ path: { workspaceSlug } }),
+		...getOpenWorkOptions({ path: { workspaceSlug }, ...(source ? { query: { source } } : {}) }),
 		retry: false,
 	});
 	return [
@@ -51,9 +53,12 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		middlewares: carriedSearchParams<WorkSearch>(PERIOD_SEARCH_KEYS, WORK_SEARCH_DEFAULTS),
 	},
 	beforeLoad: async ({ context, params, search, location }) => {
-		if (search.view !== undefined) {
-			return;
-		}
+		if (search.view !== undefined && search.source === undefined) return;
+		const listed = await context.queryClient.query(workspaceListGateOptions());
+		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
+		const selection = activitySelection(workspaceItem?.activitySources ?? [], search.source);
+		if (search.source !== undefined && !selection.selected) throw notFound();
+		if (search.view !== undefined) return;
 		const view = await resolvePageView({
 			workspaceSlug: params.workspaceSlug,
 			entry: "activity",
@@ -69,13 +74,13 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 				const { counts } = await context.queryClient.query({
 					...getOwnActivityOptions({
 						path: params,
-						query: periodQuery(periodFromSearch(search)),
+						query: { ...periodQuery(periodFromSearch(search)), repo: selection.repo },
 					}),
 					retry: false,
 				});
 				return (
 					Object.values(counts).some((count) => count > 0) ||
-					(await hasOpenWork(context.queryClient, params.workspaceSlug))
+					(await hasOpenWork(context.queryClient, params.workspaceSlug, selection.sourceKey))
 				);
 			},
 		});

@@ -728,6 +728,7 @@ const breakdown = {
 	pullRequestsClosed: 0,
 };
 export const ownActivity = {
+	actionSeries: { days: [], weeks: [] },
 	from: people.from,
 	to: people.to,
 	kind: "PERSON",
