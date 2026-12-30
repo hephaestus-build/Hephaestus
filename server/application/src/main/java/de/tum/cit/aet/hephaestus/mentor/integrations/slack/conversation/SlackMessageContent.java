@@ -287,9 +287,19 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         return noticePost(
                 attempt,
                 new Destination(request.channelId(), null, request.oldestTs()),
-                SlackConsentBlocks.activationNotice(),
-                SlackConsentBlocks.activationFallbackText(),
-                request.retry() ? activation.announcementKeys(workspace, request.channelId()) : Set.of());
+                announcementBlocks(request),
+                announcementText(request),
+                request.retry() ? activation.announcementKeys(workspace, request) : Set.of());
+    }
+
+    private static List<LayoutBlock> announcementBlocks(SlackConsentAnnouncement request) {
+        return request.forReaders() ? SlackConsentBlocks.readersNotice() : SlackConsentBlocks.activationNotice();
+    }
+
+    private static String announcementText(SlackConsentAnnouncement request) {
+        return request.forReaders()
+                ? SlackConsentBlocks.readersFallbackText()
+                : SlackConsentBlocks.activationFallbackText();
     }
 
     private Plan noticePost(
@@ -340,8 +350,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                     request.teamId(),
                     request.channelId(),
                     ts,
-                    new SlackMessageService.EphemeralMessage(
-                            SlackConsentBlocks.activationNotice(), SlackConsentBlocks.activationFallbackText()),
+                    new SlackMessageService.EphemeralMessage(announcementBlocks(request), announcementText(request)),
                     () -> attempt.fence().beginWrite(() -> {
                         replaced.set(!activation.holdCurrent(workspace, request));
                         return !replaced.get();
@@ -406,7 +415,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                 request.firstActivation(),
                 message -> {
                     if (!SlackConversationPosts.isNoticeOf(message, check.deliveryKey())) return false;
-                    if (!SlackConsentBlocks.activationFallbackText().equals(message.getText())) outdated.set(true);
+                    if (!announcementText(request).equals(message.getText())) outdated.set(true);
                     return true;
                 });
         if (!(result instanceof CheckResult.Found found)) return result;

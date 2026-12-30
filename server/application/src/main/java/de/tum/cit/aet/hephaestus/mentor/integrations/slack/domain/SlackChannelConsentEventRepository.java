@@ -19,9 +19,9 @@ import org.springframework.data.repository.query.Param;
  * inserts are exempt (a row that already names its workspace cannot leak across tenants).
  */
 public interface SlackChannelConsentEventRepository extends Repository<SlackChannelConsentEvent, Long> {
-    @Query(
-            "SELECT e FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.id=:requestId AND e.toState=de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVATING")
-    Optional<SlackChannelConsentEvent> findActivationRequest(
+    /** What an announcement belongs to: a request to activate the channel, or to tell it who can read it. */
+    @Query("SELECT e FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.id=:requestId")
+    Optional<SlackChannelConsentEvent> findRequest(
             @Param("workspaceId") long workspaceId, @Param("requestId") long requestId);
 
     @Query(
@@ -49,6 +49,20 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
             "SELECT MAX(e.id) FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.slackChannelId=:channelId AND e.toState IN (de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.PENDING, de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.REVOKED)")
     @Nullable
     Long findLatestSetupRevision(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
+
+    /**
+     * Every entry about the notice for readers since the channel was last set up, oldest first. Each request can have
+     * posted the notice.
+     */
+    @Query("SELECT e FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.slackChannelId=:channelId"
+            + " AND e.id>:setupRevision"
+            + " AND e.fromState=de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE"
+            + " AND e.toState=de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE"
+            + " ORDER BY e.id")
+    List<SlackChannelConsentEvent> findReadersNoticeEntries(
+            @Param("workspaceId") long workspaceId,
+            @Param("channelId") String channelId,
+            @Param("setupRevision") long setupRevision);
 
     /** When an admin last asked Hephaestus to read the channel: the first activation, a retry or a resume. */
     @Query(
