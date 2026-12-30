@@ -53,6 +53,18 @@ class ResultEvidenceDTOTest {
         assertThat(evidence.openQuestions()).isEmpty();
     }
 
+    /** A removed line has no line in the new file, and "line 0" would be a wrong claim. */
+    @Test
+    void shouldShowNoLineForAQuoteThatHasNoneInTheFile() {
+        var shown = json.readValue("""
+            {"sourceKind":"scm.pull-request.diff","path":"src/Auth.java","side":"NEW","startLine":0,"endLine":0,"quote":"-check();"}
+            """, EvidenceCitationDTO.class);
+
+        assertThat(shown.path()).isEqualTo("src/Auth.java");
+        assertThat(shown.startLine()).isNull();
+        assertThat(shown.endLine()).isNull();
+    }
+
     /** The digest of a short quote lets a reader try values until one fits, so the answer has none. */
     @Test
     void shouldShowAQuoteWithoutTheKeyInItAndWithoutADigestOfTheQuote() {
