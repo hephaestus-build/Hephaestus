@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * What a workflow concluded for one target, before the server admits it.
  *
  * @param revision the revision of the item that the workflow judged
- * @param about the work, or the contribution of one tool account
+ * @param about the work, or the contribution of one person
  */
 public record ResultCandidate(
         long practiceId,

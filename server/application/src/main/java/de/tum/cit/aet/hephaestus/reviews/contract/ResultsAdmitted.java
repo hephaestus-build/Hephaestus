@@ -23,8 +23,12 @@ public record ResultsAdmitted(
     }
 
     /**
-     * @param aboutAccountId the tool account whose contribution the result is about; null when it is about the work
+     * @param aboutAccountId the Hephaestus account whose contribution the result is about; null when it is about the
+     *     work. A person who never signed in has an unclaimed account, so the id alone does not mean that somebody
+     *     can read feedback
      * @param aboutRole that account's role on the item; null exactly when {@code aboutAccountId} is
+     * @param lapsed the name of the {@code NoLongerHolds} reason why the result already says nothing that holds when it
+     *     is stored, such as a newer result or changed work; null when it holds or nobody can tell
      */
     public record Admitted(
             UUID resultId,
@@ -34,6 +38,7 @@ public record ResultsAdmitted(
             @Nullable Long aboutAccountId,
             @ContentFree @Nullable String aboutRole,
             @ContentFree String outcome,
+            @ContentFree @Nullable String lapsed,
             List<ProblemNews> problems) {
         public Admitted {
             problems = List.copyOf(problems);
