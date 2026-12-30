@@ -175,6 +175,7 @@ class RuntimePaymentsTest {
     @Test
     void shouldHaveEachOutcomeOfAProviderBeforeItsFirstCall() {
         when(connections.findSlugs()).thenReturn(List.of("gpu"));
+        outcomes.start();
         outcomes.register();
         for (var provider : List.of("gpu", "workspace_owned"))
             for (var outcome : List.of("finished", "throttled", "failed", "refused"))
