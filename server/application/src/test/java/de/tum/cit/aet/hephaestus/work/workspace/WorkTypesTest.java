@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.Wo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor;
@@ -35,12 +39,15 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.UnlinkedToolReader;
 import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkTypeDTO.WorkEventDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 
 class WorkTypesTest extends BaseUnitTest {
@@ -72,7 +79,15 @@ class WorkTypesTest extends BaseUnitTest {
         when(choices.forReview(31L, 7L)).thenReturn(BoardReviewChoices.Answer.NOT_PERMITTED);
         when(choices.forReview(31L, 9L)).thenReturn(BoardReviewChoices.Answer.NOT_PERMITTED);
         when(choices.forReview(31L, 8L)).thenReturn(BoardReviewChoices.Answer.PERMITTED);
-        var sources = new MemberWorkSources(scm, boards, choices, access, mock(AccountIdentityQuery.class), providers);
+        var sources = new MemberWorkSources(
+                scm,
+                boards,
+                choices,
+                access,
+                mock(AccountIdentityQuery.class),
+                providers,
+                List.of(),
+                mock(SyncConnections.class));
 
         assertThat(sources.visible(31L, 7L).keySet()).containsExactly(IntegrationKind.GITLAB);
         var first = ProviderReference.Origin.connection(1L, IntegrationKind.GITLAB, url)
@@ -95,7 +110,9 @@ class WorkTypesTest extends BaseUnitTest {
                 mock(BoardReviewChoices.class),
                 mock(RepositoryReadAccess.class),
                 identities,
-                providers);
+                providers,
+                List.of(),
+                mock(SyncConnections.class));
         var types = new WorkTypes(new ItemDescriptorRegistry(List.of(new DocumentItemDescriptor())));
         var chat = "https://slack.com";
         var docs = "https://docs.example.test";
@@ -187,6 +204,41 @@ class WorkTypesTest extends BaseUnitTest {
         assertThat(document.key()).isEqualTo("outline.document");
         assertThat(document.name().one()).isEqualTo("document");
         assertThat(document.events()).extracting(WorkEventDTO::key).contains(DocumentEvents.ARCHIVED.value());
+    }
+
+    @Test
+    void shouldListAToolWithoutLinkedAccountsOnlyByItsOwnActiveConnectionHere() {
+        var stored = mock(SyncConnections.class);
+        var ended = source(31L, 2L, QUILLROOM, ConnectionState.DISCONNECTED);
+        when(stored.findForSync(31L, 1L)).thenReturn(Optional.of(source(31L, 1L, QUILLROOM, ConnectionState.ACTIVE)));
+        when(stored.findForSync(31L, 2L)).thenReturn(Optional.of(ended));
+        when(stored.findForSync(31L, 3L))
+                .thenReturn(Optional.of(source(31L, 3L, IntegrationKind.OUTLINE, ConnectionState.ACTIVE)));
+        var reader = mock(UnlinkedToolReader.class);
+        when(reader.kind()).thenReturn(QUILLROOM);
+        var origins = LongStream.rangeClosed(1, 4)
+                .mapToObj(id -> ProviderReference.Origin.connection(id, QUILLROOM, null))
+                .toList();
+        when(reader.connections(anyLong(), eq(7L))).thenReturn(origins);
+        var sources = new MemberWorkSources(
+                mock(WorkspaceSources.class),
+                mock(BoardSubmissions.class),
+                mock(BoardReviewChoices.class),
+                mock(RepositoryReadAccess.class),
+                mock(AccountIdentityQuery.class),
+                mock(IdentityProviderLookup.class),
+                List.of(reader),
+                stored);
+
+        assertThat(sources.visible(31L, 7L))
+                .containsExactly(Map.entry(QUILLROOM, List.of(origins.getFirst().tool(null, false))));
+        assertThat(sources.visible(32L, 7L)).isEmpty();
+        assertThat(sources.visible(31L, 8L)).isEmpty();
+    }
+
+    private static SyncConnections.Source source(
+            long workspace, long connection, IntegrationKind kind, ConnectionState state) {
+        return new SyncConnections.Source(workspace, connection, kind, state, null, 1L, null);
     }
 
     private static EventHandler handler(IntegrationKind tool, String eventName) {
