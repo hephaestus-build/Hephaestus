@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
+import de.tum.cit.aet.hephaestus.work.spi.WorkType;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -174,6 +175,17 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
                         Set.of("GROUP", "SUBGROUP"),
                         ROLES),
                 new PlaceKind("PROJECT", new ItemDescriptor.Words("project", "projects"), Set.of("GROUP", "SUBGROUP")));
+    }
+
+    @Override
+    public List<WorkType> workTypes() {
+        return List.of(
+                new WorkType(
+                        "merge_request", ScmItemEvents.PULL_REQUEST, ScmManifest.changeStatuses("Pipeline failed")),
+                ScmManifest.issues(),
+                new WorkType("merge_request_review", ScmItemEvents.PULL_REQUEST_REVIEW),
+                new WorkType("project", ScmItemEvents.REPOSITORY),
+                new WorkType("file", ScmItemEvents.FILE));
     }
 
     @Override
