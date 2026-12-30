@@ -15,7 +15,7 @@ function ready(rows: VisibleReference[], total?: number, nextCursor?: string) {
 			id: reference.id,
 			reference: { ...reference, itemId: reference.id },
 			kind: reference.kind,
-			tool: reference.origin.provider.toLowerCase(),
+			tool: reference.origin.provider,
 			people: [],
 			labels: [],
 		})),

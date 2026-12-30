@@ -1,8 +1,12 @@
 import { Link } from "@tanstack/react-router";
+import { millisecondsInWeek } from "date-fns/constants";
 import { type ReactElement, useState } from "react";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { Spark } from "@/components/patterns/metrics/Spark";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import { Pagination } from "@/components/ui/pagination";
@@ -16,6 +20,7 @@ import {
 } from "@/components/ui/table";
 import { Toggle } from "@/components/ui/toggle";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useNow } from "@/hooks/use-now";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { byProvider } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -23,14 +28,20 @@ import { formatNumber } from "@/lib/numbers";
 import { hasText, nameOrder } from "@/lib/text";
 import { ActivityProvider } from "./activity-grammar";
 import { categoryLevel, personLevel } from "./activity-search";
+import { contributionWeekRows } from "./activity-tally";
 import { ActivityCountCell, ActivityCountHeader, type CountedCategory } from "./ActivityCountCell";
 import { ActivityEmpty } from "./ActivityEmpty";
-import { ActivitySparkline } from "./ActivitySparkline";
 import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
 import { PersonLastWork } from "./PersonLastWork";
 import type { WorkspacePeopleRow, WorkspacePeopleState } from "./workspace-people";
+import { countedCategories, type CountedPerson } from "./workspace-people-counts";
 
-const categories = ["pull-requests", "reviews", "issues"] as const;
+type ListRow = WorkspacePeopleRow | CountedPerson;
+interface PeopleLinks {
+	personLink?: (key: string) => ReactElement;
+	listLink?: (query: string) => ReactElement;
+}
+
 const pageSize = 25;
 
 function workLink(row: WorkspacePeopleRow, category?: CountedCategory) {
@@ -49,8 +60,37 @@ function workLink(row: WorkspacePeopleRow, category?: CountedCategory) {
 	);
 }
 
-function Person({ row, removedFocusId }: { row: WorkspacePeopleRow; removedFocusId: string }) {
+function Person({
+	row,
+	removedFocusId,
+	personLink,
+}: { row: ListRow; removedFocusId: string } & Pick<PeopleLinks, "personLink">) {
 	const linkRef = useFocusOnLeave(removedFocusId);
+	if ("counts" in row) {
+		const name = (
+			<span className="truncate">
+				{row.name}
+				{row.isYou && " (you)"}
+			</span>
+		);
+		return (
+			<div className="flex min-w-0 items-center gap-2">
+				<PersonAvatar person={row} size="sm" />
+				<div className="min-w-0">
+					{personLink ? (
+						<InlineLink render={personLink(row.key)} ref={linkRef} lines={1}>
+							{name}
+						</InlineLink>
+					) : (
+						name
+					)}
+					<div className="truncate text-xs text-muted-foreground" title={row.accounts.join(" · ")}>
+						{row.accounts.join(" · ")}
+					</div>
+				</div>
+			</div>
+		);
+	}
 	const { person } = row.account;
 	const reference = <ItemReference to={person.reference} level="named" interactive={false} />;
 	return (
@@ -102,7 +142,60 @@ function Counts({ row, category }: { row: WorkspacePeopleRow; category: CountedC
 	);
 }
 
+function WeeklyActivity({ row }: { row: WorkspacePeopleRow }) {
+	const now = useNow();
+	const weeks = contributionWeekRows(row.account.weeks, row.span);
+	const last = weeks.at(-1);
+	const current = last !== undefined && last.start <= now && now < last.start + millisecondsInWeek;
+	const values = weeks.map((week) => week.count);
+	return (
+		<Spark
+			className="max-w-24"
+			values={values}
+			shape="bars"
+			lastOpen={current}
+			label={`Contributions by week, oldest first, ${values.join(", ")}`}
+		/>
+	);
+}
+
+function CountLink({
+	row,
+	provider,
+	category,
+	listLink,
+}: { row: CountedPerson; provider: string; category: CountedCategory } & Pick<
+	PeopleLinks,
+	"listLink"
+>) {
+	const value = row.counts.get(provider)?.[category];
+	if (!value) {
+		return null;
+	}
+	const tool = byProvider.get(provider);
+	const number = (
+		<ActivityProvider value={provider}>
+			<span className="inline-flex items-center gap-1 font-medium tabular-nums">
+				<span className="@4xl/people:sr-only">
+					{tool?.name} <ActivityCountHeader category={category} />
+				</span>
+				{formatNumber(value.count)}
+			</span>
+		</ActivityProvider>
+	);
+	return listLink ? (
+		<InlineLink tone="inherit" render={listLink(value.query)}>
+			{number}
+		</InlineLink>
+	) : (
+		number
+	);
+}
+
 function PeopleGrid({
+	personLink,
+	listLink,
+	counted,
 	rows,
 	label,
 	providers,
@@ -110,13 +203,14 @@ function PeopleGrid({
 	removedFocusId,
 	stale,
 }: {
-	rows: WorkspacePeopleRow[];
+	rows: ListRow[];
+	counted: boolean;
 	label: "People" | "Automation";
 	providers: string[];
 	showSource: boolean;
 	removedFocusId: string;
 	stale: boolean;
-}) {
+} & PeopleLinks) {
 	return (
 		<Table
 			bordered
@@ -141,7 +235,7 @@ function PeopleGrid({
 								)}
 								<ActivityProvider value={provider}>
 									<div className="grid grid-cols-[2fr_2fr_1fr] items-center gap-2 px-2">
-										{categories.map((category) => (
+										{countedCategories.map((category) => (
 											<span key={category}>
 												<ActivityCountHeader category={category} />
 											</span>
@@ -151,22 +245,28 @@ function PeopleGrid({
 							</TableHead>
 						);
 					})}
-					<TableHead>Weekly activity</TableHead>
+					{!counted && <TableHead>Weekly activity</TableHead>}
 					{label === "People" && <TableHead>Last activity</TableHead>}
 				</TableRow>
 			</TableHeader>
 			<TableBody className="@max-4xl/people:block">
 				{rows.map((row) => {
-					const { account, origin, span } = row;
+					const activity = "account" in row ? row : undefined;
+					const origin = activity?.origin;
 					const tool = origin && byProvider.get(origin.provider);
 					return (
 						<ActivityProvider
-							key={JSON.stringify([origin?.sourceKey, account.person.id])}
+							key={
+								"key" in row ? row.key : JSON.stringify([origin?.sourceKey, row.account.person.id])
+							}
 							value={origin?.provider}
 						>
-							<TableRow variant="static" className="@max-4xl/people:block">
+							<TableRow
+								variant={"isYou" in row && row.isYou ? "highlighted" : "static"}
+								className="@max-4xl/people:block"
+							>
 								<TableCell className="max-w-56 py-1 @max-4xl/people:block @max-4xl/people:max-w-none">
-									<Person row={row} removedFocusId={removedFocusId} />
+									<Person personLink={personLink} row={row} removedFocusId={removedFocusId} />
 									{origin && showSource && (
 										<span className="flex items-center gap-1 text-xs text-muted-foreground">
 											{tool && <tool.mark size={12} />}
@@ -180,23 +280,39 @@ function PeopleGrid({
 										colSpan={3}
 										className="py-1 @max-4xl/people:block @max-4xl/people:empty:hidden"
 									>
-										{(origin?.provider ?? "") === provider && (
-											<div className="grid grid-cols-[2fr_2fr_1fr] items-center gap-2 text-center @max-4xl/people:flex @max-4xl/people:gap-4">
-												{categories.map((category) => (
+										{("counts" in row
+											? row.counts.has(provider)
+											: (origin?.provider ?? "") === provider) && (
+											<div className="grid grid-cols-[2fr_2fr_1fr] items-center gap-2 text-center @max-4xl/people:flex @max-4xl/people:flex-wrap @max-4xl/people:gap-x-4">
+												{countedCategories.map((category) => (
 													<span key={category}>
-														<Counts row={row} category={category} />
+														{"counts" in row ? (
+															<CountLink
+																row={row}
+																provider={provider}
+																category={category}
+																listLink={listLink}
+															/>
+														) : (
+															<Counts row={row} category={category} />
+														)}
 													</span>
 												))}
 											</div>
 										)}
 									</TableCell>
 								))}
-								<TableCell className="py-1 @max-4xl/people:block">
-									<ActivitySparkline weeks={account.weeks} span={span} />
-								</TableCell>
+								{activity && (
+									<TableCell className="py-1 @max-4xl/people:block">
+										<WeeklyActivity row={activity} />
+									</TableCell>
+								)}
 								{label === "People" && (
 									<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:overflow-hidden">
-										{account.lastWork && <PersonLastWork lastWork={account.lastWork} />}
+										{activity?.account.lastWork && (
+											<PersonLastWork lastWork={activity.account.lastWork} />
+										)}
+										{"latest" in row && row.latest && <RelativeTime value={row.latest} />}
 									</TableCell>
 								)}
 							</TableRow>
@@ -208,8 +324,8 @@ function PeopleGrid({
 	);
 }
 
-export interface WorkspacePeopleListProps {
-	state: WorkspacePeopleState;
+export interface WorkspacePeopleListProps extends PeopleLinks {
+	state: WorkspacePeopleState<ListRow>;
 	removedFocusId?: string;
 	syncing?: boolean;
 	byName?: boolean;
@@ -228,6 +344,8 @@ const fold = (value: string) =>
 /** People who contributed in the selected period, most recent first. Each tool keeps its own counts.
  * Open a name for the person's work or a count for the corresponding list. */
 export function WorkspacePeopleList({
+	personLink,
+	listLink,
 	state,
 	allPeopleLink,
 	limit = 8,
@@ -254,22 +372,25 @@ export function WorkspacePeopleList({
 	}
 	const overview = allPeopleLink !== undefined;
 	const query = overview ? "" : fold(search.trim());
-	const matches = (row: WorkspacePeopleRow) =>
+	const matches = (row: ListRow) =>
 		fold(row.name).includes(query) ||
-		(isAvailableReference(row.account.person.reference) &&
-			fold(row.account.person.login).includes(query));
+		("accounts" in row
+			? row.accounts.some((account) => fold(account).includes(query))
+			: isAvailableReference(row.account.person.reference) &&
+				fold(row.account.person.login).includes(query));
 	const rows = state.people.filter((row) =>
-		overview ? row.account.lastWork !== undefined : matches(row),
+		overview ? !("account" in row) || row.account.lastWork !== undefined : matches(row),
 	);
 	if (!overview && byName) {
 		rows.sort((a, b) => nameOrder.compare(a.name, b.name));
 	}
 	const bots = overview ? [] : state.automation.filter(matches);
-	const providers = [
-		...new Set([...state.people, ...state.automation].map((row) => row.origin?.provider ?? "")),
-	].sort();
-	const showSource =
-		new Set([...state.people, ...state.automation].map((row) => row.origin?.sourceKey)).size > 1;
+	const origins = [...state.people, ...state.automation].flatMap((row) =>
+		"account" in row ? [row.origin] : [],
+	);
+	const providers =
+		state.providers ?? [...new Set(origins.map((origin) => origin?.provider ?? ""))].sort();
+	const showSource = new Set(origins.map((origin) => origin?.sourceKey)).size > 1;
 	const pages = Math.ceil(rows.length / pageSize);
 	const activePage = Math.max(1, Math.min(page, pages));
 	const offset = overview ? 0 : (activePage - 1) * pageSize;
@@ -323,6 +444,9 @@ export function WorkspacePeopleList({
 			)}
 			{visible.length > 0 ? (
 				<PeopleGrid
+					personLink={personLink}
+					listLink={listLink}
+					counted={state.providers !== undefined}
 					rows={visible}
 					label="People"
 					providers={providers}
@@ -354,6 +478,9 @@ export function WorkspacePeopleList({
 				<section aria-label="Automation" className="space-y-3 pt-4">
 					<h2 className="font-medium">Automation</h2>
 					<PeopleGrid
+						personLink={personLink}
+						listLink={listLink}
+						counted={state.providers !== undefined}
 						rows={bots}
 						label="Automation"
 						providers={providers}

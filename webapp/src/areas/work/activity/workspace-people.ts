@@ -30,9 +30,10 @@ export interface WorkspacePeopleRow {
 	canOpen: boolean;
 	first: boolean;
 }
-export type WorkspacePeopleState = PanelState<{
-	people: WorkspacePeopleRow[];
-	automation: WorkspacePeopleRow[];
+export type WorkspacePeopleState<Row = WorkspacePeopleRow> = PanelState<{
+	providers?: string[];
+	people: Row[];
+	automation: Row[];
 	coverage: { key: string; note: string }[];
 	stale: boolean;
 	refreshFailure?: RefreshFailure;

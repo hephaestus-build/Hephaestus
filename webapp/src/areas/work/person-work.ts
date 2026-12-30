@@ -28,7 +28,7 @@ export function personWorkGroups(items: readonly ActivityWork[], asOf: Date) {
 			id: itemId ?? activity.id,
 			reference: { ...reference, itemId },
 			kind: reference.kind,
-			tool: origin.provider.toLowerCase(),
+			tool: origin.provider,
 			state: reference.state?.code.toLowerCase(),
 			draft: work.isDraft,
 			openedAt: work.createdAt,

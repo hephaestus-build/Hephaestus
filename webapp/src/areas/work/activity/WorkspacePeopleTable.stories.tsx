@@ -1,6 +1,7 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { workspacePeopleState } from "@/areas/work/activity/workspace-people";
+import { sam, pull } from "@/integrations/items/token-examples";
 import { isAvailableReference } from "@/lib/item-reference";
 import {
 	ada,
@@ -16,6 +17,7 @@ import {
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
+import { workspacePeopleFromCounts } from "./workspace-people-counts";
 import { WorkspacePeopleList } from "./WorkspacePeopleTable";
 
 const normal = peopleOf([...PEOPLE, ...LARGE_PEOPLE.slice(0, 7)], { automation: AUTOMATION });
@@ -161,5 +163,54 @@ export const RefreshFailed = meta.story({
 			stale: false,
 			refreshFailure: { error: new Error("Unavailable"), pending: false, onRetry: retry },
 		}),
+	},
+});
+
+function counts(tool: string, count: number, filter: string) {
+	const query = `person=member.17&tool=${tool}&${filter}`;
+	return {
+		asOf: daysBefore(0),
+		total: { count, query },
+		groups: [{ by: { person: "member.17", tool }, count: { count, query }, latest: daysBefore(1) }],
+	};
+}
+export const LinkedAccounts = meta.story({
+	args: {
+		state: workspacePeopleFromCounts(
+			[
+				{
+					key: "member.17",
+					accounts: [
+						{ key: "one", automated: false, places: [], reference: sam },
+						{
+							key: "two",
+							automated: false,
+							places: [],
+							reference: { ...sam, origin: pull.origin, nativeLabel: "sam-dev" },
+						},
+					],
+				},
+			],
+			{
+				"pull-requests": counts(pull.origin.provider, 4, "stage=opened"),
+				reviews: counts(sam.origin.provider, 2, "role=reviewed"),
+				issues: counts(sam.origin.provider, 1, "kind=scm.issue"),
+			},
+			"member.17",
+		),
+		personLink: (key) => <a href={`#person-${key}`} />,
+		listLink: (query) => <a href={`?${query}`} />,
+	},
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getAllByRole("row")).toHaveLength(2);
+		await expect(table.getByRole("link", { name: "Sam (you)" })).toHaveAttribute(
+			"href",
+			"#person-member.17",
+		);
+		await expect(table.getByText("2").closest("a")).toHaveAttribute(
+			"href",
+			`?person=member.17&tool=${sam.origin.provider}&role=reviewed`,
+		);
 	},
 });
