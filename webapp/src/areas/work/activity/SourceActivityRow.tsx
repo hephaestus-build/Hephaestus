@@ -1,11 +1,11 @@
-import type { VisibleReference } from "@/api/types.gen";
+import type { ActivityWork, VisibleReference } from "@/api/types.gen";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { ItemContent } from "@/components/ui/item";
 import { placeName, refText } from "@/integrations/items/ladder";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { isVisibleReference } from "@/lib/item-reference";
 import { ActivityTimelineFrame, type ActivityTimelineFrameProps } from "./ActivityTimeline";
-import type { TimelineEvent } from "./timeline-events";
+import { withReview, type TimelineEvent } from "./timeline-events";
 import { WorkRowContent } from "./WorkRowContent";
 
 export interface SourceActivity {
@@ -15,6 +15,7 @@ export interface SourceActivity {
 	lastOccurredAt: Date;
 	occurrences: readonly { kind: string; occurredAt: Date; actor?: VisibleReference }[];
 	omitted: number;
+	outcome?: ActivityWork["outcome"];
 }
 
 type SourceActivityRowProps = Pick<
@@ -44,7 +45,7 @@ export function SourceActivityRow({ item, inPlace, ...frame }: SourceActivityRow
 			{...frame}
 			name={refText(reference, "named")}
 			lastOccurredAt={lastOccurredAt}
-			events={events}
+			events={withReview(events, item.outcome)}
 			omitted={omitted}
 			cutoff={omitted > 0 ? events.at(-1)?.at : undefined}
 			title={

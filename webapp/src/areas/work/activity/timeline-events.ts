@@ -70,6 +70,13 @@ function reviewEvent({
 	};
 }
 
+/** A review is separate from the provider's page limit. */
+export function withReview(events: TimelineEvent[], outcome: ActivityWork["outcome"]) {
+	return outcome
+		? [...events, reviewEvent(outcome)].sort((a, b) => b.at.getTime() - a.at.getTime())
+		: events;
+}
+
 export function timelineRow(item: ActivityWork, grammar: ActivityGrammar): TimelineRow {
 	const total = item.actions.reduce((sum, action) => sum + action.count, 0);
 	const omitted = Math.max(0, total - item.occurrences.length);
@@ -82,9 +89,10 @@ export function timelineRow(item: ActivityWork, grammar: ActivityGrammar): Timel
 		),
 	);
 	const cutoff = omitted > 0 ? events.at(-1)?.at : undefined;
-	if (item.outcome && isVisibleReference(item.work?.reference)) {
-		events.push(reviewEvent(item.outcome));
-		events.sort((a, b) => b.at.getTime() - a.at.getTime());
-	}
-	return { item, events, omitted, cutoff };
+	return {
+		item,
+		events: withReview(events, isVisibleReference(item.work?.reference) ? item.outcome : undefined),
+		omitted,
+		cutoff,
+	};
 }

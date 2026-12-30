@@ -41,9 +41,6 @@ function placeOf(item: TimelineItem) {
 }
 
 function latest(item: TimelineItem) {
-	if ("reference" in item) {
-		return item.lastOccurredAt.getTime();
-	}
 	return Math.max(item.lastOccurredAt.getTime(), item.outcome?.recordedAt.getTime() ?? -Infinity);
 }
 
@@ -70,13 +67,10 @@ export function memberActivity(
 	today: Date,
 	sourceItems: readonly SourceActivity[] = [],
 ) {
-	const dates = sourceItems.flatMap((item) => [
-		item.lastOccurredAt,
-		...item.occurrences.map((event) => event.occurredAt),
-	]);
-	const items = source.map((item) => {
+	const dates: Date[] = [];
+	const items = [...source, ...sourceItems].map((item) => {
 		dates.push(item.lastOccurredAt);
-		if (isVisibleReference(item.work?.reference)) {
+		if (isVisibleReference("reference" in item ? item.reference : item.work?.reference)) {
 			for (const event of item.occurrences) {
 				dates.push(event.occurredAt);
 			}
@@ -89,7 +83,7 @@ export function memberActivity(
 		return item.outcome ? { ...item, outcome: undefined } : item;
 	});
 	return {
-		places: byLatestPlace([...items, ...sourceItems]),
+		places: byLatestPlace(items),
 		columns: timelineAxis(period, today, dates),
 	};
 }

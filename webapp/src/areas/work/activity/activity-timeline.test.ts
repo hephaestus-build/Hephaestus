@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { isVisibleReference } from "@/lib/item-reference";
 import { GITLAB_WORK_LOG, WORK_LOG } from "@/stories/activity-story-data";
-import { byLatestPlace, cellEvents, timelineAxis } from "./activity-timeline";
+import { notes, board } from "@/stories/integrations/examples";
+import { byLatestPlace, cellEvents, timelineAxis, memberActivity } from "./activity-timeline";
 
 function required<T>(entry: T | undefined) {
 	if (entry === undefined) {
@@ -71,4 +72,39 @@ it("shows the latest decision in a crowded cell and keeps every event in that in
 		primary: approval,
 		inside: today,
 	});
+});
+
+it("orders other tools by the reader’s own review only within the selected period", () => {
+	const period = { kind: "custom", from: day(1), to: day(7) } as const;
+	const draft = {
+		reference: notes,
+		itemId: "draft",
+		hasLinkedWork: false,
+		lastOccurredAt: day(2),
+		occurrences: [{ kind: "PUBLISHED", occurredAt: day(2) }],
+		omitted: 0,
+	};
+	const submission = {
+		...draft,
+		reference: board,
+		itemId: "submission",
+		lastOccurredAt: day(3),
+		occurrences: [{ kind: "SUBMITTED", occurredAt: day(3) }],
+	};
+	const history = (recordedAt: Date) =>
+		memberActivity([], period, day(10), [
+			submission,
+			{
+				...draft,
+				outcome: {
+					reviewId: "review",
+					resultIds: ["result"],
+					counts: { MET: 1 },
+					recordedAt,
+				},
+			},
+		]).places.flatMap((group) => group.items);
+	expect(history(day(6))[0]).toMatchObject({ itemId: "draft" });
+	expect(history(day(8))[0]).toBe(submission);
+	expect(history(day(8))[1]?.outcome).toBeUndefined();
 });

@@ -92,3 +92,28 @@ export const SubmittedVersion = meta.story({
 		await expectNoPageOverflow();
 	},
 });
+
+export const ReviewedVersion = meta.story({
+	args: {
+		item: {
+			...discussion,
+			reference: board,
+			hasLinkedWork: false,
+			occurrences: [{ kind: "SUBMITTED", occurredAt: recent }],
+			outcome: {
+				reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
+				resultIds: ["9114548c-5874-458a-afaf-86429f0ab101"],
+				recordedAt: today,
+				counts: { NOT_MET: 1 },
+			},
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /Reviewed · 1 not met/u }));
+		await expect(await canvas.findByText("Submitted")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Reviewed · 1 not met" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("2204bb23-7e06-415d-bc55-09fdef3beff0"),
+		);
+	},
+});
