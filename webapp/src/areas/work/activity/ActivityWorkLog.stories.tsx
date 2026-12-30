@@ -341,6 +341,8 @@ const issues: ActivityWork[] = [
 	const lastOccurredAt = new Date(2026, 8, 24, 15, 50 - index);
 	return {
 		id: `work:${id}`,
+		hasLinkedWork: false,
+		occurrences: [{ kind: "ISSUE_OPENED", occurredAt: lastOccurredAt, actorId: ada.id }],
 		lastOccurredAt,
 		people: [ada],
 		actions: [{ kind: "ISSUE_OPENED", count: 1 }],
@@ -369,6 +371,9 @@ const issues: ActivityWork[] = [
 const approvedAt = new Date(2026, 8, 24, 14);
 const approval: ActivityWork = {
 	id: "work:300",
+	hasLinkedWork: false,
+	itemId: "8300",
+	occurrences: [{ kind: "REVIEW_APPROVED", occurredAt: approvedAt, actorId: chen.id }],
 	work: { ...gitLabMergeRequest, createdAt: new Date(2026, 8, 23, 11), updatedAt: approvedAt },
 	people: [gitLabUser(chen)],
 	lastOccurredAt: approvedAt,
@@ -401,9 +406,13 @@ export const ByPlace = meta.story({
 		await expect(within(repository).getAllByRole("listitem")).toHaveLength(5);
 		await expect(within(project).getByRole("link", { name: /!42/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Show all 6" }));
-		await expect(within(repository).getByText(/Verify the database/u)).toBeVisible();
+		await expect(
+			within(repository).getByRole("link", { name: /Verify the database/u }),
+		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Show fewer" }));
-		await expect(within(repository).queryByText(/Verify the database/u)).toBeNull();
+		await expect(
+			within(repository).queryByRole("link", { name: /Verify the database/u }),
+		).toBeNull();
 	},
 });
 
@@ -412,6 +421,11 @@ export const RestrictedMember = meta.story({
 	args: { state: { ...memberState, items: [approval] }, subject: { people: "several" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/hephaestus-build|issues|restore/iu)).toBeNull();
+		await expect(canvas.queryByRole("link", { name: /Linked work/u })).toBeNull();
+		await expect(canvas.queryByText(/Reviewed ·/u)).toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: /Events for.*Approved.*Chen Wei/u }),
+		).toBeVisible();
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 	},
 });
@@ -426,5 +440,117 @@ export const PartialPlaces = meta.story({
 		await expect(canvas.getByText("6 issues loaded")).toBeVisible();
 		await expect(canvas.getByText("1 merge request loaded")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Show earlier activity" })).toBeEnabled();
+	},
+});
+
+const reviewed = {
+	...approval,
+	hasLinkedWork: true,
+	outcome: {
+		reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
+		resultIds: [
+			"9114548c-5874-458a-afaf-86429f0ab101",
+			"9114548c-5874-458a-afaf-86429f0ab102",
+			"9114548c-5874-458a-afaf-86429f0ab103",
+		],
+		recordedAt: new Date(2026, 8, 24, 17),
+		counts: { MET: 2, NOT_MET: 1 },
+	},
+} satisfies ActivityWork;
+
+/** This reader owns the merge request. The authorized review moves the project ahead of the repository. */
+export const Author = meta.story({
+	args: { state: { ...memberState, items: [...issues, reviewed] }, subject: { people: "several" } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getAllByRole("list")[0]).toHaveAccessibleName(/aet\/pipelines/u);
+		const link = canvas.getByRole("link", { name: /Linked work for.*!42/u });
+		await expect(link).toHaveAttribute("href", expect.stringContaining("8300"));
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Reviewed/u }));
+		const own = await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" });
+		await expect(own).toHaveAttribute(
+			"href",
+			expect.stringMatching(/\/w\/atlas\/practices.*2204bb23-7e06-415d-bc55-09fdef3beff0/u),
+		);
+	},
+});
+
+/** This administrator can see the linked work. The response has no personal review. */
+export const Administrator = meta.story({
+	args: {
+		state: { ...memberState, items: [...issues, { ...approval, hasLinkedWork: true }] },
+		subject: { people: "several" },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getAllByRole("list")[0]).toHaveAccessibleName(/hephaestus-build/u);
+		await expect(canvas.getByRole("link", { name: /Linked work for.*!42/u })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Approved/u }));
+		await expect(canvas.queryByRole("link", { name: /Reviewed/u })).toBeNull();
+		await expect(canvas.queryByRole("img", { name: "Hephaestus" })).toBeNull();
+	},
+});
+
+export const Refused = meta.story({
+	args: { state: { status: "error", error: { status: 403 }, onRetry: fn(), pending: false } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toBeVisible();
+		await expect(canvas.queryByRole("list")).toBeNull();
+		await expect(canvas.queryByText(/Reviewed|pipelines|issues/u)).toBeNull();
+	},
+});
+
+/** A later review outside this period must not affect the order or leave a mark on the axis. */
+export const ReviewOutsidePeriod = meta.story({
+	args: {
+		state: {
+			...memberState,
+			items: [
+				...issues,
+				{ ...reviewed, outcome: { ...reviewed.outcome, recordedAt: new Date(2026, 8, 28) } },
+			],
+		},
+		subject: { people: "several" },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getAllByRole("list")[0]).toHaveAccessibleName(/hephaestus-build/u);
+		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Approved/u }));
+		await expect(canvas.queryByRole("link", { name: /Reviewed/u })).toBeNull();
+		await expect(canvas.queryByText(/Reviewed ·/u)).toBeNull();
+	},
+});
+
+/** A visible merge request can still have events when the provider supplies no place. */
+export const Unplaced = meta.story({
+	args: {
+		state: {
+			...memberState,
+			items: [
+				{
+					...approval,
+					work: {
+						...gitLabMergeRequest,
+						repository: undefined,
+						createdAt: new Date(2026, 8, 23, 11),
+						updatedAt: approvedAt,
+						reference: exampleReference({
+							provider: "GITLAB",
+							host: "gitlab.example.com",
+							kind: "scm.pull_request",
+							id: "300",
+							nativeLabel: "!42",
+							title: "Split the pipeline into build and test stages",
+							state: { code: "OPEN", name: "Open" },
+						}),
+					},
+				},
+			],
+		},
+		subject: { people: "one", userId: chen.id },
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByText("Other activity")).toBeVisible();
+		const expand = canvas.getByRole("button", { name: /Events for.*!42.*Approved.*Chen Wei/u });
+		await userEvent.click(expand);
+		await expect(await canvas.findByText("Period totals")).toBeVisible();
+		await expect(canvas.queryByText(/aet\/pipelines/u)).toBeNull();
 	},
 });

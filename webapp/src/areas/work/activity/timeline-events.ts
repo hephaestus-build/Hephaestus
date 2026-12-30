@@ -1,5 +1,6 @@
-import type { ActivityWork, UserInfo, ReviewResultCounts } from "@/api/types.gen";
+import type { ActivityWork, UserInfo } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
+import { statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import type { Glyph } from "@/integrations/define-integration";
 import { isVisibleReference } from "@/lib/item-reference";
@@ -51,18 +52,17 @@ export function activityEvent(
 	};
 }
 
-export function reviewEvent(reviewId: string, at: Date, counts: ReviewResultCounts): TimelineEvent {
-	const parts = [
-		[counts.met, OUTCOME_DEFS.MET],
-		[counts.notMet, OUTCOME_DEFS.NOT_MET],
-		[counts.doesNotApply, OUTCOME_DEFS.DOES_NOT_APPLY],
-		[counts.couldNotDetermine, OUTCOME_DEFS.COULD_NOT_DETERMINE],
-	] as const;
-	const totals = parts
-		.filter(([n]) => n > 0)
-		.map(([n, def]) => `${formatNumber(n)} ${def.label.toLowerCase()}`);
+function reviewEvent({
+	reviewId,
+	recordedAt,
+	counts,
+}: NonNullable<ActivityWork["outcome"]>): TimelineEvent {
+	const totals = statusValues(OUTCOME_DEFS).flatMap((code) => {
+		const n = counts[code] ?? 0;
+		return n > 0 ? [`${formatNumber(n)} ${OUTCOME_DEFS[code].label.toLowerCase()}`] : [];
+	});
 	return {
-		at,
+		at: recordedAt,
 		reviewId,
 		decisive: true,
 		icon: HephaestusMark,
@@ -70,17 +70,20 @@ export function reviewEvent(reviewId: string, at: Date, counts: ReviewResultCoun
 	};
 }
 
-export function timelineRow(
-	item: ActivityWork,
-	dated: TimelineEvent[],
-	review?: TimelineEvent,
-): TimelineRow {
+export function timelineRow(item: ActivityWork, grammar: ActivityGrammar): TimelineRow {
 	const total = item.actions.reduce((sum, action) => sum + action.count, 0);
-	const omitted = Math.max(0, total - dated.length);
-	const events = [...dated].sort((a, b) => b.at.getTime() - a.at.getTime());
+	const omitted = Math.max(0, total - item.occurrences.length);
+	const events = item.occurrences.map(({ kind, occurredAt, actorId }) =>
+		activityEvent(
+			kind,
+			occurredAt,
+			item.people.find((person) => person.id === actorId),
+			grammar,
+		),
+	);
 	const cutoff = omitted > 0 ? events.at(-1)?.at : undefined;
-	if (review) {
-		events.push(review);
+	if (item.outcome && isVisibleReference(item.work?.reference)) {
+		events.push(reviewEvent(item.outcome));
 		events.sort((a, b) => b.at.getTime() - a.at.getTime());
 	}
 	return { item, events, omitted, cutoff };

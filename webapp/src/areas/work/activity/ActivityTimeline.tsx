@@ -10,7 +10,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { FOCUS_RING_INSET } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
-import type { TimelineEvent, TimelineRow } from "./timeline-events";
+import { useActivityGrammar } from "./activity-grammar";
+import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
 
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
@@ -277,9 +278,16 @@ function History({
 	);
 }
 
-export function ActivityTimelineRow({ row, ...props }: TimelineProps & { row: TimelineRow }) {
-	const { item, events, omitted, cutoff } = row;
+export function ActivityTimelineRow({
+	item,
+	inPlace = true,
+	...props
+}: TimelineProps & { item: TimelineRow["item"]; inPlace?: boolean }) {
 	const { work } = item;
+	const grammar = useActivityGrammar(
+		isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined,
+	);
+	const { events, omitted, cutoff } = timelineRow(item, grammar);
 	return (
 		<ActivityTimelineFrame
 			{...props}
@@ -294,7 +302,7 @@ export function ActivityTimelineRow({ row, ...props }: TimelineProps & { row: Ti
 					<ItemContent>
 						{work && (
 							<WorkRowContent
-								inPlace
+								inPlace={inPlace}
 								reference={work.reference}
 								author={work.author}
 								captions={[]}

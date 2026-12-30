@@ -36,11 +36,13 @@ function placeOf({ work }: ActivityWork) {
 		: undefined;
 }
 
+function latest(item: ActivityWork) {
+	return Math.max(item.lastOccurredAt.getTime(), item.outcome?.recordedAt.getTime() ?? -Infinity);
+}
+
 export function byLatestPlace(items: readonly ActivityWork[]) {
 	const places = new Map<string, PlaceActivity>();
-	for (const item of [...items].sort(
-		(a, b) => b.lastOccurredAt.getTime() - a.lastOccurredAt.getTime(),
-	)) {
+	for (const item of [...items].sort((a, b) => latest(b) - latest(a))) {
 		const place = placeOf(item);
 		const key = place ? refKey(place) : "unplaced";
 		const group = places.get(key) ?? { key, place, items: [] };
@@ -48,6 +50,40 @@ export function byLatestPlace(items: readonly ActivityWork[]) {
 		places.set(key, group);
 	}
 	return [...places.values()];
+}
+
+/** The latest review can fall outside the selected history. Discard it before sorting or drawing the axis. */
+export function memberActivity(
+	source: readonly ActivityWork[],
+	period: ActivityPeriod,
+	today: Date,
+) {
+	const dates: Date[] = [];
+	const items = source.map((item) => {
+		dates.push(item.lastOccurredAt);
+		if (isVisibleReference(item.work?.reference)) {
+			for (const event of item.occurrences) {
+				dates.push(event.occurredAt);
+			}
+			const at = item.outcome?.recordedAt;
+			if (at && includesDate(period, today, at)) {
+				dates.push(at);
+				return item;
+			}
+		}
+		return item.outcome ? { ...item, outcome: undefined } : item;
+	});
+	return { places: byLatestPlace(items), columns: timelineAxis(period, today, dates) };
+}
+
+function includesDate(period: ActivityPeriod, today: Date, date: Date) {
+	if (period.kind === "custom") {
+		return date >= startOfDay(period.from) && date < addDays(startOfDay(period.to), 1);
+	}
+	return (
+		date <= today &&
+		(period.preset === "all" || date >= subDays(today, ACTIVITY_RANGE_DEFS[period.preset].days))
+	);
 }
 
 const MAX_COLUMNS = 14;

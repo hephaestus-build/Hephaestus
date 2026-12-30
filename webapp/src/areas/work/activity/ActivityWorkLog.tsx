@@ -7,14 +7,8 @@ import { groupCount } from "@/integrations/items/phrasing";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import type { ActivityPeriod } from "./activity-period";
-import {
-	byLatestPlace,
-	type PlaceActivity,
-	timelineAxis,
-	type TimelineColumn,
-} from "./activity-timeline";
+import { memberActivity, type PlaceActivity, type TimelineColumn } from "./activity-timeline";
 import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
-import { timelineRow } from "./timeline-events";
 
 import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
@@ -123,12 +117,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	const timeline =
 		state.period && !state.stale
 			? {
-					places: byLatestPlace(state.items),
-					columns: timelineAxis(
-						state.period,
-						today,
-						state.items.map((item) => item.lastOccurredAt),
-					),
+					...memberActivity(state.items, state.period, today),
 					workspaceSlug: state.workspaceSlug,
 				}
 			: undefined;
@@ -278,14 +267,15 @@ function PlaceGroup({
 			</div>
 			<ItemGroup render={<ol />} variant="outline" aria-labelledby={labelId}>
 				{shown.map((item) =>
-					place ? (
+					isVisibleReference(item.work?.reference) ? (
 						<ActivityTimelineRow
+							inPlace={place !== undefined}
 							key={item.id}
 							columns={columns}
 							today={today}
 							workspaceSlug={workspaceSlug}
 							subjectId={subject.people === "one" ? subject.userId : undefined}
-							row={timelineRow(item, [])}
+							item={item}
 						/>
 					) : (
 						<WorkLogRow

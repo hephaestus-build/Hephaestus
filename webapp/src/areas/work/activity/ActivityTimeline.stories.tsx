@@ -18,10 +18,9 @@ import {
 import { withStandardPage } from "@/stories/decorators";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { useActivityGrammar } from "./activity-grammar";
+
 import { timelineAxis } from "./activity-timeline";
 import { ActivityTimeline, ActivityTimelineRow, ActivityTimelineFrame } from "./ActivityTimeline";
-import { activityEvent, reviewEvent, timelineRow } from "./timeline-events";
 
 const stamp = (day: number, hour = 0, minute = 0) => new Date(2026, 8, day, hour, minute);
 const today = stamp(27, 18);
@@ -31,6 +30,17 @@ const author = gitLabUser(bob);
 const commenter = gitLabUser(ada);
 const request: ActivityWork = {
 	id: "work:300",
+	itemId: "8300",
+	hasLinkedWork: false,
+	occurrences: [
+		{ kind: "REVIEW_APPROVED", occurredAt: stamp(24, 16), actorId: reviewer.id },
+		{ kind: "REVIEW_CHANGES_REQUESTED", occurredAt: stamp(24, 15), actorId: reviewer.id },
+		...Array.from({ length: 18 }, (_, index) => ({
+			kind: "CODE_COMMENTED" as const,
+			occurredAt: stamp(24, 14, 17 - index),
+			actorId: commenter.id,
+		})),
+	],
 	work: {
 		...gitLabMergeRequest,
 		createdAt: stamp(21, 9),
@@ -54,23 +64,21 @@ function ActivityTimelineStory({
 	columns: ComponentProps<typeof ActivityTimeline>["columns"];
 	own: boolean;
 }) {
-	const grammar = useActivityGrammar("GITLAB");
-	const comments = Array.from({ length: 18 }, (_, index) =>
-		activityEvent("CODE_COMMENTED", stamp(24, 14, index), commenter, grammar),
-	);
-	const dated = [
-		...comments,
-		activityEvent("REVIEW_CHANGES_REQUESTED", stamp(24, 15), reviewer, grammar),
-		activityEvent("REVIEW_APPROVED", stamp(24, 16), reviewer, grammar),
-	];
-	const result = own
-		? reviewEvent("review-300", stamp(24, 17), {
-				met: 2,
-				notMet: 1,
-				doesNotApply: 0,
-				couldNotDetermine: 0,
-			})
-		: undefined;
+	const item: ActivityWork = own
+		? {
+				...request,
+				outcome: {
+					reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
+					resultIds: [
+						"9114548c-5874-458a-afaf-86429f0ab101",
+						"9114548c-5874-458a-afaf-86429f0ab102",
+						"9114548c-5874-458a-afaf-86429f0ab103",
+					],
+					recordedAt: stamp(24, 17),
+					counts: { MET: 2, NOT_MET: 1 },
+				},
+			}
+		: request;
 	return (
 		<ActivityTimeline columns={axis}>
 			<ItemGroup variant="outline" render={<ol />}>
@@ -79,7 +87,7 @@ function ActivityTimelineStory({
 					columns={axis}
 					today={today}
 					subjectId={own ? author.id : undefined}
-					row={timelineRow(request, dated, result)}
+					item={item}
 				/>
 			</ItemGroup>
 		</ActivityTimeline>
@@ -125,7 +133,7 @@ export const OwnReview = meta.story({
 		const result = await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" });
 		await expect(result).toHaveAttribute(
 			"href",
-			expect.stringMatching(/\/w\/atlas\/practices.*review-300/u),
+			expect.stringMatching(/\/w\/atlas\/practices.*2204bb23-7e06-415d-bc55-09fdef3beff0/u),
 		);
 		await expect(canvas.getByText("Latest 20 of 60 events · 40 omitted")).toBeVisible();
 	},
@@ -150,6 +158,7 @@ const quarter = timelineAxis({ kind: "preset", preset: "90d" }, today, []);
 function TotalsStory({ personal }: { personal: boolean }) {
 	const item: ActivityWork = {
 		...request,
+		occurrences: [],
 		people: personal
 			? [commenter]
 			: [commenter, reviewer, author, gitLabUser(dana), gitLabUser(eli), gitLabUser(fay)],
@@ -163,7 +172,7 @@ function TotalsStory({ personal }: { personal: boolean }) {
 					columns={quarter}
 					today={today}
 					subjectId={personal ? commenter.id : undefined}
-					row={timelineRow(item, [])}
+					item={item}
 				/>
 			</ItemGroup>
 		</ActivityTimeline>
