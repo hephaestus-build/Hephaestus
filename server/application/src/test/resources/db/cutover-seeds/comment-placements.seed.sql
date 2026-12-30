@@ -15,7 +15,7 @@ INSERT INTO result
 SELECT written.* FROM jsonb_populate_record(NULL::result, jsonb_build_object(
     'id', '00000000-0000-0000-0000-000000984181', 'workspace_id', 984100,
     'review_id', '00000000-0000-0000-0000-000000984190', 'practice_id', 984100, 'item_id', 984101,
-    'item_kind', 'test.item', 'person_account_id', 984100, 'outcome', 'MET', 'evidence_version', 0,
+    'item_kind', 'test.item', 'person_account_id', 984100, 'about_account_id', 984100, 'about_role', 'AUTHOR', 'outcome', 'MET', 'evidence_version', 0,
     'recorded_at', now())) written;
 DO $$
 DECLARE
