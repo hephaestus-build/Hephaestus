@@ -17,7 +17,7 @@ import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
-import { EvidenceExcerpt, ReviewedItem, sameItem } from "./EvidenceFrame";
+import { LazyEvidenceExcerpt, ReviewedItem, sameItem } from "./evidence-scope";
 import { EvidenceReaderContext, type EvidenceLocator } from "./readers";
 import { ResultEvidence } from "./ResultEvidence";
 
@@ -157,7 +157,7 @@ export function CitationEvidence({
 		}
 		if (piece) {
 			return (
-				<EvidenceExcerpt
+				<LazyEvidenceExcerpt
 					grouped={grouped}
 					copyQuote={citation.quote}
 					key={index}
@@ -165,7 +165,7 @@ export function CitationEvidence({
 					discussion={discussion}
 				>
 					{note}
-				</EvidenceExcerpt>
+				</LazyEvidenceExcerpt>
 			);
 		}
 		if (!own) {
@@ -183,7 +183,7 @@ export function CitationEvidence({
 					state.status === "ready" && state.piece.kind === "QUOTE" ? (
 						stored(state.piece.quote, state.piece.omissions)
 					) : (
-						<EvidenceExcerpt
+						<LazyEvidenceExcerpt
 							state={
 								state.status === "ready" && state.piece.kind === "SECTION"
 									? { status: "ready", piece: { kind: "UNAVAILABLE" } }
@@ -192,7 +192,7 @@ export function CitationEvidence({
 							discussion={discussion}
 						>
 							{note}
-						</EvidenceExcerpt>
+						</LazyEvidenceExcerpt>
 					)
 				}
 			</Reader>
