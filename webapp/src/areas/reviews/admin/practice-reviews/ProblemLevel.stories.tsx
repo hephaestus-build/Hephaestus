@@ -73,6 +73,7 @@ const metadataProblem = {
 	...reviewProblemDetail,
 	item: gitlabMergeRequest,
 	sourceKind: "scm.pull-request.core",
+	hidden: null,
 	path: METADATA,
 	startLine: 3,
 	endLine: 3,
@@ -82,6 +83,7 @@ const metadataProblem = {
 		citations: [
 			{
 				sourceKind: "scm.pull-request.core",
+				hidden: null,
 				sourcePath: METADATA,
 				path: METADATA,
 				quote: quotedTitle,

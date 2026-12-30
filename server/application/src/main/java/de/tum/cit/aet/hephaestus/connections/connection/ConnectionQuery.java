@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView.Owner;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;
@@ -24,7 +24,7 @@ public interface ProviderResourceOperationOwnerRepository
     List<Owner> readOwners(Collection<UUID> operationIds);
 
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.provider.ProviderResource(r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")
+            "SELECT new de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource(r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")
     List<ProviderResource> readResources(long workspaceId, long connectionId);
 
     /** Reads each operation with its owner. A removal deletes both when it ends, so a second read can find none. */

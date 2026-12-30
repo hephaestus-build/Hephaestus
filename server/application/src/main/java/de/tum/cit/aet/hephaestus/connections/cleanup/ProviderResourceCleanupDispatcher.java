@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations.Progress;
-import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter.Discovery;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResourceAdapter.Removal;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

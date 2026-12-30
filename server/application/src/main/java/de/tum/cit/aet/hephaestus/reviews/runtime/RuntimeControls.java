@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.StepDetails;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +26,7 @@ public class RuntimeControls {
     private final ReviewRepository reviews;
     private final ReviewRunRepository runs;
     private final RuntimeClient client;
-    private final PinnedEvidence evidence;
+    private final StepDetails details;
     private final ApplicationEventPublisher events;
 
     public record Command(
@@ -61,7 +61,7 @@ public class RuntimeControls {
                     true));
         // The purge of a workspace retires all of its evidence itself.
         if (trialPractice != null)
-            evidence.retireDetails(
+            details.retireDetails(
                     workspaceId,
                     addresses.stream()
                             .map(ReviewRunRepository.Address::getReviewId)

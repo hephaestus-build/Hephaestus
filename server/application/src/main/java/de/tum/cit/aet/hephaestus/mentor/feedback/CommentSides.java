@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.actions.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import org.jspecify.annotations.Nullable;
 

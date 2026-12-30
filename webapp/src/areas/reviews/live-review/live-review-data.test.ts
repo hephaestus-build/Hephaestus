@@ -125,6 +125,7 @@ const problem: Problem = {
 	citations: [
 		{
 			sourceKind: "diff",
+			hidden: null,
 			path: "src/overnight.ts",
 			startLine: 43,
 			endLine: 43,

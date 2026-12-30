@@ -37,6 +37,7 @@ function reviewItem() {
 		occurrences: [{ kind: "CODE_COMMENTED", occurredAt: at, actorId: ada.id }],
 		outcome: {
 			reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
+			aboutYou: [],
 			resultIds: [
 				"9114548c-5874-458a-afaf-86429f0ab101",
 				"9114548c-5874-458a-afaf-86429f0ab102",

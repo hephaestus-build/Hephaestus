@@ -139,6 +139,7 @@ export const ReviewedVersion = meta.story({
 			actions: [{ kind: "SUBMITTED", count: 1 }],
 			outcome: {
 				reviewId: "2204bb23-7e06-415d-bc55-09fdef3beff0",
+				aboutYou: [],
 				resultIds: ["9114548c-5874-458a-afaf-86429f0ab101"],
 				recordedAt: today,
 				counts: { NOT_MET: 1 },

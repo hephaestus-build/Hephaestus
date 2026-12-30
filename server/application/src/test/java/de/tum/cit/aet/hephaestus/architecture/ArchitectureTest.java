@@ -64,7 +64,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
          */
         @Test
         void noCyclesBetweenModules() {
-            Set<String> platform = Set.of("workspaces", "work", "connections", "delivery");
+            Set<String> platform = Set.of("workspaces", "work", "connections", "actions");
             SliceAssignment boundedContexts = new SliceAssignment() {
                 @Override
                 public SliceIdentifier getIdentifierOf(JavaClass javaClass) {

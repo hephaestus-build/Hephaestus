@@ -22,6 +22,8 @@ tags:
 - description: "The signed-in account: identity, linked accounts, sessions, preferences,\
     \ export and deletion"
   name: Account
+- description: What Hephaestus may do in the tools of a workspace
+  name: Action settings
 - description: Repository contributions and open work
   name: Activity
 - description: Instance administration
@@ -6454,35 +6456,6 @@ paths:
       tags:
       - Account
   /user/mentor-profile:
-    delete:
-      operationId: clearMentorProfile
-      parameters:
-      - in: query
-        name: revision
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Account
     get:
       operationId: getMentorProfile
       responses:
@@ -6504,15 +6477,61 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+      summary: Read your profile
+      tags:
+      - Account
+  /user/mentor-profile/goals/{id}:
+    delete:
+      operationId: removeLearningGoal
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: revision
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove a learning goal
       tags:
       - Account
     put:
-      operationId: updateMentorProfile
+      operationId: saveLearningGoal
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/MentorProfile"
+              $ref: "#/components/schemas/SaveLearningGoal"
         required: true
       responses:
         "200":
@@ -6533,6 +6552,151 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+      summary: Save a learning goal
+      tags:
+      - Account
+  /user/mentor-profile/notes/{id}:
+    delete:
+      operationId: removeOwnNote
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: revision
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove what you wrote about yourself
+      tags:
+      - Account
+    put:
+      operationId: saveOwnNote
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveOwnNote"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save what you wrote about yourself
+      tags:
+      - Account
+  /user/mentor-profile/preferences/{id}:
+    delete:
+      operationId: removeFeedbackPreference
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Remove a feedback preference
+      tags:
+      - Account
+    put:
+      operationId: saveFeedbackPreference
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveFeedbackPreference"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save how you want feedback
       tags:
       - Account
   /user/notification-preferences:
@@ -7995,6 +8159,148 @@ paths:
       summary: Fetch a workspace by slug
       tags:
       - workspace
+  /workspaces/{workspaceSlug}/action-settings:
+    get:
+      operationId: listActionSettings
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionSetting"
+          description: "Each action, by tool and name"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the actions that the workspace can switch on or off
+      tags:
+      - Action settings
+  /workspaces/{workspaceSlug}/action-settings/{tool}/{action}:
+    delete:
+      operationId: resetActionSetting
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: tool
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionSetting"
+          description: Each action after the change. Without a choice nothing changes
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Remove the choice, so that the default holds again"
+      tags:
+      - Action settings
+    put:
+      operationId: chooseActionSetting
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: tool
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: action
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChooseAction"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActionSetting"
+          description: Each action after the change
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This release declares no such action
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Switch an action on or off
+      tags:
+      - Action settings
   /workspaces/{workspaceSlug}/activity/by-source:
     get:
       operationId: getActivityBySource
@@ -10613,6 +10919,278 @@ paths:
       summary: Stop this session and its trials
       tags:
       - Calibration
+  /workspaces/{workspaceSlug}/calibration/test-cases:
+    get:
+      operationId: listTestCases
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOTestCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the test cases of this workspace that you may open
+      tags:
+      - Calibration
+    post:
+      operationId: saveTestCase
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartTrialRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestCase"
+          description: Created
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save work as a test case without running a test
+      tags:
+      - Calibration
+  /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}:
+    delete:
+      operationId: deleteTestCase
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete the saved work and its expected answers
+      tags:
+      - Calibration
+  /workspaces/{workspaceSlug}/calibration/test-cases/{caseId}/expectation:
+    put:
+      description: "Send the revision that you read. If another admin wrote first,\
+        \ the state is conflict, the answer carries their expectation, and nothing\
+        \ changed."
+      operationId: setTestCaseExpectation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpectationRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpectationSaved"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Set what a practice must find on a test case, and why"
+      tags:
+      - Calibration
+  /workspaces/{workspaceSlug}/calibration/tests:
+    get:
+      operationId: getWorkflowTestReport
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: workflow
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: version
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: cases
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestReport"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read what the newest tests found beside each expected answer
+      tags:
+      - Calibration
+    post:
+      description: One test for each case and each practice that the case has an expectation
+        for. The version in use is tested too where it has no complete test. The same
+        requestKey starts the same tests.
+      operationId: runWorkflowTests
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunTests"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestReport"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Run a workflow version on test cases without posting
+      tags:
+      - Calibration
   /workspaces/{workspaceSlug}/calibration/tryVersion:
     post:
       operationId: calibrationTryVersion
@@ -12242,6 +12820,10 @@ paths:
       - Conversation
   /workspaces/{workspaceSlug}/conversation/turns:
     post:
+      description: Stores the question before anything is shown and queues a turn.
+        A question while Hephaestus answers waits as a follow-up. Repeating a requestId
+        with the same text and attachments returns the first submission. The same
+        requestId with other text or attachments is refused.
       operationId: submitConversationTurn
       parameters:
       - description: Workspace slug
@@ -12271,7 +12853,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConversationSubmission"
-          description: OK
+          description: The stored question and its turn
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The request is not valid, such as blank text or a character\
+            \ that cannot be stored. Nothing is stored. A field that breaks a rule\
+            \ is named in errors."
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Hephaestus declines the developer (conversation-refused),\
+            \ the requestId was used for a message with other text, or the parent\
+            \ cannot have a thread"
         "4XX":
           content:
             application/problem+json:
@@ -12284,10 +12882,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+      summary: Ask Hephaestus
       tags:
       - Conversation
   /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status:
     patch:
+      description: A queued turn never runs and keeps its question. A running turn
+        keeps what Hephaestus already wrote. Stopping an ended turn changes nothing.
+        A turn asked in Slack can be stopped here.
       operationId: updateConversationTurnStatus
       parameters:
       - description: Workspace slug
@@ -12330,6 +12932,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+      summary: Stop a turn
       tags:
       - Conversation
   /workspaces/{workspaceSlug}/conversations:
@@ -12352,7 +12955,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/MentorRoom"
+                  $ref: "#/components/schemas/MentorConversation"
           description: OK
         "4XX":
           content:
@@ -12391,7 +12994,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MentorRoom"
+                $ref: "#/components/schemas/MentorConversation"
           description: OK
         "4XX":
           content:
@@ -12478,14 +13081,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/MentorRoomChange"
+              $ref: "#/components/schemas/MentorConversationChange"
         required: true
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MentorPosition"
+                $ref: "#/components/schemas/MentorConversation"
           description: OK
         "4XX":
           content:
@@ -14572,87 +15175,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - Conversation
-  /workspaces/{workspaceSlug}/mentor/automations:
-    get:
-      operationId: listAutomations
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/MentorAutomation"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/mentor/automations/{id}:
-    put:
-      operationId: saveOrChangeAutomation
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/MentorAutomation"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorPosition"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
   /workspaces/{workspaceSlug}/mentor/notes:
     get:
       operationId: listNotes
@@ -14711,7 +15233,8 @@ paths:
         name: expectedRevision
         required: true
         schema:
-          type: string
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -14755,91 +15278,6 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/MentorNoteChange"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorPosition"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/mentor/tasks:
-    post:
-      operationId: startTask
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/MentorTaskStart"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorPosition"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      tags:
-      - Conversation
-  /workspaces/{workspaceSlug}/mentor/tasks/{id}:
-    patch:
-      operationId: steerOrCancelTask
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/MentorTaskChange"
         required: true
       responses:
         "200":
@@ -19516,7 +19954,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: Result not found or not owned by current user
+          description: "Result not found, or the current user may not read it"
         "4XX":
           content:
             application/problem+json:
@@ -21200,9 +21638,9 @@ paths:
       - practice-review-output
   /workspaces/{workspaceSlug}/practices/reviews/queue:
     get:
-      description: "How many practice reviews run, wait and are held for budget now,\
-        \ the oldest wait, the reviews at the head of the queue, and how many reviews\
-        \ finished in the last hour and the last 24 hours."
+      description: "How many practice reviews run and wait now, the oldest wait, the\
+        \ reviews at the head of the queue, and how many reviews finished in the last\
+        \ hour and the last 24 hours."
       operationId: getReviewQueue
       parameters:
       - description: Workspace slug
@@ -25376,6 +25814,21 @@ paths:
       - admitted-work
 components:
   schemas:
+    About:
+      type: object
+      description: "The contribution of one tool account in one role. Without it,\
+        \ an expectation is about the work."
+      properties:
+        account:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+        role:
+          type: string
+          maxLength: 64
+          minLength: 0
+      required:
+      - account
+      - role
     AboutRole:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -25483,20 +25936,44 @@ components:
       - BLOCKED
       - DELETING
       - DELETED
-    ActionKind:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - EMAIL
-      - FILE_ISSUE
-      - WORK_COMMENT
-      - REVIEW_COMMAND_REPLY
-      - WORK_THREAD
-      - SLACK_POST
-      - SLACK_NOTICE
-      - SLACK_JOIN
-      - SLACK_CONSENT
+    ActionSetting:
+      type: object
+      description: "One action. A name without <code>byDefault</code> comes from an\
+        \ earlier release, and can only be reset."
+      properties:
+        action:
+          type: string
+          description: Stable name of the action
+          example: REPLY
+        byDefault:
+          type: boolean
+          description: What holds without a choice. Absent when this release does
+            not declare the action
+        chosen:
+          type: boolean
+          description: What the workspace chose. Absent when the default holds
+        description:
+          type: string
+          description: What the action does. Absent when this release does not declare
+            it
+        enabled:
+          type: boolean
+          description: Whether Hephaestus may take the action now
+        nativeName:
+          type: string
+          description: How the tool names the action. Absent when this release does
+            not declare it
+        tool:
+          type: string
+          description: Stable name of the tool
+        toolName:
+          type: string
+          description: Name of the tool for people. Absent when this release does
+            not declare the action
+      required:
+      - action
+      - enabled
+      - tool
     ActivityAction:
       type: object
       description: How often one kind of activity happened
@@ -25711,9 +26188,17 @@ components:
       - occurredAt
     ActivityOutcome:
       type: object
-      description: "Counts by outcome code in this review, at the time of its last\
-        \ result."
+      description: |-
+        Counts by outcome code in this review, at the time of its last result. It counts only results that this reader may
+         read, so it can count fewer than the review recorded.
       properties:
+        aboutYou:
+          type: array
+          description: those of <code>resultIds</code> that are about the reader;
+            every other one is about the work
+          items:
+            type: string
+            format: uuid
         counts:
           type: object
           additionalProperties:
@@ -25733,6 +26218,7 @@ components:
         reviewedPerson:
           $ref: "#/components/schemas/ReviewedPerson"
       required:
+      - aboutYou
       - counts
       - recordedAt
       - resultIds
@@ -27459,6 +27945,13 @@ components:
       - NONE
       - NO_PIPELINE
       - SKIPPED
+    ChooseAction:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      required:
+      - enabled
     CitationCapabilities:
       type: object
       properties:
@@ -27922,16 +28415,11 @@ components:
     ConnectedTool:
       type: object
       properties:
-        capabilities:
-          type: array
-          items:
-            type: string
         connection:
           type: string
         provider:
           type: string
       required:
-      - capabilities
       - connection
       - provider
     ConnectionDetail:
@@ -28516,7 +29004,12 @@ components:
           type: integer
           format: int64
           description: "The item (pull request, issue, conversation or document) it\
-            \ is about: a problem's through its result; only when available"
+            \ is about: a problem's through its result; only when available and while\
+            \ the developer can open it"
+        itemUnavailable:
+          type: boolean
+          description: "Whether it is about an item that the developer cannot open\
+            \ now, so itemId is absent"
         kind:
           $ref: "#/components/schemas/ConversationLinkKind"
         practiceSlug:
@@ -28530,6 +29023,7 @@ components:
       required:
       - available
       - id
+      - itemUnavailable
       - kind
     ConversationLinkKind:
       type: string
@@ -29218,6 +29712,14 @@ components:
         itemId:
           type: string
           pattern: "^[1-9][0-9]*$"
+        question:
+          type: string
+          description: "What the review is asked to look at. The words go to the AI\
+            \ model of the review, so the AI choice of the person who asks decides\
+            \ which model may read them"
+          maxLength: 4000
+          minLength: 0
+          pattern: "[^\\x00]*"
       required:
       - itemId
     CreateWorkspaceLlmConnectionRequest:
@@ -29667,6 +30169,19 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
+    CursorPageDTOTestCase:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestCase"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
     CursorPageDTOWorkItemRow:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -29860,30 +30375,6 @@ components:
           format: date-time
       required:
       - restoredAt
-    DispatchHoldEvidence:
-      type: object
-      properties:
-        admitted:
-          type: integer
-          format: int64
-        congested:
-          type: integer
-          format: int64
-        full:
-          type: integer
-          format: int64
-        spacing:
-          type: integer
-          format: int64
-        starting:
-          type: integer
-          format: int64
-      required:
-      - admitted
-      - congested
-      - full
-      - spacing
-      - starting
     DutyBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -30059,6 +30550,15 @@ components:
           - "null"
           - integer
           format: int32
+        hidden:
+          anyOf:
+          - $ref: "#/components/schemas/HiddenQuote"
+            description: Set when the quote comes from work that the reader cannot
+              open in its tool now
+            readOnly: true
+          - type: "null"
+          description: Set when the quote comes from work that the reader cannot open
+            in its tool now
         path:
           type:
           - string
@@ -30094,6 +30594,7 @@ components:
       required:
       - commit
       - endLine
+      - hidden
       - path
       - piece
       - quote
@@ -30475,6 +30976,74 @@ components:
           - UNAVAILABLE
       required:
       - kind
+    Expectation:
+      type: object
+      properties:
+        about:
+          $ref: "#/components/schemas/About"
+        changedAt:
+          type: string
+          format: date-time
+        changedByYou:
+          type: boolean
+        decidedAtVersion:
+          type: string
+          description: the practice version whose criteria the admin read
+        decidedAtVersionNumber:
+          type: integer
+          format: int32
+        expected:
+          $ref: "#/components/schemas/ResultOutcome"
+        practice:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        why:
+          type: string
+      required:
+      - changedAt
+      - changedByYou
+      - decidedAtVersion
+      - decidedAtVersionNumber
+      - practice
+      - revision
+      - why
+    ExpectationRequest:
+      type: object
+      properties:
+        about:
+          $ref: "#/components/schemas/About"
+        expected:
+          $ref: "#/components/schemas/ResultOutcome"
+          description: absent leaves the expectation open
+        practiceVersion:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+        revision:
+          type: integer
+          format: int64
+          description: "the revision that the admin read, 0 if there was none"
+          minimum: 0
+        why:
+          type: string
+          maxLength: 4000
+          minLength: 0
+          pattern: "[^\\x00]*"
+      required:
+      - practiceVersion
+      - why
+    ExpectationSaved:
+      type: object
+      properties:
+        expectation:
+          $ref: "#/components/schemas/Expectation"
+        state:
+          type: string
+          description: "saved, or conflict with the expectation that another admin\
+            \ wrote first"
+      required:
+      - state
     ExpectedAnswer:
       type: object
       properties:
@@ -31184,6 +31753,23 @@ components:
       - REJECTED
       - REPLACED
       - FAILED
+    FeedbackPreference:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        onId:
+          type: string
+        onKind:
+          type: string
+          description: "The kind of what it applies to, such as a practice. Absent\
+            \ when it applies always"
+        words:
+          type: string
+      required:
+      - id
+      - words
     FeedbackReceipt:
       type: object
       properties:
@@ -32166,6 +32752,18 @@ components:
       - id
       - login
       - reference
+    HiddenQuote:
+      type: object
+      description: "Why a quote has no words here: the reader cannot open the quoted\
+        \ work in its tool now."
+      properties:
+        url:
+          type:
+          - string
+          - "null"
+          description: "The address of the quoted work in its tool, when it has one"
+      required:
+      - url
     HoldRestoreSendsRequest:
       type: object
       properties:
@@ -33215,6 +33813,38 @@ components:
       - notesUrl
       - publishedAt
       - version
+    LearningGoal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        startedBy:
+          $ref: "#/components/schemas/LearningGoalStartedBy"
+        state:
+          $ref: "#/components/schemas/LearningGoalState"
+        words:
+          type: string
+      required:
+      - id
+      - revision
+      - startedBy
+      - state
+      - words
+    LearningGoalStartedBy:
+      type: string
+      enum:
+      - PERSON
+      - MENTOR
+    LearningGoalState:
+      type: string
+      enum:
+      - ACTIVE
+      - REACHED
+      - ENDED
     LineNote:
       type: object
       description: <code>side</code> names the side of a diff; a note on the file
@@ -33291,11 +33921,6 @@ components:
       type: object
       description: Provider capacity that the models in it share
       properties:
-        baselineFirstTokenMs:
-          type: integer
-          format: int32
-          description: "The fastest first token known from the provider, in milliseconds;\
-            \ null before the first"
         conversationReserve:
           type: integer
           format: int32
@@ -34117,16 +34742,14 @@ components:
       - MEMBER
     MentorActivity:
       type: object
+      description: "One thing that happened with your Mentor, or that it did"
       properties:
-        automation:
-          $ref: "#/components/schemas/MentorAutomation"
-        cause:
-          $ref: "#/components/schemas/MentorCause"
+        action:
+          type: string
+          description: "What the Mentor did, or what you changed"
+        at:
+          type: string
         conversation:
-          type: string
-        copy:
-          type: string
-        decision:
           type: string
         kind:
           type: string
@@ -34135,111 +34758,75 @@ components:
           format: int64
         reason:
           type: string
-        review:
-          type: string
-        run:
-          type: string
-        state:
-          type: string
-        task:
-          $ref: "#/components/schemas/MentorTask"
-      required:
-      - cause
-      - conversation
-      - kind
-      - position
-      - state
-    MentorAutomation:
-      type: object
-      properties:
-        conversation:
-          type: string
-        id:
-          type: string
-        instruction:
-          type: string
-        state:
-          type: string
-        stop:
-          $ref: "#/components/schemas/MentorStop"
-        trigger:
-          $ref: "#/components/schemas/MentorTrigger"
-        version:
-          type: integer
-          format: int64
-      required:
-      - conversation
-      - id
-      - instruction
-      - state
-      - stop
-      - trigger
-      - version
-    MentorCause:
-      type: object
-      properties:
-        at:
-          type: string
-        id:
-          type: string
         source:
           type: string
+          description: "What started it, such as you, an event or a message"
       required:
       - at
-      - id
+      - kind
+      - position
       - source
-    MentorInstruction:
+    MentorConversation:
       type: object
       properties:
-        message:
-          type: string
-        text:
+        archived:
+          type: boolean
+        id:
           type: string
       required:
-      - message
-      - text
+      - archived
+      - id
+    MentorConversationChange:
+      type: object
+      properties:
+        archived:
+          type: boolean
+      required:
+      - archived
     MentorMatch:
       type: object
       properties:
         at:
           type: string
         conversation:
-          $ref: "#/components/schemas/MentorRoom"
+          type: string
         entryId:
           type: string
           format: uuid
-        nativeId:
-          type: string
         parentEntryId:
           type: string
           format: uuid
-        revision:
-          type: string
         roomId:
           type: string
       required:
       - at
       - conversation
-      - nativeId
-      - revision
+      - entryId
     MentorNote:
       type: object
       properties:
         id:
           type: string
+        own:
+          type: boolean
+          description: Whether you wrote the note
         revision:
-          type: string
+          type: integer
+          format: int64
         text:
           type: string
       required:
       - id
+      - own
       - revision
       - text
     MentorNoteChange:
       type: object
       properties:
         expectedRevision:
-          type: string
+          type: integer
+          format: int64
+          description: The revision that you change. Absent for a new note
         text:
           type: string
           minLength: 1
@@ -34255,160 +34842,22 @@ components:
       - position
     MentorProfile:
       type: object
+      description: "Your profile: your learning goals, how you want feedback, and\
+        \ what you wrote about yourself"
       properties:
-        developmentAreas:
+        goals:
           type: array
           items:
-            type: string
-            maxLength: 500
-            minLength: 0
-          maxItems: 16
-          minItems: 0
-        revision:
-          type: string
-          minLength: 1
-        workPreferences:
+            $ref: "#/components/schemas/LearningGoal"
+        note:
+          $ref: "#/components/schemas/OwnNote"
+        preferences:
           type: array
           items:
-            type: string
-            maxLength: 500
-            minLength: 0
-          maxItems: 16
-          minItems: 0
+            $ref: "#/components/schemas/FeedbackPreference"
       required:
-      - developmentAreas
-      - revision
-      - workPreferences
-    MentorRepeat:
-      type: object
-      properties:
-        rule:
-          type: string
-        zone:
-          type: string
-      required:
-      - rule
-      - zone
-    MentorRoom:
-      type: object
-      properties:
-        archived:
-          type: boolean
-        id:
-          type: string
-        kind:
-          type: string
-      required:
-      - archived
-      - id
-      - kind
-    MentorRoomChange:
-      type: object
-      properties:
-        archived:
-          type: boolean
-      required:
-      - archived
-    MentorStop:
-      type: object
-      properties:
-        at:
-          type: string
-        kind:
-          type: string
-      required:
-      - kind
-    MentorTask:
-      type: object
-      properties:
-        cause:
-          $ref: "#/components/schemas/MentorCause"
-        conversation:
-          type: string
-        generation:
-          type: integer
-          format: int64
-        latestInstruction:
-          $ref: "#/components/schemas/MentorInstruction"
-        reason:
-          type: string
-        revision:
-          type: string
-        source:
-          type: string
-        state:
-          type: string
-        summary:
-          type: string
-        task:
-          type: string
-      required:
-      - cause
-      - conversation
-      - generation
-      - latestInstruction
-      - revision
-      - source
-      - state
-      - task
-    MentorTaskChange:
-      type: object
-      properties:
-        cancel:
-          type: boolean
-        conversation:
-          type: string
-          minLength: 1
-        generation:
-          type: integer
-          format: int64
-        requestId:
-          type: string
-          format: uuid
-        text:
-          type: string
-          minLength: 1
-      required:
-      - cancel
-      - conversation
-      - generation
-      - requestId
-      - text
-    MentorTaskStart:
-      type: object
-      properties:
-        conversation:
-          type: string
-          minLength: 1
-        requestId:
-          type: string
-          format: uuid
-        revision:
-          type: string
-          minLength: 1
-        source:
-          type: string
-          minLength: 1
-        text:
-          type: string
-          minLength: 1
-      required:
-      - conversation
-      - requestId
-      - revision
-      - source
-      - text
-    MentorTrigger:
-      type: object
-      properties:
-        at:
-          type: string
-        event:
-          type: string
-        repeat:
-          $ref: "#/components/schemas/MentorRepeat"
-        work:
-          type: string
+      - goals
+      - preferences
     MentoringPlan:
       type: object
       description: A Mentoring Plan as the admins of its workspace see it.
@@ -35887,6 +36336,21 @@ components:
       - OPEN
       - DONE
       - LEFT_OUT
+    OwnNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          format: int64
+        text:
+          type: string
+      required:
+      - id
+      - revision
+      - text
     Owner:
       type: object
       properties:
@@ -38526,7 +38990,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#unknown-workspace
       - https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind
       - https://docs.hephaestus.build/contributor/api-error-handling#work-unreadable
-      - https://docs.hephaestus.build/contributor/api-error-handling#workspace-budget-exceeded
       - https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required
     ProcessingStatus:
       type: string
@@ -39176,21 +39639,9 @@ components:
       - testState
       - versionId
       - versionNumber
-    QueueBudgetEvidence:
-      type: object
-      properties:
-        heldForBudget:
-          type: integer
-          format: int64
-      required:
-      - heldForBudget
     QueueStallEvidence:
       type: object
       properties:
-        dispatch:
-          anyOf:
-          - $ref: "#/components/schemas/DispatchHoldEvidence"
-          - type: "null"
         finishedLastHour:
           type: integer
           format: int64
@@ -39211,7 +39662,6 @@ components:
           type: integer
           format: int64
       required:
-      - dispatch
       - finishedLastHour
       - oldestWaitSeconds
       - queueP90Seconds
@@ -39997,7 +40447,9 @@ components:
           type: string
           format: uuid
         kind:
-          $ref: "#/components/schemas/ActionKind"
+          type: string
+          description: "The name of the kind of send, as its integration declares\
+            \ it. A release can add a name: show an unknown one as it is."
         operation:
           $ref: "#/components/schemas/FeedbackSendAction"
           description: What a send of the kind WORK_COMMENT does. The other kinds
@@ -40033,15 +40485,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        endReason:
-          anyOf:
-          - $ref: "#/components/schemas/ResultEndReason"
-          - type: "null"
-        endedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         evidence:
           anyOf:
           - $ref: "#/components/schemas/ResultEvidence"
@@ -40145,8 +40588,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - endReason
-      - endedAt
       - evidence
       - example
       - explanation
@@ -40172,14 +40613,6 @@ components:
       - severity
       - summary
       - unverifiableReason
-    ResultEndReason:
-      type: string
-      enum:
-      - REPLACED
-      - OUTRANKED
-      - WORK_CHANGED
-      - REPAIRED
-      - REMOVED
     ResultEvidence:
       type: object
       properties:
@@ -41598,7 +42031,6 @@ components:
       enum:
       - RUN_STALLED
       - QUEUE_STALLED
-      - QUEUE_HELD_FOR_BUDGET
       - REVIEWS_OFF
       - AUTOMATIC_REVIEWS_OFF
       - NO_MODEL
@@ -41611,7 +42043,6 @@ components:
       oneOf:
       - $ref: "#/components/schemas/RunStallEvidence"
       - $ref: "#/components/schemas/QueueStallEvidence"
-      - $ref: "#/components/schemas/QueueBudgetEvidence"
       - $ref: "#/components/schemas/StoppedPracticesEvidence"
       - $ref: "#/components/schemas/DeliveryEvidence"
       - $ref: "#/components/schemas/FeedbackModeEvidence"
@@ -42368,13 +42799,10 @@ components:
         head:
           type: array
           description: "The jobs that have waited longest, among the reviews that\
-            \ the reader may read. A job of a board review counts in running, waiting\
-            \ and heldForBudget, but is not here."
+            \ the reader may read. A job of a board review counts in running and waiting,\
+            \ but is not here."
           items:
             $ref: "#/components/schemas/ReviewQueueItem"
-        heldForBudget:
-          type: integer
-          format: int64
         oldestWaitingSince:
           type:
           - string
@@ -42394,15 +42822,12 @@ components:
       - finishedLastHour
       - finishedPerHourLastDay
       - head
-      - heldForBudget
       - oldestWaitingSince
       - running
       - waiting
     ReviewQueueItem:
       type: object
       properties:
-        heldForBudget:
-          type: boolean
         item:
           $ref: "#/components/schemas/ItemRef"
         jobId:
@@ -42421,7 +42846,6 @@ components:
         status:
           $ref: "#/components/schemas/ReviewJobStatus"
       required:
-      - heldForBudget
       - item
       - jobId
       - progress
@@ -42432,7 +42856,6 @@ components:
       type: string
       enum:
       - WAITING
-      - HELD
       - RUNNING
     ReviewReadinessBlocker:
       type: string
@@ -42684,15 +43107,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        endReason:
-          anyOf:
-          - $ref: "#/components/schemas/ResultEndReason"
-          - type: "null"
-        endedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         evidence:
           anyOf:
           - $ref: "#/components/schemas/ResultEvidence"
@@ -42791,8 +43205,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - endReason
-      - endedAt
       - evidence
       - evidenceHidden
       - evidenceVersion
@@ -44029,6 +44441,30 @@ components:
       - queuedAt
       - run
       - state
+    RunTests:
+      type: object
+      properties:
+        cases:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 32
+          minItems: 0
+        requestKey:
+          type: string
+          format: uuid
+        version:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+        workflow:
+          type: string
+          pattern: "[a-z0-9][a-z0-9-]{0,63}"
+      required:
+      - cases
+      - requestKey
+      - version
+      - workflow
     RunningRelease:
       type: object
       description: |-
@@ -44081,6 +44517,35 @@ components:
           $ref: "#/components/schemas/StartTrialRequest"
       required:
       - trial
+    SaveFeedbackPreference:
+      type: object
+      properties:
+        onId:
+          type: string
+        onKind:
+          type: string
+        words:
+          type: string
+          minLength: 1
+      required:
+      - words
+    SaveLearningGoal:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: "The revision that you change, or 0 for a new goal"
+          minimum: 0
+        state:
+          $ref: "#/components/schemas/LearningGoalState"
+        words:
+          type: string
+          minLength: 1
+      required:
+      - revision
+      - state
+      - words
     SaveMentoringPlanDraftRequest:
       type: object
       properties:
@@ -44092,6 +44557,20 @@ components:
       required:
       - draft
       - revision
+    SaveOwnNote:
+      type: object
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: "The revision that you change, or 0 for a new note"
+          minimum: 0
+        text:
+          type: string
+          minLength: 1
+      required:
+      - revision
+      - text
     SavePersonalGoal:
       type: object
       properties:
@@ -45351,6 +45830,154 @@ components:
       - hidden
       - id
       - reference
+    TestCase:
+      type: object
+      description: Saved work with what each practice must find on it.
+      properties:
+        capturedAt:
+          type: string
+          format: date-time
+        expectations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Expectation"
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        itemId:
+          type: string
+        itemVersion:
+          type: string
+        limitations:
+          type: array
+          items:
+            type: string
+        reference:
+          $ref: "#/components/schemas/ProviderReference"
+      required:
+      - capturedAt
+      - expectations
+      - expiresAt
+      - id
+      - itemId
+      - itemVersion
+      - limitations
+      - reference
+    TestReading:
+      type: string
+      enum:
+      - NOW_RIGHT
+      - NOW_WRONG
+      - STILL_RIGHT
+      - STILL_WRONG
+      - RIGHT
+      - WRONG
+      - NO_EXPECTED_ANSWER
+      - INCOMPLETE
+    TestRefusal:
+      type: object
+      description: "A test that did not start, with the reason to show."
+      properties:
+        caseId:
+          type: string
+          format: uuid
+        practice:
+          type: string
+        reason:
+          type: string
+        version:
+          type: string
+      required:
+      - caseId
+      - practice
+      - reason
+      - version
+    TestReport:
+      type: object
+      properties:
+        active:
+          type: string
+          description: "the version in use, the other side of each reading"
+        refused:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestRefusal"
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestRow"
+        version:
+          type: string
+        workflow:
+          type: string
+      required:
+      - refused
+      - rows
+      - version
+      - workflow
+    TestRow:
+      type: object
+      properties:
+        about:
+          $ref: "#/components/schemas/About"
+          description: "the target of the result, absent for the work"
+        caseId:
+          type: string
+          format: uuid
+        expectation:
+          $ref: "#/components/schemas/Expectation"
+          description: "the expectation that the target is read against, absent when\
+            \ the case has none for it"
+        inUse:
+          $ref: "#/components/schemas/TestSide"
+        practice:
+          type: string
+        practiceVersion:
+          type: string
+        reading:
+          $ref: "#/components/schemas/TestReading"
+        tested:
+          $ref: "#/components/schemas/TestSide"
+      required:
+      - caseId
+      - practice
+      - practiceVersion
+      - reading
+    TestSide:
+      type: object
+      description: The newest full test of one workflow version on one case and practice.
+      properties:
+        costUsd:
+          type: number
+          format: decimal
+        limits:
+          type: array
+          items:
+            type: string
+        outcome:
+          type: string
+        review:
+          type: string
+          format: uuid
+        run:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        state:
+          type: string
+        summary:
+          type: string
+      required:
+      - limits
+      - review
+      - run
+      - startedAt
+      - state
     TimeBucketSize:
       type: string
       enum:

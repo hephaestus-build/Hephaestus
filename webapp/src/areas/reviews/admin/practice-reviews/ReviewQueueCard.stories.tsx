@@ -71,8 +71,7 @@ export const Default = meta.story({
 });
 
 /**
- * The test workspace as an admin sees it: two reviews run, one is held for budget and nothing
- * waits; 272 reviews finished, three comments were lost to the merge and twelve reviews finished
+ * The test workspace as an admin sees it: two reviews run and one waits; 272 reviews finished, three comments were lost to the merge and twelve reviews finished
  * after it, two of them started by the merge.
  */
 export const TestWorkspace = meta.story({
@@ -82,13 +81,14 @@ export const TestWorkspace = meta.story({
 			queue: {
 				...idleReviewQueue,
 				running: 2,
-				heldForBudget: 1,
+				waiting: 1,
+				oldestWaitingSince: hoursBefore(42),
 				finishedLastDay: 30,
 				finishedPerHourLastDay: 1.25,
 				head: [
 					{ ...reviewQueueHead.runningLong, since: hoursBefore(39) },
 					{ ...reviewQueueHead.runningShort, since: hoursBefore(38) },
-					{ ...reviewQueueHead.waitingLong, heldForBudget: true, since: hoursBefore(42) },
+					{ ...reviewQueueHead.waitingLong, since: hoursBefore(42) },
 				],
 			},
 		},

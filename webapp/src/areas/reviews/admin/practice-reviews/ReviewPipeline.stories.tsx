@@ -2,6 +2,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewOverview } from "@/api/types.gen";
+import { drawnCharts } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -96,9 +97,8 @@ export const Default = meta.story({
 		await expect(canvas.queryByText(/\brunning\b/u)).not.toBeInTheDocument();
 		// Every tile has the same rows: title, figure, comparison, chart, then the row of figures, so
 		// the charts of the tiles side by side stand at the same height and are as tall.
-		const charts = [...stages.querySelectorAll("[data-slot=chart]")].map((chart) =>
-			chart.getBoundingClientRect(),
-		);
+		const drawn = await drawnCharts(stages);
+		const charts = drawn.map((chart) => chart.getBoundingClientRect());
 		await expect(charts).toHaveLength(3);
 		await expect(new Set(charts.map((chart) => Math.round(chart.top))).size).toBe(1);
 		await expect(new Set(charts.map((chart) => Math.round(chart.height))).size).toBe(1);

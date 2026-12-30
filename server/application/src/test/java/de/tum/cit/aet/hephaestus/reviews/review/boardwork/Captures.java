@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review.boardwork;
 
-import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
+import de.tum.cit.aet.hephaestus.work.integrations.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;

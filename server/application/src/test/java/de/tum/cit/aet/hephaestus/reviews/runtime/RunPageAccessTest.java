@@ -33,7 +33,7 @@ class RunPageAccessTest {
     private final UUID targetId = UUID.randomUUID();
     private final RunHistory.Reader reader = new RunHistory.Reader(9, 8, id, () -> false);
     private final ReviewRequestTransactions transactions = mock(ReviewRequestTransactions.class);
-    private final RunHistory history = mock(RunHistory.class);
+    private final RunReaders readers = mock(RunReaders.class);
     private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
@@ -41,7 +41,7 @@ class RunPageAccessTest {
     private final RuntimePackages packages = mock(RuntimePackages.class);
     private final ReviewRequestService requests = mock(ReviewRequestService.class);
     private final RunPageAccess pages =
-            new RunPageAccess(history, transactions, runs, targets, reviews, termination, packages, requests);
+            new RunPageAccess(readers, transactions, runs, targets, reviews, termination, packages, requests);
     private final ReviewTarget target = mock(ReviewTarget.class);
 
     @BeforeEach
@@ -51,7 +51,7 @@ class RunPageAccessTest {
         var review = mock(Review.class);
         when(review.getId()).thenReturn(id);
         when(reviews.lockByIdAndWorkspaceId(id, 9)).thenReturn(Optional.of(review));
-        when(history.require(reader, run)).thenReturn(review);
+        when(readers.require(reader, run)).thenReturn(review);
         when(target.getId()).thenReturn(targetId);
         when(target.getRunId()).thenReturn(run);
         when(target.getRole()).thenReturn("AUTHOR");
@@ -77,7 +77,7 @@ class RunPageAccessTest {
 
     @Test
     void neverLoadsThePackageAfterLossOfAccess() {
-        when(history.require(reader, run)).thenThrow(new EntityNotFoundException("Run", "unavailable"));
+        when(readers.require(reader, run)).thenThrow(new EntityNotFoundException("Run", "unavailable"));
         assertThatThrownBy(() -> pages.page(reader, run)).isInstanceOf(EntityNotFoundException.class);
         verifyNoInteractions(runs, packages);
     }

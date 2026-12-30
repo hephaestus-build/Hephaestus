@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
-import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.connections.integrations.HeldResources;
+import de.tum.cit.aet.hephaestus.connections.integrations.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.List;
 

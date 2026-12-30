@@ -53,7 +53,7 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
     void aPullRequestThatEachMemberMayOpen(@Autowired MonitoredPullRequestData monitored) {
         scenario = monitored.of(data.scenario());
         workspace = scenario.workspace().getId();
-        colleague = data.member(workspace).getId();
+        colleague = Objects.requireNonNull(data.member(workspace).getId());
         assertThat(jdbc.sql("""
                 UPDATE repository_to_monitor SET visibility_class = 'WORKSPACE', proof_state = 'PROVEN',
                     proof_reason = 'PUBLIC_ON_PROVIDER', repository_visibility_confirmed_at = statement_timestamp(),

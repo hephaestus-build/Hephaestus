@@ -17,16 +17,16 @@
 	},
 	"pnpm-lock.yaml": {
 		"envPackages": 15,
-		"packages": 1827,
+		"packages": 1804,
 		"importers": {
 			".": {
 				"direct": {
 					"prod": 0,
-					"dev": 45
+					"dev": 43
 				},
 				"transitive": {
 					"prod": 0,
-					"all": 869
+					"all": 688
 				}
 			},
 			"docs": {

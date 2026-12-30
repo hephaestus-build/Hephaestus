@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectFailure;
 import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.swagger.v3.oas.models.Components;

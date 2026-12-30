@@ -19,7 +19,8 @@ class CrossCuttingModuleBoundaryTest extends HephaestusArchitectureTest {
         void contributorsDoesNotDependOnPractices() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..operations.contributors..")
+                    .resideInAnyPackage(
+                            "..operations.contributors..", "..operations.integrations.github.contributors..")
                     .should()
                     .dependOnClassesThat(PRACTICE_CODE)
                     .because("Contributors module should not depend on practices");

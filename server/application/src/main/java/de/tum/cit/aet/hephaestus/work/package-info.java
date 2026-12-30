@@ -19,7 +19,7 @@
             "connections::gitlab",
             "connections::inbox",
             "connections::outline",
-            "connections::provider",
+            "connections::integrations",
             "connections::spi",
             "platform::cache",
             "platform::counts",

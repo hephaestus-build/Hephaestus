@@ -626,6 +626,8 @@ jobs:
               # gate:dependency-baseline finds every pnpm lockfile by name.
               - '**/pnpm-lock.yaml'
               - 'docker/agents/**'
+              # The feedback evaluation of this leg reads these files.
+              - 'server/application/src/main/resources/agent/**'
               # test:tooling renders this chart with the real Helm CLI on this leg. For a
               # change of `alert-rules`, test:alerts runs promtool on this leg.
               - 'deploy/chart/**'
@@ -738,6 +740,7 @@ jobs:
               - 'runtime/src/**'
               # The server packages the built web app (ADR 0100).
               - '.vale/**'
+              - 'docs/contributor/practice-feedback-language.mdx'
               - 'scripts/lib/ste-words.ts'
               - 'scripts/lib/json.ts'
               - 'webapp/src/**'
@@ -1040,8 +1043,8 @@ jobs:
               - 'server/application/src/main/java/**/connections/connection/CreateWorkspaceRequestDTO.java'
               - 'server/application/src/main/java/**/workspaces/adapter/NewWorkspacesAdapter.java'
               - 'server/application/src/main/java/**/connections/connection/WorkspaceTokens.java'
-              - 'server/application/src/main/java/**/connections/provider/calls/**'
-              - 'server/application/src/main/java/**/connections/provider/{github,gitlab}/{client,connection}/**'
+              - 'server/application/src/main/java/**/connections/integrations/calls/**'
+              - 'server/application/src/main/java/**/connections/integrations/{github,gitlab}/{client,connection}/**'
             kubernetes:
               - 'runtime/**'
               - 'docker/**'

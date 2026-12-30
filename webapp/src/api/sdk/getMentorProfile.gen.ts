@@ -9,6 +9,9 @@ import type {
 	GetMentorProfileResponses,
 } from "../types.gen.js";
 
+/**
+ * Read your profile
+ */
 export const getMentorProfile = <ThrowOnError extends boolean = false>(
 	options?: Options<GetMentorProfileData, ThrowOnError>,
 ): RequestResult<GetMentorProfileResponses, GetMentorProfileErrors, ThrowOnError> =>
