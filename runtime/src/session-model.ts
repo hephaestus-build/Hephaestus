@@ -1,0 +1,181 @@
+import { z } from "zod";
+import { grant, resolveModel } from "./models.ts";
+import {
+	bounded,
+	boundedText,
+	javaRequest,
+	sha,
+	type Env,
+	type SessionBinding,
+} from "./transport.ts";
+
+const positive = z.int().positive();
+const chunk = z.object({
+	choices: z.array(z.object({ finish_reason: z.string().nullish() })),
+	usage: z
+		.object({
+			prompt_tokens: positive,
+			completion_tokens: positive,
+			prompt_tokens_details: z
+				.object({ cached_tokens: z.int().nonnegative().optional() })
+				.nullish(),
+		})
+		.nullish(),
+});
+
+// Pi can consume the stream only once the final usage receipt is durable.
+export function readReceipt(stream: string) {
+	let usage;
+	let finish: string | undefined;
+	let ended = false;
+	for (const line of stream.split(/\r?\n/u)) {
+		if (!line.startsWith("data:")) {
+			continue;
+		}
+		if (ended) {
+			throw new Error("Invalid completion");
+		}
+		const data = line.slice(5).trim();
+		if (data === "[DONE]") {
+			ended = true;
+			continue;
+		}
+		const item = chunk.parse(JSON.parse(data));
+		if (item.usage) {
+			if (usage) {
+				throw new Error("Repeated usage");
+			}
+			usage = item.usage;
+		}
+		for (const choice of item.choices) {
+			if (choice.finish_reason != null) {
+				finish = choice.finish_reason;
+			}
+		}
+	}
+	if (!ended || !usage || finish === undefined) {
+		throw new Error("Incomplete receipt");
+	}
+	const cached = usage.prompt_tokens_details?.cached_tokens ?? 0;
+	if (cached > usage.prompt_tokens) {
+		throw new Error("Invalid usage");
+	}
+	return {
+		usable: finish === "stop" || finish === "tool_calls",
+		input: usage.prompt_tokens,
+		output: usage.completion_tokens,
+		cached,
+	};
+}
+
+const prompt = z.looseObject({ messages: z.array(z.unknown()).min(1), stream: z.literal(true) });
+const recorded = z.strictObject({ recorded: z.literal(true) });
+const authorized = z.strictObject({ state: z.literal("send") });
+
+export function metered(
+	env: Env,
+	storage: DurableObjectStorage,
+	binding: SessionBinding,
+	call: string,
+) {
+	const key = `payment:${call}`;
+	async function settle(receipt: object) {
+		const ack = await javaRequest(env, binding, "settle", call, receipt);
+		if (!ack.ok || !recorded.safeParse(ack.value).success) {
+			throw new Error("Missing settlement");
+		}
+		await storage.delete(key);
+	}
+	return async (request: Request) => {
+		const prior = await storage.get<object>(key);
+		if (prior) {
+			await settle(prior);
+			throw new Error("Completion unavailable");
+		}
+		const input = prompt.parse(await bounded(request, 512_000));
+		const content = JSON.stringify(input);
+		const maxInput = new TextEncoder().encode(content).length + 256;
+		if (maxInput > 512_000) {
+			throw new Error("Input too long");
+		}
+		const owner = binding.owner.startsWith("mentor:")
+			? { kind: "mentor", person: binding.owner.slice(7) }
+			: { kind: "calibration", id: binding.owner.slice(12) };
+		const attempt = { owner, call, attempt: 1, inputDigest: await sha(content) };
+		const reservation = await javaRequest(env, binding, "reserve", call, {
+			...attempt,
+			role: owner.kind,
+			maxInput,
+			maxOutput: 8192,
+		});
+		if (!reservation.ok) {
+			throw new Error("Reservation refused");
+		}
+		const res = grant.parse(reservation.value);
+		if (res.state === "waiting") {
+			throw new Error("Waiting for capacity");
+		}
+		const info = { ...attempt, lease: res.lease };
+		const model = await resolveModel(env.MODELS, binding.workspace, res.binding);
+		if (!model) {
+			await settle({ ...info, end: "refused", reason: "MODEL_UNBOUND" });
+			throw new Error("Model unavailable");
+		}
+		const dispatch = await javaRequest(env, binding, "dispatch", call, info);
+		if (!dispatch.ok || !authorized.safeParse(dispatch.value).success) {
+			throw new Error("Dispatch refused");
+		}
+		const result = await complete(env, model, input, request.signal, call);
+		const receipt = { ...info, ...result.receipt };
+		await storage.put(key, receipt);
+		await settle(receipt);
+		if (result.stream === undefined) {
+			throw new Error("Completion unavailable");
+		}
+		return new Response(result.stream, { headers: { "content-type": "text/event-stream" } });
+	};
+}
+
+async function complete(
+	env: Env,
+	model: { url: string; key?: string; model: string },
+	input: z.infer<typeof prompt>,
+	signal: AbortSignal,
+	call: string,
+) {
+	const started = Date.now();
+	try {
+		const response = await env.PROVIDER.fetch(model.url, {
+			method: "POST",
+			redirect: "manual",
+			signal: AbortSignal.any([signal, AbortSignal.timeout(150_000)]),
+			headers: {
+				"content-type": "application/json",
+				...(model.key === undefined ? {} : { authorization: `Bearer ${model.key}` }),
+			},
+			body: JSON.stringify({
+				...input,
+				model: model.model,
+				n: 1,
+				max_tokens: 8192,
+				max_completion_tokens: undefined,
+				stream_options: { include_usage: true },
+			}),
+		});
+		if (!response.ok) {
+			throw new Error("Provider refused");
+		}
+		const stream = await boundedText(response, 4_194_304);
+		const { usable, ...counts } = readReceipt(stream);
+		const usage = { ...counts, elapsedMs: Date.now() - started };
+		if (!usable) {
+			return { receipt: { end: "failed", reason: "PROVIDER_FAILED", usage } };
+		}
+		return {
+			stream,
+			receipt: { end: "usable", usage, response: { id: call, digest: await sha(stream) } },
+		};
+	} catch {
+		return { receipt: { end: "uncertain", reason: "UNCERTAIN" } };
+	}
+}

@@ -5,7 +5,7 @@ import { id } from "./schema.ts";
 import { bounded, type Host, policy, sha } from "./transport.ts";
 
 const binding = z.strictObject({ id, digest: id });
-const grant = z.union([
+export const grant = z.union([
 	z.strictObject({ state: z.literal("granted"), lease: id, expires: z.iso.datetime(), binding }),
 	z.strictObject({ state: z.literal("waiting"), retryAt: z.iso.datetime() }),
 ]);
@@ -34,6 +34,25 @@ const reply = z.union([
 	}),
 ]);
 
+export async function resolveModel(
+	bindings: string,
+	workspace: string,
+	ref: z.infer<typeof binding>,
+) {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(bindings);
+	} catch {
+		return;
+	}
+	const list = config.safeParse(raw);
+	const name = ref.id.startsWith("workspace:") ? `${workspace}/${ref.id}` : ref.id;
+	const m = list.success && Object.hasOwn(list.data, name) ? list.data[name] : undefined;
+	if (!m || (await sha(m.model)) !== ref.digest || new URL(m.url).protocol !== "https:") {
+		return;
+	}
+	return m;
+}
 export async function purchase(
 	bindings: string,
 	workspace: string,
@@ -46,18 +65,8 @@ export async function purchase(
 	const denied = replaying
 		? ({ state: "uncertain", reason: "UNCERTAIN" } as const)
 		: ({ state: "refused", reason: "MODEL_UNBOUND" } as const);
-	let raw: unknown;
-	try {
-		raw = JSON.parse(bindings);
-	} catch {
-		return denied;
-	}
-	const list = config.safeParse(raw);
-	const name = res.binding.id.startsWith("workspace:")
-		? `${workspace}/${res.binding.id}`
-		: res.binding.id;
-	const m = list.success && Object.hasOwn(list.data, name) ? list.data[name] : undefined;
-	if (!m || (await sha(m.model)) !== res.binding.digest || new URL(m.url).protocol !== "https:") {
+	const m = await resolveModel(bindings, workspace, res.binding);
+	if (!m) {
 		return denied;
 	}
 	// A repeated dispatch must reconcile, even if the first reply was lost.

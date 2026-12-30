@@ -31,7 +31,7 @@ export interface Env {
 export const sha = async (text: string) =>
 	new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toHex();
 export const ownerKey = async (b: Binding) => sha(JSON.stringify([b.workspace, b.run]));
-export async function bounded(message: Request | Response, max = 1_048_576) {
+export async function boundedText(message: Request | Response, max = 1_048_576) {
 	const stream = message.body;
 	if (!stream) {
 		throw new WorkflowError("INVALID_ANSWER");
@@ -57,7 +57,10 @@ export async function bounded(message: Request | Response, max = 1_048_576) {
 		}
 		raw += decoder.decode(value, { stream: true });
 	}
-	const body: unknown = JSON.parse(raw + decoder.decode());
+	return raw + decoder.decode();
+}
+export async function bounded(message: Request | Response, max = 1_048_576) {
+	const body: unknown = JSON.parse(await boundedText(message, max));
 	return body;
 }
 
@@ -70,6 +73,43 @@ export const policy = {
 	timeout: "4 minutes",
 	sensitive: "output",
 } as const;
+export type SessionBinding = Omit<Binding, "run"> & { owner: string };
+export async function javaRequest(
+	env: Env,
+	binding: SessionBinding,
+	op: keyof Java,
+	key: string,
+	body: object,
+) {
+	const { workspace, principal, generation, audience, owner } = binding;
+	const headers = {
+		authorization: `Bearer ${env.TOKEN}`,
+		"content-type": "application/json",
+		"x-runtime-workspace": workspace,
+		"x-runtime-principal": principal,
+		"x-runtime-generation": String(generation),
+		"x-runtime-audience": audience,
+		"x-runtime-owner": owner,
+	};
+	const r = await env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
+		method: "POST",
+		headers,
+		redirect: "manual",
+		signal: AbortSignal.timeout(15_000),
+		body: JSON.stringify({ op, key, body, workspace }),
+	});
+	if (r.status >= 500 || r.status === 429) {
+		throw new Error("unavailable");
+	}
+	if (!r.ok) {
+		return { ok: false, reason: "denied" } as const;
+	}
+	const response = envelope.parse(await bounded(r, 4_194_304));
+	if (!response.ok && response.reason === "outOfOrder") {
+		throw new Error("retry");
+	}
+	return response;
+}
 export class Host {
 	env: Env;
 	step: WorkflowStep;
@@ -91,34 +131,13 @@ export class Host {
 		}
 	}
 	async request<K extends keyof Java>(op: K, key: string, body: Java[K]["request"]) {
-		const { workspace, principal, generation, audience, run } = this.binding;
-		const headers = {
-			authorization: `Bearer ${this.env.TOKEN}`,
-			"content-type": "application/json",
-			"x-runtime-workspace": workspace,
-			"x-runtime-principal": principal,
-			"x-runtime-generation": String(generation),
-			"x-runtime-audience": audience,
-			"x-runtime-owner": `run:${run}`,
-		};
-		const r = await this.env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
-			method: "POST",
-			headers,
-			redirect: "manual",
-			signal: AbortSignal.timeout(15_000),
-			body: JSON.stringify({ op, key, body, workspace }),
-		});
-		if (r.status >= 500 || r.status === 429) {
-			throw new Error("unavailable");
-		}
-		if (!r.ok) {
-			return { ok: false, reason: "denied" } as const;
-		}
-		const response = envelope.parse(await bounded(r, 4_194_304));
-		if (!response.ok && response.reason === "outOfOrder") {
-			throw new Error("retry");
-		}
-		return response;
+		return javaRequest(
+			this.env,
+			{ ...this.binding, owner: `run:${this.binding.run}` },
+			op,
+			key,
+			body,
+		);
 	}
 	async java<K extends keyof Java, T>(
 		op: K,

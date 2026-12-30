@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { z } from "zod";
-import { receiveResult } from "./mentor.ts";
+import { receiveMentor } from "./mentor.ts";
 import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
 import { id, start } from "./schema.ts";
@@ -18,7 +18,7 @@ const control = z.strictObject({
 const message = z.strictObject({
 	workspace: id,
 	key: id,
-	op: z.enum(["start", "control", "event", "inspect", "compile"]),
+	op: z.enum(["start", "control", "event", "inspect", "compile", "stream"]),
 	body: z.unknown(),
 });
 const identity = z.strictObject({
@@ -114,8 +114,11 @@ const api = {
 		if (op === "compile") {
 			return compile(env, headers, m.data);
 		}
-		if (op === "event" && headers.get("x-runtime-owner")?.startsWith("mentor:") === true) {
-			return receiveResult(env, headers, workspace, key, body);
+		if (op !== "start" && headers.get("x-runtime-owner")?.startsWith("mentor:") === true) {
+			return receiveMentor(env, headers, workspace, key, body, op);
+		}
+		if (op === "stream") {
+			return Response.json(refused("invalid"));
 		}
 		return operate(env, headers, m.data);
 	},

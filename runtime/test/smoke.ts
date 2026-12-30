@@ -503,7 +503,7 @@ async function resultEvent(
 }
 async function notify() {
 	const first = { ok: true, value: { position: 1 } };
-	const second = { ok: true, value: { position: 2 } };
+	const next = randomUUID();
 	const id = randomUUID();
 	const invalid: Record<string, string>[] = [
 		{ "x-runtime-owner": "mentor:8" },
@@ -520,7 +520,13 @@ async function notify() {
 	assert.deepEqual(await resultEvent(id, "7"), first);
 	assert.deepEqual(await resultEvent(id, "7", {}, "changed"), { ok: false, reason: "conflict" });
 	assert.deepEqual(await resultEvent(id, "8"), first);
-	assert.deepEqual(await resultEvent(randomUUID(), "7", { "x-runtime-audience": "BOARD" }), second);
+	// Incoming events and the Activity they cause now share a sequence.
+	const second = await resultEvent(next, "7", { "x-runtime-audience": "BOARD" });
+	assert.match(
+		JSON.stringify(second),
+		/^\{"ok":true,"value":\{"position":(?:[2-9]|[1-9]\d+)\}\}$/u,
+	);
+	assert.deepEqual(await resultEvent(next, "7", { "x-runtime-audience": "BOARD" }), second);
 }
 async function wake() {
 	for (let n = 0; n < 40 && !records.some((r) => r.includes('"waiting"')); n += 1) {
