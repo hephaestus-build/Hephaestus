@@ -828,6 +828,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/places",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/places/{placeKey}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-catalog/adoption",
 		"access": "internal"
 	},
@@ -1215,6 +1223,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/teams",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/tools",
 		"access": "internal"
 	},
@@ -1227,10 +1239,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/memberships",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/items",
 		"access": "internal"
 	},
@@ -1240,42 +1248,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/work/durations",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/memberships",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/organizations",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/organizations/{id}/members",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/repositories",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/teams",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/github/teams/{id}/members",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/groups",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/groups/{id}/members",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/gitlab/projects",
 		"access": "internal"
 	},
 	{
@@ -1450,11 +1422,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/work/github/teams/{id}",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/work/gitlab/groups/{id}",
+		"operation": "PATCH /workspaces/{workspaceSlug}/teams/{id}/visibility",
 		"access": "internal"
 	},
 	{

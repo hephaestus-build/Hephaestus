@@ -11,7 +11,7 @@ export const getPersonQueryKey = (options: Options<GetPersonData>) =>
 	createQueryKey("getPerson", options, false, ["People"]);
 
 /**
- * Read one person and their accounts
+ * Read one person and the memberships that you can see
  */
 export const getPersonOptions = (options: Options<GetPersonData>) =>
 	queryOptions<

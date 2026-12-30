@@ -7,7 +7,7 @@ import { getPersonResponseTransformer } from "../transformers.gen.js";
 import type { GetPersonData, GetPersonErrors, GetPersonResponses } from "../types.gen.js";
 
 /**
- * Read one person and their accounts
+ * Read one person and the memberships that you can see
  */
 export const getPerson = <ThrowOnError extends boolean = false>(
 	options: Options<GetPersonData, ThrowOnError>,

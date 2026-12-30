@@ -4032,6 +4032,31 @@ export const CopyWordsSchema = {
 	required: ["notes"],
 } as const;
 
+export const CoverageSchema = {
+	type: "object",
+	properties: {
+		complete: {
+			type: "boolean",
+			description: "Whether everything the tool has here was read once",
+		},
+		gapFrom: {
+			type: "string",
+			format: "date-time",
+			description: "Work up to this time can be missing",
+		},
+		lastReadAt: {
+			type: "string",
+			format: "date-time",
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+			description: "Start of what was read; absent if it is not known",
+		},
+	},
+	required: ["complete"],
+} as const;
+
 export const CreateConnectionRequestSchema = {
 	discriminator: {
 		mapping: {
@@ -4771,24 +4796,6 @@ export const CursorPageDTOFailedEventSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOGitHubMemberSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/GitHubMember",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
 export const CursorPageDTOGitLabGroupSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -4797,24 +4804,6 @@ export const CursorPageDTOGitLabGroupSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/GitLabGroup",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
-export const CursorPageDTOGitLabMemberSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/GitLabMember",
 			},
 		},
 		nextCursor: {
@@ -7484,20 +7473,6 @@ export const GetStartedRequestSchema = {
 	required: ["hidden"],
 } as const;
 
-export const GitHubAccountRoleSchema = {
-	type: "object",
-	properties: {
-		accountKey: {
-			type: "string",
-		},
-		role: {
-			$ref: "#/components/schemas/ToolRole",
-			description: "Absent if it is not known",
-		},
-	},
-	required: ["accountKey"],
-} as const;
-
 export const GitHubAccountTypeSchema = {
 	type: "string",
 	enum: ["USER", "ORGANIZATION"],
@@ -7671,64 +7646,6 @@ export const GitHubInstallationWaitSchema = {
 	enum: ["APPROVAL", "CONNECTION", "DELETION"],
 } as const;
 
-export const GitHubMemberSchema = {
-	type: "object",
-	properties: {
-		memberships: {
-			type: "array",
-			description: "One for each account of the person in this organization or team",
-			items: {
-				$ref: "#/components/schemas/GitHubAccountRole",
-			},
-		},
-		person: {
-			$ref: "#/components/schemas/Person",
-		},
-	},
-	required: ["memberships", "person"],
-} as const;
-
-export const GitHubMembershipSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "string",
-			description: "The organization or the team",
-		},
-		role: {
-			$ref: "#/components/schemas/ToolRole",
-			description: "Absent if it is not known",
-		},
-	},
-	required: ["id"],
-} as const;
-
-export const GitHubMembershipsSchema = {
-	type: "object",
-	description: "Where one account of a person is on GitHub, as far as you can see",
-	properties: {
-		accountKey: {
-			type: "string",
-		},
-		organizations: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/GitHubMembership",
-			},
-		},
-		personKey: {
-			type: "string",
-		},
-		teams: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/GitHubMembership",
-			},
-		},
-	},
-	required: ["accountKey", "organizations", "personKey", "teams"],
-} as const;
-
 export const GitHubMergeSchema = {
 	type: "object",
 	description: "What GitHub says about merging a pull request. Each null value is not known.",
@@ -7755,140 +7672,6 @@ export const GitHubMergeSchema = {
 			$ref: "#/components/schemas/UserInfo",
 		},
 	},
-} as const;
-
-export const GitHubOrganizationSchema = {
-	type: "object",
-	properties: {
-		avatarUrl: {
-			type: "string",
-		},
-		id: {
-			type: "string",
-		},
-		login: {
-			type: "string",
-			description: "The name in GitHub addresses",
-		},
-		membersVisible: {
-			type: "boolean",
-			description: "Whether you can see who is in it",
-		},
-		name: {
-			type: "string",
-		},
-		server: {
-			type: "string",
-			description: "The host of the GitHub server, such as github.com",
-		},
-		url: {
-			type: "string",
-		},
-	},
-	required: ["id", "login", "membersVisible", "name", "server"],
-} as const;
-
-export const GitHubRepositorySchema = {
-	type: "object",
-	properties: {
-		complete: {
-			type: "boolean",
-			description: "Whether Hephaestus read all work of it once",
-		},
-		id: {
-			type: "string",
-		},
-		name: {
-			type: "string",
-		},
-		organizationId: {
-			type: "string",
-			description: "Absent if you cannot see the organization",
-		},
-		server: {
-			type: "string",
-			description: "The host of the GitHub server, such as github.com",
-		},
-		teamIds: {
-			type: "array",
-			description: "The teams that have this repository, only those that you can see",
-			items: {
-				type: "string",
-			},
-		},
-		updatedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When Hephaestus last read its work; absent if it did not yet",
-		},
-		url: {
-			type: "string",
-		},
-	},
-	required: ["complete", "id", "name", "server", "teamIds"],
-} as const;
-
-export const GitHubTeamSchema = {
-	type: "object",
-	properties: {
-		hidden: {
-			type: "boolean",
-			description: "Whether an admin hid the team from the members. Only workspace admins get it",
-		},
-		id: {
-			type: "string",
-		},
-		membersVisible: {
-			type: "boolean",
-			description: "Whether you can see who is in it",
-		},
-		name: {
-			type: "string",
-		},
-		organizationId: {
-			type: "string",
-			description: "Absent if you cannot see the organization",
-		},
-		parentTeamId: {
-			type: "string",
-			description: "The team that contains this one, if you can see it",
-		},
-		server: {
-			type: "string",
-			description: "The host of the GitHub server, such as github.com",
-		},
-		url: {
-			type: "string",
-		},
-	},
-	required: ["id", "membersVisible", "name", "server"],
-} as const;
-
-export const GitLabAccountRoleSchema = {
-	type: "object",
-	properties: {
-		accountKey: {
-			type: "string",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-			description: "When GitLab ends the membership",
-		},
-		fromGroupId: {
-			type: "string",
-			description: "The group that gives the membership; absent if you cannot see it",
-		},
-		origin: {
-			$ref: "#/components/schemas/PlaceReaderMembershipOrigin",
-			description: "How the account came to be in the group; absent if GitLab did not say it",
-		},
-		role: {
-			$ref: "#/components/schemas/ToolRole",
-			description: "Absent if it is not known",
-		},
-	},
-	required: ["accountKey"],
 } as const;
 
 export const GitLabDetailSchema = {
@@ -8009,72 +7792,6 @@ export const GitLabGroupSchema = {
 		},
 	},
 	required: ["fullPath", "id", "name"],
-} as const;
-
-export const GitLabMemberSchema = {
-	type: "object",
-	properties: {
-		memberships: {
-			type: "array",
-			description: "One for each account of the person in this group",
-			items: {
-				$ref: "#/components/schemas/GitLabAccountRole",
-			},
-		},
-		person: {
-			$ref: "#/components/schemas/Person",
-		},
-	},
-	required: ["memberships", "person"],
-} as const;
-
-export const GitLabMembershipSchema = {
-	type: "object",
-	properties: {
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-			description: "When GitLab ends the membership",
-		},
-		fromGroupId: {
-			type: "string",
-			description: "The group that gives the membership; absent if you cannot see it",
-		},
-		id: {
-			type: "string",
-			description: "The group",
-		},
-		origin: {
-			$ref: "#/components/schemas/PlaceReaderMembershipOrigin",
-			description: "How the account came to be in the group; absent if GitLab did not say it",
-		},
-		role: {
-			$ref: "#/components/schemas/ToolRole",
-			description: "Absent if it is not known",
-		},
-	},
-	required: ["id"],
-} as const;
-
-export const GitLabMembershipsSchema = {
-	type: "object",
-	description:
-		"Where one account of a person is on GitLab, as far as you can see. A group that the account is in only because it is in a group above is left out",
-	properties: {
-		accountKey: {
-			type: "string",
-		},
-		groups: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/GitLabMembership",
-			},
-		},
-		personKey: {
-			type: "string",
-		},
-	},
-	required: ["accountKey", "groups", "personKey"],
 } as const;
 
 export const GitLabMergeSchema = {
@@ -12591,11 +12308,18 @@ export const PersonAccountSchema = {
 		key: {
 			type: "string",
 		},
+		places: {
+			type: "array",
+			description: "Memberships that you can see. An empty list does not say that there are none",
+			items: {
+				$ref: "#/components/schemas/PersonPlace",
+			},
+		},
 		reference: {
 			$ref: "#/components/schemas/VisibleReference",
 		},
 	},
-	required: ["automated", "key", "reference"],
+	required: ["automated", "key", "places", "reference"],
 } as const;
 
 export const PersonAutomatedBySchema = {
@@ -12803,6 +12527,31 @@ export const PersonMembershipSchema = {
 		},
 	},
 	required: ["joinedAt", "role", "roleSource"],
+} as const;
+
+export const PersonPlaceSchema = {
+	type: "object",
+	properties: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		grantedBy: {
+			type: "string",
+			description: "Key of the place that gives the membership; absent if it is not known",
+		},
+		origin: {
+			$ref: "#/components/schemas/PlaceReaderMembershipOrigin",
+		},
+		placeKey: {
+			type: "string",
+		},
+		role: {
+			type: "string",
+			description: "A role code of the place's kind; absent if it is not known",
+		},
+	},
+	required: ["placeKey"],
 } as const;
 
 export const PersonRefSchema = {
@@ -24367,6 +24116,125 @@ export const SyncResourceStateTypeSchema = {
 	enum: ["REPOSITORY", "CHANNEL", "COLLECTION"],
 } as const;
 
+export const TeamInfoSchema = {
+	type: "object",
+	description: "Detailed information about a team including members and repositories",
+	properties: {
+		connectionId: {
+			type: "integer",
+			format: "int64",
+		},
+		description: {
+			type: "string",
+			description: "Description of the team",
+		},
+		hidden: {
+			type: "boolean",
+			description: "Whether the team is hidden from workspace activity",
+		},
+		host: {
+			type: "string",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+			description: "Unique identifier of the team",
+		},
+		kind: {
+			type: "string",
+		},
+		lastSyncAt: {
+			type: "string",
+			format: "date-time",
+		},
+		members: {
+			type: "array",
+			description: "Members of the team (excluding bots)",
+			items: {
+				$ref: "#/components/schemas/UserInfo",
+			},
+		},
+		membershipCount: {
+			type: "integer",
+			format: "int32",
+			description:
+				"Members listed in `members`. Hidden members and bots are neither listed nor counted, so the count gives no unnamed person back by subtraction",
+		},
+		membershipUrl: {
+			type: "string",
+		},
+		nativeId: {
+			type: "integer",
+			format: "int64",
+		},
+		organization: {
+			type: "string",
+			description: "Organization the team belongs to",
+		},
+		parentId: {
+			type: "integer",
+			format: "int64",
+			description: "ID of the parent team, if this is a sub-team",
+		},
+		path: {
+			type: "string",
+		},
+		privacy: {
+			$ref: "#/components/schemas/TeamPrivacy",
+			description: "Privacy level of the team (SECRET or VISIBLE)",
+		},
+		providerId: {
+			type: "integer",
+			format: "int64",
+		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
+		repoPermissionCount: {
+			type: "integer",
+			format: "int32",
+			description: "Count of repository permissions",
+		},
+		repositories: {
+			type: "array",
+			description: "Repositories the team has access to",
+			items: {
+				$ref: "#/components/schemas/RepositoryInfo",
+			},
+		},
+		roster: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamRosterMember",
+			},
+		},
+		slug: {
+			type: "string",
+			description: "Stable team key for URL filters",
+		},
+		webUrl: {
+			type: "string",
+		},
+	},
+	required: [
+		"connectionId",
+		"hidden",
+		"host",
+		"id",
+		"kind",
+		"members",
+		"membershipCount",
+		"nativeId",
+		"path",
+		"providerId",
+		"reference",
+		"repoPermissionCount",
+		"repositories",
+		"roster",
+		"slug",
+	],
+} as const;
+
 export const TeamPrivacySchema = {
 	type: "string",
 	enum: ["SECRET", "VISIBLE"],
@@ -24393,6 +24261,26 @@ export const TeamRefSchema = {
 		},
 	},
 	required: ["id", "reference"],
+} as const;
+
+export const TeamRosterMemberSchema = {
+	type: "object",
+	properties: {
+		nativeId: {
+			type: "integer",
+			format: "int64",
+		},
+		nativeRole: {
+			type: "string",
+		},
+		origin: {
+			type: "string",
+		},
+		user: {
+			$ref: "#/components/schemas/UserInfo",
+		},
+	},
+	required: ["nativeId", "user"],
 } as const;
 
 export const TeamSummarySchema = {
@@ -24498,21 +24386,6 @@ export const ToolChoiceTestErrorSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["PROBE_UNAVAILABLE", "BUDGET", "AUTH", "TIMEOUT", "PROVIDER_ERROR", "NO_CALL"],
-} as const;
-
-export const ToolRoleSchema = {
-	type: "object",
-	description: "A role that a person has in a tool. It is never a role in the workspace",
-	properties: {
-		code: {
-			type: "string",
-		},
-		name: {
-			type: "string",
-			description: "What the tool calls the role",
-		},
-	},
-	required: ["code", "name"],
 } as const;
 
 export const TotalCountSchema = {
@@ -25788,7 +25661,18 @@ export const VersionWorkflowSchema = {
 
 export const VisibilitySchema = {
 	type: "object",
-	description: "Whether the members of the workspace see something, such as a person or a team.",
+	description: "Whether the members of the workspace see a person or a place.",
+	properties: {
+		hidden: {
+			type: "boolean",
+		},
+	},
+	required: ["hidden"],
+} as const;
+
+export const VisibilityUpdateSchema = {
+	type: "object",
+	description: "Whether a team is hidden from workspace activity.",
 	properties: {
 		hidden: {
 			type: "boolean",
@@ -27009,6 +26893,46 @@ export const WorkPersonSchema = {
 	required: ["person", "role"],
 } as const;
 
+export const WorkPlaceSchema = {
+	type: "object",
+	description: "A place of a connected tool that you can see",
+	properties: {
+		connections: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ProviderOrigin",
+			},
+		},
+		coverage: {
+			$ref: "#/components/schemas/Coverage",
+			description: "How far work was read; absent if this kind of place holds none",
+		},
+		key: {
+			type: "string",
+			description: "Stable for one place, however many connections reach it",
+		},
+		kind: {
+			type: "string",
+			description: "A code of the tool's place kinds; absent if the connection is the place",
+		},
+		membersVisible: {
+			type: "boolean",
+			description: "Whether you can see who is in this place",
+		},
+		parentKey: {
+			type: "string",
+			description: "The place that contains this one, if you can see it",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		tool: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+	},
+	required: ["connections", "key", "membersVisible", "reference", "tool"],
+} as const;
+
 export const WorkQuartilesSchema = {
 	type: "object",
 	description: "The lower and upper quartile in seconds",
@@ -27517,82 +27441,6 @@ export const WorkspaceAiOptionSchema = {
 		},
 	},
 	required: ["choice", "conversationReady", "models", "practiceReviewsReady"],
-} as const;
-
-export const WorkspaceGitLabGroupSchema = {
-	type: "object",
-	properties: {
-		avatarUrl: {
-			type: "string",
-		},
-		hidden: {
-			type: "boolean",
-			description: "Whether an admin hid the group from the members. Only workspace admins get it",
-		},
-		id: {
-			type: "string",
-		},
-		membersVisible: {
-			type: "boolean",
-			description: "Whether you can see who is in it",
-		},
-		name: {
-			type: "string",
-		},
-		parentGroupId: {
-			type: "string",
-			description: "The group that contains this subgroup, if you can see it",
-		},
-		path: {
-			type: "string",
-			description: "The full path on the server",
-		},
-		server: {
-			type: "string",
-			description: "The host of the GitLab server, such as gitlab.com",
-		},
-		url: {
-			type: "string",
-		},
-	},
-	required: ["id", "membersVisible", "name", "path", "server"],
-} as const;
-
-export const WorkspaceGitLabProjectSchema = {
-	type: "object",
-	properties: {
-		complete: {
-			type: "boolean",
-			description: "Whether Hephaestus read all work of it once",
-		},
-		groupId: {
-			type: "string",
-			description: "Absent if you cannot see the group",
-		},
-		id: {
-			type: "string",
-		},
-		name: {
-			type: "string",
-		},
-		path: {
-			type: "string",
-			description: "The full path on the server",
-		},
-		server: {
-			type: "string",
-			description: "The host of the GitLab server, such as gitlab.com",
-		},
-		updatedAt: {
-			type: "string",
-			format: "date-time",
-			description: "When Hephaestus last read its work; absent if it did not yet",
-		},
-		url: {
-			type: "string",
-		},
-	},
-	required: ["complete", "id", "name", "path", "server"],
 } as const;
 
 export const WorkspaceGroupSplitSchema = {
