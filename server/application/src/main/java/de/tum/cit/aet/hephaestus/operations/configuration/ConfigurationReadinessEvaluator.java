@@ -147,7 +147,7 @@ public final class ConfigurationReadinessEvaluator {
                 server,
                 validFalse("hephaestus.llm.egress.allow-loopback", false),
                 "Loopback LLM provider egress must be disabled in production.",
-                "llm-proxy");
+                "model-connections");
         // Why the description is off: application.yml § springdoc. Swagger UI registers only with it.
         add(
                 facts,
