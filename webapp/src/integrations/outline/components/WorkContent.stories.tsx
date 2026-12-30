@@ -1,5 +1,11 @@
-import { expect } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
+import { WorkWorkspace } from "@/components/patterns/details/WorkLink";
+import {
+	WorkComparison,
+	type ComparisonProps,
+	type ComparisonState,
+} from "@/integrations/items/WorkComparison";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore } from "@/stories/story-clock";
@@ -19,6 +25,7 @@ Use the busiest day in the full date range to set the top of the axis. When some
 
 Check the result with a week that includes a release. Hide the release series, then show it again. The other bars should stay the same height.`;
 
+const empty = { comments: [], revisions: [] };
 const meta = preview.meta({
 	component: WorkContent,
 	render: (args) => (
@@ -26,7 +33,12 @@ const meta = preview.meta({
 			<WorkContent {...args} />
 		</div>
 	),
-	args: { level: 2, detail: { author, publishedAt, text } },
+	args: {
+		origin: author.origin,
+		itemId: "481",
+		level: 2,
+		detail: { ...empty, author, publishedAt, text },
+	},
 });
 
 export const Default = meta.story({
@@ -44,12 +56,12 @@ export const Default = meta.story({
 });
 
 export const Drawer = meta.story({
-	args: { level: 3, detail: { author, publishedAt, revision: "18", text } },
+	args: { level: 3, detail: { ...empty, author, publishedAt, revision: "18", text } },
 	globals: { theme: "dark" },
 });
 
 export const PublicationOnly = meta.story({
-	args: { detail: { publishedAt, author: { ...author, availability: "REMOVED" } } },
+	args: { detail: { ...empty, publishedAt, author: { ...author, availability: "REMOVED" } } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Lena Ortiz")).toBeNull();
 		await expect(canvas.getByRole("time")).toBeVisible();
@@ -59,6 +71,7 @@ export const PublicationOnly = meta.story({
 export const TextOnly = meta.story({
 	args: {
 		detail: {
+			...empty,
 			text: '# Test the chart\n\nKeep `<img src="/chart.svg">` inside the example.\n\n![Chart](https://example.invalid/chart.png)\n\n[View chart](/chart)',
 		},
 	},
@@ -74,7 +87,7 @@ export const TextOnly = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { detail: {} },
+	args: { detail: { ...empty } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading")).toBeNull();
 	},
@@ -84,6 +97,7 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: {
 		detail: {
+			...empty,
 			author: { ...author, title: undefined, nativeLabel: "lena.ortiz" },
 			text: "See `chart_axis_stays_fixed_when_the_release_series_is_hidden_and_restored`.",
 		},
@@ -106,6 +120,7 @@ export const InCollection = meta.story({
 	args: {
 		place: collection,
 		detail: {
+			...empty,
 			author,
 			publishedAt,
 			text,
@@ -126,11 +141,158 @@ export const InCollection = meta.story({
 export const UnavailableCollection = meta.story({
 	args: {
 		place: { availability: "UNAVAILABLE" },
-		detail: { text, collectionIcon: "📊", collectionColor: "#0356D6" },
+		detail: { ...empty, text, collectionIcon: "📊", collectionColor: "#0356D6" },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("📊")).toBeNull();
 		await expect(canvas.queryByRole("link")).toBeNull();
 		await expect(canvas.findByText(/Keep the same scale/u)).resolves.toBeVisible();
+	},
+});
+
+const editor = exampleReference({
+	provider: "OUTLINE",
+	kind: "person",
+	id: "27",
+	title: "Jean Park",
+	url: "https://notes.example.org/people/jean",
+});
+const from = "759c676f-5773-42f3-aa70-5579e23a03ad";
+const to = "f9a61ce3-96d2-48ab-84ed-20edcd39bfa3";
+const history = {
+	author,
+	publishedAt,
+	text,
+	comments: [
+		{
+			id: "2",
+			parent: "1",
+			author: editor,
+			createdAt: daysBefore(1),
+			updatedAt: daysBefore(1),
+			body: "I added the keyboard check.",
+		},
+		{
+			id: "1",
+			author,
+			createdAt: daysBefore(2),
+			updatedAt: daysBefore(1),
+			body: "Can we test this with the keyboard?",
+			anchor: "Hide the release series",
+			resolvedAt: daysBefore(0),
+			resolver: editor,
+		},
+		{
+			id: "3",
+			author: { ...editor, origin: { ...editor.origin, sourceKey: "another-source" } },
+			createdAt: publishedAt,
+			updatedAt: publishedAt,
+			body: "Other workspace",
+		},
+	],
+	revisions: [
+		{ id: to, createdAt: daysBefore(1), author: editor },
+		{ id: from, createdAt: daysBefore(2), author },
+	],
+};
+
+function withComparison(result: ComparisonState) {
+	return function Comparison({
+		workspaceSlug,
+		itemId,
+		from: before,
+		to: after,
+		children,
+	}: ComparisonProps) {
+		if (workspaceSlug !== "atlas" || itemId !== "481" || before !== from || after !== to) {
+			throw new Error("The comparison must use the two revisions in chronological order.");
+		}
+		return children(result);
+	};
+}
+const ready = withComparison({
+	status: "ready",
+	before: "Use the current scale.",
+	after: "Keep the scale fixed.",
+});
+const unavailable = withComparison({ status: "unavailable" });
+const loading = withComparison({ status: "loading" });
+const failed = withComparison({
+	status: "error",
+	error: { status: 503 },
+	onRetry: fn(),
+	pending: false,
+});
+
+export const Discussion = meta.story({
+	args: { detail: history },
+	render: (args) => (
+		<WorkWorkspace value="atlas">
+			<WorkComparison value={ready}>
+				<WorkContent {...args} />
+			</WorkComparison>
+		</WorkWorkspace>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await expect(await canvas.findByText(/Keep the same scale/u)).toBeVisible();
+		const first = canvas.getByText("Can we test this with the keyboard?");
+		const reply = canvas.getByText("I added the keyboard check.");
+		await expect(first.compareDocumentPosition(reply)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		await expect(canvas.getByText("Hide the release series")).toBeVisible();
+		await expect(canvas.getByText(/Resolved/u)).toBeVisible();
+		await expect(canvas.queryByText("Other workspace")).toBeNull();
+		await expect(canvas.queryByText("Keep the scale fixed.")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Compare with previous" }));
+		await expect(await canvas.findByText("Use the current scale.")).toBeVisible();
+		await expect(canvas.getByText("Keep the scale fixed.")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Hide comparison" }));
+		await waitFor(async () => expect(canvas.queryByText("Keep the scale fixed.")).toBeNull());
+	},
+});
+
+export const ComparisonUnavailable = meta.story({
+	globals: { viewport: { value: "reflow" }, theme: "dark" },
+	args: { detail: history },
+	render: (args) => (
+		<WorkWorkspace value="atlas">
+			<WorkComparison value={unavailable}>
+				<WorkContent {...args} />
+			</WorkComparison>
+		</WorkWorkspace>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Compare with previous" }));
+		await expect(canvas.getByText("This comparison is unavailable.")).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Revision history" })).toBeVisible();
+		await expect(await canvas.findByText(/Keep the same scale/u)).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const ComparisonLoading = meta.story({
+	args: { detail: history },
+	render: (args) => (
+		<WorkWorkspace value="atlas">
+			<WorkComparison value={loading}>
+				<WorkContent {...args} />
+			</WorkComparison>
+		</WorkWorkspace>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Compare with previous" }));
+		await expect(canvas.getByText("Loading comparison…")).toBeVisible();
+	},
+});
+export const ComparisonError = meta.story({
+	args: { detail: history },
+	render: (args) => (
+		<WorkWorkspace value="atlas">
+			<WorkComparison value={failed}>
+				<WorkContent {...args} />
+			</WorkComparison>
+		</WorkWorkspace>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Compare with previous" }));
+		await expect(canvas.getByText("We could not load the comparison")).toBeVisible();
 	},
 });
