@@ -5926,7 +5926,7 @@ export const zSlackChannelConsentEvent = z.object({
 });
 
 /**
- * A person whose Slack messages Hephaestus does not read, because they opted out
+ * A person whose Slack messages Hephaestus does not read
  */
 export const zSlackOptOut = z.object({
 	name: z.string().nullable(),

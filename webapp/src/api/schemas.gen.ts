@@ -22881,7 +22881,7 @@ export const SlackMonitoredChannelConsentStateSchema = {
 
 export const SlackOptOutSchema = {
 	type: "object",
-	description: "A person whose Slack messages Hephaestus does not read, because they opted out",
+	description: "A person whose Slack messages Hephaestus does not read",
 	properties: {
 		name: {
 			type: ["string", "null"],
@@ -22890,7 +22890,7 @@ export const SlackOptOutSchema = {
 		optedOutAt: {
 			type: "string",
 			format: "date-time",
-			description: "When the person opted out",
+			description: "When the exclusion took effect",
 		},
 		slackUserId: {
 			type: "string",

@@ -22349,7 +22349,7 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SlackOptOut"
-          description: "Each person who opted out, the latest first"
+          description: "Excluded senders, most recent exclusion first"
         "403":
           content:
             application/problem+json:
@@ -22374,7 +22374,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: List the people who opted out of Slack message use
+      summary: List people whose Slack messages Hephaestus excludes
       tags:
       - Slack channel activation
   /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}:
@@ -42278,8 +42278,7 @@ components:
       - REVOKED
     SlackOptOut:
       type: object
-      description: "A person whose Slack messages Hephaestus does not read, because\
-        \ they opted out"
+      description: A person whose Slack messages Hephaestus does not read
       properties:
         name:
           type:
@@ -42290,7 +42289,7 @@ components:
         optedOutAt:
           type: string
           format: date-time
-          description: When the person opted out
+          description: When the exclusion took effect
         slackUserId:
           type: string
           description: Slack user ID

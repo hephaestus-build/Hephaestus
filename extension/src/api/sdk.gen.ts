@@ -12201,7 +12201,7 @@ export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>
 	});
 
 /**
- * List the people who opted out of Slack message use
+ * List people whose Slack messages Hephaestus excludes
  */
 export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
 	options: Options<ListSlackOptOutsData, ThrowOnError>,

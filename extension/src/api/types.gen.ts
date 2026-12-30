@@ -10113,7 +10113,7 @@ export type SlackMonitoredChannelConsentState =
 	| "REVOKED";
 
 /**
- * A person whose Slack messages Hephaestus does not read, because they opted out
+ * A person whose Slack messages Hephaestus does not read
  */
 export type SlackOptOut = {
 	/**
@@ -10121,7 +10121,7 @@ export type SlackOptOut = {
 	 */
 	name: string | null;
 	/**
-	 * When the person opted out
+	 * When the exclusion took effect
 	 */
 	optedOutAt: string;
 	/**
@@ -30588,7 +30588,7 @@ export type ListSlackOptOutsError = ListSlackOptOutsErrors[keyof ListSlackOptOut
 
 export type ListSlackOptOutsResponses = {
 	/**
-	 * Each person who opted out, the latest first
+	 * Excluded senders, most recent exclusion first
 	 */
 	200: Array<SlackOptOut>;
 };

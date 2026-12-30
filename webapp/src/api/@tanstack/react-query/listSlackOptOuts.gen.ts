@@ -15,7 +15,7 @@ export const listSlackOptOutsQueryKey = (options: Options<ListSlackOptOutsData>)
 	createQueryKey("listSlackOptOuts", options, false, ["Slack channel activation"]);
 
 /**
- * List the people who opted out of Slack message use
+ * List people whose Slack messages Hephaestus excludes
  */
 export const listSlackOptOutsOptions = (options: Options<ListSlackOptOutsData>) =>
 	queryOptions<
