@@ -25,7 +25,8 @@ export function personWorkGroups(items: readonly ActivityWork[], asOf: Date) {
 		}
 		const itemId = activity.itemId ?? reference.itemId;
 		const item: WorkItem = {
-			id: itemId ?? activity.id,
+			// An activity group id is not an address. WorkRow links only a nonempty item id.
+			id: itemId ?? "",
 			reference: { ...reference, itemId },
 			kind: reference.kind,
 			tool: origin.provider,

@@ -7,12 +7,12 @@ it("keeps a person's open and other work separate for each source without claimi
 	const [first, second] = personWorkGroups([...WORK_LOG, ...GITLAB_WORK_LOG], asOf);
 	expect(first?.origin.sourceKey).not.toBe(second?.origin.sourceKey);
 	for (const group of [first, second]) {
-		expect(group?.open.content.map((item) => item.id)).toStrictEqual([
-			"work:100",
-			"work:102",
-			"work:117",
+		expect(group?.open.content.map((item) => item.reference.id)).toStrictEqual([
+			"100",
+			"102",
+			"117",
 		]);
-		expect(group?.recent.content.map((item) => item.id)).toStrictEqual(["work:105", "work:113"]);
+		expect(group?.recent.content.map((item) => item.reference.id)).toStrictEqual(["105", "113"]);
 		expect(group?.open.total).toBeUndefined();
 		expect(group?.recent.total).toBeUndefined();
 	}

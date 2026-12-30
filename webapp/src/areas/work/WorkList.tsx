@@ -45,7 +45,7 @@ export function WorkList({ state, onMore, loadingMore = false, ...links }: WorkL
 			)}
 			<ul className="divide-y divide-border" aria-busy={loadingMore}>
 				{content.map((item) => (
-					<li key={item.id} className="min-w-0 py-2 first:pt-0">
+					<li key={item.id || item.reference.id} className="min-w-0 py-2 first:pt-0">
 						<WorkRow item={item} {...links} />
 					</li>
 				))}
