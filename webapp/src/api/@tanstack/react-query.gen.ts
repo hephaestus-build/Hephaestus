@@ -243,7 +243,6 @@ export { adoptGitHubInstallationMutation } from "./react-query/adoptGitHubInstal
 export { adoptGroupMutation } from "./react-query/adoptGroup.gen.js";
 export { adoptPracticeMutation } from "./react-query/adoptPractice.gen.js";
 export { allowMyProductFeedbackPublicMutation } from "./react-query/allowMyProductFeedbackPublic.gen.js";
-export { answerPublicActivityOnboardingMutation } from "./react-query/answerPublicActivityOnboarding.gen.js";
 export { appointWorkspaceOwnerMutation } from "./react-query/appointWorkspaceOwner.gen.js";
 export { approveHostPairingMutation } from "./react-query/approveHostPairing.gen.js";
 export { approveMcpConsentRequestMutation } from "./react-query/approveMcpConsentRequest.gen.js";
@@ -635,32 +634,6 @@ export {
 	getProvenanceKeysQueryKey,
 } from "./react-query/getProvenanceKeys.gen.js";
 export { getProvidersOptions, getProvidersQueryKey } from "./react-query/getProviders.gen.js";
-export {
-	getPublicActivityOptions,
-	getPublicActivityQueryKey,
-} from "./react-query/getPublicActivity.gen.js";
-export {
-	getPublicActivityChoiceOptions,
-	getPublicActivityChoiceQueryKey,
-} from "./react-query/getPublicActivityChoice.gen.js";
-export {
-	getPublicActivityOnboardingOptions,
-	getPublicActivityOnboardingQueryKey,
-} from "./react-query/getPublicActivityOnboarding.gen.js";
-export {
-	getPublicActivityPersonOptions,
-	getPublicActivityPersonQueryKey,
-} from "./react-query/getPublicActivityPerson.gen.js";
-export {
-	getPublicActivityPersonWorkInfiniteOptions,
-	getPublicActivityPersonWorkInfiniteQueryKey,
-	getPublicActivityPersonWorkOptions,
-	getPublicActivityPersonWorkQueryKey,
-} from "./react-query/getPublicActivityPersonWork.gen.js";
-export {
-	getPublicActivityPolicyOptions,
-	getPublicActivityPolicyQueryKey,
-} from "./react-query/getPublicActivityPolicy.gen.js";
 export { getPublicUsageOptions, getPublicUsageQueryKey } from "./react-query/getPublicUsage.gen.js";
 export {
 	getPublicUsagePolicyOptions,
@@ -766,10 +739,6 @@ export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
 } from "./react-query/getWorkspacePasskeyPolicy.gen.js";
-export {
-	getWorkspacePublicActivitySettingsOptions,
-	getWorkspacePublicActivitySettingsQueryKey,
-} from "./react-query/getWorkspacePublicActivitySettings.gen.js";
 export {
 	getWorkspaceSetupOptions,
 	getWorkspaceSetupQueryKey,
@@ -1220,10 +1189,7 @@ export { updatePracticeGroupMutation } from "./react-query/updatePracticeGroup.g
 export { updatePracticeSettingsMutation } from "./react-query/updatePracticeSettings.gen.js";
 export { updateProductFeedbackDestinationsMutation } from "./react-query/updateProductFeedbackDestinations.gen.js";
 export { updateProductFeedbackSharingMutation } from "./react-query/updateProductFeedbackSharing.gen.js";
-export { updatePublicActivityMutation } from "./react-query/updatePublicActivity.gen.js";
-export { updatePublicActivityChoiceMutation } from "./react-query/updatePublicActivityChoice.gen.js";
 export { updatePublicActivityObjectionMutation } from "./react-query/updatePublicActivityObjection.gen.js";
-export { updatePublicActivityPolicyMutation } from "./react-query/updatePublicActivityPolicy.gen.js";
 export { updatePublicUsagePolicyMutation } from "./react-query/updatePublicUsagePolicy.gen.js";
 export { updateRepositoryVisibilityMutation } from "./react-query/updateRepositoryVisibility.gen.js";
 export { updateResearchConsentMutation } from "./react-query/updateResearchConsent.gen.js";

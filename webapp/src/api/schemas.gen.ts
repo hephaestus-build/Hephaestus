@@ -4876,24 +4876,6 @@ export const CursorPageDTOPersonSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOPublicActivityWorkSchema = {
-	type: "object",
-	description: "One page of a list that a client reads forward with a cursor",
-	properties: {
-		content: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PublicActivityWork",
-			},
-		},
-		nextCursor: {
-			type: "string",
-			description: "Pass as cursor to read the next page; absent on the last page",
-		},
-	},
-	required: ["content"],
-} as const;
-
 export const CursorPageDTORestoreSendSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
@@ -16011,394 +15993,6 @@ export const ProviderStateSchema = {
 	required: ["code", "name"],
 } as const;
 
-export const PublicActivitySchema = {
-	type: "object",
-	description:
-		"The public contract excludes account details, teams, automation and private activity.",
-	properties: {
-		allowSearchEngines: {
-			type: "boolean",
-		},
-		coverage: {
-			$ref: "#/components/schemas/ActivityCoverage",
-		},
-		from: {
-			type: "string",
-			format: "date-time",
-		},
-		highlights: {
-			$ref: "#/components/schemas/PublicActivityHighlights",
-		},
-		people: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PublicActivityPerson",
-			},
-		},
-		providerType: {
-			$ref: "#/components/schemas/IdentityProviderType",
-			description: "The source-control provider the repositories and people belong to",
-		},
-		repositories: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PublicActivityRepository",
-			},
-		},
-		to: {
-			type: "string",
-			format: "date-time",
-		},
-		workspaceName: {
-			type: "string",
-		},
-	},
-	required: [
-		"allowSearchEngines",
-		"coverage",
-		"from",
-		"highlights",
-		"people",
-		"repositories",
-		"to",
-		"workspaceName",
-	],
-} as const;
-
-export const PublicActivityAnswerSchema = {
-	type: "string",
-	enum: ["NOT_ANSWERED", "SHOWN", "HIDDEN"],
-} as const;
-
-export const PublicActivityChoiceSchema = {
-	type: "object",
-	properties: {
-		visible: {
-			type: "boolean",
-		},
-	},
-	required: ["visible"],
-} as const;
-
-export const PublicActivityCountsSchema = {
-	type: "object",
-	properties: {
-		activeWeeks: {
-			type: "integer",
-			format: "int64",
-		},
-		contributions: {
-			type: "integer",
-			format: "int64",
-		},
-		issuesOpened: {
-			type: "integer",
-			format: "int64",
-		},
-		peopleHelped: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsMerged: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsOpened: {
-			type: "integer",
-			format: "int64",
-		},
-		pullRequestsReviewed: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: [
-		"activeWeeks",
-		"contributions",
-		"issuesOpened",
-		"peopleHelped",
-		"pullRequestsMerged",
-		"pullRequestsOpened",
-		"pullRequestsReviewed",
-	],
-} as const;
-
-export const PublicActivityHighlightsSchema = {
-	type: "object",
-	properties: {
-		firstContributors: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-	},
-	required: ["firstContributors"],
-} as const;
-
-export const PublicActivityOnboardingSchema = {
-	type: "object",
-	properties: {
-		seen: {
-			type: "boolean",
-		},
-		visible: {
-			type: "boolean",
-		},
-	},
-	required: ["seen", "visible"],
-} as const;
-
-export const PublicActivityOnboardingRequestSchema = {
-	type: "object",
-	properties: {
-		visible: {
-			type: "boolean",
-		},
-	},
-	required: ["visible"],
-} as const;
-
-export const PublicActivityPersonSchema = {
-	type: "object",
-	properties: {
-		counts: {
-			$ref: "#/components/schemas/PublicActivityCounts",
-		},
-		firstContributionAt: {
-			type: "string",
-			format: "date-time",
-		},
-		login: {
-			type: "string",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-		weeks: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivitySparklineWeek",
-			},
-		},
-	},
-	required: ["counts", "login", "reference", "weeks"],
-} as const;
-
-export const PublicActivityPersonDetailSchema = {
-	type: "object",
-	description:
-		"One published person's public contributions. Excludes account details, teams, automation and private activity.",
-	properties: {
-		breakdown: {
-			$ref: "#/components/schemas/PublicActivityReviewBreakdown",
-		},
-		counts: {
-			$ref: "#/components/schemas/PublicActivityCounts",
-		},
-		firstContributionAt: {
-			type: "string",
-			format: "date-time",
-		},
-		from: {
-			type: "string",
-			format: "date-time",
-		},
-		person: {
-			$ref: "#/components/schemas/PublicActivityPersonIdentity",
-		},
-		repositories: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PublicActivityPersonRepository",
-			},
-		},
-		supportedKinds: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityKind",
-			},
-		},
-		to: {
-			type: "string",
-			format: "date-time",
-		},
-		weeks: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/PublicActivityPersonWeek",
-			},
-		},
-	},
-	required: [
-		"breakdown",
-		"counts",
-		"from",
-		"person",
-		"repositories",
-		"supportedKinds",
-		"to",
-		"weeks",
-	],
-} as const;
-
-export const PublicActivityPersonIdentitySchema = {
-	type: "object",
-	properties: {
-		login: {
-			type: "string",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["login", "reference"],
-} as const;
-
-export const PublicActivityPersonRepositorySchema = {
-	type: "object",
-	properties: {
-		counts: {
-			$ref: "#/components/schemas/PublicActivityCounts",
-		},
-		repository: {
-			$ref: "#/components/schemas/PublicActivityRepository",
-		},
-		rowKey: {
-			type: "string",
-		},
-	},
-	required: ["counts", "repository", "rowKey"],
-} as const;
-
-export const PublicActivityPersonWeekSchema = {
-	type: "object",
-	properties: {
-		breakdown: {
-			$ref: "#/components/schemas/PublicActivityReviewBreakdown",
-		},
-		counts: {
-			$ref: "#/components/schemas/PublicActivityCounts",
-		},
-		start: {
-			type: "string",
-			format: "date-time",
-		},
-	},
-	required: ["breakdown", "counts", "start"],
-} as const;
-
-export const PublicActivityPolicySchema = {
-	type: "object",
-	description: "The policy with the revision that a change must name in <code>If-Match</code>.",
-	properties: {
-		allowed: {
-			type: "boolean",
-		},
-		etag: {
-			type: "string",
-		},
-	},
-	required: ["allowed", "etag"],
-} as const;
-
-export const PublicActivityRepositorySchema = {
-	type: "object",
-	properties: {
-		key: {
-			type: "string",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-	},
-	required: ["key", "reference"],
-} as const;
-
-export const PublicActivityReviewBreakdownSchema = {
-	type: "object",
-	properties: {
-		approvals: {
-			type: "integer",
-			format: "int64",
-		},
-		changeRequests: {
-			type: "integer",
-			format: "int64",
-		},
-		commentReviews: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["approvals", "changeRequests", "commentReviews"],
-} as const;
-
-export const PublicActivityWorkSchema = {
-	type: "object",
-	description:
-		"One piece of the selected person's published work; no account, author or other participant data.",
-	properties: {
-		actions: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ActivityAction",
-			},
-		},
-		id: {
-			type: "string",
-		},
-		lastOccurredAt: {
-			type: "string",
-			format: "date-time",
-		},
-		work: {
-			$ref: "#/components/schemas/PublicActivityWorkSummary",
-		},
-	},
-	required: ["actions", "id", "lastOccurredAt", "work"],
-} as const;
-
-export const PublicActivityWorkSummarySchema = {
-	type: "object",
-	properties: {
-		isDraft: {
-			type: "boolean",
-		},
-		reference: {
-			$ref: "#/components/schemas/ProviderReference",
-		},
-		repository: {
-			$ref: "#/components/schemas/PublicActivityRepository",
-		},
-		state: {
-			$ref: "#/components/schemas/IssueState",
-		},
-		type: {
-			$ref: "#/components/schemas/WorkItemType",
-		},
-	},
-	required: ["isDraft", "reference", "repository", "state", "type"],
-} as const;
-
-export const PublicActivityWorkspaceSettingsSchema = {
-	type: "object",
-	properties: {
-		allowSearchEngines: {
-			type: "boolean",
-		},
-		contributorsWithoutAccount: {
-			type: "boolean",
-			description:
-				"Whether the page names contributors who have no account that chose to show. Otherwise it only counts them.",
-		},
-		enabled: {
-			type: "boolean",
-		},
-	},
-	required: ["allowSearchEngines", "contributorsWithoutAccount", "enabled"],
-} as const;
-
 export const PublicAddressSchema = {
 	type: "object",
 	description:
@@ -25279,16 +24873,6 @@ export const UpdateProductFeedbackSharingSchema = {
 	required: ["allowPublic", "mention"],
 } as const;
 
-export const UpdatePublicActivityPolicySchema = {
-	type: "object",
-	properties: {
-		allowed: {
-			type: "boolean",
-		},
-	},
-	required: ["allowed"],
-} as const;
-
 export const UpdatePublicUsagePolicySchema = {
 	type: "object",
 	properties: {
@@ -25586,23 +25170,6 @@ export const UpdateWorkspacePasskeyPolicySchema = {
 		},
 	},
 	required: ["required"],
-} as const;
-
-export const UpdateWorkspacePublicActivityRequestSchema = {
-	type: "object",
-	description:
-		"Only supplied non-null settings change. Turning the page off resets the other settings.",
-	properties: {
-		allowSearchEngines: {
-			type: ["boolean", "null"],
-		},
-		contributorsWithoutAccount: {
-			type: ["boolean", "null"],
-		},
-		publicActivityEnabled: {
-			type: ["boolean", "null"],
-		},
-	},
 } as const;
 
 export const UpdateWorkspaceStatusRequestSchema = {
@@ -27046,10 +26613,6 @@ export const WorkspaceSchema = {
 			description:
 				"High-level git provider type for the workspace's SCM connection (null if none bound)",
 		},
-		publicActivityEnabled: {
-			type: "boolean",
-			description: "Whether this workspace has enabled its public activity page",
-		},
 		serverUrl: {
 			type: "string",
 			description: "Server URL of the workspace's SCM connection (null if none bound)",
@@ -27084,7 +26647,6 @@ export const WorkspaceSchema = {
 		"practiceReviewEventEnabled",
 		"practiceReviewRequestEnabled",
 		"practicesEnabled",
-		"publicActivityEnabled",
 		"status",
 		"updatedAt",
 		"workspaceAddress",
@@ -27313,11 +26875,6 @@ export const WorkspaceListItemSchema = {
 			type: "boolean",
 			description: "Whether practice reviews are on",
 		},
-		publishesPublicActivity: {
-			type: "boolean",
-			description:
-				"Whether the public activity page is live: the instance allows it and the workspace turned it on",
-		},
 		sites: {
 			type: "array",
 			items: {
@@ -27352,7 +26909,6 @@ export const WorkspaceListItemSchema = {
 		"linkHosts",
 		"onlyOwner",
 		"practicesEnabled",
-		"publishesPublicActivity",
 		"sites",
 		"status",
 		"workSources",
@@ -27769,20 +27325,6 @@ export const WorkspaceMembershipSchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
-		publicActivity: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/PublicActivityAnswer",
-					description:
-						"What the member answered to the public activity question. Null unless the reader is a workspace admin, the workspace publishes public activity, and the member has not left.",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"What the member answered to the public activity question. Null unless the reader is a workspace admin, the workspace publishes public activity, and the member has not left.",
-		},
 		role: {
 			$ref: "#/components/schemas/MembershipWorkspaceRole",
 		},
@@ -27799,7 +27341,6 @@ export const WorkspaceMembershipSchema = {
 		"inReviewScope",
 		"joinedAt",
 		"leftAt",
-		"publicActivity",
 		"role",
 		"roleSource",
 	],

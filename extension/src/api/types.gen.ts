@@ -2539,17 +2539,6 @@ export type CursorPageDtoPerson = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoPublicActivityWork = {
-	content: Array<PublicActivityWork>;
-	/**
-	 * Pass as cursor to read the next page; absent on the last page
-	 */
-	nextCursor?: string;
-};
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
 export type CursorPageDtoRestoreSend = {
 	content: Array<RestoreSend>;
 	/**
@@ -7702,139 +7691,6 @@ export type ProviderState = {
 };
 
 /**
- * The public contract excludes account details, teams, automation and private activity.
- */
-export type PublicActivity = {
-	allowSearchEngines: boolean;
-	coverage: ActivityCoverage;
-	from: string;
-	highlights: PublicActivityHighlights;
-	people: Array<PublicActivityPerson>;
-	/**
-	 * The source-control provider the repositories and people belong to
-	 */
-	providerType?: IdentityProviderType;
-	repositories: Array<PublicActivityRepository>;
-	to: string;
-	workspaceName: string;
-};
-
-export type PublicActivityAnswer = "NOT_ANSWERED" | "SHOWN" | "HIDDEN";
-
-export type PublicActivityChoice = {
-	visible: boolean;
-};
-
-export type PublicActivityCounts = {
-	activeWeeks: number;
-	contributions: number;
-	issuesOpened: number;
-	peopleHelped: number;
-	pullRequestsMerged: number;
-	pullRequestsOpened: number;
-	pullRequestsReviewed: number;
-};
-
-export type PublicActivityHighlights = {
-	firstContributors: Array<string>;
-};
-
-export type PublicActivityOnboarding = {
-	seen: boolean;
-	visible: boolean;
-};
-
-export type PublicActivityOnboardingRequest = {
-	visible: boolean;
-};
-
-export type PublicActivityPerson = {
-	counts: PublicActivityCounts;
-	firstContributionAt?: string;
-	login: string;
-	reference: ProviderReference;
-	weeks: Array<ActivitySparklineWeek>;
-};
-
-/**
- * One published person's public contributions. Excludes account details, teams, automation and private activity.
- */
-export type PublicActivityPersonDetail = {
-	breakdown: PublicActivityReviewBreakdown;
-	counts: PublicActivityCounts;
-	firstContributionAt?: string;
-	from: string;
-	person: PublicActivityPersonIdentity;
-	repositories: Array<PublicActivityPersonRepository>;
-	supportedKinds: Array<ActivityKind>;
-	to: string;
-	weeks: Array<PublicActivityPersonWeek>;
-};
-
-export type PublicActivityPersonIdentity = {
-	login: string;
-	reference: ProviderReference;
-};
-
-export type PublicActivityPersonRepository = {
-	counts: PublicActivityCounts;
-	repository: PublicActivityRepository;
-	rowKey: string;
-};
-
-export type PublicActivityPersonWeek = {
-	breakdown: PublicActivityReviewBreakdown;
-	counts: PublicActivityCounts;
-	start: string;
-};
-
-/**
- * The policy with the revision that a change must name in <code>If-Match</code>.
- */
-export type PublicActivityPolicy = {
-	allowed: boolean;
-	etag: string;
-};
-
-export type PublicActivityRepository = {
-	key: string;
-	reference: ProviderReference;
-};
-
-export type PublicActivityReviewBreakdown = {
-	approvals: number;
-	changeRequests: number;
-	commentReviews: number;
-};
-
-/**
- * One piece of the selected person's published work; no account, author or other participant data.
- */
-export type PublicActivityWork = {
-	actions: Array<ActivityAction>;
-	id: string;
-	lastOccurredAt: string;
-	work: PublicActivityWorkSummary;
-};
-
-export type PublicActivityWorkSummary = {
-	isDraft: boolean;
-	reference: ProviderReference;
-	repository: PublicActivityRepository;
-	state: IssueState;
-	type: WorkItemType;
-};
-
-export type PublicActivityWorkspaceSettings = {
-	allowSearchEngines: boolean;
-	/**
-	 * Whether the page names contributors who have no account that chose to show. Otherwise it only counts them.
-	 */
-	contributorsWithoutAccount: boolean;
-	enabled: boolean;
-};
-
-/**
  * Both addresses with the revision that a confirmation must name in <code>If-Match</code>.
  */
 export type PublicAddress = {
@@ -11322,10 +11178,6 @@ export type UpdateProductFeedbackSharing = {
 	mention: boolean;
 };
 
-export type UpdatePublicActivityPolicy = {
-	allowed: boolean;
-};
-
 export type UpdatePublicUsagePolicy = {
 	allowed: boolean;
 };
@@ -11536,15 +11388,6 @@ export type UpdateWorkspaceLlmModelRequest = {
 
 export type UpdateWorkspacePasskeyPolicy = {
 	required: boolean;
-};
-
-/**
- * Only supplied non-null settings change. Turning the page off resets the other settings.
- */
-export type UpdateWorkspacePublicActivityRequest = {
-	allowSearchEngines?: boolean | null;
-	contributorsWithoutAccount?: boolean | null;
-	publicActivityEnabled?: boolean | null;
 };
 
 /**
@@ -12216,10 +12059,6 @@ export type Workspace = {
 	 */
 	providerType?: IdentityProviderType;
 	/**
-	 * Whether this workspace has enabled its public activity page
-	 */
-	publicActivityEnabled: boolean;
-	/**
 	 * Server URL of the workspace's SCM connection (null if none bound)
 	 */
 	serverUrl?: string;
@@ -12359,10 +12198,6 @@ export type WorkspaceListItem = {
 	 * Whether practice reviews are on
 	 */
 	practicesEnabled: boolean;
-	/**
-	 * Whether the public activity page is live: the instance allows it and the workspace turned it on
-	 */
-	publishesPublicActivity: boolean;
 	sites: Array<ProviderReference>;
 	/**
 	 * Current lifecycle status of the workspace
@@ -12672,10 +12507,6 @@ export type WorkspaceMembership = {
 	inReviewScope: boolean;
 	joinedAt: string;
 	leftAt: string | null;
-	/**
-	 * What the member answered to the public activity question. Null unless the reader is a workspace admin, the workspace publishes public activity, and the member has not left.
-	 */
-	publicActivity: PublicActivityAnswer | null;
 	role: MembershipWorkspaceRole;
 	/**
 	 * Who decided the role: PROVIDER while the organization or group roster sets it at each sync, PERSON after a person set it. An owner role is always PERSON.
@@ -16559,82 +16390,6 @@ export type AdminUpdateOperatorStatementResponses = {
 export type AdminUpdateOperatorStatementResponse =
 	AdminUpdateOperatorStatementResponses[keyof AdminUpdateOperatorStatementResponses];
 
-export type GetPublicActivityPolicyData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/settings/public-activity";
-};
-
-export type GetPublicActivityPolicyErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPublicActivityPolicyError =
-	GetPublicActivityPolicyErrors[keyof GetPublicActivityPolicyErrors];
-
-export type GetPublicActivityPolicyResponses = {
-	/**
-	 * OK
-	 */
-	200: PublicActivityPolicy;
-};
-
-export type GetPublicActivityPolicyResponse =
-	GetPublicActivityPolicyResponses[keyof GetPublicActivityPolicyResponses];
-
-export type UpdatePublicActivityPolicyData = {
-	body: UpdatePublicActivityPolicy;
-	headers?: {
-		/**
-		 * The ETag of the policy that the change starts from
-		 */
-		"If-Match"?: string;
-	};
-	path?: never;
-	query?: never;
-	url: "/admin/settings/public-activity";
-};
-
-export type UpdatePublicActivityPolicyErrors = {
-	/**
-	 * The policy changed after it was loaded
-	 */
-	412: ProblemDetail;
-	/**
-	 * If-Match is required
-	 */
-	428: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePublicActivityPolicyError =
-	UpdatePublicActivityPolicyErrors[keyof UpdatePublicActivityPolicyErrors];
-
-export type UpdatePublicActivityPolicyResponses = {
-	/**
-	 * Policy saved
-	 */
-	200: PublicActivityPolicy;
-};
-
-export type UpdatePublicActivityPolicyResponse =
-	UpdatePublicActivityPolicyResponses[keyof UpdatePublicActivityPolicyResponses];
-
 export type AdminGetPublicAddressData = {
 	body?: never;
 	path?: never;
@@ -18375,142 +18130,6 @@ export type GetPublicUsageResponses = {
 
 export type GetPublicUsageResponse = GetPublicUsageResponses[keyof GetPublicUsageResponses];
 
-export type GetPublicActivityData = {
-	body?: never;
-	path: {
-		slug: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: string;
-		to?: string;
-		repo?: Array<string>;
-	};
-	url: "/public/workspaces/{slug}/activity";
-};
-
-export type GetPublicActivityErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPublicActivityError = GetPublicActivityErrors[keyof GetPublicActivityErrors];
-
-export type GetPublicActivityResponses = {
-	/**
-	 * Public contributions counted
-	 */
-	200: PublicActivity;
-};
-
-export type GetPublicActivityResponse =
-	GetPublicActivityResponses[keyof GetPublicActivityResponses];
-
-export type GetPublicActivityPersonData = {
-	body?: never;
-	path: {
-		slug: string;
-		login: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: string;
-		to?: string;
-		repo?: Array<string>;
-	};
-	url: "/public/workspaces/{slug}/activity/people/{login}";
-};
-
-export type GetPublicActivityPersonErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPublicActivityPersonError =
-	GetPublicActivityPersonErrors[keyof GetPublicActivityPersonErrors];
-
-export type GetPublicActivityPersonResponses = {
-	/**
-	 * Public contributions counted
-	 */
-	200: PublicActivityPersonDetail;
-};
-
-export type GetPublicActivityPersonResponse =
-	GetPublicActivityPersonResponses[keyof GetPublicActivityPersonResponses];
-
-export type GetPublicActivityPersonWorkData = {
-	body?: never;
-	path: {
-		slug: string;
-		login: string;
-	};
-	query?: {
-		/**
-		 * Activity range
-		 */
-		range?: "30d" | "90d" | "1y" | "all" | "custom";
-		from?: string;
-		to?: string;
-		repo?: Array<string>;
-		/**
-		 * Kinds of activity to list (repeatable); omit for every kind
-		 */
-		kinds?: Array<ActivityKind>;
-		/**
-		 * The previous page's nextCursor; omit for the first page
-		 */
-		cursor?: string;
-		/**
-		 * Page size from 1 to 100; defaults to 30
-		 */
-		size?: number;
-	};
-	url: "/public/workspaces/{slug}/activity/people/{login}/work";
-};
-
-export type GetPublicActivityPersonWorkErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPublicActivityPersonWorkError =
-	GetPublicActivityPersonWorkErrors[keyof GetPublicActivityPersonWorkErrors];
-
-export type GetPublicActivityPersonWorkResponses = {
-	/**
-	 * Public work listed
-	 */
-	200: CursorPageDtoPublicActivityWork;
-};
-
-export type GetPublicActivityPersonWorkResponse =
-	GetPublicActivityPersonWorkResponses[keyof GetPublicActivityPersonWorkResponses];
-
 export type DeleteCurrentUserData = {
 	body?: never;
 	headers?: {
@@ -19666,134 +19285,6 @@ export type SavePersonalGoalResponses = {
 };
 
 export type SavePersonalGoalResponse = SavePersonalGoalResponses[keyof SavePersonalGoalResponses];
-
-export type GetPublicActivityChoiceData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/public-activity";
-};
-
-export type GetPublicActivityChoiceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPublicActivityChoiceError =
-	GetPublicActivityChoiceErrors[keyof GetPublicActivityChoiceErrors];
-
-export type GetPublicActivityChoiceResponses = {
-	/**
-	 * OK
-	 */
-	200: PublicActivityChoice;
-};
-
-export type GetPublicActivityChoiceResponse =
-	GetPublicActivityChoiceResponses[keyof GetPublicActivityChoiceResponses];
-
-export type UpdatePublicActivityChoiceData = {
-	body: PublicActivityChoice;
-	path?: never;
-	query?: never;
-	url: "/user/public-activity";
-};
-
-export type UpdatePublicActivityChoiceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePublicActivityChoiceError =
-	UpdatePublicActivityChoiceErrors[keyof UpdatePublicActivityChoiceErrors];
-
-export type UpdatePublicActivityChoiceResponses = {
-	/**
-	 * OK
-	 */
-	200: PublicActivityChoice;
-};
-
-export type UpdatePublicActivityChoiceResponse =
-	UpdatePublicActivityChoiceResponses[keyof UpdatePublicActivityChoiceResponses];
-
-export type GetPublicActivityOnboardingData = {
-	body?: never;
-	path: {
-		slug: string;
-	};
-	query?: never;
-	url: "/user/public-activity/workspaces/{slug}/onboarding";
-};
-
-export type GetPublicActivityOnboardingErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPublicActivityOnboardingError =
-	GetPublicActivityOnboardingErrors[keyof GetPublicActivityOnboardingErrors];
-
-export type GetPublicActivityOnboardingResponses = {
-	/**
-	 * OK
-	 */
-	200: PublicActivityOnboarding;
-};
-
-export type GetPublicActivityOnboardingResponse =
-	GetPublicActivityOnboardingResponses[keyof GetPublicActivityOnboardingResponses];
-
-export type AnswerPublicActivityOnboardingData = {
-	body: PublicActivityOnboardingRequest;
-	path: {
-		slug: string;
-	};
-	query?: never;
-	url: "/user/public-activity/workspaces/{slug}/onboarding";
-};
-
-export type AnswerPublicActivityOnboardingErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AnswerPublicActivityOnboardingError =
-	AnswerPublicActivityOnboardingErrors[keyof AnswerPublicActivityOnboardingErrors];
-
-export type AnswerPublicActivityOnboardingResponses = {
-	/**
-	 * OK
-	 */
-	200: PublicActivityOnboarding;
-};
-
-export type AnswerPublicActivityOnboardingResponse =
-	AnswerPublicActivityOnboardingResponses[keyof AnswerPublicActivityOnboardingResponses];
 
 export type GetRestoreNoticeData = {
 	body?: never;
@@ -31035,78 +30526,6 @@ export type SubmitWorkspaceProductFeedbackResponses = {
 
 export type SubmitWorkspaceProductFeedbackResponse =
 	SubmitWorkspaceProductFeedbackResponses[keyof SubmitWorkspaceProductFeedbackResponses];
-
-export type GetWorkspacePublicActivitySettingsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/public-activity";
-};
-
-export type GetWorkspacePublicActivitySettingsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkspacePublicActivitySettingsError =
-	GetWorkspacePublicActivitySettingsErrors[keyof GetWorkspacePublicActivitySettingsErrors];
-
-export type GetWorkspacePublicActivitySettingsResponses = {
-	/**
-	 * OK
-	 */
-	200: PublicActivityWorkspaceSettings;
-};
-
-export type GetWorkspacePublicActivitySettingsResponse =
-	GetWorkspacePublicActivitySettingsResponses[keyof GetWorkspacePublicActivitySettingsResponses];
-
-export type UpdatePublicActivityData = {
-	body: UpdateWorkspacePublicActivityRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/public-activity";
-};
-
-export type UpdatePublicActivityErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdatePublicActivityError =
-	UpdatePublicActivityErrors[keyof UpdatePublicActivityErrors];
-
-export type UpdatePublicActivityResponses = {
-	/**
-	 * Workspace updated
-	 */
-	200: PublicActivityWorkspaceSettings;
-};
-
-export type UpdatePublicActivityResponse =
-	UpdatePublicActivityResponses[keyof UpdatePublicActivityResponses];
 
 export type RemoveRepositoryToMonitorData = {
 	body?: never;

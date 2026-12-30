@@ -125,9 +125,6 @@ import type {
 	GetPracticeWorkflowResponse,
 	GetProductFeedbackDestinationsResponse,
 	GetProductFeedbackSharingResponse,
-	GetPublicActivityPersonResponse,
-	GetPublicActivityPersonWorkResponse,
-	GetPublicActivityResponse,
 	GetRestoreNoticeResponse,
 	GetReviewCallResponse,
 	GetReviewFeedbackResponse,
@@ -1027,82 +1024,6 @@ export const makeMyProductFeedbackPrivateResponseTransformer = async (
 	return data;
 };
 
-const activityCoverageSchemaResponseTransformer = (data: any) => {
-	if (data.since) {
-		data.since = new Date(data.since);
-	}
-	return data;
-};
-
-const activitySparklineWeekSchemaResponseTransformer = (data: any) => {
-	data.start = new Date(data.start);
-	return data;
-};
-
-const publicActivityPersonSchemaResponseTransformer = (data: any) => {
-	if (data.firstContributionAt) {
-		data.firstContributionAt = new Date(data.firstContributionAt);
-	}
-	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
-	return data;
-};
-
-const publicActivitySchemaResponseTransformer = (data: any) => {
-	data.coverage = activityCoverageSchemaResponseTransformer(data.coverage);
-	data.from = new Date(data.from);
-	data.people = data.people.map((item: any) => publicActivityPersonSchemaResponseTransformer(item));
-	data.to = new Date(data.to);
-	return data;
-};
-
-export const getPublicActivityResponseTransformer = async (
-	data: any,
-): Promise<GetPublicActivityResponse> => {
-	data = publicActivitySchemaResponseTransformer(data);
-	return data;
-};
-
-const publicActivityPersonWeekSchemaResponseTransformer = (data: any) => {
-	data.start = new Date(data.start);
-	return data;
-};
-
-const publicActivityPersonDetailSchemaResponseTransformer = (data: any) => {
-	if (data.firstContributionAt) {
-		data.firstContributionAt = new Date(data.firstContributionAt);
-	}
-	data.from = new Date(data.from);
-	data.to = new Date(data.to);
-	data.weeks = data.weeks.map((item: any) =>
-		publicActivityPersonWeekSchemaResponseTransformer(item),
-	);
-	return data;
-};
-
-export const getPublicActivityPersonResponseTransformer = async (
-	data: any,
-): Promise<GetPublicActivityPersonResponse> => {
-	data = publicActivityPersonDetailSchemaResponseTransformer(data);
-	return data;
-};
-
-const publicActivityWorkSchemaResponseTransformer = (data: any) => {
-	data.lastOccurredAt = new Date(data.lastOccurredAt);
-	return data;
-};
-
-const cursorPageDtoPublicActivityWorkSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => publicActivityWorkSchemaResponseTransformer(item));
-	return data;
-};
-
-export const getPublicActivityPersonWorkResponseTransformer = async (
-	data: any,
-): Promise<GetPublicActivityPersonWorkResponse> => {
-	data = cursorPageDtoPublicActivityWorkSchemaResponseTransformer(data);
-	return data;
-};
-
 const accountAiChoiceSchemaResponseTransformer = (data: any) => {
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
@@ -1466,6 +1387,11 @@ const activityLastWorkSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const activitySparklineWeekSchemaResponseTransformer = (data: any) => {
+	data.start = new Date(data.start);
+	return data;
+};
+
 const activityPersonSchemaResponseTransformer = (data: any) => {
 	if (data.firstContributionAt) {
 		data.firstContributionAt = new Date(data.firstContributionAt);
@@ -1474,6 +1400,13 @@ const activityPersonSchemaResponseTransformer = (data: any) => {
 		data.lastWork = activityLastWorkSchemaResponseTransformer(data.lastWork);
 	}
 	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
+	return data;
+};
+
+const activityCoverageSchemaResponseTransformer = (data: any) => {
+	if (data.since) {
+		data.since = new Date(data.since);
+	}
 	return data;
 };
 
