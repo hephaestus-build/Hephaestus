@@ -2624,8 +2624,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // Withdrawal removes the pull request itself from the workspace index; it can still exist at the provider.
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                 prepared.item().itemId(),
                 prepared.item().workspaceId());
 
@@ -2830,8 +2830,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var occasion = waitingOccasion(prepared);
         // The workspace stopped monitoring the repository; the pull request is still indexed and still exists.
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                 Objects.requireNonNull(prepared.item().parentId()),
                 prepared.item().workspaceId());
 
@@ -5242,8 +5242,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
         assertThat(incompletePublications(pending)).isEmpty();
 
-        jdbc.update(
-                "UPDATE item SET removed_at = now() WHERE workspace_id = ? AND id = ?",
+        jdbc.queryForList(
+                "SELECT item_end(workspace_id, id, now()) FROM item WHERE workspace_id = ? AND id = ?",
                 prepared.item().workspaceId(),
                 prepared.item().itemId());
         var deadline = pending.getOccurredAt().plus(ledger.pendingLapseAfter());
@@ -7239,8 +7239,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 var offered = executor.submit(() -> offerAgain(prepared, older));
                 awaitLatch(read.reading());
                 // The window and first admission read the visible item. The second admission must read it again.
-                jdbc.update(
-                        "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                jdbc.queryForList(
+                        "SELECT item_end(workspace_id, id, now()) FROM item WHERE id = ? AND workspace_id = ?",
                         item.itemId(),
                         item.workspaceId());
                 read.release().countDown();

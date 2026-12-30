@@ -660,7 +660,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 UUID.randomUUID(),
                 workspace.getId(),
                 below);
-        jdbc.update("UPDATE item SET removed_at = now() WHERE id = ?", item);
+        jdbc.queryForList("SELECT item_end(?, ?, now())", workspace.getId(), item);
         jdbc.update("DELETE FROM activity_event WHERE workspace_id = ?", workspace.getId());
         monitors.removeRepositoryMonitorsForInstallation(
                 INSTALLATION, List.of(new RepositoryRemoval(PRIVATE_ID, PRIVATE)));

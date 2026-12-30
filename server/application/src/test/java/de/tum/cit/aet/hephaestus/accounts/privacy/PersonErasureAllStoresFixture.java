@@ -30,6 +30,7 @@ final class PersonErasureAllStoresFixture {
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
     private static final Set<String> OWNER_READ = Set.of(
             "comment_placement",
+            "item_person",
             "account_export",
             "card_command",
             "resource_reader",
@@ -395,6 +396,11 @@ final class PersonErasureAllStoresFixture {
                 "evidence",
                 "{\"participants\":[{\"userId\":" + person.user() + "}],\"text\":\"" + CANARY + "\"}");
         OccasionHistory.decide(event, "STARTED", null, null);
+        owner.update(
+                "UPDATE item SET listed=true,title='Work' WHERE id=? OR id=(SELECT parent_id FROM item WHERE id=?)",
+                item,
+                item);
+        row("item_person", "item_id", item, "workspace_id", workspace, "user_id", person.user(), "role", "AUTHOR");
         row(
                 "llm_usage_event",
                 "workspace_id",
