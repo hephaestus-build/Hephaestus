@@ -70,7 +70,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     private static final Map<String, Set<String>> OPTIONAL_KEYS =
             Map.of("sticky", PLACED, "shape", PLACED, "text", PLACED, "connector", Set.of("freeEnds"));
-    /** A stamp carries no text and no relation, so leaving it out leaves the text and its relations whole. */
+    /** The omission count describes the selection. It cannot identify a section or a voter. */
     private static final String STAMP = "STAMP";
 
     private static final String NOT_PLACED = "NOT_PLACED";
@@ -96,6 +96,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     @Override
     public SnapshotIndex index(byte[] normalized) {
+        return checked(normalized).index();
+    }
+
+    private record Checked(JsonNode root, SnapshotIndex index) {}
+
+    private static Checked checked(byte[] normalized) {
         if (normalized.length > MAX_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
         JsonNode root = readTree(normalized);
         if (!root.isObject()) throw refused(SnapshotRefusal.MALFORMED);
@@ -131,14 +137,32 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             if (overTables(element, byId)) notPlaced++;
         }
         // Every parent and connector end was checked against the document, and every line was split above.
-        return new SnapshotIndex(indexed, limitations(root.path("limitations"), notPlaced));
+        return new Checked(root, new SnapshotIndex(indexed, limitations(root.path("limitations"), notPlaced)));
     }
 
     /** The same document as {@link #index} reads it, as typed records: {@link #index} refuses what this refuses. */
     @Override
     public Optional<SnapshotBoard> board(byte[] normalized) {
-        var index = index(normalized);
-        return Optional.of(FigmaBoard.of(readTree(normalized).path("elements"), index.limitations()));
+        return Optional.of(selection(normalized).board());
+    }
+
+    /** Absent breakdowns stay absent. An omission code is not a count of all nodes of that type. */
+    public record Selection(SnapshotBoard board, Map<String, Map<String, Integer>> nodeTypes) {}
+
+    public Selection selection(byte[] normalized) {
+        var checked = checked(normalized);
+        var breakdowns = new HashMap<String, Map<String, Integer>>();
+        for (var limitation : checked.root().path("limitations")) {
+            if (!limitation.has("nodeTypes")) continue;
+            var types = limitation.path("nodeTypes");
+            var counts = new HashMap<String, Integer>();
+            for (var type : types.propertyNames())
+                counts.put(type, types.path(type).intValue());
+            breakdowns.put(string(limitation, "code"), Map.copyOf(counts));
+        }
+        var board =
+                FigmaBoard.of(checked.root().path("elements"), checked.index().limitations());
+        return new Selection(board, Map.copyOf(breakdowns));
     }
 
     @SuppressWarnings("PMD.PreserveStackTrace") // The parser's message quotes the submitted document.
@@ -397,7 +421,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 throw refused(SnapshotRefusal.MALFORMED);
             if (limitation.has("nodeTypes")) checkNodeTypes(limitation.path("nodeTypes"), count);
             if (NOT_PLACED.equals(code)) counted = count;
-            if (!STAMP.equals(code)) read.add(new SnapshotIndex.Limitation(code, count));
+            read.add(new SnapshotIndex.Limitation(code, count));
         }
         if (counted != notPlaced) throw refused(SnapshotRefusal.MALFORMED);
         return read;

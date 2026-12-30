@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -165,12 +166,8 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 .contains(new SnapshotBoard.Note("10:4", "shape", "10:1", "Deposit machine", null, List.of("10:2")));
     }
 
-    /**
-     * The plugin names each kind of node it does not read. A stamp holds no text and no relation, so the index keeps
-     * no limitation for it; every other kind stays, with its count.
-     */
     @Test
-    void shouldKeepEachKindOfNodeThatThePluginLeftOutExceptAStamp() {
+    void shouldKeepStampOmissionsWithoutAssigningThemToASection() {
         String document = "{\"normalizer\":\"figma-selection/1\",\"elements\":"
                 + "[{\"id\":\"4:1\",\"kind\":\"text\",\"parent\":null,\"text\":\"Use\"}],\"limitations\":["
                 + "{\"code\":\"IMAGE\",\"count\":4},{\"code\":\"MEDIA\",\"count\":1},"
@@ -185,20 +182,22 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                         new SnapshotIndex.Limitation("EMBED", 1),
                         new SnapshotIndex.Limitation("WIDGET", 2),
                         new SnapshotIndex.Limitation("DRAWING", 3),
+                        new SnapshotIndex.Limitation("STAMP", 5),
                         new SnapshotIndex.Limitation("NOT_CAPTURED", 4));
     }
 
     private static byte[] withNodeTypes(int count, String breakdown) {
         return """
-                {"normalizer":"figma-selection/1","elements":[{"id":"4:1","kind":"text","parent":null,"text":"Use"}],
-                 "limitations":[{"code":"NOT_CAPTURED","count":%d,"nodeTypes":%s}]}
-                """.formatted(count, breakdown).getBytes(StandardCharsets.UTF_8);
+            {"normalizer":"figma-selection/1","elements":[{"id":"4:1","kind":"text","parent":null,"text":"Use"}],
+             "limitations":[{"code":"NOT_CAPTURED","count":%d,"nodeTypes":%s}]}
+            """.formatted(count, breakdown).getBytes(StandardCharsets.UTF_8);
     }
 
     @Test
     void shouldKeepAnUnknownKindBlockingRegardlessOfItsBreakdown() {
-        var index = indexer.index(withNodeTypes(3, "{\"FUTURE_NOTE\":1,\"STAMP\":2}"));
-        assertThat(index.limitations()).containsExactly(new SnapshotIndex.Limitation("NOT_CAPTURED", 3));
+        var selection = indexer.selection(withNodeTypes(3, "{\"FUTURE_NOTE\":1,\"STAMP\":2}"));
+        assertThat(selection.nodeTypes()).isEqualTo(Map.of("NOT_CAPTURED", Map.of("FUTURE_NOTE", 1, "STAMP", 2)));
+        assertThat(selection.board().limitations()).containsExactly(new SnapshotIndex.Limitation("NOT_CAPTURED", 3));
     }
 
     @ParameterizedTest
@@ -330,8 +329,8 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                         tuple("Section Refill", List.of("Section: Refill", "Section: journey")),
                         tuple(
                                 "Connector “returns cup to”",
-                                List.of(
-                                        "Connector “returns cup to” from “Kiosk staff refill cups” to “Deposit machine”")));
+                                List.of("Connector “returns cup to” from “Kiosk staff refill cups” to “Deposit"
+                                        + " machine”")));
     }
 
     @Test
@@ -482,14 +481,14 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
     @Test
     void shouldRefuseADocumentWhoseHeaderTextWouldMultiplyPastItsLimit() {
         var table = """
-                {"id":"3:1","kind":"table","parent":null,"rows":2,"columns":1,"headerRow":true,"headerColumn":false},
-                """;
+            {"id":"3:1","kind":"table","parent":null,"rows":2,"columns":1,"headerRow":true,"headerColumn":false},
+            """;
         var header = """
-                {"id":"3:1/0/0","kind":"cell","parent":"3:1","row":0,"column":0,"text":"%s"},
-                """.formatted("h".repeat(500_000));
+            {"id":"3:1/0/0","kind":"cell","parent":"3:1","row":0,"column":0,"text":"%s"},
+            """.formatted("h".repeat(500_000));
         var cell = """
-                {"id":"3:1/1/0","kind":"cell","parent":"3:1","row":1,"column":0,"text":"a%s"}
-                """.formatted("\\n".repeat(500_000));
+            {"id":"3:1/1/0","kind":"cell","parent":"3:1","row":1,"column":0,"text":"a%s"}
+            """.formatted("\\n".repeat(500_000));
         var document = boardOf(table + header + cell);
 
         assertTimeoutPreemptively(
