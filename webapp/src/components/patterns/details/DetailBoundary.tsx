@@ -19,6 +19,7 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@/components/ui/drawer";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import { stackInSearch } from "./drawer/detail-stack";
@@ -31,6 +32,8 @@ export interface DetailAddress {
 }
 export interface DetailView {
 	title: string;
+	/** Keep the dialog name when the content already shows its own heading. */
+	titleInContent?: boolean;
 	content: ReactNode;
 	/** Neighbours in the filtered list, in display order. */
 	navigation?: { noun: string; previous?: DetailOptions; next?: DetailOptions };
@@ -45,6 +48,12 @@ declare module "@tanstack/react-router" {
 }
 
 type DetailOptions = LinkOptions<RegisteredRouter, string, string, string, string>;
+const SelectedDetailPath = createContext<string | undefined>(undefined);
+/** Keep the originating row selected when a nested link replaces its detail. */
+export function useSelectedDetailPath() {
+	return useContext(SelectedDetailPath);
+}
+
 const DismissDetail = createContext<(() => void) | undefined>(undefined);
 export function useDismissDetail() {
 	return useContext(DismissDetail);
@@ -76,6 +85,9 @@ export function DetailBoundary({
 	const location = useLocation();
 	const mobile = useIsMobile();
 	const list = mode === "list";
+	// Reserve 29rem for the panel only if the list still fits beside it.
+	const narrow = useMediaQuery("(width < 72rem)");
+	const beside = list && !narrow;
 	const mask = location.maskedLocation;
 	const depth = location.state.detailDepth ?? 0;
 	const root = `/w/${encodeURIComponent(workspaceSlug)}`;
@@ -133,7 +145,11 @@ export function DetailBoundary({
 		<DetailLink value={detailLink}>
 			{list ? (
 				<DismissDetail value={view ? () => router.history.go(-depth) : undefined}>
-					<div className={view && !mobile ? "pe-116" : undefined}>{children}</div>
+					<SelectedDetailPath
+						value={view && (trail === undefined ? target?.pathname : parent?.pathname)}
+					>
+						<div className={view && beside ? "pe-116" : undefined}>{children}</div>
+					</SelectedDetailPath>
 				</DismissDetail>
 			) : (
 				children
@@ -142,7 +158,7 @@ export function DetailBoundary({
 				(view ? (
 					<DetailPanel
 						list={list}
-						mobile={mobile}
+						beside={beside}
 						trail={trail}
 						view={view}
 						depth={depth}
@@ -158,7 +174,7 @@ export function DetailBoundary({
 
 function DetailPanel({
 	list,
-	mobile,
+	beside,
 	trail,
 	view,
 	depth,
@@ -166,7 +182,7 @@ function DetailPanel({
 	address,
 }: {
 	list: boolean;
-	mobile: boolean;
+	beside: boolean;
 	trail?: string;
 	view: DetailView;
 	depth: number;
@@ -195,12 +211,12 @@ function DetailPanel({
 	return (
 		<Drawer
 			open={arrived}
-			modal={!list || mobile}
+			modal={!beside}
 			swipeDirection="right"
 			onOpenChange={(open, details) => {
 				if (!open && mounted.current) {
 					details.cancel();
-					if (list && !mobile && details.reason === "outside-press") {
+					if (beside && details.reason === "outside-press") {
 						return;
 					}
 					router.history.go(-depth);
@@ -228,9 +244,13 @@ function DetailPanel({
 							{!list && "Back"}
 						</Button>
 					)}
-					<DrawerTitle className="min-w-0 flex-1 truncate" aria-live="polite">
+					<DrawerTitle data-agent-hidden className="min-w-0 flex-1 truncate" aria-live="polite">
 						{trail !== undefined && <>{trail} › </>}
-						{view.title}
+						{view.titleInContent === true ? (
+							<span className="sr-only">{view.title}</span>
+						) : (
+							view.title
+						)}
 					</DrawerTitle>
 					{navigation && (
 						<>
