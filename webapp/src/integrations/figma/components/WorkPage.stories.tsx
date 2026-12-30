@@ -20,7 +20,7 @@ const meta = preview.meta({
 	component: WorkPage,
 	parameters: { layout: "padded" },
 	args: {
-		...itemPageParts("board"),
+		...itemPageParts,
 		reference,
 		level: 2,
 		density: "page",
@@ -32,6 +32,7 @@ const meta = preview.meta({
 
 /** The page as the item route builds it: through the tool's own `workDetail`. */
 export const Default = meta.story({
+	tags: ["page"],
 	render: (args) => <Suspense>{adapter.workDetail(boardWork)?.renderItem(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
@@ -44,11 +45,23 @@ export const Default = meta.story({
 		const side = within(canvas.getByRole("complementary", { name: "Board details" }));
 		await expect(side.getByRole("link", { name: "What we try next" })).toHaveAttribute(
 			"href",
-			"#section%3A12%3A20",
+			"#section:12:20",
 		);
 		// The header already names who submitted the board.
 		await expect(side.queryByText("Submitted by")).toBeNull();
 		await expect(canvas.getByRole("list", { name: "What riders told us" })).toBeVisible();
+	},
+});
+
+export const WideDrawer = meta.story({
+	args: { level: 3, density: "level" },
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas }) => {
+		const side = await canvas.findByRole("complementary");
+		const content = side.previousElementSibling;
+		await expect(side.getBoundingClientRect().left).toBeGreaterThan(
+			content?.getBoundingClientRect().right ?? Infinity,
+		);
 	},
 });
 

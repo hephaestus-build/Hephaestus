@@ -10,6 +10,7 @@ import type { ChannelInfo } from "./Channel";
 import { ChannelName } from "./ChannelName";
 import { replyCount } from "./Message";
 import { ThreadFacts } from "./ThreadFacts";
+import layout from "@/integrations/items/item-page.module.css";
 import s from "@/integrations/slack/foundations/Colors.module.css";
 
 export interface ThreadPageProps extends ItemParts {
@@ -18,14 +19,10 @@ export interface ThreadPageProps extends ItemParts {
 	channel?: ChannelInfo;
 }
 
-/**
- * A thread as Slack opens it: "Thread" and its channel as the title, the first message, the reply
- * count, then the replies. A thread has no title of its own. The facts stand beside it from 1024 px on a page, and below it in a drawer.
- */
+/** A Slack thread starts with the original message and its replies. The details list the participants. */
 export function ThreadPage({
 	reference,
 	level,
-	density,
 	review,
 	links,
 	history,
@@ -39,7 +36,7 @@ export function ThreadPage({
 	const replies = thread.messages.filter((message) => message.reply).length;
 	const place = isAvailableReference(reference.place) ? reference.place : undefined;
 	return (
-		<article className="grid min-w-0 gap-6">
+		<article className={cn(layout.page, "grid min-w-0 gap-6")}>
 			<header className={cn(s.root, "grid min-w-0 gap-1")}>
 				<Heading
 					className={cn(s.row, "font-black wrap-anywhere", level === 2 ? "text-xl" : "text-lg")}
@@ -64,12 +61,7 @@ export function ThreadPage({
 					</div>
 				)}
 			</header>
-			<div
-				className={cn(
-					"grid min-w-0 items-start gap-6",
-					density === "page" && "lg:grid-cols-[minmax(0,1fr)_16rem]",
-				)}
-			>
+			<div className={layout.columns}>
 				<div className="grid min-w-0 gap-6">
 					{review}
 					{discussion}

@@ -94,6 +94,7 @@ function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem })
 	);
 }
 
+/** Shows the item or a selected part of it, with the feedback the reader can open. */
 export function WorkItemDetails({
 	state,
 	frame,

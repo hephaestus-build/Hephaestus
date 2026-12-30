@@ -14,20 +14,17 @@ import { Badge } from "./Badge";
 import { Surface } from "./Surface";
 import { Timestamp } from "./Timestamp";
 import { DocumentFacts, documentPeople, Face, WorkContent } from "./WorkContent";
+import layout from "@/integrations/items/item-page.module.css";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 export interface WorkPageProps extends ItemParts {
 	detail: OutlineDetail;
 }
 
-/**
- * A document as Outline opens it: its collection, its title, who published it and when, then the
- * text and the comments. The facts stand beside it from 1024 px on a page, and below it in a drawer.
- */
+/** An Outline document with its collection, publication details, sections, and comments. */
 export function WorkPage({
 	reference,
 	level,
-	density,
 	revision,
 	review,
 	links,
@@ -55,7 +52,7 @@ export function WorkPage({
 	const shownState = state?.code === "PUBLISHED" && published ? undefined : state;
 	const Heading = level === 2 ? "h1" : "h2";
 	return (
-		<article className="grid min-w-0 gap-6">
+		<article className={cn(layout.page, "grid min-w-0 gap-6")}>
 			<Surface register="native" plain>
 				<header className={styles.pageHead}>
 					{collection && collectionName !== undefined && (
@@ -99,12 +96,7 @@ export function WorkPage({
 					</div>
 				</header>
 			</Surface>
-			<div
-				className={cn(
-					"grid min-w-0 items-start gap-6",
-					density === "page" && "lg:grid-cols-[minmax(0,1fr)_16rem]",
-				)}
-			>
+			<div className={layout.columns}>
 				<div className="grid min-w-0 gap-6">
 					{review}
 					<WorkContent detail={detail} origin={origin} level={level} />

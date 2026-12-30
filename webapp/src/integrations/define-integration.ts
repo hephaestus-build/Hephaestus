@@ -116,7 +116,7 @@ export interface ItemParts extends ItemLinks {
 	level: 2 | 3;
 	asOf: Date;
 	revision?: string;
-	review: ReactElement;
+	review?: ReactElement;
 	links?: ReactElement;
 	history?: ReactElement;
 	discussion?: ReactElement;

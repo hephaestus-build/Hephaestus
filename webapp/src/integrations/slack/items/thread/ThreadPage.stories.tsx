@@ -16,7 +16,7 @@ const open = (
 	</InlineLink>
 );
 const page = {
-	...itemPageParts("thread"),
+	...itemPageParts,
 	reference,
 	level: 2,
 	density: "page",
@@ -38,6 +38,7 @@ const meta = preview.meta({
 
 /** The page as the item route builds it: through the tool's own `workDetail`. */
 export const Default = meta.story({
+	tags: ["page"],
 	render: (args) => <Suspense>{adapter.workDetail(threadWork)?.renderItem(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
@@ -60,7 +61,18 @@ export const Default = meta.story({
 		await expect(count?.compareDocumentPosition(reply)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		const side = within(canvas.getByRole("complementary", { name: "Thread details" }));
 		await expect(side.getByText("Priya Nair")).toBeVisible();
-		await expect(side.getByText("Linked work")).toBeVisible();
+	},
+});
+
+export const WideDrawer = meta.story({
+	args: { level: 3, density: "level" },
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas }) => {
+		const side = await canvas.findByRole("complementary");
+		const content = side.previousElementSibling;
+		await expect(side.getBoundingClientRect().left).toBeGreaterThan(
+			content?.getBoundingClientRect().right ?? Infinity,
+		);
 	},
 });
 

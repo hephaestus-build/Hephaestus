@@ -1,0 +1,17 @@
+.page {
+	container-type: inline-size;
+}
+
+.columns {
+	display: grid;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: calc(var(--spacing) * 6);
+}
+
+@container (width >= 64rem) {
+	.columns {
+		grid-template-columns: minmax(0, 1fr) 16rem;
+	}
+}
