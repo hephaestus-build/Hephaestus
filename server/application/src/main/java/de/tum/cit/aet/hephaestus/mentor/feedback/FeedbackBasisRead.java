@@ -46,10 +46,6 @@ public class FeedbackBasisRead {
             results = List.copyOf(results);
             permitted = Set.copyOf(permitted);
         }
-
-        public Set<Long> itemIds() {
-            return results.stream().map(ResultFacts::itemId).collect(Collectors.toSet());
-        }
     }
 
     public Snapshot read(long workspaceId, UUID feedbackId) {

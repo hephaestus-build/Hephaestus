@@ -12,14 +12,26 @@ import java.util.Set;
  * work item stays recorded as not read whole until each of its lists reached its end.
  */
 public final class DiscussionReads {
+    private final Map<Long, String> versions = new HashMap<>();
     private final Map<Long, Integer> open = new HashMap<>();
     private final Set<Long> stopped = new HashSet<>();
     private SyncResult.Status worst = SyncResult.Status.COMPLETED;
     private boolean rateLimited;
 
-    /** One more list of this work item has pages left to read. */
-    public void expect(long pullRequestId) {
-        open.merge(pullRequestId, 1, Integer::sum);
+    public void start(
+            PullRequestRepository pulls,
+            long id,
+            boolean threadsWhole,
+            boolean comments,
+            boolean reviews,
+            boolean threads) {
+        int lists = (comments ? 1 : 0) + (reviews ? 1 : 0) + (threads ? 1 : 0);
+        if (!threadsWhole || lists == 0) {
+            pulls.recordDiscussionRead(id, threadsWhole);
+            return;
+        }
+        open.merge(id, lists, Integer::sum);
+        pulls.startDiscussionPages(id).ifPresent(version -> versions.put(id, version));
     }
 
     public void record(long pullRequestId, SyncResult read) {
@@ -45,7 +57,9 @@ public final class DiscussionReads {
 
     public void settle(PullRequestRepository pullRequests) {
         open.forEach((id, lists) -> {
-            if (lists == 0 && !stopped.contains(id)) pullRequests.recordDiscussionRead(id, true);
+            String version = versions.get(id);
+            if (lists == 0 && version != null && !stopped.contains(id))
+                pullRequests.completeDiscussionRead(id, version);
         });
     }
 

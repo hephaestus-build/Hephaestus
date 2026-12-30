@@ -1,9 +1,7 @@
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { type HttpHandler, HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { exampleReference } from "@/stories/integrations/test-data";
 
-import type { Workspace } from "@/api/types.gen";
 import { isRecord } from "@/lib/is-record";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { hasText } from "@/lib/text";
@@ -24,7 +22,8 @@ beforeAll(
 			"/w/hephaestus/admin/usage",
 			"/w/hephaestus/admin/practices",
 			"/w/hephaestus/admin/practices/releases",
-			"/w/hephaestus/admin/integrations/scm",
+			"/w/hephaestus/admin/integrations",
+			"/w/hephaestus/admin/setup",
 			"/w/hephaestus/onboarding",
 		),
 	ROUTE_RENDER_WAIT.timeout,
@@ -86,22 +85,6 @@ describe("instance-admin route gate", () => {
 	});
 });
 
-/** The scoped details of a workspace, as an admin of it, or an instance admin, reads them. */
-function workspaceDetails(kind: "GITHUB" | "GITLAB") {
-	const listed = workspaceListItem("hephaestus");
-	return {
-		...listed,
-		kind,
-		hasRoster: true,
-		hasScmIdentity: true,
-		ownActivitySources: [],
-		practiceReviewEventEnabled: false,
-		practiceReviewRequestEnabled: false,
-		boardReviewsEnabled: false,
-		updatedAt: listed.createdAt,
-	} satisfies Workspace;
-}
-
 /** A workspace admin who is a member; `handlers` replace what a case changes. */
 async function titleOf(url: string, ...handlers: HttpHandler[]) {
 	mockAppRole("APP_ADMIN");
@@ -138,57 +121,10 @@ describe("tab titles name the page the link opened", () => {
 		["/admin", "Overview · Instance administration · Hephaestus"],
 		["/w/hephaestus/admin/practices", "Practice setup · Admin · Hephaestus"],
 		["/w/hephaestus/admin/practices/releases", "Catalog updates · Admin · Hephaestus"],
-		["/w/hephaestus/admin/integrations/scm", "Source control · Admin · Hephaestus"],
+		["/w/hephaestus/admin/integrations", "Integrations · Admin · Hephaestus"],
+		["/w/hephaestus/admin/setup", "Set up workspace · Admin · Hephaestus"],
 		["/w/hephaestus/onboarding", "Your AI choice · Hephaestus"],
 	])("titles %s", async (url, title) => {
 		await expect(titleOf(url)).resolves.toBe(title);
-	});
-
-	it("keeps the source control title neutral across sites", async () => {
-		await expect(
-			titleOf(
-				"/w/hephaestus/admin/integrations/scm",
-				http.get("*/workspaces", () =>
-					HttpResponse.json([
-						workspaceListItem("hephaestus", {
-							sites: [
-								exampleReference({
-									provider: "GITLAB",
-									kind: "site",
-									id: "7",
-									host: "git.example.org",
-								}),
-							],
-						}),
-					]),
-				),
-			),
-		).resolves.toBe("Source control · Admin · Hephaestus");
-	});
-
-	it("names source control when the workspace list could not load", async () => {
-		await expect(
-			titleOf(
-				"/w/hephaestus/admin/integrations/scm",
-				// Not an instance admin, so the workspace gate reads no details of its own.
-				appRoleHandler("APP_USER"),
-				http.get("*/workspaces", () => HttpResponse.json({ status: 503 }, { status: 503 })),
-				http.get("*/workspaces/:workspaceSlug", () =>
-					HttpResponse.json(workspaceDetails("GITLAB")),
-				),
-			),
-		).resolves.toBe("Source control · Admin · Hephaestus");
-	});
-
-	it("names source control for an instance admin without a membership", async () => {
-		await expect(
-			titleOf(
-				"/w/hephaestus/admin/integrations/scm",
-				http.get("*/workspaces", () => HttpResponse.json([])),
-				http.get("*/workspaces/:workspaceSlug", () =>
-					HttpResponse.json(workspaceDetails("GITLAB")),
-				),
-			),
-		).resolves.toBe("Source control · Admin · Hephaestus");
 	});
 });

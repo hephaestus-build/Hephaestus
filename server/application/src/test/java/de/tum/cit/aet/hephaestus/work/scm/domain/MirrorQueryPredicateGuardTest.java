@@ -62,26 +62,31 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
     @DisplayName("conversation context")
     class ConversationContext {
 
+        private static final Pattern PROVIDER =
+                Pattern.compile("([\\w.]+)\\.providerId = " + Pattern.quote(":#{#scope.providerId()}"));
+        private static final Pattern GRANT =
+                Pattern.compile("([\\w.]+)\\.id IN :#\\{#scope\\.(?:issues|changes|codeChanges|files)\\(\\)\\}");
+
         /**
-         * The monitored ranges that need no {@code :confirmed}, by the condition that keeps each one to work that the
+         * The monitored ranges that can omit a feature grant outside GitLab, by the condition that limits each one to work the
          * developer authored, or to what others did on it. Every other range can name someone else's work.
          */
         private static final Map<String, List<String>> OWN_WORK_CONDITIONS = Map.of(
                 "fetchUserCounts",
                         List.of(
-                                "p1.author.id IN :userIds",
-                                "p2.author.id IN :userIds",
-                                "p3.author.id IN :userIds",
-                                "i.author.id IN :userIds",
-                                "r3.pullRequest.author.id IN :userIds",
-                                "t.pullRequest.author.id IN :userIds"),
-                "findRecentAuthoredPullRequests", List.of("p.author.id IN :userIds"),
-                "findRecentAuthoredIssues", List.of("i.author.id IN :userIds"),
-                "findOpenAuthoredPullRequestsOnInstance", List.of("p.author.id IN :userIds"),
-                "findAuthoredPullRequestOnInstance", List.of("p.author.id IN :userIds"),
-                "findAuthoredPullRequestsActiveSince", List.of("p.author.id IN :userIds"),
-                "findAuthoredIssuesActiveSince", List.of("i.author.id IN :userIds"),
-                "findCommitsAuthoredSince", List.of("c.author.id IN :userIds"));
+                                "p1.author.id IN :#{#scope.userIds()}",
+                                "p2.author.id IN :#{#scope.userIds()}",
+                                "p3.author.id IN :#{#scope.userIds()}",
+                                "i.author.id IN :#{#scope.userIds()}",
+                                "r3.pullRequest.author.id IN :#{#scope.userIds()}",
+                                "t.pullRequest.author.id IN :#{#scope.userIds()}"),
+                "findRecentAuthoredPullRequests", List.of("p.author.id IN :#{#scope.userIds()}"),
+                "findRecentAuthoredIssues", List.of("i.author.id IN :#{#scope.userIds()}"),
+                "findOpenAuthoredPullRequestsOnInstance", List.of("p.author.id IN :#{#scope.userIds()}"),
+                "findAuthoredPullRequestOnInstance", List.of("p.author.id IN :#{#scope.userIds()}"),
+                "findAuthoredPullRequestsActiveSince", List.of("p.author.id IN :#{#scope.userIds()}"),
+                "findAuthoredIssuesActiveSince", List.of("i.author.id IN :#{#scope.userIds()}"),
+                "findCommitsAuthoredSince", List.of("c.author.id IN :#{#scope.userIds()}"));
 
         /**
          * Hephaestus answers about the developer's own work, so a pull request or issue deleted upstream must
@@ -99,11 +104,8 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
         }
 
         /**
-         * The monitor matches a repository by path alone, so each monitored range also needs the connected
-         * instance, or a same-path project on another instance reaches Hephaestus. A repository a team hides from
-         * contributions stays out of every list, as it does in Activity and the review history. Other people's work
-         * comes only from a repository the developer is confirmed to read, so a range may miss that predicate only with the
-         * condition that {@link #OWN_WORK_CONDITIONS} names for it.
+         * Each monitor must cover the repository on the connected instance. Hidden repositories stay out.
+         * The grant must name that same repository. GitLab needs it even for the developer's own work.
          */
         @Test
         void everyMonitoredConversationRangeIsOnTheConnectedInstanceAndNotHidden() {
@@ -115,13 +117,17 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
                 }
                 List<String> ownWork = new ArrayList<>(OWN_WORK_CONDITIONS.getOrDefault(method.getName(), List.of()));
                 for (String range : monitoredRanges(normalize(query.value()))) {
+                    Matcher provider = PROVIDER.matcher(range);
+                    Matcher grant = GRANT.matcher(range);
+                    boolean own = ownWork.removeIf(condition -> requires(range, condition));
                     if (!range.contains("wtrs.hiddenFromContributions = true")) {
                         offenders.put(method.getName(), "the hidden-repository exclusion");
-                    } else if (!range.contains(".providerId = :providerId")) {
+                    } else if (!provider.find() || !range.contains("monitor_covers_repository(")) {
                         offenders.put(method.getName(), "the connected-instance predicate");
-                    } else if (!range.contains(".id IN :confirmed")
-                            && !ownWork.removeIf(condition -> requires(range, condition))) {
-                        offenders.put(method.getName(), "the confirmed repository");
+                    } else if (!grant.find() || !grant.group(1).equals(provider.group(1))) {
+                        offenders.put(method.getName(), "the repository feature grant");
+                    } else if (!own && range.contains(":#{#scope.gitLab()} = false OR ")) {
+                        offenders.put(method.getName(), "the author condition for the grant exception");
                     }
                 }
                 if (!ownWork.isEmpty()) {
@@ -130,10 +136,9 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
             }
 
             assertThat(offenders)
-                    .as(
-                            "every monitored conversation range must be on the connected instance, not hidden, and confirmed"
-                                    + " for the developer unless it reads only their own work. "
-                                    + "Offending method -> the predicate it is missing")
+                    .as("each monitored conversation range needs the connected instance, the hidden repository"
+                            + " exclusion and the project feature grant. "
+                            + "Offending method -> the predicate it is missing")
                     .isEmpty();
         }
 
@@ -156,7 +161,7 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
 
         @Test
         void shouldAcceptAnOwnWorkConditionOnlyWhenEveryRowMustMeetIt() {
-            String own = "p.author.id IN :userIds";
+            String own = "p.author.id IN :#{#scope.userIds()}";
 
             assertThat(requires("FROM PullRequest p WHERE " + own + " AND p.deletedAt IS NULL", own))
                     .isTrue();

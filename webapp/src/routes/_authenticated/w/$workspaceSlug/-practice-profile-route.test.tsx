@@ -1520,7 +1520,7 @@ describe("Get started", () => {
 			const card = await openGetStarted("0 of 2");
 			within(card).getByText("Set up the workspace");
 			expect(within(card).getByRole("link", { name: "Open Slack" }).getAttribute("href")).toBe(
-				"/w/acme/admin/integrations/slack",
+				"/w/acme/admin/integrations",
 			);
 			await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
 		} finally {

@@ -196,16 +196,21 @@ WHERE (i.kind LIKE 'scm.%' OR i.kind='docs.document')
 2. Stop every role. Run the counts again. If any of the first four counts is positive, start the previous release and correct the problem.
 3. Back up the database.
 4. Verify that you can restore the backup.
-5. Run both migrations in the same window. Keep all roles stopped until both migrations finish.
-   The second migration updates the event and listener names in `event_publication`.
+5. Run the migration Job. Keep all roles stopped until it finishes.
+   The Job also updates the event and listener names in `event_publication`.
    A process from the previous release can write an old name after the migration updates the rows.
    The new release cannot deliver that event.
 6. Compare the counts in the migration log with your records.
 7. Start the new release.
 8. After the next sync, check the selected repositories and filters.
 
-The migration clears all repository reader lists and resets sync progress.
+The migration clears all repository reader lists and resets workspace sync progress.
 Work stays hidden until the provider confirms access again.
+
+GitHub backfill reads affected pull requests in batches.
+Older review comments can be missing from Activity and conversations until backfill finishes.
+If you set `SYNC_BACKFILL_ENABLED=false`, select **Run backfill** for each GitHub connection.
+Reconnect disconnected GitHub connections first.
 
 Some server classes move to new packages, so their logger names change.
 A log level setting or a log search with an old package name no longer matches.

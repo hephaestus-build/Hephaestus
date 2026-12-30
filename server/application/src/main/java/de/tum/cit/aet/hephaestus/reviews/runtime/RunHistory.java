@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -74,11 +75,14 @@ public class RunHistory {
         return transactions.readOfWorkspace(workspace, () -> {
             var id = review.getId();
             var rows = history.page(workspace, account, id, 100, 0, new UUID[0]);
-            if (rows.isEmpty()
-                    || !work.readable(workspace, Set.of(review.getItemId()), account)
-                            .contains(review.getItemId())) return new Summary(List.of(), List.of());
+            if (rows.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
             return new Summary(history.outcomes(workspace, id, null), rows);
         });
+    }
+
+    private boolean reads(Review review, long account) {
+        var asked = Set.of(Reviewed.of(review));
+        return work.readable(review.getWorkspaceId(), asked, account).containsAll(asked);
     }
 
     /** The owner trace supplies only the practices and results visible to this reader. A shared run stays closed. */
@@ -89,9 +93,7 @@ public class RunHistory {
         return transactions.readOfWorkspace(ws, () -> {
             var id = review.getId();
             var selected = targets.findByWorkspaceIdAndReviewIdOrderById(ws, id);
-            if (selected.isEmpty()
-                    || !work.readable(ws, Set.of(review.getItemId()), account).contains(review.getItemId()))
-                return new Summary(List.of(), List.of());
+            if (selected.isEmpty() || !reads(review, account)) return new Summary(List.of(), List.of());
             var owned = RunReaders.ownedRuns(selected, account, named);
             var outcomes = history.outcomes(ws, id, account).stream()
                     .filter(row -> named.contains(row.practiceId()))

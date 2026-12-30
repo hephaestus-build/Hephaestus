@@ -66,14 +66,18 @@ FROM (VALUES (20), (21)) AS workspaces(workspace_id)
 WHERE NOT EXISTS (SELECT 1 FROM connection existing WHERE existing.workspace_id = workspaces.workspace_id);
 
 INSERT INTO repository (id, created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-  name_with_owner, visibility, native_id, provider_id)
-SELECT r.id, now(), now(), r.html_url, false, false, false, r.name, r.name_with_owner, 'PUBLIC', r.id, p.id
+  name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access,
+  feature_access_read_at)
+SELECT r.id, now(), now(), r.html_url, false, false, false, r.name, r.name_with_owner, 'PUBLIC', r.id, p.id,
+  'ENABLED', 'ENABLED', 'ENABLED', statement_timestamp()
 FROM (VALUES
   (920001, 'https://gitlab.example.test/ext/demo', 'demo', 'ext/demo'),
   (922001, 'https://gitlab.example.test/ext/choice', 'choice', 'ext/choice')
 ) AS r(id, html_url, name, name_with_owner)
 JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET issues_access = EXCLUDED.issues_access,
+  merge_requests_access = EXCLUDED.merge_requests_access, repository_access = EXCLUDED.repository_access,
+  feature_access_read_at = EXCLUDED.feature_access_read_at;
 
 INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths,
   repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)

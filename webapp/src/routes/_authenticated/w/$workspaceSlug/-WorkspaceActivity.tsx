@@ -59,6 +59,7 @@ import {
 import type { OverviewBlock } from "@/areas/work/overview/overview-order";
 import {
 	countsOfSources,
+	groupsOfSources,
 	overviewFromReads,
 	sourcesOf,
 } from "@/areas/work/overview/overview-reads";
@@ -533,7 +534,10 @@ function useWorkspaceActivityReads(
 		syncing,
 		timeline,
 		groups: grouped
-			? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
+			? panelState(groupedRead, (groups) => ({
+					status: "ready" as const,
+					groups: groupsOfSources(groups, selection.codeSources),
+				}))
 			: undefined,
 		// A read that is off keeps its last answer, so a source that left the workspace would stay on the page.
 		overviewReads: readsOverview ? { summary: summaryRead, year: yearRead } : undefined,

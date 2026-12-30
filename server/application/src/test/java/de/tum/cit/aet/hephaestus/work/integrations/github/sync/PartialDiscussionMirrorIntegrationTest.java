@@ -1285,6 +1285,46 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveANewerRequestForAnotherPassWhenTheLastPageArrives() {
+        seedCompletedHistory();
+        long id = storedPull().getId();
+        var response = reviewPage();
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        stubTheSixthThread();
+        var last = conversationPage(base + 200, false);
+        when(content.read(any(), eq("GetPullRequestComments"), any(), any()))
+                .thenAnswer(invocation -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isFalse();
+                    // A webhook asks for another read after sync read the review threads.
+                    pullRequests.recordDiscussionRead(id, false);
+                    return last;
+                })
+                .thenReturn(last);
+
+        runScheduledBatch();
+
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+        // The scheduler waits a day before it inspects a completed history again.
+        var monitor = monitors.findById(monitorId).orElseThrow();
+        monitor.setBackfillLastRunAt(AT.toInstant());
+        monitors.saveAndFlush(monitor);
+        runScheduledBatch();
+        assertRepaired();
+    }
+
+    @Test
+    void shouldKeepANewerRequestWhenAnEmbeddedPageOrItsFollowUpFinishes() {
+        long id = openedPullRequest().getId();
+        var seen = pullRequests.startDiscussionPages(id).orElseThrow();
+        pullRequests.recordDiscussionRead(id, false);
+        assertThat(pullRequests.completeDiscussionRead(id, seen)).isZero();
+        pullRequests.recordDiscussionRead(id, true);
+        assertThat(pullRequests.startDiscussionPages(id)).isEmpty();
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+    }
+
+    @Test
     void shouldAdvancePastAWarningAndReadTheLowerNumberInTheNextBatch() {
         seedCompletedHistory();
         var higher = openedPullRequest(NUMBER + 1);

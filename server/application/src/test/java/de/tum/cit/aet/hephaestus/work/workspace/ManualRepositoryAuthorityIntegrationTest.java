@@ -577,7 +577,10 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
-        return repositories.saveAndFlush(repository);
+        var saved = repositories.saveAndFlush(repository);
+        if (provider.getType() == IdentityProviderType.GITLAB)
+            WorkspaceTestFixtures.enabledGitLabFeatures(proof, saved.getId());
+        return saved;
     }
 
     private Issue issue(Repository repository) {

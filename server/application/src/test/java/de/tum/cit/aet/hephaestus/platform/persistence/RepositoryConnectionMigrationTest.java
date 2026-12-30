@@ -56,11 +56,14 @@ class RepositoryConnectionMigrationTest {
             INSERT INTO issue(id,issue_type,native_id,provider_id,repository_id,number,comments_count,is_locked,discussion_read_whole)
             OVERRIDING SYSTEM VALUE SELECT n,'PULL_REQUEST',n,p,p,n,1,false,complete
             FROM (VALUES (982001,981003,true),(982002,981003,NULL),(982003,981003,true),
-                         (982004,981001,true),(982005,981003,false),(982006,981003,true)) seed(n,p,complete);
+                         (982004,981001,true),(982005,981003,false),(982006,981003,true),(982007,981003,true)) seed(n,p,complete);
+            INSERT INTO pull_request_review(id,native_id,provider_id,pull_request_id,state,is_dismissed,submitted_at)
+            OVERRIDING SYSTEM VALUE VALUES (982006,982006,981003,982006,'COMMENTED',false,now());
             INSERT INTO pull_request_review_thread(id,native_id,provider_id,pull_request_id,state)
-            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,'UNRESOLVED' FROM issue WHERE id BETWEEN 982001 AND 982005;
-            INSERT INTO pull_request_review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,original_line,authored_text_erased)
-            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,id,1,1,id=982003 FROM issue WHERE id BETWEEN 982001 AND 982005;
+            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,'UNRESOLVED' FROM issue WHERE id BETWEEN 982001 AND 982006;
+            INSERT INTO pull_request_review_comment(id,native_id,provider_id,pull_request_id,thread_id,line,original_line,authored_text_erased,review_id)
+            OVERRIDING SYSTEM VALUE SELECT id,id,provider_id,id,id,1,1,id=982003,CASE WHEN id=982006 THEN id END
+            FROM issue WHERE id BETWEEN 982001 AND 982006;
             INSERT INTO repository_to_monitor(id,workspace_id,name_with_owner,native_id,generated_paths)
             SELECT n,n,CASE WHEN n=981002 THEN 'lab/before-rename' ELSE 'lab/api' END,
                 CASE WHEN n=981006 THEN 43 ELSE 42 END,'[]' FROM generate_series(981001,981012) n;
@@ -192,8 +195,9 @@ class RepositoryConnectionMigrationTest {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT id::text FROM issue WHERE id BETWEEN 982001 AND 982006 AND discussion_read_whole IS FALSE ORDER BY id
-                """)).containsExactly("982001", "982002", "982005");
+                SELECT discussion_read_whole::text FROM issue WHERE id BETWEEN 982001 AND 982007 ORDER BY id
+                """))
+                .containsExactly("false", "false", "true", "true", "false", "true", "true");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT r.item_id || ':' || r.evidence_version || ':' || r.summary || ':' || p.summary || ':' || m.reason
                 FROM result r JOIN problem p ON (r.workspace_id,r.id)=(p.workspace_id,p.result_id)
