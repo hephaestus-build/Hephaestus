@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.integrations.slack.preferences;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.events.SlackParticipantConsentGate;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -18,14 +21,21 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackOptOuts {
+    private final SyncConnections connections;
     private final MessageTeams teams;
     private final SlackParticipantConsentRepository consents;
     private final SlackParticipantConsentGate gate;
     private final SlackConversationIdentityResolver identities;
 
     @Transactional(readOnly = true)
-    public List<SlackOptOutDTO> list(long workspaceId) {
-        var active = teams.findActive(workspaceId).orElse(null);
+    public List<SlackOptOutDTO> list(long workspaceId, long connectionId) {
+        var source = connections
+                .findForSync(workspaceId, connectionId)
+                .filter(found -> found.kind().equals(IntegrationKind.SLACK))
+                .orElseThrow(() -> new EntityNotFoundException("Slack connection", connectionId));
+        var active = teams.findActive(workspaceId)
+                .filter(team -> team.connection().connectionId() == source.connectionId())
+                .orElse(null);
         if (active == null || active.teamId().isBlank()) return List.of();
         String team = active.teamId();
         return consents
