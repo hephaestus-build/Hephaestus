@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
@@ -35,8 +34,7 @@ class SessionModel {
     JsonNode describe(ModelRoute route) {
         var pin = models.pinIfAvailable(route).orElseThrow(SessionModel::unbound);
         var context = pin.contextWindow();
-        var output =
-                pin.maxOutputTokens() != null ? pin.maxOutputTokens() : ModelLimits.derivedMaxOutputTokens(context);
+        var output = pin.maxOutputTokens();
         if (context == null || output == null) throw unbound();
         var scope = Objects.requireNonNull(route.target().scope());
         return JsonNodeFactory.instance

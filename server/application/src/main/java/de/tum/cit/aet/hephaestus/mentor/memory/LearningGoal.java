@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.platform.runtime.ContinuingLifecycle;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
@@ -23,7 +24,7 @@ import org.hibernate.annotations.ColumnDefault;
 @Table(name = "learning_goal", indexes = @Index(name = "ix_learning_goal_account", columnList = "account_id"))
 @Getter(AccessLevel.PACKAGE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class LearningGoal {
+public class LearningGoal {
     @Schema(name = "LearningGoalStartedBy")
     enum StartedBy {
         PERSON,
@@ -31,12 +32,12 @@ class LearningGoal {
     }
 
     @Schema(name = "LearningGoalState")
-    enum State implements Lifecycle<State> {
+    @ContinuingLifecycle("The person can take up each goal again")
+    public enum State implements Lifecycle<State> {
         ACTIVE,
         REACHED,
         ENDED;
 
-        /** The person can take up each goal again. */
         @Override
         public boolean canTransitionTo(State next) {
             return next != this;

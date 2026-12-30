@@ -887,7 +887,7 @@ function runtimeHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/mentor/notes`, () =>
 			HttpResponse.json([{ id: "n1", revision: "1", text: "Prefers short pull requests." }]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/tools`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/connected-tools`, () =>
 			HttpResponse.json([{ provider: "GITHUB", connection: "1", capabilities: ["read"] }]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/mentor/automations`, () =>

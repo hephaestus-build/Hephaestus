@@ -11,11 +11,13 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** A workspace connects a tool twice, and disconnects it twice. */
+@Tag("integration")
 class ToolDisconnectsForgetIntegrationTest implements IdempotentListenerIntegrationTest<ToolDisconnects, ForgetTool> {
     private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"position\":1}}");
     private long subject;

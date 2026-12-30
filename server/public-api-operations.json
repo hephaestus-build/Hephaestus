@@ -812,7 +812,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentor/tools",
+		"operation": "GET /workspaces/{workspaceSlug}/connected-tools",
 		"access": "internal"
 	},
 	{

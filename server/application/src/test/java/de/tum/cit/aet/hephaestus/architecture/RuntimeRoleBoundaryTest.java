@@ -492,7 +492,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
     }
 
     private static boolean isRoleProperty(String name) {
-        return name.startsWith(RuntimeRole.PROPERTY_PREFIX);
+        return Stream.of(RuntimeRole.values()).map(RuntimeRole::property).anyMatch(name::equals);
     }
 
     /**

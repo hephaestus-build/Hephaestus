@@ -2,15 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.PortableField;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Section;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExportSources;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataErasureAudit;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.mentor.export.MentorAccountErasure;
 import de.tum.cit.aet.hephaestus.mentor.export.MentorContent;
 import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddLearningGoalDTO;
 import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileChanges.AddOwnNoteDTO;
@@ -26,12 +22,9 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -44,17 +37,16 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnServerRole
 @OwnerScope.StoredOwnerOperation
-@ErasesColumns({"learning_goal.account_id", "feedback_preference.account_id", "own_note.account_id"})
 @RequiredArgsConstructor
 @Transactional
-public class MentorProfiles implements MentorAccountErasure, MentorContent {
+public class MentorProfiles implements MentorContent {
     private final LearningGoalRepository goals;
     private final FeedbackPreferenceRepository preferences;
     private final OwnNoteRepository notes;
     private final ExportSources exports;
     private final OwnerScope owners;
     private final Removals removals;
-    private final PrivacyJournal journal;
+    private final MentorProfileRemovals removed;
     private final PersonDataErasureAudit audit;
     private final Clock clock;
 
@@ -112,7 +104,7 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
         return account;
     }
 
-    private static ResponseStatusException changed() {
+    static ResponseStatusException changed() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "Your profile changed. Open it again before you save.");
     }
 
@@ -156,9 +148,9 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
                             if (goal.getRevision() != revision) throw changed();
                             goals.delete(goal);
                             goals.flush();
-                            removed(id);
+                            removed.record(id);
                         },
-                        () -> confirmRemoved(id));
+                        () -> removed.confirm(id));
         audit.requestedByOwner(account);
         return view(account);
     }
@@ -195,7 +187,7 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
         preferences.findByAccountIdOrderById(account).stream()
                 .filter(one -> one.getId().equals(id))
                 .findFirst()
-                .ifPresentOrElse(this::delete, () -> confirmRemoved(id));
+                .ifPresentOrElse(this::delete, () -> removed.confirm(id));
         audit.requestedByOwner(account);
         return view(account);
     }
@@ -203,7 +195,7 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
     private void delete(FeedbackPreference one) {
         preferences.delete(one);
         preferences.flush();
-        removed(one.getId(), one.getJoinedIds());
+        removed.record(one.getId(), one.getJoinedIds());
     }
 
     public MentorProfileDTO saveNewNote(AddOwnNoteDTO value) {
@@ -235,29 +227,11 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
                             if (note.getRevision() != revision) throw changed();
                             notes.delete(note);
                             notes.flush();
-                            removed(id, note.getJoinedIds());
+                            removed.record(id, note.getJoinedIds());
                         },
-                        () -> confirmRemoved(id));
+                        () -> removed.confirm(id));
         audit.requestedByOwner(account);
         return view(account);
-    }
-
-    /** After a restore, the same record is deleted again, and with it each record that it took in. */
-    private void removed(UUID id, UUID... joined) {
-        Stream.concat(Stream.of(id), Stream.of(joined))
-                .forEach(one -> journal.record(one, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", one)));
-    }
-
-    /**
-     * A lost reply or a pending journal write can retry the same exact deletion. It is confirmed only when the journal
-     * has it, also while a newer record exists.
-     */
-    private void confirmRemoved(UUID id) {
-        if (!wasRemoved(id)) throw changed();
-    }
-
-    private boolean wasRemoved(UUID id) {
-        return journal.confirmIfRecorded(id, PrivacyJournalKind.RECORD_DELETED, Map.of("recordId", id));
     }
 
     /** The ID of what the Mentor makes comes from its call, so a repeated call never makes it twice. */
@@ -275,7 +249,7 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
         lock(account);
         if (id == null) {
             var made = madeBy(account, key);
-            if (goals.findByIdAndAccountId(made, account).isPresent() || wasRemoved(made)) return;
+            if (goals.findByIdAndAccountId(made, account).isPresent() || removed.contains(made)) return;
             goals.saveAndFlush(newGoal(made, account, LearningGoal.StartedBy.MENTOR, words, state));
             return;
         }
@@ -290,7 +264,7 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
         owners.ofJob(account);
         lock(account);
         var made = madeBy(account, key);
-        if (!wasRemoved(made)) put(made, account, kind, target, words);
+        if (!removed.contains(made)) put(made, account, kind, target, words);
     }
 
     public void mentorRemovesPreference(long account, @Nullable String kind, @Nullable String target) {
@@ -305,31 +279,5 @@ public class MentorProfiles implements MentorAccountErasure, MentorContent {
         var current = view(accountId);
         return List.of(new Section(
                 PortableField.MENTOR_PROFILE, current.isEmpty() ? mapper.nullNode() : mapper.valueToTree(current)));
-    }
-
-    @Override
-    public void eraseAccount(long accountId) {
-        owners.ofJob(accountId);
-        goals.lockOwner(accountId);
-        exports.changed(accountId);
-        goals.deleteAll(goals.findByAccountIdOrderByCreatedAtAscIdAsc(accountId));
-        preferences.deleteAll(preferences.findByAccountIdOrderById(accountId));
-        notes.findByAccountId(accountId).ifPresent(notes::delete);
-    }
-
-    /** A backup can bring back what the person removed. */
-    public void removeAgain(long accountId, Set<UUID> recordIds) {
-        owners.ofJob(accountId);
-        goals.lockOwner(accountId);
-        exports.changed(accountId);
-        goals.deleteAll(goals.findByAccountIdOrderByCreatedAtAscIdAsc(accountId).stream()
-                .filter(one -> recordIds.contains(one.getId()))
-                .toList());
-        preferences.deleteAll(preferences.findByAccountIdOrderById(accountId).stream()
-                .filter(one -> recordIds.contains(one.getId()))
-                .toList());
-        notes.findByAccountId(accountId)
-                .filter(note -> recordIds.contains(note.getId()))
-                .ifPresent(notes::delete);
     }
 }

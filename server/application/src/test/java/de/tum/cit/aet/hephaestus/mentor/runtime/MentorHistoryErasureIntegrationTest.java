@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorHistory.EraseSession;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.springframework.context.ApplicationEventPublisher;
 
+@Tag("integration")
 class MentorHistoryErasureIntegrationTest implements IdempotentListenerIntegrationTest<MentorHistory, EraseSession> {
     private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"state\":\"canceled\"}}");
     private final MentorHistory listener = new MentorHistory(

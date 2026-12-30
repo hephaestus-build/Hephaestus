@@ -31,6 +31,7 @@ thread de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | This process o
 thread de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationEventEmitter | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.conversation.web.MentorStreams | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.

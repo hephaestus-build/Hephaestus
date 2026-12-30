@@ -25,7 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationExportA
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles;
+import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfileRemovals;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -138,7 +138,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
     }
 
     @Autowired
-    private MentorProfiles profiles;
+    private MentorProfileRemovals removals;
 
     @Test
     void shouldExpireOnlyTheOwnersPublishedCopyWhenTheProfileIsErased() {
@@ -158,7 +158,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
         long pending = seedExport(owner);
         assertThat(payload(published, owner)).contains("short replies");
 
-        profiles.eraseAccount(owner);
+        removals.eraseAccount(owner);
 
         var expired = read(published, owner);
         assertThat(expired.getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
@@ -176,7 +176,7 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest imp
             assertThat(writer.finish(pending, owner, () -> ERASED.getBytes(StandardCharsets.UTF_8), "FAILED"))
                     .isEqualTo(AccountExportWriter.Generation.READY);
         });
-        var erasure = CompletableFuture.runAsync(() -> profiles.eraseAccount(owner));
+        var erasure = CompletableFuture.runAsync(() -> removals.eraseAccount(owner));
         publication.commitAfter(erasure, () -> assertThat(erasure).isNotDone());
         erasure.get(30, TimeUnit.SECONDS);
         var expired = read(pending, owner);
