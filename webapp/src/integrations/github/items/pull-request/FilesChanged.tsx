@@ -1,5 +1,6 @@
 import { GitCommitIcon } from "@primer/octicons-react";
 import { cn } from "cn";
+import type { ReactElement } from "react";
 import type { WorkFile } from "@/api/types.gen";
 import type { Register } from "@/integrations/define-integration";
 import { GitHubDiff, type GitHubDiffData } from "@/integrations/github/components/Diff";
@@ -22,7 +23,13 @@ interface FilesProps {
 	register?: Register;
 }
 export function GitHubFilesChanged(
-	props: FilesProps | { files: readonly WorkFile[]; notes?: LineNotes },
+	props:
+		| FilesProps
+		| {
+				files: readonly WorkFile[];
+				notes?: LineNotes;
+				fileLink?: (path: string) => ReactElement;
+		  },
 ) {
 	if ("files" in props) {
 		return (
@@ -30,6 +37,7 @@ export function GitHubFilesChanged(
 				{props.files.map(({ path, status, url, lines, partial, additions, deletions }) => (
 					<li key={path}>
 						<GitHubDiff
+							fileLink={props.fileLink?.(path)}
 							diff={{
 								location: path,
 								notes: props.notes,
