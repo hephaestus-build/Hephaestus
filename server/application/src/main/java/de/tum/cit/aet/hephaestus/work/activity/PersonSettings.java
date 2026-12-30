@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.workspace.place;
+package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
@@ -7,9 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomationRepository;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;

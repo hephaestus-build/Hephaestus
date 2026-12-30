@@ -1,9 +1,11 @@
-package de.tum.cit.aet.hephaestus.work.scm.workspace.place;
+package de.tum.cit.aet.hephaestus.work.activity.adapter;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.spi.AccountSettings;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import java.util.List;

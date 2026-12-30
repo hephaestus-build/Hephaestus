@@ -77,7 +77,7 @@ public class WorkPlaces {
     }
 
     /** Somebody who may administer the workspace but is not a member of it sees no place and no work. */
-    Seen seen(long workspaceId, Reader reader) {
+    public Seen seen(long workspaceId, Reader reader) {
         return reader.member()
                 ? seen(workspaceId, reader.accountId())
                 : new Seen(workspaceId, reader.accountId(), Map.of(), Map.of(), List.of());
@@ -130,7 +130,7 @@ public class WorkPlaces {
     }
 
     /** The words of every tool, the same for each workspace: an instance admin outside it learns nothing about it. */
-    List<ToolDTO> vocabulary() {
+    public List<ToolDTO> vocabulary() {
         return manifests.registeredKinds().stream()
                 .sorted()
                 .flatMap(kind -> manifests.manifestFor(kind).stream())
@@ -179,7 +179,7 @@ public class WorkPlaces {
     }
 
     /** An empty list for a tool that nobody knows would say that it has nothing. */
-    void requireTools(@Nullable List<String> tools) {
+    public void requireTools(@Nullable List<String> tools) {
         var known =
                 manifests.registeredKinds().stream().map(IntegrationKind::name).toList();
         if (tools != null && !tools.stream().allMatch(tool -> names(known, tool)))

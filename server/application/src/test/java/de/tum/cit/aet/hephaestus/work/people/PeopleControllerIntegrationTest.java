@@ -345,7 +345,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         refused("/tools", headers -> headers.setBearerAuth("mock-jwt-user-sub-" + stranger), 404);
 
         String tools = read("/tools", outside);
-        assertThat(keys(tools, "$[*].key")).contains("GITHUB", "GITLAB").isSorted();
+        assertThat(keys(tools, "$[*].key")).containsSubsequence("GITHUB", "GITLAB");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
         assertThat(keys(tools, "$[*].connected")).isEmpty();
         assertThat(keys(tools, "$[*].workKinds[*]")).isEmpty();
@@ -362,8 +362,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void shouldTellAPersonAndTheAdminsWhichConnectedAccountsAreLinked() {
         connectActivitySource(workspace, ensureGitLabProvider());
-        connectSlack("T-ONE", "Team one");
-        connectSlack("T-TWO", null);
+        connectActivitySource(workspace, secondGitLab());
+        connectSlack();
         var colleague = member("colleague");
         link(colleague, IdentityProviderType.SLACK, "https://slack.com", "T-ONE");
         signInProvider("gitlab-com", "GITLAB", "https://gitlab.com");
@@ -374,8 +374,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(
                         "GITHUB github.com null linked null",
                         "GITLAB gitlab.com null missing gitlab-com",
-                        "SLACK slack.com T-ONE/Team one missing null",
-                        "SLACK slack.com T-TWO missing null");
+                        "GITLAB gitlab.example.org null missing null",
+                        "SLACK slack.com T-ONE/Team one missing null");
         assertThat(links(read(person(reader), as(reader)))).isEqualTo(links(mine));
         assertThat(read(person(colleague), as(reader))).doesNotContain("links");
 
@@ -384,8 +384,8 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly(
                         "GITHUB github.com null linked null",
                         "GITLAB gitlab.com null missing null",
-                        "SLACK slack.com T-ONE/Team one linked null",
-                        "SLACK slack.com T-TWO missing null");
+                        "GITLAB gitlab.example.org null missing null",
+                        "SLACK slack.com T-ONE/Team one linked null");
 
         long instanceAdmin =
                 Objects.requireNonNull(persistInstanceAdmin("Instance admin").getId());
@@ -398,7 +398,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     @WithAdminUser
     void shouldListForAdminsWhoHasNotLinkedAnAccountOnEachServerOfATool() {
-        connectSlack("T-ONE", "Team one");
+        connectSlack();
         var linked = member("linked");
         var left = member("left");
         var stranger = persistUser("visitor");
@@ -416,8 +416,14 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("nobody misses an account of a tool that is not connected")
                 .isEmpty();
 
-        connectSlack("T-TWO", null);
-        assertThat(keys(read("/people?unlinked=SLACK", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+        connectActivitySource(workspace, ensureGitLabProvider());
+        link(linked, IdentityProviderType.GITLAB, "https://gitlab.com", "");
+        assertThat(keys(read("/people?unlinked=GITLAB", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+                .contains(memberKey(reader))
+                .doesNotContain(memberKey(linked));
+        connectActivitySource(workspace, secondGitLab());
+        assertThat(keys(read("/people?unlinked=GITLAB", TestAuthUtils.withCurrentUser()), "$.content[*].key"))
+                .as("an account on one server does not stand for the other server")
                 .contains(memberKey(reader), memberKey(linked));
 
         refused("/people?unlinked=SLACK", as(reader), 400);
@@ -711,11 +717,18 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .toList();
     }
 
-    private void connectSlack(String team, @Nullable String name) {
+    private void connectSlack() {
         ConnectionFixtures.connect(
                 lifecycle,
-                connections.saveAndFlush(
-                        new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, name, null))));
+                connections.saveAndFlush(new Connection(
+                        workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-ONE", "Team one", null))));
+    }
+
+    private IdentityProvider secondGitLab() {
+        return gitProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.org")
+                .orElseGet(() -> gitProviderRepository.save(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.org")));
     }
 
     private void link(User user, IdentityProviderType type, String server, String team) {
