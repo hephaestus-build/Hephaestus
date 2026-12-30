@@ -299,6 +299,28 @@ public class ConversationSlackReplies {
                 expiresAt);
     }
 
+    /**
+     * Takes a Mentor's answer out of Slack after the person deleted the question. No conversation entry holds this
+     * answer, so the id of its action names it, as in the locator that a person's erasure uses.
+     *
+     * @param removal names the answer by its Slack timestamp
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeMentorAnswer(long workspaceId, long accountId, UUID answer, Removal removal) {
+        if (removal.ts() == null || !removal.reaches(removal.ts())) return;
+        String key = replyKey(answer);
+        // A removal is asked for once.
+        if (actions.byKeys(workspaceId, List.of(key)).containsKey(key)) return;
+        remove(
+                workspaceId,
+                key,
+                key,
+                new Payload(answer, null, null, removal, null),
+                accountId,
+                MAX_DELETE_ATTEMPTS,
+                null);
+    }
+
     /** The key that the message carries. Without the action of its post, nobody knows it. */
     private String deliveryKey(long workspaceId, String key, @Nullable LaneAction post) {
         return Optional.ofNullable(post)

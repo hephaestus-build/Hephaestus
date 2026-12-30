@@ -65,6 +65,12 @@ public class AgentActions {
         return store.subjectAccount(workspaceId, id);
     }
 
+    /** The account of the newest action in this lane that names one. */
+    @Transactional(readOnly = true)
+    public Optional<Long> newestSubjectInLane(long workspaceId, String laneKey) {
+        return store.newestSubjectInLane(workspaceId, laneKey);
+    }
+
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
     @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {

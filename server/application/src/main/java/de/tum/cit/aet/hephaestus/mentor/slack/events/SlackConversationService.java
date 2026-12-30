@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -64,6 +65,8 @@ public class SlackConversationService {
             "Hephaestus cannot reply yet. Check that your Hephaestus account is active, linked to Slack, and a member of this workspace.";
     static final String FILE_ONLY =
             "Hephaestus does not read files. Write your question as a message. Hephaestus can answer questions about your workspace’s practices and help you think through your work.";
+    static final String FILE_NOT_READ =
+            "Hephaestus does not read files. The answer will be only to the text of your message.";
     static final String SLACK_MEMBERSHIP_REQUIRED =
             "Hephaestus can reply only if Slack confirms that you’re a full member of this Slack workspace.";
     static final String SLACK_MEMBERSHIP_UNAVAILABLE =
@@ -216,8 +219,29 @@ public class SlackConversationService {
             return;
         }
         if (mentor != null) {
-            mentor.submit(workspaceId, accountId, teamId, channelId, messageTs, replyTs, text);
-            writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
+            var recipient = mentor;
+            recipient.submit(workspaceId, accountId, teamId, channelId, messageTs, replyTs, text);
+            try {
+                if (message.withFile())
+                    reply(
+                            source,
+                            teamId,
+                            slackUserId,
+                            channelId,
+                            replyTs,
+                            messageTs,
+                            FILE_NOT_READ,
+                            false,
+                            accountId,
+                            attempt);
+                else writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
+            } catch (ConnectionEndedException ended) {
+                // The erasure of a disconnect can reach the session before this message did. A new token erases
+                // nothing.
+                if (writes.storedWorkspace(teamId).isEmpty())
+                    recipient.revise(workspaceId, teamId, channelId, slackUserId, messageTs, null, null);
+                throw ended;
+            }
             return;
         }
         try {
@@ -285,11 +309,17 @@ public class SlackConversationService {
      */
     public void replyAfterEdit(
             String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
+        pointToHelp(teamId, channelId, slackUserId, edited, attempt);
+        // The help comes first: it must not wait for a runtime that does not answer.
         var recipient = mentor;
         if (recipient != null && !slackUserId.isBlank() && !edited.editedTs().isBlank())
             writes.storedWorkspace(teamId)
                     .ifPresent(ws -> recipient.revise(
                             ws, teamId, channelId, slackUserId, edited.ts(), edited.editedTs(), edited.text()));
+    }
+
+    private void pointToHelp(
+            String teamId, String channelId, String slackUserId, EditedMessage edited, EventSteps attempt) {
         if (slackUserId.isBlank() || edited.ts().isBlank() || edited.text().isBlank()) return;
         writes.source(teamId)
                 .ifPresent(source -> inputGuard
@@ -369,10 +399,8 @@ public class SlackConversationService {
     public void handleDelete(
             String teamId, String channelId, String slackUserId, String deletedTs, EventSteps attempt) {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
-        writes.storedWorkspace(teamId).ifPresent(workspaceId -> {
-            writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
-            if (mentor != null) mentor.revise(workspaceId, teamId, channelId, slackUserId, deletedTs, null, null);
-        });
+        var stored = writes.storedWorkspace(teamId);
+        stored.ifPresent(workspaceId -> writes.endWaiting(workspaceId, channelId, deletedTs, attempt));
         // The signed deletion identifies the original message even when Slack omits the author or the DM was rebound.
         originalMessage(teamId, channelId, deletedTs)
                 .filter(found -> slackUserId.isBlank()
@@ -383,6 +411,10 @@ public class SlackConversationService {
                         entries.deleteMessage(found.workspaceId(), found.entry().getId());
                     }
                 }));
+        var recipient = mentor;
+        if (recipient != null)
+            stored.ifPresent(workspaceId ->
+                    recipient.revise(workspaceId, teamId, channelId, slackUserId, deletedTs, null, null));
     }
 
     /** The developer pressed Helpful or Not helpful under one of Hephaestus's answers. */

@@ -225,6 +225,11 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
+    public Optional<Long> newestSubjectInLane(long workspaceId, String laneKey) {
+        return actions.newestSubjectInLane(workspaceId, laneKey);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID id) {
         return actions.leaseEpoch(workspaceId, id);
     }

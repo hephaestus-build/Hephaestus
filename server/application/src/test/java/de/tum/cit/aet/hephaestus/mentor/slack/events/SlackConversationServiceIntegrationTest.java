@@ -292,7 +292,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new SlackConversationWrites(teams, history, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
-                new SlackNoticeActions(actions, revisions, mapper, registry),
+                new SlackNoticeActions(actions, revisions, mapper, registry, mock(ConversationSlackReplies.class)),
                 identities,
                 new KeywordSlackConversationInputGuard(operator),
                 readiness,
