@@ -43,6 +43,9 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     @WithAdminUser
     void shouldReadWorkspaceDetailsWithinTheRequestBudget() {
         var workspace = listWorkspace(persistUser("admin"), 0);
+        var source = connections
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
 
         var request = requests.measure(
                 webTestClient,
@@ -53,7 +56,11 @@ class WorkspaceRequestCostIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .expectStatus()
                         .isOk()
                         .expectBody(WorkspaceDTO.class)
-                        .value(value -> assertThat(value.id()).isEqualTo(workspace.getId())));
+                        .value(value -> {
+                            assertThat(value.id()).isEqualTo(workspace.getId());
+                            assertThat(value.ownActivitySources())
+                                    .containsExactly(source.getId().toString());
+                        }));
 
         assertThat(request.statements()).isLessThanOrEqualTo(8);
         assertThat(plans.fullScans(request.sql())).isEmpty();

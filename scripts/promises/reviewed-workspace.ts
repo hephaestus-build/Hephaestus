@@ -241,8 +241,11 @@ export async function reviewedBoard(
 		"board review",
 	);
 	const review = asString(started.reviewId, "review id");
-	await finishBoardReview(review, BOARD_SOURCE, texts.boardResult);
-	return { key: draft.sourceKey, version, review };
+	const { resultId } = await finishBoardReview(review, BOARD_SOURCE, texts.boardResult, {
+		version,
+		text: texts.board,
+	});
+	return { key: draft.sourceKey, version, review, resultId };
 }
 
 /** The names of the `secrets` that `text` has. */

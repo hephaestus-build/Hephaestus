@@ -56,7 +56,6 @@ public class RestoreChecks {
     private final ObjectMapper mapper;
     private final MeterRegistry meters;
     private final Map<ActionKind, ActionAdapter> adapters = new HashMap<>();
-    private final ActionAdmission admission;
     private final ActionOwners owners;
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -70,7 +69,6 @@ public class RestoreChecks {
         this.mapper = mapper;
         this.meters = meters;
         for (ActionAdapter adapter : adapters) this.adapters.put(adapter.kind(), adapter);
-        admission = ActionAdmission.of(adapters);
         owners = new AdapterOwners(this.adapters);
     }
 
@@ -89,7 +87,7 @@ public class RestoreChecks {
                 recordFailed(id, "suppress", failed);
             }
         }
-        var claims = store.claim(SLOTS, LEASE, admission);
+        var claims = store.claim(SLOTS, LEASE);
         if (claims.isEmpty()) return;
         var checks = new ArrayList<Callable<Void>>();
         for (var claim : claims)
@@ -111,7 +109,7 @@ public class RestoreChecks {
             Instant heldSince, @Nullable Instant liftedAt, Consumer<RestoreBarrier.Raised> audit) {
         if (liftedAt == null) return Optional.empty();
         try {
-            var raised = store.hold(heldSince, liftedAt, admission, audit);
+            var raised = store.hold(heldSince, liftedAt, audit);
             log.atInfo()
                     .addKeyValue("event.name", "restore.hold.raised")
                     .addKeyValue("restore.held_since", raised.heldSince().toString())
@@ -180,11 +178,11 @@ public class RestoreChecks {
                     claim.kind(),
                     claim.idempotencyKey(),
                     claim.deliveryKey(),
-                    mapper.readTree(claim.payload()),
+                    ActionCheck.decode(() -> mapper.readTree(claim.payload())),
                     claim.readbackRef(),
                     claim.nativeRecipient() == null
                             ? null
-                            : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class),
+                            : ActionCheck.decode(() -> mapper.readValue(claim.nativeRecipient(), PersonIdentity.class)),
                     claim.barrierHeldSince(),
                     claim.mayHaveWritten());
             switch (adapter.check(check)) {
@@ -211,6 +209,8 @@ public class RestoreChecks {
                         .addKeyValue("action.id", claim.id())
                         .addKeyValue("action.kind", claim.kind().name())
                         .log("Restore check proved nothing");
+        } catch (ActionCheck.UnreadableContent unreadable) {
+            decision = new CheckResult.Unprovable(CheckResult.UNREADABLE_CONTENT);
         } catch (RuntimeException failed) {
             // The class only: a provider's message can quote what it read. Only a complete read proves absence.
             log.atWarn()

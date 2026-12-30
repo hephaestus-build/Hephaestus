@@ -101,11 +101,13 @@ One handler serves both, so it declares `@RecentSignInExempt` and `@EarlierPassk
 A refusal for the sign-in records `SILENT_MODE_CHANGED`.
 A refusal for the passkey records `PASSKEY_VERIFIED` with the result `FAILURE`.
 
-The completed OAuth login stamps the standard `auth_time` claim once.
-Every rotation copies it unchanged.
+Sign-in with a provider or a passkey sets the standard `auth_time` claim once.
+Both satisfy the recent sign-in check. Neither supplies a separate passkey confirmation.
+Every rotation copies `auth_time` unchanged.
 Thus, silent keep-alive cannot make a session appear newly signed in.
 If another tab switches accounts, the [session check](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md#browser-session-coordination) clears the caches and reloads before the app shows the new account.
-`SecurityConfig` converts it to Spring Security's `FactorGrantedAuthority` for the authorization-code factor.
+
+`SecurityConfig` converts `auth_time` to Spring Security's `FactorGrantedAuthority` for the authorization-code factor.
 [`AllRequiredFactorsAuthorizationManager`](https://docs.spring.io/spring-security/reference/servlet/authentication/mfa.html) compares it with the window.
 
 The comparison accepts anything not yet expired.

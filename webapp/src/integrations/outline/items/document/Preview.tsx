@@ -95,7 +95,9 @@ export function Passage({
 	text,
 	location,
 	quote,
+	annotation,
 }: {
+	annotation?: ReactNode;
 	text: string;
 	location?: string;
 	quote?: string;
@@ -108,6 +110,7 @@ export function Passage({
 				</h2>
 			)}
 			<p dir="auto">{highlight(text, quote)}</p>
+			{annotation}
 		</div>
 	);
 }
@@ -136,8 +139,10 @@ export function DocumentExcerpt({
 	headings,
 	text,
 	quote,
+	annotation,
 	register = "native",
 }: {
+	annotation?: ReactNode;
 	register?: Register;
 	to: NativeProps["to"];
 	headings: readonly string[];
@@ -154,6 +159,7 @@ export function DocumentExcerpt({
 					location={headings.length > 0 ? headings.join(" / ") : undefined}
 					text={text}
 					quote={quote}
+					annotation={annotation}
 				/>
 			</ReferencePage>
 		</Surface>
@@ -207,5 +213,14 @@ export function NativeEvidence({
 }
 
 export const citations = {
-	Passage: DocumentExcerpt,
+	Passage: ({ headings, text, quote, annotation }) => (
+		<Surface register="native">
+			<Passage
+				location={headings.length > 0 ? headings.join(" / ") : undefined}
+				text={text}
+				quote={quote}
+				annotation={annotation}
+			/>
+		</Surface>
+	),
 } satisfies CitationViews;

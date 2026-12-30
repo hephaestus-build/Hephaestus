@@ -12,6 +12,7 @@ import { claimCurrentnessNote } from "@/components/practice-vocabulary/claim-cur
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { additionalEvidence, CitationEvidence } from "@/integrations/citations/CitationEvidence";
+import type { Arrival } from "@/integrations/items/ArrivalTarget";
 import { refKey } from "@/integrations/items/ladder";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
@@ -33,14 +34,22 @@ export function WorkItem({
 	workspaceSlug,
 	itemId,
 	panel = false,
+	part,
+	at,
+	partLink,
 }: {
 	workspaceSlug: string;
 	itemId: string;
 	panel?: boolean;
+	part?: string;
+	at?: Arrival;
+	partLink?: (anchor: string) => React.ReactElement;
 }) {
 	const hash = useLocation({
 		select: (location) => (location.maskedLocation ?? location).hash,
 	});
+	const target = workTarget(hash);
+	const selected = part ?? target.part;
 	const feedback = hash === "feedback";
 	const { chromeWorkspace, isAdmin, error } = useWorkspaceAccess();
 	const options = getWorkItemOptions({ path: { workspaceSlug, itemId } });
@@ -113,10 +122,12 @@ export function WorkItem({
 		return {
 			...(matches ? native : undefined),
 			history:
-				history.length > 0 ? (
+				history.length > 0 || native?.historyDetails ? (
 					<WorkHistory
 						provider={item.reference.origin.provider}
 						events={history}
+						discussions={matches ? native?.discussions : undefined}
+						historyDetails={native?.historyDetails}
 						omitted={omitted}
 					/>
 				) : undefined,
@@ -214,16 +225,36 @@ export function WorkItem({
 	return (
 		<WorkItemDetails
 			state={state}
+			at={at ?? target.at}
+			part={selected}
+			itemLink={pageLink}
+			partLink={
+				partLink ??
+				((anchor) => (
+					<WorkLink
+						workspaceSlug={workspaceSlug}
+						itemId={itemId}
+						hash={encodeURI(anchor).replaceAll("#", "%23")}
+					/>
+				))
+			}
 			frame={
 				panel
 					? "panel"
 					: {
 							back: (
 								<PageBack
-									parent={{
-										path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
-										name: entryLabel("activity"),
-									}}
+									parent={
+										selected === undefined
+											? {
+													path: `/w/${encodeURIComponent(workspaceSlug)}/work`,
+													name: entryLabel("activity"),
+												}
+											: {
+													path: `/w/${encodeURIComponent(workspaceSlug)}/work/items/${encodeURIComponent(itemId)}`,
+													name: state.status === "ready" ? state.reference.noun.one : "item",
+												}
+									}
 								/>
 							),
 						}
@@ -249,6 +280,9 @@ function ObservationEvidence({
 	const query = useQuery({ ...options, retry: false, staleTime: 0, gcTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const record = query.data;
+	const explanation = hasText(result.explanation) && (
+		<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
+	);
 	if (
 		!query.isSuccess ||
 		query.isFetching ||
@@ -260,7 +294,7 @@ function ObservationEvidence({
 		!isAvailableReference(record.item.reference) ||
 		refKey(record.item.reference) !== refKey(reference)
 	) {
-		return null;
+		return explanation;
 	}
 	let note = claimCurrentnessNote(record);
 	if (record.currentness === "STALE") {
@@ -270,8 +304,13 @@ function ObservationEvidence({
 				: "This observation is out of date.";
 	}
 	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
+	const { explanationAt, ...passages } = additionalEvidence(
+		record.evidence?.citations ?? [],
+		problems,
+	);
 	return (
 		<div className="grid min-w-0 gap-2 wrap-anywhere">
+			{explanationAt === undefined && explanation}
 			{hasText(note) && <p className="text-xs text-muted-foreground">{note}</p>}
 			{problems.length > 0 && (
 				<ProblemList
@@ -285,16 +324,44 @@ function ObservationEvidence({
 							problemId={problem.id}
 							citations={problem.citations}
 						>
+							{explanationAt === "problem" &&
+								result.explanation !== problem.explanation &&
+								explanation}
 							{suggestion}
 						</CitationEvidence>
 					)}
 				/>
 			)}
-			<CitationEvidence
-				reference={reference}
-				resultId={result.resultId}
-				{...additionalEvidence(record.evidence?.citations ?? [], problems)}
-			/>
+			<CitationEvidence reference={reference} resultId={result.resultId} {...passages}>
+				{explanationAt === "result" && explanation}
+			</CitationEvidence>
 		</div>
 	);
+}
+
+/** The router decodes words in a fragment, but preserves escaped separators and percent signs. */
+function workTarget(hash: string): { part?: string; at?: Arrival } {
+	if (!/^(?:file|section|sticky|message|passage|at):/u.test(hash)) {
+		return {};
+	}
+	let anchor;
+	try {
+		anchor = decodeURIComponent(hash);
+	} catch {
+		return { part: "" };
+	}
+	if (!anchor.startsWith("at:")) {
+		return { part: anchor };
+	}
+	const separator = anchor.indexOf(":", 3);
+	const part = anchor.slice(3, separator);
+	const id = anchor.slice(separator + 1);
+	if (
+		separator > 3 &&
+		id.trim() &&
+		(part === "COMMENT" || part === "DESCRIPTION" || part === "PASSAGE" || part === "MESSAGE")
+	) {
+		return { at: { part, id } };
+	}
+	return {};
 }

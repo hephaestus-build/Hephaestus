@@ -9,12 +9,10 @@ import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySourcePeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OwnActivitySourceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -77,11 +75,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class ActivityController {
 
     private final ActivityService activityService;
-    private final ActivityBySourceService bySource;
     private final OpenWorkService openWorkService;
     private final ActivityPeopleService peopleService;
     private final ActivityAutomationService automationService;
-    private final PublicActivityObjectionService publicObjections;
+    private final HiddenContributorService hiddenContributors;
 
     @GetMapping("/hidden-contributors")
     @RequireAtLeastWorkspaceAdmin
@@ -90,7 +87,7 @@ public class ActivityController {
             summary = "List the contributors without a membership whom an admin hid from activity")
     @ApiResponse(responseCode = "200", description = "Hidden contributors listed")
     public List<HiddenContributorDTO> listHiddenContributors(WorkspaceContext workspaceContext) {
-        return publicObjections.hiddenContributors(workspaceContext.id());
+        return hiddenContributors.hiddenContributors(workspaceContext.id());
     }
 
     @PatchMapping("/people/{userId}/public-visibility")
@@ -98,11 +95,11 @@ public class ActivityController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
     @Operation(
             operationId = "updatePublicActivityObjection",
-            summary = "Honor a contributor publication objection, or restore workspace visibility")
+            summary = "Hide a contributor from activity, or show them again")
     @ApiResponse(responseCode = "204", description = "Contributor visibility updated")
     public ResponseEntity<Void> updatePublicActivityObjection(
             WorkspaceContext workspaceContext, @PathVariable long userId, @RequestParam boolean hidden) {
-        publicObjections.hide(workspaceContext.id(), userId, hidden);
+        hiddenContributors.hide(workspaceContext.id(), userId, hidden);
         return ResponseEntity.noContent().build();
     }
 
@@ -117,26 +114,6 @@ public class ActivityController {
             WorkspaceContext workspaceContext, @PathVariable long userId, @RequestParam boolean treatAsAutomation) {
         automationService.classify(workspaceContext.id(), userId, treatAsAutomation);
         return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping("/by-source")
-    @Operation(operationId = "getActivityBySource", summary = "List workspace contributions by source")
-    @ApiResponse(responseCode = "200", description = "Contributors counted separately for each source")
-    public ResponseEntity<List<ActivitySourcePeopleDTO>> getActivityBySource(
-            WorkspaceContext workspaceContext,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team) {
-        return ResponseEntity.ok(bySource.people(workspaceContext.id(), range, team));
-    }
-
-    @GetMapping("/me/by-source")
-    @Operation(operationId = "getOwnActivityBySource", summary = "List your contributions and open work by source")
-    @ApiResponse(responseCode = "200", description = "Your activity for each linked source")
-    public ResponseEntity<List<OwnActivitySourceDTO>> getOwnActivityBySource(
-            WorkspaceContext workspaceContext,
-            @ParameterObject ActivityPeopleRangeParams range,
-            @RequestParam(required = false) @Nullable String team) {
-        return ResponseEntity.ok(bySource.own(workspaceContext.id(), range, team));
     }
 
     @GetMapping("/people")

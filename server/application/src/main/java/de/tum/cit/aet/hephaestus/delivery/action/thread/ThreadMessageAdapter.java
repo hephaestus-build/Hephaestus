@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.ToolActionAdapter;
@@ -53,11 +52,6 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
     @Override
     public ActionKind kind() {
         return KIND;
-    }
-
-    @Override
-    public ActionVariants variants() {
-        return ActionVariants.one(ThreadMessages.Payload.class);
     }
 
     /** The additional proof in the write fence checks the ask and holds its row while the write starts. */
@@ -173,7 +167,7 @@ public class ThreadMessageAdapter implements ToolActionAdapter {
     @Override
     public CheckResult check(ActionCheck check) {
         long workspace = Objects.requireNonNull(check.workspaceId());
-        var ask = mapper.treeToValue(check.payload(), ThreadMessages.Payload.class);
+        var ask = ActionCheck.decode(() -> mapper.treeToValue(check.payload(), ThreadMessages.Payload.class));
         boolean pending = messages.pending(workspace, ask);
         if (!pending) return new CheckResult.Absent();
         var destination = owner.place(workspace, ask.resolutionId(), ask.generation(), true);

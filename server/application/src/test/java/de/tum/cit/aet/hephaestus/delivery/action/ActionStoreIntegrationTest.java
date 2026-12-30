@@ -117,7 +117,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(second).isEqualTo(first);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE idempotency_key = ?", Long.class, key))
                 .isEqualTo(1);
-        assertThat(store.claim(first, LEASE, ActionTestSupport.untyped()))
+        assertThat(store.claim(first, LEASE))
                 .hasValueSatisfying(claim ->
                         assertThat(claim.deliveryKey()).isEqualTo(DeliveryKeys.fromIdempotencyKey("email", null, key)));
     }
@@ -149,8 +149,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         String started = "barrier-now:" + UUID.randomUUID();
 
         try (var _ = RunningMigration.start(dataSource)) {
-            assertThat(store.claim(1000, LEASE, admission())).isEmpty();
-            assertThat(store.claim(queued, LEASE, admission())).isEmpty();
+            assertThat(store.claim(1000, LEASE)).isEmpty();
+            assertThat(store.claim(queued, LEASE)).isEmpty();
             assertThatThrownBy(() -> store.start(request(started, started, null, 1), LEASE))
                     .isInstanceOf(MaintenanceInProgressException.class);
             assertThatThrownBy(() -> executor().runNow(request(started, started, null, 1)))
@@ -161,9 +161,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM agent_action WHERE idempotency_key = ?", Long.class, started))
                 .isZero();
-        assertThat(store.claim(queued, LEASE, admission()))
-                .map(ActionStore.Claim::id)
-                .contains(queued);
+        assertThat(store.claim(queued, LEASE)).map(ActionStore.Claim::id).contains(queued);
     }
 
     /**
@@ -787,17 +785,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(actions.enqueue(request(lane, lane + ":1", null, 3)))
                 .as("the existing action keeps its key")
                 .isEqualTo(head);
-        assertThat(store.claim(next, LEASE, admission()))
-                .as("it waits for its lane")
-                .isEmpty();
-        assertThat(store.claim(head, LEASE, admission()))
-                .as("its delay has not passed")
-                .isEmpty();
+        assertThat(store.claim(next, LEASE)).as("it waits for its lane").isEmpty();
+        assertThat(store.claim(head, LEASE)).as("its delay has not passed").isEmpty();
         ActionTestSupport.due(jdbc, lane);
-        assertThat(store.claim(head, LEASE, admission()))
+        assertThat(store.claim(head, LEASE))
                 .as("the head is now due")
                 .hasValueSatisfying(claim -> assertThat(claim.attempts()).isOne());
-        assertThat(store.claim(head, LEASE, admission())).as("taken once").isEmpty();
+        assertThat(store.claim(head, LEASE)).as("taken once").isEmpty();
     }
 
     @Test
@@ -981,7 +975,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     void shouldTellTheOwnerOnceWhenTheLastSlackAttemptIsRefusedOrLosesItsLease(boolean refused) {
         var read = loseSlackReceipt(firstSlackWrite("ANSWER", 3));
         reportEmptyHistory(read);
-        var second = store.claim(read.id(), LEASE, admission()).orElseThrow();
+        var second = store.claim(read.id(), LEASE).orElseThrow();
         var ended = new ArrayList<ActionEnded>();
         if (refused) {
             assertThat(store.beginWrite(second, MARGIN, () -> true, () -> true)).isTrue();
@@ -989,8 +983,8 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         } else {
             assertThat(second.writeStarted()).isFalse();
             expireLease(second.id());
-            assertThat(store.findStale(1000, admission())).contains(second.id());
-            store.endStale(second.id(), admission(), ended::add);
+            assertThat(store.findStale(1000)).contains(second.id());
+            store.endStale(second.id(), ended::add);
         }
         assertThat(store.settle(second, new ActionResult.Done("late"), ended::add))
                 .isEmpty();
@@ -1010,14 +1004,14 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var read = unansweredSlackWrite("ANSWER");
         UUID id = read.id();
         reportEmptyHistory(read);
-        var second = store.claim(id, LEASE, admission()).orElseThrow();
+        var second = store.claim(id, LEASE).orElseThrow();
         assertThat(second.writeStarted()).isFalse();
         assertRefused("55000", "UPDATE agent_action SET slack_retry_block = NULL WHERE id = ?", id);
 
         reportEmptyHistory(loseSlackReceipt(second));
 
         assertThat(row(id)).containsEntry("state", "UNCERTAIN");
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
     }
 
     @Test
@@ -1040,7 +1034,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row(read.id()))
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("stop_reason", "WRITE_UNCONFIRMED");
-        assertThat(store.claim(read.id(), LEASE, admission())).isEmpty();
+        assertThat(store.claim(read.id(), LEASE)).isEmpty();
     }
 
     @Test
@@ -1057,7 +1051,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         var read = unansweredSlackWrite("ANSWER");
         UUID id = read.id();
         if (!before) reportEmptyHistory(read);
-        var held = before ? read : store.claim(id, LEASE, admission()).orElseThrow();
+        var held = before ? read : store.claim(id, LEASE).orElseThrow();
 
         transaction()
                 .executeWithoutResult(status -> context.getBean(SlackAnswerDeletions.class)
@@ -1073,7 +1067,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                     held, new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), ActionStoreIntegrationTest::ignore);
             assertThat(row(id)).containsEntry("state", "UNCERTAIN").containsEntry("stop_reason", "WRITE_UNCONFIRMED");
         }
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
     }
 
     @Test
@@ -1747,7 +1741,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     private List<ActionStore.Claim> claimOwn(List<UUID> ids) {
         // Other tests leave due actions behind; take enough to reach ours, then release the rest at once.
         var claimed = new ArrayList<ActionStore.Claim>();
-        for (ActionStore.Claim claim : store.claim(1000, LEASE, admission())) {
+        for (ActionStore.Claim claim : store.claim(1000, LEASE)) {
             if (ids.contains(claim.id())) claimed.add(claim);
             else
                 store.settle(
@@ -1762,17 +1756,12 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         return refused.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;
     }
 
-    private ActionAdmission admission() {
-        return ActionTestSupport.untyped();
-    }
-
     private static void ignore(ActionEnded ended) {}
 
     /** Ends every stale action, as one reaper run does. */
     private List<ActionStore.Settled> endStale(ActionOwners owners) {
         var ended = new ArrayList<ActionStore.Settled>();
-        for (UUID id : store.findStale(1000, admission()))
-            store.endStale(id, admission(), owners).ifPresent(ended::add);
+        for (UUID id : store.findStale(1000)) store.endStale(id, owners).ifPresent(ended::add);
         return ended;
     }
 

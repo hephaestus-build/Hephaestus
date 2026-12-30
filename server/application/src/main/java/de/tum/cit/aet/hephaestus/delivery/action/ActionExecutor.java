@@ -98,7 +98,6 @@ public class ActionExecutor implements SmartLifecycle {
     private final Workspaces workspaces;
     private final Map<ActionKind, ActionAdapter> adapters = new HashMap<>();
     private final MeterRegistry meters;
-    private final ActionAdmission admission;
     private final ActionOwners owners;
     private final Duration lease;
 
@@ -146,7 +145,6 @@ public class ActionExecutor implements SmartLifecycle {
         for (ActionAdapter adapter : adapters)
             if (this.adapters.put(adapter.kind(), adapter) != null)
                 throw new IllegalStateException("Two adapters carry out " + adapter.kind());
-        admission = ActionAdmission.of(adapters);
         owners = new AdapterOwners(this.adapters);
         // Alerts read a failed end, an uncertain end and a failed record. A counter that first appears at 1 shows no
         // increase to Prometheus, so each of these series exists at 0 from the start.
@@ -169,9 +167,9 @@ public class ActionExecutor implements SmartLifecycle {
     /** {@link #runDue}, returning the attempts it started. */
     List<CompletableFuture<ActionResult>> startDue() {
         if (!running) return List.of();
-        for (UUID id : store.findStale(SLOTS * 4, admission)) {
+        for (UUID id : store.findStale(SLOTS * 4)) {
             try {
-                store.endStale(id, admission, owners).ifPresent(end -> recordEnd(meters, end));
+                store.endStale(id, owners).ifPresent(end -> recordEnd(meters, end));
             } catch (RuntimeException failed) {
                 // The action stays stale and is ended again on the next run; the others go on.
                 log.atWarn()
@@ -188,7 +186,7 @@ public class ActionExecutor implements SmartLifecycle {
         if (free == 0) return List.of();
         List<ActionStore.Claim> claims;
         try {
-            claims = store.claim(free, lease, admission);
+            claims = store.claim(free, lease);
         } catch (RuntimeException failed) {
             slots.release(free);
             throw failed;
@@ -321,7 +319,7 @@ public class ActionExecutor implements SmartLifecycle {
 
     /** Carries out an admitted lane head now with its registered adapter. */
     public Optional<ActionResult> runNow(UUID id) {
-        return store.claim(id, LEASE, admission).map(this::run);
+        return store.claim(id, LEASE).map(this::run);
     }
 
     ActionResult run(ActionStore.Claim claim) {

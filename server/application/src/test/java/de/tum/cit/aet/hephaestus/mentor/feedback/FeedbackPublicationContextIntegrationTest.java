@@ -485,11 +485,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
-
-        @Override
-        public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
-            throw new UnsupportedOperationException();
-        }
     }
 
     @Test

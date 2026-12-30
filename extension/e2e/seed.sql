@@ -36,13 +36,13 @@ INSERT INTO identity_provider (type, server_url, created_at)
 VALUES ('GITLAB', 'https://gitlab.example.test', now())
 ON CONFLICT (type, server_url) DO NOTHING;
 
-INSERT INTO workspace (id, account_login, account_type, created_at, display_name, public_activity_enabled, slug, status,
+INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
 SELECT w.* FROM (VALUES
-  (20, 'ext', 'ORG', now(), 'Extension E2E', false, 'ext-e2e', 'ACTIVE', true, true, true),
+  (20, 'ext', 'ORG', now(), 'Extension E2E', 'ext-e2e', 'ACTIVE', true, true, true),
   -- A separate repository is monitored by two workspaces, for frame-local workspace choice.
   -- The ordinary ext/demo work remains unambiguous for the other browser tests.
-  (21, 'ext-choice', 'ORG', now(), 'Extension E2E alternate', false, 'ext-e2e-alternate', 'ACTIVE', true, false, false)
+  (21, 'ext-choice', 'ORG', now(), 'Extension E2E alternate', 'ext-e2e-alternate', 'ACTIVE', true, false, false)
 ) AS w
 -- The slug reservation trigger runs before ON CONFLICT could skip an existing workspace.
 WHERE NOT EXISTS (SELECT 1 FROM workspace existing WHERE existing.id = w.column1);
@@ -58,8 +58,8 @@ INSERT INTO feedback_settings (workspace_id, version)
 VALUES (20, 0), (21, 0)
 ON CONFLICT DO NOTHING;
 
-INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, config, created_at, updated_at, version)
-SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000,
+INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, root_native_id, root_type, root_path, config, created_at, updated_at, version)
+SELECT workspace_id, 'GITLAB', 'https://gitlab.example.test:', 'ACTIVE', 'https://gitlab.example.test', 'https://gitlab.example.test', 920000, 920000, 'ORG', 'ext',
   '{"mode":"GITLAB"}'::jsonb,
   now(), now(), 0
 FROM (VALUES (20), (21)) AS workspaces(workspace_id)
@@ -75,9 +75,13 @@ FROM (VALUES
 JOIN identity_provider p ON p.type = 'GITLAB' AND p.server_url = 'https://gitlab.example.test'
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, native_id, generated_paths)
-VALUES (920001, 'ext/demo', 20, 920001, '[]'::jsonb), (922001, 'ext/choice', 20, 922001, '[]'::jsonb),
-  (922002, 'ext/choice', 21, 922001, '[]'::jsonb)
+INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths,
+  repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
+SELECT m.id, r.name_with_owner, m.workspace_id, c.id, r.provider_id, r.native_id, '[]'::jsonb,
+  statement_timestamp(), statement_timestamp(), c.id, c.repository_access_generation
+FROM (VALUES (920001, 20, 920001), (922001, 20, 922001), (922002, 21, 922001)) AS m(id, workspace_id, repository_id)
+JOIN repository r ON r.id = m.repository_id
+JOIN connection c ON c.workspace_id = m.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
 ON CONFLICT (id) DO NOTHING;
 
 -- Provider users. ext-developer and the GitHub e2e-dev are the `e2e-dev` account's two identities.
@@ -142,8 +146,9 @@ JOIN account a ON (m.owner = 'ext-author' AND a.id = 920002) OR a.primary_email 
 ON CONFLICT DO NOTHING;
 
 -- Items: each workspace has its own rows for the same provider work.
-INSERT INTO item (id, workspace_id, kind, parent_id, source_id)
-VALUES
+INSERT INTO item (id, workspace_id, kind, parent_id, source_id, connection_id, source_tool)
+SELECT i.*, c.id, c.kind
+FROM (VALUES
   (920100, 20, 'scm.repository', NULL, 920001),
   (920110, 20, 'scm.pull_request', 920100, 920010),
   (920111, 20, 'scm.issue', 920100, 920011),
@@ -153,6 +158,8 @@ VALUES
   (922110, 20, 'scm.issue', 922100, 922010),
   (922101, 21, 'scm.repository', NULL, 922001),
   (922111, 21, 'scm.issue', 922101, 922010)
+) AS i(id, workspace_id, kind, parent_id, source_id)
+JOIN connection c ON c.workspace_id = i.workspace_id AND c.kind = 'GITLAB' AND c.gitlab_group_id = 920000
 ON CONFLICT DO NOTHING;
 
 -- Synthetic practices. They name no event, so no provider event starts a review of them.

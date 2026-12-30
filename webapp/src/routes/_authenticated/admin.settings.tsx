@@ -13,7 +13,6 @@ import {
 	Globe,
 	KeyRound,
 	Mail,
-	Radio,
 	Volume2,
 } from "lucide-react";
 import { useState } from "react";
@@ -40,10 +39,7 @@ import {
 	getEmailStatusOptions,
 	getEmailStatusQueryKey,
 	getOperatorStatementQueryKey,
-	getPublicActivityPolicyOptions,
 	getPublicUsagePolicyQueryKey,
-	listWorkspacesQueryKey,
-	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { PublicAddress, RestoreBarrier, SilentMode } from "@/api/types.gen";
@@ -74,10 +70,6 @@ import {
 	publicUsagePolicyOptions,
 	publicUsageSaved,
 } from "@/areas/operations/hooks/use-public-usage-published";
-import {
-	InstancePublicActivityCard,
-	type InstancePublicActivityState,
-} from "@/areas/workspaces/admin/instance/InstancePublicActivityCard";
 import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -85,7 +77,7 @@ import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { asDate } from "@/lib/dates";
 import { instanceAdminHead } from "@/lib/page-title";
-import { panelState, queryLoadState, readRetry } from "@/lib/panel-state";
+import { panelState, readRetry } from "@/lib/panel-state";
 import {
 	problemIsRetryable,
 	problemDetailOf,
@@ -195,66 +187,6 @@ function WorkspaceSettingsPage() {
 			toast.error(problemDetailOf(error, "We could not send the test email. Try again."));
 		},
 	});
-
-	const policyOptions = getPublicActivityPolicyOptions();
-	const policyQuery = useQuery(policyOptions);
-	const policyLoad = queryLoadState(policyQuery);
-	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
-	// The choice has a revision of its own, so no other setting makes it stale.
-	const refreshPolicy = async () =>
-		queryClient.invalidateQueries({ queryKey: policyOptions.queryKey });
-	const policyMutation = useMutation({
-		...updatePublicActivityPolicyMutation(),
-		onSuccess: async (data) => {
-			// Whether each workspace's page is live follows the instance.
-			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
-			toast.success(
-				data.allowed
-					? "Workspaces can publish their activity page"
-					: "Public activity pages are off",
-				data.allowed
-					? undefined
-					: {
-							description: "Visitors see the change when they load the page again.",
-						},
-			);
-			// The saved setting reaches the card only through a fresh read, so a read that is refused
-			// by the time the change returns stays refused.
-			await refreshPolicy();
-		},
-		onError: (error) => {
-			const stepUp = stepUpChallengeOf(error);
-			if (stepUp) {
-				setChallenge(stepUp);
-				return;
-			}
-			void refreshPolicy();
-			toast.error(
-				problemStatusOf(error) === 412
-					? "The public activity setting changed. Check the current state, then try again."
-					: problemDetailOf(error, "We could not change public activity pages. Try again."),
-			);
-		},
-	});
-	const retryPolicy = () => {
-		void policyQuery.refetch();
-	};
-	// A refused read shows nothing it read before. A read that can be retried keeps its last answer.
-	const policy =
-		policyQuery.isError && !problemIsRetryable(policyQuery.error) ? undefined : policyQuery.data;
-	let publicActivity: InstancePublicActivityState = { status: "loading" };
-	if (policy !== undefined) {
-		publicActivity = {
-			status: "ready",
-			allowed: policy.allowed,
-			pending: policyMutation.isPending,
-			refreshFailure: policyQuery.isError
-				? { error: policyQuery.error, pending: policyQuery.isFetching, onRetry: retryPolicy }
-				: undefined,
-		};
-	} else if (policyLoad.status === "error") {
-		publicActivity = policyLoad;
-	}
 
 	const statementOptions = adminGetOperatorStatementOptions();
 	const statementQuery = useQuery(statementOptions);
@@ -534,7 +466,7 @@ function WorkspaceSettingsPage() {
 		<PageLayout width="sections">
 			<PageHeader
 				title={PAGE_LABELS["instance-settings"]}
-				description="Manage delivery, public pages, and access for this server."
+				description="Manage delivery, public statistics, and access for this server."
 			/>
 
 			<SettingsSections
@@ -600,24 +532,6 @@ function WorkspaceSettingsPage() {
 										statementMutation.mutate({
 											headers: { "If-Match": statement.etag },
 											body: change,
-										});
-									}
-								}}
-							/>
-						),
-					},
-					{
-						id: "public-activity",
-						label: "Public activity pages",
-						icon: <Radio aria-hidden />,
-						content: (
-							<InstancePublicActivityCard
-								state={publicActivity}
-								onAllowedChange={(allowed) => {
-									if (policy !== undefined) {
-										policyMutation.mutate({
-											headers: { "If-Match": policy.etag },
-											body: { allowed },
 										});
 									}
 								}}

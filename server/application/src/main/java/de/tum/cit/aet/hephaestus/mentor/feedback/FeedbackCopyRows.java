@@ -238,8 +238,13 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
              SELECT DISTINCT related.card_id AS "feedbackId", related.item_id AS "itemId"
              FROM related JOIN feedback_copy c ON c.workspace_id = :workspaceId AND c.id = related.id
              JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
-             WHERE NOT (cp.state='POSTED' AND cp.seen='GONE')
+             WHERE cp.seen <> 'GONE'
                AND (cp.state IN ('PLANNED','WRITE_STARTED')
+               OR (cp.edited_ref IS NOT NULL AND cp.external_ref IS NULL
+                   AND (cp.observed_marker IS NOT NULL
+                        OR (cp.write_started_at IS NOT NULL AND cp.readback IS DISTINCT FROM 'ABSENT'))
+                   AND (c.removal_asked_at IS NULL OR cp.readback = 'TRANSIENT'
+                        OR cp.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT'))
                OR (cp.state IN ('POSTED','RETRACTED') AND (c.removal_asked_at IS NULL OR cp.readback = 'TRANSIENT'))
                OR (cp.state = 'POSTED' AND (cp.last_error IS NULL OR coalesce(cp.stop_reason,c.stop_reason) = 'WRITTEN_BY_ANOTHER_ACCOUNT')))
         """, nativeQuery = true)
@@ -297,18 +302,6 @@ interface FeedbackCopyRows extends Repository<FeedbackCopy, UUID> {
  AND stop_reason='RESULT_MARKED_INCORRECT' AND chat_write_started_at IS NULL AND conversation_turn_id IS NULL
  """, nativeQuery = true)
     int restoreChat(long workspaceId, UUID feedbackId);
-
-    /** Whether an edit would change a comment that the developer asked to remove. */
-    @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
-          JOIN feedback edit ON edit.id=:feedbackId AND edit.workspace_id=:workspaceId
-          WHERE c.workspace_id=:workspaceId AND cp.external_ref=:externalRef AND c.removal_asked_at IS NOT NULL
-            AND f.item_id=edit.item_id AND f.person_account_id=edit.person_account_id)
-        """, nativeQuery = true)
-    boolean removalAskedOfComment(
-            @Param("workspaceId") long workspaceId,
-            @Param("feedbackId") UUID feedbackId,
-            @Param("externalRef") String externalRef);
 
     List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(long workspaceId, UUID feedbackId);
 

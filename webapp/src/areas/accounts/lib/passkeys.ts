@@ -27,22 +27,6 @@ const requestSchema = z.object({
 	userVerification: z.literal("required"),
 });
 
-export function passkeysSupported(): boolean {
-	return (
-		typeof PublicKeyCredential !== "undefined" &&
-		typeof PublicKeyCredential.parseCreationOptionsFromJSON === "function" &&
-		typeof PublicKeyCredential.parseRequestOptionsFromJSON === "function" &&
-		typeof PublicKeyCredential.prototype.toJSON === "function"
-	);
-}
-/** The browser reports a dismissed, timed-out or refused passkey prompt as one of these. */
-export function passkeyPromptCanceled(error: unknown): boolean {
-	return (
-		error instanceof DOMException &&
-		(error.name === "NotAllowedError" || error.name === "AbortError")
-	);
-}
-
 /**
  * A name the developer can recognize later, so naming never stands between them and the prompt.
  * The time to the second keeps a primary and a backup passkey added on one day apart.
@@ -61,9 +45,10 @@ export async function createPasskey(optionsJson: string): Promise<string> {
 	}
 	return JSON.stringify(credential.toJSON());
 }
-export async function assertPasskey(optionsJson: string): Promise<string> {
+export async function assertPasskey(optionsJson: string, signal?: AbortSignal): Promise<string> {
 	const options = requestSchema.parse(JSON.parse(optionsJson));
 	const credential = await navigator.credentials.get({
+		signal,
 		publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
 	});
 	if (!(credential instanceof PublicKeyCredential)) {

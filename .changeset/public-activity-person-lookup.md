@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-Public Activity opens faster on an instance with many accounts. Who appears there does not change.
+The public activity pages are removed in the same release: see `remove-public-activity-pages`. No release shows this faster page.

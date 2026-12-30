@@ -49,8 +49,7 @@ export function WorkspaceHiddenPeopleSettings({
 			title="Hidden people"
 			description={
 				<>
-					Hidden nonmembers stay out of Work and the public activity page until you show them again.
-					Manage members in{" "}
+					Hidden nonmembers stay out of Work until you show them again. Manage members in{" "}
 					<InlineLink
 						render={<Link to="/w/$workspaceSlug/admin/members" params={{ workspaceSlug }} />}
 					>

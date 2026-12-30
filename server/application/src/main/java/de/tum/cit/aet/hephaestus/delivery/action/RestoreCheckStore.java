@@ -41,10 +41,9 @@ public class RestoreCheckStore {
 
     /** Locks the lift the admin saw and records the actual marks. A failed audit rolls back the raise. */
     @Transactional
-    public RestoreBarrier.Raised hold(
-            Instant heldSince, Instant liftedAt, ActionAdmission admission, Consumer<RestoreBarrier.Raised> audit) {
+    public RestoreBarrier.Raised hold(Instant heldSince, Instant liftedAt, Consumer<RestoreBarrier.Raised> audit) {
         if (barrier.lockIfLifted(heldSince, liftedAt) != 1) throw new BarrierChanged();
-        var raised = restore.raise(admission);
+        var raised = restore.raise();
         audit.accept(raised);
         return raised;
     }
@@ -53,7 +52,7 @@ public class RestoreCheckStore {
     @Transactional
     public boolean lift() {
         barrier.lockForLift();
-        return barrier.lift() == 1;
+        return barrier.lift(registry.names()) == 1;
     }
 
     @Transactional(readOnly = true)
@@ -114,8 +113,8 @@ public class RestoreCheckStore {
     }
 
     @Transactional
-    public List<CheckClaim> claim(int limit, Duration lease, ActionAdmission admission) {
-        return barrier.claim(limit, lease.toSeconds(), registry.names(RestoreTreatment.CHECK), admission.json()).stream()
+    public List<CheckClaim> claim(int limit, Duration lease) {
+        return barrier.claim(limit, lease.toSeconds(), registry.names(RestoreTreatment.CHECK), registry.names()).stream()
                 .map(row -> new CheckClaim(
                         row.getId(),
                         row.getWorkspaceId(),

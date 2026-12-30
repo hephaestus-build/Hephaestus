@@ -12,9 +12,9 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: { to: pull },
 	render: (args) => (
-		<div className="mx-auto max-w-lg text-sm">
+		<p className="mx-auto max-w-lg text-sm">
 			<ItemReference {...args} />
-		</div>
+		</p>
 	),
 });
 
@@ -27,6 +27,7 @@ export const Default = meta.story({
 		await expect(link).toHaveAttribute("href", pull.url);
 		await userEvent.tab();
 		const panel = await settledPopup();
+		await expect(panel.closest("p")).toBeNull();
 		await expectWithinViewport(panel);
 		await expect(within(panel).getByRole("button", { name: "Copy atlas/web#18" })).toBeEnabled();
 		await userEvent.keyboard("{Escape}");
@@ -50,7 +51,7 @@ export const PersonWithoutPhoto = meta.story({
 export const QuietPerson = meta.story({
 	args: { ...PersonWithoutPhoto.input.args, quiet: true },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("S")).toHaveStyle({ width: "16px", height: "16px" });
+		await expect(canvas.getByText("SA")).toHaveStyle({ width: "24px", height: "24px" });
 		await expect(canvas.getByRole("link")).toHaveAccessibleName(/^Sam sam-west .*GitLab/u);
 	},
 });
@@ -234,6 +235,7 @@ export const NoLiveLink = meta.story({
 		await userEvent.tab();
 		await userEvent.keyboard("{Enter}");
 		const panel = await screen.findByRole("dialog");
+		await expect(panel.closest("p")).toBeNull();
 		await expectSettledVisible(panel);
 		await expect(within(panel).queryByRole("link")).toBeNull();
 		await userEvent.keyboard("{Escape}");

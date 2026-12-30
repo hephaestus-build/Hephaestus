@@ -1,7 +1,9 @@
 import { Link, linkOptions, useLocation } from "@tanstack/react-router";
-import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { lazy } from "react";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
+import { deferred } from "@/test/async";
 import {
 	DetailBoundary,
 	type DetailAddress,
@@ -70,21 +72,81 @@ async function openItem() {
 	await expectSettledVisible(dialog);
 	return within(dialog);
 }
+async function openDefaultItem() {
+	if (window.innerWidth >= 768) {
+		return openItem();
+	}
+	await userEvent.click(screen.getByRole("link", { name: "Fix the login form" }));
+	await expect(await screen.findByText(first)).toHaveAttribute("data-page", first);
+	await expect(screen.queryByRole("dialog")).toBeNull();
+	return null;
+}
+
 export const Open = meta.story({
 	play: async () => {
-		const item = await openItem();
+		const item = await openDefaultItem();
+		if (!item) {
+			return;
+		}
 		item.getByRole("button", { name: "Close" });
+		await expect(item.queryByRole("button", { name: "Back" })).toBeNull();
+	},
+});
+const PendingContent = lazy(async () => deferred<{ default: () => null }>().promise);
+export const Loading = meta.story({
+	args: {
+		resolve: (address) => {
+			const view = resolve(address);
+			return view && address.pathname === second ? { ...view, content: <PendingContent /> } : view;
+		},
+	},
+	play: async () => {
+		const item = await openItem();
+		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
+		const loading = within(await screen.findByRole("dialog", { name: "Update the tests" }));
+		await expect(loading.findByText("Loading details…")).resolves.toBeInTheDocument();
+		await userEvent.click(loading.getByRole("button", { name: "Back" }));
+		await screen.findByRole("dialog", { name: "Fix the login form" });
 	},
 });
 export const History = meta.story({
+	args: {
+		resolve: (address) => {
+			const view = resolve(address);
+			return view && address.pathname === first
+				? {
+						...view,
+						content: (
+							<div>
+								<div className="h-screen" />
+								{view.content}
+							</div>
+						),
+					}
+				: view;
+		},
+	},
 	play: async ({ canvas }) => {
-		const item = await openItem();
+		const item = await openDefaultItem();
+		if (!item) {
+			return;
+		}
+		const region = item.getByRole("region");
+		const scrolled = fn();
+		region.addEventListener("scroll", scrolled, { once: true });
+		region.scrollTop = region.scrollHeight;
+		const position = region.scrollTop;
+		await expect(position).toBeGreaterThan(0);
+		await waitFor(async () => expect(scrolled).toHaveBeenCalled());
 		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
 		const next = await screen.findByRole("dialog", { name: "Update the tests" });
 		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
 		canvas.getByText(second);
 		await userEvent.click(within(next).getByRole("button", { name: "Back" }));
 		const previous = await screen.findByRole("dialog", { name: "Fix the login form" });
+		await waitFor(async () =>
+			expect(within(previous).getByRole("region").scrollTop).toBe(position),
+		);
 		await userEvent.click(within(previous).getByRole("link", { name: "Update the tests" }));
 		await screen.findByRole("dialog", { name: "Update the tests" });
 		await userEvent.keyboard("{Escape}");
@@ -94,7 +156,10 @@ export const History = meta.story({
 });
 export const Expand = meta.story({
 	play: async ({ canvas }) => {
-		const item = await openItem();
+		const item = await openDefaultItem();
+		if (!item) {
+			return;
+		}
 		const expand = item.getByRole("link", { name: "Expand" });
 		await expect(expand).toHaveAttribute("href", first);
 		await userEvent.click(expand);
@@ -115,9 +180,8 @@ export const Unresolved = meta.story({
 
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390", isRotated: false } },
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("link", { name: "Fix the login form" }));
-		await expect(await canvas.findByText(first)).toHaveAttribute("data-page", first);
-		await expect(screen.queryByRole("dialog")).toBeNull();
+	play: async () => {
+		await openDefaultItem();
+		await expect(screen.getByText(first)).toBeVisible();
 	},
 });

@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SignInProviders {
+public class SignInProviders {
 
     private final LoginProviderRepository repository;
     private final IdentityRepository identities;
@@ -28,13 +30,25 @@ class SignInProviders {
                 .toList();
     }
 
+    /** Whether the account has a current link to a provider that still accepts sign-in. */
+    public boolean hasSignInIdentity(long accountId) {
+        var providers = identityProviderIds();
+        return identities.findActiveLinksByAccountIds(List.of(accountId)).stream()
+                .anyMatch(link -> providers.contains(link.providerId()));
+    }
+
+    /** The identity namespaces of the providers that still accept sign-in. */
+    public Set<Long> identityProviderIds() {
+        return list().stream()
+                .map(this::identityProviderId)
+                .flatMap(Optional::stream)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
     /** The accounts with a link to the provider that no provider of {@link #list()} signs in. */
     List<Long> accountsSignedInOnlyThrough(LoginProvider closed) {
         if (!closed.getType().signsIn()) return List.of();
-        Long[] signingIn = list().stream()
-                .map(this::identityProviderId)
-                .flatMap(Optional::stream)
-                .toArray(Long[]::new);
+        Long[] signingIn = identityProviderIds().toArray(Long[]::new);
         return identityProviderId(closed)
                 .map(id -> identities.findAccountsSigningInOnlyThrough(id, signingIn))
                 .orElseGet(List::of);

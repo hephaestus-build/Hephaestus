@@ -139,7 +139,6 @@ function member(
 		eligibleForPracticeReview: true,
 		inReviewScope: true,
 		leftAt,
-		publicActivity: null,
 	};
 }
 

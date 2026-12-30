@@ -224,11 +224,11 @@ public class ConnectionAdminService {
 
         connection = connectionLifecycle.connect(connection, inline, actorAccountId);
         if (inline instanceof CheckedConnect.ReconnectSource source) {
-            Connection.Root root = connection.getRoot();
-            if (root != null) {
-                connection.confirmRoot(new Connection.Root(root.nativeId(), root.type(), source.account(), null));
-            }
-            connection.setDisplayName(source.account());
+            var account = source.account();
+            long nativeId =
+                    Long.parseLong(Objects.requireNonNull(source.confirmed().tokenAccountId()));
+            connection.confirmRoot(new Connection.Root(nativeId, account.type(), account.name(), null));
+            connection.setDisplayName(account.name());
         }
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);
         return new InlineConnection(connection, previous.isEmpty());

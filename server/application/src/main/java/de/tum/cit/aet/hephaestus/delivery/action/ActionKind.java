@@ -223,8 +223,7 @@ public final class ActionKind {
      * because they set a comment to a state that the restored rows name.
      */
     RestoreScopeRule restoreScopeRule(Wanted wanted, @Nullable FeedbackSendAction operation) {
-        boolean repeats = operation == FeedbackSendAction.EDIT
-                || operation == FeedbackSendAction.RETRACT
+        boolean repeats = operation == FeedbackSendAction.RETRACT
                 || (removalRepeats && wanted == Wanted.GONE);
         return repeats ? RestoreScopeRule.NOT_NEEDED : restoreScopeRule;
     }

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -89,11 +88,6 @@ public class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     @Override
     public ActionKind kind() {
         return KIND;
-    }
-
-    @Override
-    public ActionVariants variants() {
-        return ActionVariants.one(Payload.class);
     }
 
     private Optional<ScmCommentReplySink> sink(Payload payload) {
@@ -188,7 +182,7 @@ public class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        var payload = mapper.treeToValue(check.payload(), Payload.class);
+        var payload = ActionCheck.decode(() -> mapper.treeToValue(check.payload(), Payload.class));
         var sink = sink(payload).orElse(null);
         if (sink == null || payload.connectionId() == null) return new CheckResult.Unknown();
         ScmCommentReplySink.Target target;

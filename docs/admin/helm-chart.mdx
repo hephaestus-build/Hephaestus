@@ -105,8 +105,7 @@ These values set server settings ([Configuration reference](./configuration-refe
 | `config.researchOrganization` | `HEPHAESTUS_RESEARCH_ORGANIZATION` | Empty |
 | `config.researchMinPeople` | `HEPHAESTUS_RESEARCH_MIN_PEOPLE` | `20`. The chart refuses a value below 20. |
 | `config.workspaceCreationPolicy` | `HEPHAESTUS_WORKSPACE_CREATIONPOLICY`: `ADMIN_ONLY` or `SELF_SERVICE` ([GitHub integration](./github-integration#who-creates-the-workspace-of-an-installation)) | `ADMIN_ONLY` |
-| `config.publicActivity.enabled` | `HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED` | `false` |
-| `config.publicActivity.repositoryVisibilityMaxAge` | `HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE` | `48h` |
+| `config.publicActivity.repositoryVisibilityMaxAge` | `HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE`: how long a confirmed repository visibility or [reader list](./connect-gitlab#who-reads-a-private-project) counts | `48h` |
 | `config.publicUsage.enabled` | `HEPHAESTUS_PUBLIC_USAGE_ENABLED` ([Statistics page](./public-usage)) | `false` |
 | `config.mentorReviewEnabled` | `HEPHAESTUS_MENTOR_REVIEW_ENABLED` ([Feedback for boards](./practice-review-operations#feedback-for-boards)) | `false` |
 | `config.llmDisplayCurrency` | `HEPHAESTUS_LLM_DISPLAY_CURRENCY`: empty or `EUR` | Empty |
@@ -318,6 +317,8 @@ The check also covers a role that a Hephaestus login can switch to with `SET ROL
 
 After a logical restore, run the database role setup again before you start the server.
 The setup reapplies these database grants using the restored migration history.
+Restore the archive as the administrator, with its owners and access rights: do not use `--no-owner` or `--no-acl`.
+The role setup does not repeat the rights that a migration gave or removed.
 
 If a key is missing from the Secret, `helm upgrade` stops and names it.
 
@@ -347,7 +348,11 @@ Hephaestus itself needs PostgreSQL 18 or 19 ([External database](./external-data
 - It removes the right of every other role to create objects in the schema `public`.
 - It moves each schema object of another role to `hephaestus_owner`. The objects of an extension stay with the role that created the extension.
 - It updates the extensions `pg_partman`, `citext` and `btree_gist` to the versions that the PostgreSQL server has. The migrations never update an extension.
-- It grants `hephaestus_app` the rows of each table, and of each table that `hephaestus_owner` creates later.
+- It grants `hephaestus_app` the rows of each table that it moves, unless the table already gives rights to `hephaestus_app`.
+- It grants `hephaestus_backup_reporter` its rights on the table of backup times, if that role has none there.
+- It sets the default rights of `hephaestus_app` on each object that `hephaestus_owner` creates later.
+
+It does not change the rights of `hephaestus_app` on an object that `hephaestus_owner` already owns. Only a migration changes them.
 
 With the bundled PostgreSQL, the migration Job runs `database-roles.sh` before each migration, as the administrator.
 Only that init container of the Job gets the administrator's password.

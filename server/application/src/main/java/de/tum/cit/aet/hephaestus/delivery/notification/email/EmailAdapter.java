@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -29,7 +28,6 @@ import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -159,14 +157,6 @@ public class EmailAdapter implements ActionAdapter {
     @Override
     public ActionKind kind() {
         return KIND;
-    }
-
-    /** The kinds whose notice this build has, each with the event that it decodes, enum values included. */
-    @Override
-    public ActionVariants variants() {
-        Map<String, Class<?>> events = new LinkedHashMap<>();
-        notices.forEach((kind, notice) -> events.put(kind.name(), notice.eventType()));
-        return ActionVariants.tagged(PAYLOAD_KIND, PAYLOAD_EVENT, events);
     }
 
     /** The write passes its own check, which also knows the address of the composed email ({@link #stillFor}). */

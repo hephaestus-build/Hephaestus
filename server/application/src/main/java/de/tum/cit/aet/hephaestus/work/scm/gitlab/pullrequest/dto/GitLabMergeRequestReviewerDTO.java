@@ -30,7 +30,8 @@ public record GitLabMergeRequestReviewerDTO(
         @Nullable String name,
         @JsonProperty("avatar_url") @Nullable String avatarUrl,
         @Nullable String email,
-        @Nullable String state) {
+        @Nullable String state,
+        @JsonProperty("re_requested") @Nullable Boolean reRequested) {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMergeRequestReviewerDTO.class);
 

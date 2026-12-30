@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPa
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -383,11 +384,13 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         repositoryEnumerator.answers(id -> {
-            jdbc.update(
-                    "DELETE FROM workspace_sync_state WHERE workspace_id=? AND connection_id=?",
-                    workspace.getId(),
-                    connection.getId());
-            jdbc.update(
+            var owner = PostgreSQLTestContainer.ownerJdbc();
+            assertThat(owner.update(
+                            "DELETE FROM workspace_sync_state WHERE workspace_id=? AND connection_id=?",
+                            workspace.getId(),
+                            connection.getId()))
+                    .isOne();
+            owner.update(
                     "UPDATE workspace SET membership_connection_id=NULL WHERE id=? AND membership_connection_id=?",
                     workspace.getId(),
                     connection.getId());

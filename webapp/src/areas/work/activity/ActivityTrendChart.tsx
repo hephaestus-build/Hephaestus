@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { Bar, BarChart, ReferenceLine, XAxis, YAxis } from "recharts";
 import { BucketBars } from "@/components/patterns/metrics/BucketBars";
 import {
@@ -106,6 +106,7 @@ export function TrendPlot({
 	stale,
 	term,
 	withHeadline = false,
+	info,
 }: {
 	chart: TrendChart;
 	interval: Interval;
@@ -115,6 +116,7 @@ export function TrendPlot({
 	stale: boolean;
 	term: string;
 	withHeadline?: boolean;
+	info?: ReactNode;
 }) {
 	const nowMs = useNow();
 	const summaryId = useId();
@@ -143,7 +145,7 @@ export function TrendPlot({
 	return (
 		<div aria-busy={stale || undefined} className="space-y-5" data-stale={stale}>
 			<dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-				<Figure term={term} value={formatNumber(headline)} />
+				<Figure term={term} value={formatNumber(headline)} info={info} />
 				<Figure
 					term={`Average per ${unit}`}
 					value={averagePerBucket(headline, chart.buckets.length)}
@@ -202,7 +204,7 @@ export function TrendPlot({
 }
 
 /** "+4", "−2", "0": a change as a figure writes it, with a true minus sign. */
-function signed(difference: number): string {
+export function signed(difference: number): string {
 	if (difference === 0) {
 		return "0";
 	}
@@ -210,12 +212,23 @@ function signed(difference: number): string {
 }
 
 /** One figure: what it is, muted, over its value, strong. */
-function Figure({ term, value, note }: { term: string; value: string; note?: string }) {
+function Figure({
+	term,
+	value,
+	note,
+	info,
+}: {
+	term: string;
+	value: string;
+	note?: string;
+	info?: ReactNode;
+}) {
 	return (
 		<div className="min-w-0 space-y-0.5">
 			<dt className="text-xs text-muted-foreground">{term}</dt>
 			<dd className="text-lg font-semibold text-foreground">
 				{value}
+				{info}
 				{note !== undefined && (
 					<span className="ml-1.5 text-xs font-normal text-muted-foreground">
 						<span className="sr-only"> in </span>
@@ -232,56 +245,119 @@ function Figure({ term, value, note }: { term: string; value: string; note?: str
  * a hairline at zero and at the scale's top, the top's value beside it, and the dates under the
  * last row only.
  */
-function KindRow({
+export function KindRow({
 	series,
 	buckets,
+	...row
+}: Omit<SeriesRowProps, "icon" | "name" | "ink" | "fill" | "total" | "rows"> & {
+	series: ActivityCategoryChart["kinds"][number];
+	buckets: TrendChart["buckets"];
+}) {
+	const def = activityKind(series.kind, useActivityGrammar());
+	const Icon = def.icon;
+	return (
+		<SeriesRow
+			{...row}
+			icon={
+				<Icon
+					size={16}
+					className={cn(
+						"shrink-0",
+						def.ink ?? (!(row.muted ?? !row.plot) && ACTIVITY_TONES[def.tone]),
+					)}
+				/>
+			}
+			name={def.label}
+			ink={def.ink}
+			fill={def.ink === undefined ? def.fill : "currentColor"}
+			total={series.count}
+			rows={buckets.flatMap((week) =>
+				week.kinds
+					.filter(({ kind }) => kind === series.kind)
+					.map(({ count }) => ({ start: week.start.getTime(), count })),
+			)}
+		/>
+	);
+}
+
+export interface SeriesRowProps {
+	icon: ReactNode;
+	name: string;
+	/** A text colour class the bars take through `currentColor`. */
+	ink?: string;
+	fill: string;
+	total: number;
+	rows: readonly { start: number; count: number }[];
+	interval: Interval;
+	scaleMax: number;
+	label: (start: Date) => string;
+	/** Draw the columns. A row without them keeps its name and total. */
+	plot: boolean;
+	/** Step the name and total back. By default a row without columns does. */
+	muted?: boolean;
+	nowMs: number;
+	/** The row that carries the dates. */
+	last: boolean;
+	/** Several rows on one scale name its top once. */
+	scaleLabel?: boolean;
+	/** The row leads its group. */
+	strong?: boolean;
+	/** A lower row, for many rows under each other. */
+	dense?: boolean;
+}
+
+/** One series as a row: its name and total beside its columns. */
+export function SeriesRow({
+	icon,
+	name,
+	ink,
+	fill,
+	total,
+	rows,
 	interval,
 	scaleMax,
 	label,
 	plot,
+	muted = !plot,
 	nowMs,
 	last,
-}: {
-	series: ActivityCategoryChart["kinds"][number];
-	buckets: TrendChart["buckets"];
-	interval: Interval;
-	scaleMax: number;
-	label: (start: Date) => string;
-	plot: boolean;
-	nowMs: number;
-	last: boolean;
-}) {
-	const def = activityKind(series.kind, useActivityGrammar());
-	const Icon = def.icon;
-	const rows = buckets.flatMap((week) =>
-		week.kinds
-			.filter(({ kind }) => kind === series.kind)
-			.map(({ count }) => ({ start: week.start.getTime(), count })),
-	);
-	const config = { count: { label: def.label, color: def.fill } } satisfies ChartConfig;
-	const total = series.count;
+	scaleLabel = true,
+	strong = false,
+	dense = false,
+}: SeriesRowProps) {
+	const config = { count: { label: name, color: fill } } satisfies ChartConfig;
 	return (
 		<li
 			className={cn(
 				"grid gap-x-3 gap-y-1 @2xl:grid-cols-[12rem_minmax(0,1fr)]",
-				!plot && "text-muted-foreground",
+				muted && "text-muted-foreground",
 			)}
 		>
-			<p className="flex items-center gap-2 self-start pt-1 text-sm">
-				<Icon size={16} className={cn("shrink-0", plot && ACTIVITY_TONES[def.tone])} />
-				{def.label}
-				<span className={cn("ml-auto tabular-nums", plot && "font-semibold text-foreground")}>
+			<p
+				className={cn(
+					"flex items-center gap-2 self-start text-sm",
+					dense ? "pt-0.5" : "pt-1",
+					strong && "font-medium",
+				)}
+			>
+				{icon}
+				{name}
+				<span className={cn("ml-auto tabular-nums", !muted && "font-semibold text-foreground")}>
 					{formatNumber(total)}
 				</span>
 			</p>
 			{plot && (
 				<ChartContainer
 					config={config}
-					className={cn("aspect-auto w-full", last ? "h-18" : "h-10")}
+					className={cn(
+						"aspect-auto w-full",
+						ink,
+						HEIGHTS[dense ? "dense" : "roomy"][last ? 1 : 0],
+					)}
 					aria-hidden
 				>
 					<BarChart
-						data={rows}
+						data={[...rows]}
 						margin={{ top: 8, right: 28, bottom: 0, left: 0 }}
 						barCategoryGap="12%"
 						accessibilityLayer={false}
@@ -307,20 +383,24 @@ function KindRow({
 							<ReferenceLine
 								y={scaleMax}
 								stroke="var(--color-border)"
-								label={{
-									value: formatNumber(scaleMax),
-									position: "right",
-									className: "fill-muted-foreground text-xs tabular-nums",
-								}}
+								label={
+									scaleLabel
+										? {
+												value: formatNumber(scaleMax),
+												position: "right",
+												className: "fill-muted-foreground text-xs tabular-nums",
+											}
+										: undefined
+								}
 							/>
 						)}
 						<ChartTooltip
 							cursor={{ fill: "var(--color-muted)" }}
-							content={<BarTooltip name={def.label} bucketLabel={label} />}
+							content={<BarTooltip name={name} bucketLabel={label} />}
 						/>
 						<Bar
 							dataKey="count"
-							fill={def.fill}
+							fill={fill}
 							radius={BAR_RADIUS}
 							maxBarSize={MAX_BAR_SIZE}
 							isAnimationActive={false}
@@ -331,6 +411,9 @@ function KindRow({
 		</li>
 	);
 }
+
+/** A row's height without and with the dates under it. */
+const HEIGHTS = { roomy: ["h-10", "h-18"], dense: ["h-8", "h-16"] } as const;
 
 /**
  * The charts as a table, one row per bucket and one column per kind — and the headline's own column
@@ -391,7 +474,7 @@ function BucketTable({
 }
 
 /** A count in the table: a zero stays, for a reader who reads every cell, but steps back in grey. */
-function CountCell({ count }: { count: number }) {
+export function CountCell({ count }: { count: number }) {
 	return (
 		<TableCell numeric className={cn(count === 0 && "text-muted-foreground")}>
 			{formatNumber(count)}

@@ -171,3 +171,11 @@ Reconsider identity resolution if an upstream provider cannot supply a stable su
 Rule 10 now reads: the signed-in app and API use the instance host, and the workspace address is `/w/<slug>` there.
 No workspace host exists, so nothing redirects from one.
 The reason is in ADR 0200: the host only repeated an address that the workspace already has.
+
+## Update — 2026-12-29: rules 1 and 4, sign-in with a passkey
+
+A discoverable passkey can identify an existing account in the browser.
+This lets the person sign in without a round trip to a provider.
+The account must still have an active link to a provider that permits sign-in.
+A passkey cannot create an account, claim a provider identity or grant workspace access.
+[Auth architecture](../auth-architecture.md#browser-sign-in-with-a-passkey) describes the separate confirmation for protected actions.

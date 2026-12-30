@@ -224,7 +224,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         allowReader(authorized, shared);
         assertThat(directoryText(authorized)).contains(ISSUE_TITLE, PULL_TITLE);
         // B's own token: GitHub resolves no such repository for it, whatever it is asked about this path.
-        when(gitHubClients.forConnection(eq(refused.getId()), eq(stored(refused)), any()))
+        when(gitHubClients.forConnection(eq(refused.getId()), eq(stored(refused, IntegrationKind.GITHUB)), any()))
                 .thenReturn(answering("""
                 {"data":null,"errors":[{"type":"NOT_FOUND","path":["repository"],
                   "message":"Could not resolve to a Repository with the name '%s'."}]}
@@ -252,7 +252,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         held.setNativeId(shared.getNativeId());
         monitors.saveAndFlush(held);
         // GitHub names the repository, at the mirror's id, to this workspace's own token.
-        when(gitHubClients.forConnection(eq(confirmed.getId()), eq(stored(confirmed)), any()))
+        when(gitHubClients.forConnection(eq(confirmed.getId()), eq(stored(confirmed, IntegrationKind.GITHUB)), any()))
                 .thenReturn(answering(gitHubRepository(9201L, path)));
 
         monitorService.addRepositoryToMonitor(
@@ -344,7 +344,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         // Only a request with this connection's stored token, to its stored server, is answered.
         if (gitLab) answerGitLab(own, source.getServerUrl(), held);
         else
-            when(gitHubClients.forConnection(eq(own.getId()), eq(stored(own)), any()))
+            when(gitHubClients.forConnection(eq(own.getId()), eq(stored(own, IntegrationKind.GITHUB)), any()))
                     .thenReturn(gitHubClient(held));
 
         try (var threads = Executors.newSingleThreadExecutor()) {
@@ -419,11 +419,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     /** The connection as it is now, which a later change of it no longer matches. */
-    private ConnectionFencingToken stored(Workspace workspace) {
-        return connections
-                .findActive(workspace.getId(), IntegrationKind.GITHUB)
-                .orElseThrow()
-                .fencingToken();
+    private ConnectionFencingToken stored(Workspace workspace, IntegrationKind kind) {
+        return connections.findActive(workspace.getId(), kind).orElseThrow().fencingToken();
     }
 
     /** Disconnects the connection and connects it again on its own row, with the same token. */
@@ -628,11 +625,14 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
 
     /** GitLab answers this workspace, if the request carries its stored token to its stored server. */
     private void answerGitLab(Workspace workspace, String origin, ExchangeFunction answers) {
-        GitLabCallsFixture.answer(gitlab, sourceCredentials, workspace.getId(), request -> {
+        long workspaceId = workspace.getId();
+        var grant = stored(workspace, IntegrationKind.GITLAB);
+        var client = GitLabCallsFixture.answeredBy(sourceCredentials, request -> {
             assertThat(request.url()).hasToString(origin + "/api/graphql");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + tokenOf(workspace));
             return answers.exchange(request);
         });
+        when(gitlab.ofWorkspace(workspaceId, grant)).thenAnswer(call -> client.ofWorkspace(workspaceId, grant));
     }
 
     private static ClientResponse ok(String body) {

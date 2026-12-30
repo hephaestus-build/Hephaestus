@@ -66,7 +66,6 @@ export const SETTINGS = {
 		keywords: ["practice feedback", ...reviewKeywords],
 	},
 	"browser-assistant": { section: "ai", label: "Browser assistant", keywords: ["agent"] },
-	"public-activity": { section: "privacy", label: "Public activity", keywords: ["visitors"] },
 	...privacySettings,
 	research: { section: "privacy", label: "Research", keywords: ["study", "consent"] },
 	operator: { section: "privacy", label: "This server", keywords: ["employer", "who runs it"] },

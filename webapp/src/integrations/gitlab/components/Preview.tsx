@@ -16,9 +16,10 @@ import {
 } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
+import { actorFor } from "./actor";
 import { Badge } from "./Badge";
 import { GitLabDiff, GitLabLog } from "./Diff";
-import { GitLabAvatar, type Actor } from "./Identity";
+import { GitLabAvatar } from "./Identity";
 import { Label as IssueLabel } from "./Label";
 import { GitLabNote } from "./Note";
 import { State } from "./State";
@@ -75,19 +76,6 @@ function Detail({ item }: { item: ProviderReference }) {
 			{status && <Badge value={status} register="compact" />}
 		</span>
 	);
-}
-
-function actorFor(person?: ProviderReference): Actor | undefined {
-	if (!isAvailableReference(person) || !hasText(person.title) || !hasText(person.nativeLabel)) {
-		return;
-	}
-	return {
-		name: person.title,
-		id: /^\d+$/u.test(person.id) ? Number(person.id) : undefined,
-		handle: person.nativeLabel.replace(/^@/u, ""),
-		type: person.kind === "team" ? "group" : undefined,
-		avatarUrl: address(person.avatarUrl)?.href,
-	};
 }
 
 function People({ facts, exclude }: { facts: NativeProps["facts"]; exclude?: ProviderReference }) {
@@ -293,7 +281,8 @@ export const citations = {
 		);
 	},
 	Turn({ turn: { author, text, sent, message }, byline }) {
-		if (!hasText(author.title) || !hasText(author.nativeLabel)) {
+		const person = actorFor(author);
+		if (!person) {
 			return (
 				<div className="grid min-w-0 gap-1">
 					{byline}
@@ -301,7 +290,7 @@ export const citations = {
 				</div>
 			);
 		}
-		const photo = address(author.avatarUrl)?.href;
+
 		const when = sent && formatDateTime(sent);
 		return (
 			<GitLabNote
@@ -310,7 +299,7 @@ export const citations = {
 					text,
 					age: when,
 					timeUrl: message.url,
-					author: { name: author.title, handle: author.nativeLabel, avatarUrl: photo },
+					author: person,
 				}}
 			/>
 		);

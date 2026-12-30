@@ -22,7 +22,6 @@ public class ThreadMessages implements Messages.Threads {
     /** Each attempt reads the thread back first, so a repeated change is safe. */
     private static final int MAX_ATTEMPTS = 8;
 
-    // The lane also orders actions that were queued before the upgrade.
     private static final String LANE = "feedback-thread:";
     private final ThreadMessageRows rows;
     private final AgentActions actions;

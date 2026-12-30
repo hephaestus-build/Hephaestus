@@ -2634,7 +2634,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         return new GitLabGroupMemberResponse(
                 new GitLabGroupMemberResponse.GitLabMemberUser(
                         "gid://gitlab/User/" + MEMBER_USER_ID, "ab12cde", "Muster, Max (Erika)", null, null, null),
-                new GitLabGroupMemberResponse.GitLabAccessLevel(access, level));
+                new GitLabGroupMemberResponse.GitLabAccessLevel(access, level),
+                null,
+                null);
     }
 
     /** A repository another workspace owns, outside this test's connected group. */

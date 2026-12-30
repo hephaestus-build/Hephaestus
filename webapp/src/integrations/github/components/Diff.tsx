@@ -8,11 +8,13 @@ import {
 	TerminalIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
-import type { Register } from "@/integrations/define-integration";
+import type { Register, ItemLinks } from "@/integrations/define-integration";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { formatNumber } from "@/lib/numbers";
 import { GitHubComment, type GitHubCommentData } from "./Comment";
 import { Label as Badge } from "./Label";
@@ -333,19 +335,34 @@ export function GitHubAnnotation({ annotation }: { annotation: GitHubAnnotationD
 }
 
 function LineNumber({
+	side,
 	value,
 	selected,
-	href,
+	link,
 }: {
-	href?: string;
+	link?: string | ReactElement;
 	value?: number;
+	side?: "OLD" | "NEW";
 	selected?: "OLD" | "NEW";
 }) {
 	return (
 		<span className={d.number} data-selected={selected}>
-			<ProviderLink className="justify-end whitespace-nowrap" href={href}>
-				{value}
-			</ProviderLink>
+			{link !== undefined && typeof link !== "string" ? (
+				<InlineLink
+					className="inline-flex min-h-6 min-w-6 items-center justify-end whitespace-nowrap"
+					render={link}
+					aria-label={
+						value === undefined ? undefined : `${side === "OLD" ? "Original" : "New"} line ${value}`
+					}
+					tone="inherit"
+				>
+					{value}
+				</InlineLink>
+			) : (
+				<ProviderLink className="justify-end whitespace-nowrap" href={link}>
+					{value}
+				</ProviderLink>
+			)}
 			{selected && (
 				<span className="sr-only">
 					{selected === "OLD" ? "Selected original line" : "Selected new line"}
@@ -415,14 +432,14 @@ function selectedSide(row: DiffRow, selection: GitHubDiffData["selection"]) {
 		: undefined;
 }
 function Pane({
-	href,
+	link,
 	row,
 	other,
 	selection,
 	side,
 }: {
 	row?: DiffRow;
-	href?: string;
+	link?: string | ReactElement;
 	other?: DiffRow;
 	selection: GitHubDiffData["selection"];
 	side: "OLD" | "NEW";
@@ -435,7 +452,7 @@ function Pane({
 	return (
 		<div className={cn(d.line, d.half)} data-side={row.kind} data-selected={selected}>
 			<span className={d.paneName}>{side === "OLD" ? "Old" : "New"}</span>
-			<LineNumber href={href} value={coordinate} selected={selected} />
+			<LineNumber side={side} link={link} value={coordinate} selected={selected} />
 			<code className={d.content}>
 				<CodeLine line={row.line} other={row.kind === "context" ? undefined : other?.line} />
 			</code>
@@ -468,6 +485,8 @@ function anchorRange(rows: readonly DiffRow[], side: "OLD" | "NEW", start: numbe
 }
 
 function DiffLines({
+	partLink,
+	notes,
 	linkSide,
 	lines,
 	children,
@@ -480,6 +499,7 @@ function DiffLines({
 	review,
 	register,
 }: GitHubDiffData & {
+	partLink?: ItemLinks["partLink"];
 	children?: ReactNode;
 	split?: boolean;
 	review?: LineReview;
@@ -490,11 +510,15 @@ function DiffLines({
 			? lines.map((row, offset) => ({ ...diffLine(row), offset }))
 			: diffRows(text);
 	const targetSide = linkSide ?? selection?.side ?? "NEW";
-	function href(side: "OLD" | "NEW", row?: DiffRow) {
-		if (!row || targetSide !== side || (side === "NEW" ? row.next : row.old) === undefined) {
+	function lineLink(side: "OLD" | "NEW", row?: DiffRow) {
+		const coordinate = side === "NEW" ? row?.next : row?.old;
+		if (!row || coordinate === undefined) {
 			return;
 		}
-		return lines?.[row.offset]?.url;
+		if (partLink && location !== undefined && lines?.[row.offset]) {
+			return partLink(`file:${location}:${side}:${coordinate}`);
+		}
+		return side === targetSide ? lines?.[row.offset]?.url : undefined;
 	}
 	const anchor = thread?.anchor;
 	const sameFile = thread !== undefined && thread.location === location;
@@ -515,10 +539,14 @@ function DiffLines({
 					.join("\n")
 			: undefined;
 	function replyAt(index?: number, other?: number) {
+		const first = index === undefined ? undefined : lines?.[index];
+		const second = other === undefined ? undefined : lines?.[other];
+		const here = first && notes?.get(first);
+		const adjacent = second && first !== second ? notes?.get(second) : undefined;
 		const showThread = thread !== undefined && (lineIndex === index || lineIndex === other);
 		const showReview = review !== undefined && (reviewIndex === index || reviewIndex === other);
 		const showNote = children != null && (reviewIndex === index || reviewIndex === other);
-		if (!showThread && !showReview && !showNote) {
+		if (!showThread && !showReview && !showNote && !here && !adjacent) {
 			return null;
 		}
 		return (
@@ -545,6 +573,8 @@ function DiffLines({
 					/>
 				)}
 				{showNote && children}
+				{here}
+				{adjacent}
 			</div>
 		);
 	}
@@ -576,14 +606,14 @@ function DiffLines({
 									}
 								>
 									<Pane
-										href={href("OLD", before)}
+										link={lineLink("OLD", before)}
 										row={before}
 										side="OLD"
 										other={after}
 										selection={highlighted}
 									/>
 									<Pane
-										href={href("NEW", after)}
+										link={lineLink("NEW", after)}
 										row={after}
 										side="NEW"
 										other={before}
@@ -615,12 +645,14 @@ function DiffLines({
 									) : (
 										<>
 											<LineNumber
-												href={href("OLD", row)}
+												side="OLD"
+												link={lineLink("OLD", row)}
 												value={old}
 												selected={selected === "OLD" ? selected : undefined}
 											/>
 											<LineNumber
-												href={href("NEW", row)}
+												side="NEW"
+												link={lineLink("NEW", row)}
 												value={next}
 												selected={selected === "NEW" ? selected : undefined}
 											/>
@@ -645,6 +677,7 @@ function DiffLines({
 export interface GitHubDiffData {
 	text: string;
 	lines?: readonly EvidenceLine[];
+	notes?: LineNotes;
 	url?: string;
 	linkSide?: "OLD" | "NEW";
 	location?: string;
@@ -655,13 +688,17 @@ export interface GitHubDiffData {
 	selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
 }
 export function GitHubDiff({
+	metadata,
 	children,
 	diff,
 	review,
+	partLink,
 	layout = "unified",
 	register = "native",
 }: {
 	diff: GitHubDiffData;
+	partLink?: ItemLinks["partLink"];
+	metadata?: ReactNode;
 	children?: ReactNode;
 	review?: LineReview;
 	layout?: "unified" | "split";
@@ -676,9 +713,16 @@ export function GitHubDiff({
 						<FileCodeIcon />
 						{location !== undefined && (
 							<code className={s.grow} dir="ltr">
-								<ProviderLink href={diff.url}>{location}</ProviderLink>
+								{partLink ? (
+									<InlineLink render={partLink(`file:${location}`)} tone="inherit">
+										{location}
+									</InlineLink>
+								) : (
+									<ProviderLink href={diff.url}>{location}</ProviderLink>
+								)}
 							</code>
 						)}
+						{metadata}
 						{changes && <GitHubDiffStat changes={changes} />}
 						{viewed === true && (
 							<span className={s.line}>
@@ -688,20 +732,28 @@ export function GitHubDiff({
 						)}
 					</div>
 				)}
-				<DiffLines
-					linkSide={diff.linkSide}
-					lines={diff.lines}
-					thread={thread}
-					location={location}
-					review={review}
-					register={register}
-					split={layout === "split"}
-					text={text}
-					annotation={diff.annotation}
-					selection={diff.selection}
-				>
-					{children}
-				</DiffLines>
+				{(diff.lines?.length !== 0 ||
+					text !== "" ||
+					thread != null ||
+					review != null ||
+					children != null) && (
+					<DiffLines
+						partLink={partLink}
+						linkSide={diff.linkSide}
+						lines={diff.lines}
+						notes={diff.notes}
+						thread={thread}
+						location={location}
+						review={review}
+						register={register}
+						split={layout === "split"}
+						text={text}
+						annotation={diff.annotation}
+						selection={diff.selection}
+					>
+						{children}
+					</DiffLines>
+				)}
 			</div>
 		</div>
 	);

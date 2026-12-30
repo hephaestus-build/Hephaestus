@@ -870,7 +870,6 @@ class GitHubIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("hephaestus-test");
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
         workspaceId = workspaceRepository.save(workspace).getId();

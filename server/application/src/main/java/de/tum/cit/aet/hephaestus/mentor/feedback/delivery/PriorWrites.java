@@ -19,12 +19,8 @@ final class PriorWrites {
      * receipt, absent when each read back absent. While such a copy is still unknown, the write stays unresolved and its
      * lane stays blocked. Returns false while a copy still needs proof.
      *
-     * <p>A copy belongs to the write when its stored marker carries the write's delivery key: a post or an edit writes
-     * that key into the marker of each copy it plans. An action from before delivery keys has a key that no copy
-     * carries, and a copy from before them carries none, so when no started copy carries the key, every started copy
-     * counts. A post that an earlier release queued can also write a copy that keeps an earlier key: the removal of a mark
-     * restored it while the post waited. So a started copy that is still unknown holds the write whatever key it
-     * carries.
+     * <p>A started copy that is still unknown holds the write. A copy with a work marker belongs to the action
+     * that has the same delivery key.
      *
      * <p>A copy that the provider never took has no write fence any more, and its readback says {@code ABSENT}. It
      * counts for the write whose key it carries. A copy without a key counts when no copy carries the key.

@@ -202,8 +202,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	DEADLINE_PASSED:
 		"It could not start posting within two hours of the review, so it was never posted.",
 	RESTORE_HELD: "A check after a restore held the copy past its deadline.",
-	LINEAGE_CLOSED:
-		"Its first version is past the retention period, so the edit was not sent. A later review posts new feedback.",
+	LINEAGE_CLOSED: "Hephaestus did not send these words.",
 	WRITTEN_BY_ANOTHER_ACCOUNT:
 		"Another account than the one Hephaestus uses now wrote the comment, so the edit was not sent.",
 };

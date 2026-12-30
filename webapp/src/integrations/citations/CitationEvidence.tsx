@@ -17,7 +17,7 @@ import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
-import { EvidenceExcerpt } from "./EvidenceFrame";
+import { EvidenceExcerpt, ReviewedItem, sameItem } from "./EvidenceFrame";
 import { EvidenceReaderContext, type EvidenceLocator } from "./readers";
 import { ResultEvidence } from "./ResultEvidence";
 
@@ -70,7 +70,16 @@ export function additionalEvidence(
 			originalIndices.push(index);
 		}
 	}
-	return { citations, originalIndices };
+	// A result that cites several passages cannot be attributed to any one line.
+	let explanationAt: "result" | "problem" | undefined;
+	if (result.length === 1) {
+		if (citations.length === 1) {
+			explanationAt = "result";
+		} else if (problems.length === 1 && problems[0]?.citations.length === 1) {
+			explanationAt = "problem";
+		}
+	}
+	return { citations, originalIndices, explanationAt };
 }
 
 function groupKey([index, citation]: [number, EvidenceCitation]) {
@@ -107,6 +116,7 @@ export function CitationEvidence({
 	children,
 }: CitationEvidenceProps): ReactNode {
 	const scope = use(EvidenceReaderContext);
+	const here = use(ReviewedItem);
 	if (citations.length === 0) {
 		return children ?? null;
 	}
@@ -229,7 +239,7 @@ export function CitationEvidence({
 						aria-label={file ?? undefined}
 						className="grid min-w-0 grid-cols-1 divide-y overflow-hidden rounded-lg border"
 					>
-						{piece.kind === "DIFF" && (
+						{piece.kind === "DIFF" && !sameItem(here, piece.source) && (
 							<div className="p-3">
 								<ItemReference to={piece.source} level="placed" />
 							</div>
@@ -326,6 +336,7 @@ function StoredPassage({
 	const source = "sourceKind" in citation ? evidenceSourceDef(citation.sourceKind) : undefined;
 	const code = source === undefined || source.locator === "code";
 	const { path, startLine, endLine, quote } = citation;
+	const commit = "commit" in citation ? citation.commit : undefined;
 	const file = code && hasText(path) ? path.split("/").at(-1) : undefined;
 	let location;
 	if (code && hasText(path)) {
@@ -387,9 +398,15 @@ function StoredPassage({
 					<mark className="bg-brand/10 text-inherit">{quote}</mark>
 				</blockquote>
 			)}
-			{"commit" in citation && hasText(citation.commit) && (
-				<p className="border-t px-3 py-2 text-xs break-all text-muted-foreground">
-					Commit <code>{citation.commit}</code>
+			{hasText(commit) && (
+				<p className="flex items-center gap-1 border-t px-3 py-1 text-xs text-muted-foreground">
+					Commit
+					<code dir="ltr" className="min-w-0 wrap-anywhere">
+						{hasText(quote) && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/iu.test(commit)
+							? commit.slice(0, 7)
+							: commit}
+					</code>
+					{hasText(quote) && <CopyButton value={commit} aria-label="Copy cited commit hash" />}
 				</p>
 			)}
 			{rendersContent(children) && <div className="border-t p-3">{children}</div>}

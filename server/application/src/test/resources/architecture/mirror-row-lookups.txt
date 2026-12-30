@@ -135,6 +135,7 @@ work.scm.domain.repository.RepositoryObservationStore#apply -> EntityManager#get
 work.scm.domain.repository.RepositoryObservationStore#apply -> RepositoryObservationQueries#lockForDeletion | NO_REQUEST a provider observation names the mirror to delete
 work.scm.domain.repository.RepositoryObservationStore#apply -> RepositoryObservationQueries#applyObservation | NO_REQUEST a sync or webhook records what the provider reported about the repository
 work.scm.domain.repository.RepositoryObservationStore#databaseTime -> RepositoryObservationQueries#databaseTime | NO_REQUEST a sync or webhook records what the provider reported about the repository
+work.scm.domain.repository.RepositoryObservationStore#featureAccess -> RepositoryObservationQueries#storeFeatureAccess | NO_REQUEST the GitLab repository sync records the access levels of the project that it just read
 work.scm.domain.repository.RepositoryObservationStore#invalidateReaderListings -> RepositoryObservationQueries#invalidateReaderListings | NO_REQUEST a sync or webhook records what the provider reported about the repository
 work.scm.domain.repository.RepositoryObservationStore#isPublic -> EntityManager#find | NO_REQUEST only the GitLab repository sync asks, for the repository that it just read
 work.scm.domain.repository.RepositoryObservationStore#readersListed -> RepositoryObservationQueries#markReadersListed | NO_REQUEST a sync or webhook records what the provider reported about the repository
@@ -168,7 +169,11 @@ work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#rosterRole -> 
 work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter#teamMembers -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter#onTeamMembershipsSynced -> TeamMembershipRepository#findDistinctUserIdsOfTeams | NO_REQUEST a membership sync names the organization; the adapter matches it to the workspace that is bound to it
 work.scm.workspace.gitlab.GitLabPendingItemVersion#complete -> PullRequestRepository#findByIdWithRepository | HELD the source id comes from an item of the workspace
-work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#getAllTeams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
+work.scm.workspace.place.ScmPlaces#addTeams -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
+work.scm.workspace.place.ScmPlaces#members -> TeamRepository#findAllByOrganizationIdAndProviderId | HELD WorkspaceMirror gave the organization of the workspace
+work.scm.workspace.team.TeamService#root -> OrganizationMembershipRepository#roster | HELD the organization is the one of the workspace
+work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithInheritedMembersByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
+work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
+work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithMembershipsById | HELD WorkspaceMirror resolved the team
 work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithRepoPermissionsById | HELD WorkspaceMirror resolved the team

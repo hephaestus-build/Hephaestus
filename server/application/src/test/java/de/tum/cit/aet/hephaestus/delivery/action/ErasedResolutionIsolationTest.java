@@ -29,7 +29,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
  */
 class ErasedResolutionIsolationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
-    private static final ActionAdmission ADMISSION = new ActionAdmission("{\"WORK_COMMENT\":\"$\"}");
 
     @Autowired
     private AgentActions actions;
@@ -60,7 +59,20 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
     @Test
     void shouldEndOnlyTheUnresolvedWorkWritesOfTheSameWorkspaceAndOwner() {
         UUID post = uncertain(workspace, FeedbackSendAction.POST, workLane(workspace), key(owner, "1:POST"));
-        UUID edit = uncertain(workspace, FeedbackSendAction.EDIT, workLane(workspace), key(owner, "2:EDIT"));
+        UUID edit = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO agent_action (id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,
+                    state,stop_reason,attempts,max_attempts,next_attempt_at,created_at,updated_at,write_started_at,
+                    ended_at,wanted,seen)
+                VALUES (:id,:workspace,'WORK_COMMENT','EDIT',:lane,:key,:deliveryKey,
+                    'UNCERTAIN','WRITE_UNCONFIRMED',1,3,now(),now(),now(),now(),now(),'PRESENT','UNKNOWN')
+                """)
+                .param("id", edit)
+                .param("workspace", workspace)
+                .param("lane", workLane(workspace))
+                .param("key", key(owner, "2:EDIT"))
+                .param("deliveryKey", "v0:" + edit)
+                .update();
 
         UUID otherWorkspacePost =
                 uncertain(otherWorkspace, FeedbackSendAction.POST, workLane(otherWorkspace), key(owner, "3:POST"));
@@ -85,11 +97,10 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
         int ended = Objects.requireNonNull(
                 transaction.execute(status -> actions.resolveErased(workspace, List.of("feedback:" + owner + ":"))));
 
-        assertThat(ended).isEqualTo(2);
+        assertThat(ended).isOne();
         assertThat(row(post)).as("only the resolution changes").isEqualTo(with(postBefore, "ERASED"));
-        assertThat(row(edit)).isEqualTo(with(editBefore, "ERASED"));
+        assertThat(row(edit)).isEqualTo(editBefore);
         assertThat(row(post)).containsEntry("state", "UNCERTAIN");
-        assertThat(row(edit)).containsEntry("state", "UNCERTAIN");
         assertThat(row(otherWorkspacePost))
                 .as("the same owner in another workspace keeps its hold")
                 .isEqualTo(otherWorkspaceBefore);
@@ -131,7 +142,7 @@ class ErasedResolutionIsolationTest extends BaseIntegrationTest {
     /** The write started and the outcome stayed unknown, as a send that timed out. */
     private UUID uncertain(long workspaceId, FeedbackSendAction operation, String lane, String idempotencyKey) {
         UUID id = enqueued(workspaceId, operation, lane, idempotencyKey);
-        var claim = store.claim(id, LEASE, ADMISSION).orElseThrow();
+        var claim = store.claim(id, LEASE).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
                 .isTrue();
         assertThat(store.settle(claim, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), ignored -> {}))

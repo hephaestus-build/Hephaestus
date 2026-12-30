@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRequests;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.util.List;
@@ -141,7 +143,11 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
             row.setCredentials(new BearerToken("new-generation", null), credentials);
             return connectionLifecycle.connect(
                     row,
-                    new ReconnectSource(new BearerToken("new-generation", null), row.getId(), "group", row.getConfig()),
+                    new ReconnectSource(
+                            new BearerToken("new-generation", null),
+                            row.getId(),
+                            new TokenCheck.Account("group", AccountType.ORG),
+                            row.getConfig()),
                     null);
         }));
         assertThat(active.getId()).isEqualTo(original.getId());

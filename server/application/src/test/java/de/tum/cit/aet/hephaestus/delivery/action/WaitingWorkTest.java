@@ -543,10 +543,6 @@ class WaitingWorkTest extends BaseUnitTest {
                             .through(AnswersOnTheWork::new)
                             .lost(0, UNCONFIRMED)
                             .never(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN), "CANCELLED WITHDRAWN"),
-                    new Sent(FeedbackSendAction.EDIT, "work:v1:<developer>:<work>:<problems>:<generation>")
-                            .repeats()
-                            .lost(1, COMPLETED)
-                            .never(new ActionResult.Done(null), COMPLETED),
                     new Sent(FeedbackSendAction.RETRACT, "<feedback>:<time>:RETRACT")
                             .repeats()
                             .lost(1, COMPLETED)
@@ -583,7 +579,7 @@ class WaitingWorkTest extends BaseUnitTest {
                         .filter(kind -> !kind.equals(FeedbackSendAdapter.KIND))
                         .map(ActionKind::name)
                         .toList())
-                .contains("WORK_COMMENT POST", "WORK_COMMENT EDIT", "WORK_COMMENT RETRACT")
+                .contains("WORK_COMMENT POST", "WORK_COMMENT RETRACT")
                 .doesNotHaveDuplicates();
         assertThat(WORK).allSatisfy(work -> assertThat(work.expected()).containsOnlyKeys(Happens.values()));
     }

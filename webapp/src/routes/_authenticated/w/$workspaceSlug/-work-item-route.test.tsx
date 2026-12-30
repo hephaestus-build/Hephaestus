@@ -9,6 +9,7 @@ import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { mergedPullRequest, WORK_LOG } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { detailResult } from "@/stories/practice-detail-story-mock-data";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
@@ -37,6 +38,7 @@ const detail = {
 	},
 	item: request,
 	github: {
+		discussions: { partial: false, threads: [] },
 		work: { ...mergedPullRequest, reference: pull },
 		body: "Keep the last stop when the route reloads.",
 		labels: [],
@@ -122,7 +124,12 @@ it("reads only the missing merger before the reader opens the other item and fol
 	const panel = within(await screen.findByRole("dialog", { name: "Work" }, ROUTE_RENDER_WAIT));
 	expect(panel.getByRole("link", { name: "Expand" }).getAttribute("href")).toBe(page);
 	expect(panel.queryByRole("link", { name: /Part of repository/u })).toBeNull();
-	const review = new URL(panel.getByRole<HTMLAnchorElement>("link", { name: "Open review" }).href);
+	const reviewLink = await panel.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: "Open review" },
+		ROUTE_RENDER_WAIT,
+	);
+	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
 	expect(router.state.location.maskedLocation?.pathname).toBe(page);
@@ -147,6 +154,102 @@ it("reads only the missing merger before the reader opens the other item and fol
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(router.state.location.maskedLocation).toBeUndefined();
 	expect(router.state.location.pathname).toBe("/w/acme/work");
+});
+
+it("opens an item of the address as a level over Work, and a linked item in its place", async () => {
+	const reads: string[] = [];
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		readItems(reads),
+	);
+	const { router } = renderRouteAtWithRouter(`${timeline}&detail=item:${request.id}`);
+	const closes = await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.pathname).toBe("/w/acme/work");
+	expect(router.state.location.maskedLocation).toBeUndefined();
+	// One level reads back from the address as its plain value.
+	expect(router.state.location.search.detail).toBe(`item:${request.id}`);
+	const level = within(await screen.findByRole("dialog"));
+	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(page);
+
+	const user = userEvent.setup();
+	await user.click(closes);
+	await waitFor(
+		() => expect(router.state.location.search.detail).toBe("item:902"),
+		ROUTE_RENDER_WAIT,
+	);
+	expect(router.state.location.state.workTrail).toStrictEqual([`item:${request.id}`]);
+	// The level names itself for a screen reader, and the work shows its own title.
+	await screen.findAllByRole(
+		"heading",
+		{ level: 2, name: /Saved stops disappear/u },
+		ROUTE_RENDER_WAIT,
+	);
+
+	await user.click(await screen.findByRole("button", { name: /Back to/u }, ROUTE_RENDER_WAIT));
+	await waitFor(() => expect(router.state.location.search.detail).toBe(`item:${request.id}`));
+	expect(router.state.location.state.workTrail).toBeUndefined();
+});
+
+it("opens the exact heading of a document and returns to the full text", async () => {
+	const title = "Bus #3: 50% & rail";
+	const reference = exampleReference({
+		provider: "OUTLINE",
+		kind: "docs.document",
+		id: "guide",
+		title: "Travel guide",
+	});
+	const current = {
+		item: { id: request.id, kind: reference.kind, reference },
+		history: [],
+		relations: [],
+		asOf: detail.asOf,
+		outline: {
+			comments: [],
+			revisions: [],
+			text: `# ${title}\n\nTake the express.\n\n# Tickets\n\nBuy a ticket.`,
+		},
+	} satisfies GetWorkItemResponse;
+	server.use(http.get(path, () => HttpResponse.json(current)));
+	const user = userEvent.setup();
+	const { router } = renderRouteAtWithRouter(page);
+	const link = await screen.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: title },
+		ROUTE_RENDER_WAIT,
+	);
+	const address = new URL(link.href);
+	expect(address.pathname).toBe(page);
+	expect(decodeURIComponent(address.hash)).toBe(`#passage:${title}`);
+	await user.click(link);
+	await waitFor(() => expect(screen.queryByText("Buy a ticket.")).toBeNull());
+	await screen.findByText("Take the express.", {}, ROUTE_RENDER_WAIT);
+	await act(async () => router.history.back());
+	await screen.findByText("Buy a ticket.", {}, ROUTE_RENDER_WAIT);
+});
+
+it.each([
+	"private-name.ts:NEW:4",
+	"private-name.ts:OLD:0",
+	`private-name.ts:NEW:${"9".repeat(4000)}`,
+])("leaves an unknown or invalid file unavailable without echoing the fragment", async (anchor) => {
+	server.use(http.get(path, () => HttpResponse.json(detail)));
+	renderRouteAt(`${page}#file:${anchor}`);
+	await screen.findByText("Content unavailable", {}, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText(/private-name|Keep the last stop/u)).toBeNull();
+});
+
+it("marks only the description on arrival", async () => {
+	server.use(http.get(path, () => HttpResponse.json(detail)));
+	const targets: Element[] = [];
+	using scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+		this: Element,
+	) {
+		targets.push(this);
+	});
+	renderRouteAt(`${page}#at:DESCRIPTION:description`);
+	const body = await screen.findByText(detail.github.body, {}, ROUTE_RENDER_WAIT);
+	await waitFor(() => expect(targets.some((target) => target.contains(body))).toBe(true));
+	expect(scroll).toHaveBeenCalledWith({ block: "center" });
 });
 
 it("removes the previous title and all peers when access is refused", async () => {
@@ -181,6 +284,7 @@ it("removes a discussion when the reader can still open the item but no longer r
 		ts: threadTs,
 		sentAt: new Date("2026-10-19T12:00:00Z"),
 		author: "U123",
+		url: "https://trail.slack.com/archives/CRIDE/p1793373500123456",
 		reply: false,
 		edited: false,
 		text: "I can reproduce it offline.",
@@ -208,15 +312,16 @@ it("removes a discussion when the reader can still open the item but no longer r
 	const client = renderRouteAt(page);
 	await screen.findByText(message.text, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("860 bytes · png");
-	const discussion = screen.getByRole("heading", { name: "Current discussion" }).closest("section");
-	expect(discussion?.textContent).toContain("Ali");
-	expect(discussion?.textContent).not.toContain("U123");
+	const discussion = screen.getByRole("region", { name: "Thread messages" });
+	expect(discussion.textContent).toContain("Ali");
+	expect(within(discussion).getByRole("link").getAttribute("href")).toBe(message.url);
+	expect(discussion.textContent).not.toContain("U123");
 	server.use(http.get(path, () => HttpResponse.json({ ...current, discussion: null })));
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });
 	});
 	await waitFor(() => expect(screen.queryByText(message.text)).toBeNull());
-	expect(screen.queryByText("Current discussion")).toBeNull();
+	expect(screen.queryByRole("region", { name: "Thread messages" })).toBeNull();
 	expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(thread.title);
 });
 
@@ -298,6 +403,9 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	expect(screen.getByText("route.test.ts:37").closest("[id^=result-]")?.id).toBe(
 		`result-${resultId}`,
 	);
+	expect(
+		screen.getByText("The tests do not reload the route.").closest('[data-slot="code-block"]'),
+	).toBe(screen.getByText("route.test.ts:37").closest('[data-slot="code-block"]'));
 	screen.getByText("The pull request changed after this review.");
 	screen.getByText("Check the last stop after a reload.");
 	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));
@@ -321,6 +429,7 @@ it("takes the state of a linked issue from its own admitted work", async () => {
 				history: [],
 				relations: [],
 				github: {
+					discussions: { partial: false, threads: [] },
 					work: { ...detail.github.work, type: "ISSUE", state: "CLOSED", reference },
 					labels: [],
 				},
@@ -402,7 +511,8 @@ it("links a staff review to Reviews without requesting the author's personal res
 	const address = new URL(link.href);
 	expect(address.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(address.searchParams.get("view")).toBe("workspace");
-	screen.getByRole("heading", { name: "Review of Sam Rivera’s work" });
+	screen.getByRole("heading", { name: "Hephaestus review" });
+	screen.getByText(/Review of Sam Rivera’s work/u);
 	expect(screen.queryByText("Your latest review")).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	// Even a stray result from the personal response cannot change the audience.

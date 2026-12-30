@@ -92,11 +92,9 @@ public final class ActionTestSupport {
                 new SimpleMeterRegistry());
     }
 
-    /** Raises the restore barrier as a restore does, admitting the actions that the test-owned adapter decodes. */
-    public static Instant raiseBarrier(ApplicationContext context, ActionAdapter replacement) {
-        return context.getBean(RestoreBarrier.class)
-                .raise(ActionAdmission.of(adapters(context, replacement)))
-                .heldSince();
+    /** Raises the restore barrier as a restore does. */
+    public static Instant raiseBarrier(ApplicationContext context) {
+        return context.getBean(RestoreBarrier.class).raise().heldSince();
     }
 
     private static List<ActionAdapter> adapters(ApplicationContext context, ActionAdapter replacement) {
@@ -179,7 +177,7 @@ public final class ActionTestSupport {
     public static Optional<Function<ActionAdapter, ActionResult>> claim(
             ApplicationContext context, ActionExecutor executor, UUID id) {
         return context.getBean(ActionStore.class)
-                .claim(id, ActionExecutor.LEASE, admission(context))
+                .claim(id, ActionExecutor.LEASE)
                 .map(claim -> adapter -> executor.run(claim, adapter));
     }
 
@@ -315,9 +313,6 @@ public final class ActionTestSupport {
         context.getBean(RestoreCheckStore.class).stop(id, heldSince, owners(context));
     }
 
-    /** A payload that names no variant. */
-    public record Untyped() {}
-
     /** An adapter that carries out one kind with {@code execute} and decodes any payload. */
     public static ActionAdapter adapter(ActionKind kind, Function<ActionAttempt, ActionResult> execute) {
         return new ActionAdapter() {
@@ -335,11 +330,6 @@ public final class ActionTestSupport {
             @Override
             public CheckResult check(ActionCheck check) {
                 return new CheckResult.Unknown();
-            }
-
-            @Override
-            public ActionVariants variants() {
-                return ActionVariants.one(Untyped.class);
             }
 
             @Override
@@ -366,25 +356,15 @@ public final class ActionTestSupport {
                 .toList();
     }
 
-    /** Admits every kind with any payload, for a test of the outbox's own lifecycle. */
-    static ActionAdmission untyped() {
-        return ActionAdmission.of(adapters(attempt -> new ActionResult.Done(null)));
-    }
-
-    /** What the adapters of the context decode. */
-    static ActionAdmission admission(ApplicationContext context) {
-        return ActionAdmission.of(context.getBeansOfType(ActionAdapter.class).values());
-    }
-
     /** Ends one action that can no longer run, as the executor's reaper would; its kind's adapters learn of the end. */
     public static void endStale(ApplicationContext context, UUID id) {
-        context.getBean(ActionStore.class).endStale(id, admission(context), owners(context));
+        context.getBean(ActionStore.class).endStale(id, owners(context));
     }
 
     /** The domain rows of the context's adapters, as the executor asks for them. */
     static ActionOwners owners(ApplicationContext context) {
         var adapters = new HashMap<ActionKind, ActionAdapter>();
-        context.getBeansOfType(ActionAdapter.class).values().forEach(adapter -> adapters.put(adapter.kind(), adapter));
+        context.getBean(ActionKinds.class).adapters().forEach(adapter -> adapters.put(adapter.kind(), adapter));
         return new AdapterOwners(adapters);
     }
 

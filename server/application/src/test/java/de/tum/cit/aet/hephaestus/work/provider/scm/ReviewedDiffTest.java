@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 @Tag("unit")
 class ReviewedDiffTest {
+    private final ScmLinks links = new ScmLinks(ScmLabelFixtures.manifests());
     private static final String BEFORE = "first\nold\n" + "gap\n".repeat(12) + "last\n";
     private static final String AFTER = "first\nnew\n" + "gap\n".repeat(12) + "tail\n";
 
@@ -61,7 +64,7 @@ class ReviewedDiffTest {
                     .call();
             Files.writeString(directory.resolve("a"), "uncaptured");
             var changes = Objects.requireNonNull(
-                    ReviewedDiff.files(git.getRepository(), ProviderReference.UNAVAILABLE, before, after));
+                    ReviewedDiff.files(git.getRepository(), ProviderReference.UNAVAILABLE, before, after, links));
             assertThat(changes.partial()).isFalse();
             assertThat(changes.baseSha()).isEqualTo(before.name());
             assertThat(changes.headSha()).isEqualTo(after.name());
@@ -87,7 +90,7 @@ class ReviewedDiffTest {
         var git = mock(GitRepositoryManager.class);
         var authors = mock(ScmItemSourceAccess.class);
         var proof = mock(RepositoryReadAccess.class);
-        var diffs = new ReviewedDiff(git, authors, proof);
+        var diffs = new ReviewedDiff(git, authors, proof, links);
         var item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 7L, "GITHUB");
         var work = new ProviderReference.Origin("7", "GITHUB", "GitHub", null).tool("repo", false);
         var base = "b".repeat(40);

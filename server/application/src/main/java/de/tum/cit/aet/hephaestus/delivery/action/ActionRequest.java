@@ -79,6 +79,8 @@ public record ActionRequest(
         if (maxAttempts < 1) throw new IllegalArgumentException("An action needs at least one attempt");
         if (kind.hasOperation() != (operation != null))
             throw new IllegalArgumentException("Exactly a kind that has operations names one");
+        if (operation == FeedbackSendAction.EDIT || operation == FeedbackSendAction.READBACK)
+            throw new IllegalArgumentException("The comment operation has been retired");
         var scopeRule = kind.restoreScopeRule(wanted, operation);
         if (!scopeRule.accepts(restoreScope))
             throw new IllegalArgumentException(kind + " actions require restore scope " + scopeRule);

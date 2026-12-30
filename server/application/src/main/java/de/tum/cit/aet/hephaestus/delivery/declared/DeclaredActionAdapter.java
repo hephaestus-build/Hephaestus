@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Account;
@@ -92,11 +91,6 @@ final class DeclaredActionAdapter implements ActionAdapter {
     @Override
     public ActionKind kind() {
         return kind;
-    }
-
-    @Override
-    public ActionVariants variants() {
-        return ActionVariants.one(Payload.class);
     }
 
     @Override
@@ -200,7 +194,7 @@ final class DeclaredActionAdapter implements ActionAdapter {
 
     @Override
     public CheckResult check(ActionCheck check) {
-        Payload payload = mapper.treeToValue(check.payload(), Payload.class);
+        Payload payload = ActionCheck.decode(() -> mapper.treeToValue(check.payload(), Payload.class));
         var declared = catalog.find(payload.tool(), kind.name()).orElse(null);
         if (declared == null || !(declared.declaration().asked() instanceof Asked.BySession session))
             return new CheckResult.Unprovable("not-declared");

@@ -157,6 +157,7 @@ class RepositoryConnectionMigrationTest {
             INSERT INTO gitlab_item_retry(workspace_id,monitor_id,kind,iid,last_attempt_at)
             VALUES (981015,981015,'ISSUE',2,now()),(981014,981014,'ISSUE',2,now());
             """);
+        seedResults(owner);
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
                 var liquibase = new Liquibase(
                         "db/master.xml",
@@ -182,6 +183,37 @@ class RepositoryConnectionMigrationTest {
                 """);
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
         }
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT r.item_id || ':' || r.evidence_version || ':' || r.summary || ':' || p.summary || ':' || m.reason
+                FROM result r JOIN problem p ON (r.workspace_id,r.id)=(p.workspace_id,p.result_id)
+                JOIN result_mark m ON (r.workspace_id,r.id)=(m.workspace_id,m.result_id)
+                WHERE r.workspace_id=981002 AND r.person_account_id=981002 AND r.practice_id=981060 AND m.removed_at IS NULL
+                    AND r.recorded_at='2026-01-02T00:00:00Z' AND r.outcome='NOT_MET'
+                    AND ((r.item_id=981060 AND r.evidence->'citations'->0->>'quote'='quoted' AND p.basis IS NOT NULL)
+                        OR (r.item_id IN (981061,981062) AND r.explanation IS NULL AND r.facts IS NULL AND r.example IS NULL
+                            AND ((r.item_id=981061 AND r.evidence='{"citations":[{}]}')
+                                OR (r.item_id=981062 AND r.evidence IS NULL))
+                            AND p.explanation='' AND p.basis IS NULL AND p.next_step IS NULL
+                            AND p.citations='[{"sourceKind":"scm.pull-request.core"}]'))
+                ORDER BY r.item_id
+                """))
+                .containsExactly(
+                        "981060:1:Quoted text:Quoted text:Current decision",
+                        "981061:0:Erased text:Erased text:Current decision",
+                        "981062:0:Erased text:Erased text:Current decision");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT m.reason || ':' || m.removal_reason FROM result_mark m JOIN result r
+                ON (r.workspace_id,r.id)=(m.workspace_id,m.result_id) WHERE r.item_id=981061 AND m.removed_at IS NOT NULL
+                """)).containsExactly("Initial decision:Reconsidered");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT r.item_id || ':' || j.processing_status FROM review_job j JOIN review r
+                ON (r.workspace_id,r.id)=(j.workspace_id,j.review_id)
+                WHERE j.outcome='PROVIDER_UNAVAILABLE' AND j.status='COMPLETED'
+                  AND ((r.item_id=981060 AND j.output IS NOT NULL AND jsonb_exists(j.capture,'unreadIssues'))
+                    OR (r.item_id IN (981061,981062) AND j.output IS NULL AND j.capture='{"kept":true}'))
+                ORDER BY r.item_id
+                """))
+                .containsExactly("981060:DONE", "981061:PENDING", "981062:DONE");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT slack_team_id FROM slack_participant_consent WHERE workspace_id=981006 AND ingestion_opted_out
                 """)).containsExactly("TD");
@@ -369,5 +401,55 @@ class RepositoryConnectionMigrationTest {
                 """))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uk_monitor_path");
+    }
+
+    private static void seedResults(PostgreSQLTestContainer.TestDatabase owner) {
+        NativePracticeFixture.seed(owner, "result-parent.sql");
+        PracticeMigrationFixture.execute(owner, """
+            BEGIN;
+            INSERT INTO membership(workspace_id,account_id,role,role_source) VALUES (981002,981002,'MEMBER','PERSON');
+            INSERT INTO issue(issue_type,id,native_id,provider_id,repository_id,number,comments_count,is_locked)
+            OVERRIDING SYSTEM VALUE SELECT 'PULL_REQUEST',n,n,981002,981002,n,0,false FROM generate_series(981060,981062) n;
+            INSERT INTO item(id,workspace_id,kind,parent_id,source_id,source_provider_id,source_native_id) VALUES
+                (981060,981002,'scm.pull_request',981002,981060,981002,981060),
+                (981061,981002,'scm.pull_request',981002,981061,981001,981061),
+                (981062,981002,'scm.pull_request',981002,981062,981001,981062);
+            INSERT INTO practice(id,workspace_id,slug,kind,current_version_id,feedback_mode)
+            VALUES(981060,981002,'description','scm.pull_request',981060,'AUTOMATIC');
+            INSERT INTO practice_version(id,workspace_id,practice_id,number,definition)
+            SELECT 981060,981002,981060,1,definition FROM practice_version WHERE id=978005;
+            INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,status,ordered_at,version_kind,audience)
+            SELECT gen_random_uuid(),workspace_id,id,kind,'ITEM','v1','REQUEST','QUEUED',now(),'ITEM_REVISION','PERSONAL'
+            FROM item WHERE id IN (981060,981061,981062);
+            INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+            SELECT id,workspace_id,981060,981060,'READY','ITEM' FROM review WHERE item_id IN (981060,981061,981062);
+            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,stop_reason,ended_at)
+            SELECT id,workspace_id,'REVIEW','BATCH','review:'||id,'ENDED','COMPLETED',now()
+            FROM review WHERE item_id IN (981060,981061,981062);
+            INSERT INTO review_job(id,review_id,workspace_id,status,processing_status,input,config_snapshot,
+                trace_id,submitted_at,run_id,completed_at,capture,output,outcome)
+            SELECT id,id,workspace_id,'COMPLETED',CASE WHEN item_id=981061 THEN 'PENDING' ELSE 'DONE' END,
+                '{}','{}',repeat('f',32),now(),id,now(),'{"unreadIssues":["quoted"],"kept":true}',
+                '{"text":"quoted"}','PROVIDER_UNAVAILABLE'
+            FROM review WHERE item_id IN (981060,981061,981062);
+            INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_kind,item_version,job_id)
+            SELECT id,workspace_id,981060,item_id,item_kind,item_version,id FROM review WHERE item_id IN (981060,981061,981062);
+            INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_version,
+                person_account_id,outcome,summary,explanation,evidence,facts,recorded_at,source_kinds)
+            SELECT gen_random_uuid(),workspace_id,id,981060,981060,item_id,item_kind,item_version,
+                981002,'NOT_MET','Quoted text','Explain it','{"citations":[{"quote":"quoted"}]}','{}','2026-01-02T00:00:00Z',
+                CASE WHEN item_id=981062 THEN ARRAY['scm.pull-request.core'] END
+            FROM review WHERE item_id IN (981060,981061,981062);
+            INSERT INTO problem(id,workspace_id,result_id,position,severity,summary,explanation,citations,basis,next_step)
+            SELECT gen_random_uuid(),workspace_id,id,1,'MINOR','Quoted text','Explain it',
+                '[{"sourceKind":"scm.pull-request.core","quote":"quoted"}]','{}','Write a description'
+            FROM result WHERE item_id IN (981060,981061,981062);
+            INSERT INTO result_mark(id,workspace_id,result_id,reason,removed_at,removal_reason)
+            SELECT gen_random_uuid(),workspace_id,id,'Initial decision',now(),'Reconsidered'
+            FROM result WHERE item_id=981061;
+            INSERT INTO result_mark(id,workspace_id,result_id,reason)
+            SELECT gen_random_uuid(),workspace_id,id,'Current decision' FROM result WHERE item_id IN (981060,981061,981062);
+            COMMIT;
+            """);
     }
 }

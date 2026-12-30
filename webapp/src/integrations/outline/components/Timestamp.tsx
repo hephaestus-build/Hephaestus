@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime, formatTime, timeAgo } from "@/lib/dates";
+import { formatDate, formatTime, timeAgo } from "@/lib/dates";
 
 export function relativeTime(at: Date, now: number) {
 	const label = timeAgo(at, now);
@@ -18,15 +18,17 @@ export function Timestamp({
 	now: number;
 	format?: "short" | "long" | "absolute";
 }) {
+	// The exact minute stays on hover. Seconds are noise there.
+	const exact = `${formatDate(at)}, ${formatTime(at)}`;
 	let label = relativeTime(at, now);
 	if (format === "absolute") {
-		label = `${formatDate(at)}, ${formatTime(at)}`;
+		label = exact;
 	}
 	if (format === "long") {
 		label = timeAgo(at, now);
 	}
 	return (
-		<time dateTime={at.toISOString()} title={formatDateTime(at)}>
+		<time dateTime={at.toISOString()} title={exact}>
 			{label}
 		</time>
 	);

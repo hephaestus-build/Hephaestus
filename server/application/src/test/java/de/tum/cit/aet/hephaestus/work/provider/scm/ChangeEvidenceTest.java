@@ -21,8 +21,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
@@ -61,8 +64,17 @@ class ChangeEvidenceTest {
     private final PullRequestContentSource comments = mock();
     private final ScmCaptureConsent consent = mock();
     private final JsonMapper json = new JsonMapper();
-    private final ChangeEvidence evidence =
-            new ChangeEvidence(store, access, authors, references, providers, diffs, comments, consent, json);
+    private final ChangeEvidence evidence = new ChangeEvidence(
+            store,
+            access,
+            authors,
+            references,
+            providers,
+            diffs,
+            comments,
+            consent,
+            json,
+            new ScmLinks(ScmLabelFixtures.manifests()));
     private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, 7L, "GITHUB");
     private final EvidenceReader.Request header =
             new EvidenceReader.Request(item, 8, "earlier", null, Map.of(), null, false);
@@ -85,7 +97,8 @@ class ChangeEvidenceTest {
 
     @BeforeEach
     void authorize() {
-        when(access.proof(1, 7, 5, 8)).thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
+        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any()))
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
         when(page.onConnection(7L)).thenReturn(page);
         when(references.page(1)).thenReturn(page);
         when(page.repository(6, 5, "repo", null)).thenReturn(place);
@@ -122,14 +135,14 @@ class ChangeEvidenceTest {
                 true,
                 notes,
                 Instant.EPOCH);
-        when(store.work(eq(1L), eq(2L), eq(7L), eq(tool), any(), any(), any(), anyBoolean()))
+        when(store.work(eq(1L), eq(2L), eq(7L), eq(tool), eq(ScmItemAccess.KINDS), anyBoolean()))
                 .thenReturn(Optional.of(row));
     }
 
     @Test
     void shouldRejectMissingRepositoryProofAndAmbiguousPlace() {
         work("NONE", HEAD);
-        when(access.proof(1, 7, 5, 8))
+        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any()))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
@@ -141,8 +154,9 @@ class ChangeEvidenceTest {
     @Test
     void shouldNotBorrowProofFromAnotherImport() {
         work("NONE", HEAD);
-        when(access.proof(1, 7, 5, 8)).thenReturn(Optional.empty());
-        when(access.proof(1, 9, 5, 8)).thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "9")));
+        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any())).thenReturn(Optional.empty());
+        when(access.proof(eq(1L), eq(9L), eq(5L), eq(8L), any()))
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "9")));
         when(access.confirmedForAll(eq(1L), eq(List.of(5L)), any())).thenReturn(Set.of(5L));
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(references, comments, diffs);

@@ -39,38 +39,6 @@ public class WorkspaceSettingsService {
                 new WorkspaceAuditSnapshots.PasskeyPolicySnapshot(required)));
     }
 
-    @Transactional
-    public Workspace updatePublicActivity(Long workspaceId, PublicActivityChoice choice) {
-        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
-        // A page that is off has no choices, so publishing again starts from "not listed" and "not named".
-        boolean published =
-                choice.enabled() != null ? choice.enabled() : Boolean.TRUE.equals(workspace.getPublicActivityEnabled());
-        Boolean publicActivityEnabled = published;
-        boolean searchEngines = published
-                && (choice.allowSearchEngines() != null
-                        ? choice.allowSearchEngines()
-                        : workspace.isPublicActivitySearchEngines());
-        boolean withoutAccount = published
-                && (choice.contributorsWithoutAccount() != null
-                        ? choice.contributorsWithoutAccount()
-                        : workspace.isPublicActivityContributorsWithoutAccount());
-        var beforeVis = new WorkspaceAuditSnapshots.VisibilitySnapshot(
-                workspace.getPublicActivityEnabled(),
-                workspace.isPublicActivitySearchEngines(),
-                workspace.isPublicActivityContributorsWithoutAccount());
-        workspace.setPublicActivityEnabled(publicActivityEnabled);
-        workspace.setPublicActivitySearchEngines(searchEngines);
-        workspace.setPublicActivityContributorsWithoutAccount(withoutAccount);
-        configAudit.record(ConfigAuditEntry.updated(
-                ConfigAuditEntityType.WORKSPACE_VISIBILITY,
-                workspaceId,
-                workspaceId,
-                beforeVis,
-                new WorkspaceAuditSnapshots.VisibilitySnapshot(publicActivityEnabled, searchEngines, withoutAccount)));
-        log.info("Updated public activity: workspaceId={}, enabled={}", workspaceId, publicActivityEnabled);
-        return workspaceRepository.save(workspace);
-    }
-
     /**
      * Turn practice reviews and their triggers on or off.
      * Null fields in the request DTO are ignored (PATCH semantics).

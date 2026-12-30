@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
@@ -85,6 +86,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     private static final Long PROVIDER_ID = 2L;
     private static final long RAW_APPROVER_ID = 11111L;
     private static final long ENTITY_APPROVER_ID = 300L;
+
+    @Mock
+    private WorkActors actors;
 
     @Mock
     private GitLabUserService gitLabUserService;
@@ -149,7 +153,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 labelRepository,
                 eventPublisher,
                 new GitLabItemIdentity(new SimpleMeterRegistry()),
-                mock(DeletedItems.class));
+                mock(DeletedItems.class),
+                actors);
 
         gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(PROVIDER_ID);
@@ -443,7 +448,15 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null);
             return new GitLabMergeRequestEventDTO(
-                    "merge_request", "merge_request", createUser(), createProject(), attrs, List.of(), null, null);
+                    "merge_request",
+                    "merge_request",
+                    createUser(),
+                    createProject(),
+                    attrs,
+                    List.of(),
+                    null,
+                    null,
+                    null);
         }
 
         @Test
@@ -701,6 +714,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     attrs,
                     List.of(new GitLabWebhookLabel(101L, "feature", "#0075ca")),
                     null,
+                    null,
                     null);
 
             PullRequest result = processor.processMerged(event, createContext());
@@ -793,6 +807,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     attrs,
                     List.of(new GitLabWebhookLabel(101L, "feature", "#0075ca")),
                     null,
+                    null,
                     null);
 
             PullRequest result = processor.processApproved(event, createContext());
@@ -875,7 +890,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null,
                     null);
             GitLabMergeRequestEventDTO event = new GitLabMergeRequestEventDTO(
-                    "merge_request", "merge_request", createUser(), createProject(), attrs, null, null, null);
+                    "merge_request", "merge_request", createUser(), createProject(), attrs, null, null, null, null);
 
             PullRequest result = processor.process(event, createContext());
 
@@ -2587,6 +2602,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 attrs,
                 List.of(new GitLabWebhookLabel(101L, "feature", "#0075ca")),
                 null,
+                null,
                 null);
     }
 
@@ -2615,7 +2631,15 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 null,
                 null);
         return new GitLabMergeRequestEventDTO(
-                "merge_request", "confidential_merge_request", createUser(), createProject(), attrs, null, null, null);
+                "merge_request",
+                "confidential_merge_request",
+                createUser(),
+                createProject(),
+                attrs,
+                null,
+                null,
+                null,
+                null);
     }
 
     private GitLabMergeRequestEventDTO createApprovalEvent(String action, String state) {
@@ -2654,6 +2678,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 createProject(),
                 attrs,
                 List.of(new GitLabWebhookLabel(101L, "feature", "#0075ca")),
+                null,
                 null,
                 null);
     }

@@ -14,13 +14,11 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
-import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspacePublicActivityRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -135,56 +133,6 @@ public class WorkspaceController {
     public ResponseEntity<Void> purgeWorkspace(WorkspaceContext workspaceContext) {
         boolean purged = workspaceLifecycleService.purgeWorkspace(workspaceContext, CurrentAccount.requireId());
         return (purged ? ResponseEntity.noContent() : ResponseEntity.accepted()).build();
-    }
-
-    public record PublicActivityWorkspaceSettingsDTO(
-            @Schema(requiredMode = RequiredMode.REQUIRED) boolean enabled,
-            @Schema(requiredMode = RequiredMode.REQUIRED) boolean allowSearchEngines,
-
-            @Schema(
-                    requiredMode = RequiredMode.REQUIRED,
-                    description = "Whether the page names contributors who have no account that chose to show."
-                            + " Otherwise it only counts them.")
-            boolean contributorsWithoutAccount) {
-        static PublicActivityWorkspaceSettingsDTO from(Workspace workspace) {
-            return new PublicActivityWorkspaceSettingsDTO(
-                    Boolean.TRUE.equals(workspace.getPublicActivityEnabled()),
-                    workspace.isPublicActivitySearchEngines(),
-                    workspace.isPublicActivityContributorsWithoutAccount());
-        }
-    }
-
-    @GetMapping("/public-activity")
-    @RequireAtLeastWorkspaceAdmin
-    @Operation(
-            operationId = "getWorkspacePublicActivitySettings",
-            summary = "Get public activity and search indexing settings")
-    public PublicActivityWorkspaceSettingsDTO getWorkspacePublicActivitySettings(WorkspaceContext workspaceContext) {
-        var workspace =
-                workspaceService.getWorkspaceBySlug(workspaceContext.slug()).orElseThrow();
-        return PublicActivityWorkspaceSettingsDTO.from(workspace);
-    }
-
-    @PatchMapping("/public-activity")
-    @Operation(
-            summary = "Change the supplied public activity settings",
-            description = "Omitted or null fields stay unchanged. Turning the page off resets search indexing and"
-                    + " the choice to name contributors without an account.")
-    @ApiResponse(
-            responseCode = "200",
-            description = "Workspace updated",
-            content = @Content(schema = @Schema(implementation = PublicActivityWorkspaceSettingsDTO.class)))
-    @RequireAtLeastWorkspaceAdmin
-    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
-    public ResponseEntity<PublicActivityWorkspaceSettingsDTO> updatePublicActivity(
-            WorkspaceContext workspaceContext, @Valid @RequestBody UpdateWorkspacePublicActivityRequestDTO request) {
-        Workspace workspace = workspaceService.updatePublicActivity(
-                workspaceContext,
-                new PublicActivityChoice(
-                        request.publicActivityEnabled(),
-                        request.allowSearchEngines(),
-                        request.contributorsWithoutAccount()));
-        return ResponseEntity.ok(PublicActivityWorkspaceSettingsDTO.from(workspace));
     }
 
     @PatchMapping("/features")

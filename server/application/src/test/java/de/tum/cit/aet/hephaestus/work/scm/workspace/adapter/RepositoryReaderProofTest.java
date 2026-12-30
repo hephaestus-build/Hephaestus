@@ -54,7 +54,7 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         when(row.getConnectionId()).thenReturn(7L);
         when(row.getProviderId()).thenReturn(4L);
         when(confirmations.availableMonitors(1))
-                .thenReturn(List.of(new AvailableMonitor(5L, 3L, false, 7L, 1L, null, NOW.minusSeconds(12))));
+                .thenReturn(List.of(new AvailableMonitor(5L, 3L, false, 7L, 1L, null, NOW.minusSeconds(12), false)));
     }
 
     @Test
@@ -62,15 +62,15 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         when(row.getPublicOnProvider()).thenReturn(true);
         var observed = NOW.minusSeconds(42);
         when(confirmations.availableMonitors(1))
-                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 1, observed, null)));
+                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 1, observed, null, false)));
         var grant = access.proof(1, 7, 2, 6).orElseThrow();
         assertThat(grant.expiresAt()).isEqualTo(NOW.plusSeconds(18));
         assertThat(access.proof(1, 8, 2, 6)).isEmpty();
         when(confirmations.availableMonitors(1))
-                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 2, observed, null)));
+                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 2, observed, null, false)));
         assertThat(access.proof(1, 7, 2, 6).orElseThrow().dependency()).isNotEqualTo(grant.dependency());
         when(confirmations.availableMonitors(1))
-                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 2, NOW.minusSeconds(60), null)));
+                .thenReturn(List.of(new AvailableMonitor(5, 3, true, 7, 2, NOW.minusSeconds(60), null, false)));
         assertThat(access.proof(1, 7, 2, 6)).isEmpty();
         verifyNoInteractions(identities, providers, collaborators);
     }

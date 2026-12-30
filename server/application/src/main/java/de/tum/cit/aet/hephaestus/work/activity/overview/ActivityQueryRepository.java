@@ -29,7 +29,15 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                 SELECT 1 FROM RepositoryToMonitor m, Repository r
                 WHERE r.id = e.repositoryId AND EXISTS (SELECT 1 FROM User u WHERE u.id = e.actorId AND u.providerId = r.providerId)
                   AND m.workspaceId = e.workspaceId AND m.connectionId = e.connectionId
-                  AND m.id IN :#{#scope.monitorIds()}
+                  AND ((m.id IN :#{#scope.issueMonitors()} AND (e.targetType = 'issue'
+                          OR (e.targetType = 'issue_comment' AND type(issueTarget) = Issue)))
+                    OR (m.id IN :#{#scope.changeMonitors()} AND (e.targetType IN ('pull_request', 'review', 'review_comment')
+                          OR (e.targetType = 'issue_comment' AND type(issueTarget) = PullRequest)))
+                    OR (m.id IN :#{#scope.issueMonitors()} AND m.id IN :#{#scope.changeMonitors()}))
+                  AND (e.targetType <> 'review_comment' OR m.id IN :#{#scope.gitLabMonitors()}
+                      OR EXISTS (SELECT 1 FROM PullRequestReview linked WHERE linked.id=codeComment.review.id
+                          AND linked.pullRequest.id=codeComment.pullRequest.id AND linked.providerId=codeComment.providerId
+                          AND linked.state NOT IN ('PENDING','UNKNOWN')))
                   AND m.nameWithOwner = r.nameWithOwner
                   AND monitor_covers_repository(m.workspaceId, m.connectionId, m.nativeId, m.providerId, r.nativeId, r.providerId) = true
             )

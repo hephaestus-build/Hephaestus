@@ -112,6 +112,28 @@ query GetPullRequestByNumber($owner: String!, $name: String!, $number: Int!) {
                 ...ActorFields
             }
 
+            # Who closed it, and who asked for the reviews
+            timelineItems(last: 20, itemTypes: [CLOSED_EVENT, REVIEW_REQUESTED_EVENT]) {
+                nodes {
+                    __typename
+                    ... on ClosedEvent {
+                        createdAt
+                        actor {
+                            ...ActorFields
+                        }
+                    }
+                    ... on ReviewRequestedEvent {
+                        createdAt
+                        actor {
+                            ...ActorFields
+                        }
+                        requestedReviewer {
+                            ...RequestedReviewerFields
+                        }
+                    }
+                }
+            }
+
             # Assignees
             assignees(first: 20) {
                 totalCount

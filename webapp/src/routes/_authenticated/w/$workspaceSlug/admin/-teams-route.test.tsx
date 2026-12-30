@@ -3,7 +3,12 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
 import { beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { exampleWireReference } from "@/stories/integrations/test-data";
+import {
+	exampleReference,
+	exampleTeam,
+	exampleWireReference,
+} from "@/stories/integrations/test-data";
+import { toWire } from "@/test/to-wire";
 
 import { getAllTeamsQueryKey, getWorkspaceQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RepositoryInfo, TeamInfo } from "@/api/types.gen";
@@ -58,20 +63,24 @@ interface AcmeState {
 
 function team(id: number, name: string, overrides: Partial<Wire<TeamInfo>> = {}): Wire<TeamInfo> {
 	return {
-		id,
-		reference: exampleWireReference({
-			kind: "team",
-			provider: "GITHUB",
-			id: String(id),
-			title: name,
-		}),
-		slug: name.toLowerCase().replaceAll(" ", "-"),
-		hidden: false,
-		labels: [],
-		members: [],
-		membershipCount: 0,
-		repoPermissionCount: 0,
-		repositories: [],
+		...toWire(
+			exampleTeam({
+				id,
+				reference: exampleReference({
+					kind: "team",
+					provider: "GITHUB",
+					id: String(id),
+					title: name,
+				}),
+				slug: name.toLowerCase().replaceAll(" ", "-"),
+				hidden: false,
+				labels: [],
+				members: [],
+				membershipCount: 0,
+				repoPermissionCount: 0,
+				repositories: [],
+			}),
+		),
 		...overrides,
 	};
 }

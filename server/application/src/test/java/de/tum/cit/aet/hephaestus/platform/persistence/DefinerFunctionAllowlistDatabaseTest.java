@@ -42,7 +42,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.captured_version_facts(workspace bigint, works bigint[], versions uuid[], row_lock text)",
             "public.card_command_keys(feedback_ids uuid[])",
             "public.card_command_export(command_keys jsonb)",
-            "public.delete_board_feedback_of_source()",
             "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
             "public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[])",
             "public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[],"
@@ -80,7 +79,6 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.erase_repository_readers(identities jsonb)",
             "public.connection_webhook_holders(p_target text, p_native_id text)",
             "public.connection_webhook_recorded()",
-            "public.end_mentoring_plan_names()",
             "public.erase_person_mentoring_plans()",
             "public.maintain_auth_event_partitions()",
             "public.mentoring_due_work(work_kind text, max_age_seconds bigint, scope_workspace_id bigint,"

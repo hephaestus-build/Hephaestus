@@ -373,7 +373,7 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     private RestoreChecks raiseBarrier() {
-        ActionTestSupport.raiseBarrier(context, adapter);
+        ActionTestSupport.raiseBarrier(context);
         return ActionTestSupport.restoreChecksWith(context, adapter);
     }
 

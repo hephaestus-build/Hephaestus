@@ -71,11 +71,6 @@ class RestoreChecksTest extends BaseUnitTest {
             public void ended(ActionEnded ended) {}
 
             @Override
-            public ActionVariants variants() {
-                return ActionVariants.none();
-            }
-
-            @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
             }

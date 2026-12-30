@@ -4,6 +4,7 @@
         allowedDependencies = {
             "accounts::access",
             "accounts::audited",
+            "accounts::auth-dto",
             "accounts::auth-spi",
             "accounts::people",
             "accounts::auth-types",

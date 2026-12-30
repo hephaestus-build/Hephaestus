@@ -174,7 +174,7 @@ const pairs = [
 	},
 	{
 		id: "BA-08",
-		label: "Public activity · Project filter",
+		label: "Work · Project filter",
 		before: "Repository · atlas/web",
 		after: (
 			<Sentence
@@ -183,7 +183,7 @@ const pairs = [
 			/>
 		),
 		reason:
-			"GitLab calls this a project. Use the public source and filter key to keep equal paths separate.",
+			"GitLab calls this a project. Use the source and filter key to keep equal paths separate.",
 	},
 	{
 		id: "BA-09",

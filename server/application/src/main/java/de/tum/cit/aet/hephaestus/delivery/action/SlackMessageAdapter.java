@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** One delivery path for answers, notices and channel announcements. Each stored kind keeps its own payload. */
-public record SlackMessageAdapter(ActionKind kind, Owner owner, ActionVariants variants)
+public record SlackMessageAdapter(ActionKind kind, Owner owner)
         implements ActionAdapter, RestoreFollowUp {
     /**
      * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its key in its metadata, so an attempt

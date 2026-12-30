@@ -595,7 +595,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                 .filter(each -> each.kind().name().equals(StampIntegration.STAMP.value()))
                 .findFirst()
                 .orElseThrow();
-        ActionTestSupport.raiseBarrier(context, adapter);
+        ActionTestSupport.raiseBarrier(context);
         try {
             ActionTestSupport.restoreChecksWith(context, adapter).runDue();
         } finally {

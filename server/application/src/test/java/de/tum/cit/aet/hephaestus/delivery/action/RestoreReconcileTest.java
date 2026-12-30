@@ -55,7 +55,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -117,12 +116,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     private final List<UUID> executed = new CopyOnWriteArrayList<>();
     private final List<String> seenDeliveryKeys = new CopyOnWriteArrayList<>();
 
-    /** The variant of this build. A row whose key ends in another one belongs to a newer build. */
-    private enum Variant {
+    /** The target of a check that has follow-up data. */
+    private record ReadTarget(String target) implements RestoreFollowUp.Data {}
+
+    private enum StoredChoice {
         KNOWN
     }
-
-    private record ReadTarget(String target) implements RestoreFollowUp.Data {}
 
     private final class Scripted implements ActionAdapter, RestoreFollowUp {
         private final ActionKind kind;
@@ -138,11 +137,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
         @Override
         public void holdOwner(ActionRef action) {}
-
-        @Override
-        public ActionVariants variants() {
-            return ActionVariants.keySuffix(List.of(Variant.KNOWN));
-        }
 
         @Override
         public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
@@ -166,6 +160,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         @Override
         public CheckResult check(ActionCheck check) {
             seenDeliveryKeys.add(check.deliveryKey());
+            if (check.payload().has("choice"))
+                ActionCheck.decode(() -> mapper.treeToValue(check.payload().get("choice"), StoredChoice.class));
             CheckResult result = script.get(check.payload().path("n").asString());
             if (result == null) throw new IllegalStateException("provider unreadable");
             return result;
@@ -197,10 +193,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .toList();
     }
 
-    private ActionAdmission admission() {
-        return ActionAdmission.of(adapters());
-    }
-
     private RestoreChecks restoreChecks() {
         return new RestoreChecks(checks, mapper, adapters(), new SimpleMeterRegistry());
     }
@@ -212,7 +204,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */
     private void raise(List<UUID> ours) {
-        barrier.raise(admission());
+        barrier.raise();
         jdbc.update(
                 "UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
                         + " WHERE restore_outcome = 'PENDING' AND NOT (CAST(id AS text) = ANY (string_to_array(?, ',')))",
@@ -235,8 +227,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         script.put("absent", new CheckResult.Absent());
         raise(List.of(found, absent));
 
-        assertThat(store.claim(16, LEASE, admission())).isEmpty();
-        assertThat(store.claim(found, LEASE, admission())).isEmpty();
+        assertThat(store.claim(16, LEASE)).isEmpty();
+        assertThat(store.claim(found, LEASE)).isEmpty();
         assertThatThrownBy(() -> store.start(request(IssueActions.KIND, "lane:" + UUID.randomUUID(), "x"), LEASE))
                 .isInstanceOf(SendingHeldException.class);
         assertThat(barrier.isUp()).isTrue();
@@ -329,8 +321,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", id);
         raise(List.of(id));
 
-        assertThat(store.findStale(1000, admission())).doesNotContain(id);
-        assertThat(store.endStale(id, admission(), ended -> {})).isEmpty();
+        assertThat(store.findStale(1000)).doesNotContain(id);
+        assertThat(store.endStale(id, ended -> {})).isEmpty();
         Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
         assertThat(withdrawal).isEqualTo(Withdrawal.MAY_HAVE_BEEN_SENT);
         Optional<LaneAction> newest = transactions.execute(status -> store.newestInLane(WORKSPACE, lane));
@@ -345,12 +337,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         String checked = "lane:" + UUID.randomUUID();
         String repeated = "lane:" + UUID.randomUUID();
         UUID absent = enqueueIn(workspace(), FeedbackSendAction.POST, checked, "absent");
-        UUID edit = enqueueIn(workspace(), FeedbackSendAction.EDIT, repeated, "edit");
+        UUID removal = enqueueIn(workspace(), FeedbackSendAction.RETRACT, repeated, "removal");
         script.put("absent", new CheckResult.Absent());
-        raise(List.of(absent, edit));
+        raise(List.of(absent, removal));
         restoreChecks().runDue();
         assertThat(row(absent)).containsEntry("restore_outcome", "ABSENT");
-        assertThat(row(edit)).containsEntry("restore_outcome", "REPEATS");
+        assertThat(row(removal)).containsEntry("restore_outcome", "REPEATS");
 
         for (String lane : List.of(checked, repeated)) {
             Withdrawal withdrawal = transactions.execute(status -> actions.withdraw(WORKSPACE, lane));
@@ -358,7 +350,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         }
 
         assertThat(row(absent)).containsEntry("state", "CANCELLED");
-        assertThat(row(edit)).containsEntry("state", "CANCELLED");
+        assertThat(row(removal)).containsEntry("state", "CANCELLED");
     }
 
     /** Nothing can have been sent for it, so it holds no lift, and it ends as withdrawn after the lift. */
@@ -375,8 +367,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("restore_outcome", null);
         assertThat(checks.lift()).isTrue();
         jdbc.update("UPDATE agent_action SET leased_until = now() - interval '1 second' WHERE id = ?", id);
-        assertThat(store.findStale(1000, admission())).contains(id);
-        store.endStale(id, admission(), ended -> {});
+        assertThat(store.findStale(1000)).contains(id);
+        store.endStale(id, ended -> {});
         assertThat(row(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "WITHDRAWN");
     }
 
@@ -431,7 +423,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 id);
         script.put("found", new CheckResult.Found(null));
 
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
         restoreChecks().runDue();
 
         assertThat(row(id)).containsEntry("state", "DONE").containsEntry("restore_outcome", "FOUND");
@@ -445,7 +437,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "found");
 
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING");
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
         script.put("found", new CheckResult.Found("already-posted"));
         restoreChecks().runDue();
         assertThat(row(id)).containsEntry("state", "DONE").containsEntry("readback_ref", "already-posted");
@@ -470,8 +462,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "SLACK_POST, SOURCE_TIME, true,",
         "SLACK_CONSENT, SOURCE_TIME, false,",
         "WORK_COMMENT, TARGET, false, POST",
-        "WORK_COMMENT, TARGET, false, READBACK",
-        "WORK_COMMENT, NOT_NEEDED, false, EDIT",
         "WORK_COMMENT, NOT_NEEDED, false, RETRACT",
         "WORK_THREAD, NOT_NEEDED, false,",
         "SLACK_JOIN, NOT_NEEDED, false,",
@@ -554,7 +544,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         var request = scopedRequest(
                 SlackMessageAdapter.NOTICE, workspace(), new RestoreScope.SourceTime(Instant.EPOCH), "absent", null);
         UUID id = actions.enqueue(request);
-        var claim = store.claim(id, LEASE, admission()).orElseThrow();
+        var claim = store.claim(id, LEASE).orElseThrow();
         store.settle(claim, new ActionResult.Failed(ActionStopReason.REJECTED), ended -> {});
         assertThat(row(id)).containsEntry("restore_outcome", null);
         raise(List.of());
@@ -563,12 +553,12 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .contains(id);
 
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("restore_outcome", "PENDING");
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
         assertThat(checks.lift()).as("the barrier waits for the check").isFalse();
         script.put("absent", new CheckResult.Absent());
         restoreChecks().run(claimCheck(id));
         assertThat(checks.lift()).isTrue();
-        assertThat(store.claim(id, LEASE, admission())).isPresent();
+        assertThat(store.claim(id, LEASE)).isPresent();
     }
 
     @Test
@@ -644,7 +634,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         script.put("target", new CheckResult.Absent());
 
         restoreChecks().run(claim);
-        store.endStale(id, admission(), ends::add);
+        store.endStale(id, ends::add);
 
         assertThat(row(id)).containsEntry("state", "CANCELLED").containsEntry("stop_reason", "RESTORE_HELD");
     }
@@ -790,11 +780,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             public void holdOwner(ActionRef action) {}
 
             @Override
-            public ActionVariants variants() {
-                return scripted.variants();
-            }
-
-            @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
             }
@@ -883,7 +868,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(barrier.isUp()).isFalse();
 
         var meters = new SimpleMeterRegistry();
-        var sampler = new ActionBacklogSampler(repository, new ActionUncertainty(repository), adapters(), meters);
+        var sampler = new ActionBacklogSampler(
+                repository, new ActionUncertainty(repository), context.getBean(ActionKinds.class), meters);
         sampler.sample();
 
         assertThat(meters.get(CoreMetrics.RESTORE_CHECK_OLDEST_PENDING_SECONDS)
@@ -892,17 +878,14 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .isBetween(25_200.0, 25_260.0);
     }
 
-    /** An edit writes the same words again, and a second removal finds nothing. No check reads the provider for them. */
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackSendAction.class,
-            names = {"EDIT", "RETRACT"})
-    void shouldRepeatAnEditAndARemovalOnlyAfterTheLift(FeedbackSendAction operation) {
-        UUID id = enqueueIn(workspace(), operation, "lane:" + UUID.randomUUID(), "repeats");
+    /** A second removal finds nothing, so it needs no provider check. */
+    @Test
+    void shouldRepeatARemovalOnlyAfterTheLift() {
+        UUID id = enqueueIn(workspace(), FeedbackSendAction.RETRACT, "lane:" + UUID.randomUUID(), "repeats");
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("restore_outcome", "REPEATS");
-        assertThat(store.claim(16, LEASE, admission())).isEmpty();
+        assertThat(store.claim(16, LEASE)).isEmpty();
 
         restoreChecks().runDue();
         assertThat(row(id)).as("no check decides it").containsEntry("restore_outcome", "REPEATS");
@@ -942,23 +925,6 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 RestoreScope.NotNeeded.INSTANCE,
                 Wanted.GONE,
                 null);
-    }
-
-    @Test
-    void shouldListAnActionThatThisBuildCannotDecodeWithoutHoldingTheLift() {
-        // A newer build's variant, which this build's adapter does not declare.
-        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
-                IssueActions.KIND,
-                null,
-                "lane:" + UUID.randomUUID(),
-                "restore:" + UUID.randomUUID() + ":NEWER",
-                payload("found"),
-                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
-        raise(List.of(id));
-
-        assertThat(row(id)).containsEntry("restore_outcome", "NOT_DECODED");
-        restoreChecks().runDue();
-        assertThat(barrier.isUp()).isFalse();
     }
 
     @Test
@@ -1037,7 +1003,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         raise(List.of(id));
 
         assertThat(row(id)).containsEntry("state", "EXECUTING").containsEntry("restore_outcome", "PENDING");
-        assertThat(checks.claim(RestoreChecks.SLOTS, RestoreChecks.LEASE, admission()))
+        assertThat(checks.claim(RestoreChecks.SLOTS, RestoreChecks.LEASE))
                 .noneMatch(claim -> claim.id().equals(id));
         restoreChecks().runDue();
         assertThat(row(id)).containsEntry("restore_outcome", "PENDING").containsEntry("checks", 0);
@@ -1055,7 +1021,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         restoreChecks().runDue();
         assertThat(barrier.isUp()).isFalse();
         assertThat(row(id)).containsEntry("checks", 0);
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
         assertThat(ends).filteredOn(ended -> ended.id().equals(id)).hasSize(1);
     }
 
@@ -1134,14 +1100,14 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 .containsEntry("state", waiting)
                 .containsEntry("restore_outcome", "ABSENT")
                 .containsEntry("checks", 1);
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
         assertThat(checks.lift()).isTrue();
 
         String lane = jdbc.queryForObject("SELECT lane_key FROM agent_action WHERE id = ?", String.class, id);
         var next = ActionTestSupport.claim(jdbc, Objects.requireNonNull(lane)).orElseThrow();
         assertThat(next.writeStarted()).isEqualTo(marked);
         executor().run(next);
-        assertThat(store.claim(id, LEASE, admission())).isEmpty();
+        assertThat(store.claim(id, LEASE)).isEmpty();
         assertThat(row(id))
                 .containsEntry("state", "DONE")
                 .containsEntry("stop_reason", "COMPLETED")
@@ -1306,7 +1272,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     /** Takes the action under a fresh lease, as an attempt that runs when the barrier rises. */
     private ActionStore.Claim claimNow(UUID id) {
         jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE id = ?", id);
-        return store.claim(id, LEASE, admission()).orElseThrow();
+        return store.claim(id, LEASE).orElseThrow();
     }
 
     private UUID enqueueScoped(@Nullable Long workspaceId, RestoreScope scope, String n) {
@@ -1347,7 +1313,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private RestoreCheckStore.CheckClaim claimCheck(UUID id) {
-        return checks.claim(RestoreChecks.SLOTS, RestoreChecks.LEASE, admission()).stream()
+        return checks.claim(RestoreChecks.SLOTS, RestoreChecks.LEASE).stream()
                 .filter(claim -> claim.id().equals(id))
                 .findFirst()
                 .orElseThrow();
@@ -1376,6 +1342,39 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 new ActionRequest.Options(null, 3, null, null, fixtureScope(operation), operation)));
     }
 
+    @Test
+    void shouldEndAnUnreadableCheckAndSendItsValidNeighbourAfterTheLift() {
+        var payload = JsonNodeFactory.instance.objectNode().put("choice", "RETIRED_VALUE");
+        var unreadable = actions.enqueue(ActionRequest.keyedByIdempotency(
+                IssueActions.KIND,
+                null,
+                "unreadable:" + UUID.randomUUID(),
+                "unreadable:" + UUID.randomUUID(),
+                payload,
+                new ActionRequest.Options(null, 3, null, null, fixtureScope(IssueActions.KIND))));
+        var valid = actions.enqueue(request(IssueActions.KIND, "valid:" + UUID.randomUUID(), "absent"));
+        script.put("absent", new CheckResult.Absent());
+        raise(List.of(unreadable, valid));
+
+        var worker = restoreChecks();
+        var claimed = checks.claim(RestoreChecks.SLOTS, RestoreChecks.LEASE);
+        worker.run(claimed.stream()
+                .filter(claim -> claim.id().equals(unreadable))
+                .findFirst()
+                .orElseThrow());
+        assertThat(row(unreadable))
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", CheckResult.UNREADABLE_CONTENT)
+                .containsEntry("attempts", 0);
+        worker.run(claimed.stream()
+                .filter(claim -> claim.id().equals(valid))
+                .findFirst()
+                .orElseThrow());
+        assertThat(checks.lift()).isTrue();
+        runNow(valid);
+        assertThat(executed).contains(valid).doesNotContain(unreadable);
+    }
+
     private ActionRequest request(ActionKind kind, String lane, String n) {
         return ActionRequest.keyedByIdempotency(
                 kind,
@@ -1392,7 +1391,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     /** Carries out one action now, as the executor would, so that no row of another test runs. */
     private void runNow(UUID id) {
-        executor().run(store.claim(id, LEASE, admission()).orElseThrow());
+        executor().run(store.claim(id, LEASE).orElseThrow());
     }
 
     private long workspace() {

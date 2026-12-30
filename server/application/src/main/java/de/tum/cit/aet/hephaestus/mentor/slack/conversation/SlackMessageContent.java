@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -111,12 +110,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     record FoundReply(UUID questionId, String teamId, String channelId) implements RestoreFollowUp.Data {}
 
     SlackMessageAdapter adapter(ActionKind kind) {
-        Class<?> payload;
-        if (kind.equals(SlackMessageAdapter.POST)) payload = ConversationSlackReplies.Payload.class;
-        else if (kind.equals(SlackMessageAdapter.NOTICE)) payload = SlackNotice.class;
-        else if (kind.equals(SlackMessageAdapter.CONSENT)) payload = SlackConsentAnnouncement.class;
-        else throw new IllegalArgumentException(kind.name());
-        return new SlackMessageAdapter(kind, this, ActionVariants.one(payload));
+        return new SlackMessageAdapter(kind, this);
     }
 
     @Override
@@ -385,7 +379,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private CheckResult checkReply(ActionCheck check) {
         // The delivery key belongs to the recorded route, even if the developer has since moved to
         // another DM.
-        var payload = replies.payload(check.payload());
+        var payload = ActionCheck.decode(() -> replies.payload(check.payload()));
         var route = payload.reply();
         if (route == null) return new CheckResult.Unknown();
         var result = checkHistory(
@@ -403,7 +397,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
         var recipient = check.nativeRecipient();
         String team = recipient == null ? null : recipient.teamId();
         if (team == null) return new CheckResult.Unknown();
-        var notice = mapper.treeToValue(check.payload(), SlackNotice.class);
+        var notice = ActionCheck.decode(() -> mapper.treeToValue(check.payload(), SlackNotice.class));
         return checkHistory(
                 check,
                 team,
@@ -413,7 +407,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     }
 
     private CheckResult checkAnnouncement(ActionCheck check) {
-        var request = mapper.treeToValue(check.payload(), SlackConsentAnnouncement.class);
+        var request = ActionCheck.decode(() -> mapper.treeToValue(check.payload(), SlackConsentAnnouncement.class));
         var outdated = new AtomicBoolean();
         var result = checkHistory(
                 check,

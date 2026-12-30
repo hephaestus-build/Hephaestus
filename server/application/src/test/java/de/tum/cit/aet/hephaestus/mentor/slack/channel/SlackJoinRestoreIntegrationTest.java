@@ -115,7 +115,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 RestoreScope.NotNeeded.INSTANCE));
-        ActionTestSupport.raiseBarrier(context, adapter());
+        ActionTestSupport.raiseBarrier(context);
         // Only this test's join stays pending.
         jdbc.update(
                 "UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL"
