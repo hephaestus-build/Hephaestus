@@ -414,7 +414,8 @@ it("links a staff review to Reviews without requesting the author's personal res
 	const address = new URL(link.href);
 	expect(address.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(address.searchParams.get("view")).toBe("workspace");
-	screen.getByRole("heading", { name: "Review of Sam Rivera’s work" });
+	screen.getByRole("heading", { name: "Hephaestus review" });
+	screen.getByText(/Review of Sam Rivera’s work/u);
 	expect(screen.queryByText("Your latest review")).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	// Even a stray result from the personal response cannot change the audience.
