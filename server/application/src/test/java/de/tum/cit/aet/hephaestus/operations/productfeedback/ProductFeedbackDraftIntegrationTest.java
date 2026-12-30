@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -22,9 +23,9 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftCallFixture;
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftFixture;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.ReportDraftRuns;
 import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts.Subject;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FeedbackDTOs.FeedbackRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -65,7 +67,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     private ReportDraftRuns runs;
 
     @Autowired
-    private ReportDraftFixture.Transport runtime;
+    private RuntimeClient runtime;
 
     @Autowired
     private ProductFeedbackDestinationRepository destinationRows;
@@ -116,7 +118,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
     @BeforeEach
     void setUp() {
-        runtime.reset();
+        reset(runtime);
         BudgetFixtures.installation(jdbc, null);
         var connection = connections.save(LlmCatalogTestFixtures.connection("draft-" + System.nanoTime()));
         model = models.save(LlmCatalogTestFixtures.model(connection, "draft-" + System.nanoTime(), "draft-upstream"));
@@ -162,7 +164,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(mine(report).draftDeadline())
                 .isBetween(started.plus(DraftingService.EXPIRY).minusSeconds(5), started.plus(DraftingService.EXPIRY));
         var stored = filings.findById(report).orElseThrow();
-        verify(runtime.client())
+        verify(runtime)
                 .startText(
                         eq(subject(report).key()),
                         eq(DraftPrompt.SYSTEM),
@@ -197,7 +199,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(filing.getInputTokens()).isEqualTo(10);
         assertThat(filing.getOutputTokens()).isEqualTo(2);
         assertThat(mine(report).draftDeadline()).isNull();
-        verify(runtime.client(), atLeastOnce()).eraseText(subject(report).key());
+        verify(runtime, atLeastOnce()).eraseText(subject(report).key());
     }
 
     @Test
@@ -224,12 +226,12 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
                 "UPDATE product_feedback_filing SET file_disclosed=false WHERE feedback_id IN (?,?)",
                 report,
                 unstarted);
-        runtime.reset();
+        reset(runtime);
 
         runs.start(new ReportDraftRuns.Start(subject(unstarted)));
         assertThatThrownBy(() -> call(report).open()).hasMessage("denied");
 
-        verify(runtime.client(), never()).startText(anyString(), anyString(), anyString(), any());
+        verify(runtime, never()).startText(anyString(), anyString(), anyString(), any());
         for (UUID withheld : List.of(report, unstarted)) {
             var filing = filings.findById(withheld).orElseThrow();
             assertThat(filing.getState()).isEqualTo(FilingState.ANSWERED);
@@ -296,7 +298,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var filing = filings.findById(report).orElseThrow();
         assertThat(filing.getState()).isEqualTo(FilingState.ANSWERED);
         assertThat(filing.getAnswer()).isNull();
-        verify(runtime.client(), atLeastOnce()).eraseText(subject(report).key());
+        verify(runtime, atLeastOnce()).eraseText(subject(report).key());
     }
 
     @Test
@@ -309,7 +311,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var filing = filings.findById(report).orElseThrow();
         assertThat(filing.getState()).isEqualTo(FilingState.STOPPED);
         assertThat(filing.getAnswer()).isNull();
-        verify(runtime.client(), atLeastOnce()).eraseText(subject(report).key());
+        verify(runtime, atLeastOnce()).eraseText(subject(report).key());
     }
 
     @Test
@@ -331,8 +333,8 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(counter.count()).isEqualTo(before + 1);
         assertThat(filings.findById(report).orElseThrow().getState()).isEqualTo(FilingState.ANSWERED);
         assertThat(filings.findById(current).orElseThrow().getState()).isEqualTo(FilingState.DRAFT_QUEUED);
-        verify(runtime.client(), atLeastOnce()).eraseText(subject(report).key());
-        verify(runtime.client(), never()).eraseText(subject(current).key());
+        verify(runtime, atLeastOnce()).eraseText(subject(report).key());
+        verify(runtime, never()).eraseText(subject(current).key());
     }
 
     @Test
@@ -388,8 +390,8 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     @ValueSource(strings = {"conflict", "gone"})
     void shouldAcceptARepeatedStart(String reason) {
         UUID report = report();
-        doReturn(ReportDraftFixture.refusal(reason))
-                .when(runtime.client())
+        doReturn(SharedTestDoubles.runtimeRefusal(reason))
+                .when(runtime)
                 .startText(anyString(), anyString(), anyString(), any());
 
         AopTestUtils.<ReportDraftRuns>getTargetObject(runs).start(new ReportDraftRuns.Start(subject(report)));
@@ -400,10 +402,10 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
     @Test
     void shouldRepeatAStartOrAnEraseThatTheRuntimeDidNotConfirm() {
         UUID report = report();
-        doReturn(ReportDraftFixture.refusal("invalid"))
-                .when(runtime.client())
+        doReturn(SharedTestDoubles.runtimeRefusal("invalid"))
+                .when(runtime)
                 .startText(anyString(), anyString(), anyString(), any());
-        doReturn(ReportDraftFixture.state("running")).when(runtime.client()).eraseText(anyString());
+        doReturn(SharedTestDoubles.runtimeState("running")).when(runtime).eraseText(anyString());
 
         // The listeners run on another thread; their own object throws to the caller.
         ReportDraftRuns listeners = AopTestUtils.getTargetObject(runs);
@@ -420,7 +422,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
 
         transactions.executeWithoutResult(status -> deletion.selected(List.of(report)));
 
-        verify(runtime.client()).eraseText(subject(report).key());
+        verify(runtime).eraseText(subject(report).key());
         assertThat(usage(call)).containsEntry("call_state", "SETTLED").doesNotContainEntry("source_id", report);
         assertThatThrownBy(() -> call(report).send(call)).hasMessage("denied");
     }
@@ -447,7 +449,7 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         assertThat(met).isEqualTo(new MeetingTransactions.Outcome<>(true, true, !deleteFirst));
         assertThat(filings.findById(report)).isEmpty();
         assertThat(calls(report)).isZero();
-        verify(runtime.client(), atLeastOnce()).eraseText(subject(report).key());
+        verify(runtime, atLeastOnce()).eraseText(subject(report).key());
     }
 
     private static Subject subject(UUID report) {

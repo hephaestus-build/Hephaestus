@@ -76,6 +76,12 @@ hephaestus:
     # Tests run background work by calling it, so no scheduler or claimer races them (ConditionalOnBackgroundWork).
     background-work:
         enabled: false
+    # The test server has an agent runtime, as the server that ships. Nothing listens at the address: a call that
+    # no test double takes is refused at once. Port 0 gives the listener for the calls of the runtime a free port.
+    runtime:
+        url: http://127.0.0.1:1
+        token: test-runtime-credential-that-is-not-real
+        port: 0
     conversation-loop:
         secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     consent:
