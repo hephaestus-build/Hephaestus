@@ -50,13 +50,6 @@ public class ReviewStartService implements ReviewStart {
         return review.start(clock.instant());
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void requeue(long workspaceId, UUID reviewId) {
-        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        review.requeue();
-    }
-
     // A person's request stays. Only a newer waiting occasion with changed readable sources replaces an event review.
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -83,16 +76,6 @@ public class ReviewStartService implements ReviewStart {
                 .toList();
         if (newer.isEmpty() || membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return null;
         return closure.replace(review, kind.orElseThrow(), newer, clock.instant());
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public @Nullable ReviewStopReason stopReason(long workspaceId, UUID reviewId) {
-        return reviews.lockByIdAndWorkspaceId(reviewId, workspaceId)
-                .map(review -> review.getStatus() == ReviewStatus.CANCELLED
-                        ? review.getStopReason()
-                        : review.isCancelRequested() ? ReviewStopReason.CANCELLED : null)
-                .orElse(null);
     }
 
     private @Nullable ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId) {

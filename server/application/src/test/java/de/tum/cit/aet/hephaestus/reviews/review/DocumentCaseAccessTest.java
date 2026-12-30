@@ -37,7 +37,7 @@ class DocumentCaseAccessTest {
                 admins,
                 mock(),
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-                new PracticeTrialProperties(Duration.ofDays(1), 1));
+                new PracticeTrialProperties(Duration.ofDays(1)));
         var deps = new CaseAccess.Dependencies(
                 1L,
                 DocumentEvents.DOCUMENT.value(),
