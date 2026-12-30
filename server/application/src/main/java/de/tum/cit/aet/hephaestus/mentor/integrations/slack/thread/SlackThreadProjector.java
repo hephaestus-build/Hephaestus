@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -134,7 +135,8 @@ public class SlackThreadProjector implements ThreadProjection {
     }
 
     /** A thread the audience participates in — the key pair used to fetch its messages. */
-    private record ThreadKey(String channelId, @Nullable String channelName, String threadTs, long messageCount) {}
+    private record ThreadKey(
+            String channelId, @Nullable String channelName, String threadTs, long messageCount, long id) {}
 
     /**
      * Build the thread-grouped conversation payload for one audience within one workspace. Pure read; the caller
@@ -142,9 +144,10 @@ public class SlackThreadProjector implements ThreadProjection {
      *
      * @param workspaceId     the workspace to scope every query to (explicit predicate)
      * @param audienceAccountId the requesting developer's account id for the participant consent check
+     * @param readable          the threads that the developer can open now
      */
     @Override
-    public ObjectNode buildPayload(long workspaceId, long audienceAccountId) {
+    public ObjectNode buildPayload(long workspaceId, long audienceAccountId, Set<Long> readable) {
         ObjectNode root = objectMapper.createObjectNode();
 
         // Prompt-injection quarantine: mark the whole payload as untrusted, attacker-controlled DATA.
@@ -175,7 +178,10 @@ public class SlackThreadProjector implements ThreadProjection {
                             + " conversations are unknown, not none.");
 
         List<ThreadKey> found = findParticipatingThreads(workspaceId, grant, audienceAccountId);
-        List<ThreadKey> threads = found.subList(0, Math.min(found.size(), MAX_THREADS));
+        List<ThreadKey> threads = found.stream()
+                .limit(MAX_THREADS)
+                .filter(thread -> readable.contains(thread.id()))
+                .toList();
         ArrayNode conversations = root.putArray("conversations");
         for (ThreadKey key : threads) {
             ObjectNode conv = conversations.addObject();
@@ -209,9 +215,22 @@ public class SlackThreadProjector implements ThreadProjection {
         root.put("omittedThreads", left);
         boolean shortened = !conversations.isEmpty() && !fits(root);
         if (shortened) fitLastThread(root, (ObjectNode) conversations.get(0));
-        // Older threads past the cap were left out as well: the file never reads as all of them.
-        root.put("truncated", left > 0 || shortened || found.size() > MAX_THREADS);
+        // Threads past the cap or closed to the developer were left out as well: the file never reads as all of them.
+        root.put("truncated", left > 0 || shortened || found.size() > threads.size());
         return root;
+    }
+
+    @Override
+    public List<Long> participated(long workspaceId, long audienceAccountId) {
+        return connections
+                .findUse(workspaceId)
+                .allowed()
+                .filter(grant -> !grant.teamId().isBlank())
+                .map(grant -> findParticipatingThreads(workspaceId, grant, audienceAccountId).stream()
+                        .limit(MAX_THREADS)
+                        .map(ThreadKey::id)
+                        .toList())
+                .orElse(List.of());
     }
 
     private List<String> linkedSubjects(long audienceAccountId, String team) {
@@ -311,7 +330,7 @@ public class SlackThreadProjector implements ThreadProjection {
 
         ArrayNode messages = root.putArray("messages");
         boolean truncated =
-                appendThreadMessages(workspaceId, teamId, new ThreadKey(channelId, null, threadTs, 0), messages);
+                appendThreadMessages(workspaceId, teamId, new ThreadKey(channelId, null, threadTs, 0, 0), messages);
         root.put("messageCount", messages.size());
         root.put("truncated", truncated || startedBeforeHistoryGap(workspaceId, teamId, channelId, threadTs));
         return root;
@@ -363,7 +382,12 @@ public class SlackThreadProjector implements ThreadProjection {
                 workspaceId, grant.connection().connectionId(), grant.teamId(), audienceAccountId, MAX_THREADS + 1);
         List<ThreadKey> keys = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
-            keys.add(new ThreadKey((String) row[0], (String) row[1], (String) row[2], ((Number) row[3]).longValue()));
+            keys.add(new ThreadKey(
+                    (String) row[0],
+                    (String) row[1],
+                    (String) row[2],
+                    ((Number) row[3]).longValue(),
+                    ((Number) row[4]).longValue()));
         }
         return keys;
     }

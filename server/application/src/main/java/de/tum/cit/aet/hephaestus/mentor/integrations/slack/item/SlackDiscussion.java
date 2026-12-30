@@ -178,7 +178,7 @@ class SlackDiscussion implements ThreadDiscussion {
                     || !source.permits(item, purpose)
                     || !messages.fitsEvidenceWindow(
                             ws, team.teamId(), thread.getSlackChannelId(), thread.getSlackThreadTs())
-                    || !threads.references(ws, connection, reader, team.teamId(), List.of(id))
+                    || !threads.whole(ws, connection, team.teamId(), List.of(id))
                             .contains(id)) return null;
             var token = team.connection();
             String key = new CanonicalDigest()
