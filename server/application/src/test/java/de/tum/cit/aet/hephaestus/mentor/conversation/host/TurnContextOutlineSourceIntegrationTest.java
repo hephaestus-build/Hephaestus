@@ -214,7 +214,9 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         doAnswer(call -> {
                     Object built = call.callRealMethod();
                     retention.tombstone(
-                            outlineAccess.access(workspace.getId()).orElseThrow(),
+                            outlineAccess
+                                    .access(workspace.getId(), connection.getId())
+                                    .orElseThrow(),
                             document.getDocumentId(),
                             Instant.now(),
                             null,
@@ -254,7 +256,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.access(workspace.getId()).orElseThrow(),
+                outlineAccess.access(workspace.getId(), connection.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,
@@ -282,7 +284,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         for (OutlineDocument document : removed)
             retention.tombstone(
-                    outlineAccess.access(workspace.getId()).orElseThrow(),
+                    outlineAccess.access(workspace.getId(), connection.getId()).orElseThrow(),
                     document.getDocumentId(),
                     Instant.now(),
                     null,
@@ -338,7 +340,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.access(workspace.getId()).orElseThrow(),
+                outlineAccess.access(workspace.getId(), connection.getId()).orElseThrow(),
                 document.getDocumentId(),
                 Instant.now(),
                 null,

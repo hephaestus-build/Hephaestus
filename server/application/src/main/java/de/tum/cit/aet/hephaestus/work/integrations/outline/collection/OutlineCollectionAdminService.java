@@ -41,15 +41,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Admin control plane for the mirrored-collection registry. Owns every repository touch for the
  * collection admin surface (the controller stays thin per the {@code controllersDoNotAccessRepositories}
- * arch rule) and resolves the workspace's ACTIVE Outline connection up front so every operation 404s
- * cleanly when the integration is not connected.
+ * arch rule) and resolves the ACTIVE Outline connection up front so every operation 404s
+ * cleanly when it ended or belongs to another workspace.
  *
  * <p>Deliberately not transactional around live Outline calls so no pooled connection is held across
  * the wire.
@@ -77,17 +79,27 @@ public class OutlineCollectionAdminService {
 
     private final PrivacyJournal journal;
 
-    private Access require(long workspaceId) {
-        return access.access(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
+    private Access require(long workspaceId, long connectionId) {
+        return access.access(workspaceId, connectionId)
+                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(connectionId)));
+    }
+
+    /** For an address that names no connection. It must not choose one of several. */
+    public long onlyConnection(long workspaceId) {
+        var active = access.active(workspaceId);
+        if (active.isEmpty()) throw new EntityNotFoundException("Outline connection", Long.toString(workspaceId));
+        if (active.size() > 1)
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This workspace has several Outline connections. Choose one of them.");
+        return active.getFirst().connectionId();
     }
 
     /** Whether a registration created the row (201) or hit an existing one (idempotent 200). */
     public record RegistrationOutcome(boolean created, OutlineCollectionDTO collection) {}
 
     /** The registered collections of the workspace's install, ordered by registration time. */
-    public List<OutlineCollectionDTO> listCollections(long workspaceId) {
-        Access grant = require(workspaceId);
+    public List<OutlineCollectionDTO> listCollections(long workspaceId, long connectionId) {
+        Access grant = require(workspaceId, connectionId);
         Map<String, Long> liveCounts = liveCountsByCollection(grant);
         return registeredRows(grant).stream()
                 .map(row -> OutlineCollectionDTO.from(row, liveCounts.getOrDefault(row.getCollectionId(), 0L)))
@@ -98,8 +110,8 @@ public class OutlineCollectionAdminService {
      * Live proxy to {@code collections.list}: every collection the token can see, flagged with whether it is
      * already mirrored. Doubles as the connectivity probe — unreachable surfaces as 502, throttled as 503.
      */
-    public List<OutlineCollectionCandidateDTO> listCandidates(long workspaceId) {
-        Access grant = require(workspaceId);
+    public List<OutlineCollectionCandidateDTO> listCandidates(long workspaceId, long connectionId) {
+        Access grant = require(workspaceId, connectionId);
         Set<String> mirrored = registeredRows(grant).stream()
                 .map(OutlineCollection::getCollectionId)
                 .collect(Collectors.toSet());
@@ -118,8 +130,8 @@ public class OutlineCollectionAdminService {
      * {@link UnknownOutlineCollectionException}, 422), its catalog fields are captured server-side,
      * the row lands {@code ENABLED + PENDING}, and a sync of the waiting collections is asked for.
      */
-    public RegistrationOutcome register(long workspaceId, String collectionId) {
-        Access grant = require(workspaceId);
+    public RegistrationOutcome register(long workspaceId, long connectionId, String collectionId) {
+        Access grant = require(workspaceId, connectionId);
         Optional<OutlineCollection> existing = collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
                 workspaceId, grant.connectionId(), collectionId);
         if (existing.isPresent()) {
@@ -160,8 +172,9 @@ public class OutlineCollectionAdminService {
      * committed. A collection that Outline deleted has no way back
      * ({@link UnknownOutlineCollectionException}, 422).
      */
-    public OutlineCollectionDTO updateState(long workspaceId, String collectionId, MirrorState targetState) {
-        Access grant = require(workspaceId);
+    public OutlineCollectionDTO updateState(
+            long workspaceId, long connectionId, String collectionId, MirrorState targetState) {
+        Access grant = require(workspaceId, connectionId);
         StateChange change =
                 Objects.requireNonNull(transactions.execute(status -> changeState(grant, collectionId, targetState)));
         if (change.resumed()) requestRead(grant);
@@ -200,8 +213,8 @@ public class OutlineCollectionAdminService {
      * the database; nothing is tombstoned or retained.
      */
     @Transactional
-    public void delete(long workspaceId, String collectionId) {
-        Access grant = require(workspaceId);
+    public void delete(long workspaceId, long connectionId, String collectionId) {
+        Access grant = require(workspaceId, connectionId);
         Map<String, Object> target = Map.of(
                 "workspaceId",
                 workspaceId,
