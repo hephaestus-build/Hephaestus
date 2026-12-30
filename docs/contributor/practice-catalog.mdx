@@ -26,7 +26,7 @@ The same definition shape serves both admin consoles.
 Neither console inserts scope-specific fields into shared definition components.
 
 A definition contains reviewOn, appliesWhen, about, reads, reviewedBy, criteria, script, scan, lineNotes and guidance.
-Reads retains its source contract and source requirements.
+The `reads` and `scan.reads` fields list the sources and the required capture quality for each one.
 Reviewed by retains the human explanation and limits.
 About can be null when no developer is judged.
 The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns applicability checks and capture refusal behavior.
@@ -105,9 +105,7 @@ The review digest includes the name, `guidance.whyItMatters`, applicability, Abo
 The agent reads the name and the reason with the criteria.
 The digest excludes the rest of the guidance, reviewOn, lineNotes and group organization.
 A scheduling change changes the full definition but not what the same evidence establishes.
-The digest covers the source contract that the reads pin. [Compatible earlier versions](./item-source-contract.mdx#compatible-earlier-versions) says when a new version keeps that pin.
-
-The digest of any other definition starts with `v7:`.
+A new [source contract](./item-source-contract.mdx) leaves the practice definition and its digest unchanged.
 
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.

@@ -143,7 +143,7 @@ class ExportRunnerTest extends BaseUnitTest {
 
         @Override
         public Map<String, Policy> stores() {
-            return Map.of(owner.name(), new Policy(true, false, false, false));
+            return Map.of(owner.name(), new Policy(true, false, false));
         }
 
         @Override

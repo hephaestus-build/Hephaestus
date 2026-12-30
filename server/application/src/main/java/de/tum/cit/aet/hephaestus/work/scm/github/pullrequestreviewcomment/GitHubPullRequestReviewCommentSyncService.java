@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
@@ -9,8 +10,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -340,6 +339,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -719,8 +719,6 @@ public class GitHubPullRequestReviewCommentSyncService {
             // comparing its partial count against the full reviewThreads.totalCount is meaningless.
             // Early stops are already logged at their break sites above.
             read = SyncResult.ofListRead(hasNextPage, rateLimited, 0);
-        } catch (InstallationNotFoundException | ConnectionEndedException e) {
-            throw e;
         } catch (FieldAccessException e) {
             if (isNotFoundError(e.getResponse(), "repository.pullRequest")) {
                 log.debug(
@@ -737,6 +735,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                 read = SyncResult.completedWithWarnings(0);
             }
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             switch (classification.category()) {
                 case RATE_LIMITED ->

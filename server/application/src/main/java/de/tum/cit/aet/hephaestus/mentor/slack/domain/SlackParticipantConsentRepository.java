@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +23,9 @@ public interface SlackParticipantConsentRepository
      * closed.
      */
     boolean existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(Long workspaceId, String slackUserId);
+
+    /** The people who opted out in a workspace, the latest first. */
+    List<SlackParticipantConsent> findByWorkspaceIdAndIngestionOptedOutTrueOrderByDecidedAtDesc(Long workspaceId);
 
     boolean existsByWorkspaceIdAndSlackUserIdAndDecidedAtAndIngestionOptedOutTrue(
             Long workspaceId, String slackUserId, Instant decidedAt);

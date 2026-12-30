@@ -178,6 +178,8 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
         when(clients.forScope(eq(1L), any())).thenThrow(new InstallationNotFoundException(42L));
 
         assertNothingRead();
+        assertThatThrownBy(() -> reader().read(1L, "acme/web", SHA, runs -> {}, true))
+                .isInstanceOf(InstallationNotFoundException.class);
     }
 
     @ParameterizedTest

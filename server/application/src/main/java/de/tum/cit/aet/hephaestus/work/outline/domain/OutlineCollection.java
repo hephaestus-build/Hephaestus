@@ -66,8 +66,8 @@ public class OutlineCollection {
     /**
      * Optimistic-lock guard. The admin PATCH (state ENABLED/PAUSED) and a sync pass's bookkeeping write can
      * race the SAME row — a registration or PAUSED→ENABLED resume kicks a sync off the request thread — and
-     * a full-column save from the loser would otherwise clobber the winner's field. The sync side logs and
-     * skips a lost race; the next pass reconciles the row regardless.
+     * a full-column save from the loser would otherwise clobber the winner's field. A catalog write that loses
+     * its retry stops the pass because it may withdraw access.
      */
     @Version
     @ColumnDefault("0")
@@ -104,6 +104,7 @@ public class OutlineCollection {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 16)
+    @Setter(AccessLevel.NONE)
     private MirrorState state = MirrorState.ENABLED;
 
     @Enumerated(EnumType.STRING)
@@ -145,5 +146,31 @@ public class OutlineCollection {
 
     public boolean isEnabled() {
         return state == MirrorState.ENABLED;
+    }
+
+    public void setState(MirrorState state) {
+        if (this.state != state) withdrawTeamAccess();
+        this.state = state;
+    }
+
+    public void withdrawTeamAccess() {
+        readers.withdrawTeamAccess();
+    }
+
+    /** Removing and selecting the same collection again creates a new registration with its own generation. */
+    public record Selection(long registrationId, String collectionId, long generation) {}
+
+    public Selection selection() {
+        return new Selection(id, collectionId, readers.getProofGeneration());
+    }
+
+    /** A complete catalog gives no permission for a hidden, archived or deleted collection. */
+    public void recordTeamAccess(Selection selection, Instant requestedAt, @Nullable String permission) {
+        if (!isEnabled() || selection.registrationId() != id || !collectionId.equals(selection.collectionId())) return;
+        if ("read".equals(permission) || "read_write".equals(permission)) {
+            readers.confirmedOpenToTeam(selection.generation(), requestedAt);
+        } else {
+            withdrawTeamAccess();
+        }
     }
 }

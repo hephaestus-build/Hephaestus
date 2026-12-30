@@ -1,6 +1,7 @@
-query GetProjectMergeRequests($fullPath: ID!, $first: Int!, $after: String, $updatedAfter: Time) {
+query GetProjectMergeRequests($fullPath: ID!, $first: Int!, $after: String, $updatedAfter: Time, $iids: [String!]) {
     project(fullPath: $fullPath) {
-        mergeRequests(first: $first, after: $after, updatedAfter: $updatedAfter, sort: UPDATED_DESC) {
+        id
+        mergeRequests(iids: $iids, first: $first, after: $after, updatedAfter: $updatedAfter, sort: UPDATED_DESC) {
             count
             pageInfo {
                 hasNextPage

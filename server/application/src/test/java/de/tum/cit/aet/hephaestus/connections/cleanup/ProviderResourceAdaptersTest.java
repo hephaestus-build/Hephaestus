@@ -40,11 +40,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
@@ -347,12 +347,11 @@ class ProviderResourceAdaptersTest {
                 "old",
                 ProviderResource.fingerprint(oldUrl));
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
-                .thenReturn(
-                        List.of(new OutlineWebhookSubscription().id("old").url("https://receiver.example.test/new")));
+                .thenReturn(List.of(new Subscription("old", null, "https://receiver.example.test/new", null)));
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.DIFFERENT_OWNER);
         verify(client, never()).deleteWebhookSubscription(anyString(), anyString(), anyString());
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
-                .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(oldUrl)));
+                .thenReturn(List.of(new Subscription("old", null, oldUrl, null)));
         when(client.deleteWebhookSubscription(target.origin(), TOKEN.token(), "old"))
                 .thenReturn(false, true);
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
@@ -379,7 +378,7 @@ class ProviderResourceAdaptersTest {
                         set,
                         set.hooks().getFirst());
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
-                .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(url)));
+                .thenReturn(List.of(new Subscription("old", null, url, null)));
 
         assertThat(ProviderResource.fingerprint(url).equals(target.ownershipHash()))
                 .isEqualTo(recorded);
@@ -388,13 +387,13 @@ class ProviderResourceAdaptersTest {
 
         installation.confirmMove();
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
-                .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(url + "-of-another-owner")));
+                .thenReturn(List.of(new Subscription("old", null, url + "-of-another-owner", null)));
         assertThat(adapter.remove(target, OWNERS, () -> true)).isEqualTo(Removal.DIFFERENT_OWNER);
         verify(client, never()).deleteWebhookSubscription(anyString(), anyString(), anyString());
 
         // Without a recorded hash, the route proves the owner, although its address is the old one.
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
-                .thenReturn(List.of(new OutlineWebhookSubscription().id("old").url(url)));
+                .thenReturn(List.of(new Subscription("old", null, url, null)));
         installation.hold();
         assertThat(adapter.remove(target, OWNERS, installation::providerChangesAllowed))
                 .as("the permit answers a hold, so the claim can be taken back")
@@ -445,18 +444,17 @@ class ProviderResourceAdaptersTest {
                 ProviderResource.fingerprint(url));
         when(client.listWebhookSubscriptions(registration.origin(), TOKEN.token()))
                 .thenReturn(List.of(
-                        new OutlineWebhookSubscription()
-                                .id("owned")
-                                .name("Hephaestus documentation sync [marker-1]")
-                                .url(url),
-                        new OutlineWebhookSubscription()
-                                .id("fresh")
-                                .name("Hephaestus documentation sync [marker-2]")
-                                .url("https://receiver.example.test/fresh"),
-                        new OutlineWebhookSubscription()
-                                .id("foreign")
-                                .name("Hephaestus documentation sync [marker-1]")
-                                .url("https://foreign.example.test/hook")));
+                        new Subscription("owned", "Hephaestus documentation sync [marker-1]", url, null),
+                        new Subscription(
+                                "fresh",
+                                "Hephaestus documentation sync [marker-2]",
+                                "https://receiver.example.test/fresh",
+                                null),
+                        new Subscription(
+                                "foreign",
+                                "Hephaestus documentation sync [marker-1]",
+                                "https://foreign.example.test/hook",
+                                null)));
         assertThat(adapter.discoverRegistration(registration, OWNERS))
                 .isInstanceOfSatisfying(
                         Discovery.Found.class,

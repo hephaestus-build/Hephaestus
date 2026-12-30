@@ -67,12 +67,14 @@ Some interfaces need more than their name:
 - **Active Connections.** For GitHub and GitLab, `ActiveConnections` gives the tool, account, address, start time, problems and numbers that a write compares.
   For every tool, its `findActiveId` gives only the number of the active connection.
   A caller that keeps this number asks `ConnectionLocks.shareActive` before each write. The connection then stays active until the caller commits.
-  For Outline, `ActiveConnections.DocumentServers` identifies the active source of the local documents.
-  `ActiveConnections.DocumentRequests` gives Work the team, address and connection number for a call.
-  Work gives this grant to `OutlineContentClient`. Only the adapter reads the key for the call.
   `RecordedConnections` also finds ended connections.
   For every tool, its `EndedConnections` tells the work after an end if the connection is still in the life that ended, and when its data is erased.
-  Its `DocumentHistory` identifies the servers that documents came from, for export and erasure, even when the operator disables Outline.
+  For Outline, Work asks the adapter which servers supplied the stored documents.
+  Export and erasure can still identify these servers when the operator disables Outline.
+  Work needs a grant for a call. It names the team, server, connection and the versions of the connection and key.
+  The adapter checks this grant before each request. Only the adapter reads the key.
+  Work reads the document text and checks the grant again before it changes the mirror.
+  A hidden collection or a failed call does not confirm a deletion.
   For Slack, `ActiveConnections.MessageTeams` gives the active team of a workspace, its bot, its start time and the numbers that a write compares.
   Its `findUse` says if a sync, a review or an answer can use the stored messages now. It names no team while the workspace is suspended or Slack refuses the token.
   `ActiveConnections.MessageRequests` gives the Mentor a grant for a call. The Mentor gives this grant to `SlackCalls`.
@@ -132,6 +134,13 @@ Work records the first choice of repositories through Connected Repositories (`C
 Connections then connects the tool.
 The workspace, the owner, the practices, the choice of repositories and the connection commit together.
 
+## When a workspace leaves the active state
+
+Workspaces holds the workspace row and calls `WorkspaceActivity.workspaceLeftActive` once for the change from `ACTIVE`.
+In the same transaction, Connections raises `authorization_generation` on each Slack connection of that workspace, including a connection that ended.
+A second pause and a resume leave the generation unchanged.
+An answer from before the pause cannot pass the next authorization check (ADR 0134).
+
 ## When a provider refuses or does not answer
 
 - **Limits.** The adapter remembers when a provider told it to wait, and makes no call under that limit before then, for at most one day. Each server learns the limits on its own, and a restart forgets them.
@@ -152,7 +161,6 @@ A function of another module that reads or writes the table has its reason as a 
 | A connection cannot be deleted while a table of Work or the Mentor has a foreign key to it. The server never deletes one: a connection that ended keeps its row, also after a workspace purge. | The foreign keys of these tables, which have no delete action |
 | A change of the access to repositories raises `repository_access_generation`. | The trigger `connection_counts_repository_access` |
 | A new state, credential or team of a Slack connection raises `authorization_generation`. | The trigger `slack_connection_advances_authorization` |
-| The end of the active state of a workspace also raises `authorization_generation`. | The trigger `workspace_status_ends_slack_authorization` on `workspace`. It is the only trigger of another table that writes to a connection. |
 | Statements of other modules find the active GitHub or GitLab connection of a workspace. | The view `workspace_source_provider`, and the function `scm_credential_is_active` for a stored credential |
 | Work stores an answer about a repository only for the access that asked for it. | The functions `capture_repository_observations`, `store_repository_observation` and `store_repository_readers` of Work read the view `active_connection_access` of Connections. For an observation with a workspace credential or a complete list of readers, Work locks the connection row until the transaction ends. An observation for the whole provider and an incomplete listing take no such lock. |
 | Work finds the monitors of a repository, also in a workspace without an active connection. | The function `monitors_of_repository` of Work reads `active_connection_access`. It can distinguish a workspace without an active source from one whose provider has no registration. |
@@ -168,7 +176,7 @@ The checks, the unique indexes and the keys between the tables of Connections ar
 - **Event Erasure.** Connection asks the Event Inbox to end the queued, leased and failed events of the tool.
   The inbox empties their payloads in the transaction of the last owner. Before that, the Mentor deletes the Slack events through `StoredEvents`.
 - **Slack events that do not wait.** The Mentor decides about Slack events in the transaction that receives them, through `EventAdmission`.
-  It gets the `Event` and a `Receipt` for the connection and the new row. It can handle the event there.
+  It can handle the `Event` there or leave it for the queue.
 - **Endpoints of the other parts.** The admin pages read the failed events from the Event Inbox. Each adapter also has an endpoint of its own, for example the check of a GitLab token.
 - **Accounts and Workspaces.** Connections uses both, for example to check who may change a connection. When an account installs our GitHub App, Connection asks Workspaces for the workspace of the account (`AccountWorkspaces`). It then starts the connection, and gives the first repositories to Work through Connected Repositories. One transaction holds all of this. Workspaces asks back through `ConnectedProvider`: which provider a workspace uses, and which connections a member can link an account to. No answer contains a credential. When the server starts or an admin resumes a workspace, Workspaces asks Work through `WorkspaceSyncStart` to start the sync.
 - **Figma.** A workspace does not connect to Figma. [ADR 0185](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md#update--2026-12-22-rules-2-and-3-no-figma-connection) gives the reasons.

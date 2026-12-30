@@ -36,7 +36,7 @@ public class PracticeSettings {
     @Column(name = "catalog_installed_at")
     private @Nullable Instant catalogInstalledAt;
 
-    /** The mode of every practice and group that sets none. Null: nobody chose one. */
+    /** The stored mode of every practice and group that sets none. Null uses Automatic with the work copy off. */
     @Enumerated(EnumType.STRING)
     @Column(name = "default_feedback_mode", length = 16)
     private @Nullable FeedbackMode defaultFeedbackMode;
@@ -51,6 +51,13 @@ public class PracticeSettings {
 
     public PracticeSettings(long workspaceId) {
         this.workspaceId = workspaceId;
+    }
+
+    public static PracticeSettings forNewTeamWorkspace(long workspaceId) {
+        var settings = new PracticeSettings(workspaceId);
+        settings.defaultFeedbackMode = FeedbackMode.AUTOMATIC;
+        settings.workCopyEnabled = true;
+        return settings;
     }
 
     public void catalogInstalled(Instant at) {

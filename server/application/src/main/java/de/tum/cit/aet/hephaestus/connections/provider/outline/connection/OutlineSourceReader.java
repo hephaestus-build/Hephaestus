@@ -1,64 +1,80 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
-import java.util.Collection;
+import de.tum.cit.aet.hephaestus.connections.contract.Connection;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineLimits;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryProof;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
-class OutlineSourceReader implements DocumentServers, DocumentHistory {
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.OUTLINE;
-    }
-
+public class OutlineSourceReader implements Outline {
     private final StoredConnectionQuery connections;
+    private final Optional<OutlineConnectionResolver> resolver;
+    private final Optional<OutlineLimits> limits;
 
     @Override
-    public List<DocumentServer> findActive(long workspaceId) {
-        return sources(connections.findActive(workspaceId, IntegrationKind.OUTLINE).stream())
+    public List<Server> active(long workspaceId) {
+        return connections
+                .findActive(workspaceId, IntegrationKind.OUTLINE)
+                .filter(row -> row.config() instanceof OutlineConfig)
+                .map(row -> server(row, false))
+                .stream()
                 .toList();
     }
 
     @Override
-    public Optional<DocumentServer> findActive(long workspaceId, long connectionId) {
-        return find(workspaceId, connectionId).filter(DocumentServer::active);
-    }
-
-    @Override
-    public Optional<DocumentServer> find(long workspaceId, long connectionId) {
-        return sources(connections.findAll(workspaceId, IntegrationKind.OUTLINE).stream())
-                .filter(source -> source.connectionId() == connectionId)
+    public Optional<Server> recorded(long workspaceId, long connectionId) {
+        return connections.findAll(workspaceId, IntegrationKind.OUTLINE).stream()
+                .filter(row -> row.id() == connectionId && row.config() instanceof OutlineConfig)
+                .map(row -> server(row, true))
                 .findFirst();
     }
 
     @Override
-    public List<DocumentServer> findAt(Collection<String> origins) {
-        return sources(connections.findAt(IntegrationKind.OUTLINE, origins).stream())
+    public List<Server> at(Set<String> origins) {
+        return connections.findAt(IntegrationKind.OUTLINE, origins).stream()
+                .filter(row -> row.config() instanceof OutlineConfig)
+                .map(row -> server(row, false))
                 .toList();
     }
 
-    private static Stream<DocumentServer> sources(Stream<StoredConnection> connections) {
-        return connections
-                .filter(connection -> connection.config() instanceof OutlineConfig)
-                .map(connection -> new DocumentServer(
-                        connection.id(),
-                        connection.workspaceId(),
-                        connection.active(),
-                        connection.config().configuredUrl(),
-                        connection
-                                .config()
-                                .sourceOrigin(IntegrationKind.OUTLINE)
-                                .orElse(null),
-                        connection.config().providerAccountId()));
+    private Server server(StoredConnection row, boolean includeLimit) {
+        var config = row.config();
+        var url = config.configuredUrl();
+        return new Server(
+                new Connection(row.workspaceId(), row.id(), IntegrationKind.OUTLINE.path(), config.providerAccountId()),
+                row.active(),
+                url,
+                config.sourceOrigin(IntegrationKind.OUTLINE).orElse(null),
+                !includeLimit || url == null
+                        ? null
+                        : limits.flatMap(reader -> reader.latestLimit(url)).orElse(null));
+    }
+
+    @Override
+    public Optional<Access> access(long workspaceId) {
+        return resolver.flatMap(reader -> reader.findActive(workspaceId));
+    }
+
+    @Override
+    public boolean accepts(Access access, Check check) {
+        return resolver.filter(reader -> check == Check.CURRENT ? reader.isCurrent(access) : reader.isUsable(access))
+                .isPresent();
+    }
+
+    @Override
+    public Delivery delivery(Event.Connection proof) {
+        var delivery = OutlineDeliveryProof.resolve(proof);
+        if (delivery instanceof Access access) resolver.orElseThrow().requireCurrent(access);
+        return delivery;
     }
 }

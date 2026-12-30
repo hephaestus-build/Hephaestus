@@ -1,5 +1,5 @@
--- Actions of the previous release: each kind of the starting schema in each state that a stopped server can leave, with
--- and without a started write. MENTOR_EFFECT also has the removal of a post, which only its key names. No row is due or
+-- Actions of the previous release in each state that a stopped server can leave, with and without a started write.
+-- No row is due or
 -- loses its lease, so no server sends one before the check. A release that has the change set stores the three new
 -- columns itself. jsonb_populate_record leaves them out where the table does not have them. A release that has the
 -- column operation stores the three kinds of a comment on the work as WORK_COMMENT. A release that no longer has
@@ -12,8 +12,7 @@ FROM (VALUES ('EMAIL', '', 'PRESENT', NULL), ('DELIVER_FEEDBACK', '', 'PRESENT',
              ('EDIT_FEEDBACK', '', 'PRESENT', 983100), ('RETRACT_FEEDBACK', '', 'PRESENT', 983100),
              ('RESOLVE_FEEDBACK_THREAD', '', 'PRESENT', 983100), ('SLACK_POST', '', 'PRESENT', 983100),
              ('SLACK_NOTICE', '', 'PRESENT', 983100), ('SLACK_JOIN', '', 'PRESENT', 983100),
-             ('SLACK_CONSENT', '', 'PRESENT', 983100), ('SLACK_REPLY_DELETE', '', 'GONE', 983100),
-             ('MENTOR_EFFECT', '', 'PRESENT', 983100), ('MENTOR_EFFECT', 'retract:', 'GONE', 983100))
+             ('SLACK_CONSENT', '', 'PRESENT', 983100), ('SLACK_REPLY_DELETE', '', 'GONE', 983100))
          AS message (kind, prefix, wanted, workspace)
 CROSS JOIN (VALUES ('ADMITTED', false, NULL), ('EXECUTING', false, NULL), ('EXECUTING', true, NULL),
                    ('DONE', false, 'COMPLETED'), ('DONE', true, 'COMPLETED'),

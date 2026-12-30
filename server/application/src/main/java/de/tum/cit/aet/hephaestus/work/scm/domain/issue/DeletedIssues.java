@@ -76,6 +76,7 @@ public class DeletedIssues {
                 } catch (ConnectionEndedException ended) {
                     throw ended;
                 } catch (RuntimeException failure) {
+                    tool.rethrowIfStopped(failure);
                     complete = false;
                     outage.failed(failure);
                     if (!TransientFailures.isTransient(failure) || outage.endsThePass()) break;
@@ -86,6 +87,7 @@ public class DeletedIssues {
         } catch (ConnectionEndedException ended) {
             throw ended;
         } catch (RuntimeException failure) {
+            tool.rethrowIfStopped(failure);
             log.warn(
                     "Could not check the missing items of a repository, erased nothing: repositoryId={}, error={}",
                     repositoryId,

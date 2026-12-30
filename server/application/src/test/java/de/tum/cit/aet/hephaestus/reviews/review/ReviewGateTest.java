@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,7 +59,7 @@ class ReviewGateTest {
             practices,
             items,
             new JsonMapper(),
-            new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()));
+            new ClasspathSourceCatalogRegistry(JsonMapper.builder().build()));
     private final Workspace workspace = workspace();
 
     @ParameterizedTest
@@ -101,13 +100,11 @@ class ReviewGateTest {
                 original.reviewOn(),
                 original.appliesWhen(),
                 original.about(),
-                new PracticeReads(
-                        original.reads().contract(),
-                        Stream.concat(
-                                        original.reads().sources().stream(),
-                                        Stream.of(new PracticeReadSource(
-                                                new SourceKind("outline.documents"), ReadNeed.OPTIONAL)))
-                                .toList()),
+                new PracticeReads(Stream.concat(
+                                original.reads().sources().stream(),
+                                Stream.of(
+                                        new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL)))
+                        .toList()),
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),

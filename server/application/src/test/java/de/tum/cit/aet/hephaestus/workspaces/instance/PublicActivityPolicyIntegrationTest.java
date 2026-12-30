@@ -115,7 +115,7 @@ class PublicActivityPolicyIntegrationTest extends AbstractWorkspaceIntegrationTe
                 })
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("""
-                        {"name": "Example University", "statementUrl": null, "notEmployer": false, "supportResources": null}
+                        {"name": "Example University", "statementUrl": null, "supportResources": null}
                         """)
                 .exchange()
                 .expectStatus()

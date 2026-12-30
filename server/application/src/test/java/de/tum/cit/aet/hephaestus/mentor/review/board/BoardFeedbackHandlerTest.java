@@ -19,6 +19,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.mentor.board.BoardFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.BoardAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CommitResult;
@@ -72,8 +73,8 @@ class BoardFeedbackHandlerTest {
     private final BoardFeedbackRead reads = mock(BoardFeedbackRead.class);
     private final ReviewModelCalls calls = mock(ReviewModelCalls.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final BoardFeedbackHandler handler =
-            new BoardFeedbackHandler(attempts, reads, calls, mapper, Clock.fixed(SEALED, ZoneOffset.UTC), meters);
+    private final BoardFeedbackHandler handler = new BoardFeedbackHandler(
+            attempts, reads, calls, mapper, Clock.fixed(SEALED, ZoneOffset.UTC), new MentorCounts(meters));
 
     private final BoardAttemptLease lease = new BoardAttemptLease(
             new ReviewScope.Board(41, 70),

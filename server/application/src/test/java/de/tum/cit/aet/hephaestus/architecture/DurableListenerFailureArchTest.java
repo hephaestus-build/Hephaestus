@@ -65,15 +65,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "workspaces.WorkspaceActivationService.onResumed(workspaces.contract.WorkspaceResumedEvent)",
-                    new Escape(
-                            Set.of(
-                                    "platform.errors.EntityNotFoundException",
-                                    "work.sync.SyncJobConflictException",
-                                    "work.sync.SyncStateConflictException"),
-                            "A busy connection must wait for another delivery. WorkspaceSyncStarter catches the other"
-                                    + " two failures outside the listener class, where the walk cannot see the catch.")),
-            Map.entry(
                     "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(

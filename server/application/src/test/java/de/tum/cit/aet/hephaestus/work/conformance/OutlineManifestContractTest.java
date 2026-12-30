@@ -12,12 +12,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -76,10 +75,9 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 new OutlineDocumentAccess(WORKSPACE, SOURCE, connection.getId(), "author", null, List.of(), null);
         // Simulate a stale row from the wrong workspace. Only the permission check can reject it.
         when(documents.findAccess(anyLong(), eq(SOURCE))).thenReturn(Optional.of(document));
-        var activeServers = mock(DocumentServers.class);
-        var connections = mock(DocumentHistory.class);
-        when(connections.find(anyLong(), eq(connection.getId())))
-                .thenAnswer(ignored -> Optional.of(new DocumentServer(
+        var connections = mock(Outline.class);
+        when(connections.recorded(anyLong(), eq(connection.getId())))
+                .thenAnswer(ignored -> Optional.of(OutlineClientFixture.server(
                         connection.getId(),
                         WORKSPACE,
                         connection.getState() == ConnectionState.ACTIVE,
@@ -91,7 +89,6 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
         var removals = mock(Removals.class);
         var permission = new OutlineDocumentPermission(
                 documents,
-                activeServers,
                 connections,
                 providers,
                 mock(PersonIdentityResolver.class),
@@ -103,7 +100,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                 mock(OutlineDocumentProjector.class),
                 mock(DocumentContentSource.class),
                 new ObjectMapper(),
-                activeServers,
+                connections,
                 permission);
         return new Read(
                 reader,
@@ -115,8 +112,8 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
                         case FOREIGN_INSTANCE -> {
                             var other = "https://other.example";
                             when(providers.findProviderId("OUTLINE", other)).thenReturn(Optional.of(20L));
-                            when(connections.find(anyLong(), eq(connection.getId())))
-                                    .thenReturn(Optional.of(new DocumentServer(
+                            when(connections.recorded(anyLong(), eq(connection.getId())))
+                                    .thenReturn(Optional.of(OutlineClientFixture.server(
                                             connection.getId(), WORKSPACE, true, other, other, "T1")));
                         }
                         case DISCONNECTED, OTHER_WORKSPACE -> {

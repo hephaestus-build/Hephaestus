@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Clock;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +63,7 @@ class StoppedPracticesTest extends BaseUnitTest {
                     mock(ReviewPracticeQueries.class),
                     items,
                     new JsonMapper(),
-                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
+                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build())),
             items,
             models,
             workflows);
@@ -214,8 +213,7 @@ class StoppedPracticesTest extends BaseUnitTest {
                         REVIEWED.reads().sources().stream(),
                         Stream.of(new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL)))
                 .toList();
-        return definition(
-                REVIEWED.reviewOn(), new PracticeReads(REVIEWED.reads().contract(), sources), REVIEWED.reviewedBy());
+        return definition(REVIEWED.reviewOn(), new PracticeReads(sources), REVIEWED.reviewedBy());
     }
 
     private static PracticeDefinition reviewedByNobody() {

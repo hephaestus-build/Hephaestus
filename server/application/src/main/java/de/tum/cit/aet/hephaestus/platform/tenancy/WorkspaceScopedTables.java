@@ -73,25 +73,17 @@ public class WorkspaceScopedTables {
             "personal_goal",
             // A person's agreed check-ins: account-owned, with no workspace.
             "mentor_check_in",
-            // A person's places and messages: account-owned under row-level security; the purge erases the places,
-            // and their messages go with them.
-            "mentor_message",
-            "mentor_place",
             // A person's contact settings: account-owned, with no workspace.
             "mentor_contact_settings",
-            // The personal mentor's intake rows: account-owned under row-level security.
+            // Review rows are scoped by row-level security to the workspace and the review owner.
             "mentor_attempt",
             "mentor_attempt_basis",
             "mentor_attempt_basis_edge",
-            "mentor_effect",
             "mentor_event",
-            "mentor_owner",
             "mentor_request",
-            "mentor_source",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
-            "person_data_external_removal",
             // Restricted recovery facts outlive the workspace or account they identify.
             "privacy_journal",
             "privacy_journal_backup_horizon",
@@ -110,7 +102,7 @@ public class WorkspaceScopedTables {
             "connection_public_address",
             // Silent mode stops the sends of every workspace; one row for the instance
             "silent_mode",
-            // The switch and the withdrawals of the public usage page; one row for the instance
+            // The switch of the public usage page; one row for the instance
             "public_usage_policy",
             // Who runs this server, and when its database was last restored; one row each for the instance
             "operator_statement",
@@ -122,9 +114,6 @@ public class WorkspaceScopedTables {
             "github_webhook_redelivery_position",
             // The rollouts of this instance; no tenant dimension exists
             "release_activation",
-            // The Statistics page (ADR 0153): instance totals after the disclosure rules, never a raw or
-            // per-workspace count
-            "usage_release",
             // Event ids and step names; each row is owned by its provider event and deleted with it.
             "provider_event_step",
             // Native-account email subscriptions are independent of workspace membership.

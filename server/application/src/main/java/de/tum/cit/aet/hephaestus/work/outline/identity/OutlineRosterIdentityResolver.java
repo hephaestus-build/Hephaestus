@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
@@ -21,16 +21,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineRosterIdentityResolver {
-    private final DocumentHistory connections;
+    private final Outline connections;
     private final GitProviderRegistry providers;
     private final MembershipRoster memberships;
     private final Removals removals;
 
     public OutlineRosterIdentityResolver(
-            DocumentHistory connections,
-            GitProviderRegistry providers,
-            MembershipRoster memberships,
-            Removals removals) {
+            Outline connections, GitProviderRegistry providers, MembershipRoster memberships, Removals removals) {
         this.connections = connections;
         this.providers = providers;
         this.memberships = memberships;
@@ -98,7 +95,7 @@ public class OutlineRosterIdentityResolver {
     private record Endpoint(String serverUrl, @Nullable String team) {}
 
     private Endpoint endpoint(long workspaceId, long connectionId) {
-        var connection = connections.find(workspaceId, connectionId).orElseThrow();
+        var connection = connections.recorded(workspaceId, connectionId).orElseThrow();
         String serverUrl = connection.serverUrl();
         if (serverUrl == null || serverUrl.isBlank())
             throw new IllegalArgumentException("Outline server URL is required");

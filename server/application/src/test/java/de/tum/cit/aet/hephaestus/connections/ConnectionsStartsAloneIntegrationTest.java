@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Owner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
@@ -122,7 +123,7 @@ class ConnectionsStartsAloneIntegrationTest {
             WorkspaceSyncStart.class);
 
     private static final List<Class<?>> ASKED_BY_ACCOUNTS =
-            List.of(ErasureReplyRemovals.class, ScmIdentityLookup.class);
+            List.of(ErasureReplyRemovals.class, RunningActions.class, ScmIdentityLookup.class);
 
     private static final List<Owner> OWNERS_ASKED_BY_ACCOUNTS =
             List.of(Owner.MENTOR, Owner.REVIEWS, Owner.PRACTICES, Owner.WORK, Owner.DELIVERY, Owner.AI, Owner.INSTANCE);

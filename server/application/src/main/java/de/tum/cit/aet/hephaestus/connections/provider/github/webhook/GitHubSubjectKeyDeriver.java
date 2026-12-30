@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubResource.Kind;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventResources;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.LongFunction;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -55,7 +54,10 @@ public class GitHubSubjectKeyDeriver {
             GitHubEventType.PULL_REQUEST_REVIEW_COMMENT,
             GitHubEventType.REPOSITORY);
 
-    /** Where a payload has a whole issue. A relation and a transfer have two. */
+    /**
+     * A relation can contain two issues. After a transfer the first event of the new issue omits the old
+     * issue from the index. The same words now belong to the new issue.
+     */
     private static final List<String> ISSUES =
             List.of("/issue", "/changes/new_issue", "/sub_issue", "/parent_issue", "/blocked_issue", "/blocking_issue");
 
@@ -122,23 +124,20 @@ public class GitHubSubjectKeyDeriver {
         // A deletion names only its item, and the issue of a comment. GitHub can restore a repository with its ID, and
         // the deletion of a pinned comment must not end the deletion of its issue.
         if (!removes) {
-            REPOSITORIES.forEach(at -> add(items, payload.at(at), GitHubEventResources::repository));
-            ISSUES.forEach(at -> add(items, payload.at(at + "/pinned_comment"), GitHubEventResources::issueComment));
+            REPOSITORIES.forEach(at -> add(items, payload.at(at), Kind.REPOSITORY));
+            ISSUES.forEach(at -> add(items, payload.at(at + "/pinned_comment"), Kind.ISSUE_COMMENT));
         }
-        ISSUES.forEach(at -> add(items, payload.at(at), GitHubEventResources::issue));
-        if (type == GitHubEventType.ISSUE_COMMENT)
-            add(items, payload.path("comment"), GitHubEventResources::issueComment);
+        ISSUES.forEach(at -> add(items, payload.at(at), Kind.ISSUE));
+        if (type == GitHubEventType.ISSUE_COMMENT) add(items, payload.path("comment"), Kind.ISSUE_COMMENT);
         if (type == GitHubEventType.PULL_REQUEST_REVIEW_COMMENT)
-            add(items, payload.path("comment"), GitHubEventResources::reviewComment);
-        payload.path("thread")
-                .path("comments")
-                .forEach(comment -> add(items, comment, GitHubEventResources::reviewComment));
+            add(items, payload.path("comment"), Kind.REVIEW_COMMENT);
+        payload.path("thread").path("comments").forEach(comment -> add(items, comment, Kind.REVIEW_COMMENT));
         return List.copyOf(items);
     }
 
-    private static void add(Set<String> items, JsonNode item, LongFunction<String> name) {
+    private static void add(Set<String> items, JsonNode item, Kind kind) {
         JsonNode id = item.path("id");
-        if (positiveId(id)) items.add(name.apply(id.asLong()));
+        if (positiveId(id)) items.add(kind.withId(id.asLong()).key());
     }
 
     /**

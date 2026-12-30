@@ -284,38 +284,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertErased(conversation);
     }
 
-    @Test
-    void shouldEraseMentorIntakeWhenSlackDisconnectKeepsTheConnectionRow() {
-        long connectionId = Objects.requireNonNull(connection.getId());
-        jdbcTemplate.update("""
-                INSERT INTO provider_event (
-                    workspace_id, provider, subject, scope_key, delivery_key, producer, payload,
-                    state, attempt, failures, lease_epoch, available_at, ended_at)
-                VALUES (?, 'slack', 'slack.TERASE.DERASE.message_im', 'mentor-fixture', 'mentor-receipt',
-                    'MENTOR', 'words'::bytea, 'DONE', 0, 0, 0, now(), now()),
-                    (?, 'slack', 'slack.TERASE.DERASE.message_im', 'other-fixture', 'other-receipt',
-                    'OTHER', ''::bytea, 'DONE', 0, 0, 0, now(), now())
-                """, workspaceId, workspaceId);
-
-        ConnectionFixtures.disconnect(
-                connectionLifecycle,
-                erasures,
-                connection,
-                ConnectionLifecycle.Cause.byAccount(
-                        "DISCONNECT", "ADMIN", memberId, UUID.randomUUID().toString(), null),
-                slackStrategy);
-
-        assertThat(connectionRepository.findById(connectionId))
-                .get()
-                .extracting(Connection::getState)
-                .isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(jdbcTemplate.queryForList(
-                        "SELECT delivery_key FROM provider_event WHERE workspace_id = ? AND provider = 'slack'",
-                        String.class,
-                        workspaceId))
-                .containsExactly("other-receipt");
-    }
-
     private long failed(long workspace, String subject) {
         long id = StoredEventHandling.leased(eventStore, jdbcTemplate, workspace, subject);
         assertThat(eventStore.dead(id, 1, "Failure", Duration.ZERO)).isTrue();

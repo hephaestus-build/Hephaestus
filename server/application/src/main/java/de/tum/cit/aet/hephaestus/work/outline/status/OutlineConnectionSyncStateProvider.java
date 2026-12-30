@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.work.outline.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.sync.CronSchedules;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,20 +28,18 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final DocumentHistory sources;
+    private final Outline sources;
     private final ActiveConnections hooks;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
-    private final OutlineContentClient outline;
     private final String syncCron;
     private final Clock clock;
 
     public OutlineConnectionSyncStateProvider(
-            DocumentHistory sources,
+            Outline sources,
             ActiveConnections hooks,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
-            OutlineContentClient outline,
             Clock clock,
             @Value("${hephaestus.integration.outline.sync.cron:0 0 */6 * * *}") String syncCron) {
         this.sources = sources;
@@ -51,7 +47,6 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
 
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
-        this.outline = outline;
         this.syncCron = syncCron;
         this.clock = clock;
     }
@@ -63,13 +58,11 @@ public class OutlineConnectionSyncStateProvider implements ConnectionSyncStatePr
 
     @Override
     public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
-        var source = sources.find(ref.workspaceId(), connectionId);
+        var source = sources.recorded(ref.workspaceId(), connectionId);
         Boolean webhookRegistered = source.map(ignored -> hooks.hasWebhook(ref.workspaceId(), connectionId))
                 .orElse(null);
 
-        RateLimitSnapshot rateLimit = source.flatMap(c -> Optional.ofNullable(c.serverUrl()))
-                .flatMap(outline::latestLimit)
-                .orElse(null);
+        RateLimitSnapshot rateLimit = source.map(Outline.Server::limit).orElse(null);
 
         return new ConnectionSyncDetails(
                 webhookRegistered,

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceTransitions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces.State;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +34,15 @@ class AccountWorkspacesAdapterTest extends BaseUnitTest {
         workspace.setId(WORKSPACE);
         workspace.setWorkspaceSlug("acme");
         workspace.setAccountLogin("acme");
-        accounts = new AccountWorkspacesAdapter(workspaces, mock(), mock(), mock(), mock(), mock(), mock());
+        accounts = new AccountWorkspacesAdapter(
+                workspaces,
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                mock(),
+                new WorkspaceTransitions(mock(), workspaces, mock()));
     }
 
     @Test

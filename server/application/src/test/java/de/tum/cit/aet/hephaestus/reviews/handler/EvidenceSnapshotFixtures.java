@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationCapabilities;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import java.time.Clock;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -16,8 +15,7 @@ import tools.jackson.databind.node.ObjectNode;
 public final class EvidenceSnapshotFixtures {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
-    private static final ClasspathSourceCatalogRegistry CATALOG =
-            new ClasspathSourceCatalogRegistry(MAPPER, Clock.systemUTC());
+    private static final ClasspathSourceCatalogRegistry CATALOG = new ClasspathSourceCatalogRegistry(MAPPER);
 
     public static CitationCapabilities citation(SourceKind kind) {
         return CATALOG.current().source(kind).orElseThrow().citation();

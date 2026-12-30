@@ -188,7 +188,7 @@ Add it when a transaction takes it together with a lock that is.
 | 11b | The review occasions (`review_occasion`), after their item and its results | The item lock comes first and orders the decisions. A claim or the end of a check changes one row without the item lock, and then takes no other lock. `due_review_wakes` claims its rows with `SKIP LOCKED` and waits for nothing. | The event listener, the occasion pass and its worker, the request of an event review |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
-| 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
+| 14 | The board review rows | The board owner row, then the requests and attempts for work. A workspace purge locks requests, then events, before it deletes them. | A board review, a workspace purge |
 | 14a | The comments on the work (`comment_placement`) | Lock the feedback, its copies in ID order, then their placements in copy ID order, before the action. | Send, correction, deletion confirmation, restore, retention and erasure |
 | 14b | Thread decisions and their messages | For a write, hold the person, the item and the feedback first. Lock the decision before its message, then the action. | The decision, a thread event, the write, its end, erasure and retention. Retention locks decisions before it deletes them and their messages. |
 | 15 | The records of what Hephaestus did after a review (`review_feedback`) | Each person's record in account order, with that person's write fence before it. Then the record of the work. | The store of feedback, the end of a review or of a mentor request, an erasure |
@@ -241,7 +241,7 @@ Once removal closes that fence, the preparation of the erasure calls `AgentRuns.
 It locks the open runs of the account and settles their open calls.
 It takes no Mentor lock and commits before the erasure steps start.
 The update of the run and the last write of the reaper both check the state under the run lock.
-The erasure steps detach the calls and remove the attempts before they delete the runs.
+The erasure steps detach the calls before they delete the runs.
 
 The lock of the ID of a deleted item (`DeletedItems`) comes after the connection row and before the row of that item.
 A write that stores the item shares it, and a deletion takes it exclusively.
@@ -259,7 +259,6 @@ A listing of readers that did not finish, and an event that names no workspace, 
 
 To prove a pair of transactions, use `MeetingTransactions` in a test that extends `BaseIntegrationTest`.
 It stops the first one after a statement that you name, lets the second one meet it, and fails when PostgreSQL finds a deadlock.
-`MentorEraserLockOrderIntegrationTest` shows it with a workspace purge and a mentor run.
 
 A row lock rechecks its conditions only on a row that changed while the lock waited.
 So decide after the lock: read the state again when you hold the row, also when you read it before.
@@ -279,14 +278,6 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   If the fence is held, the request rolls back and tries again a few times without a lock.
   It does the same when its wait for the workspace row ends with a lock timeout.
   Under the shared fence it reads its source again, because the first read ran without a lock.
-- **The context fence, by the commit of a mentor attempt.** Its basis check tries the fence in share mode, and then takes the basis rows `FOR SHARE`: the conversation rows before their entries.
-  It holds the request and the attempt by then.
-  A busy fence rolls the commit back for a retry, so an eraser never selects its rows before an answer that cites them commits.
-  With these locks held, the commit inserts the place, the answer message and the answer effect.
-  A Slack workspace erasure holds the fence exclusively, writes the conversation rows, and then deletes the mentor rows, so the two never wait on each other.
-- **The authority rows, by the commit of an answer to a question.** A revocation takes them before the mentor rows, and the commit takes them after the request and the attempt.
-  It skips a locked row and rolls back for a retry, so it never waits there (`LocalMentorAuthorization`).
-  The commit of a review can wait for the membership row (`ReviewAuthority`). It holds the workspace row shared by then.
 - **The context fence, by a Slack opt-out.** It does not wait, because the person waits for it.
   It holds the person's decision and ends the stored events of the person's channel messages in ID order.
   The handler of an edit also takes its event before the message.
@@ -308,9 +299,8 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The repository row, by an index run.** A transaction that indexes a repository claims the repository row and its monitors without a wait (`ScmItemSourceQuery#claimMonitoringWorkspaces`).
   A removal that starts later waits for it, and then removes what it indexed.
   If a removal runs already, the claim fails and the caller tries again.
-- **The workspace row, by the review intake pass.** The pass, for a person or a board, tries each event's workspace row shared, and a board's attempts hold theirs.
+- **The workspace row, by the review intake pass.** The pass tries the board event's workspace row in share mode. Board attempts also hold this row.
   The purge holds that row first, so neither opens a request between the purge's lock passes.
-  A writer that holds a mentor event or effect never waits on a source or a request.
 - **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
   It waits for none of these rows. If another transaction changes one of them, the fence rolls back.
   The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
@@ -426,16 +416,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It then erases the namespace or leaves it for the purge.
   A workspace purge holds that row too, and erases a namespace left for it in a contributor that takes no request row (`ErasedNamespacePurgeContributor`).
 
-#### Mentor runs and model calls
+#### Board feedback and model calls
 
-- A purge holds the workspace row while it deletes the request of a mentor attempt and updates the member's account.
-  So prepare, the dispatch of a review, a renewal and the commit share that row before the account.
-  A person's claim and control pass do not hold it first.
-  If the workspace is no longer active, the commit returns `Lost` without locking the account.
-- The attempt row holds the asker observation of its lease epoch, so the commit's basis check reads it without another lock.
-- A personal attempt's lease check (`PersonalAttemptLeases.isCurrent`) runs inside the model proxy's grant, after the grant's fence and account.
-  It takes only the attempt row `FOR SHARE`, so a claim skips the attempt until the grant ends, and a commit waits for it.
-  It reads the lease time, the request and the attempt's frozen personal route only after it holds the row.
 - A workspace budget edit and a purge lock the workspace and then its budgets.
   Use Hibernate's `PESSIMISTIC_WRITE` for the workspace in an edit. On PostgreSQL this takes `FOR NO KEY UPDATE`.
   It permits the `KEY SHARE` lock that the foreign key of a new usage row takes after the call locks its budget.
@@ -471,10 +453,6 @@ Each of these takes a pair of locks against the table. Do not add one without it
   The fence takes the attempt row `FOR SHARE`, and a renew takes it `FOR NO KEY UPDATE`.
   Each lock names only the lease epoch and token, and the time is read after the last lock.
   A control pass reads its overdue requests without a lock, and then reads each request's rule again after it holds the request.
-- A member's erasure step locks the account's mentor rows, and a workspace purge or a Slack disconnect locks the workspace's rows (`mentor_lock_workspace_rows`).
-  The workspace's rows include those that no source holds, such as a sealed review's request.
-  The deletion of a review reaches no mentor row that a member's erasure locks.
-  The mentor rows that go with a board name the board and no account.
 
 #### Erasure and the context fence
 

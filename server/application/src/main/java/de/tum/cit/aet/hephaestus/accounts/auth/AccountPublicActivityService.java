@@ -1,10 +1,14 @@
 package de.tum.cit.aet.hephaestus.accounts.auth;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.Collection;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +26,15 @@ class AccountPublicActivityService implements AccountPublicActivity {
         return accounts.findById(accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Account", accountId))
                 .isPublicActivityVisible();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> visibleAmong(Collection<Long> accountIds) {
+        return accounts.findAllById(accountIds).stream()
+                .filter(Account::isPublicActivityVisible)
+                .map(Account::getId)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

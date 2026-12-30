@@ -9,11 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Found;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Left;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.LockWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideCopies;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.OutsideRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Policy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Prepare;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Removal;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.RemovalStates;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Result;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Rows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Search;
@@ -65,8 +63,7 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
                         store -> new Policy(
                                 store.selectionMustStayUnchanged(),
                                 store.reapplyOnRetry(),
-                                store instanceof HoldsWorkspaceRows,
-                                store instanceof ExternalRemovals)));
+                                store instanceof HoldsWorkspaceRows)));
     }
 
     public Found find(Search search) {
@@ -75,20 +72,12 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
             case Rows rows -> new Selected(store(rows.store()).select(rows.scope()));
             case Left left -> new Selected(store(left.store()).left(left.scope()));
             case OutsideCopies copies -> new Copies(store(copies.store()).externalDeliveries(copies.selection()));
-            case OutsideRemovals removals ->
-                new RemovalStates(((ExternalRemovals) store(removals.store()))
-                        .externalRemovals(removals.selection(), removals.scope()));
         };
     }
 
     public Result erase(Removal removal) {
         switch (removal) {
-            case Prepare prepare -> {
-                var store = store(prepare.store());
-                if (store instanceof ExternalRemovals outside)
-                    outside.prepareRemovals(prepare.selection(), prepare.scope(), prepare.record());
-                else store.prepareErasure(prepare.selection(), prepare.scope());
-            }
+            case Prepare prepare -> store(prepare.store()).prepareErasure(prepare.selection(), prepare.scope());
             case LockWorkspaces lock ->
                 ((HoldsWorkspaceRows) store(lock.store())).holdWorkspaceRows(lock.selection(), lock.scope());
             case EraseRows rows -> {
@@ -102,10 +91,6 @@ public record OwnedStores(Map<String, PersonDataCatalog.Store> stores) {
 
     private Result erase(EraseRows rows) {
         var store = store(rows.store());
-        if (store instanceof ExternalRemovals outside) {
-            var settled = rows.settled().apply(outside.externalRemovals(rows.selection(), rows.scope()));
-            if (!(settled instanceof Done)) return settled;
-        }
         // A step that re-applies its redaction redacts only the rows that still name the person, on its first pass
         // too: a row that a sync gave another author by now is no longer theirs.
         var stillMatching = reapplies(store);

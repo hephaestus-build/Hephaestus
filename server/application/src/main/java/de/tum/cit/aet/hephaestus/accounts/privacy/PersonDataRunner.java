@@ -6,11 +6,7 @@ import static de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.notFo
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Done;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.EraseRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.LockWorkspaces;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.NeedsAdmin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Prepare;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Result;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Waits;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
@@ -211,11 +207,11 @@ final class PersonDataRunner {
                         waitsAgain.set(true);
                         return null;
                     }
-                    var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r, scope(r));
+                    var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r);
                     // The rows that matched the person after the admission selected them (#6793).
                     var rebuilt =
                             PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-                    var found = ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r, scope(r));
+                    var found = ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r);
                     // A resolution that recovery replays covers a new copy.
                     boolean covered = recovery != null && recovery.resolution();
                     boolean starts = PersonDataOpenWrites.selectedAgain(r, found.isEmpty() || covered, jdbc, failures);
@@ -227,13 +223,8 @@ final class PersonDataRunner {
             if (admitted == null) return Map.of();
             Map<String, PersonDataSelection> frozen = admitted.selections();
             Set<String> inventory = admitted.inventory();
-            for (var store : registry.stores()) prepare(id, store, admitted, activeStore);
+            for (var store : registry.stores()) prepare(store, admitted, activeStore);
             for (var store : registry.stores()) {
-                // A writer that slipped past the preparation before the steps, such as a re-armed notice, gets its
-                // removal now, before the step reads what it waits for. It commits on its own connection wherever
-                // it runs. Until the step's read, the account's write fence keeps out every new writer of the
-                // person.
-                if (store.policy().removesOutside()) prepare(id, store, admitted, activeStore);
                 // Before the step, which holds the account and the request: an ask waits for an attempt that is
                 // ending. The admission has committed, so no newer answer can follow. No outbox runs during a
                 // recovery.
@@ -339,24 +330,12 @@ final class PersonDataRunner {
                                         .run(() -> replies.settled(id, scope(r)));
                         }
                         var result = ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                .call(() -> store.owner()
-                                        .erase(new EraseRows(
-                                                store.store(),
-                                                erasing,
-                                                admitted.scope(),
-                                                removals -> settled(
-                                                        r, store.store(), removals, recovery, previous == null))));
-                        if (result instanceof Waits waits) {
-                            Instant now = PersonDataOpenWrites.databaseTime(jdbc);
-                            r.waitFor(PersonDataRequest.WaitingFor.MENTOR_RETRACT, now, now.plus(waits.checkAgain()));
-                        } else if (result instanceof NeedsAdmin) r.fail(WAITING_FOR_ADMINISTRATOR);
-                        if (!(result instanceof Done done)) {
-                            requests.saveAndFlush(r);
-                            activeStore.set(null);
-                            return false;
-                        }
+                                .call(() ->
+                                        store.owner().erase(new EraseRows(store.store(), erasing, admitted.scope())));
                         boolean reapplying = previous != null && store.policy().reapplies();
-                        long count = done.count();
+                        long count = switch (result) {
+                            case Done done -> done.count();
+                        };
                         activeStore.set(null);
                         Instant erasedAt = PersonDataOpenWrites.databaseTime(jdbc);
                         // A live step adds to its receipt. A step that a Resume left unerased rows adds to its
@@ -416,43 +395,14 @@ final class PersonDataRunner {
     }
 
     private void prepare(
-            UUID id,
-            PersonDataRegistry.Store store,
-            FrozenErasure admitted,
-            AtomicReference<@Nullable String> activeStore) {
+            PersonDataRegistry.Store store, FrozenErasure admitted, AtomicReference<@Nullable String> activeStore) {
         activeStore.set(store.store());
-        // Each removal is on the request from the commit of its preparation on, so a disconnect during an earlier
-        // store's wait cannot drop one unlisted.
         store.owner()
                 .erase(new Prepare(
                         store.store(),
                         Objects.requireNonNull(admitted.selections().get(store.store())),
-                        admitted.scope(),
-                        removals -> replies.recordRemovals(id, store.store(), removals)));
+                        admitted.scope()));
         activeStore.set(null);
-    }
-
-    /** Whether the removals of a store let its step run. */
-    private Result settled(
-            PersonDataRequest r,
-            String store,
-            List<ExternalRemoval> removals,
-            PersonDataReplyDeletions.@Nullable Evidence recovery,
-            boolean firstPass) {
-        return switch (replies.removalGate(r.getId(), store, removals, recovery)) {
-            case WAITING ->
-                new Waits(
-                        replies.removing(r.getId(), store)
-                                ? PersonDataReplyDeletions.CHECK_AGAIN
-                                : PersonDataExternalRemovals.CHECK_IDLE);
-            case NEEDS_ADMINISTRATOR -> new NeedsAdmin();
-            case READY -> {
-                if (r.getWaitingFor() == PersonDataRequest.WaitingFor.MENTOR_RETRACT) r.stopWaiting();
-                // The first pass through the step records the removed copies for a later recovery.
-                if (recovery == null && firstPass) replies.settledRemovals(r.getId(), store, scope(r));
-                yield new Done(0);
-            }
-        };
     }
 
     /** A store whose frozen selection lacks data stops with its own code: Resume rebuilds the selection. */

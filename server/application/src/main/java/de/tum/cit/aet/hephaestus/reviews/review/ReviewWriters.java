@@ -23,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The people who wrote a work and whose AI choice keeps it from every review model, also from a practice about somebody
  * else or about nobody. Planning asks about every ready model before it selects. Each attempt asks about its own model
- * before it captures the work, because a review can wait for days. No AI and In-house refuse here alike, so nobody can tell them apart (ADR 0125 decision 1).
+ * before it captures the work, because a review can wait for days. No AI and In-house refuse here alike.
  */
 @Component
 @ConditionalOnServerRole

@@ -250,8 +250,6 @@ async function start(
 		"GIT_CHECKOUT_ENABLED=true",
 		"--env",
 		"HEPHAESTUS_FABRIC_ROOT=/tmp/hephaestus-git",
-		"--env",
-		"HEPHAESTUS_SYNC_RUN_ON_STARTUP=false",
 		...chart.calculator,
 		"--env",
 		`JAVA_TOOL_OPTIONS=${chart.javaToolOptions} -XX:AOTMode=${aotMode}`,

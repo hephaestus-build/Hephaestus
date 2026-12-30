@@ -2,19 +2,26 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -53,8 +60,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
@@ -117,6 +127,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
     private RequestSpec requestSpec;
 
     private GitHubPullRequestSyncService service;
+    private SourceWrites sources;
 
     private static final Long SCOPE_ID = 100L;
     private static final Long REPO_ID = 7L;
@@ -143,6 +154,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             return callback.doInTransaction(mock(TransactionStatus.class));
         });
 
+        sources = spy(SourceWritesFixture.over(transactionTemplate));
         service = new GitHubPullRequestSyncService(
                 repositoryRepository,
                 pullRequestRepository,
@@ -153,9 +165,9 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 reviewCommentSyncService,
                 issueCommentProcessor,
                 issueCommentSyncService,
-                SourceWritesFixture.over(transactionTemplate),
+                sources,
                 syncProperties,
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
                 exceptionClassifier,
                 graphQlSyncHelper);
     }
@@ -274,10 +286,27 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldLeaveTheWebhookViewStandingWhenTheRefreshFails() {
+        void shouldLetTheInboxRetryWhenFindingTheGrantFails() {
+            var failure = new DataAccessResourceFailureException("Grant unavailable");
+            doThrow(failure).when(sources).find(SCOPE_ID, IntegrationKind.GITHUB);
+
+            assertThatThrownBy(() ->
+                            service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked()))
+                    .isSameAs(failure);
+            verify(graphQlClientProvider, never()).forScope(any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"missing", "refused", "outage"})
+        void shouldLeaveTheWebhookViewStandingWhenTheRefreshFails(String reason) {
+            var failure = switch (reason) {
+                case "missing" -> new InstallationNotFoundException(7L);
+                case "refused" -> new InstallationRefusedException(7L, new IllegalStateException("fixture"));
+                default -> new IllegalStateException("GitHub is away");
+            };
             when(graphQlClient.documentName("GetPullRequestByNumber")).thenReturn(requestSpec);
             when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
-            when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
+            when(requestSpec.execute()).thenReturn(Mono.error(failure));
 
             boolean refreshed =
                     service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked());
@@ -295,6 +324,18 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(graphQlClient.documentName("GetPullRequestByNumber")).thenReturn(requestSpec);
             when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
+        }
+
+        @Test
+        void shouldStopBeforeTheNextPullRequestWhenTheInstallationGetsNoToken() {
+            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+                    .thenReturn(List.of(7, 9));
+            var refused = new InstallationRefusedException(7L, new IllegalStateException("fixture"));
+            when(requestSpec.execute()).thenReturn(Mono.error(refused));
+
+            assertThatThrownBy(() -> service.readUnknownCounts(SCOPE_ID, createRepository()))
+                    .isSameAs(refused);
+            verify(requestSpec, never()).variable("number", 9);
         }
 
         @Test

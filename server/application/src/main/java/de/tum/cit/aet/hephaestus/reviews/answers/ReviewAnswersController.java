@@ -41,8 +41,10 @@ public class ReviewAnswersController {
     @PostMapping("/evidence")
     @ReadsContext
     public List<Answer.CheckedEvidence> evidence(SandboxRun run, @Valid @RequestBody Answer.EvidenceRequest request) {
-        gate.requirePhase(run, false);
-        return Objects.requireNonNull(gate.checked(run, null, identity -> answers.evidence(identity, request)));
+        return Objects.requireNonNull(gate.checked(run, null, identity -> {
+            gate.requireReadPhase(run, false);
+            return answers.evidence(identity, request);
+        }));
     }
 
     @PutMapping("/results/{practice}")

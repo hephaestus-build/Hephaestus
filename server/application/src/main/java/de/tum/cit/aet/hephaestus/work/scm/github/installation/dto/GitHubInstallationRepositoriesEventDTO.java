@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.installation.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
@@ -20,10 +19,6 @@ public record GitHubInstallationRepositoriesEventDTO(
         @JsonProperty("repositories_removed") @Nullable List<GitHubRepositoryRefDTO> repositoriesRemoved,
         @JsonProperty("sender") @Nullable GitHubUserDTO sender)
         implements GitHubWebhookEvent {
-    public GitHubInstallationAction.InstallationRepositories actionType() {
-        return GitHubInstallationAction.InstallationRepositories.fromString(action);
-    }
-
     @Override
     public @Nullable GitHubRepositoryRefDTO repository() {
         return null; // This event covers multiple repositories

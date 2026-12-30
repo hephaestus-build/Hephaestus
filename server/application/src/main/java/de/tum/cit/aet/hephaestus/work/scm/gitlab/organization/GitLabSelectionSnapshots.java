@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection.Outcome;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -63,6 +64,7 @@ class GitLabSelectionSnapshots {
     private final WorkspaceSyncStates states;
     private final WorkspaceRepositoryMonitors monitors;
     private final ConnectionLocks locks;
+    private final SyncRunFence fence;
     private final ActiveConnections sources;
     private final RepositorySources repositorySources;
 
@@ -75,6 +77,7 @@ class GitLabSelectionSnapshots {
             WorkspaceSyncStates states,
             WorkspaceRepositoryMonitors monitors,
             ConnectionLocks locks,
+            SyncRunFence fence,
             ActiveConnections sources,
             RepositorySources repositorySources) {
         this.workspaceLookup = workspaceLookup;
@@ -82,6 +85,7 @@ class GitLabSelectionSnapshots {
         this.states = states;
         this.monitors = monitors;
         this.locks = locks;
+        this.fence = fence;
         this.sources = sources;
         this.repositorySources = repositorySources;
     }
@@ -150,6 +154,7 @@ class GitLabSelectionSnapshots {
         }
         var workspace = workspaceLookup.refreshTeam(workspaceId).orElse(null);
         if (workspace == null) return false;
+        fence.check();
         return sources.findActive(workspaceId, IntegrationKind.GITLAB)
                         .filter(source -> source.serverUrl().equals(snapshot.serverUrl()))
                         .isPresent()

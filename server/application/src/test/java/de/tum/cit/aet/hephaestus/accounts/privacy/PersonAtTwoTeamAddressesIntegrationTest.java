@@ -21,8 +21,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
@@ -110,7 +111,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private DocumentHistory outlineSources;
+    private Outline outlineSources;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -451,21 +452,21 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The database admits no active Outline connection without a team, but the query must answer for such a source. */
-    private DocumentServer withoutTeam(OutlineDocument document) {
+    private Server withoutTeam(OutlineDocument document) {
         var stored = source(document);
-        return new DocumentServer(
+        return OutlineClientFixture.server(
                 stored.connectionId(), stored.workspaceId(), true, stored.serverUrl(), stored.origin(), null);
     }
 
-    private DocumentServer source(OutlineDocument document) {
+    private Server source(OutlineDocument document) {
         var source = outlineSources
-                .find(document.getWorkspaceId(), document.getConnectionId())
+                .recorded(document.getWorkspaceId(), document.getConnectionId())
                 .orElseThrow();
         assertThat(source.active()).isTrue();
         return source;
     }
 
-    private boolean projected(OutlineDocument document, DocumentServer source) {
+    private boolean projected(OutlineDocument document, Server source) {
         long workspace = document.getWorkspaceId();
         long id = Objects.requireNonNull(document.getId());
         boolean read = documents

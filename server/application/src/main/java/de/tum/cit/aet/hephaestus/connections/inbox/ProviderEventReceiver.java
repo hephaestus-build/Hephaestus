@@ -165,7 +165,7 @@ public class ProviderEventReceiver {
                                 stored,
                                 body);
                         if (admission == null) arrivals.add(arrival);
-                        else if (inboxArrivals.receive(connection.id(), arrival, admission)) received++;
+                        else if (inboxArrivals.receive(arrival, admission)) received++;
                     }
                     yield received + store.store(arrivals);
                 }
@@ -214,7 +214,7 @@ public class ProviderEventReceiver {
                 event.subject(),
                 deliveryKey,
                 event.onlyRemoves(),
-                new ProviderEvent.Details(serverUrl, sender, event.about(), null, null, traceContext),
+                new ProviderEvent.Details(serverUrl, sender, event.about(), traceContext),
                 body);
     }
 

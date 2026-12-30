@@ -28,7 +28,6 @@ class SyncSchedulerPropertiesTest {
         return new ApplicationContextRunner()
                 .withUserConfiguration(TestConfiguration.class, ValidationAutoConfiguration.class)
                 .withPropertyValues(
-                        "hephaestus.sync.run-on-startup=true",
                         "hephaestus.sync.timeframe-days=7",
                         "hephaestus.sync.cron=0 0 3 * * *",
                         "hephaestus.sync.cooldown-minutes=15");
@@ -45,7 +44,6 @@ class SyncSchedulerPropertiesTest {
                 assertThat(context).hasSingleBean(SyncSchedulerProperties.class);
 
                 SyncSchedulerProperties props = context.getBean(SyncSchedulerProperties.class);
-                assertThat(props.runOnStartup()).isTrue();
                 assertThat(props.timeframeDays()).isEqualTo(7);
                 assertThat(props.cron()).isEqualTo("0 0 3 * * *");
                 assertThat(props.cooldownMinutes()).isEqualTo(15);

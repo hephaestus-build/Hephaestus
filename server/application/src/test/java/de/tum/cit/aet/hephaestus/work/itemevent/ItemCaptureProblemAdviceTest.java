@@ -156,28 +156,23 @@ class ItemCaptureProblemAdviceTest extends BaseUnitTest {
                 .isEqualTo(1.0);
     }
 
-    /** ADR 0125 decision 1: staff never read that a consent is not in place, so it answers as work not visible. */
     @Test
-    void shouldAnswerAndLogAWithheldConsentExactlyAsWorkThatHephaestusMayNotRead() {
+    void shouldAnswerAMissingConsentAsAMissingPermissionAndLogTheTrueCode() {
         var logger = (Logger) LoggerFactory.getLogger(ItemCaptureProblemAdvice.class);
         var appender = new ListAppender<ILoggingEvent>();
         appender.start();
         logger.addAppender(appender);
+        ResponseEntity<ProblemDetail> answer;
         try {
-            var consent = advice.handle(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "consent"));
-            var notVisible = advice.handle(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "connection"));
-
-            assertThat(consent.getStatusCode()).isEqualTo(notVisible.getStatusCode());
-            assertThat(consent.getBody()).isEqualTo(notVisible.getBody());
+            answer = advice.handle(new ItemCaptureException(ItemCaptureCode.CONSENT_WITHHELD, "consent"));
         } finally {
             logger.detachAppender(appender);
         }
 
-        assertThat(appender.list).hasSize(2);
-        var line = appender.list.getFirst();
-        assertThat(line.getKeyValuePairs()).isEqualTo(appender.list.get(1).getKeyValuePairs());
-        assertThat(line.getFormattedMessage()).isEqualTo(appender.list.get(1).getFormattedMessage());
-        assertThat(line.getThrowableProxy()).isNull();
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertWorkUnreadable(answer.getBody(), "work-unreadable.item-not-visible");
+        assertThat(appender.list.getFirst().getKeyValuePairs())
+                .anySatisfy(pair -> assertThat(pair.value).isEqualTo("CONSENT_WITHHELD"));
     }
 
     private static void assertWorkUnreadable(@Nullable ProblemDetail problem, String code) {

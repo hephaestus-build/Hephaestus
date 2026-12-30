@@ -89,7 +89,7 @@ public class ReviewPermission {
         }
     }
 
-    /** @param cause what every reader may learn, or null */
+    /** @param cause the reason of the workspace or of a person of the review, or null when {@code why} says it all */
     public record Never(Why why, @Nullable EndReason cause) implements Decision {
         @Override
         public RunOwner.Answer answer() {
@@ -116,7 +116,7 @@ public class ReviewPermission {
         /** The member who asked for the board review is a member no more. */
         REQUESTER_LEFT,
         BOARD_REVIEWS_OFF,
-        /** What a person chose for AI, or that they chose nothing. It is private. */
+        /** What a person chose for AI, or that they chose nothing. */
         AI_CHOICE,
         /** An admin hid each person whose work the review would read, before the review started. */
         HIDDEN,
@@ -236,28 +236,25 @@ public class ReviewPermission {
                 yield allowed.isEmpty() ? new Never(Why.AI_CHOICE, null) : new May(Set.copyOf(allowed));
             }
             case ServingAnswer.Wait(var reason) -> new Later(reason);
-            case ServingAnswer.End end -> never(end);
+            case ServingAnswer.Ended end -> never(end);
         };
     }
 
-    private static Never never(ServingAnswer.End end) {
-        return switch (end) {
-            case ServingAnswer.PrivateEnd _ -> new Never(Why.AI_CHOICE, null);
-            case ServingAnswer.Ended(var reason) ->
-                new Never(
-                        switch (reason) {
-                            case BOARD_REVIEWS_OFF -> Why.BOARD_REVIEWS_OFF;
-                            case NOT_REVIEWED -> Why.HIDDEN;
-                            default -> Why.NOT_SERVED;
-                        },
-                        reason);
-        };
+    private static Never never(ServingAnswer.Ended end) {
+        return new Never(
+                switch (end.reason()) {
+                    case BOARD_REVIEWS_OFF -> Why.BOARD_REVIEWS_OFF;
+                    case NOT_REVIEWED -> Why.HIDDEN;
+                    case NO_AI, CHOOSE_FIRST -> Why.AI_CHOICE;
+                    default -> Why.NOT_SERVED;
+                },
+                end.reason());
     }
 
     /** The answer of {@link Members}, less what it says about models. */
     private static Decision withoutModels(
             ServingAnswer served, ReviewedPerson review, long workspaceId, Function<Members.Work, ServingAnswer> ask) {
-        boolean aboutModels = served instanceof ServingAnswer.End end
+        boolean aboutModels = served instanceof ServingAnswer.Ended end
                 && (never(end).why() == Why.AI_CHOICE || never(end).why() == Why.BOARD_REVIEWS_OFF);
         // An end about models stands before a pause or a closing of the workspace, and after every reason of a person.
         var answer = aboutModels
@@ -267,7 +264,7 @@ public class ReviewPermission {
         return switch (answer) {
             case ServingAnswer.Go(var models) -> new May(models);
             case ServingAnswer.Wait(var reason) -> new Later(reason);
-            case ServingAnswer.End end -> never(end);
+            case ServingAnswer.Ended end -> never(end);
         };
     }
 

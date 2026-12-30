@@ -13,40 +13,33 @@ import org.springframework.data.repository.query.Param;
 interface MentorAttemptBasisRepository extends Repository<MentorAttemptBasis, UUID> {
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, board_id, workspace_id, recorded_at)
-            SELECT a.id, a.account_id, a.owner_kind, a.board_id, a.workspace_id, clock_timestamp()
+            INSERT INTO mentor_attempt_basis(attempt_id, board_id, workspace_id, recorded_at)
+            SELECT a.id, a.board_id, a.workspace_id, clock_timestamp()
             FROM mentor_attempt a
-            WHERE a.id = :attempt AND a.owner_kind = :owner
+            WHERE a.id = :attempt
             ON CONFLICT (attempt_id) DO NOTHING
             """, nativeQuery = true)
-    int insertBasis(@Param("attempt") UUID attempt, @Param("owner") String owner);
+    int insertBasis(@Param("attempt") UUID attempt);
 
     /** The attempt's basis row, held until the transaction ends, so one writer at a time numbers its edges. */
     @Query(value = """
-            SELECT attempt_id FROM mentor_attempt_basis WHERE attempt_id = :attempt AND owner_kind = :owner FOR UPDATE
+            SELECT attempt_id FROM mentor_attempt_basis WHERE attempt_id = :attempt FOR UPDATE
             """, nativeQuery = true)
-    Optional<UUID> lockBasis(@Param("attempt") UUID attempt, @Param("owner") String owner);
-
-    /** Drops the edges that the attempt has, and keeps its basis row. */
-    @Modifying
-    @Query(
-            value = "DELETE FROM mentor_attempt_basis_edge WHERE attempt_id = :attempt AND owner_kind = :owner",
-            nativeQuery = true)
-    int deleteEdges(@Param("attempt") UUID attempt, @Param("owner") String owner);
+    Optional<UUID> lockBasis(@Param("attempt") UUID attempt);
 
     /** The next edge, numbered after the attempt's last one. The caller holds the basis row. */
     @Modifying
     @Query(value = """
-            INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, board_id, workspace_id,
+            INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, board_id, workspace_id,
                 kind, ref_id, ref_revision, ref_at)
             SELECT b.attempt_id,
                 COALESCE((SELECT max(e.ordinal) FROM mentor_attempt_basis_edge e
-                    WHERE e.attempt_id = b.attempt_id AND e.owner_kind = b.owner_kind), -1) + 1,
-                b.account_id, b.owner_kind, b.board_id, b.workspace_id, :#{#edge.kind().name()},
+                    WHERE e.attempt_id = b.attempt_id), -1) + 1,
+                b.board_id, b.workspace_id, :#{#edge.kind().name()},
                 :#{#edge.refId()}, CAST(:#{#edge.refRevision()} AS varchar),
                 CAST(:#{#edge.refAt()} AS timestamptz)
             FROM mentor_attempt_basis b
-            WHERE b.attempt_id = :attempt AND b.owner_kind = :owner
+            WHERE b.attempt_id = :attempt
             """, nativeQuery = true)
-    int insertEdge(@Param("attempt") UUID attempt, @Param("owner") String owner, @Param("edge") BasisEdge edge);
+    int insertEdge(@Param("attempt") UUID attempt, @Param("edge") BasisEdge edge);
 }

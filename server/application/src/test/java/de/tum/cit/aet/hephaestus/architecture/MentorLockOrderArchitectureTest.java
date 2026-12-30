@@ -7,16 +7,11 @@ import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptCredential;
-import de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.BoardAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttemptRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import java.time.Duration;
@@ -42,8 +37,7 @@ import org.springframework.data.jpa.repository.Query;
 class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final String REQUEST = "mentor_request";
     private static final String ATTEMPT = "mentor_attempt";
-    private static final List<Class<?>> REPOSITORIES =
-            List.of(MentorSourceRepository.class, MentorAttemptRepository.class, MentorBoardAttemptRepository.class);
+    private static final List<Class<?>> REPOSITORIES = List.of(MentorBoardAttemptRepository.class);
     private static final Pattern ROW_LOCK = Pattern.compile(
             "\\bFOR\\s+(?:NO\\s+KEY\\s+UPDATE|KEY\\s+SHARE|UPDATE|SHARE)\\b(?:\\s+OF\\s+(\\w+))?",
             Pattern.CASE_INSENSITIVE);
@@ -72,7 +66,7 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 .toList();
         assertThat(inserts)
                 .as("the statements that insert an attempt")
-                .hasSizeGreaterThanOrEqualTo(2)
+                .hasSize(1)
                 .allSatisfy(sql -> assertThat(ATTEMPT_DEADLINE.matcher(sql).find())
                         .as("its deadline is the request's, or earlier: %s", sql)
                         .isTrue());
@@ -107,21 +101,9 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
         });
         // The rule is not vacuous: the claim, the renew, the control pass, prepare, the commit and the dispatch fence
         // lock both, and so do the team's claim, renew, control pass, prepare, commit and read hold.
-        var attempts = classes.get(MentorAttempts.class);
         var teamAttempts = classes.get(MentorBoardAttempts.class);
         assertThat(both)
                 .contains(
-                        attempts.getMethod("claim", long.class, WorkClass.class, int.class, Duration.class)
-                                .getFullName(),
-                        attempts.getMethod("renew", AttemptLease.class, Duration.class)
-                                .getFullName(),
-                        attempts.getMethod("control", long.class, int.class).getFullName(),
-                        attempts.getMethod("prepare", AttemptLease.class).getFullName(),
-                        attempts.getMethod("commit", AttemptLease.class, Outcome.class)
-                                .getFullName(),
-                        // The dispatch fence's locks.
-                        attempts.getMethod("dispatchable", AttemptCredential.class)
-                                .getFullName(),
                         teamAttempts
                                 .getMethod("claim", ReviewScope.Board.class, WorkClass.class, int.class, Duration.class)
                                 .getFullName(),

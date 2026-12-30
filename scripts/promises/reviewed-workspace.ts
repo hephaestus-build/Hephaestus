@@ -21,12 +21,7 @@ const KIND = "scm.pull_request";
 const BOARD_SOURCE = "design.work.elements";
 
 /** What creates a practice of the workspace's own that reads `sources` of a `kind` of work. */
-export const ownPractice = (
-	contract: string,
-	slug: string,
-	kind: string,
-	sources: readonly string[],
-) => ({
+export const ownPractice = (slug: string, kind: string, sources: readonly string[]) => ({
 	slug,
 	kind,
 	groupSlug: null,
@@ -36,7 +31,7 @@ export const ownPractice = (
 		reviewOn: { events: kind === KIND ? ["scm.pull_request.opened"] : [], state: {} },
 		appliesWhen: null,
 		about: kind === KIND ? "AUTHOR" : null,
-		reads: { contract, sources: sources.map((source) => ({ source, need: "REQUIRED" })) },
+		reads: { sources: sources.map((source) => ({ source, need: "REQUIRED" })) },
 		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 		criteria: "The author explains why.",
 		script: null,
@@ -130,16 +125,7 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 			enabled: true,
 		});
 	}
-	const options = asRecord(
-		await owner.json("GET", `${place}/practices/definition-options`),
-		"definition options",
-	);
-	const contract = asString(options.sourceContract, "contract");
-	await owner.json(
-		"POST",
-		`${place}/practices`,
-		ownPractice(contract, practiceSlug, KIND, [SOURCE]),
-	);
+	await owner.json("POST", `${place}/practices`, ownPractice(practiceSlug, KIND, [SOURCE]));
 	await owner.change(`${place}/practice-settings`, { workCopyEnabled: true });
 	await owner.json("PATCH", `${place}/practices/${practiceSlug}/feedback-mode`, {
 		feedbackMode: "AUTOMATIC",
@@ -167,7 +153,6 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 	const ids = {
 		accountId,
 		connectionId: workspace.connectionId,
-		contract,
 		entryId: asString(asRecord(asked.question, "the question").id, "the question's id"),
 		feedbackId: [review.onWorkId, ...review.privateIds],
 		id: [workspace.connectionId, accountId, randomUUID()],
@@ -209,16 +194,15 @@ export async function reviewedWorkspace({ gitlab = STAND_IN } = {}) {
 export async function boardReviews({
 	place,
 	people,
-	ids,
 	workspace,
-}: Pick<Awaited<ReturnType<typeof reviewedWorkspace>>, "place" | "people" | "ids" | "workspace">) {
+}: Pick<Awaited<ReturnType<typeof reviewedWorkspace>>, "place" | "people" | "workspace">) {
 	await people.owner.json("PATCH", `${place}/features`, { boardReviewsEnabled: true });
 	const slug = `board-${workspace.id}`;
 	const practice = asRecord(
 		await people.owner.json(
 			"POST",
 			`${place}/practices`,
-			ownPractice(ids.contract, slug, "design.board", [BOARD_SOURCE]),
+			ownPractice(slug, "design.board", [BOARD_SOURCE]),
 		),
 		"practice",
 	);

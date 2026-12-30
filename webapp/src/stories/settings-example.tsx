@@ -279,7 +279,6 @@ const PANES = {
 					statement: {
 						name: "Example University",
 						statementUrl: "https://example.org/operator",
-						notEmployer: true,
 						supportResources: "Ask the service desk: https://example.org/help",
 					},
 				}}

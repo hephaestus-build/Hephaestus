@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuetype;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -227,12 +226,8 @@ public class GitHubIssueTypeSyncService {
             }
 
             complete = !hasNextPage;
-        } catch (ConnectionEndedException e) {
-            throw e;
-        } catch (InstallationNotFoundException e) {
-            log.warn("Installation not found for scope {}, skipping issue type sync", scopeId);
-            return 0;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             graphQlSyncHelper.handleFinalGraphQlFailure(classification, "issue type sync", "scopeId", logScopeId, log);
             return 0;

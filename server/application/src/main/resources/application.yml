@@ -527,8 +527,6 @@ hephaestus:
     # hephaestus.integration.github.sync (GitHubSyncProperties); per-field rationale is on each
     # record's Javadoc, surfaced in the IDE via spring-configuration-processor.
     sync:
-        # This setting applies only to GitLab.
-        run-on-startup: true
         timeframe-days: 7
         cron: "0 0 3 * * *"
         cooldown-minutes: 15

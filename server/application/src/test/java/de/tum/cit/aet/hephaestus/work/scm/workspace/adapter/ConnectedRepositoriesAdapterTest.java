@@ -114,7 +114,7 @@ class ConnectedRepositoriesAdapterTest extends BaseUnitTest {
 
     private ConnectedRepositoriesAdapter repositories(Set<String> organizations, Set<String> names) {
         var filter = new FilterProperties(organizations, names);
-        var properties = new SyncSchedulerProperties(false, 7, "0 0 3 * * *", 15, null, filter);
+        var properties = new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, filter);
         return new ConnectedRepositoriesAdapter(
                 sources,
                 monitors,

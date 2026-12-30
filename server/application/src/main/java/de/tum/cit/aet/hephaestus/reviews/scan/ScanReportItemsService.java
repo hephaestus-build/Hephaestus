@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.scan.dto.WithheldScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -153,7 +152,7 @@ public class ScanReportItemsService {
         var p = row.practice();
         var version = Objects.requireNonNull(member.getItemVersion());
         var state = itemStatus(review, member);
-        var stored = ReviewWithholdings.shownToStaff(member.getReason());
+        var stored = member.getReason();
         var reason = stored != null
                 ? stored
                 : review.getStopReason() == null ? null : review.getStopReason().name();

@@ -61,10 +61,10 @@ $$;
 DO $$
 BEGIN
     IF to_regclass('public.operator_statement') IS NOT NULL THEN
-        INSERT INTO operator_statement (id, name, statement_url, not_employer, support_resources)
-        VALUES (1, 'Seeded University', 'https://example.org/operator', TRUE, 'Ask the counselling service')
+        INSERT INTO operator_statement (id, name, statement_url, support_resources)
+        VALUES (1, 'Seeded University', 'https://example.org/operator', 'Ask the counselling service')
         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, statement_url = EXCLUDED.statement_url,
-            not_employer = TRUE, support_resources = EXCLUDED.support_resources;
+            support_resources = EXCLUDED.support_resources;
         INSERT INTO database_restore (id, restored_at, restore_point)
         VALUES (1, '2026-12-20 09:15:30.123+00', '2026-12-20 07:00:00.123456+00')
         ON CONFLICT (id) DO UPDATE SET restored_at = EXCLUDED.restored_at, restore_point = EXCLUDED.restore_point;
@@ -81,15 +81,15 @@ BEGIN
 END
 $$;
 
--- The Statistics page is off, and one half-year is withdrawn.
+-- The Statistics page is off.
 DO $$
 BEGIN
     IF to_regclass('public.public_usage_policy') IS NOT NULL THEN
-        INSERT INTO public_usage_policy (id, public_usage_allowed, public_usage_withdrawn) VALUES (1, FALSE, '["2026-04"]')
-        ON CONFLICT (id) DO UPDATE SET public_usage_allowed = FALSE, public_usage_withdrawn = EXCLUDED.public_usage_withdrawn;
+        INSERT INTO public_usage_policy (id, public_usage_allowed) VALUES (1, FALSE)
+        ON CONFLICT (id) DO UPDATE SET public_usage_allowed = FALSE;
     ELSE
-        INSERT INTO instance_settings (id, public_usage_allowed, public_usage_withdrawn) VALUES (1, FALSE, '["2026-04"]')
-        ON CONFLICT (id) DO UPDATE SET public_usage_allowed = FALSE, public_usage_withdrawn = EXCLUDED.public_usage_withdrawn;
+        INSERT INTO instance_settings (id, public_usage_allowed) VALUES (1, FALSE)
+        ON CONFLICT (id) DO UPDATE SET public_usage_allowed = FALSE;
     END IF;
 END
 $$;

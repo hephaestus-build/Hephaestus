@@ -93,7 +93,6 @@ erDiagram
     WorkspaceSlugHistory {
         BIGINT id PK
         TIMESTAMPTZ changed_at "NOT NULL"
-        VARCHAR(64) new_slug "NOT NULL"
         VARCHAR(64) old_slug "NOT NULL"
         BIGINT workspace_id FK "NOT NULL"
     }

@@ -386,7 +386,7 @@ it.each([
 		kind: "SLACK",
 		usePage: useSlackIntegration,
 		syncing: [...SYNC_LISTS, "/slack/channels"],
-		idle: ["/slack/scopes", "/slack/channels/candidates"],
+		idle: ["/slack/scopes", "/slack/channels/candidates", "/slack/channels/opt-outs"],
 		layout: [CATALOG],
 	},
 	{

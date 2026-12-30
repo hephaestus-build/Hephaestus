@@ -325,8 +325,6 @@ if history never changes underneath an instance that already ran part of it.
    Fresh installs silently get a different schema. Fix mistakes **forward** with a new changelog file. Liquibase [excludes preconditions, contexts and labels from checksums](https://www.liquibase.com/blog/what-affects-changeset-checksums).
    It ignores deleted changesets.
    Thus, those edits make installed instances inconsistent without an error.
-   There is one exception: the [1.0 baseline](#the-10-baseline) replaced every change set up to 1.0.0-rc.31 once.
-   `REPLACED_HISTORY` in `scripts/check-changelog-immutability.ts` names the exact content that it could replace.
 2. **Keep `master.xml` fixed.**
    It holds the [1.0 baseline](#the-10-baseline) and one `includeAll`, which reads XML files directly from `db/changelog/next` in filename order.
    Name new files `YYYYMMDDHHMMSS-<slug>.xml` in UTC.
@@ -517,7 +515,7 @@ No contraction is pending.
    A merge group's base is the commit where it leaves `main`.
    Thus, a group behind another also judges the migrations of the groups ahead.
    A second run against the group ahead keeps this group's migrations after that group's.
-   No file under `db/changelog/` can change after it reaches the base branch, except in the one replacement that [rule 1](#changelog-immutability-policy) names.
+   The guard refuses changes to files under `db/changelog/` that are on the base branch.
    New migration files must have a valid UTC timestamp and sort after that branch’s existing migrations.
    The `<include>` of the baseline and the final `includeAll` cannot change.
    New explicit includes also fail the check.

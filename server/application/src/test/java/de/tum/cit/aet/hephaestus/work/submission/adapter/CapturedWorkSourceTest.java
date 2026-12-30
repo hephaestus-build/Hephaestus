@@ -36,7 +36,7 @@ class CapturedWorkSourceTest extends BaseUnitTest {
         var board = new ItemRef(1L, 3L, new ItemKind(ItemKind.CAPTURED_BOARD), 7L, null, null);
 
         assertThat(source.permits(board, purpose))
-                .isEqualTo(new ClasspathSourceCatalogRegistry(mapper, clock)
+                .isEqualTo(new ClasspathSourceCatalogRegistry(mapper)
                         .isSourceUsePermitted(CapturedWorkSource.ELEMENTS, purpose));
     }
 }

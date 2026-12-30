@@ -1937,7 +1937,6 @@ export function signInPod(
 		// The migration Job owns the schema; the release's server dispatches the inbox.
 		SPRING_LIQUIBASE_ENABLED: "false",
 		SPRING_DOCKER_COMPOSE_ENABLED: "false",
-		HEPHAESTUS_SYNC_RUN_ON_STARTUP: "false",
 		// The e2e profile turns GitLab on; keep the release's choice.
 		HEPHAESTUS_INTEGRATION_GITLAB_ENABLED: "$(GITLAB_ENABLED)",
 		// The synthetic admin has no passkey.

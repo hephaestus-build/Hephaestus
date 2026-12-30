@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
@@ -155,6 +156,8 @@ public class GitLabCommitBackfillService {
                     repoName,
                     e.getClass().getSimpleName());
             return SyncResult.abortedError(0);
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error(
                     "Commit backfill failed: repoId={}, repoName={}, error={}",

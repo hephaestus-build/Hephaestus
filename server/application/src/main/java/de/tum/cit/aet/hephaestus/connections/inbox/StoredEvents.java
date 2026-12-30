@@ -22,10 +22,10 @@ public interface StoredEvents {
     int deleteResource(long workspaceId, IntegrationKind provider, String resource);
 
     /**
-     * Deletes the provider's queued, leased and failed events and the handled events of the named producer.
+     * Deletes the provider's queued, leased and failed events.
      * A handler that loses its event cannot commit a later write or settle the lease.
      */
-    int deleteForDisconnect(long workspaceId, IntegrationKind provider, String producer);
+    int deleteForDisconnect(long workspaceId, IntegrationKind provider);
 
     /**
      * Ends one provider's unhandled and failed events about this resource and empties their payloads. This waits for

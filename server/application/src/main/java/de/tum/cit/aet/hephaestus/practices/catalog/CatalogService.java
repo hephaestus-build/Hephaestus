@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseFieldDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.StoredWorkflows;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowComparison;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -45,7 +45,6 @@ public class CatalogService {
     private final StoredWorkflows workflows;
     private final BundledPracticeCatalogLoader bundled;
     private final PracticeReviewDigest reviewDigest;
-    private final SourceContractPins pins;
     private final JsonMapper mapper;
 
     public EffectiveCatalog effectiveCatalog() {
@@ -118,19 +117,19 @@ public class CatalogService {
                 state = CatalogEntryState.FROM_HEPHAESTUS;
             } else if (original == null) {
                 state = baseNode == null ? CatalogEntryState.YOURS : CatalogEntryState.NO_LONGER_SHIPPED;
-            } else if (same(effective, original) || same(original, base)) {
+            } else if (Objects.equals(effective, original) || Objects.equals(original, base)) {
                 state = CatalogEntryState.EDITED_HERE;
             } else {
                 state = CatalogEntryState.UPDATE_WAITING;
             }
             CatalogChangeKind change = CatalogChangeKind.NONE;
-            if (original != null && !same(effective, original)) {
+            if (original != null && !Objects.equals(effective, original)) {
                 if (effective instanceof CatalogPracticeDocument current
                         && original instanceof CatalogPracticeDocument offered) {
                     change = Objects.equals(current.workflow(), offered.workflow())
                                     && reviewDigest
-                                            .of(pins.comparable(current.definition()))
-                                            .equals(reviewDigest.of(pins.comparable(offered.definition())))
+                                            .of(current.definition())
+                                            .equals(reviewDigest.of(offered.definition()))
                             ? CatalogChangeKind.WORDING
                             : CatalogChangeKind.REVIEW;
                 } else change = CatalogChangeKind.PRESENTATION;
@@ -173,13 +172,6 @@ public class CatalogService {
         return "Workspaces cannot adopt this practice, because it still has a script. Practice scripts are now workflows."
                 + " Save the practice without the script"
                 + (shipped ? ", or restore the Hephaestus default." : ".");
-    }
-
-    /** A catalog practice whose accepted pin alone moved is the same entry (item-source-contract.mdx). */
-    private <D> boolean same(@Nullable D one, @Nullable D other) {
-        return (one instanceof CatalogPracticeDocument practice && other instanceof CatalogPracticeDocument compared)
-                ? pins.same(practice, compared)
-                : Objects.equals(one, other);
     }
 
     private CatalogPracticeDocument localPractice(CatalogEntry entry) {
@@ -264,8 +256,7 @@ public class CatalogService {
                 shipped.definition(),
                 reviewDigest.of(shipped.definition()),
                 entry.etag(),
-                pins
-                        .changes(
+                PracticeDefinitionMerge.changes(
                                 entry.base() == null ? null : entry.base().definition(),
                                 entry.effective().definition(),
                                 shipped.definition())

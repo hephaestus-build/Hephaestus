@@ -59,9 +59,8 @@ class SetDefaultFeedbackModeTool implements McpTool {
                         "Set the default feedback mode",
                         "Sets the feedback mode of every practice and group in this workspace that sets none. A null"
                                 + " mode stores no default: the workspace then posts nothing on the work, and the work copy"
-                                + " switch is stored off whatever workCopyEnabled says. A mode alone does not turn the copy on"
-                                + " the work on: set workCopyEnabled to true too. Turning it on while the workspace has no"
-                                + " default stores AUTOMATIC. Undo it with this tool and the earlier"
+                                + " switch is stored off. A change to a non-null mode keeps the current switch value"
+                                + " unless you set workCopyEnabled. Undo it with this tool and the earlier"
                                 + " defaultFeedbackModeOverride and workCopyEnabled from get_practice_settings."),
                 INPUT_SCHEMA,
                 PracticeSettingsProjection.SCHEMA,

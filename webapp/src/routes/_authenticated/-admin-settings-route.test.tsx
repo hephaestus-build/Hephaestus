@@ -384,19 +384,19 @@ const ACTIVITY_SWITCH = "Allow public activity pages";
 const USAGE = "*/admin/settings/public-usage";
 const USAGE_SWITCH = "Publish statistics";
 
-/** The public usage policy without a withdrawal. */
+/** The public usage policy. */
 function usagePolicy(allowed: boolean): PublicUsagePolicy {
-	return { allowed, withdrawals: [], withdrawalsUnreadable: false };
+	return { allowed };
 }
 
 /** Reads the switch anew: a change of what is read can mount another one. */
 const isOn = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-checked");
 
 describe("the operator statement", () => {
-	it("saves the whole statement with the newest revision, whatever changed it, and keeps the edit", async () => {
+	it("saves the whole statement with the newest revision and keeps the edit, also after another setting changes", async () => {
 		const user = userEvent.setup();
-		// The statement and the public usage switch are one settings row, whose version is the revision of the statement.
-		// The public activity choice has a revision of its own.
+		// The public usage switch and the public activity choice are stored apart from the statement, so neither changes its
+		// revision.
 		let version = 1;
 		let activityVersion = 1;
 		let usageAllowed = true;
@@ -404,7 +404,6 @@ describe("the operator statement", () => {
 		serve("get", USAGE, () => HttpResponse.json(usagePolicy(usageAllowed)));
 		serve("put", USAGE, () => {
 			usageAllowed = false;
-			version += 1;
 			return HttpResponse.json(usagePolicy(usageAllowed));
 		});
 		serve("get", ACTIVITY, () =>
@@ -415,7 +414,7 @@ describe("the operator statement", () => {
 			activityVersion += 1;
 			return HttpResponse.json(activityPolicy(allowed, `"${activityVersion}"`));
 		});
-		const saved = { name: "Example University", notEmployer: true };
+		const saved = { name: "Example University" };
 		const reads = serve("get", "*/admin/settings/operator", () =>
 			HttpResponse.json({ ...saved, etag: `"${version}"` }),
 		);
@@ -424,23 +423,20 @@ describe("the operator statement", () => {
 			return HttpResponse.json({ status: 412, title: "Changed" }, { status: 412 });
 		});
 		const queryClient = renderRouteAt("/admin/settings");
-		const notEmployer = "Not the employer of the people who use this server";
 		const save = async () => user.click(screen.getByRole("button", { name: "Save" }));
 
-		await user.click(await screen.findByRole("switch", { name: notEmployer }, ROUTE_RENDER_WAIT));
-		const name = screen.getByRole("textbox", { name: "Name" });
+		const name = await screen.findByRole("textbox", { name: "Name" }, ROUTE_RENDER_WAIT);
 		await user.type(name, " Lab");
 		await save();
 		await screen.findByText(/Someone changed the instance settings after you loaded this page/u);
 		expect(reads.requests).toHaveLength(2);
 		// The saved statement has not changed, so the admin's edit stays.
-		expect(isOn(notEmployer)).toBe("false");
 		expect(name).toHaveProperty("value", "Example University Lab");
 
 		await user.click(await screen.findByRole("switch", { name: USAGE_SWITCH }));
 		await waitFor(() => expect(isOn(USAGE_SWITCH)).toBe("false"));
 		await readsSettled(queryClient);
-		expect(isOn(notEmployer)).toBe("false");
+		expect(name).toHaveProperty("value", "Example University Lab");
 		saves.answer = failed(503, { title: "The statement did not arrive." });
 		await save();
 		await screen.findByText("The statement did not arrive.");
@@ -448,20 +444,19 @@ describe("the operator statement", () => {
 		await user.click(screen.getByRole("switch", { name: ACTIVITY_SWITCH }));
 		await waitFor(() => expect(isOn(ACTIVITY_SWITCH)).toBe("true"));
 		await readsSettled(queryClient);
-		saves.answer = ok({ name: "Example University Lab", notEmployer: false, etag: '"4"' });
+		saves.answer = ok({ name: "Example University Lab", etag: '"3"' });
 		await save();
 		await screen.findByText(/Statement saved/u);
 
 		const statement = {
 			name: "Example University Lab",
 			statementUrl: null,
-			notEmployer: false,
 			supportResources: null,
 		};
 		expect(saves.requests.map(({ ifMatch, body }) => [ifMatch, body])).toStrictEqual([
 			['"1"', statement],
-			['"3"', statement],
-			['"3"', statement],
+			['"2"', statement],
+			['"2"', statement],
 		]);
 		expect(activityChanges.requests.map(({ ifMatch }) => ifMatch)).toStrictEqual(['"1"']);
 	});
@@ -570,7 +565,7 @@ describe("Statistics", () => {
 		serve("get", SILENT_MODE, ok(engaged(1)));
 		const reads = serve("get", USAGE, ok(usagePolicy(false)));
 		const changes = serve("put", USAGE, ok(usagePolicy(true)));
-		const figures = serve("get", "*/public/usage", ok({ periods: [] }));
+		const figures = serve("get", "*/public/usage", ok({}));
 		const { queryClient, router } = renderRouteAtWithRouter("/admin/settings");
 		const name = USAGE_SWITCH;
 

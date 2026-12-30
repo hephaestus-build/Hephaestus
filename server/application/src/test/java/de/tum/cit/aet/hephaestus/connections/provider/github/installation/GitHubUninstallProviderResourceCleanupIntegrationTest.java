@@ -40,9 +40,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookUrl;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
@@ -230,9 +230,8 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         installations = new GitHubInstallationEventHandler(binding, appTokens);
         when(outlineWebhookClient.listWebhookSubscriptions(anyString(), anyString()))
                 .thenAnswer(call -> outline.entrySet().stream()
-                        .map(subscription -> new OutlineWebhookSubscription()
-                                .id(subscription.getKey())
-                                .url(subscription.getValue()))
+                        .map(subscription ->
+                                new Subscription(subscription.getKey(), null, subscription.getValue(), null))
                         .toList());
         when(outlineWebhookClient.deleteWebhookSubscription(anyString(), anyString(), anyString()))
                 .thenAnswer(call -> {

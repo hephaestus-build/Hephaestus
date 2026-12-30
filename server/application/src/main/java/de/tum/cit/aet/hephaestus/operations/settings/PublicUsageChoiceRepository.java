@@ -17,42 +17,10 @@ interface PublicUsageChoiceRepository extends JpaRepository<PublicUsageChoice, L
     @Query("SELECT s FROM PublicUsageChoice s WHERE s.id = :id")
     Optional<PublicUsageChoice> lockById(@Param("id") long id);
 
-    /**
-     * The lock that releases of the public usage page take in turn across replicas, until their transaction ends. It is
-     * not the row of the choice, so a long release never holds back the switch or a withdrawal.
-     */
-    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext('hephaestus.public-usage'))", nativeQuery = true)
-    int lockPublicUsage();
-
     /** The saved switch of the public usage page, or null when no admin saved one; a plain read of one column. */
     @Query(value = "SELECT public_usage_allowed FROM public_usage_policy WHERE id = 1", nativeQuery = true)
     @Nullable
     Boolean readPublicUsageAllowed();
-
-    /** The saved switch of the public usage page and the revision of the row. */
-    interface PublicUsageSwitch {
-        long getVersion();
-
-        @Nullable
-        Boolean getPublicUsageAllowed();
-    }
-
-    /** The switch and the revision, read from the database and not from the session's cached row. */
-    @Query(
-            value = "SELECT version AS \"version\", public_usage_allowed AS \"publicUsageAllowed\""
-                    + " FROM public_usage_policy WHERE id = 1",
-            nativeQuery = true)
-    Optional<PublicUsageSwitch> readPublicUsageSwitch();
-
-    /**
-     * The switch and the revision under a share lock that the transaction holds until it ends. A change in progress
-     * is waited for and its result read; a change that starts after it waits for the commit.
-     */
-    @Query(
-            value = "SELECT version AS \"version\", public_usage_allowed AS \"publicUsageAllowed\""
-                    + " FROM public_usage_policy WHERE id = 1 FOR SHARE",
-            nativeQuery = true)
-    Optional<PublicUsageSwitch> readPublicUsageSwitchForShare();
 
     @Modifying
     @Query(

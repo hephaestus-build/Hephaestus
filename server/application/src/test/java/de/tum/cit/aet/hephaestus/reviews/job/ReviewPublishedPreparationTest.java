@@ -224,8 +224,7 @@ class ReviewPublishedPreparationTest extends BaseUnitTest {
     private PreparedJobInputs capture() {
         captures.incrementAndGet();
         var snapshot = snapshots.readTreeSnapshot(KEY, head, head);
-        var evidence = new JobFolderIndexBuilder(
-                        new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC())
+        var evidence = new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC())
                 .build(
                         new ItemKind("scm.pull_request"),
                         Map.of(new SourceKind("scm.repository.tree"), CaptureContribution.empty()));

@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.NativeQuery;
 
 /**
- * The mentor uses existing inbox writers. Only the effect ledger hands work to the outbox.
+ * Sealed reviews use the board inbox writers. Delivery happens outside the mentor core.
  * Provider names belong in adapters.
  */
 class MentorCoreArchTest extends HephaestusArchitectureTest {
@@ -35,9 +35,6 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
 
     private static final String MENTOR = BASE_PACKAGE + ".mentor";
     private static final String CONVERSATION = BASE_PACKAGE + ".mentor.conversation";
-
-    /** The ledger of the Mentor's effects. It alone hands an effect to the outbox. */
-    private static final String EFFECT_LEDGER = MENTOR + ".runtime.MentorEffects";
 
     @Test
     void shouldAddNoNewMentorInboxWriter() {
@@ -56,13 +53,12 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    void shouldLetAnEffectLeaveOnlyThroughTheEffectLedger() {
+    void shouldKeepDeliveryCallsOutsideTheMentorCore() {
         LegacyBoundaryBaseline.assertRuleMatches(
                 "mentor-action-dependencies",
-                effectsLeaveThroughTheLedger(
-                        DescribedPredicate.describe("mentor classes", MentorCoreArchTest::inMentor)),
+                noDirectDelivery(DescribedPredicate.describe("mentor classes", MentorCoreArchTest::inMentor)),
                 classes,
-                "Record effects through MentorEffects. Only delivery key construction predates this rule");
+                "Use the delivery boundary for provider writes");
     }
 
     @Test
@@ -83,7 +79,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                         "field " + SlackPlace.class.getName() + "#slackTeamId",
                         "column " + Neutral.class.getName() + "#team slack_team_id")
                 .noneMatch(entry -> entry.contains("#place"));
-        var details = effectsLeaveThroughTheLedger(DescribedPredicate.describe(
+        var details = noDirectDelivery(DescribedPredicate.describe(
                         "fixtures", type -> type.getName().startsWith(MentorCoreArchTest.class.getName() + "$")))
                 .evaluate(classesWithTests)
                 .getFailureReport()
@@ -142,12 +138,9 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
         return type.getPackageName().equals(root) || type.getPackageName().startsWith(root + ".");
     }
 
-    private static ArchRule effectsLeaveThroughTheLedger(DescribedPredicate<JavaClass> subjects) {
+    private static ArchRule noDirectDelivery(DescribedPredicate<JavaClass> subjects) {
         return noClasses()
                 .that(subjects)
-                .and(DescribedPredicate.describe(
-                        "outside the effect ledger",
-                        type -> !topLevel(type).getName().equals(EFFECT_LEDGER)))
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(BASE_PACKAGE + ".delivery.action..")
@@ -160,14 +153,7 @@ class MentorCoreArchTest extends HephaestusArchitectureTest {
                 .orShould()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName("java.net.http.HttpClient")
-                .because("an effect is recorded in mentor_effect first, and only its ledger hands it to the outbox");
-    }
-
-    private static JavaClass topLevel(JavaClass type) {
-        JavaClass top = type;
-        while (top.getEnclosingClass().isPresent())
-            top = top.getEnclosingClass().get();
-        return top;
+                .because("the mentor core uses delivery through its declared interfaces");
     }
 
     @SuppressWarnings("unused") // Read by ArchUnit only.

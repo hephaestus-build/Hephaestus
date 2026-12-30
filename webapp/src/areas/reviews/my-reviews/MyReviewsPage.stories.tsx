@@ -152,8 +152,8 @@ export const NoObservation = meta.story({
 						},
 						{ slug: "docs", name: "Documentation", status: "WITHHELD", reason: "PRACTICE_STOPPED" },
 						{
-							slug: "privacy",
-							name: "Private work",
+							slug: "handover",
+							name: "Clear handover",
 							status: "WITHHELD",
 							reason: "ROLE_UNAVAILABLE",
 						},
