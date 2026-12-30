@@ -89,6 +89,7 @@ const metadataProblem = {
 				endLine: 3,
 				side: null,
 				commit: null,
+				piece: null,
 				verification: null,
 			},
 		],

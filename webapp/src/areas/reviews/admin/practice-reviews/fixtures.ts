@@ -567,6 +567,7 @@ const diff = (
 	startLine,
 	endLine,
 	quote,
+	piece: null,
 	verification: {
 		status: "VERIFIED",
 		itemSha256: "8f14e45fceea167a5a36dedd4bea2543",
@@ -582,6 +583,7 @@ const cited = (sourceKind: string, path: string, quote: string, line = 1): Evide
 	startLine: line,
 	endLine: line,
 	quote,
+	piece: null,
 	verification: null,
 });
 

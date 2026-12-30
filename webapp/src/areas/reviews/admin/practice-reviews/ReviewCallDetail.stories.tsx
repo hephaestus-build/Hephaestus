@@ -20,8 +20,14 @@ export const Agent = meta.story({
 			canvas.getByText("src/delay.ts:5 · Removed · Written by Copper Fox"),
 		).toBeVisible();
 		await expect(canvas.getByText("src/delay.ts:6 · Unchanged")).toBeVisible();
-		await expect(canvas.getByText("return retryAfter;")).toHaveAttribute("data-variant", "added");
-		await expect(canvas.getByText("return 0;")).toHaveAttribute("data-variant", "removed");
+		await expect(canvas.getByText("return retryAfter;").parentElement).toHaveAttribute(
+			"data-variant",
+			"added",
+		);
+		await expect(canvas.getByText("return 0;").parentElement).toHaveAttribute(
+			"data-variant",
+			"removed",
+		);
 	},
 });
 export const Running = meta.story({ args: { state: { status: "ready", call: runningCall } } });

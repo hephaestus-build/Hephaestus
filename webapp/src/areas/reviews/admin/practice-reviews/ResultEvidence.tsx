@@ -1,4 +1,4 @@
-import { use } from "react";
+import { use, type ReactNode } from "react";
 import type { EvidenceCitation } from "@/api/types.gen";
 import { EvidenceOrigin, useEvidenceGlyph } from "@/areas/reviews/vocabulary/evidence-origin";
 import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
@@ -14,6 +14,7 @@ import {
 
 export interface ResultEvidenceProps {
 	citations: EvidenceCitation[];
+	children?: ReactNode;
 	hidden?: boolean;
 	/** One step below the heading the evidence stands under: `h4` under a section, `h5` under a subsection. */
 	headingLevel?: 4 | 5;
@@ -21,6 +22,7 @@ export interface ResultEvidenceProps {
 
 export function ResultEvidence({
 	citations,
+	children,
 	hidden = false,
 	headingLevel = 4,
 }: ResultEvidenceProps) {
@@ -33,9 +35,12 @@ export function ResultEvidence({
 	}
 	if (citations.length === 0) {
 		return (
-			<p className="text-sm text-muted-foreground">
-				Nothing was quoted, so there is no passage to check this against.
-			</p>
+			<>
+				<p className="text-sm text-muted-foreground">
+					Nothing was quoted, so there is no passage to check this against.
+				</p>
+				{children}
+			</>
 		);
 	}
 	const groups = groupCitationsBySource(citations);
@@ -47,8 +52,10 @@ export function ResultEvidence({
 					{citations.length} passages from {groups.length} sources.
 				</p>
 			)}
-			{groups.map((group) => (
-				<EvidenceSourceSection key={group.sourceKind} group={group} headingLevel={headingLevel} />
+			{groups.map((group, index) => (
+				<EvidenceSourceSection key={group.sourceKind} group={group} headingLevel={headingLevel}>
+					{index === groups.length - 1 ? children : undefined}
+				</EvidenceSourceSection>
 			))}
 		</div>
 	);
@@ -56,9 +63,11 @@ export function ResultEvidence({
 
 function EvidenceSourceSection({
 	group,
+	children,
 	headingLevel,
 }: {
 	group: EvidenceSourceGroup;
+	children?: ReactNode;
 	headingLevel: 4 | 5;
 }) {
 	const { def, citations } = group;
@@ -78,7 +87,9 @@ function EvidenceSourceSection({
 					{citations.length === 1 ? "1 passage" : `${citations.length} passages`}
 				</span>
 			</div>
-			<CitationEvidence citations={citations} reference={use(EvidenceOrigin)} />
+			<CitationEvidence citations={citations} reference={use(EvidenceOrigin)}>
+				{children}
+			</CitationEvidence>
 		</section>
 	);
 }

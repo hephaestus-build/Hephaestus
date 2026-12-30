@@ -93,6 +93,7 @@ function citation(sourceKind: string, overrides: Partial<EvidenceCitation> = {})
 		endLine: quote.includes("\n") ? 13 : 12,
 		side: isDiff ? "NEW" : null,
 		commit: null,
+		piece: null,
 		verification: null,
 		...overrides,
 	};
@@ -228,6 +229,7 @@ export const UnknownSource = meta.story({
 				endLine: 4,
 				side: null,
 				commit: null,
+				piece: null,
 				verification: null,
 			},
 		],

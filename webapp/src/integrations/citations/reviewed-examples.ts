@@ -8,6 +8,7 @@ export const nextId = "d1fcd57e-d90b-4c0b-a300-509a34e647c7";
 export const problemId = "27898707-591e-418d-b35b-9564cd25bb72";
 export const first = {
 	kind: "DIFF",
+	lines: [],
 	source: diff.source,
 	path: "src/fares.ts",
 	side: "NEW",

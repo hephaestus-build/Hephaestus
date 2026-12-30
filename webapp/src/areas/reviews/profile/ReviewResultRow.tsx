@@ -157,13 +157,15 @@ function ReasonSections({
 					<ProblemList
 						problems={reasons.problems}
 						followUp={followUp}
-						evidence={(problem) => (
+						evidence={(problem, note) => (
 							<CitationEvidence
 								citations={problem.citations}
 								reference={reasons.reference}
 								resultId={resultId === problem.resultId ? resultId : undefined}
 								problemId={problem.id}
-							/>
+							>
+								{note}
+							</CitationEvidence>
 						)}
 						numbered
 						originalSuggestion={originalSuggestion}

@@ -107,6 +107,7 @@ function cited(
 		startLine: null,
 		endLine: null,
 		quote: null,
+		piece: null,
 		verification: null,
 		...fields,
 	};

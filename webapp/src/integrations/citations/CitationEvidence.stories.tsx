@@ -5,6 +5,16 @@ import { CitationEvidence } from "./CitationEvidence";
 import { discussion, messages, passage } from "./fixtures";
 import { first } from "./reviewed-examples";
 
+const structured = {
+	...first,
+	hunk: "",
+	lines: [
+		{ oldLine: 42, newLine: 42, text: "function discount(size) {" },
+		{ oldLine: 43, text: "  return 10;" },
+		{ newLine: 43, text: "  return size > 6 ? 10 : 0;" },
+		{ oldLine: 44, newLine: 44, text: "}" },
+	],
+};
 const citation = {
 	sourceKind: "scm.pull-request.diff",
 	sourcePath: null,
@@ -14,6 +24,7 @@ const citation = {
 	side: first.side,
 	commit: first.version,
 	quote: "return size > 6 ? 10 : 0;",
+	piece: null,
 	verification: null,
 };
 
@@ -21,7 +32,7 @@ const meta = preview.meta({
 	component: CitationEvidence,
 	args: {
 		reference: first.source,
-		citations: [{ ...citation, piece: first }],
+		citations: [{ ...citation, piece: structured }],
 		children: <p>Check the discount when exactly six people travel.</p>,
 	},
 	render: (args) => (
@@ -42,7 +53,7 @@ export const GitHub = meta.story({
 export const GitLab = meta.story({
 	args: {
 		reference: discussion.source,
-		citations: [{ ...citation, piece: { ...first, source: discussion.source } }],
+		citations: [{ ...citation, piece: { ...structured, source: discussion.source } }],
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
@@ -150,7 +161,7 @@ export const SeveralVersions = meta.story({
 	args: {
 		children: undefined,
 		citations: [
-			{ ...citation, piece: undefined, side: "OLD", commit: "a".repeat(40), quote: "return 10;" },
+			{ ...citation, side: "OLD", commit: "a".repeat(40), quote: "return 10;" },
 			citation,
 		],
 	},

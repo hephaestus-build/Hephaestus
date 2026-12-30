@@ -1,5 +1,7 @@
 import { cn } from "cn";
 import type { ReactElement } from "react";
+import type { EvidenceLine } from "@/api/types.gen";
+import { diffLine } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { GitLabLineRange, validRange, type Selection } from "./LineRange";
@@ -7,6 +9,7 @@ import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
 export interface Diff {
 	text: string;
+	lines?: readonly EvidenceLine[];
 	location?: string;
 	selection?: Selection;
 }
@@ -66,7 +69,13 @@ export function GitLabDiff({
 			? selection.side
 			: undefined;
 	}
-	const lines = diffLines(diff.text, offsets);
+	const lines =
+		diff.lines !== undefined && diff.lines.length > 0
+			? diff.lines.map((row, index) => {
+					const { old, next, kind: type, line: text } = diffLine(row);
+					return { old, next, type, text, index };
+				})
+			: diffLines(diff.text, offsets);
 	const end = validRange(selection)
 		? lines.findIndex(
 				(line) => (selection.side === "NEW" ? line.next : line.old) === selection.endLine,

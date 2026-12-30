@@ -61,6 +61,7 @@ const strength: ResultDetail = {
 				quote:
 					"// Raised from 30s: the practice script step regularly needs 45s on a cold cache.\n" +
 					"private static final Duration TIMEOUT = Duration.ofSeconds(90);",
+				piece: null,
 				verification: null,
 			},
 			{
@@ -72,6 +73,7 @@ const strength: ResultDetail = {
 				startLine: 12,
 				endLine: 12,
 				quote: "agent.timeout: 90s",
+				piece: null,
 				verification: null,
 			},
 		],
@@ -698,6 +700,7 @@ function repeatedQuotes(): ResultDetail {
 		startLine: 1,
 		endLine: 1,
 		quote: "Repeated quote",
+		piece: null,
 		verification: null,
 	};
 	const hidden = { ...quoted, quote: null };

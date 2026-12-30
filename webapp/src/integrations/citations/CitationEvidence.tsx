@@ -1,11 +1,5 @@
 import { use, type ReactNode } from "react";
-import type {
-	Place,
-	EvidenceCitation,
-	EvidencePiece,
-	ProviderReference,
-	TrialCitation,
-} from "@/api/types.gen";
+import type { Place, EvidenceCitation, ProviderReference, TrialCitation } from "@/api/types.gen";
 import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
@@ -26,10 +20,8 @@ import { EvidenceExcerpt } from "./EvidenceFrame";
 import { EvidenceReaderContext, type EvidenceLocator } from "./readers";
 import { ResultEvidence } from "./ResultEvidence";
 
-type Citation = EvidenceCitation & { piece?: EvidencePiece | null };
-
 interface CitationEvidenceProps {
-	citations: readonly Citation[];
+	citations: readonly EvidenceCitation[];
 	reference?: ProviderReference;
 	/** Supply only in an open detail for the signed-in developer's own observation. */
 	resultId?: string;
@@ -68,13 +60,25 @@ export function CitationEvidence({
 				const discussion = own && (
 					<ResultEvidence resultId={resultId} locator={{ ...target, discussion: true }} />
 				);
-				const fallback = (
-					<StoredPassage citation={citation} reference={reference}>
-						{note}
-					</StoredPassage>
-				);
+				function stored(quote: string | null, omissions: readonly string[] = []) {
+					return (
+						<div key={index} className="min-w-0">
+							<StoredPassage citation={{ ...citation, quote }} reference={reference}>
+								{note}
+							</StoredPassage>
+							{omissions.map((text, i) => (
+								<p key={i} className="text-xs text-muted-foreground">
+									{text}
+								</p>
+							))}
+						</div>
+					);
+				}
 				const { piece } = citation;
-				if (piece && piece.kind !== "QUOTE") {
+				if (piece?.kind === "QUOTE") {
+					return stored(piece.quote, piece.omissions);
+				}
+				if (piece) {
 					return (
 						<EvidenceExcerpt key={index} state={{ status: "ready", piece }} discussion={discussion}>
 							{note}
@@ -82,11 +86,7 @@ export function CitationEvidence({
 					);
 				}
 				if (!own) {
-					return (
-						<div key={index} className="min-w-0">
-							{fallback}
-						</div>
-					);
+					return stored(citation.quote);
 				}
 				const { Reader, workspaceSlug, reader } = scope;
 				return (
@@ -98,14 +98,7 @@ export function CitationEvidence({
 					>
 						{(state) =>
 							state.status === "ready" && state.piece.kind === "QUOTE" ? (
-								<>
-									{fallback}
-									{state.piece.omissions.map((text, i) => (
-										<p key={i} className="text-xs text-muted-foreground">
-											{text}
-										</p>
-									))}
-								</>
+								stored(state.piece.quote, state.piece.omissions)
 							) : (
 								<EvidenceExcerpt
 									state={

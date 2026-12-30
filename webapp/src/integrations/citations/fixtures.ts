@@ -52,6 +52,7 @@ function comment(source: typeof pull, id: string, login: string, text: string, m
 const suggestion = "return arrival < departure;";
 export const diff = {
 	kind: "DIFF",
+	lines: [],
 	source: pull,
 	path: "packages/timetable/src/overnight.ts",
 	side: "NEW",

@@ -212,12 +212,14 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 										originalSuggestion={incorrect !== undefined || record.currentness !== "CURRENT"}
 										problems={problems}
 										open={problemLevel}
-										evidence={(problem) => (
+										evidence={(problem, note) => (
 											<ResultEvidence
 												citations={problem.citations}
 												hidden={record.evidenceHidden}
 												headingLevel={5}
-											/>
+											>
+												{note}
+											</ResultEvidence>
 										)}
 									/>
 								</Section>

@@ -215,16 +215,17 @@ export function NativeEvidence({ to, facts, register }: SlackReferenceProps) {
 export const citations = {
 	surface: slackSurface,
 	groupByDay: true,
-	Turn({ turn: { message, text, author, sent } }) {
+	Turn({ turn: { message, text, author, sent, edited } }) {
 		const name = firstNonBlank(author.title, author.nativeLabel);
 		const avatar = address(author.avatarUrl)?.href;
 		return (
 			<SlackMessage
 				message={{
-					state: message.state?.code === "EDITED" ? "edited" : "sent",
+					state: edited === true || message.state?.code === "EDITED" ? "edited" : "sent",
 					text,
 					author: hasText(name) ? { name, photo: avatar } : undefined,
 					time: sent && formatTime(sent).toUpperCase(),
+					timeUrl: message.url,
 				}}
 			/>
 		);

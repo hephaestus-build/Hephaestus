@@ -31,23 +31,29 @@ export function EvidenceExcerpt({
 }) {
 	if (state.status === "loading") {
 		return (
-			<LoadingRegion label="Loading evidence…">
-				<div className="grid gap-2">
-					<Skeleton className="h-4 w-2/3" aria-hidden />
-					<Skeleton className="h-16 w-full" aria-hidden />
-				</div>
-			</LoadingRegion>
+			<>
+				<LoadingRegion label="Loading evidence…">
+					<div className="grid gap-2">
+						<Skeleton className="h-4 w-2/3" aria-hidden />
+						<Skeleton className="h-16 w-full" aria-hidden />
+					</div>
+				</LoadingRegion>
+				{children}
+			</>
 		);
 	}
 	if (state.status === "error") {
 		return (
-			<QueryErrorAlert
-				title="Couldn’t load this evidence"
-				error={{ status: problemStatusOf(state.error) }}
-				onRetry={state.onRetry}
-				pending={state.pending}
-				retrySubject="evidence"
-			/>
+			<>
+				<QueryErrorAlert
+					title="Couldn’t load this evidence"
+					error={{ status: problemStatusOf(state.error) }}
+					onRetry={state.onRetry}
+					pending={state.pending}
+					retrySubject="evidence"
+				/>
+				{children}
+			</>
 		);
 	}
 	const { piece } = state;

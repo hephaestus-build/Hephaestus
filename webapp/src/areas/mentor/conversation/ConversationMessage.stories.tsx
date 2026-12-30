@@ -183,8 +183,7 @@ export const FeedbackLinks = meta.story({
 			"/w/aet/feedback/421",
 			"/w/aet/feedback/433",
 		]);
-		await expect(canvas.queryByRole("figure")).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Show work details" }));
+
 		const work = within(await canvas.findByRole("figure"));
 		await expect(await work.findByText(header.source.title)).toBeVisible();
 	},
@@ -215,12 +214,9 @@ export const ObservationOnWork = meta.story({
 			"href",
 			"/w/aet/feedback/418",
 		);
-		const show = canvas.getByRole("button", { name: "Show work details" });
-		await userEvent.click(show);
+
 		await expect(await canvas.findByText(header.source.title)).toBeVisible();
 		await expectNoPageOverflow();
-		await userEvent.click(show);
-		await expect(show).toHaveAttribute("aria-expanded", "false");
 	},
 });
 
@@ -268,7 +264,6 @@ export const AccessLostOnOpen = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Show work details" }));
 		await expect(await canvas.findByText("This evidence isn’t available.")).toBeVisible();
 		await expect(canvas.queryByText(header.source.title)).toBeNull();
 	},

@@ -451,6 +451,7 @@ export function problemEntry(
 					side: null,
 					quote: null,
 					commit: null,
+					piece: null,
 					verification: null,
 				},
 			],

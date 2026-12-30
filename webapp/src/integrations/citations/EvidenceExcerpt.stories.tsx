@@ -125,12 +125,15 @@ export const NoRecordedResolution = meta.story({
 export const MessageInContext = meta.story({
 	args: { state: { status: "ready", piece: messages } },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		const target = await canvas.findByText("Cited message");
 		const cited = target.closest("li");
 		await expect(cited).toHaveTextContent("Rae Bell");
 		await expect(cited).toHaveTextContent("The <time> element");
 		await expect(cited?.querySelector("time")).toBeNull();
+		await expect(canvas.queryByText(/The platform signs/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show context" }));
+		await expect(canvas.getByText(/The platform signs/u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });

@@ -9,6 +9,8 @@ import {
 } from "@primer/octicons-react";
 import { cn } from "cn";
 import { Fragment, type ReactNode } from "react";
+import type { EvidenceLine } from "@/api/types.gen";
+import { diffLine } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { formatNumber } from "@/lib/numbers";
 import { GitHubComment, type GitHubCommentData } from "./Comment";
@@ -453,6 +455,7 @@ function anchorRange(rows: readonly DiffRow[], side: "OLD" | "NEW", start: numbe
 }
 
 function DiffLines({
+	lines,
 	children,
 	text,
 	annotation,
@@ -468,7 +471,10 @@ function DiffLines({
 	review?: LineReview;
 	register?: Register;
 }) {
-	const rows = diffRows(text);
+	const rows =
+		lines !== undefined && lines.length > 0
+			? lines.map((row, offset) => ({ ...diffLine(row), offset }))
+			: diffRows(text);
 	const anchor = thread?.anchor;
 	const sameFile = thread !== undefined && thread.location === location;
 	const lineIndex =
@@ -599,6 +605,7 @@ function DiffLines({
 
 export interface GitHubDiffData {
 	text: string;
+	lines?: readonly EvidenceLine[];
 	location?: string;
 	changes?: GitHubDiffStatData;
 	viewed?: boolean;
@@ -641,6 +648,7 @@ export function GitHubDiff({
 					</div>
 				)}
 				<DiffLines
+					lines={diff.lines}
 					thread={thread}
 					location={location}
 					review={review}

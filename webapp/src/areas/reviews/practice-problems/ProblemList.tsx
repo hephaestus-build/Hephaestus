@@ -24,7 +24,7 @@ export interface ProblemCardProps {
 	 * The passages that show the problem, drawn for the reader: the operator's evidence view or the
 	 * developer's. Each surface keeps its own access rules, so the card only places what it is given.
 	 */
-	evidence?: ReactNode;
+	evidence?: (problem: Problem, note: ReactNode) => ReactNode;
 	/**
 	 * The level that shows this problem on its own. It takes the place of the level the card is on,
 	 * which is a step in history, so Back returns there.
@@ -46,6 +46,21 @@ export function ProblemCard({
 }: ProblemCardProps) {
 	const full = "citations" in problem ? problem : undefined;
 	const summary = problem.summary.trim();
+	const note = (hasText(full?.explanation) || hasText(full?.nextStep)) && (
+		<div className="space-y-3">
+			{hasText(full.explanation) && <ProblemProse>{full.explanation}</ProblemProse>}
+			{hasText(full.nextStep) && (
+				<div className="space-y-1 rounded-lg bg-muted/50 p-3 text-sm">
+					{/* The feedback card's sign for what to do next, so a next step reads the same everywhere. */}
+					<p className="flex items-center gap-1.5 font-semibold">
+						<FootprintsIcon aria-hidden className="size-3.5 shrink-0" />
+						{originalSuggestion ? "Original suggestion" : "Next step"}
+					</p>
+					<ProblemProse>{full.nextStep}</ProblemProse>
+				</div>
+			)}
+		</div>
+	);
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
 			<div className="flex flex-wrap items-baseline gap-2">
@@ -73,18 +88,7 @@ export function ProblemCard({
 					)}
 				</p>
 			</div>
-			{evidence}
-			{hasText(full?.explanation) && <ProblemProse>{full.explanation}</ProblemProse>}
-			{hasText(full?.nextStep) && (
-				<div className="space-y-1 rounded-lg bg-muted/50 p-3 text-sm">
-					{/* The feedback card's sign for what to do next, so a next step reads the same everywhere. */}
-					<p className="flex items-center gap-1.5 font-semibold">
-						<FootprintsIcon aria-hidden className="size-3.5 shrink-0" />
-						{originalSuggestion ? "Original suggestion" : "Next step"}
-					</p>
-					<ProblemProse>{full.nextStep}</ProblemProse>
-				</div>
-			)}
+			{full && evidence ? evidence(full, note) : note}
 		</div>
 	);
 }
@@ -101,7 +105,7 @@ function ProblemProse({ children }: { children: string }) {
 export interface ProblemListProps {
 	problems: readonly ProblemEntry[];
 	/** The evidence of one problem in full; a summary has none. */
-	evidence?: (problem: Problem) => ReactNode;
+	evidence?: ProblemCardProps["evidence"];
 	/** Later observations about this problem, after its original suggestion. */
 	followUp?: (problem: Problem) => ReactNode;
 	/** The level of one problem, where the surface can open it. */
@@ -133,7 +137,7 @@ export function ProblemList({
 				<li key={problem.id} className="min-w-0 space-y-3 py-5 first:pt-0 last:pb-0">
 					<ProblemCard
 						problem={problem}
-						evidence={"citations" in problem ? evidence?.(problem) : undefined}
+						evidence={evidence}
 						open={open?.(problem.id)}
 						number={numbered ? index + 1 : undefined}
 						originalSuggestion={originalSuggestion}
