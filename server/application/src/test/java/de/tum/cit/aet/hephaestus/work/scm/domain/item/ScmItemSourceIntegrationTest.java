@@ -2895,11 +2895,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
 
             // A removed index entry alone proves no deletion on the tool.
-            jdbc.update(
-                    "UPDATE item SET removed_at=? WHERE workspace_id=? AND id=?",
-                    Timestamp.from(Instant.now()),
-                    workspaceId,
-                    item.itemId());
+            jdbc.queryForList("SELECT item_end(?,?,now())", workspaceId, item.itemId());
             var removed = Objects.requireNonNull(
                     productReferences.items(workspaceId, List.of(item.itemId())).get(item.itemId()));
             assertThat(removed.reference()).isEqualTo(ProviderReference.UNAVAILABLE);

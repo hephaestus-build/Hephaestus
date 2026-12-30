@@ -131,6 +131,7 @@ enum TableScope {
                         "gitlab_item_retry",
                         "item",
                         "item_event",
+                        "item_person",
                         "llm_model_workspace_grant",
                         "mcp_client_grant",
                         "membership",

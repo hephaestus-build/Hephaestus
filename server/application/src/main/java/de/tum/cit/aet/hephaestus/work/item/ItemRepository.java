@@ -156,16 +156,22 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     /** Every child of one item, removed or not: a removed item can still have live items below it. */
     List<Item> findByWorkspaceIdAndParentId(long workspaceId, long parentId);
 
-    @Modifying
-    @Query(
-            "UPDATE Item i SET i.removedAt = :at WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.removedAt IS NULL")
-    int remove(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("at") Instant at);
+    /** Ends the item and unlists it with everything under it, after each {@link #refresh} that runs. */
+    @NativeQuery("SELECT item_end(:workspaceId, :itemId, CAST(:at AS timestamptz))")
+    boolean remove(long workspaceId, long itemId, Instant at);
 
-    @Modifying
-    // A restore may revive an import only on the connection that owns it. Legacy orphans have none.
-    @Query(value = """
-            UPDATE item SET removed_at=NULL WHERE workspace_id=:workspaceId AND id=:itemId AND removed_at IS NOT NULL
-              AND (connection_id IS NOT NULL OR (kind NOT LIKE 'scm.%' AND kind<>'docs.document'))
-            """, nativeQuery = true)
-    int restore(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+    /** Revives an import only on the connection that owns it, and lists it again. Legacy orphans have no connection. */
+    @NativeQuery("SELECT item_restore(:workspaceId, :itemId)")
+    boolean restore(long workspaceId, long itemId);
+
+    /** Lists the item as its tool stores it now, or unlists it. */
+    @NativeQuery("SELECT count(item_refresh(ARRAY[CAST(:itemId AS bigint)]))")
+    long refresh(long itemId);
+
+    @WorkspaceAgnostic("One stored source has an item in each workspace that imports it, and each shows the same words")
+    @NativeQuery("""
+            SELECT count(item_refresh(ARRAY(SELECT i.id FROM item i WHERE i.kind = :kind
+              AND i.source_id = ANY(CAST(:sourceIds AS bigint[])) AND i.removed_at IS NULL)))
+            """)
+    long refreshSources(String kind, Long[] sourceIds);
 }

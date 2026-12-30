@@ -82,7 +82,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             List.of("organization_membership", "team_membership", "team_inherited_member", "repository_collaborator");
     /** The item event actor store. The sweep uses the same predicate as the erasure request. */
     static final String ACTOR = "item_event";
-    /** The stores that link a person to an item: assignee, reviewer, merger, closer, requester, thread resolver and actor (#6188). */
+    /** The stores that link a person to an item: assignee, reviewer, merger, closer, requester, thread resolver, person of an item and actor (#6188). */
     static final List<String> LINKS = List.of(
             "issue_assignee",
             "pull_request_requested_reviewers",
@@ -91,6 +91,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             "requested_reviewer_requester",
             "requested_team_requester",
             "pull_request_review_thread",
+            "item_person",
             ACTOR);
     /**
      * The stores of an item's authored text: issue and pull request, milestone, comment, review and review comment. A
@@ -278,6 +279,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                     OR EXISTS (SELECT 1 FROM team_membership m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM repository_collaborator m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM issue_assignee m WHERE m.user_id = u.id)
+                    OR EXISTS (SELECT 1 FROM item_person m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM pull_request_requested_reviewers m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM issue m WHERE m.merged_by_id = u.id)
                     OR EXISTS (SELECT 1 FROM issue m WHERE m.closed_by_id = u.id)
