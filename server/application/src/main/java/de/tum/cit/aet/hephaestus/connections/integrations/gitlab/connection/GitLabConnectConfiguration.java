@@ -18,7 +18,9 @@ class GitLabConnectConfiguration {
                 IntegrationKind.GITLAB,
                 turnedOn,
                 Set.of("/webhooks/gitlab/connections/**"),
-                new ConnectableTool.ScopeWordsDTO("project", "projects"));
+                new ConnectableTool.ScopeWordsDTO("project", "projects"),
+                false,
+                true);
     }
 
     @Bean

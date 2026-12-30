@@ -31,8 +31,7 @@ class OutlineCollectionReadiness implements CollectionReadiness {
                         .toList();
         boolean usable = readable.test(server.connectionId())
                 && documents
-                        .access(server.workspaceId())
-                        .filter(grant -> grant.connectionId() == server.connectionId())
+                        .access(server.workspaceId(), server.connectionId())
                         .filter(grant -> documents.accepts(grant, Outline.Check.CURRENT))
                         .isPresent();
         return new State(
