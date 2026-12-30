@@ -1,12 +1,12 @@
 import type { Setup } from "@/integrations/setup";
 import { selectForReview } from "@/integrations/setup-words";
 import { capitalise } from "@/lib/text";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 import { project, mergeRequest, group } from "./vocabulary";
 
 const scm = {
 	kind: "GITLAB",
-	name: adapter.name,
+	name: tool.name,
 	setup: "Choose a GitLab group and the projects to monitor.",
 	tokenName: "access token",
 	requestNumber: (number: number) => `!${number}`,
@@ -23,12 +23,12 @@ const scm = {
 } as const;
 
 export const setup = {
-	source: adapter,
+	source: tool,
 	scm,
 	scope: scm.scope,
 	syncProgress: true,
 	select: selectForReview,
-	add: { label: "Add group", rest: `to ${adapter.name}` },
+	add: { label: "Add group", rest: `to ${tool.name}` },
 	scmDisconnect: () => "GITLAB",
 	manualTokenRevocation: "BOT_TOKEN",
 	credentials: {
@@ -40,7 +40,7 @@ export const setup = {
 	},
 	disconnect: {
 		GITLAB: {
-			name: adapter.name,
+			name: tool.name,
 			scm,
 			alternative: "To use a new token instead, replace the token above.",
 			stops: "Hephaestus stops syncing this GitLab group.",

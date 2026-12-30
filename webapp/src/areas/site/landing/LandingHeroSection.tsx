@@ -3,12 +3,9 @@ import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DocLink } from "@/components/patterns/details/DocLink";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { buttonVariants } from "@/components/ui/button";
-import { providerGrammar } from "@/integrations/items/grammar";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
-import { adapters } from "@/integrations/registry";
+import { tools } from "@/integrations/tools";
 import styles from "./LandingIllustration.module.css";
-
-const grammar = providerGrammar({ kinds: [] });
 
 export function LandingConversation() {
 	return (
@@ -105,9 +102,9 @@ export function LandingHeroSection() {
 								aria-labelledby={providersId}
 								className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium text-foreground"
 							>
-								{adapters.map(({ provider }) => (
-									<li key={provider}>
-										<SourceLabel source={grammar.source({ provider })} />
+								{tools.map((tool) => (
+									<li key={tool.provider}>
+										<SourceLabel source={tool} />
 									</li>
 								))}
 							</ul>

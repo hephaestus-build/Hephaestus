@@ -1,4 +1,4 @@
-import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
+import type { LibraryAdapter } from "@/integrations/define-integration";
 import { filePartLabel } from "@/integrations/items/file-part";
 import { columns } from "@/integrations/items/work-columns";
 import { people } from "./people";
@@ -47,8 +47,4 @@ export const adapter = {
 	],
 	scopeKind: "scm.project",
 	places: "Projects",
-	artwork: async (): Promise<Artwork> => {
-		const { adapter: artwork } = await import("./artwork");
-		return artwork;
-	},
 } satisfies LibraryAdapter;

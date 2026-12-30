@@ -1,9 +1,9 @@
 import type { Guidance } from "@/integrations/guidance";
-import { adapter } from "./integration";
+import { tool } from "./tool";
 
 export const guidance = {
-	order: adapter.order,
-	connectedWork: `${adapter.name} channels`,
+	order: tool.order,
+	connectedWork: `${tool.name} channels`,
 	reviewScope: "Slack threads must be in monitored channels.",
 	teamQuestions: "In a Slack direct message, you can ask about your team’s practices.",
 	answerContext:
