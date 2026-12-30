@@ -64,6 +64,21 @@ public class TrialHistory {
                 .toList();
     }
 
+    /** The newest full test of each case and practice version for these workflow versions, if this admin may read it. */
+    public List<Report> newest(long ws, long account, List<UUID> cases, String workflow, List<String> versions) {
+        if (cases.isEmpty() || versions.isEmpty()) return List.of();
+        var found = transactions.readOfWorkspace(ws, () -> runs.newestTests(ws, cases, workflow, versions));
+        var reports = new ArrayList<Report>();
+        for (var run : found) {
+            try {
+                reports.add(read(ws, account, run));
+            } catch (EntityNotFoundException hidden) {
+                // A test that this admin may not open is absent for them.
+            }
+        }
+        return reports;
+    }
+
     public UUID run(long ws, UUID review) {
         return transactions.readOfWorkspace(
                 ws,
