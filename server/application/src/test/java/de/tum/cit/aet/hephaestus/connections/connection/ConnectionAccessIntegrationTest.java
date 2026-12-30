@@ -291,13 +291,13 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "@workspaceSecure.isMemberWithoutElevation()"));
     }
 
-    /** An instance admin who is not in the workspace has no sight of their own there. */
+    /** For these reads, a workspace does not exist for an instance admin who is not in it. */
     @Test
     void shouldGiveTheStructureOfAToolOnlyToSomebodyInTheWorkspace() {
         assertThat(rulesOf(OWN_SIGHT).values())
                 .hasSize(OWN_SIGHT.size())
                 .containsOnly("@workspaceSecure.isMemberWithoutElevation()");
-        assertThat(answersOtherThan(403, bearer(instanceAdminToken), OWN_SIGHT)).isEmpty();
+        assertThat(answersOtherThan(404, bearer(instanceAdminToken), OWN_SIGHT)).isEmpty();
     }
 
     private Map<String, String> rulesOf(List<Operation> operations) {

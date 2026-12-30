@@ -8,10 +8,10 @@ import { listTools } from "../../sdk/listTools.gen.js";
 import type { ListToolsData, ListToolsError, ListToolsResponse } from "../../types.gen.js";
 
 export const listToolsQueryKey = (options: Options<ListToolsData>) =>
-	createQueryKey("listTools", options, false, ["Places"]);
+	createQueryKey("listTools", options, false, ["Tools"]);
 
 /**
- * List the tools that you can see, with each tool's words for places, roles and activities
+ * List the tools that you can see, with each tool's words for its structure, roles and activities
  *
  * An instance admin who is not a member of the workspace gets every tool that Hephaestus knows, and not which of them the workspace uses.
  */

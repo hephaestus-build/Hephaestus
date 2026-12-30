@@ -9,8 +9,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** The answers of GitHub's own addresses, each with only what the caller may see. */
-public final class GitHubPeopleDTO {
-    private GitHubPeopleDTO() {}
+public final class GitHubPeopleAnswers {
+    private GitHubPeopleAnswers() {}
 
     public record GitHubOrganizationDTO(
             @NonNull String id,

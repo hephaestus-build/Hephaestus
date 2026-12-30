@@ -24,7 +24,6 @@ import type {
 	Reviewer,
 	SourceActivity,
 	SourceOccurrence,
-	TeamInfo,
 	UserInfo,
 	VisibleReference,
 	WorkCheckRuns,
@@ -33,8 +32,7 @@ import type {
 	WorkItem,
 	WorkRelation,
 } from "@/api/types.gen";
-import { isAvailableReference } from "@/lib/item-reference";
-import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
+import { exampleReference } from "@/stories/integrations/test-data";
 
 import { changesOf, commitSha, commitsOf } from "./world-code";
 import { worldFace } from "./world-faces";
@@ -1349,34 +1347,6 @@ function placeTree(world: World, tool?: Tool): WorldPlaceNode[] {
 		.map(node);
 }
 
-function teamInfo(world: World, place: WorldPlace): TeamInfo {
-	const parent = place.parentId === undefined ? undefined : findPlace(world, place.parentId);
-	const organization = world.places.find(
-		(other) => other.kind === "scm.organization" && place.id.startsWith(`${other.id}@`),
-	);
-	const reference = placeReference(place);
-	if (!isAvailableReference(reference)) {
-		throw new Error("Cannot build a team from an unavailable place.");
-	}
-	return exampleTeam({
-		id: world.places.indexOf(place) + 1,
-		slug: place.name,
-		description: place.description,
-		hidden: false,
-		members: place.memberIds.map((personId) => userInfo(world, personId, place.tool)),
-		membershipCount: place.memberIds.length,
-		organization: organization?.name,
-		parentId: parent?.kind === "scm.team" ? world.places.indexOf(parent) + 1 : undefined,
-		privacy: place.isPrivate ? "SECRET" : "VISIBLE",
-		reference,
-		repoPermissionCount: place.repositoryIds.length,
-		repositories: place.repositoryIds
-			.map((id) => findPlace(world, id))
-			.filter((entry) => entry.readable)
-			.map((entry) => repositoryInfo(world, entry)),
-	});
-}
-
 export function selectWorkspace(world: World) {
 	const { items } = world;
 	return {
@@ -1399,9 +1369,6 @@ export function selectWorkspace(world: World) {
 		waitingForReview: waitingForReview(world),
 		waitingForFirstAnswer: waitingForFirstAnswer(world),
 		people: activityPeople(world),
-		teams: world.places
-			.filter((place) => place.kind === "scm.team" && place.readable)
-			.map((place) => teamInfo(world, place)),
 		/** Pull requests, merge requests and issues, most recently updated first. */
 		work: items.filter((item) => item.kind.startsWith("scm.")).map((item) => workItem(world, item)),
 		/** Readable work of every tool, most recently updated first. */

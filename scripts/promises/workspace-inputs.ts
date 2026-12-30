@@ -30,8 +30,6 @@ const KIND: Readonly<Record<string, string>> = {
 	person: "personKey",
 	personKey: "personKey",
 	place: "placeKey",
-	placeKey: "placeKey",
-	parent: "placeKey",
 	planId: "plan",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
@@ -59,7 +57,8 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/teams\//u, { id: "teamAtProvider" }],
+	[/^\/work\/gitlab\/groups\//u, { id: "groupAtProvider" }],
+	[/^\/work\/github\//u, { id: "teamAtProvider" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],

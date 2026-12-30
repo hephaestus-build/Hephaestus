@@ -70,6 +70,13 @@ public class ToolGroups {
         }
     }
 
+    /** Which people of one group to list, and which page of them. */
+    public record MemberQuery(
+            @Nullable String q,
+            @Nullable Boolean automated,
+            @Nullable String cursor,
+            int size) {}
+
     /** One account of a person, with each membership that the caller may see. */
     public record AccountMemberships(String personKey, String accountKey, List<Member> memberships) {}
 
@@ -80,16 +87,10 @@ public class ToolGroups {
     }
 
     public <T> CursorPageDTO<T> members(
-            View view,
-            Place place,
-            @Nullable String q,
-            @Nullable Boolean automated,
-            @Nullable String cursor,
-            int size,
-            BiFunction<PersonDTO, List<Member>, T> row) {
+            View view, Place place, MemberQuery query, BiFunction<PersonDTO, List<Member>, T> row) {
         if (!place.peopleReadable()) throw new AccessForbiddenException("You cannot see who is in here.");
-        var filter = new Filter(null, q, null, automated, null, null, null);
-        var page = people.page(view.seen(), view.reader(), place, filter, cursor, size);
+        var filter = new Filter(null, query.q(), null, query.automated(), null, null, null);
+        var page = people.page(view.seen(), view.reader(), place, filter, query.cursor(), query.size());
         return new CursorPageDTO<>(
                 page.content().stream()
                         .map(listed -> row.apply(listed.person(), listed.memberships()))

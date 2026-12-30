@@ -11,9 +11,9 @@ export const listPeopleQueryKey = (options: Options<ListPeopleData>) =>
 	createQueryKey("listPeople", options, false, ["People"]);
 
 /**
- * List members and accounts that no member linked, by name, with the memberships that you can see
+ * List members and accounts that no member linked, by name
  *
- * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members, with no places. Repeat place, tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
+ * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members and the people whom an admin hid, with only the accounts that they linked. Repeat tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
  */
 export const listPeopleOptions = (options: Options<ListPeopleData>) =>
 	queryOptions<
@@ -39,9 +39,9 @@ export const listPeopleInfiniteQueryKey = (
 ): QueryKey<Options<ListPeopleData>> => createQueryKey("listPeople", options, true);
 
 /**
- * List members and accounts that no member linked, by name, with the memberships that you can see
+ * List members and accounts that no member linked, by name
  *
- * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members, with no places. Repeat place, tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
+ * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members and the people whom an admin hid, with only the accounts that they linked. Repeat tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
  */
 export const listPeopleInfiniteOptions = (options: Options<ListPeopleData>) => {
 	const opts = infiniteQueryOptions<

@@ -2,11 +2,12 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.people;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubMemberDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubMembershipsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubOrganizationDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubRepositoryDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubTeamDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMemberDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMembershipsDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubOrganizationDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubRepositoryDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubTeamDTO;
+import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.VisibilityDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -55,7 +56,7 @@ public class GitHubPeopleController {
             @RequestParam(required = false) @Nullable Boolean automated,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "50") int size) {
-        return github.organizationMembers(workspace.id(), id, q, automated, cursor, size);
+        return github.organizationMembers(workspace.id(), id, new MemberQuery(q, automated, cursor, size));
     }
 
     @GetMapping("/teams")
@@ -76,7 +77,7 @@ public class GitHubPeopleController {
             @RequestParam(required = false) @Nullable Boolean automated,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "50") int size) {
-        return github.teamMembers(workspace.id(), id, q, automated, cursor, size);
+        return github.teamMembers(workspace.id(), id, new MemberQuery(q, automated, cursor, size));
     }
 
     @PatchMapping("/teams/{id}")

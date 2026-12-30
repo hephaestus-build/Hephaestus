@@ -4,13 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.GitLabAccountRoleDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.GitLabMemberDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.GitLabMembershipDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.GitLabMembershipsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.WorkspaceGitLabGroupDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.WorkspaceGitLabProjectDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.GitLabAccountRoleDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.GitLabMemberDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.GitLabMembershipDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.GitLabMembershipsDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.WorkspaceGitLabGroupDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.WorkspaceGitLabProjectDTO;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups;
+import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.View;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.TeamVisibility;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
@@ -74,21 +75,12 @@ class GitLabPeople {
                 .toList();
     }
 
-    public CursorPageDTO<GitLabMemberDTO> members(
-            long workspaceId,
-            String id,
-            @Nullable String q,
-            @Nullable Boolean automated,
-            @Nullable String cursor,
-            int size) {
+    public CursorPageDTO<GitLabMemberDTO> members(long workspaceId, String id, MemberQuery query) {
         var view = view(workspaceId);
         return groups.members(
                 view,
                 group(view, id),
-                q,
-                automated,
-                cursor,
-                size,
+                query,
                 (person, memberships) -> new GitLabMemberDTO(
                         person,
                         memberships.stream()

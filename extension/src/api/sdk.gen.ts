@@ -449,9 +449,6 @@ import type {
 	GetActivityWorkListErrors,
 	GetActivityWorkListResponses,
 	GetActivityWorkResponses,
-	GetAllTeamsData,
-	GetAllTeamsErrors,
-	GetAllTeamsResponses,
 	GetBoardEvidenceData,
 	GetBoardEvidenceErrors,
 	GetBoardEvidenceResponses,
@@ -647,9 +644,6 @@ import type {
 	GetPersonData,
 	GetPersonErrors,
 	GetPersonResponses,
-	GetPlaceData,
-	GetPlaceErrors,
-	GetPlaceResponses,
 	GetPracticeComparisonData,
 	GetPracticeComparisonErrors,
 	GetPracticeComparisonResponses,
@@ -850,9 +844,33 @@ import type {
 	ListGitHubInstallationsData,
 	ListGitHubInstallationsErrors,
 	ListGitHubInstallationsResponses,
+	ListGitHubMembershipsData,
+	ListGitHubMembershipsErrors,
+	ListGitHubMembershipsResponses,
+	ListGitHubOrganizationMembersData,
+	ListGitHubOrganizationMembersErrors,
+	ListGitHubOrganizationMembersResponses,
+	ListGitHubOrganizationsData,
+	ListGitHubOrganizationsErrors,
+	ListGitHubOrganizationsResponses,
+	ListGitHubRepositoriesData,
+	ListGitHubRepositoriesErrors,
+	ListGitHubRepositoriesResponses,
+	ListGitHubTeamMembersData,
+	ListGitHubTeamMembersErrors,
+	ListGitHubTeamMembersResponses,
+	ListGitHubTeamsData,
+	ListGitHubTeamsErrors,
+	ListGitHubTeamsResponses,
+	ListGitLabGroupMembersData,
+	ListGitLabGroupMembersErrors,
+	ListGitLabGroupMembersResponses,
 	ListGitLabGroupsData,
 	ListGitLabGroupsErrors,
 	ListGitLabGroupsResponses,
+	ListGitLabMembershipsData,
+	ListGitLabMembershipsErrors,
+	ListGitLabMembershipsResponses,
 	ListGitLabProjectsData,
 	ListGitLabProjectsErrors,
 	ListGitLabProjectsResponses,
@@ -940,9 +958,6 @@ import type {
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
-	ListPlacesData,
-	ListPlacesErrors,
-	ListPlacesResponses,
 	ListPracticeCasesData,
 	ListPracticeCasesErrors,
 	ListPracticeCasesResponses,
@@ -1031,6 +1046,12 @@ import type {
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
+	ListWorkspaceGitLabGroupsData,
+	ListWorkspaceGitLabGroupsErrors,
+	ListWorkspaceGitLabGroupsResponses,
+	ListWorkspaceGitLabProjectsData,
+	ListWorkspaceGitLabProjectsErrors,
+	ListWorkspaceGitLabProjectsResponses,
 	ListWorkspaceNoticesData,
 	ListWorkspaceNoticesErrors,
 	ListWorkspaceNoticesResponses,
@@ -1376,6 +1397,12 @@ import type {
 	UpdateGetStartedData,
 	UpdateGetStartedErrors,
 	UpdateGetStartedResponses,
+	UpdateGitHubTeamData,
+	UpdateGitHubTeamErrors,
+	UpdateGitHubTeamResponses,
+	UpdateGitLabGroupData,
+	UpdateGitLabGroupErrors,
+	UpdateGitLabGroupResponses,
 	UpdateGitLabRepositorySelectionData,
 	UpdateGitLabRepositorySelectionErrors,
 	UpdateGitLabRepositorySelectionResponses,
@@ -1439,9 +1466,6 @@ import type {
 	UpdateStatusData,
 	UpdateStatusErrors,
 	UpdateStatusResponses,
-	UpdateTeamVisibilityData,
-	UpdateTeamVisibilityErrors,
-	UpdateTeamVisibilityResponses,
 	UpdateUserSettingsData,
 	UpdateUserSettingsErrors,
 	UpdateUserSettingsResponses,
@@ -9168,9 +9192,9 @@ export const updateWorkspacePasskeyPolicy = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * List members and accounts that no member linked, by name, with the memberships that you can see
+ * List members and accounts that no member linked, by name
  *
- * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members, with no places. Repeat place, tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
+ * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members and the people whom an admin hid, with only the accounts that they linked. Repeat tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
  */
 export const listPeople = <ThrowOnError extends boolean = false>(
 	options: Options<ListPeopleData, ThrowOnError>,
@@ -9206,7 +9230,7 @@ export const getMyPerson = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read one person and the memberships that you can see
+ * Read one person and their accounts
  */
 export const getPerson = <ThrowOnError extends boolean = false>(
 	options: Options<GetPersonData, ThrowOnError>,
@@ -9344,42 +9368,6 @@ export const resetPersonRole = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/people/{personKey}/membership/role",
-		...options,
-	});
-
-/**
- * List the places that you can see
- */
-export const listPlaces = <ThrowOnError extends boolean = false>(
-	options: Options<ListPlacesData, ThrowOnError>,
-): RequestResult<ListPlacesResponses, ListPlacesErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListPlacesResponses, ListPlacesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/places",
-		...options,
-	});
-
-/**
- * Read one place that you can see
- */
-export const getPlace = <ThrowOnError extends boolean = false>(
-	options: Options<GetPlaceData, ThrowOnError>,
-): RequestResult<GetPlaceResponses, GetPlaceErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetPlaceResponses, GetPlaceErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/places/{placeKey}",
 		...options,
 	});
 
@@ -12686,55 +12674,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List teams
- *
- * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team. Members see a repository when Hephaestus confirms that every current member can read it on the provider.
- */
-export const getAllTeams = <ThrowOnError extends boolean = false>(
-	options: Options<GetAllTeamsData, ThrowOnError>,
-): RequestResult<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetAllTeamsResponses, GetAllTeamsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/teams",
-		...options,
-	});
-
-/**
- * Update team visibility
- *
- * Show or hide a team in workspace activity
- */
-export const updateTeamVisibility = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateTeamVisibilityData, ThrowOnError>,
-): RequestResult<UpdateTeamVisibilityResponses, UpdateTeamVisibilityErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdateTeamVisibilityResponses,
-		UpdateTeamVisibilityErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/teams/{id}/visibility",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List the tools that you can see, with each tool's words for places, roles and activities
+ * List the tools that you can see, with each tool's words for its structure, roles and activities
  *
  * An instance admin who is not a member of the workspace gets every tool that Hephaestus knows, and not which of them the workspace uses.
  */
@@ -12848,6 +12788,298 @@ export const getWorkDurations = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work/durations",
+		...options,
+	});
+
+/**
+ * List where people are on GitHub, one entry for each of their accounts
+ *
+ * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitHub, has no entry.
+ */
+export const listGitHubMemberships = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubMembershipsData, ThrowOnError>,
+): RequestResult<ListGitHubMembershipsResponses, ListGitHubMembershipsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubMembershipsResponses,
+		ListGitHubMembershipsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/memberships",
+		...options,
+	});
+
+/**
+ * List the organizations that you can see
+ */
+export const listGitHubOrganizations = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubOrganizationsData, ThrowOnError>,
+): RequestResult<ListGitHubOrganizationsResponses, ListGitHubOrganizationsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubOrganizationsResponses,
+		ListGitHubOrganizationsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/organizations",
+		...options,
+	});
+
+/**
+ * List the people in an organization, by name
+ *
+ * Refused with 403 if you see the organization but not who is in it.
+ */
+export const listGitHubOrganizationMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubOrganizationMembersData, ThrowOnError>,
+): RequestResult<
+	ListGitHubOrganizationMembersResponses,
+	ListGitHubOrganizationMembersErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListGitHubOrganizationMembersResponses,
+		ListGitHubOrganizationMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/organizations/{id}/members",
+		...options,
+	});
+
+/**
+ * List the repositories that you can open
+ */
+export const listGitHubRepositories = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubRepositoriesData, ThrowOnError>,
+): RequestResult<ListGitHubRepositoriesResponses, ListGitHubRepositoriesErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubRepositoriesResponses,
+		ListGitHubRepositoriesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/repositories",
+		...options,
+	});
+
+/**
+ * List the teams that you can see
+ */
+export const listGitHubTeams = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubTeamsData, ThrowOnError>,
+): RequestResult<ListGitHubTeamsResponses, ListGitHubTeamsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListGitHubTeamsResponses, ListGitHubTeamsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/teams",
+		...options,
+	});
+
+/**
+ * Hide a team from the members, or show it again
+ *
+ * It is hidden here only, not on the tool. Admins still see it.
+ */
+export const updateGitHubTeam = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateGitHubTeamData, ThrowOnError>,
+): RequestResult<UpdateGitHubTeamResponses, UpdateGitHubTeamErrors, ThrowOnError> =>
+	(options.client ?? client).patch<UpdateGitHubTeamResponses, UpdateGitHubTeamErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/work/github/teams/{id}",
+			...options,
+			headers: {
+				"Content-Type": "application/json",
+				...options.headers,
+			},
+		},
+	);
+
+/**
+ * List the people in a team, by name
+ *
+ * Refused with 403 if you see the team but not who is in it.
+ */
+export const listGitHubTeamMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitHubTeamMembersData, ThrowOnError>,
+): RequestResult<ListGitHubTeamMembersResponses, ListGitHubTeamMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitHubTeamMembersResponses,
+		ListGitHubTeamMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/github/teams/{id}/members",
+		...options,
+	});
+
+/**
+ * List the groups and subgroups that you can see
+ */
+export const listWorkspaceGitLabGroups = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspaceGitLabGroupsData, ThrowOnError>,
+): RequestResult<
+	ListWorkspaceGitLabGroupsResponses,
+	ListWorkspaceGitLabGroupsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListWorkspaceGitLabGroupsResponses,
+		ListWorkspaceGitLabGroupsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/groups",
+		...options,
+	});
+
+/**
+ * Hide a group from the members, or show it again
+ *
+ * It is hidden here only, not on the tool. Admins still see it.
+ */
+export const updateGitLabGroup = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateGitLabGroupData, ThrowOnError>,
+): RequestResult<UpdateGitLabGroupResponses, UpdateGitLabGroupErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateGitLabGroupResponses,
+		UpdateGitLabGroupErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the people in a group, by name
+ *
+ * Refused with 403 if you see the group but not who is in it.
+ */
+export const listGitLabGroupMembers = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitLabGroupMembersData, ThrowOnError>,
+): RequestResult<ListGitLabGroupMembersResponses, ListGitLabGroupMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitLabGroupMembersResponses,
+		ListGitLabGroupMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}/members",
+		...options,
+	});
+
+/**
+ * List where people are on GitLab, one entry for each of their accounts
+ *
+ * Takes 1 to 50 keys of people, and me for yourself. Somebody whom you cannot see, or who has no account on GitLab, has no entry.
+ */
+export const listGitLabMemberships = <ThrowOnError extends boolean = false>(
+	options: Options<ListGitLabMembershipsData, ThrowOnError>,
+): RequestResult<ListGitLabMembershipsResponses, ListGitLabMembershipsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListGitLabMembershipsResponses,
+		ListGitLabMembershipsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/memberships",
+		...options,
+	});
+
+/**
+ * List the projects that you can open
+ */
+export const listWorkspaceGitLabProjects = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkspaceGitLabProjectsData, ThrowOnError>,
+): RequestResult<
+	ListWorkspaceGitLabProjectsResponses,
+	ListWorkspaceGitLabProjectsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListWorkspaceGitLabProjectsResponses,
+		ListWorkspaceGitLabProjectsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/gitlab/projects",
 		...options,
 	});
 

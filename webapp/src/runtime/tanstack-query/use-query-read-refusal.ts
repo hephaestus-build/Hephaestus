@@ -24,3 +24,21 @@ export function useQueryReadRefusal(queryKey: QueryKey, isError: boolean, error:
 		}
 	}, [queryClient, queryKey, isError, error]);
 }
+
+/** The same for a list of reads whose length the page does not know before it renders. */
+export function useQueriesReadRefusal(
+	queryKeys: readonly QueryKey[],
+	reads: readonly { isError: boolean; error: unknown }[],
+) {
+	const queryClient = useQueryClient();
+	// No dependency list: both lists are new on every render, and a read that is already cleared
+	// is left alone.
+	useEffect(() => {
+		for (const [index, read] of reads.entries()) {
+			const queryKey = queryKeys[index];
+			if (queryKey !== undefined && read.isError) {
+				clearRefusedRead(queryClient, queryKey, read.error);
+			}
+		}
+	});
+}

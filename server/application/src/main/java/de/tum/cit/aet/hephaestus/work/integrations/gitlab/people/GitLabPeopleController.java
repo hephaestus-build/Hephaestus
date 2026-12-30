@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.gitlab.people;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.GitLabMemberDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.GitLabMembershipsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.WorkspaceGitLabGroupDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleDTO.WorkspaceGitLabProjectDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.GitLabMemberDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.GitLabMembershipsDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.WorkspaceGitLabGroupDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.people.GitLabPeopleAnswers.WorkspaceGitLabProjectDTO;
+import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.VisibilityDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -54,7 +55,7 @@ public class GitLabPeopleController {
             @RequestParam(required = false) @Nullable Boolean automated,
             @RequestParam(required = false) @Nullable String cursor,
             @RequestParam(defaultValue = "50") int size) {
-        return gitlab.members(workspace.id(), id, q, automated, cursor, size);
+        return gitlab.members(workspace.id(), id, new MemberQuery(q, automated, cursor, size));
     }
 
     @PatchMapping("/groups/{id}")

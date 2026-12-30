@@ -20,7 +20,6 @@ import type {
 	ConnectionSyncStatus,
 	OutlineCollection,
 	SlackMonitoredChannel,
-	TeamInfo,
 	FeedbackModeRollup,
 	GitHubInstallation,
 	IntegrationCatalogEntry,
@@ -565,24 +564,6 @@ const connections = integrations.map(
 		}) satisfies Wire<ConnectionSummary>,
 );
 
-const appRepository = {
-	id: 300,
-	reference: exampleWireReference({
-		provider: "GITHUB",
-		kind: "scm.repository",
-		id: "300",
-		path: "acme/app",
-		title: "app",
-		url: "https://github.com/acme/app",
-	}),
-	name: "app",
-	nameWithOwner: "acme/app",
-	htmlUrl: "https://github.com/acme/app",
-};
-const teams: TeamInfo[] = mockTeams.map((team, index) =>
-	index === 0 ? { ...team, repositories: [appRepository] } : team,
-);
-
 const slackChannels = [
 	{
 		id: "s1",
@@ -709,11 +690,10 @@ const onboarding = {
 export const DIRECTORY_PERSON = {
 	key: "person.ada",
 	name: "Ada Lovelace",
-	accounts: [{ key: "account.ada", automated: false, places: [], reference: ada.reference }],
+	accounts: [{ key: "account.ada", automated: false, reference: ada.reference }],
 } satisfies Person;
 
 export const directoryHandlers = [
-	http.get("*/workspaces/:workspaceSlug/places", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/people", () =>
 		HttpResponse.json({ content: [DIRECTORY_PERSON] }),
@@ -846,7 +826,7 @@ export function workspaceHandlers() {
 			HttpResponse.json({ available: false }),
 		),
 		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
-		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),
+		http.get("*/workspaces/:workspaceSlug/work/github/teams", () => HttpResponse.json(mockTeams)),
 		http.get("*/workspaces/:workspaceSlug/config-audit/count", () =>
 			HttpResponse.json({ total: 0 }),
 		),

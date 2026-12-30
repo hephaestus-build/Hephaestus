@@ -10,8 +10,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** The answers of GitLab's own addresses, each with only what the caller may see. */
-public final class GitLabPeopleDTO {
-    private GitLabPeopleDTO() {}
+public final class GitLabPeopleAnswers {
+    private GitLabPeopleAnswers() {}
 
     public record WorkspaceGitLabGroupDTO(
             @NonNull String id,

@@ -4,14 +4,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubAccountRoleDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubMemberDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubMembershipDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubMembershipsDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubOrganizationDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubRepositoryDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleDTO.GitHubTeamDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubAccountRoleDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMemberDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMembershipDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubMembershipsDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubOrganizationDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubRepositoryDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.people.GitHubPeopleAnswers.GitHubTeamDTO;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups;
+import de.tum.cit.aet.hephaestus.work.people.ToolGroups.MemberQuery;
 import de.tum.cit.aet.hephaestus.work.people.ToolGroups.View;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.ScmPlaces;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.place.TeamVisibility;
@@ -95,48 +96,21 @@ class GitHubPeople {
                 .toList();
     }
 
-    public CursorPageDTO<GitHubMemberDTO> organizationMembers(
-            long workspaceId,
-            String id,
-            @Nullable String q,
-            @Nullable Boolean automated,
-            @Nullable String cursor,
-            int size) {
+    public CursorPageDTO<GitHubMemberDTO> organizationMembers(long workspaceId, String id, MemberQuery query) {
         var view = view(workspaceId);
-        return members(
-                view,
-                view.one("Organization", id, view.of(ORGANIZATION), GitHubPeople::id),
-                q,
-                automated,
-                cursor,
-                size);
+        return members(view, view.one("Organization", id, view.of(ORGANIZATION), GitHubPeople::id), query);
     }
 
-    public CursorPageDTO<GitHubMemberDTO> teamMembers(
-            long workspaceId,
-            String id,
-            @Nullable String q,
-            @Nullable Boolean automated,
-            @Nullable String cursor,
-            int size) {
+    public CursorPageDTO<GitHubMemberDTO> teamMembers(long workspaceId, String id, MemberQuery query) {
         var view = view(workspaceId);
-        return members(view, team(view, id), q, automated, cursor, size);
+        return members(view, team(view, id), query);
     }
 
-    private CursorPageDTO<GitHubMemberDTO> members(
-            View view,
-            Place place,
-            @Nullable String q,
-            @Nullable Boolean automated,
-            @Nullable String cursor,
-            int size) {
+    private CursorPageDTO<GitHubMemberDTO> members(View view, Place place, MemberQuery query) {
         return groups.members(
                 view,
                 place,
-                q,
-                automated,
-                cursor,
-                size,
+                query,
                 (person, memberships) -> new GitHubMemberDTO(
                         person,
                         memberships.stream()

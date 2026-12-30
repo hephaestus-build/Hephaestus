@@ -1,12 +1,10 @@
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { columns } from "@/integrations/items/work-columns";
-import { people } from "./people";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 
 export const adapter = {
 	...tool,
-	people,
 	item: async (path, signal) => {
 		const { readDocument } = await import("./items/document/read-document");
 		return readDocument(path, signal);

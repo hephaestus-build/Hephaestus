@@ -986,13 +986,6 @@ export const zCopyCapability = z.enum(["SUMMARY", "LINE_NOTE", "CONVERSATION", "
 
 export const zCopyEditState = z.enum(["RUNNING", "PARTIAL"]);
 
-export const zCoverage = z.object({
-	complete: z.boolean(),
-	gapFrom: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
 export const zCreatePracticeGroupRequest = z.object({
 	color: z.string().min(0).max(32).nullable(),
 	description: z.string().min(0).max(2000).nullable(),
@@ -1762,6 +1755,38 @@ export const zGitHubInstallation = z.object({
 	status: zGitHubInstallationStatus,
 	waitsFor: zGitHubInstallationWait.optional(),
 	workspaceSlug: z.string().optional(),
+});
+
+export const zGitHubOrganization = z.object({
+	avatarUrl: z.string().optional(),
+	id: z.string(),
+	login: z.string(),
+	membersVisible: z.boolean(),
+	name: z.string(),
+	server: z.string(),
+	url: z.string().optional(),
+});
+
+export const zGitHubRepository = z.object({
+	complete: z.boolean(),
+	id: z.string(),
+	name: z.string(),
+	organizationId: z.string().optional(),
+	server: z.string(),
+	teamIds: z.array(z.string()),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	url: z.string().optional(),
+});
+
+export const zGitHubTeam = z.object({
+	hidden: z.boolean().optional(),
+	id: z.string(),
+	membersVisible: z.boolean(),
+	name: z.string(),
+	organizationId: z.string().optional(),
+	parentTeamId: z.string().optional(),
+	server: z.string(),
+	url: z.string().optional(),
 });
 
 /**
@@ -3295,14 +3320,6 @@ export const zPlace = z.object({
 });
 
 export const zPlaceReaderMembershipOrigin = z.enum(["DIRECT", "INHERITED", "INVITED"]);
-
-export const zPersonPlace = z.object({
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	grantedBy: z.string().optional(),
-	origin: zPlaceReaderMembershipOrigin.optional(),
-	placeKey: z.string(),
-	role: z.string().optional(),
-});
 
 export const zPlaceRole = z.object({
 	code: z.string(),
@@ -6441,6 +6458,59 @@ export const zLlmModelCapabilities = z.object({
 });
 
 /**
+ * A role that a person has in a tool. It is never a role in the workspace
+ */
+export const zToolRole = z.object({
+	code: z.string(),
+	name: z.string(),
+});
+
+export const zGitHubAccountRole = z.object({
+	accountKey: z.string(),
+	role: zToolRole.optional(),
+});
+
+export const zGitHubMembership = z.object({
+	id: z.string(),
+	role: zToolRole.optional(),
+});
+
+/**
+ * Where one account of a person is on GitHub, as far as you can see
+ */
+export const zGitHubMemberships = z.object({
+	accountKey: z.string(),
+	organizations: z.array(zGitHubMembership),
+	personKey: z.string(),
+	teams: z.array(zGitHubMembership),
+});
+
+export const zGitLabAccountRole = z.object({
+	accountKey: z.string(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	fromGroupId: z.string().optional(),
+	origin: zPlaceReaderMembershipOrigin.optional(),
+	role: zToolRole.optional(),
+});
+
+export const zGitLabMembership = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	fromGroupId: z.string().optional(),
+	id: z.string(),
+	origin: zPlaceReaderMembershipOrigin.optional(),
+	role: zToolRole.optional(),
+});
+
+/**
+ * Where one account of a person is on GitLab, as far as you can see. A group that the account is in only because it is in a group above is left out
+ */
+export const zGitLabMemberships = z.object({
+	accountKey: z.string(),
+	groups: z.array(zGitLabMembership),
+	personKey: z.string(),
+});
+
+/**
  * How many rows match
  */
 export const zTotalCount = z.object({
@@ -7012,16 +7082,9 @@ export const zVerifyPasskeyRequest = z.object({
 });
 
 /**
- * Whether the members of the workspace see a person or a place.
+ * Whether the members of the workspace see something, such as a person or a team.
  */
 export const zVisibility = z.object({
-	hidden: z.boolean(),
-});
-
-/**
- * Whether a team is hidden from workspace activity.
- */
-export const zVisibilityUpdate = z.object({
 	hidden: z.boolean(),
 });
 
@@ -7131,7 +7194,6 @@ export const zPersonAccount = z.object({
 	automated: z.boolean(),
 	automatedBy: zPersonAutomatedBy.optional(),
 	key: z.string(),
-	places: z.array(zPersonPlace),
 	reference: zVisibleReference,
 });
 
@@ -7843,6 +7905,32 @@ export const zPerson = z.object({
  */
 export const zCursorPageDtoPerson = z.object({
 	content: z.array(zPerson),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitHubMember = z.object({
+	memberships: z.array(zGitHubAccountRole),
+	person: zPerson,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitHubMember = z.object({
+	content: z.array(zGitHubMember),
+	nextCursor: z.string().optional(),
+});
+
+export const zGitLabMember = z.object({
+	memberships: z.array(zGitLabAccountRole),
+	person: zPerson,
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoGitLabMember = z.object({
+	content: z.array(zGitLabMember),
 	nextCursor: z.string().optional(),
 });
 
@@ -8835,47 +8923,6 @@ export const zTeamRef = z.object({
 	requestedBy: zUserInfo.optional(),
 });
 
-export const zTeamRosterMember = z.object({
-	nativeId: z.int(),
-	nativeRole: z.string().optional(),
-	origin: z.string().optional(),
-	user: zUserInfo,
-});
-
-/**
- * Detailed information about a team including members and repositories
- */
-export const zTeamInfo = z.object({
-	connectionId: z.int(),
-	description: z.string().optional(),
-	hidden: z.boolean(),
-	host: z.string(),
-	id: z.int(),
-	kind: z.string(),
-	lastSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	members: z.array(zUserInfo),
-	membershipCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	membershipUrl: z.string().optional(),
-	nativeId: z.int(),
-	organization: z.string().optional(),
-	parentId: z.int().optional(),
-	path: z.string(),
-	privacy: zTeamPrivacy.optional(),
-	providerId: z.int(),
-	reference: zProviderReference,
-	repoPermissionCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	repositories: z.array(zRepositoryInfo),
-	roster: z.array(zTeamRosterMember),
-	slug: z.string(),
-	webUrl: z.string().optional(),
-});
-
 export const zUserTeams = z.object({
 	email: z.string().optional(),
 	hidden: z.boolean().optional(),
@@ -9574,20 +9621,6 @@ export const zCursorPageDtoWorkItemRow = z.object({
 });
 
 /**
- * A place of a connected tool that you can see
- */
-export const zWorkPlace = z.object({
-	connections: z.array(zProviderOrigin),
-	coverage: zCoverage.optional(),
-	key: z.string(),
-	kind: z.string().optional(),
-	membersVisible: z.boolean(),
-	parentKey: z.string().optional(),
-	reference: zVisibleReference,
-	tool: zIntegrationKind,
-});
-
-/**
  * The lower and upper quartile in seconds
  */
 export const zWorkQuartiles = z.object({
@@ -10164,6 +10197,29 @@ export const zWorkspaceAiOption = z.object({
 	conversationReady: z.boolean(),
 	models: z.array(zWorkspaceAiModel),
 	practiceReviewsReady: z.boolean(),
+});
+
+export const zWorkspaceGitLabGroup = z.object({
+	avatarUrl: z.string().optional(),
+	hidden: z.boolean().optional(),
+	id: z.string(),
+	membersVisible: z.boolean(),
+	name: z.string(),
+	parentGroupId: z.string().optional(),
+	path: z.string(),
+	server: z.string(),
+	url: z.string().optional(),
+});
+
+export const zWorkspaceGitLabProject = z.object({
+	complete: z.boolean(),
+	groupId: z.string().optional(),
+	id: z.string(),
+	name: z.string(),
+	path: z.string(),
+	server: z.string(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	url: z.string().optional(),
 });
 
 export const zWorkspaceJoinLink = z.object({
