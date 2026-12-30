@@ -32,7 +32,21 @@ function countTests({ failed, errors, passed, skipped }: Results) {
 	return failed + errors + passed + skipped;
 }
 
-function indicator(rate: number) {
+/** The share of the tests that ran and passed. A skipped test did not run. */
+export function successRate({
+	passed,
+	total,
+	skipped,
+}: {
+	passed: number;
+	total: number;
+	skipped: number;
+}) {
+	const completed = total - skipped;
+	return completed > 0 ? Number(((100 * passed) / completed).toFixed(2)) : 0;
+}
+
+export function indicator(rate: number) {
 	if (rate < 33) {
 		return "danger";
 	}
@@ -52,8 +66,7 @@ export function GitLabTests({
 	register: Register;
 }) {
 	const total = countTests(report);
-	const completed = total - report.skipped;
-	const rate = completed > 0 ? Number(((100 * report.passed) / completed).toFixed(2)) : 0;
+	const rate = successRate({ ...report, total });
 	return (
 		<div className={cn(css.base, css.frame, css.sections, register === "compact" && css.dense)}>
 			<GitLabPipelineSummary pipeline={pipeline} register={register} />

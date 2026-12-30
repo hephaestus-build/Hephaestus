@@ -234,6 +234,7 @@
 	border-radius: 50%;
 	flex: none;
 	overflow: hidden;
+	white-space: nowrap;
 	outline: 1px solid light-dark(rgba(05, 05, 06, 0.08), rgba(255, 255, 255, 0.08));
 	outline-offset: -1px;
 	font-weight: 400;
@@ -321,6 +322,10 @@
 .prose {
 	white-space: pre-wrap;
 	unicode-bidi: plaintext;
+}
+.prose.rich {
+	white-space: normal;
+	unicode-bidi: normal;
 }
 .row + .prose {
 	margin-block-start: var(--gl-space-2);
