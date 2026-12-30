@@ -22,6 +22,7 @@ NotificationPreferencesController <- NotificationPreferencesControllerAdvice -21
 OutlineCollectionAdminController <- OutlineCollectionControllerAdvice -2147483648
 OutlineConnectionAdminController <- OutlineCollectionControllerAdvice -2147483648
 PasskeyController <- PasskeyExceptionHandler -2147483648
+PasskeySignInController <- PasskeySignInExceptionHandler -2147483648
 PersonalAiController <- ModelControllerAdvice -2147483648
 PersonalAiSettingsController <- ModelControllerAdvice -2147483648
 PracticeCatalogController <- PracticesControllerAdvice -2147483648

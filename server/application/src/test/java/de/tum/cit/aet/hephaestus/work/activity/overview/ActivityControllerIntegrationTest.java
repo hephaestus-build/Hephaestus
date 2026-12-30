@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -183,6 +185,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private AccountService accountService;
+
+    @Autowired
+    private LoginProviderService loginProviders;
 
     @Autowired
     private AccountPurger accountPurger;
@@ -878,8 +883,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .orElseThrow();
             var account = identity.getAccount();
             long accountId = Objects.requireNonNull(account.getId());
-            var otherProvider = gitProviderRepository.save(
-                    new IdentityProvider(IdentityProviderType.GITLAB, "https://unlink.example"));
+            loginProviders.create(new LoginProviderService.Draft(
+                    "unlink-gitlab",
+                    LoginProvider.ProviderType.GITLAB,
+                    "GitLab",
+                    "https://gitlab.com",
+                    "client-id",
+                    "client-secret",
+                    null,
+                    null));
+            var otherProvider = ensureGitLabProvider();
             var second = new Identity();
             second.setAccount(account);
             second.setProviderId(Objects.requireNonNull(otherProvider.getId()));

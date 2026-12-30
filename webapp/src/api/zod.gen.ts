@@ -2072,6 +2072,7 @@ export const zIdentityProviderView = z.object({
 
 export const zIdentityView = z.object({
 	avatarUrl: z.string().optional(),
+	canDisconnect: z.boolean(),
 	displayName: z.string().optional(),
 	id: z.int(),
 	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -3207,6 +3208,10 @@ export const zPasskeyProtectionRequest = z.object({
 
 export const zPasskeyRecoveryCodes = z.object({
 	codes: z.array(z.string()),
+});
+
+export const zPasskeySignIn = z.object({
+	returnTo: z.string(),
 });
 
 export const zPasskeyStatus = z.object({

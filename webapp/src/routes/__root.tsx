@@ -28,7 +28,9 @@ import {
 
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
+import { usePasskeySignIn } from "@/areas/accounts/hooks/use-passkey-sign-in";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
+import { passkeysSupported } from "@/areas/accounts/lib/passkey-support";
 import { useConversationUnread } from "@/areas/mentor/hooks/use-conversation-unread";
 import { prefillConversationDraft } from "@/areas/mentor/lib/composer-drafts";
 import { usePublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
@@ -71,6 +73,7 @@ import {
 import { pageTitle } from "@/lib/page-title";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { useSidebarOpen } from "@/lib/sidebar-open";
+import { isSignInProvider } from "@/lib/sign-in-providers";
 import { toast } from "@/lib/toast";
 import { WorkProviderContext } from "@/lib/work-provider-context";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
@@ -263,7 +266,6 @@ function AppLayout({
 					)}
 				</AppShell>
 			</WorkProviderScope>
-			<PublicLoginOverlay />
 			<FeatureFlagDevTools />
 		</>
 	);
@@ -734,19 +736,6 @@ function homeOf(workspaceSlug: string | undefined): LinkOptions {
 		: linkOptions({ to: "/w/$workspaceSlug", params: { workspaceSlug } });
 }
 
-function PublicHeaderContainer() {
-	const openLogin = useLoginNavigation();
-	const { session, sessionRetryPending, retrySession } = useAuth();
-	return (
-		<PublicHeader
-			session={session === "signed-in" ? "loading" : session}
-			sessionRetryPending={sessionRetryPending}
-			onSignIn={openLogin}
-			onRetrySession={retrySession}
-		/>
-	);
-}
-
 /**
  * The active workspace's provider colours, on app surfaces only: sign-in reads no workspace. A public
  * activity page wears its own workspace's, whoever reads it, since a visitor has no workspace here.
@@ -919,12 +908,15 @@ function GetStarted(props: GetStartedContainerProps) {
 	);
 }
 
-function PublicLoginOverlay() {
+function PublicHeaderContainer() {
+	const openLogin = useLoginNavigation();
 	const { login: open } = Route.useSearch();
-	const { isAuthenticated, login, devLogin } = useAuth();
+	const { session, sessionRetryPending, retrySession, login, devLogin } = useAuth();
 	const location = useLocation();
 	const router = useRouter();
-	const providers = useSignInProviders(Boolean(open) && !isAuthenticated);
+	const showLogin = Boolean(open);
+	const landing = session === "signed-out" && location.pathname === "/" && passkeysSupported();
+	const providers = useSignInProviders(showLogin || landing);
 	const returnTo = safeReturnTo(
 		location.maskedLocation?.search.returnTo ??
 			router.buildLocation({
@@ -933,26 +925,47 @@ function PublicLoginOverlay() {
 				hash: true,
 			}).href,
 	);
+	const offersDirect =
+		landing && providers.status === "ready" && providers.providers.some(isSignInProvider);
+	const passkey = usePasskeySignIn(returnTo, {
+		open: showLogin,
+		shown: showLogin || offersDirect,
+		showChoices: showLogin ? undefined : openLogin,
+	});
+	const direct =
+		offersDirect && passkey.status !== "unsupported"
+			? { pending: passkey.status === "pending", onSignIn: passkey.onSignIn }
+			: undefined;
 	return (
-		<LoginDialog
-			open={Boolean(open) && !isAuthenticated}
-			host={window.location.host}
-			options={providers}
-			onSignIn={(registrationId) => login(registrationId, returnTo)}
-			onDevSignIn={async (username) => devLogin(username, returnTo)}
-			onClose={() => {
-				if (location.maskedLocation) {
-					router.history.back();
-				} else {
-					void router.navigate({
-						to: ".",
-						search: (previous) => ({ ...previous, login: undefined }),
-						hash: true,
-						replace: true,
-						resetScroll: false,
-					});
-				}
-			}}
-		/>
+		<>
+			<PublicHeader
+				session={session === "signed-in" ? "loading" : session}
+				sessionRetryPending={sessionRetryPending}
+				onSignIn={openLogin}
+				onRetrySession={retrySession}
+				passkey={direct}
+			/>
+			<LoginDialog
+				passkey={passkey}
+				open={showLogin}
+				host={window.location.host}
+				options={providers}
+				onSignIn={(registrationId) => login(registrationId, returnTo)}
+				onDevSignIn={async (username) => devLogin(username, returnTo)}
+				onClose={() => {
+					if (location.maskedLocation) {
+						router.history.back();
+					} else {
+						void router.navigate({
+							to: ".",
+							search: (previous) => ({ ...previous, login: undefined }),
+							hash: true,
+							replace: true,
+							resetScroll: false,
+						});
+					}
+				}}
+			/>
+		</>
 	);
 }

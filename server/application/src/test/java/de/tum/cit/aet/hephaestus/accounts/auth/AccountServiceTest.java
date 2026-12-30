@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.SignInProviders;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountDeletionRequestedEvent;
 import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
@@ -37,6 +38,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,6 +58,7 @@ class AccountServiceTest extends BaseUnitTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
+    private final SignInProviders signInProviders = mock(SignInProviders.class);
     private final LoginProviderRepository loginProviders = mock(LoginProviderRepository.class);
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private AccountService service;
@@ -63,6 +66,7 @@ class AccountServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient().when(providers.providerTypeName(anyLong())).thenReturn("GITHUB");
+        lenient().when(signInProviders.identityProviderIds()).thenReturn(Set.of(100L));
         service = new AccountService(
                 accountRepository,
                 identityRepository,
@@ -73,6 +77,7 @@ class AccountServiceTest extends BaseUnitTest {
                 providers,
                 journal,
                 loginProviders,
+                signInProviders,
                 mock(AuthIntentCookie.class),
                 mock(IssuedJwtRepository.class));
     }
@@ -88,6 +93,7 @@ class AccountServiceTest extends BaseUnitTest {
 
     @Test
     void shouldDisableSecondaryIdentityAndRetainItsKeyWhenItIsDisconnected() {
+        when(signInProviders.identityProviderIds()).thenReturn(Set.of(100L, 101L));
         List<Identity> active = List.of(link(10L, 100L), link(11L, 101L));
         when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(active);
 
@@ -136,38 +142,33 @@ class AccountServiceTest extends BaseUnitTest {
     void shouldRefuseToDisconnectTheOnlySignInIdentityWhenSlackRemainsConnected() {
         var github = link(10L, 100L);
         var slack = link(11L, 101L);
-        when(providers.providerTypeName(101L)).thenReturn("SLACK");
         when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, slack));
         assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L)).isInstanceOf(ResponseStatusException.class);
         assertThat(github.getDisabledAt()).isNull();
-    }
-
-    /** The guard counts an identity by its provider type, as it always has for GitHub and GitLab. */
-    @ParameterizedTest
-    @CsvSource({"GITHUB", "FIGMA"})
-    void shouldCountASignInIdentityWithoutAskingWhetherItsProviderIsEnabled(String type) {
-        var github = link(10L, 100L);
-        var other = link(11L, 101L);
-        when(providers.providerTypeName(101L)).thenReturn(type);
-        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, other));
-
-        service.unlinkIdentity(1L, 10L);
-
-        assertThat(github.getDisabledAt()).isEqualTo(clock.instant());
-        verifyNoInteractions(loginProviders);
     }
 
     @Test
     void shouldNameTheLastSignInMethodWhenAnotherAccountRemainsConnected() {
         var github = link(10L, 100L);
         var slack = link(11L, 101L);
-        when(providers.providerTypeName(101L)).thenReturn("SLACK");
         when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(github, slack));
 
         assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
-                        e -> assertThat(e.getReason()).contains("only sign-in method"));
+                        e -> assertThat(e.getReason()).contains("no other account to sign in with"));
+    }
+
+    @Test
+    void shouldRefuseToDisconnectTheOnlySignInIdentityWhenItsProviderIsTurnedOff() {
+        var turnedOff = link(11L, 101L);
+        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(turnedOff));
+
+        assertThatThrownBy(() -> service.unlinkIdentity(1L, 11L))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(turnedOff.getDisabledAt()).isNull();
     }
 
     @Test
@@ -181,21 +182,6 @@ class AccountServiceTest extends BaseUnitTest {
 
         assertThat(slack.getDisabledAt()).isEqualTo(clock.instant());
         assertThat(github.getDisabledAt()).isNull();
-    }
-
-    @Test
-    void shouldRefuseToDisconnectTheOnlyFigmaIdentity() {
-        var figma = link(10L, 100L);
-        var slack = link(11L, 101L);
-        when(providers.providerTypeName(100L)).thenReturn("FIGMA");
-        when(providers.providerTypeName(101L)).thenReturn("SLACK");
-        when(identityRepository.findActiveByAccountIdForUpdate(1L)).thenReturn(List.of(figma, slack));
-
-        assertThatThrownBy(() -> service.unlinkIdentity(1L, 10L))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-        assertThat(figma.getDisabledAt()).isNull();
     }
 
     private Account accountWithRole(long id, Account.AppRole role) {

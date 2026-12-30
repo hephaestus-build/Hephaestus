@@ -12,6 +12,7 @@ const meta = preview.meta({
 		open: true,
 		host: "hephaestus.example.org",
 		onClose: fn(),
+		passkey: { status: "ready", onSignIn: fn() },
 		onSignIn: fn(),
 		onDevSignIn: fn(async () => undefined),
 		options: {
@@ -39,12 +40,13 @@ const meta = preview.meta({
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 });
 export const Default = meta.story();
-/** The dialog holds the providers and nothing else; where a press leads is the route's contract. */
+/** The first provider keeps focus when the dialog opens. */
 export const ChooseProvider = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
 		await expect(dialog.getByRole("button", { name: "Continue with GitHub" })).toHaveFocus();
 		await expect(dialog.getByRole("button", { name: "Continue with GitLab" })).toBeEnabled();
+		await expect(dialog.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
 		// A first-contact surface says that Hephaestus is software and can be wrong.
 		await expect(dialog.getByText(/can make mistakes/u)).toBeVisible();
 		// A screen reader reads the server's address when the dialog opens.

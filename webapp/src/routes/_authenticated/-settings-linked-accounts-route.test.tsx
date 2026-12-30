@@ -37,7 +37,14 @@ function connected(
 	use: IdentityView["use"],
 ): Connected {
 	return {
-		identity: { id, use, providerType: origin.type ?? "", subject: `subject-${id}`, displayName },
+		identity: {
+			id,
+			use,
+			canDisconnect: true,
+			providerType: origin.type ?? "",
+			subject: `subject-${id}`,
+			displayName,
+		},
 		origin,
 	};
 }
@@ -133,11 +140,17 @@ const providers: IdentityProviderView[] = [
 	},
 ];
 
+/** The same account when the server answers that it must stay connected. */
+const kept = ({ identity, origin }: Connected): Connected => ({
+	identity: { ...identity, canDisconnect: false },
+	origin,
+});
+
 /**
  * The account behind `/user` and `/user/identities`, which every read takes fresh from here. A
- * disconnect removes the identity and the origin it was linked to.
+ * disconnect removes the identity and the origin it was linked to, or leaves the accounts in `left`.
  */
-function serveAccount(initial: Connected[]) {
+function serveAccount(initial: Connected[], left?: Connected[]) {
 	const account = { connected: [...initial], disconnected: [] as number[] };
 	server.use(
 		http.get("*/user", () =>
@@ -153,7 +166,7 @@ function serveAccount(initial: Connected[]) {
 		http.delete("*/user/identities/:id", ({ params }) => {
 			const id = Number(params.id);
 			account.disconnected.push(id);
-			account.connected = account.connected.filter(({ identity }) => identity.id !== id);
+			account.connected = left ?? account.connected.filter(({ identity }) => identity.id !== id);
 			return new HttpResponse(null, { status: 204 });
 		}),
 	);
@@ -186,6 +199,7 @@ describe("connected accounts on the settings page", () => {
 						id: 6,
 						providerType: "FIGMA",
 						use: "SIGN_IN",
+						canDisconnect: true,
 						subject: "figma-42",
 						linkConfirmation: "Example designer",
 					},
@@ -280,12 +294,12 @@ describe("connected accounts on the settings page", () => {
 	});
 
 	it("keeps the only sign-in account beside a link-only one, and lets the link-only one go", async () => {
-		const account = serveAccount([github, acmeOutline]);
+		const account = serveAccount([kept(github), acmeOutline]);
 		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
 
 		// GitLab is offered to connect, which would let GitHub go; Outline would not.
-		region.getByText("This is your only way to sign in. Connect another one to disconnect it.");
+		region.getByText("To disconnect this account, connect another one you can sign in with first.");
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Octo at ACME" }));
@@ -296,7 +310,7 @@ describe("connected accounts on the settings page", () => {
 	});
 
 	it("does not offer an unclassified registration or claim it is connected", async () => {
-		serveAccount([github, acmeOutline]);
+		serveAccount([kept(github), acmeOutline]);
 		server.use(
 			http.get("*/identity-providers", () =>
 				HttpResponse.json([
@@ -311,17 +325,27 @@ describe("connected accounts on the settings page", () => {
 	});
 
 	it("lets either of two sign-in accounts go, and keeps the one left", async () => {
-		const account = serveAccount([github, publicGitLab, acmeOutline]);
+		const account = serveAccount([github, publicGitLab, acmeOutline], [kept(github), acmeOutline]);
 		renderRouteAt("/settings/account");
 		const region = await connectedAccounts();
-		expect(region.queryByText(/only way to sign in/u)).toBeNull();
+		expect(region.queryByText(/connect another one you can sign in with/u)).toBeNull();
 
 		fireEvent.click(region.getByRole("button", { name: "Disconnect Tux on GitLab.com" }));
 		fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
 		await waitFor(() => expect(account.disconnected).toStrictEqual([2]));
-		await region.findByText(/only way to sign in/u);
+		await region.findByText(/connect another one you can sign in with/u);
 		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 		region.getByRole("button", { name: "Disconnect Octo at ACME" });
+	});
+
+	it("keeps an account that the server keeps, although another sign-in account is connected", async () => {
+		serveAccount([kept(github), publicGitLab]);
+		renderRouteAt("/settings/account");
+		const region = await connectedAccounts();
+
+		region.getByRole("button", { name: "Disconnect Tux on GitLab.com" });
+		region.getByText("To disconnect this account, connect another one you can sign in with first.");
+		expect(region.queryByRole("button", { name: "Disconnect The Octocat" })).toBeNull();
 	});
 
 	it("treats a connected account with no recorded origin as unknown, not as every instance", async () => {

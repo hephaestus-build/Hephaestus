@@ -17,7 +17,8 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>Each component sizes the {@link de.tum.cit.aet.hephaestus.accounts.access.RateLimit} of the same name, which says
  * whose budget a request spends. The operations that spend it declare it with
- * {@link de.tum.cit.aet.hephaestus.accounts.access.RateLimited}. Passkeys take the size of {@code oauthAuthorization}.
+ * {@link de.tum.cit.aet.hephaestus.accounts.access.RateLimited}. Passkey sign-in takes the size of {@code openRequest}.
+ * Passkey management and confirmation take the size of {@code oauthAuthorization}.
  *
  * <p>Set {@code enabled=false} to bypass the filter entirely (e.g. load tests). The limits are
  * shared across replicas through the PostgreSQL store in {@link AuthRateLimitConfig}.

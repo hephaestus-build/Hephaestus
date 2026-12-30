@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -109,7 +110,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void unlinkSecondaryIdentityDisablesItAndKeepsTheRest() {
         Account account = accountRepository.save(new Account("Two-provider User"));
         Identity github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-1");
-        Identity gitlab = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.lrz.de", "gl-1");
+        Identity gitlab = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-1");
         String token = tokenFor(account);
 
         webTestClient
@@ -184,7 +185,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void shouldAskAStaleSessionToSignInAgainAndUnlinkNothing() {
         Account account = accountRepository.save(new Account("Stale-session User"));
         Identity github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-stale");
-        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.lrz.de", "gl-stale");
+        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-stale");
         String stale = jwtIssuer
                 .issue(
                         Objects.requireNonNull(account.getId()),
@@ -211,7 +212,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void unlinkIsReversibleTheSameProviderCanBeRelinked() {
         Account account = accountRepository.save(new Account("Reversible User"));
         Identity github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-rev");
-        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.lrz.de", "gl-rev");
+        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-rev");
         String token = tokenFor(account);
 
         webTestClient
@@ -249,11 +250,56 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(409)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("You cannot disconnect your only sign-in method. Connect another provider"
-                        + " first, or delete your account.");
+                .isEqualTo("You cannot disconnect this account because you have no other account to sign in with."
+                        + " Connect another one first, or delete your account.");
 
         assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
                 .hasSize(1);
+    }
+
+    @Test
+    void shouldKeepTheLastAvailableSignInWhenAnotherProviderIsDisabled() {
+        var account = accountRepository.save(new Account("Two links"));
+        var github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-only");
+        var turnedOff = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-disabled");
+        String token = tokenFor(account);
+        var other = loginProviders
+                .findByTypeAndBaseUrl(LoginProvider.ProviderType.GITLAB, "https://gitlab.com")
+                .orElseThrow();
+        other.setEnabled(false);
+        loginProviders.saveAndFlush(other);
+
+        webTestClient
+                .get()
+                .uri("/user/identities")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(AccountWebController.IdentityViewDTO.class)
+                .value(views -> assertThat(views)
+                        .filteredOn(AccountWebController.IdentityViewDTO::canDisconnect)
+                        .extracting(AccountWebController.IdentityViewDTO::id)
+                        .containsExactly(persistedId(turnedOff.getId())));
+        webTestClient
+                .delete()
+                .uri("/user/identities/{id}", github.getId())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+        webTestClient
+                .delete()
+                .uri("/user/identities/{id}", turnedOff.getId())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
+                .extracting(Identity::getId)
+                .containsExactly(persistedId(github.getId()));
     }
 
     @Test
@@ -305,7 +351,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void figmaShowsTheLinkDateAndCannotBeDisconnectedAsTheLastSignIn() {
         var account = accountRepository.save(new Account("Figma member"));
         var github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-figma");
-        var figma = seedLink(account, IdentityProviderType.FIGMA, "https://figma.example", "stable-id");
+        var figma = seedLink(account, IdentityProviderType.FIGMA, "https://www.figma.com", "stable-id");
         String token = tokenFor(account);
         webTestClient
                 .get()
@@ -390,7 +436,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void cannotUnlinkAnotherAccountsIdentity() {
         Account me = accountRepository.save(new Account("Me"));
         seedLink(me, IdentityProviderType.GITHUB, "https://github.com", "gh-me");
-        seedLink(me, IdentityProviderType.GITLAB, "https://gitlab.lrz.de", "gl-me");
+        seedLink(me, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-me");
         String myToken = tokenFor(me);
 
         Account other = accountRepository.save(new Account("Other"));
@@ -414,7 +460,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void unlinkingAnUnknownIdentityIs404() {
         Account account = accountRepository.save(new Account("User"));
         seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-x");
-        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.lrz.de", "gl-x");
+        seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-x");
         String token = tokenFor(account);
 
         webTestClient
@@ -431,7 +477,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     void concurrentUnlinksCannotDrainTheAccountToZero() throws Exception {
         Account account = accountRepository.save(new Account("Race User"));
         Identity a = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-race");
-        Identity b = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.lrz.de", "gl-race");
+        Identity b = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "gl-race");
         String token = tokenFor(account);
 
         // Fire both unlinks at once. The pessimistic write-lock over the account's active links
@@ -474,6 +520,21 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private Identity seedLink(Account account, IdentityProviderType type, String serverUrl, String subject) {
+        var loginType = LoginProvider.ProviderType.valueOf(type.name());
+        if (loginProviders.findByTypeAndBaseUrl(loginType, serverUrl).isEmpty()) {
+            var login = new LoginProvider();
+            login.setRegistrationId(type.name().toLowerCase(Locale.ROOT));
+            login.setType(loginType);
+            login.setDisplayName(type.name());
+            login.setBaseUrl(serverUrl);
+            login.setClientId("client-id");
+            login.replaceClientSecret("client-secret", systemSecrets);
+            login.setScopes(
+                    type == IdentityProviderType.FIGMA
+                            ? "current_user:read file_content:read file_versions:read"
+                            : "read:user");
+            loginProviders.saveAndFlush(login);
+        }
         IdentityProvider provider = gitProviderRepository
                 .findByTypeAndServerUrl(type, serverUrl)
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, serverUrl)));

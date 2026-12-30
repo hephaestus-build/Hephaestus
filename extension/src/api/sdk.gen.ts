@@ -611,6 +611,9 @@ import type {
 	GetPasskeyRegistrationOptionsData,
 	GetPasskeyRegistrationOptionsErrors,
 	GetPasskeyRegistrationOptionsResponses,
+	GetPasskeySignInOptionsData,
+	GetPasskeySignInOptionsErrors,
+	GetPasskeySignInOptionsResponses,
 	GetPasskeyStatusData,
 	GetPasskeyStatusErrors,
 	GetPasskeyStatusResponses,
@@ -1262,6 +1265,9 @@ import type {
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
+	SignInWithPasskeyData,
+	SignInWithPasskeyErrors,
+	SignInWithPasskeyResponses,
 	StartPracticeComparisonData,
 	StartPracticeComparisonErrors,
 	StartPracticeComparisonResponses,
@@ -4363,6 +4369,54 @@ export const logout = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/auth/logout",
+		...options,
+	});
+
+/**
+ * Sign in with a passkey
+ */
+export const signInWithPasskey = <ThrowOnError extends boolean = false>(
+	options: Options<SignInWithPasskeyData, ThrowOnError>,
+): RequestResult<SignInWithPasskeyResponses, SignInWithPasskeyErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		SignInWithPasskeyResponses,
+		SignInWithPasskeyErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/auth/passkey",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Start sign-in with a passkey
+ */
+export const getPasskeySignInOptions = <ThrowOnError extends boolean = false>(
+	options?: Options<GetPasskeySignInOptionsData, ThrowOnError>,
+): RequestResult<GetPasskeySignInOptionsResponses, GetPasskeySignInOptionsErrors, ThrowOnError> =>
+	(options?.client ?? client).post<
+		GetPasskeySignInOptionsResponses,
+		GetPasskeySignInOptionsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/auth/passkey/options",
 		...options,
 	});
 

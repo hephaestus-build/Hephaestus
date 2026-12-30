@@ -25,6 +25,7 @@ const slackProvider: IdentityProviderView = {
 const slackIdentity: Wire<IdentityView> = {
 	id: 3,
 	providerType: "SLACK",
+	canDisconnect: true,
 	use: "LINK_ONLY",
 	subject: "U0OCTO",
 	displayName: "Octo in Slack",

@@ -7549,6 +7549,11 @@ export const IdentityViewSchema = {
 		avatarUrl: {
 			type: "string",
 		},
+		canDisconnect: {
+			type: "boolean",
+			description:
+				"False while no other connected account can sign this person in. An account that is only linked can always be disconnected",
+		},
 		displayName: {
 			type: "string",
 		},
@@ -7580,7 +7585,7 @@ export const IdentityViewSchema = {
 			type: "string",
 		},
 	},
-	required: ["id", "providerType", "subject"],
+	required: ["canDisconnect", "id", "providerType", "subject"],
 } as const;
 
 export const InapplicabilityWarrantSchema = {
@@ -10955,6 +10960,16 @@ export const PasskeyRecoveryCodesSchema = {
 		},
 	},
 	required: ["codes"],
+} as const;
+
+export const PasskeySignInSchema = {
+	type: "object",
+	properties: {
+		returnTo: {
+			type: "string",
+		},
+	},
+	required: ["returnTo"],
 } as const;
 
 export const PasskeyStatusSchema = {

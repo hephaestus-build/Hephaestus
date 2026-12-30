@@ -5,6 +5,8 @@ package de.tum.cit.aet.hephaestus.accounts.access;
  * spend it together. {@code hephaestus.auth.rate-limit.*} sets how large each budget is.
  */
 public enum RateLimit {
+    /** Both steps of passkey sign-in share a network budget independent of provider sign-in. */
+    PASSKEY_SIGN_IN("passkey-sign-in", Key.NETWORK, Outage.ALLOW, Refusal.COUNTED),
     /** A person's own passkeys and recovery codes. */
     PASSKEY("passkey", Key.ACCOUNT, Outage.REFUSE),
     /** The approval of an MCP client, whose metadata document the server fetches. */

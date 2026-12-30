@@ -75,6 +75,19 @@ question or thread reply by workspace, team, DM channel and message timestamp. I
 even if the account now uses another DM or Slack omits the author. If Slack names an author, the
 author must agree with any remaining account binding for that DM.
 
+### Browser sign-in with a passkey
+
+`POST /auth/passkey/options` starts a challenge without an account or a list of credentials.
+The server binds the challenge to a random HttpOnly cookie and a separate sign-in purpose.
+Tabs share the cookie for five minutes after the latest request for a challenge. Each challenge expires independently.
+`POST /auth/passkey` consumes the challenge before Spring Security verifies the assertion.
+The credential and user handle must identify the same active account. The authenticator must verify the user.
+The account must still have a link to a provider that permits sign-in.
+
+The server issues a new browser session and checks the return path as for provider sign-in.
+It sets `auth_time`, so it counts as a recent sign-in. It does not set `passkey_time` or `passkey_credential`.
+A passkey policy or personal protection can still require separate confirmation.
+
 ## Key properties
 
 - **No HTTP sessions.** Revocation state lives in PostgreSQL. The browser holds one `__Host-HEPHAESTUS_AT`
@@ -93,7 +106,7 @@ author must agree with any remaining account binding for that DM.
   re-checks `issued_jwt(jti)` on every request, so revocation takes effect on every pod within
   DB visibility lag. The cache is a *negative* cache (REVOKED verdicts only) that merely sheds
   replay load; no cross-pod cache invalidation is needed.
-- **Account lookup is `(provider, subject)`, never email.** This is the structural defence
+- **Provider account lookup is `(provider, subject)`, never email.** This is the structural defence
   against the nOAuth (Descope 2023) account-takeover class. `IdentityRepository` has no
   `findByEmail`.
 - **Login providers are instance-scoped.**

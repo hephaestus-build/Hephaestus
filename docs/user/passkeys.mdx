@@ -1,13 +1,30 @@
 ---
 title: Passkeys
-description: Protect admin access with a passkey and recover access if you lose a device.
+description: Sign in with a passkey, protect admin access, and recover access if you lose a device.
 page_type: feature
 ---
 
-A passkey lets your device confirm that it’s you before you use admin access.
-Your connected sign-in provider identifies your account.
+You can use a passkey to sign in to an existing account and to confirm admin access.
+You can still sign in through your connected provider.
 Nobody needs a passkey for ordinary member access.
-If **Personal admin protection** is on, Hephaestus also asks for your passkey before you connect or disconnect an account.
+
+## Sign in with a passkey
+
+1. Select **Sign in with a passkey**.
+2. Choose your passkey and follow your device’s prompt.
+
+If you cancel, you can try again or choose your provider.
+Signing in with a passkey counts as a recent sign-in, just like signing in through a provider.
+If a passkey policy or your personal protection requires confirmation, you’ll need to use a passkey again.
+
+### Your passkey doesn’t appear
+
+An older passkey can work for confirmation even if your device can’t find it at sign-in.
+Hephaestus stores the passkey’s ID and public key, but it has no record of whether the passkey is discoverable.
+Sign in through your provider.
+If your old passkey works for confirmation, use it to [add another passkey](#add-a-passkey).
+Try signing in with the new passkey before you remove the old one.
+If you can’t confirm with any of your passkeys, [recover access](#recover-access) first.
 
 ## Passkey protection
 
@@ -15,6 +32,7 @@ Your instance or your workspace can require a passkey for administration.
 You cannot turn off a required policy in your personal settings.
 
 Adding a passkey also turns on **Personal admin protection** for you, even when your instance makes passkeys optional.
+If **Personal admin protection** is on, Hephaestus also asks for your passkey before you connect or disconnect an account.
 You can turn it off in **Passkeys**.
 Turning it off does not remove an instance or workspace requirement.
 
