@@ -7,6 +7,7 @@ import type {
 	OverviewCoverage,
 	OverviewMeasure,
 	OverviewNewcomer,
+	OverviewYear,
 	WorkOverviewData,
 } from "./work-overview";
 
@@ -19,6 +20,8 @@ export interface OverviewReads {
 	people?: ActivityPeople;
 	/** The counts per tool and day of the same period: `getSourceActivitySummaryOptions`. */
 	summary: SourceActivitySummary;
+	/** The same read for the last year, `range=1y`: the calendar of each tool. */
+	year?: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
 	/** A tool's own words for a request whose checks failed: "Checks failing", "Pipeline failed". */
@@ -199,26 +202,56 @@ export function measuresOf(
 }
 
 /**
+ * One calendar per tool: every action that the tool names, by day. A tool with no action in the
+ * year has no calendar, and two tools never share one.
+ */
+export function yearsOf(
+	year: SourceActivitySummary,
+	activityLabel: OverviewReads["activityLabel"],
+): OverviewYear[] {
+	const tools = new Map<string, Map<number, number>>();
+	for (const row of year.current.counts) {
+		const { provider } = row.origin;
+		if (row.count > 0 && activityLabel(provider, row.kind) !== undefined) {
+			const days = tools.get(provider) ?? new Map<number, number>();
+			days.set(row.day.getTime(), (days.get(row.day.getTime()) ?? 0) + row.count);
+			tools.set(provider, days);
+		}
+	}
+	return [...tools].map(([provider, days]) => ({
+		key: provider.toLowerCase(),
+		provider,
+		span: { from: year.current.from, to: year.current.to },
+		noun: { one: "contribution", many: "contributions" },
+		days: [...days].map(([day, count]) => ({ day: new Date(day), count })),
+		marks: [],
+	}));
+}
+
+/**
  * The overview that today's reads can fill: what needs the reader, how complete the history is,
- * new contributors and the counts per tool. A block that no read gives is left out, so the page
- * shows nothing for it.
+ * new contributors, the counts per tool and the year of each tool. A block that no read gives is
+ * left out, so the page shows nothing for it.
  */
 export function overviewFromReads({
 	period,
 	openWork,
 	people,
 	summary,
+	year,
 	activityLabel,
 	failedChecksLabel,
 }: OverviewReads): WorkOverviewData {
 	const attention = openWork === undefined ? [] : attentionOf(openWork, failedChecksLabel);
 	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = measuresOf(summary, activityLabel);
+	const years = year === undefined ? [] : yearsOf(year, activityLabel);
 	return {
 		period: { ...period, span: { from: summary.current.from, to: summary.current.to } },
 		coverage: people === undefined ? undefined : coverageOf(people),
 		attention: attention.length > 0 ? attention : undefined,
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		measures: measures.length > 0 ? measures : undefined,
+		years: years.length > 0 ? { title: "Contributions in the last year", tools: years } : undefined,
 	};
 }

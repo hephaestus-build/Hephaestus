@@ -17,6 +17,7 @@ import {
 	measuresOf,
 	newcomersOf,
 	overviewFromReads,
+	yearsOf,
 } from "./overview-reads";
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
@@ -168,6 +169,28 @@ describe("overviewFromReads", () => {
 			attention: undefined,
 			newcomers: undefined,
 			measures: undefined,
+			years: undefined,
 		});
+	});
+});
+
+describe("yearsOf", () => {
+	const years = yearsOf(SUMMARY, label);
+
+	it("gives each tool its own calendar and adds the counts of a day within the tool", () => {
+		expect(
+			years.map(({ provider, days }) => [provider, days.map(({ count: n }) => n)]),
+		).toStrictEqual([
+			["GITHUB", [2, 5]],
+			["GITLAB", [4]],
+			["SLACK", [9]],
+		]);
+	});
+
+	it("has no calendar for a tool whose only counts have no name", () => {
+		const unnamed = {
+			current: { ...SUMMARY.current, counts: [count("SLACK", "unnamed", "2026-12-02", 1)] },
+		};
+		expect(yearsOf(unnamed, label)).toStrictEqual([]);
 	});
 });

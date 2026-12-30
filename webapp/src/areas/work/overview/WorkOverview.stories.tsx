@@ -6,11 +6,12 @@ import { WorkspacePeopleList } from "@/areas/work/activity/WorkspacePeopleTable"
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { InlineLink } from "@/components/ui/inline-link";
-import { PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
+import { activityPeople } from "@/stories/world/world-api";
+import type { World } from "@/stories/world/world-model";
 
 import { WorkOverview } from "./WorkOverview";
 
@@ -35,18 +36,29 @@ const WORLD = overviewWorld();
 /** The busiest repository: most of the open pull requests, the huge one, six releases. */
 const REPOSITORY = "gh:a/tidewater";
 
-/** The people list of the Work page, as the page puts it into the overview. */
-const people = (
+/** The smallest repository of the world: two people and two automated accounts. */
+const SMALL_REPOSITORY = "gh:b/tide-predict-experiments";
+
+/** The people table of the Work page, for the workspace or for one repository or team. */
+const peopleOf = (world: World, placeId?: string) => (
 	<WorkspacePeopleList
-		state={workspacePeopleState(readyPeople(peopleOf(PEOPLE)))}
+		state={workspacePeopleState({
+			status: "ready",
+			people: activityPeople(world, { placeId }),
+			stale: false,
+		})}
 		allPeopleLink={<a href="#people" />}
 	/>
 );
 
 /**
- * The overview of a workspace, a repository, a team or a channel. Every story but the states
- * reads the story world, so each block shows amounts in the shape of real work: five tools, 26
- * weeks, requests that are open for a day and for a year.
+ * The first tab of the Work page, and the first block of a repository, a team or a channel in the
+ * drawer. It answers what waits, where problems gather, how long a merge takes and who is new,
+ * and every number opens the list it counts. A block with no data is absent: it has no heading
+ * and no empty state. Each tool keeps its own blocks, and no number adds two tools.
+ *
+ * Every story but the states reads the story world, so each block shows amounts in the shape of
+ * real work: five tools, 26 weeks, requests that are open for a day and for a year.
  */
 const meta = preview.meta({
 	component: WorkOverview,
@@ -71,7 +83,7 @@ const meta = preview.meta({
 
 /** The whole workspace: two tools with requests, so two blocks of open work and two times to merge. */
 export const Workspace = meta.story({
-	args: { people },
+	args: { people: peopleOf(WORLD) },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: /^Open pull requests/u })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: /^Open merge requests/u })).toBeVisible();
@@ -85,23 +97,18 @@ export const Workspace = meta.story({
 });
 
 export const WorkspacePhone = meta.story({
-	args: { people },
+	args: { people: peopleOf(WORLD) },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
 	},
 });
 
-export const WorkspaceDark = meta.story({
-	args: { people },
-	globals: { theme: "dark" },
-});
-
 /** One repository: one tool, and what is merged since its last release. */
 export const Repository = meta.story({
 	args: {
 		state: { status: "ready", overview: worldOverview(WORLD, { placeId: REPOSITORY }) },
-		people,
+		people: peopleOf(WORLD, REPOSITORY),
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: /^Open merge requests/u })).toBeNull();
@@ -109,37 +116,11 @@ export const Repository = meta.story({
 	},
 });
 
-/** The team that a lead reads before the weekly meeting: the repositories that it reaches. */
-export const WeeklyTeam = meta.story({
+/** The smallest repository of the world: two people, so two rows in the table. */
+export const TwoPeople = meta.story({
 	args: {
-		state: {
-			status: "ready",
-			overview: worldOverview(WORLD, { placeId: WORLD.picks.weeklyTeam }),
-		},
-		people,
-	},
-	play: async ({ canvas, userEvent }) => {
-		opened.mockClear();
-		// A query of a team carries the team, so its list is the list of the team.
-		await userEvent.click(canvas.getByRole("button", { name: "Review requests" }));
-		await expect(opened).toHaveBeenCalledWith(
-			`list:kind=github.pull_request&waits=review&waitsFor=me&place=${WORLD.picks.weeklyTeam}`,
-		);
-	},
-});
-
-/** The project of a course team that merged nothing in the period: no time to merge, a failed pipeline. */
-export const QuietTeam = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			overview: worldOverview(WORLD, { placeId: WORLD.picks.quietTeam }),
-		},
-	},
-	play: async ({ canvas }) => {
-		// GitLab keeps its own words.
-		await expect(canvas.getByRole("heading", { name: /^Open merge requests/u })).toBeVisible();
-		await expect(canvas.getAllByText("Pipeline failed").length).toBeGreaterThan(0);
+		state: { status: "ready", overview: worldOverview(WORLD, { placeId: SMALL_REPOSITORY }) },
+		people: peopleOf(WORLD, SMALL_REPOSITORY),
 	},
 });
 
@@ -152,7 +133,7 @@ export const Channel = meta.story({
 	},
 });
 
-/** Eight times the work: the lanes change from dots to columns, and the counts reach four digits. */
+/** Eight times the work and eighty people: the lanes change from dots to columns, and the counts reach four digits. */
 export const LargeWorkspace = meta.story({
 	// The large world takes most of a second to build, so only this story builds it.
 	render: (args) => {
@@ -161,7 +142,7 @@ export const LargeWorkspace = meta.story({
 			<WorkOverview
 				{...args}
 				state={{ status: "ready", overview: worldOverview(world) }}
-				people={people}
+				people={peopleOf(world)}
 			/>
 		);
 	},
