@@ -442,8 +442,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace removed = createGitLabWorkspaceWithData("purge-stops");
         Workspace kept = createGitLabWorkspaceWithData("keep-stops");
         for (var workspace : List.of(removed, kept)) {
-            assertThat(gitLabStops.stop(workspace.getId(), 7001L, UUID.randomUUID()))
-                    .isTrue();
+            assertThat(stopProject(workspace)).isTrue();
             WorkspaceTestFixtures.selectRepositories(workspace, RepositorySelection.SELECTED);
         }
 
@@ -548,7 +547,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private boolean stopProject(Workspace workspace) {
-        return gitLabStops.stop(workspace.getId(), 7001L, UUID.randomUUID());
+        return gitLabStops.stop(
+                workspace.getId(), WorkspaceTestFixtures.sourceId(workspace.getId()), 7001L, UUID.randomUUID());
     }
 
     /** Discovery shares the connection, reads what is stopped, and follows a project that is new. */
@@ -558,10 +558,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             var source = sourceConnections.findActive(workspaceId, IntegrationKind.GITLAB);
             if (source.isEmpty()
                     || !connectionLocks.tryShare(workspaceId, source.get().fencingToken())) return false;
-            assertThat(gitLabStops.find(workspaceId).orElseThrow().excludes(7002L))
+            long connectionId = source.get().connectionId();
+            assertThat(gitLabStops.find(workspaceId, connectionId).orElseThrow().excludes(7002L))
                     .isFalse();
-            repositoryMonitors.add(
-                    workspaceId, WorkspaceTestFixtures.sourceId(workspaceId), "my-group/new-project", 7002L);
+            repositoryMonitors.add(workspaceId, connectionId, "my-group/new-project", 7002L);
             return true;
         }));
     }

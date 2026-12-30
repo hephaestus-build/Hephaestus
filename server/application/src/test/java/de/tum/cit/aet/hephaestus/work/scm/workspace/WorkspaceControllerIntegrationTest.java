@@ -1356,11 +1356,15 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .orElseThrow();
         syncTargetProvider.reconcileSyncTargetIdentity(monitor.getId(), nativeId, name);
         long root = itemRepository
-                .findSource(workspace.getId(), "scm.repository", Objects.requireNonNull(repository.getId()))
+                .findOnConnection(
+                        workspace.getId(),
+                        "scm.repository",
+                        Objects.requireNonNull(repository.getId()),
+                        monitor.getConnectionId())
                 .orElseThrow()
                 .getId();
         workspaceRepositoryMonitorService.removeRepositoryFromMonitor(
-                workspace.getWorkspaceSlug(), WorkspaceTestFixtures.sourceId(workspace.getId()), name);
+                workspace.getWorkspaceSlug(), monitor.getConnectionId(), name);
         return root;
     }
 
