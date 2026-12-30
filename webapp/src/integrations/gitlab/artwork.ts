@@ -142,6 +142,10 @@ export const adapter = {
 					: undefined,
 		};
 	},
+	workSummary: lazy(async () => {
+		const { WorkSummary } = await import("./components/WorkSummary");
+		return { default: WorkSummary };
+	}),
 	...integration,
 	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 
