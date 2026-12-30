@@ -28,9 +28,12 @@ const meta = preview.meta({
 });
 export const Person = meta.story({
 	play: async ({ canvas }) => {
-		await expect(
-			within(canvas.getByRole("main")).getAllByRole("heading", { level: 2 }),
-		).toHaveLength(7);
+		const table = within(canvas.getByRole("table", { name: "Memberships" }));
+		await expect(table.getAllByRole("rowheader")).toHaveLength(7);
+		await expect(table.getByRole("columnheader", { name: "Role" })).toBeVisible();
+		await expect(table.getByRole("columnheader", { name: "Source" })).toBeVisible();
+		await expect(table.queryByRole("columnheader", { name: "Expires" })).not.toBeInTheDocument();
+		await expect(table.getAllByRole("cell", { name: "Owner" })).toHaveLength(3);
 		await expect(canvas.getByRole("button", { name: "1 more account" })).toBeVisible();
 		await expect(canvas.getByText("Maintainer in 3 teams")).toBeVisible();
 		await expect(canvas.getAllByRole("link", { name: /^Open .* in GitHub/u })).toHaveLength(3);

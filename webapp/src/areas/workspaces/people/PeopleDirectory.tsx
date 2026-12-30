@@ -72,7 +72,7 @@ interface Props {
 function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntry }) {
 	const shown = places.slice(0, 4);
 	return (
-		<div className="@container/places flex min-w-0 items-center gap-2">
+		<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[18rem]/places:grid-cols-[repeat(2,minmax(0,1fr))_1.75rem] @min-[29rem]/places:grid-cols-[repeat(3,minmax(0,1fr))_1.75rem] @min-[39rem]/places:grid-cols-[repeat(4,minmax(0,1fr))_1.75rem]">
 			{shown.map((place, index) => {
 				const membership = place.members.find((member) => member.person === entry.id);
 				const child = place.children.find((candidate) =>
@@ -86,7 +86,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 						render={<WorkLevelLink level={placeLevel(place.key)} />}
 
 						className={cn(
-							"min-w-0 flex-1 items-center",
+							"min-w-0 items-center only:col-span-full",
 							[
 								"inline-flex",
 								"hidden @min-[18rem]/places:inline-flex",
@@ -95,7 +95,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 							][index],
 						)}
 					>
-						<span className="hidden @min-[8rem]/places:inline-flex">
+						<span className="hidden size-6 shrink-0 items-center justify-center @min-[8rem]/places:inline-flex">
 							<PlacePicture place={place} />
 						</span>
 						<span className="sr-only">{place.tool.name}</span>
@@ -477,14 +477,20 @@ export function PeopleTable({
 			<Table aria-label="People" aria-busy={more?.isLoadingMore} className="table-fixed">
 				<TableHeader>
 					<TableRow>
-						<TableHead scope="col" className={cn("ps-0", membership && "@2xl/people:w-[26%]")}>
+						<TableHead
+							scope="col"
+							className={cn("ps-0", membership && hasPlaces && "@2xl/people:w-[29%]")}
+						>
 							Person<span className="hidden @md/people:inline"> and accounts</span>
 						</TableHead>
-						{columns.map((column) => (
+						{columns.map((column, index) => (
 							<TableHead
 								key={column.title}
 								scope="col"
-								className="hidden px-1 @2xl/people:table-cell"
+								className={cn(
+									"hidden px-1 @2xl/people:table-cell",
+									index === 0 && "@2xl/people:w-[7.5rem]",
+								)}
 							>
 								{column.title}
 							</TableHead>
@@ -496,7 +502,8 @@ export function PeopleTable({
 									"w-[38%] px-1 @md/people:w-[52%]",
 									!hasPlaces && "@2xl/people:hidden",
 									!membership && "@2xl/people:w-[60%] @4xl/people:w-[65%]",
-									membership && hasPlaces && "@2xl/people:w-[23%]",
+									columns.length === 1 && hasPlaces && "@2xl/people:w-auto",
+									columns.length > 1 && hasPlaces && "@2xl/people:w-[25%]",
 								)}
 							>
 								{hasPlaces ? (view?.children ?? "Memberships") : "Membership"}
@@ -557,7 +564,11 @@ export function PeopleTable({
 												{membershipDetails(selected, member)}
 											</div>
 										)}
-										{hasPlaces && <Places places={ordered} entry={entry} />}
+										{hasPlaces && (
+											<div className="@container/places">
+												<Places places={ordered} entry={entry} />
+											</div>
+										)}
 									</TableCell>
 								)}
 								<TableCell className="px-0 text-end">{work(entry)}</TableCell>

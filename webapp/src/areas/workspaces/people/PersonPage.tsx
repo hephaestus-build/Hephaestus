@@ -2,6 +2,14 @@ import type { ReactElement } from "react";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { InlineLink } from "@/components/ui/inline-link";
+import {
+	Table,
+	TableHeader,
+	TableBody,
+	TableHead,
+	TableRow,
+	TableCell,
+} from "@/components/ui/table";
 import { placeLevel } from "@/integrations/levels/level-kinds";
 import { LevelNotAvailable, LevelError, LevelLoading } from "@/integrations/levels/LevelStates";
 import { PersonPageHeader } from "@/integrations/levels/PersonPageHeader";
@@ -25,99 +33,121 @@ export function membershipDetails(place: PeoplePlace, member: PlaceMembership) {
 	});
 }
 
-function PersonPlace({
-	root,
-	selected,
-	single,
-	person,
-}: {
-	root: PeoplePlace;
-	selected?: PeoplePlace;
-	single: boolean;
-	person: string;
-}) {
-	const membership = root.members.find((row) => row.person === person);
-	const children = allPlaces(root.children).flatMap((place) => {
-		const member = place.members.find((row) => row.person === person);
-		return member ? [{ place, member }] : [];
-	});
-	children.sort((a, b) => Number(b.place === selected) - Number(a.place === selected));
+function MembershipName({ root }: { root: PeoplePlace }) {
 	const view = root.tool.people?.places.get(root.kind);
-	const noun = view?.children;
-	const role = children[0]?.member.roleName;
-	const shared =
-		children.length > 1 &&
-		role !== undefined &&
-		noun !== undefined &&
-		children.every(({ member }) => member.roleName === role);
-	const first = children[0]?.member;
-	const commonSource =
-		first?.origin !== undefined &&
-		children.length > 1 &&
-		children.every(({ member }) => member.origin === first.origin && member.from === first.from);
 	return (
-		<section className={single ? "space-y-4 py-6" : "space-y-2 py-3"}>
-			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<h2 className="flex min-w-0 items-center gap-2">
-					<InlineLink tone="action" render={<WorkLevelLink level={placeLevel(root.key)} />}>
-						<PlacePicture place={root} size={single ? "lg" : "default"} />
-						<span className="ms-1 font-semibold wrap-anywhere">
-							{root.name}
-							{single && view && (
-								<span className="block text-xs font-normal text-muted-foreground">
-									{root.tool.name} {view.name.toLowerCase()}
-								</span>
-							)}
-						</span>
+		<div className="flex min-w-0 items-start gap-3">
+			<PlacePicture place={root} size="default" />
+			<div className="min-w-0">
+				<h2 className="flex items-baseline gap-1">
+					<InlineLink
+						tone="action"
+						render={<WorkLevelLink level={placeLevel(root.key)} />}
+						className="min-w-0 wrap-anywhere"
+					>
+						{root.name}
 					</InlineLink>
 					{root.href !== undefined && (
-						<InlineLink external href={root.href} tone="muted">
+						<InlineLink external href={root.href} tone="muted" className="shrink-0">
 							<span className="sr-only">
 								Open {root.name} in {root.tool.name}
 							</span>
 						</InlineLink>
 					)}
 				</h2>
-				{membership && membershipDetails(root, membership)}
+				<span className="block text-xs font-normal wrap-anywhere text-muted-foreground">
+					{root.tool.name} {view?.name.toLowerCase()}
+				</span>
 			</div>
-			{children.length > 0 && (
-				<div
-					className={
-						single
-							? "flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm sm:ps-12"
-							: "flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm sm:ps-11"
-					}
-				>
-					{single && !shared && <span className="text-muted-foreground">{noun}</span>}
-					{shared && (
-						<span className="text-muted-foreground">
-							{role} in {children.length} {noun.toLowerCase()}
-						</span>
-					)}
-					{commonSource &&
-						children[0] &&
-						membershipDetails(children[0].place, {
-							person,
-							origin: first.origin,
-							from: first.from,
+		</div>
+	);
+}
+
+function personGroups(places: PeoplePlace[], person: string, selected?: PeoplePlace) {
+	const groups = places.flatMap((root) => {
+		const member = root.members.find((row) => row.person === person);
+		const children = allPlaces(root.children);
+		const memberships = children.flatMap((place) => {
+			const child = place.members.find((row) => row.person === person);
+			return child ? [{ place, member: child }] : [];
+		});
+		if (!member && memberships.length === 0) {
+			return [];
+		}
+		const view = root.tool.people?.places.get(root.kind);
+		const facts = new Map<string, string>();
+		if (member) {
+			for (const column of view?.columns ?? []) {
+				const value = column.text(member, root);
+				if (value !== undefined) {
+					facts.set(column.title, value);
+				}
+			}
+		}
+		const current = selected !== undefined && (root === selected || children.includes(selected));
+		if (current) {
+			memberships.sort((a, b) => Number(b.place === selected) - Number(a.place === selected));
+		}
+		return [{ root, facts, memberships, noun: view?.children, current }];
+	});
+	return groups.sort((a, b) => Number(b.current) - Number(a.current));
+}
+
+function ChildMemberships({
+	memberships,
+	noun,
+}: {
+	memberships: { place: PeoplePlace; member: PlaceMembership }[];
+	noun?: string;
+}) {
+	const first = memberships[0];
+	if (!first) {
+		return null;
+	}
+	const role = first.member.roleName;
+	const shared =
+		memberships.length > 1 &&
+		role !== undefined &&
+		noun !== undefined &&
+		memberships.every(({ member }) => member.roleName === role);
+	const commonSource =
+		first.member.origin !== undefined &&
+		memberships.length > 1 &&
+		memberships.every(
+			({ member }) => member.origin === first.member.origin && member.from === first.member.from,
+		);
+	return (
+		<div className="space-y-1">
+			<div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+				{shared ? (
+					<span>
+						{role} in {memberships.length} {noun.toLowerCase()}
+					</span>
+				) : (
+					noun
+				)}
+				{commonSource &&
+					membershipDetails(first.place, {
+						person: first.member.person,
+						origin: first.member.origin,
+						from: first.member.from,
+					})}
+			</div>
+			<ul className="flex flex-wrap gap-x-4 gap-y-1">
+				{memberships.map(({ place, member }) => (
+					<li key={place.key} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+						<InlineLink tone="action" render={<WorkLevelLink level={placeLevel(place.key)} />}>
+							{place.name}
+						</InlineLink>
+						{membershipDetails(place, {
+							...member,
+							roleName: shared ? undefined : member.roleName,
+							origin: commonSource ? undefined : member.origin,
 						})}
-					<ul className="flex flex-wrap gap-x-4 gap-y-1">
-						{children.map(({ place, member }) => (
-							<li className="flex flex-wrap items-baseline gap-x-2 gap-y-1" key={place.key}>
-								<InlineLink tone="action" render={<WorkLevelLink level={placeLevel(place.key)} />}>
-									{place.name}
-								</InlineLink>
-								{membershipDetails(place, {
-									...member,
-									roleName: shared ? undefined : member.roleName,
-									origin: commonSource ? undefined : member.origin,
-								})}
-							</li>
-						))}
-					</ul>
-				</div>
-			)}
-		</section>
+					</li>
+				))}
+			</ul>
+		</div>
 	);
 }
 
@@ -146,21 +176,7 @@ export function PersonState({ state }: { state?: LoadState }) {
 	return <LevelNotAvailable what="person" />;
 }
 
-function personGroups(places: PeoplePlace[], person: DirectoryEntry, selected?: PeoplePlace) {
-	const groups = places.filter((root) =>
-		allPlaces([root]).some((place) => place.members.some((member) => member.person === person.id)),
-	);
-	if (selected) {
-		groups.sort(
-			(a, b) =>
-				Number(allPlaces([b]).includes(selected)) - Number(allPlaces([a]).includes(selected)),
-		);
-	}
-
-	return groups;
-}
-
-/** A person's accounts and memberships, with the selected organization or group first. */
+/** A person's memberships, with the selected organization or group first. */
 export function PersonProfile({
 	person,
 	places,
@@ -170,27 +186,57 @@ export function PersonProfile({
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
 }) {
-	const groups = personGroups(places, person, selected);
-	const single = groups.length === 1;
+	const groups = personGroups(places, person.id, selected);
+	if (groups.length === 0) {
+		return person.accounts.length === 0 ? (
+			<p className="text-sm text-muted-foreground">No connected accounts</p>
+		) : null;
+	}
+	const columns = [...new Set(groups.flatMap((group) => [...group.facts.keys()]))];
+	const hasChildren = groups.some((group) => group.memberships.length > 0);
 	return (
-		<div className="space-y-5" data-agent-hidden>
-			{person.accounts.length === 0 && groups.length === 0 && (
-				<p className="text-sm text-muted-foreground">No connected accounts</p>
-			)}
-			{groups.length > 0 && (
-				<div className="divide-y border-t">
-					{groups.map((root) => (
-						<PersonPlace
-							single={single}
-							key={root.key}
-							root={root}
-							selected={selected}
-							person={person.id}
-						/>
+		<Table aria-label="Memberships" stacked className="table-fixed" data-agent-hidden>
+			<TableHeader>
+				<TableRow>
+					<TableHead scope="col" className="w-[30%] ps-0">
+						Place
+					</TableHead>
+					{columns.map((column) => (
+						<TableHead scope="col" key={column} className="w-[15%] px-1">
+							{column}
+						</TableHead>
 					))}
-				</div>
-			)}
-		</div>
+					{hasChildren && (
+						<TableHead scope="col" className="pe-0">
+							Memberships
+						</TableHead>
+					)}
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{groups.map((group) => (
+					<TableRow key={group.root.key}>
+						<TableHead scope="row" variant="body" className="ps-0">
+							<MembershipName root={group.root} />
+						</TableHead>
+						{columns.map((column) => (
+							<TableCell
+								label={column}
+								key={column}
+								className="px-1 align-top wrap-anywhere whitespace-normal @max-2xl/table:empty:hidden"
+							>
+								{group.facts.get(column)}
+							</TableCell>
+						))}
+						{hasChildren && (
+							<TableCell className="pe-0 align-top wrap-anywhere whitespace-normal @max-2xl/table:empty:hidden">
+								<ChildMemberships memberships={group.memberships} noun={group.noun} />
+							</TableCell>
+						)}
+					</TableRow>
+				))}
+			</TableBody>
+		</Table>
 	);
 }
 
@@ -223,14 +269,8 @@ export function PersonPage({
 			</>
 		);
 	}
-	const single = personGroups(places, person, selected).length === 1;
 	return (
-		<div
-			data-agent-hidden
-			className={
-				single ? "mx-auto w-full max-w-xl space-y-8" : "mx-auto w-full max-w-3xl space-y-5"
-			}
-		>
+		<div data-agent-hidden className="mx-auto w-full max-w-5xl space-y-5">
 			<PersonPageHeader back={back} {...personIdentity(person)} actions={actions} />
 			<PersonProfile person={person} places={places} selected={selected} />
 		</div>
