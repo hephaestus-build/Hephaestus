@@ -364,8 +364,76 @@ const THREAD_REPLIES = [
 export function threadOpener(random: Random): string {
 	return random.pick(THREAD_OPENERS);
 }
-export function threadReply(random: Random): string {
-	return random.pick(THREAD_REPLIES);
+const REPLY_STARTS = [
+	"I looked at the run:",
+	"From the log:",
+	"Checked on staging:",
+	"On my machine:",
+	"After the rebase:",
+	"With the old driver:",
+	"On the pier gauges:",
+	"In the last nightly:",
+	"With a fresh database:",
+	"On the release branch:",
+	"After clearing the cache:",
+	"With two workers:",
+	"In the importer:",
+	"On the station page:",
+	"With the new index:",
+	"In the export job:",
+	"After the restart:",
+	"With debug logging on:",
+	"On the small data set:",
+	"In the scheduler:",
+] as const;
+const REPLY_ENDS = [
+	"it passes now.",
+	"the same error, ten minutes later.",
+	"nothing unusual.",
+	"it only fails on the second try.",
+	"the numbers match again.",
+	"I see a timeout before the first query.",
+	"it takes twice as long as last week.",
+	"the batch is written, and the count is off by one.",
+	"no change.",
+	"I cannot reproduce it.",
+	"it is green, I do not know why.",
+	"the migration did not run.",
+	"one test is skipped, the rest pass.",
+	"memory stays flat.",
+	"the first request is slow, the next are fine.",
+	"it fails only with the large fixture.",
+	"the lock is held for the whole import.",
+	"two readings are missing.",
+	"it works when I run it alone.",
+	"the alert fires once, as it should.",
+] as const;
+
+/** The replies of one thread: no text comes twice. */
+export function threadReplies(random: Random, count: number): string[] {
+	const short: string[] = [...THREAD_REPLIES];
+	for (let index = short.length - 1; index > 0; index -= 1) {
+		const other = random.int(0, index);
+		const kept = short[index] ?? "";
+		short[index] = short[other] ?? "";
+		short[other] = kept;
+	}
+	const turn = random.int(0, REPLY_STARTS.length - 1);
+	const texts: string[] = [];
+	// A short reply about every third time, a longer one in between.
+	for (let index = 0, long = 0; index < count; index += 1) {
+		const brief = index % 3 === 0 ? short.pop() : undefined;
+		if (brief === undefined) {
+			const start = REPLY_STARTS[(turn + long) % REPLY_STARTS.length] ?? "";
+			const end =
+				REPLY_ENDS[(long + Math.floor(long / REPLY_STARTS.length)) % REPLY_ENDS.length] ?? "";
+			texts.push(`${start} ${end}`);
+			long += 1;
+		} else {
+			texts.push(brief);
+		}
+	}
+	return texts;
 }
 
 export const DOCUMENT_TITLES = [
