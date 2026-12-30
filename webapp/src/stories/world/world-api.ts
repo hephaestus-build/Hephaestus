@@ -33,8 +33,9 @@ import type {
 	WorkRelation,
 } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
-import { storyAvatar } from "@/stories/people-story-data";
 
+import { changesAt, changesOf, commitSha, commitsOf } from "./world-code";
+import { worldFace } from "./world-faces";
 import {
 	buildWorld,
 	TOOLS,
@@ -50,9 +51,9 @@ import {
 	type WorldSize,
 	type WorldSpot,
 } from "./world-model";
-import { MONDAY_POINT, practiceReview, versionSha } from "./world-practice";
+import { MONDAY_POINT, practiceReview } from "./world-practice";
 import { createRandom, type Random } from "./world-random";
-import { CHECK_NAMES, LABELS, STICKY_TEXTS, paragraph, threadReply } from "./world-text";
+import { CHECK_NAMES, LABELS, STICKY_TEXTS, paragraph, threadReplies } from "./world-text";
 import { seenBy, viewersOf } from "./world-viewer";
 
 /**
@@ -199,7 +200,7 @@ export function personReference(
 		id: `${tool.toLowerCase()}:${handle}`,
 		title: person.name ?? handle,
 		nativeLabel: tool === "SLACK" ? `@${handle}` : handle,
-		avatarUrl: person.hasAvatar ? storyAvatar(person.id) : undefined,
+		avatarUrl: person.hasAvatar ? worldFace(person.id, person.kind !== "PERSON") : undefined,
 		url: `https://${HOSTS[tool]}/${slug(handle)}`,
 		traits:
 			person.kind === "PERSON"
@@ -301,6 +302,7 @@ export type RequestedReviewer = Reviewer & { requestedAt?: Date; requestedBy?: U
 export type WorldWorkItem = Omit<WorkItem, "reviewers"> & {
 	reviewers?: RequestedReviewer[];
 	milestone?: string;
+	assignees: UserInfo[];
 };
 
 /** A pull request, merge request or issue as the work lists read it. */
@@ -308,6 +310,7 @@ export function workItem(world: World, item: WorldItem): WorldWorkItem {
 	return {
 		id: item.sequence,
 		milestone: item.milestone,
+		assignees: item.assigneeIds.map((id) => userInfo(world, id, item.tool)),
 		type: item.kind === "scm.issue" ? "ISSUE" : "PULL_REQUEST",
 		state: item.scmState ?? "OPEN",
 		isDraft: item.isDraft,
@@ -487,7 +490,7 @@ function checkRuns(world: World, item: WorldItem): WorkCheckRuns | undefined {
 	const failing =
 		item.checks === "FAILURE" ? random.int(0, Math.max(0, item.checkRunCount - 1)) : -1;
 	return {
-		sha: sha(world, `head:${item.id}`),
+		sha: commitsOf(world, item).at(-1)?.sha ?? sha(world, `head:${item.id}`),
 		observedAt: item.updatedAt,
 		complete: item.checks !== "PENDING",
 		runs: Array.from({ length: item.checkRunCount }, (_, index) => {
@@ -518,24 +521,27 @@ function spotsIn(world: World, item: WorldItem): WorldSpot[] {
 	return [...item.links.map((link) => link.from), ...named].filter((spot) => spot !== undefined);
 }
 
-/** A comment that names other work, as a thread without a line. */
-function mentionThreads(world: World, item: WorldItem): WorkDiscussions["threads"] {
-	return spotsIn(world, item)
-		.filter((spot) => spot.part === "COMMENT")
-		.map((spot) => ({
-			id: spot.id,
-			comments: [
-				{
-					id: `${spot.id}-1`,
-					createdAt: spot.at,
-					author:
-						spot.authorId === undefined
-							? undefined
-							: personReference(findPerson(world, spot.authorId), item.tool),
-					body: spot.text,
-				},
-			],
-		}));
+/** The comments that were written out, each as a thread without a line. Its id is the id of a mention there. */
+function writtenComments(world: World, item: WorldItem): WorkDiscussions["threads"] {
+	return eventsOf(world, item.id)
+		.filter((event) => event.kind === "COMMENTED" && event.text !== undefined)
+		.map((event) => {
+			const id = `${item.id}-n${event.at.getTime()}`;
+			return {
+				id,
+				comments: [
+					{
+						id: `${id}-1`,
+						createdAt: event.at,
+						author:
+							event.actorId === undefined
+								? undefined
+								: personReference(findPerson(world, event.actorId), item.tool),
+						body: event.text ?? "",
+					},
+				],
+			};
+		});
 }
 
 /** The reviewer asked for a test on the line that Hephaestus points to, one version earlier. */
@@ -549,22 +555,21 @@ function pinToPoint(world: World, item: WorldItem, threads: WorkDiscussions["thr
 		line: MONDAY_POINT.lineBefore,
 		side: "RIGHT",
 		original: true,
-		sha: versionSha(world, item.id, 2),
+		sha: commitSha(world, item.id, 2),
 	};
 	first.outdated = true;
 	first.resolved = false;
-	const texts = [
-		"What happens when the same reading comes twice in one batch? I see no test for it.",
-		"Right, the test only covers two batches. I will add one.",
-	];
-	for (const [index, comment] of first.comments.entries()) {
-		comment.body = texts[index] ?? comment.body;
-	}
 }
 
 function reviewThreads(world: World, item: WorldItem): WorkDiscussions {
 	const random = createRandom(world.seed).fork(`threads:${item.id}`);
-	const notes = eventsOf(world, item.id).filter((event) => event.kind === "CODE_COMMENTED");
+	const code = eventsOf(world, item.id).filter((event) => event.kind === "CODE_COMMENTED");
+	// The thread that a journey reads comes first.
+	const notes = [
+		...code.filter((event) => event.text !== undefined),
+		...code.filter((event) => event.text === undefined),
+	];
+	const replies = threadReplies(random, notes.length);
 	const limit = 40;
 	const threads: WorkDiscussions["threads"] = [];
 	for (let index = 0; index < notes.length && threads.length < limit;) {
@@ -592,14 +597,18 @@ function reviewThreads(world: World, item: WorldItem): WorkDiscussions {
 					event.actorId === undefined
 						? undefined
 						: personReference(findPerson(world, event.actorId), item.tool),
-				body: reply === 0 ? paragraph(random, random.chance(0.7) ? 1 : 3) : threadReply(random),
+				body:
+					event.text ??
+					(reply === 0
+						? paragraph(random, random.chance(0.7) ? 1 : 3)
+						: (replies[index + reply] ?? "")),
 			})),
 		});
 		index += size;
 	}
 	pinToPoint(world, item, threads);
 	return {
-		threads: [...threads, ...mentionThreads(world, item)],
+		threads: [...threads, ...writtenComments(world, item)],
 		partial: notes.length > 0 && threads.length === limit,
 	};
 }
@@ -611,7 +620,7 @@ function scmDetail(world: World, item: WorldItem): GitHubDetail {
 		? paragraph(random, Math.max(1, Math.round(random.logNormal(4, 0.9))))
 		: undefined;
 	const described = spotsIn(world, item).find((spot) => spot.part === "DESCRIPTION");
-	const head = practiceReview(world, item)?.versions.at(-1)?.sha ?? sha(world, `head:${item.id}`);
+	const changes = change ? changesOf(world, item) : undefined;
 	return {
 		work: workItem(world, item),
 		body: described === undefined ? text : `${described.text}\n\n${text ?? ""}`.trim(),
@@ -619,7 +628,8 @@ function scmDetail(world: World, item: WorldItem): GitHubDetail {
 		additions: change ? item.additions : undefined,
 		deletions: change ? item.deletions : undefined,
 		changedFiles: change ? item.changedFiles : undefined,
-		headSha: change ? head : undefined,
+		headSha: changes?.headSha,
+		changes,
 		sourceBranch: item.branch,
 		targetBranch: change ? "main" : undefined,
 		checkRuns: change ? checkRuns(world, item) : undefined,
@@ -669,20 +679,19 @@ function gitLabDetail(world: World, item: WorldItem): GitLabDetail {
 function slackDiscussion(world: World, item: WorldItem): WorkDiscussion {
 	const random = createRandom(world.seed).fork(`messages:${item.id}`);
 	const events = eventsOf(world, item.id);
-	const spots = new Map(spotsIn(world, item).map((spot) => [spot.id, spot.text]));
+	const replies = threadReplies(random, events.length);
 	const limit = 50;
 	return {
 		threadTs: (item.createdAt.getTime() / 1000).toFixed(6),
 		partial: events.length > limit,
 		messages: events.slice(0, limit).map((event, index) => {
 			const person = event.actorId === undefined ? undefined : findPerson(world, event.actorId);
-			const ts = (event.at.getTime() / 1000).toFixed(6);
 			return {
-				ts,
+				ts: (event.at.getTime() / 1000).toFixed(6),
 				sentAt: event.at,
 				author: person?.handles.SLACK ?? "unknown",
 				authorName: person?.name,
-				text: index === 0 ? item.title : (spots.get(ts) ?? threadReply(random)),
+				text: index === 0 ? item.title : (event.text ?? replies[index] ?? ""),
 				reply: index > 0,
 				edited: random.chance(0.08),
 				details: random.chance(0.25)
@@ -705,6 +714,7 @@ function outlineDetail(world: World, item: WorldItem): OutlineDetail {
 	const person = (event: WorldEvent) =>
 		personReference(findPerson(world, event.actorId ?? world.cast.maintainer), "OUTLINE");
 	const sections = Math.max(1, Math.round(random.logNormal(4, 0.8)));
+	const comments = threadReplies(random, events.length);
 	return {
 		author:
 			item.authorId === undefined
@@ -726,7 +736,7 @@ function outlineDetail(world: World, item: WorldItem): OutlineDetail {
 				createdAt: event.at,
 				updatedAt: event.at,
 				author: person(event),
-				body: threadReply(random),
+				body: comments[index] ?? "",
 				resolvedAt: random.chance(0.4) ? item.updatedAt : undefined,
 			})),
 		text: [
@@ -1501,6 +1511,9 @@ export function selectItem(world: World, itemId: string) {
 		links: linksOf(world, item),
 		/** What Hephaestus said about it, with the place of each open point. */
 		practice: item.readable ? practiceReview(world, item) : undefined,
+		/** The commits of a change, the oldest first, and its files at an earlier commit where a journey reads them. */
+		commits: item.readable ? commitsOf(world, item) : [],
+		changesAt: (commit: string) => changesAt(world, item, commit),
 		place: selectPlace(world, item.placeId).path,
 	};
 }
