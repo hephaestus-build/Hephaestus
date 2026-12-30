@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsRep
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionUpkeep;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrarFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -396,8 +396,10 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
          */
         @Test
         void shouldLearnTheAddressAndReplaceTheHookAsSoonAsAWorkingTokenIsStored() {
-            StoredConnectionQuery connections = mock();
-            when(connections.findActiveWorkspaceIds(IntegrationKind.GITLAB)).thenReturn(List.of(1L));
+            SyncConnections connections = mock();
+            when(connections.findActive(Set.of(IntegrationKind.GITLAB)))
+                    .thenReturn(List.of(
+                            new SyncConnections.Active(1L, CONNECTION_ID, IntegrationKind.GITLAB, Instant.EPOCH)));
             var workspaces = WorkspaceSummaryFixtures.active(1L);
             var upkeep = new ConnectionUpkeep(
                     List.of(),
