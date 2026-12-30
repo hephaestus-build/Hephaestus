@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -149,7 +150,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
@@ -259,30 +259,79 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAnOversizedRetainedChangeEvenWhenItsManifestIsSmall() {
-        var job = runningJob("oversized-retained-change");
+    void shouldHoldErasureWhileReadingTheIndexAndRefuseTheReadAfterErasure() throws Exception {
+        var job = runningJob("index-erasure");
+        var server = new Server(temporary.resolve("a"), job);
+        try (var captured = server.captureKept(job);
+                var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var recorded = record(job, captured, null);
+            var index = server.reads.prepareManifest(recorded, Set.of(), null);
+            var pid = new AtomicLong();
+            var erasure = new AtomicReference<Future<?>>();
+            server.receipts.readLiveCopy(recorded, () -> {
+                erasure.set(executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Long.class)));
+                    fence.holdForErasure();
+                    assertThat(jdbc.update("""
+                        UPDATE person_evidence_copy SET state='ERASED', payload='{}'::jsonb
+                        WHERE workspace_id=? AND job_id=? AND state='READY'
+                        """, job.getWorkspaceId(), job.getId()))
+                            .isOne();
+                })));
+                await().atMost(Duration.ofSeconds(30))
+                        .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE pid=? AND locktype='advisory'"
+                                        + " AND classid=2165 AND objid=1 AND NOT granted)",
+                                Boolean.class,
+                                pid.get())));
+                var verified = index.get();
+                assertThat(erasure.get().isDone()).isFalse();
+                return verified;
+            });
+            erasure.get().get(30, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> server.receipts.readLiveCopy(recorded, () -> {
+                        throw new AssertionError("A committed erasure must prevent opening the index");
+                    }))
+                    .isInstanceOf(EvidenceReceipts.CopyUnavailableException.class);
+        }
+    }
+
+    @Test
+    void shouldVerifyTheRetainedChangeWithoutReadingTheCheckout() {
+        var job = runningJob("pinned-change");
         var server = new Server(temporary.resolve("a"), job);
         var path = "context/change.json";
         var small = "{}".getBytes(StandardCharsets.UTF_8);
         try (var captured = server.capture(job, Map.of(), Map.of(path, small), null, () -> {})) {
             var recorded = record(job, captured, null);
-            var manifest = EvidenceSnapshotFixtures.snapshot(mapper);
-            var source = EvidenceSnapshotFixtures.availableSource(manifest, "scm.pull-request.core", null);
-            EvidenceSnapshotFixtures.file(manifest, source, path, ProvenanceDigest.sha256Hex(small))
-                    .put("bytes", small.length);
-            recorded.setCapture(manifest);
             assertThat(server.reads.pinnedChange(recorded)).contains("{}");
 
             var owner = PostgreSQLTestContainer.ownerJdbc();
             assertThat(owner.update("""
-                UPDATE review_attempt_input SET content=decode(repeat('00', ?), 'hex')
+                UPDATE review_attempt_input SET content=convert_to('[]', 'UTF8')
                 WHERE workspace_id=? AND job_id=? AND path=?
-                """, 32 * 1024 * 1024 + 1, job.getWorkspaceId(), job.getId(), path))
+                """, job.getWorkspaceId(), job.getId(), path))
                     .isOne();
-
             assertThatThrownBy(() -> server.reads.pinnedChange(recorded))
-                    .as("an oversized retained file is unavailable to the bounded read")
+                    .as("a change with the right length must still match its digest")
                     .isInstanceOf(CheckoutUnverifiedException.class);
+        }
+    }
+
+    @Test
+    void shouldLeaveAnOversizedChangeUnreadWhenPlacingFeedback() {
+        var job = runningJob("oversized-retained-change");
+        var server = new Server(temporary.resolve("a"), job);
+        var change = new byte[32 * 1024 * 1024 + 1];
+        try (var captured = server.capture(job, Map.of(), Map.of("context/change.json", change), null, () -> {})) {
+            var recorded = record(job, captured, null);
+            assertThat(server.inputs.list(recorded)).anySatisfy(file -> {
+                assertThat(file.path()).isEqualTo("context/change.json");
+                assertThat(file.sha256()).isEqualTo(ProvenanceDigest.sha256Hex(change));
+            });
+            assertThat(server.reads.pinnedChange(recorded))
+                    .as("feedback can continue without an inline note on an oversized change")
+                    .isEmpty();
         }
     }
 
@@ -697,11 +746,22 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
             RuntimeJobTestData.updateJobs(jdbc, "UPDATE review_job SET status='QUEUED' WHERE id=?", job.getId());
         assertThat(rows(job)).isPositive();
 
+        assertThat(a.inputs.list(job))
+                .extracting(AttemptInputs.RecordedFile::path)
+                .contains(SandboxLayout.MANIFEST_PATH);
+        var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
+        var writer = new PersonScope(null, identities, List.of());
+        var store = a.catalog.contributors().stream()
+                .filter(row -> row.store().equals("review_attempt_input"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(PersonDataBundles.records(store, store.select(writer), writer))
+                .containsExactly(mapper.createObjectNode()
+                        .put("jobId", job.getId().toString())
+                        .put("workspaceId", Long.toString(job.getWorkspaceId()))
+                        .put("kind", "captured-work-of-an-open-review"));
         var personData = context.getBean(PersonDataService.class);
-        var preview = personData.preview(
-                administratorId,
-                null,
-                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
+        var preview = personData.preview(administratorId, null, identities);
         personData.requestErasure(preview.request().getId(), administratorId, true, false);
         personData.run(preview.request().getId());
 
@@ -1366,7 +1426,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     evidenceReceipts,
                     captures,
                     inputs);
-            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), new JsonMapper());
+            reads = new EvidenceFileReads(files, new FabricLayout(root.toString()), inputs);
             receipts = new AttemptCopyReceipts(
                     evidenceReceipts,
                     captures,

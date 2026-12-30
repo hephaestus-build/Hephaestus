@@ -27,7 +27,7 @@ it("finds controls by task and recovers from an empty search", () => {
 	);
 	expect(screen.queryByRole("link", { name: "Input" })).toBeNull();
 	fireEvent.input(search, { target: { value: "missing control" } });
-	expect(screen.getByText(/No matching controls/u).textContent).toContain("No matching controls");
+	expect(screen.getByText(/No matching examples/u).textContent).toContain("No matching examples");
 	fireEvent.input(search, { target: { value: "" } });
 	expect(screen.getByRole("link", { name: "Tree" }).getAttribute("href")).toBe(
 		"./?path=/docs/ui-navigation-tree--docs",

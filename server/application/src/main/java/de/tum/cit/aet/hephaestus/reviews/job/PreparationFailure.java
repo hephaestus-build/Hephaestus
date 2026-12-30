@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.io.IOException;
@@ -102,7 +103,10 @@ record PreparationFailure(
                     && reason == JobPreparationException.Reason.UNCLASSIFIED) reason = preparation.reason();
             if (current instanceof ItemCaptureException capture) {
                 kind = Kind.SOURCE_CAPTURE;
-                if (reason == JobPreparationException.Reason.UNCLASSIFIED)
+                if (capture instanceof CheckoutUnverifiedException checkout
+                        && checkout.reason() == CheckoutUnverifiedException.Reason.COPY_EXPIRED)
+                    reason = JobPreparationException.Reason.COPY_EXPIRED;
+                else if (reason == JobPreparationException.Reason.UNCLASSIFIED)
                     reason = switch (capture.code()) {
                         case ITEM_REMOVED -> JobPreparationException.Reason.REVIEWED_WORK_UNAVAILABLE;
                         case ITEM_NOT_VISIBLE -> JobPreparationException.Reason.SOURCE_AUTHORITY_UNAVAILABLE;
@@ -186,6 +190,8 @@ record PreparationFailure(
 
     /** What the job row records as its error message. */
     String message() {
+        if (reason == JobPreparationException.Reason.COPY_EXPIRED)
+            return "The recorded copy of the review inputs expired.";
         return "The job failed before execution " + stage.phrase + ": " + kind.phrase + ".";
     }
 

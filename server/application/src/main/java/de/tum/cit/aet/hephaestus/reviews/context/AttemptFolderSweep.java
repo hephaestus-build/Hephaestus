@@ -134,12 +134,6 @@ final class AttemptFolderSweep {
                     var job = recordedJob(root);
                     if (job.isPresent() && readsFolder(root, job.get())) continue;
                     deleteAttempt(root);
-                    // An ended job's file and text inventory goes with its folder; a running one still reads it.
-                    if (job.isPresent() && job.get().getStatus() != ReviewJobStatus.RUNNING) {
-                        ReviewJob ended = job.get();
-                        jobs.expireCaptureInventory(
-                                ended.getId(), ended.getWorkspaceId(), ended.getAttempt(), ended.getRunId());
-                    }
                 } catch (RuntimeException | IOException exception) {
                     log.warn("Could not clean attempt folder {}", root, exception);
                     remaining++;
