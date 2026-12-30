@@ -249,20 +249,19 @@ export function PeopleScreen(props: ScreenProps) {
 					value={{
 						title: "People",
 						tabs: null,
-						actions:
-							adminRole ? (
-								<Button
-									render={
-										<Link
-											to="/w/$workspaceSlug/admin/members"
-											params={{ workspaceSlug }}
-											hash="invite"
-										/>
-									}
-								>
-									Invite
-								</Button>
-							) : undefined,
+						actions: adminRole ? (
+							<Button
+								render={
+									<Link
+										to="/w/$workspaceSlug/admin/members"
+										params={{ workspaceSlug }}
+										hash="invite"
+									/>
+								}
+							>
+								Invite
+							</Button>
+						) : undefined,
 					}}
 				>
 					<PageHeader title="People" headingId={headingId} />

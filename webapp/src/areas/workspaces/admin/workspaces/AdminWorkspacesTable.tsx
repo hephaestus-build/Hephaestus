@@ -50,10 +50,7 @@ function WorkspaceAccount({ workspace }: { workspace: AdminWorkspaceView }) {
 
 	return (
 		<div className="flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground">
-			<AccountRef
-				name={workspace.accountLogin}
-				kind="installation"
-			/>
+			<AccountRef name={workspace.accountLogin} kind="installation" />
 		</div>
 	);
 }
