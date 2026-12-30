@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.MyReviewDTO;
@@ -25,6 +27,7 @@ public class MyReviewsController {
     private final MyReviewsQueryService reviews;
     private final OwnItemTraceQueryService traces;
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/my-reviews/{reviewId}")
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "getMyReview", summary = "Read a review of your work and its runs")
