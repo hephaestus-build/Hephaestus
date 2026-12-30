@@ -167,7 +167,7 @@ export function Where({ places, value, onChange }: WhereProps) {
 				onPressedChange={() => choose()}
 			>
 				<LayersIcon />
-				Everything
+				All connections
 			</Toggle>
 			{single && single.children !== undefined && (
 				<Toggle
@@ -200,7 +200,7 @@ export function Where({ places, value, onChange }: WhereProps) {
 					}
 				>
 					<span className="truncate">
-						{selected?.name ?? (value === undefined ? "Everything" : "Unavailable")}
+						{selected?.name ?? (value === undefined ? "All connections" : "Unavailable")}
 					</span>
 					<ChevronDownIcon />
 				</DrawerTrigger>

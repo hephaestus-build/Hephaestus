@@ -353,6 +353,18 @@ it("keeps the directory during a tools outage and hides it when the retry is ref
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 });
 
+it("skips a restricted roster during preload", async () => {
+	const read = vi.fn(() => HttpResponse.json(directory("Jane Doe")));
+	server.use(
+		http.get("*/workspaces/acme/places", () =>
+			HttpResponse.json([{ key: "proj", membersVisible: false }]),
+		),
+		http.get("*/workspaces/acme/tools", () => HttpResponse.json([])),
+		http.get("*/workspaces/acme/people", read),
+	);
+	await preloadPeople(testQueryClient(), "acme", "proj");
+	expect(read).not.toHaveBeenCalled();
+});
 it("discards refused people, places and tools even when the preload has no mounted page", async () => {
 	const client = testQueryClient({ staleTime: 0 });
 	const keys = [
