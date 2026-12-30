@@ -151,6 +151,10 @@ const WorkPart = lazy(async () => {
 });
 
 export const adapter = {
+	workSummary: lazy(async () => {
+		const { WorkSummary } = await import("./components/WorkSummary");
+		return { default: WorkSummary };
+	}),
 	workDetail({ github }) {
 		if (!github) {
 			return;

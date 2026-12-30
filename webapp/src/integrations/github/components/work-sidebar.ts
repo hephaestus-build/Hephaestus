@@ -5,7 +5,7 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank, hasText } from "@/lib/text";
 import type { GitHubTag } from "./RepositoryLabel";
 
-function reviewersOf({ type, reviewers, requestedTeams }: GitHubDetail["work"]) {
+export function reviewersOf({ type, reviewers, requestedTeams }: GitHubDetail["work"]) {
 	const people: GitHubReviewer[] = [];
 	if (type !== "PULL_REQUEST") {
 		return people;
