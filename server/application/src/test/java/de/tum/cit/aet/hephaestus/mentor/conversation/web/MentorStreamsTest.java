@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter.DataWithMediaType;
@@ -31,7 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
 class MentorStreamsTest {
     private final JsonMapper json = new JsonMapper();
     private final MentorOperations operations = mock(MentorOperations.class);
-    private final MentorStreams streams = new MentorStreams(new MentorTimeline(operations, json), json);
+    private final MentorStreams streams =
+            new MentorStreams(new MentorTimeline(operations, json), json, new VirtualThreadTaskExecutor());
     private final List<String> sent = new CopyOnWriteArrayList<>();
     private final JsonNode first = json.readTree("""
             {"id":"d5404395-f9e2-40fa-be68-2d318e14ce53","scopeEpoch":0,"position":3,"threads":[],"latestSeq":1,

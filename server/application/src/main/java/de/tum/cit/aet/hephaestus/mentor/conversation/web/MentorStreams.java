@@ -7,9 +7,10 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,6 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
-@RequiredArgsConstructor
 class MentorStreams implements SmartLifecycle {
     /** The open pages of one person in one workspace. A page that lost its connection leaves at its next write. */
     static final int MAX_PER_PERSON = 10;
@@ -40,11 +40,20 @@ class MentorStreams implements SmartLifecycle {
 
     private final MentorTimeline timeline;
     private final ObjectMapper json;
+    /** Each open stream holds one virtual thread. */
+    private final AsyncTaskExecutor executor;
     /** Between two reads. */
     Duration pause = Duration.ofSeconds(1);
 
     private final ConcurrentHashMap<Reader, Set<ConversationEventEmitter>> open = new ConcurrentHashMap<>();
     private volatile boolean running;
+
+    MentorStreams(
+            MentorTimeline timeline, ObjectMapper json, @Qualifier("monitoringExecutor") AsyncTaskExecutor executor) {
+        this.timeline = timeline;
+        this.json = json;
+        this.executor = executor;
+    }
 
     /** @param first the snapshot that proved the reader's access */
     SseEmitter open(
@@ -61,9 +70,7 @@ class MentorStreams implements SmartLifecycle {
         });
         emitter.onCompletion(() -> close(reader, emitter));
         emitter.onTimeout(emitter::complete);
-        Thread.ofVirtual()
-                .name("mentor-stream")
-                .start(new DelegatingSecurityContextRunnable(() -> follow(reader, conversation, first, emitter)));
+        executor.execute(new DelegatingSecurityContextRunnable(() -> follow(reader, conversation, first, emitter)));
         return emitter;
     }
 
