@@ -12,9 +12,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -106,10 +103,6 @@ public class LoginProvider {
         /** Whether a person can sign in through the type, so that a provider of it keeps an instance open. */
         public boolean signsIn() {
             return this == GITHUB || this == GITLAB || this == OIDC || operatorPinned();
-        }
-
-        public static Set<ProviderType> signingIn() {
-            return Arrays.stream(values()).filter(ProviderType::signsIn).collect(Collectors.toUnmodifiableSet());
         }
     }
 

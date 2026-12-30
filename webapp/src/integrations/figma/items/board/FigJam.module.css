@@ -525,3 +525,7 @@
 		width: 100%;
 	}
 }
+/* A note in the board's own color takes the ink that suits that color. */
+.sticky:not([data-paper]) .signature {
+	color: inherit;
+}

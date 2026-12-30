@@ -10,12 +10,16 @@ import org.springframework.stereotype.Component;
 /** The GraphQL documents for GitLab, also those that Delivery sends. */
 @Component
 public class GitLabGraphQlDocuments implements GitLabGraphQlModel {
+    public static final String PIPELINE_TESTS = "graphql/gitlab/fragments/GitLabPipelineTests.graphql";
+
     private final FragmentMergingDocumentSource documents = new FragmentMergingDocumentSource(
             List.of(
                     new ClassPathResource("graphql/gitlab/operations/"),
                     new ClassPathResource("graphql/gitlab/fragments/")),
             List.of(".graphql", ".gql"),
-            List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql")));
+            List.of(
+                    new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"),
+                    new ClassPathResource(PIPELINE_TESTS)));
 
     @Override
     public DocumentSource documents() {

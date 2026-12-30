@@ -101,7 +101,9 @@ class GitLabTeamSyncServiceMembershipLookupTest extends BaseUnitTest {
         var invitedMaintainer = new GitLabGroupMemberResponse(
                 new GitLabGroupMemberResponse.GitLabMemberUser(
                         "gid://gitlab/User/" + USER_ID, "tutor", null, null, null, null),
-                new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40));
+                new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40),
+                null,
+                null);
         when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of(invitedMaintainer));
 
         assertThat(service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID, true))
@@ -112,8 +114,8 @@ class GitLabTeamSyncServiceMembershipLookupTest extends BaseUnitTest {
 
     @Test
     void shouldReportNothingWhenAListedEntryCannotBeRead() {
-        var accessOnly =
-                new GitLabGroupMemberResponse(null, new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30));
+        var accessOnly = new GitLabGroupMemberResponse(
+                null, new GitLabGroupMemberResponse.GitLabAccessLevel("DEVELOPER", 30), null, null);
         when(nodes.toEntityList(GitLabGroupMemberResponse.class)).thenReturn(List.of(accessOnly));
 
         assertThatThrownBy(() -> service.fetchMembership(1L, GROUP_PATH, GROUP_ID, USER_ID, false))

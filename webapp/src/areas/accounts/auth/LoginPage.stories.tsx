@@ -10,6 +10,7 @@ const meta = preview.meta({
 	tags: ["page"],
 	args: {
 		host: "hephaestus.example.org",
+		passkey: { status: "ready", onSignIn: fn() },
 		onSignIn: fn(),
 		onDevSignIn: fn(async () => undefined),
 		options: {
@@ -26,6 +27,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async () => {
 		await expect(await screen.findByRole("button", { name: "Continue with GitHub" })).toBeEnabled();
+		await expect(screen.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
 		await expect(screen.getByRole("link", { name: /^Privacy/u })).toHaveAttribute(
 			"href",
 			"/privacy",

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSourc
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
@@ -59,6 +60,7 @@ class ChangeEvidence implements EvidenceReader.Local {
     private final PullRequestContentSource comments;
     private final ScmCaptureConsent consent;
     private final ObjectMapper json;
+    private final ScmLinks links;
 
     @Override
     public boolean supports(ItemKind kind) {
@@ -76,9 +78,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                         item.itemId(),
                         connection,
                         item.sourceTool(),
-                        ScmItemEvents.PULL_REQUEST_REVIEW.value(),
-                        ScmItemEvents.PULL_REQUEST.value(),
-                        ScmItemEvents.REPOSITORY.value(),
+                        ScmItemAccess.KINDS,
                         request.citation() == null
                                 || PullRequestContentSource.CHECKS.equals(
                                         request.citation().source()))
@@ -190,7 +190,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                         runs.runs().get(index))));
     }
 
-    private static Visible check(Visible source, String sha, @Nullable Instant at, int index, HeadCheckRuns.Run run) {
+    private Visible check(Visible source, String sha, @Nullable Instant at, int index, HeadCheckRuns.Run run) {
         return new Visible(
                 "AVAILABLE",
                 source.id() + "/" + sha + "/" + at + "/" + index,
@@ -200,7 +200,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                 null,
                 plain(run.name()),
                 null,
-                ScmLinks.check(source, run.url()),
+                links.check(source, run.url()),
                 null,
                 new ProviderReference.State(plain(run.state()), plain(run.state()), at),
                 run.group() == null ? null : List.of(new ProviderReference.Fact("GROUP", plain(run.group()))),
@@ -361,7 +361,7 @@ class ChangeEvidence implements EvidenceReader.Local {
             if (entry.path("thread").asLong(0) != threadId) continue;
             var linked = commentsById.get(entry.path("id").asLong(0));
             if (linked == null) continue;
-            var turn = turn(source, entry, writers, ScmLinks.comment(source, linked.url()));
+            var turn = turn(source, entry, writers, links.comment(source, linked.url()));
             if (turn == null) continue;
             if (row.equals(entry)) selected = turns.size();
             turns.add(turn);

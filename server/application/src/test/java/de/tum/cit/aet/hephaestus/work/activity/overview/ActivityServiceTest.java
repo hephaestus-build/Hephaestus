@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinkedWork;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -34,6 +36,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 class ActivityServiceTest extends BaseUnitTest {
 
+    private static final GitProviderRegistry.ActorProfile GITHUB =
+            new GitProviderRegistry.ActorProfile(10L, 1L, "GITHUB", "https://github.com", "7", "pat", "Pat", true);
+    private static final GitProviderRegistry.ActorProfile GITLAB =
+            new GitProviderRegistry.ActorProfile(11L, 2L, "GITLAB", "https://gitlab.com", "7", "pat", "Pat", true);
+
     @AfterEach
     void clearReader() {
         CurrentScmIdentityHolder.clear();
@@ -46,12 +53,8 @@ class ActivityServiceTest extends BaseUnitTest {
         var scopes = new ActivityScopeResolver(
                 registry, mock(WorkspaceProviderAccounts.class), mock(ActivityScmFacts.class));
         var verified = Set.of(10L, 11L);
-        CurrentScmIdentityHolder.set(10L, verified);
-        var first =
-                new GitProviderRegistry.ActorProfile(10L, 1L, "GITHUB", "https://github.com", "7", "pat", "Pat", true);
-        var second =
-                new GitProviderRegistry.ActorProfile(11L, 2L, "GITLAB", "https://gitlab.com", "7", "pat", "Pat", true);
-        when(registry.actors(verified)).thenReturn(Map.of(10L, first, 11L, second));
+        CurrentScmIdentityHolder.set(10L, List.of(GITHUB, GITLAB));
+        when(registry.actors(verified)).thenReturn(Map.of(10L, GITHUB, 11L, GITLAB));
 
         assertThat(scopes.ownActor(2L)).isEqualTo(11L);
         assertThatThrownBy(() -> scopes.ownActor(3L)).isInstanceOf(EntityNotFoundException.class);
@@ -59,7 +62,7 @@ class ActivityServiceTest extends BaseUnitTest {
 
     @Test
     void shouldKeepMyOutcomeOffAnotherContributorsPageEvenWhenWeBothWorkedOnTheItem() {
-        CurrentScmIdentityHolder.set(10L, Set.of(10L, 11L));
+        CurrentScmIdentityHolder.set(10L, List.of(GITHUB, GITLAB));
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext("5", new String[0], "fixture"));
         var queries = mock(ActivityQueryRepository.class);
         var people = mock(ActivityPeopleService.class);
@@ -68,7 +71,13 @@ class ActivityServiceTest extends BaseUnitTest {
         var items = mock(WorkItemQueryRepository.class);
         var links = mock(ScmLinkedWork.class);
         var outcomes = mock(ActivityOutcomes.class);
-        var assembler = new ActivityWorkAssembler(items, mock(ActivityScmFacts.class), references, links, outcomes);
+        var assembler = new ActivityWorkAssembler(
+                items,
+                mock(ActivityScmFacts.class),
+                references,
+                links,
+                outcomes,
+                new ScmLinks(ScmLabelFixtures.manifests()));
         var service = new ActivityService(
                 queries,
                 references,

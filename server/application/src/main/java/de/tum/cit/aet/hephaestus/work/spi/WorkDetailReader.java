@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.MergeRequestDetailDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -14,8 +16,8 @@ public interface WorkDetailReader {
     record Detail(
             List<SourceOccurrenceDTO> history,
             int omitted,
-            @Nullable GitHubDetailDTO github,
-            @Nullable GitLabDetailDTO gitlab,
-            @Nullable OutlineDetailDTO outline,
+            @Nullable PullRequestDetailDTO github,
+            @Nullable MergeRequestDetailDTO gitlab,
+            @Nullable DocumentDetailDTO outline,
             @Nullable FigJamDetailDTO figma) {}
 }

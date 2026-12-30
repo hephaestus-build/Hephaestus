@@ -52,6 +52,19 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL ORDER BY m.id.accountId")
     List<Long> findCurrentAccountIds(@Param("workspaceId") long workspaceId);
 
+    @FlushesMembershipsAndAccounts
+    @Query(value = """
+        SELECT m.account_id FROM membership m JOIN account_view a ON a.account_id = m.account_id
+        WHERE m.workspace_id = :workspaceId AND m.left_at IS NULL AND NOT m.hidden
+          AND a.status IN ('ACTIVE', 'UNCLAIMED')
+        ORDER BY m.account_id
+        """, nativeQuery = true)
+    List<Long> findDirectoryAccountIds(@Param("workspaceId") long workspaceId);
+
+    /** Whoever the workspace hides, also after they left or if they never joined. */
+    @Query("SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.hidden = true")
+    Set<Long> findHiddenAccountIds(@Param("workspaceId") long workspaceId);
+
     /** The accounts that are or were members. A contributor who only was hidden never was one. */
     @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.neverJoined = false ORDER BY m.id.accountId")

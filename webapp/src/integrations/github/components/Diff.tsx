@@ -8,11 +8,13 @@ import {
 	TerminalIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
+import type { LineNotes } from "@/integrations/items/scm-conversation";
 import { formatNumber } from "@/lib/numbers";
 import { GitHubComment, type GitHubCommentData } from "./Comment";
 import { Label as Badge } from "./Label";
@@ -468,6 +470,7 @@ function anchorRange(rows: readonly DiffRow[], side: "OLD" | "NEW", start: numbe
 }
 
 function DiffLines({
+	notes,
 	linkSide,
 	lines,
 	children,
@@ -515,10 +518,14 @@ function DiffLines({
 					.join("\n")
 			: undefined;
 	function replyAt(index?: number, other?: number) {
+		const first = index === undefined ? undefined : lines?.[index];
+		const second = other === undefined ? undefined : lines?.[other];
+		const here = first && notes?.get(first);
+		const adjacent = second && first !== second ? notes?.get(second) : undefined;
 		const showThread = thread !== undefined && (lineIndex === index || lineIndex === other);
 		const showReview = review !== undefined && (reviewIndex === index || reviewIndex === other);
 		const showNote = children != null && (reviewIndex === index || reviewIndex === other);
-		if (!showThread && !showReview && !showNote) {
+		if (!showThread && !showReview && !showNote && !here && !adjacent) {
 			return null;
 		}
 		return (
@@ -545,6 +552,8 @@ function DiffLines({
 					/>
 				)}
 				{showNote && children}
+				{here}
+				{adjacent}
 			</div>
 		);
 	}
@@ -645,6 +654,7 @@ function DiffLines({
 export interface GitHubDiffData {
 	text: string;
 	lines?: readonly EvidenceLine[];
+	notes?: LineNotes;
 	url?: string;
 	linkSide?: "OLD" | "NEW";
 	location?: string;
@@ -655,13 +665,18 @@ export interface GitHubDiffData {
 	selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
 }
 export function GitHubDiff({
+	metadata,
 	children,
 	diff,
 	review,
+	fileLink,
 	layout = "unified",
 	register = "native",
 }: {
 	diff: GitHubDiffData;
+	/** Opens the file inside Hephaestus. The line numbers keep their links to GitHub. */
+	fileLink?: ReactElement;
+	metadata?: ReactNode;
 	children?: ReactNode;
 	review?: LineReview;
 	layout?: "unified" | "split";
@@ -676,9 +691,16 @@ export function GitHubDiff({
 						<FileCodeIcon />
 						{location !== undefined && (
 							<code className={s.grow} dir="ltr">
-								<ProviderLink href={diff.url}>{location}</ProviderLink>
+								{fileLink ? (
+									<InlineLink render={fileLink} tone="inherit">
+										{location}
+									</InlineLink>
+								) : (
+									<ProviderLink href={diff.url}>{location}</ProviderLink>
+								)}
 							</code>
 						)}
+						{metadata}
 						{changes && <GitHubDiffStat changes={changes} />}
 						{viewed === true && (
 							<span className={s.line}>
@@ -688,20 +710,27 @@ export function GitHubDiff({
 						)}
 					</div>
 				)}
-				<DiffLines
-					linkSide={diff.linkSide}
-					lines={diff.lines}
-					thread={thread}
-					location={location}
-					review={review}
-					register={register}
-					split={layout === "split"}
-					text={text}
-					annotation={diff.annotation}
-					selection={diff.selection}
-				>
-					{children}
-				</DiffLines>
+				{(diff.lines?.length !== 0 ||
+					text !== "" ||
+					thread != null ||
+					review != null ||
+					children != null) && (
+					<DiffLines
+						linkSide={diff.linkSide}
+						lines={diff.lines}
+						notes={diff.notes}
+						thread={thread}
+						location={location}
+						review={review}
+						register={register}
+						split={layout === "split"}
+						text={text}
+						annotation={diff.annotation}
+						selection={diff.selection}
+					>
+						{children}
+					</DiffLines>
+				)}
 			</div>
 		</div>
 	);

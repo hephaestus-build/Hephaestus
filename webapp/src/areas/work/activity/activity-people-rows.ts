@@ -76,7 +76,7 @@ export function publicPeopleRows({
 	};
 }
 
-/** What the Contributions total counts, said under the table's heading on every page that shows it. */
+/** What the Contributions total counts. */
 export function contributionsNote(change = requestNoun()): string {
 	return `Contributions total ${change.many} opened, distinct ${change.many} reviewed, and issues opened in the selected period. Merges and comments are excluded from this total.`;
 }

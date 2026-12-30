@@ -30,6 +30,16 @@ public class MembershipViews {
     private final MembershipReviewSelection selections;
     private final MemberReviewScope memberScope;
 
+    /** The members who are here now and whom the workspace does not hide, by account ID. */
+    public Map<Long, AccountRefDTO> shown(long workspaceId) {
+        return accounts.references(workspaceId, memberships.directoryAccountIds(workspaceId));
+    }
+
+    /** The accounts that no list of this workspace may show, also of people who left or never joined. */
+    public Set<Long> hidden(long workspaceId) {
+        return memberships.hiddenAccountIds(workspaceId);
+    }
+
     public Page<WorkspaceMembershipDTO> page(long workspaceId, Page<Membership> page) {
         var accountIds = page.getContent().stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))

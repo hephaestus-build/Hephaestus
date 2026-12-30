@@ -19,7 +19,12 @@ import type { PersonalActivityView } from "./activity-search";
 import { ActivityTiles } from "./ActivityTiles";
 import { ActivityViews, ActivityPeriodSection } from "./ActivityViews";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
-import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
+import {
+	type OpenWorkReviewNow,
+	NeedsYou,
+	OpenWorkSections,
+	type OpenWorkState,
+} from "./OpenWorkSections";
 import { ActivityRepositories, memberRepositoryState } from "./PersonActivitySections";
 
 /** Whose activity the page reads: the membership determines which account prompt applies. */
@@ -106,6 +111,7 @@ export function ActivityPage({
 		<PageLayout>
 			{header}
 			{notice}
+			{!itemsOnly && view === "timeline" && <NeedsYou state={openWork} groups={groups} />}
 			<ActivityViews
 				view={view}
 				onViewChange={onViewChange}

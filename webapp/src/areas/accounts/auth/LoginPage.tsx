@@ -62,7 +62,7 @@ export interface LoginPageProps extends SignInButtonsProps {
 
 /**
  * The standalone sign-in surface, for the visitors the dialog cannot serve: a shared or bookmarked
- * link, a reload, and the return trip from a provider. All of them came here to pick a provider, so
+ * link, a reload, and the return trip from a provider. All of them came here to sign in, so
  * the page holds that choice, the address of the server, and the note that Hephaestus is AI and can be
  * wrong, for a visitor who has not seen the landing page.
  */

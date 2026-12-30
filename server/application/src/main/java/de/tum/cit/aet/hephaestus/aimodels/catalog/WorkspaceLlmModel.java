@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -50,7 +51,8 @@ public class WorkspaceLlmModel extends LlmCatalogModel {
     private long workspaceId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "connection_id", nullable = false, foreignKey = @ForeignKey(name = "fk_ws_llm_model_connection"))
+    // Liquibase enforces the connection and workspace together with sfk_ws_llm_model_connection_scope.
+    @JoinColumn(name = "connection_id", nullable = false, foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
     @ToString.Exclude
     private WorkspaceLlmConnection connection;
 

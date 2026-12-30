@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlDocuments;
 import graphql.ExecutionInput;
 import graphql.GraphQLError;
 import graphql.ParseAndValidate;
@@ -65,7 +66,9 @@ class GraphQlOperationDocumentValidationTest extends BaseUnitTest {
                     "gitlab",
                     "graphql/gitlab/schema.gitlab.graphql",
                     "graphql/gitlab/operations/",
-                    List.of("graphql/gitlab/fragments/GitLabUserFields.graphql")));
+                    List.of(
+                            "graphql/gitlab/fragments/GitLabUserFields.graphql",
+                            GitLabGraphQlDocuments.PIPELINE_TESTS)));
 
     static Stream<Arguments> operationDocuments() {
         List<Arguments> arguments = new ArrayList<>();

@@ -80,6 +80,15 @@ export const Phone = meta.story({
 	},
 });
 
+export const OptionalWork = meta.story({
+	args: { locator: { piece: "HEADER" } },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByText(header.source.title)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Show work details" }));
+		await expect(await canvas.findByText(header.source.title)).toBeVisible();
+	},
+});
+
 export const StoredWork = meta.story({
 	args: { locator: { piece: "HEADER" } },
 	render: ({ resultId }) => <ResultExcerpt resultId={resultId} piece="HEADER" />,

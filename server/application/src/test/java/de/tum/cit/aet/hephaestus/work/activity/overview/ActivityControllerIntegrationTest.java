@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -71,9 +73,9 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPerson
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -203,6 +205,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private AccountService accountService;
+
+    @Autowired
+    private LoginProviderService loginProviders;
 
     @Autowired
     private AccountPurger accountPurger;
@@ -998,8 +1003,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .orElseThrow();
             var account = identity.getAccount();
             long accountId = Objects.requireNonNull(account.getId());
-            var otherProvider = gitProviderRepository.save(
-                    new IdentityProvider(IdentityProviderType.GITLAB, "https://unlink.example"));
+            loginProviders.create(new LoginProviderService.Draft(
+                    "unlink-gitlab",
+                    LoginProvider.ProviderType.GITLAB,
+                    "GitLab",
+                    "https://gitlab.com",
+                    "client-id",
+                    "client-secret",
+                    null,
+                    null));
+            var otherProvider = ensureGitLabProvider();
             var second = new Identity();
             second.setAccount(account);
             second.setProviderId(Objects.requireNonNull(otherProvider.getId()));
@@ -2589,11 +2602,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace, gitlab, project.getNameWithOwner(), project.getNativeId()));
             var author = on(provider, caller);
             var reviewer = on(provider, zoe);
+            var operator = on(provider, admin);
             var merge = mergedChange(
                     project,
                     author,
                     reviewer,
-                    on(provider, admin),
+                    operator,
                     "Skip duplicate samples during import",
                     "Use the sample ID to skip duplicates when a file is imported twice.",
                     now.minus(Duration.ofDays(6)),
@@ -2697,6 +2711,27 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 assertThat(row.itemId()).isEqualTo(scm.itemId());
                 assertThat(row.outcome()).isEqualTo(scm.outcome());
                 assertThat(row.hasLinkedWork()).isEqualTo(scm.hasLinkedWork());
+                if (row.itemId().equals(Long.toString(pullItem.itemId()))
+                        || row.itemId().equals(Long.toString(mergeItem.itemId()))) {
+                    boolean fromProject = row.itemId().equals(Long.toString(mergeItem.itemId()));
+                    var mergedBy = fromProject ? operator : admin;
+                    var credited = fromProject ? author : caller;
+                    assertThat(scm.occurrences())
+                            .filteredOn(event -> event.kind() == ActivityKind.PULL_REQUEST_MERGED)
+                            .singleElement()
+                            .satisfies(event -> {
+                                assertThat(event.actorId()).isEqualTo(credited.getId());
+                                assertThat(Objects.requireNonNull(event.actedBy())
+                                                .id())
+                                        .isEqualTo(mergedBy.getId());
+                            });
+                    assertThat(row.occurrences())
+                            .filteredOn(event -> event.kind().equals("PULL_REQUEST_MERGED"))
+                            .singleElement()
+                            .satisfies(event -> assertThat(Objects.requireNonNull(event.actor())
+                                            .id())
+                                    .isEqualTo(mergedBy.getId().toString()));
+                }
             });
             webTestClient
                     .get()

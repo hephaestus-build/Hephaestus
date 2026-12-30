@@ -3,10 +3,14 @@ package de.tum.cit.aet.hephaestus.work.slack.manifest;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.spi.ActivityWord;
 import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ThreadDiscussion;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -30,6 +34,25 @@ public class SlackManifest implements SourceOperationManifest {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.SLACK;
+    }
+
+    @Override
+    public List<PlaceKind> placeKinds() {
+        return List.of(
+                new PlaceKind("WORKSPACE", new ItemDescriptor.Words("workspace", "workspaces"), Set.of()),
+                new PlaceKind("CHANNEL", new ItemDescriptor.Words("channel", "channels"), Set.of("WORKSPACE")));
+    }
+
+    @Override
+    public List<ActivityWord> activityWords() {
+        return List.of(
+                new ActivityWord(
+                        "CREATED",
+                        ThreadEvents.THREAD,
+                        "started a thread",
+                        new ItemDescriptor.Words("thread", "threads")),
+                new ActivityWord(
+                        "REPLIED", ThreadEvents.THREAD, "replied", new ItemDescriptor.Words("reply", "replies")));
     }
 
     @Override

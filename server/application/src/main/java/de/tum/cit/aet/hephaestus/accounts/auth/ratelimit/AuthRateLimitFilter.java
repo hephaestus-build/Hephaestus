@@ -158,7 +158,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case HOST_SESSION -> properties.hostSession();
             case HOST_SUBMISSION -> properties.hostSubmission();
             case HOST_REVIEW_READ -> properties.hostReviewRead();
-            case OPEN_REQUEST -> properties.openRequest();
+            case PASSKEY_SIGN_IN, OPEN_REQUEST -> properties.openRequest();
             case PROVIDER_CALL -> properties.providerCall();
             case MODEL_CHECK -> properties.modelCheck();
             case START_WORK -> properties.startWork();

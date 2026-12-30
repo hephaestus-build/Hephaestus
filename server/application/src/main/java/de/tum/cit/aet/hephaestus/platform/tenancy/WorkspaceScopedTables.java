@@ -184,6 +184,7 @@ public class WorkspaceScopedTables {
             "repository",
             "repository_collaborator",
             "team",
+            "team_inherited_member",
             "team_membership",
             "team_repository_permission");
 

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
@@ -68,6 +69,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
     private final DeletedItems deletedItems;
+    private final WorkActors actors;
 
     public GitLabIssueProcessor(
             GitLabUserService gitLabUserService,
@@ -79,7 +81,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             LabelRepository labelRepository,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity,
-            DeletedItems deletedItems) {
+            DeletedItems deletedItems,
+            WorkActors actors) {
         super(gitLabUserService, userRepository, labelRepository);
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
@@ -88,6 +91,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         this.eventPublisher = eventPublisher;
         this.identity = identity;
         this.deletedItems = deletedItems;
+        this.actors = actors;
     }
 
     @Transactional
@@ -548,12 +552,22 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
         Issue issue = processed.issue();
+        recordCloser(event, issue, context);
         if (!processed.superseded() && issue.getState() == Issue.State.CLOSED) {
             eventPublisher.publishEvent(new ScmDomainEvent.IssueClosed(
                     ScmEventPayload.IssueData.from(issue), "completed", EventContext.from(context)));
             log.debug("Closed issue: issueId={}", issue.getId());
         }
         return issue;
+    }
+
+    /** The user of a close webhook closed the work. No GitLab sync read names them. */
+    private void recordCloser(GitLabIssueEventDTO event, Issue work, ProcessingContext context) {
+        var attrs = event.objectAttributes();
+        if (attrs == null || event.user() == null) return;
+        Instant at = parseGitLabTimestamp(attrs.closedAt());
+        User by = at == null ? null : findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
+        if (at != null && by != null) actors.closed(work.getId(), at, by.getId());
     }
 
     @Transactional

@@ -113,10 +113,12 @@ export function WorkItem({
 		return {
 			...(matches ? native : undefined),
 			history:
-				history.length > 0 ? (
+				history.length > 0 || native?.historyDetails ? (
 					<WorkHistory
 						provider={item.reference.origin.provider}
 						events={history}
+						discussions={matches ? native?.discussions : undefined}
+						historyDetails={native?.historyDetails}
 						omitted={omitted}
 					/>
 				) : undefined,
@@ -249,6 +251,9 @@ function ObservationEvidence({
 	const query = useQuery({ ...options, retry: false, staleTime: 0, gcTime: 0 });
 	useQueryReadRefusal(options.queryKey, query.isError, query.error);
 	const record = query.data;
+	const explanation = hasText(result.explanation) && (
+		<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
+	);
 	if (
 		!query.isSuccess ||
 		query.isFetching ||
@@ -260,7 +265,7 @@ function ObservationEvidence({
 		!isAvailableReference(record.item.reference) ||
 		refKey(record.item.reference) !== refKey(reference)
 	) {
-		return null;
+		return explanation;
 	}
 	let note = claimCurrentnessNote(record);
 	if (record.currentness === "STALE") {
@@ -270,8 +275,13 @@ function ObservationEvidence({
 				: "This observation is out of date.";
 	}
 	const problems = record.problems.filter((problem) => problem.resultId === result.resultId);
+	const { explanationAt, ...passages } = additionalEvidence(
+		record.evidence?.citations ?? [],
+		problems,
+	);
 	return (
 		<div className="grid min-w-0 gap-2 wrap-anywhere">
+			{explanationAt === undefined && explanation}
 			{hasText(note) && <p className="text-xs text-muted-foreground">{note}</p>}
 			{problems.length > 0 && (
 				<ProblemList
@@ -285,16 +295,17 @@ function ObservationEvidence({
 							problemId={problem.id}
 							citations={problem.citations}
 						>
+							{explanationAt === "problem" &&
+								result.explanation !== problem.explanation &&
+								explanation}
 							{suggestion}
 						</CitationEvidence>
 					)}
 				/>
 			)}
-			<CitationEvidence
-				reference={reference}
-				resultId={result.resultId}
-				{...additionalEvidence(record.evidence?.citations ?? [], problems)}
-			/>
+			<CitationEvidence reference={reference} resultId={result.resultId} {...passages}>
+				{explanationAt === "result" && explanation}
+			</CitationEvidence>
 		</div>
 	);
 }

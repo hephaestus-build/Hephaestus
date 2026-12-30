@@ -87,6 +87,15 @@ public class MembershipController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{accountId}")
+    @RequireAtLeastWorkspaceAdmin
+    @Operation(operationId = "getWorkspaceMembership", summary = "Read a workspace membership")
+    public WorkspaceMembershipDTO getWorkspaceMembership(
+            WorkspaceContext context, @PathVariable @AccountId String accountId) {
+        var member = workspaceMembershipService.getMembership(context.id(), accountId(accountId));
+        return views.one(context.id(), member, member.getRole());
+    }
+
     @GetMapping
     @RequireAtLeastWorkspaceAdmin
     @Operation(

@@ -103,6 +103,9 @@ const capture = { document: BOARD, kind: "design.board", normalizer: "figma-sele
 const files = { "none.md": "None" };
 const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
+	"POST /workspaces/{workspaceSlug}/connections body connectionId": {
+		accessToken: "synthetic-token",
+	},
 	"PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status": {
 		status: "PUBLISHED",
 	},
@@ -120,6 +123,14 @@ const CORRECTIONS: Readonly<Record<string, Schema>> = {
 	},
 	"GET /workspaces/{workspaceSlug}/config-audit/count query entityId": {
 		entityType: "PRACTICE_DEFINITION",
+	},
+	"GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}/results/{resultId}/evidence/{index}":
+		{ index: 0 },
+	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece}": {
+		piece: "HEADER",
+	},
+	"GET /workspaces/{workspaceSlug}/practices/results/{resultId}/evidence/{piece} query problemId": {
+		piece: "PROBLEM",
 	},
 	"POST /workspaces/{workspaceSlug}/host/previews": capture,
 	"POST /workspaces/{workspaceSlug}/host/submissions": capture,

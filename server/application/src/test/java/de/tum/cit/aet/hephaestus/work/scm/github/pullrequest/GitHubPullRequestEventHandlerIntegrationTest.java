@@ -30,7 +30,9 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -130,6 +133,9 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder eventListener;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private Repository testRepository;
     private IdentityProvider testProvider;
 
@@ -140,6 +146,10 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         eventListener.clear();
         setupTestData();
+    }
+
+    private @Nullable String personOf(String idQuery) {
+        return jdbc.queryForObject("SELECT login FROM \"user\" WHERE id = (" + idQuery + ")", String.class);
     }
 
     // Event Key Tests
@@ -244,6 +254,8 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertNotNull(pr);
             assertThat(pr.getState()).isEqualTo(PullRequest.State.CLOSED);
             assertThat(pr.isMerged()).isFalse(); // closed.json has merged=false
+            assertThat(personOf("SELECT closed_by_id FROM issue WHERE closed_by_id IS NOT NULL"))
+                    .isEqualTo("FelixTJDietrich");
 
             // Verify Closed event was published
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, testRepository.getId()))
@@ -510,6 +522,13 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
             assertThat(requestedTeamIds()).containsExactly(team.getId());
             assertThat(requestedLogins()).containsExactly("octocat");
+            for (String table : List.of("pull_request_requested_reviewers", "pull_request_requested_team")) {
+                assertThat(personOf("SELECT requested_by_id FROM " + table))
+                        .as("who asked, in %s", table)
+                        .isEqualTo("FelixTJDietrich");
+                assertThat(jdbc.queryForObject("SELECT requested_at FROM " + table, Timestamp.class))
+                        .isEqualTo(Timestamp.from(Instant.parse("2025-11-01T23:31:40Z")));
+            }
         }
 
         @Test
@@ -665,6 +684,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
                     null, // sender
                     null, // label
                     null, // requestedReviewer
+                    null, // requestedTeam
                     null, // changes
                     null // before
                     );

@@ -115,12 +115,16 @@ public class FeedbackSendQueue {
     }
 
     /**
-     * Queues the send that a review's seal makes on its own. Its first write starts by {@code deadline} or never: the
-     * outbox records the expiry and withholds the copies. An action held for restore reconciliation uses {@code RESTORE_HELD}.
+     * Queues the automatic send when a review ends. Returns false if the work has no delivery target.
+     * If the first write has not started by {@code deadline}, the outbox records the expiry and withholds the copies.
+     * An action held for restore reconciliation uses {@code RESTORE_HELD}.
      */
     @Transactional
-    public void queueBySeal(Feedback row, Instant deadline) {
-        enqueue(row, FeedbackSendAction.POST, deadline, workTarget(row));
+    public boolean queueBySeal(Feedback row, Instant deadline) {
+        var target = workTarget(row);
+        if (target.isEmpty()) return false;
+        enqueue(row, FeedbackSendAction.POST, deadline, target);
+        return true;
     }
 
     /**

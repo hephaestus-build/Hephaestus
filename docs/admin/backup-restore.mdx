@@ -387,6 +387,7 @@ If you took a final logical archive during a stopped upgrade, follow [Restore th
 If `v1.0.0-rc.31` or an earlier release made the backup, read [Restore a backup of an earlier release](#restore-a-backup-of-an-earlier-release) first.
 
 A restore also reverses account suspensions, session revocations, recipient consent, narrower AI choices, repository removals, membership ends and deletions after the backup.
+A passkey that someone removed after the backup can sign in again.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
 
 PostgreSQL loses the delivery history after the backup.
@@ -474,6 +475,12 @@ An account that you create after the restore sees no banner.
    The file works on the database of `v1.0.0-rc.8` and each later release.
    A release that is older than the Statistics page stores no choice for that page.
    Then set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
+
+   Check the incident record for passkeys that people removed or replaced after the recovery point.
+   The erasure manifest does not replay these changes.
+   For each affected account, follow steps 1 to 5 of [passkey recovery](./passkeys#deployment-controlled-recovery) before you start a server.
+   This removes the restored passkeys and recovery codes and ends the sessions of that account.
+   After you reopen sign-in, ask the owner to complete step 6.
 
    Before any server Pod starts, also do steps 1 to 3 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
 7. Reapply the erasures after the recovery point, as [Reapply erasures after a restore](./erasure-recovery) describes.

@@ -113,16 +113,19 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	args: { view: "timeline" },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByRole("tab", { name: "People", selected: true })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
+		await expect(canvas.getByRole("tab", { name: "Items", selected: true })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
 		await expect(args.onViewChange).toHaveBeenCalledWith("trends");
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
 		await expect(canvas.getByRole("region", { name: "Last 90 days" })).toBeVisible();
 		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
-		await expect(canvas.getAllByText(/Contributions total/u)).toHaveLength(1);
+		await expect(canvas.queryByText(/Contributions total/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: /How contributions are counted/u }));
+		await expect(await screen.findByText(/Contributions total/u)).toBeVisible();
 	},
 });
 
@@ -469,13 +472,13 @@ export const SwitchViews = meta.story({
 		const overviewPanel = canvas.getByRole("tabpanel", { name: "People" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
-		await expect(canvas.getByRole("tab", { name: "By item" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
+		await expect(canvas.getByRole("tab", { name: "Items" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await waitFor(async () => {
-			await expect(canvas.getByRole("tabpanel", { name: "By item" })).toBeVisible();
+			await expect(canvas.getByRole("tabpanel", { name: "Items" })).toBeVisible();
 			await expect(overviewPanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
@@ -578,7 +581,7 @@ export const Slack = meta.story({
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		await expect(canvas.queryByText(/History since/u)).toBeNull();
-		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("Slack");
 		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
 		const replies = await canvas.findByRole("button", {

@@ -64,7 +64,10 @@ import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
-import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import {
+	invalidateWorkspaceReads,
+	resetWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
 
 /** The reads that list an account among the people or the automation, or only the work of people. */
@@ -96,7 +99,7 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
 function workspaceList(search: WorkSearch) {
 	const detailStack = activityLevels(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
-	const view = search.list === "open" ? "timeline" : search.list;
+	const view = search.list === "open" ? "timeline" : (search.list ?? "people");
 	const peopleEnabled =
 		view !== "timeline" || detailStack.some(({ target }) => target.kind === "person");
 	return {
@@ -213,11 +216,8 @@ export function WorkspaceActivity() {
 		},
 		onSuccess: async (_data, { request, subject }) => {
 			const submitted = { path: { workspaceSlug: request.path.workspaceSlug } };
-			await invalidateWorkspaceReads(
-				queryClient,
-				submitted.path.workspaceSlug,
-				MEMBER_VISIBILITY_READS,
-			);
+			const refresh = request.query.hidden ? resetWorkspaceReads : invalidateWorkspaceReads;
+			await refresh(queryClient, submitted.path.workspaceSlug, MEMBER_VISIBILITY_READS);
 			void queryClient.invalidateQueries({ queryKey: listHiddenContributorsQueryKey(submitted) });
 			const description = inWorkspace(submitted.path.workspaceSlug);
 			if (request.query.hidden) {

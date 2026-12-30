@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
-class ScmItemReferences implements ItemReferenceSource.Local {
+public class ScmItemReferences implements ItemReferenceSource.Local {
     private final ScmItemQueryRepository queries;
     private final RepositoryReadAccess access;
     private final ScmReferences references;

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
@@ -19,9 +20,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Exercises the persisted policy, including SQL isolation and concurrent recheck reservations. */
 class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -67,6 +70,9 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     private void lose(long scope, long monitor) {
@@ -80,6 +86,31 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
 
     private RepositoryToMonitor reload(RepositoryToMonitor monitor) {
         return monitors.findById(monitor.getId()).orElseThrow();
+    }
+
+    @Test
+    void shouldKeepTheNewestFeatureAccessAndForgetALevelThatIsNoLongerKnown() {
+        monitor("feature-access", ensureGitLabProvider());
+        long project = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM repository WHERE native_id = 123", Long.class));
+        var first = Instant.parse("2026-12-01T10:00:00Z");
+
+        featureAccess(project, FeatureAccess.ENABLED, first);
+        featureAccess(project, FeatureAccess.PRIVATE, first.minusSeconds(60));
+        assertThat(jdbc.queryForObject("SELECT issues_access FROM repository WHERE id = ?", String.class, project))
+                .as("an answer that was asked for earlier")
+                .isEqualTo("ENABLED");
+
+        featureAccess(project, null, first.plusSeconds(60));
+        assertThat(jdbc.queryForObject("SELECT issues_access FROM repository WHERE id = ?", String.class, project))
+                .isNull();
+        assertThat(jdbc.queryForObject("SELECT repository_access FROM repository WHERE id = ?", String.class, project))
+                .isEqualTo("PRIVATE");
+    }
+
+    private void featureAccess(long project, @Nullable FeatureAccess level, Instant readAt) {
+        transactions.executeWithoutResult(status ->
+                observations.featureAccess(project, level, FeatureAccess.ENABLED, FeatureAccess.PRIVATE, readAt));
     }
 
     @Test

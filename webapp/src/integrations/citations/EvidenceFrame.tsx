@@ -1,22 +1,135 @@
 import { cn } from "cn";
-import { lazy, Suspense, type ReactNode } from "react";
+import { createContext, use, useId, useLayoutEffect, lazy, Suspense, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type {
+	EvidenceDiff,
+	EvidenceLine,
+	VisibleReference,
+	ProviderReference,
+} from "@/api/types.gen";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import {
+	codeCitationLocator,
+	DIFF_SIDE_LABELS,
+} from "@/components/practice-vocabulary/evidence-source-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
+import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ItemLinks } from "@/integrations/define-integration";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { asDate, formatDateTime } from "@/lib/dates";
+import { refKey } from "@/integrations/items/ladder";
+import { ReviewLines, citedLine } from "@/integrations/items/scm-conversation";
+import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
+import { useFindingDestination } from "./FindingTarget";
 import type { EvidenceState } from "./readers";
 
 const Content = lazy(async () => {
 	const module = await import("./EvidenceExcerpt");
 	return { default: module.Content };
 });
+
+export const FindingLink = createContext<ItemLinks["partLink"]>(undefined);
+export const ReviewedItem = createContext<VisibleReference | undefined>(undefined);
+
+export function sameItem(item: VisibleReference | undefined, source: ProviderReference) {
+	return (
+		item !== undefined &&
+		isAvailableReference(source) &&
+		source.origin.provider === item.origin.provider &&
+		refKey(item) === refKey(source)
+	);
+}
+
+function FindingNote({ id, children }: { id: string; children: ReactNode }) {
+	return (
+		<div
+			id={id}
+			tabIndex={-1}
+			data-agent-hidden
+			className="my-2 flex min-w-0 scroll-mt-24 items-start gap-2 rounded-md border-s-2 border-brand bg-card p-3 text-start font-sans text-sm leading-5 font-normal wrap-anywhere whitespace-normal text-card-foreground focus-visible:ring-2 focus-visible:ring-ring"
+		>
+			<HephaestusMark label="Hephaestus" className="mt-0.5" />
+			<div className="grid min-w-0 gap-1">{children}</div>
+		</div>
+	);
+}
+
+function Jump({
+	id,
+	children,
+	onNavigate,
+}: {
+	id: string;
+	children: ReactNode;
+	onNavigate?: () => void;
+}) {
+	return (
+		<InlineLink href={`#${id}`} tone="prose" onClick={onNavigate}>
+			{children}
+		</InlineLink>
+	);
+}
+
+function LineFinding({
+	piece,
+	line,
+	children,
+}: {
+	piece: EvidenceDiff;
+	line: EvidenceLine;
+	children: ReactNode;
+}) {
+	const id = useId();
+	const lines = use(ReviewLines);
+	const setFindings = lines?.setFindings;
+	// Evidence can arrive after the file. Remove the note as soon as its reader loses access.
+	useLayoutEffect(() => {
+		if (!setFindings) {
+			return;
+		}
+		const note = (
+			<FindingNote id={id}>
+				{children}
+				{piece.omissions.map((text, index) => (
+					<p key={index} className="text-xs text-muted-foreground">
+						{text}
+					</p>
+				))}
+			</FindingNote>
+		);
+		setFindings((previous) => [...previous, { id, line, note }]);
+		return () => setFindings((previous) => previous.filter((entry) => entry.id !== id));
+	}, [id, line, children, setFindings, piece.omissions]);
+	const partLink = use(FindingLink);
+	const label = (
+		<>
+			<code dir="ltr" className="text-xs wrap-anywhere">
+				{codeCitationLocator(piece)}
+			</code>
+			{piece.side === "OLD" && <> · {DIFF_SIDE_LABELS.OLD}</>}
+		</>
+	);
+	return partLink ? (
+		<InlineLink
+			tone="action"
+			render={partLink(`file:${piece.path}:${piece.side}:${piece.endLine}`)}
+		>
+			{label}
+		</InlineLink>
+	) : (
+		<Jump id={id} onNavigate={lines?.onNavigate}>
+			{label}
+		</Jump>
+	);
+}
 
 export function Unavailable() {
 	return <p className="text-sm text-muted-foreground">This evidence isn’t available.</p>;
@@ -36,6 +149,9 @@ export function EvidenceExcerpt({
 	copyQuote?: string | null;
 	children?: ReactNode;
 }) {
+	const id = useId();
+	const here = use(ReviewedItem);
+	const placement = useFindingDestination(state.status === "ready" ? state.piece : undefined, here);
 	if (state.status === "loading") {
 		return (
 			<>
@@ -75,6 +191,33 @@ export function EvidenceExcerpt({
 			</div>
 		);
 	}
+	const lines = use(ReviewLines);
+	const onItem = piece.kind !== "QUOTE" && sameItem(here, piece.source);
+	const destination = onItem ? placement : undefined;
+	if (destination && rendersContent(children)) {
+		return (
+			<>
+				<Jump id={id}>{destination.label}</Jump>
+				{createPortal(<FindingNote id={id}>{children}</FindingNote>, destination.element)}
+			</>
+		);
+	}
+	if (onItem && lines && piece.kind === "DIFF" && rendersContent(children)) {
+		const line = citedLine(lines.changes, piece);
+		if (line) {
+			return (
+				<LineFinding piece={piece} line={line}>
+					{children}
+				</LineFinding>
+			);
+		}
+	}
+	const inlineNote =
+		piece.kind === "DIFF" ||
+		piece.kind === "MESSAGE" ||
+		piece.kind === "THREAD" ||
+		piece.kind === "PASSAGE" ||
+		piece.kind === "SECTION";
 	const observed = piece.kind !== "QUOTE" && asDate(piece.observedAt);
 	return (
 		<figure
@@ -90,7 +233,7 @@ export function EvidenceExcerpt({
 				</blockquote>
 			) : (
 				<>
-					{!grouped && piece.kind !== "HEADER" && (
+					{!onItem && !grouped && piece.kind !== "HEADER" && (
 						<div>
 							<ItemReference to={piece.source} level="placed" />
 						</div>
@@ -106,7 +249,7 @@ export function EvidenceExcerpt({
 							piece={piece}
 							discussionLink={discussionLink}
 							annotation={
-								piece.kind === "DIFF" && rendersContent(children) ? (
+								inlineNote && rendersContent(children) ? (
 									<div className="min-w-0 p-3 text-sm wrap-anywhere">{children}</div>
 								) : undefined
 							}
@@ -114,12 +257,20 @@ export function EvidenceExcerpt({
 					</Suspense>
 				</>
 			)}
-			{piece.kind !== "DIFF" && children}
+			{!inlineNote && children}
 			<figcaption className="grid min-w-0 gap-1 text-xs text-muted-foreground empty:hidden">
-				{hasText(copyQuote) && <CopyButton value={copyQuote} aria-label="Copy passage" />}
+				{!onItem && hasText(copyQuote) && (
+					<CopyButton value={copyQuote} aria-label="Copy passage" />
+				)}
 				{observed instanceof Date && (
 					<span>
-						Observed <time dateTime={observed.toISOString()}>{formatDateTime(observed)}</time>
+						Observed{" "}
+						<time
+							title={`${formatDate(observed)}, ${formatTime(observed)}`}
+							dateTime={observed.toISOString()}
+						>
+							<RelativeTime value={observed} tooltip={false} />
+						</time>
 					</span>
 				)}
 				{piece.omissions.map((omission, index) => (

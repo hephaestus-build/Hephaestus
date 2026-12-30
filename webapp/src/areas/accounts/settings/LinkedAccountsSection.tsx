@@ -42,8 +42,8 @@ export interface LinkedAccountsSectionProps {
  * Settings section for federated identities (ADR 0017 native auth).
  *
  * Users can connect additional providers (re-running sign-in, which links the resulting
- * identity to this account) and disconnect ones they no longer want — except the last
- * remaining sign-in identity. The server checks again when the person disconnects an account.
+ * identity to this account) and disconnect ones they no longer want. The server says which ones it
+ * lets go, and checks again when the person disconnects an account.
  */
 export function LinkedAccountsSection({
 	identities,
@@ -117,8 +117,6 @@ export function LinkedAccountsSection({
 			(provider.use === "LINK_ONLY" && hasRegistrationId(provider.registrationId)),
 	);
 
-	// The server protects the last sign-in identity even if its registration is no longer listed.
-	const signInCount = identities.filter((identity) => identity.use === "SIGN_IN").length;
 	const canConnectSignIn = offeredProviders.some(isSignInProvider);
 
 	const references = identities.map(({ reference }) => reference);
@@ -129,7 +127,6 @@ export function LinkedAccountsSection({
 					const { reference } = identity;
 					const linkedAt = asDate(identity.linkedAt);
 					const lastLogin = asDate(identity.lastLoginAt);
-					const isOnlySignIn = identity.use === "SIGN_IN" && signInCount === 1;
 					const name = isVisibleReference(reference)
 						? refText(reference, "named", undefined, references)
 						: "unavailable account";
@@ -149,19 +146,19 @@ export function LinkedAccountsSection({
 								<>
 									{linkedAt && <p>Connected {formatDate(linkedAt)}</p>}
 									{lastLogin && <p>Last sign-in {formatDate(lastLogin)}</p>}
-									{isOnlySignIn && (
+									{!identity.canDisconnect && (
 										// The server refuses to disconnect it. A disabled button's reason would be out of
 										// reach of the keyboard, so a sentence stands in for the control.
 										<p>
 											{canConnectSignIn
-												? "This is your only way to sign in. Connect another one to disconnect it."
-												: "This is your only way to sign in, so it stays connected."}
+												? "To disconnect this account, connect another one you can sign in with first."
+												: "This account stays connected because you have no other account to sign in with."}
 										</p>
 									)}
 								</>
 							}
 						>
-							{!isOnlySignIn && (
+							{identity.canDisconnect && (
 								<UnlinkControl
 									headingRef={headingRef}
 									name={name}

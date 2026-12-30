@@ -1,304 +1,442 @@
 {
 	"accepted": [
 		{
-			"load": "src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx",
-			"growthBytes": 27393,
+			"load": "entry",
+			"growthBytes": 16911,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/areas/reviews/admin/practice-reviews/ReviewCallList.tsx",
+			"growthBytes": 32724,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/citations/EvidenceExcerpt.tsx",
-			"growthBytes": 139221,
+			"growthBytes": 4895,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/figma/artwork.ts",
+			"growthBytes": 8277,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/figma/components/WorkContent.tsx",
+			"growthBytes": 28722,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/figma/items/board/Preview.tsx",
+			"growthBytes": 26160,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/github/artwork.ts",
+			"growthBytes": 28535,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/github/components/Preview.tsx",
-			"growthBytes": 20089,
+			"growthBytes": 27223,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/github/components/WorkContent.tsx",
+			"growthBytes": 47072,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/gitlab/artwork.ts",
+			"growthBytes": 19740,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/gitlab/components/Preview.tsx",
-			"growthBytes": 8692,
+			"growthBytes": 11440,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/gitlab/components/WorkContent.tsx",
+			"growthBytes": 24552,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/outline/artwork.ts",
+			"growthBytes": 26448,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/outline/components/WorkContent.tsx",
+			"growthBytes": 28575,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/outline/items/document/Preview.tsx",
-			"growthBytes": 3573,
+			"growthBytes": 20672,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/slack/artwork.ts",
+			"growthBytes": 7523,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/integrations/slack/items/thread/Preview.tsx",
-			"growthBytes": 9830,
+			"growthBytes": 11513,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/integrations/slack/items/thread/ThreadMessages.tsx",
+			"growthBytes": 10045,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.catalog.index.tsx?tsr-split=component",
-			"growthBytes": 12259,
+			"growthBytes": 1062,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.failed-events.tsx?tsr-split=component",
-			"growthBytes": 19140,
+			"growthBytes": 4886,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"growthBytes": 6133,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.github-installations.tsx?tsr-split=component",
-			"growthBytes": 19894,
+			"growthBytes": 5558,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.provider-resource-cleanup.tsx?tsr-split=component",
-			"growthBytes": 20387,
+			"growthBytes": 5990,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.workspaces.tsx?tsr-split=component",
-			"growthBytes": 27406,
+			"growthBytes": 16925,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/our-work.tsx?tsr-split=component",
+			"growthBytes": 1072,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/product-feedback.tsx?tsr-split=component",
+			"growthBytes": 5271,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
-			"growthBytes": 26461,
+			"growthBytes": 16951,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-PersonActivity.tsx",
+			"growthBytes": 207539,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-PracticeDetail.tsx",
+			"growthBytes": 26508,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-review-detail.tsx",
+			"growthBytes": 286044,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 26624,
+			"growthBytes": 46572,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspacePractices.tsx",
-			"growthBytes": 25816,
+			"growthBytes": 16081,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 28288,
+			"growthBytes": 49655,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourPractices.tsx",
-			"growthBytes": 30565,
+			"growthBytes": 36336,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/failed-events.tsx?tsr-split=component",
-			"growthBytes": 19140,
+			"growthBytes": 4724,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/index.tsx?tsr-split=component",
-			"growthBytes": 30153,
+			"growthBytes": 20944,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
-			"growthBytes": 47972,
+			"growthBytes": 38768,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
-			"growthBytes": 48859,
+			"growthBytes": 39105,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
-			"growthBytes": 35443,
+			"growthBytes": 26212,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/members.tsx?tsr-split=component",
-			"growthBytes": 26742,
+			"growthBytes": 17237,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId.tsx?tsr-split=component",
-			"growthBytes": 27062,
+			"growthBytes": 17338,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/onboarding.tsx?tsr-split=component",
-			"growthBytes": 26743,
+			"growthBytes": 19309,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
+			"growthBytes": 28517,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/index.tsx?tsr-split=component",
-			"growthBytes": 13319,
+			"growthBytes": 1889,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/review.tsx?tsr-split=component",
-			"growthBytes": 27634,
+			"growthBytes": 20087,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews_.$reviewId.report.tsx?tsr-split=component",
-			"growthBytes": 24484,
+			"growthBytes": 35671,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews.tsx?tsr-split=component",
-			"growthBytes": 26036,
+			"growthBytes": 32761,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
-			"growthBytes": 28072,
+			"growthBytes": 20245,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/index.tsx?tsr-split=component",
-			"growthBytes": 25413,
+			"growthBytes": 33121,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
-			"growthBytes": 26756,
+			"growthBytes": 20196,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
-			"growthBytes": 22299,
+			"growthBytes": 29357,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
-			"growthBytes": 23642,
+			"growthBytes": 15691,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
-			"growthBytes": 27476,
+			"growthBytes": 19711,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/teams.tsx?tsr-split=component",
-			"growthBytes": 28109,
+			"growthBytes": 19783,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/conversation.tsx?tsr-split=component",
-			"growthBytes": 35709,
+			"growthBytes": 32984,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
-			"growthBytes": 35504,
+			"growthBytes": 34837,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
-		},
-		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/feedback.$itemId.tsx?tsr-split=component",
-			"growthBytes": 31481,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/my-reviews.tsx?tsr-split=component",
-			"growthBytes": 26774,
+			"growthBytes": 17927,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/onboarding.tsx?tsr-split=component",
-			"growthBytes": 27709,
+			"growthBytes": 19293,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/people_.$personId.tsx?tsr-split=component",
+			"growthBytes": 217174,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/people.tsx?tsr-split=component",
-			"growthBytes": 25543,
+			"growthBytes": 15959,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practices_.$practiceSlug.tsx?tsr-split=component",
+			"growthBytes": 33197,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/reviews.$reviewId.tsx?tsr-split=component",
+			"growthBytes": 299927,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/route.tsx?tsr-split=component",
+			"growthBytes": 14554,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
+			"growthBytes": 303446,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/github.tsx?tsr-split=component",
-			"growthBytes": 19749,
+			"growthBytes": 5201,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
-			"growthBytes": 2141,
+			"growthBytes": 2159,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "The GitLab setup page shares the group and project picker with Integrations. It sends the selected group path so an admin can distinguish groups on the same server."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/index.tsx?tsr-split=component",
-			"growthBytes": 18132,
+			"growthBytes": 4006,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
+		},
+		{
+			"load": "src/routes/-CommandPaletteContainer.tsx",
+			"growthBytes": 17655,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/-GetStartedContainer.tsx",
-			"growthBytes": 28215,
+			"growthBytes": 19917,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/-GlobalConversationPanel.tsx",
-			"growthBytes": 35739,
+			"growthBytes": 33024,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
-		},
-		{
-			"load": "src/routes/about.tsx?tsr-split=component",
-			"growthBytes": 12190,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/example.tsx?tsr-split=component",
-			"growthBytes": 35292,
+			"growthBytes": 34623,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/index.tsx?tsr-split=component",
-			"growthBytes": 13095,
+			"growthBytes": 1824,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 25688,
+			"growthBytes": 33562,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8396",
-			"reason": "Mixed work lists use the connected tools’ marks and states to distinguish the same number on different servers. The browser loads citation details when a reader opens them."
+			"reason": "Navigation checks item and person addresses before opening each view. Work loads provider details, review evidence and activity charts only when a reader opens them."
 		}
 	]
 }

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
@@ -40,7 +39,6 @@ public class WorkspaceQueryService implements PublicActivity {
     private final ModelLinkHosts linkHosts;
     private final PublicActivityPolicy publicActivityPolicy;
     private final WorkspaceAddress addresses;
-    private final GitProviderRegistry actors;
     private final AccountIdentityQuery identities;
     private final IdentityProviderLookup providers;
 
@@ -52,10 +50,8 @@ public class WorkspaceQueryService implements PublicActivity {
             ModelLinkHosts linkHosts,
             PublicActivityPolicy publicActivityPolicy,
             WorkspaceAddress addresses,
-            GitProviderRegistry actors,
             AccountIdentityQuery identities,
             IdentityProviderLookup providers) {
-        this.actors = actors;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.accounts = accounts;
@@ -85,9 +81,8 @@ public class WorkspaceQueryService implements PublicActivity {
     }
 
     private List<String> ownActivitySources(List<ConnectedProvider.Provider> sources) {
-        var ids = CurrentScmIdentityHolder.getAccountActorIds();
-        if (sources.isEmpty() || ids.isEmpty()) return List.of();
-        var members = actors.actors(ids).values();
+        var members = CurrentScmIdentityHolder.getAccountActors().values();
+        if (sources.isEmpty() || members.isEmpty()) return List.of();
         return sources.stream()
                 .filter(source -> members.stream().filter(source::matches).count() == 1)
                 .map(source -> Long.toString(source.connectionId()))

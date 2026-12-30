@@ -4,6 +4,7 @@ import {
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
+	type ItemParts,
 	type NativeState,
 } from "@/integrations/define-integration";
 import {
@@ -22,7 +23,8 @@ import {
 	Trash,
 } from "@/integrations/outline/foundations/glyphs";
 import { isAvailableReference } from "@/lib/item-reference";
-import { adapter as integration } from "./integration";
+import { passageUnder } from "./components/passages";
+import { adapter as integration, activityNouns } from "./integration";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
 const activities = new Map<string, NativeActivity>([
@@ -31,14 +33,11 @@ const activities = new Map<string, NativeActivity>([
 		{
 			label: "Published",
 			icon: Publish,
-			noun: { one: "document publication", many: "document publications" },
+			noun: activityNouns.PUBLISHED,
 			decisive: true,
 		},
 	],
-	[
-		"REVISED",
-		{ label: "Revised", icon: Edit, noun: { one: "revision", many: "revisions" }, decisive: false },
-	],
+	["REVISED", { label: "Revised", icon: Edit, noun: activityNouns.REVISED, decisive: false }],
 ]);
 
 const kinds = new Map<string, Glyph>([
@@ -71,25 +70,50 @@ export const documentStates = {
 
 const states = new Map<string, NativeState>(Object.entries(documentStates));
 
-const WorkContent = lazy(async () => {
+const WorkPage = lazy(async () => {
+	const page = await import("./components/WorkPage");
+	return { default: page.WorkPage };
+});
+
+const DocumentPassage = lazy(async () => {
 	const content = await import("./components/WorkContent");
-	return { default: content.WorkContent };
+	return { default: content.DocumentPassage };
+});
+
+const DocumentRevisions = lazy(async () => {
+	const content = await import("./components/WorkContent");
+	return { default: content.DocumentRevisions };
 });
 
 export const adapter = {
-	workDetail({ outline, revision, item }, level) {
+	sourceSummary: lazy(async () => {
+		const { SourceSummary } = await import("./components/SourceSummary");
+		return { default: SourceSummary };
+	}),
+	workDetail({ outline, item }, level) {
 		if (!outline || !isAvailableReference(item.reference)) {
 			return;
 		}
-		const detail = outline.revision === revision ? { ...outline, revision: undefined } : outline;
+		const { origin } = item.reference;
+		const revisions = outline.revisions.filter(
+			({ author }) =>
+				isAvailableReference(author) &&
+				author.origin.sourceKey === origin.sourceKey &&
+				author.origin.provider === origin.provider,
+		);
 		return {
-			content: createElement(WorkContent, {
-				detail,
-				level,
-				place: item.reference.place,
-				origin: item.reference.origin,
-				itemId: item.id,
-			}),
+			historyDetails:
+				revisions.length > 0
+					? createElement(DocumentRevisions, { revisions, level, itemId: item.id })
+					: undefined,
+			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: outline }),
+			// `passage:<heading>` is one heading and the text under it.
+			renderPart(anchor: string, parts: ItemParts) {
+				const blocks = anchor.startsWith("passage:")
+					? passageUnder(outline.text ?? "", anchor.slice("passage:".length))
+					: undefined;
+				return blocks && createElement(DocumentPassage, { blocks, level: parts.level });
+			},
 		};
 	},
 	...integration,

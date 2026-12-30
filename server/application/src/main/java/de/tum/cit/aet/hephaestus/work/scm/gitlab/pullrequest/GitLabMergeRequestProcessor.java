@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ListedItems;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.WorkActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -79,6 +80,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
     private final DeletedItems deletedItems;
+    private final WorkActors actors;
 
     public GitLabMergeRequestProcessor(
             GitLabUserService gitLabUserService,
@@ -91,7 +93,8 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             LabelRepository labelRepository,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity,
-            DeletedItems deletedItems) {
+            DeletedItems deletedItems,
+            WorkActors actors) {
         super(gitLabUserService, userRepository, labelRepository);
         this.pullRequestRepository = pullRequestRepository;
         this.writer = writer;
@@ -101,6 +104,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
         this.eventPublisher = eventPublisher;
         this.identity = identity;
         this.deletedItems = deletedItems;
+        this.actors = actors;
     }
 
     /**
@@ -279,7 +283,23 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     @Nullable
     public PullRequest process(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
-        return processed == null ? null : processed.pr();
+        if (processed == null) return null;
+        recordReviewRequests(event, processed.pr(), context);
+        return processed.pr();
+    }
+
+    /** GitLab dates a request only by the merge request's own update. */
+    private void recordReviewRequests(GitLabMergeRequestEventDTO event, PullRequest pr, ProcessingContext context) {
+        var asked = event.askedReviewers();
+        var attrs = event.objectAttributes();
+        Instant at = attrs == null ? null : parseGitLabTimestamp(attrs.updatedAt());
+        if (asked.isEmpty() || at == null) return;
+        Long providerId = Objects.requireNonNull(context.providerId());
+        User by = event.user() == null ? null : findOrCreateUser(event.user(), providerId);
+        for (var reviewer : asked) {
+            User user = findOrCreateUser(reviewer, providerId);
+            if (user != null) actors.requestedPerson(pr.getId(), user.getId(), at, by == null ? null : by.getId());
+        }
     }
 
     /**
@@ -473,6 +493,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
     public PullRequest processClosed(GitLabMergeRequestEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
         PullRequest pr = processed == null ? null : processed.pr();
+        if (pr != null) recordCloser(event, pr, context);
         // A sync that stored this close first recorded it under the same identity, so this adds nothing then.
         if (pr != null && pr.getState() == Issue.State.CLOSED) {
             eventPublisher.publishEvent(new ScmDomainEvent.PullRequestClosed(
@@ -480,6 +501,15 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             log.debug("Closed merge request: prId={}", pr.getId());
         }
         return pr;
+    }
+
+    /** The user of a close webhook closed the work. No GitLab sync read names them. */
+    private void recordCloser(GitLabMergeRequestEventDTO event, Issue work, ProcessingContext context) {
+        var attrs = event.objectAttributes();
+        if (attrs == null || attrs.isSystemInitiated() || event.user() == null) return;
+        Instant at = parseGitLabTimestamp(attrs.closedAt());
+        User by = at == null ? null : findOrCreateUser(event.user(), Objects.requireNonNull(context.providerId()));
+        if (at != null && by != null) actors.closed(work.getId(), at, by.getId());
     }
 
     @Transactional

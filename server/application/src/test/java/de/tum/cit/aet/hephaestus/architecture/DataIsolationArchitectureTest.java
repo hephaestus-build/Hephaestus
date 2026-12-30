@@ -76,6 +76,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Through Workspace.organizationId (JOIN)
             "Repository",
             "Team",
+            "TeamInheritedMember",
             "TeamMembership",
             // Practice catalog entities
             "Practice", // has direct Workspace field

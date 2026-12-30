@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
@@ -408,15 +409,20 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     /** A connection from before the ID was stored gets it while it works, so a reconnect finds it after a rename. */
     @Test
     void shouldRecordTheAccountOfATokenConnectionOnce() {
-        long connectionId = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT id FROM connection WHERE workspace_id = ?", Long.class, workspaceId));
-        var connection = connections.findById(connectionId).orElseThrow();
-        connection.setConfig(new GitHubPatConfig(null));
-        connections.saveAndFlush(connection);
+        var tokenWorkspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("token-" + UUID.randomUUID()));
+        long connectionId = context.getBean(ConnectionProvisioning.class)
+                .withToken(
+                        tokenWorkspace.getId(),
+                        new GitHubPatConfig(null),
+                        "acme",
+                        "token",
+                        "connect-" + tokenWorkspace.getId());
+        assertThat(connections.findById(connectionId).orElseThrow().getRoot()).isNull();
         var accounts = context.getBean(GitHubTokenAccounts.class);
 
-        accounts.recordAccount(workspaceId, connectionId, 42L, "acme");
-        accounts.recordAccount(workspaceId, connectionId, 43L, "another");
+        accounts.recordAccount(tokenWorkspace.getId(), connectionId, 42L, "acme");
+        accounts.recordAccount(tokenWorkspace.getId(), connectionId, 43L, "another");
         var root = connections.findById(connectionId).orElseThrow().getRoot();
         assertThat(root).isNotNull();
         assertThat(root.nativeId()).isEqualTo(42L);

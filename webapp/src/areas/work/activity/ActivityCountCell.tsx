@@ -51,7 +51,7 @@ export function ActivityCountCell({ category, counts }: ActivityCountCellProps) 
 					)}
 				>
 					{part.count > 0 && (
-						<CountChip icon={part.icon} tone={part.tone} phrase={part.phrase}>
+						<CountChip icon={part.icon} ink={part.ink} tone={part.tone} phrase={part.phrase}>
 							<span aria-hidden className="font-medium tabular-nums">
 								{formatNumber(part.count)}
 							</span>
@@ -83,6 +83,7 @@ interface Part {
 	key: string;
 	count: number;
 	icon: Glyph;
+	ink?: string;
 	tone: ActivityTone;
 	phrase: string;
 }
@@ -93,6 +94,7 @@ function kindPart(kind: ActivityKind, total: number, grammar: ActivityGrammar): 
 		key: kind,
 		count: total,
 		icon: def.icon,
+		ink: def.ink,
 		tone: def.tone,
 		phrase: capitalise(countPhrase(kind, total, grammar)),
 	};

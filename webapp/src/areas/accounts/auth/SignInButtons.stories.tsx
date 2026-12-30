@@ -6,6 +6,7 @@ import { SignInButtons } from "./SignInButtons";
 const meta = preview.meta({
 	component: SignInButtons,
 	args: {
+		passkey: { status: "ready", onSignIn: fn() },
 		onSignIn: fn(),
 		onDevSignIn: fn(async () => undefined),
 		options: {
@@ -111,12 +112,13 @@ export const Loading = meta.story({
 	},
 });
 
-/** An instance with no configured provider must not offer a button that cannot sign anyone in. */
+/** A connected provider may be unavailable while a registered passkey still works. */
 export const Empty = meta.story({
 	args: { options: { status: "ready", providers: [] } },
 	play: async () => {
-		await screen.findByText(/No sign-in options available/u);
-		await expect(screen.queryByRole("button")).toBeNull();
+		await expect(
+			await screen.findByRole("button", { name: "Sign in with a passkey" }),
+		).toBeEnabled();
 	},
 });
 
@@ -126,6 +128,7 @@ export const DiscoveryFailed = meta.story({
 		if (args.options.status !== "error") {
 			throw new Error("story misconfigured");
 		}
+		await expect(screen.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
 		await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
 		await expect(args.options.onRetry).toHaveBeenCalled();
 		await expect(screen.queryByRole("button", { name: /continue with/iu })).toBeNull();
@@ -191,5 +194,58 @@ export const SingleSignOn = meta.story({
 				"Already use Hephaestus? Sign in as before, then connect School Login in Settings.",
 			),
 		).toBeVisible();
+	},
+});
+
+export const PasskeysUnsupported = meta.story({
+	args: { passkey: { status: "unsupported" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This browser doesn’t support passkeys.")).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
+	},
+});
+
+export const PasskeyPending = meta.story({
+	args: { passkey: { status: "pending", onSignIn: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Signing in…" })).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+	},
+});
+
+/** The route also returns to this state after a canceled browser prompt. */
+export const PasskeyReady = meta.story({
+	play: async ({ args, canvas }) => {
+		if (args.passkey.status !== "ready") {
+			throw new Error("Expected a ready passkey");
+		}
+		const button = canvas.getByRole("button", { name: "Sign in with a passkey" });
+		await userEvent.click(button);
+		await expect(args.passkey.onSignIn).toHaveBeenCalledOnce();
+		await expect(canvas.getByRole("alert")).toBeEmptyDOMElement();
+		await expect(button).toBeEnabled();
+	},
+});
+
+export const PasskeyRefused = meta.story({
+	args: { passkey: { status: "refused", onSignIn: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Couldn’t sign in with a passkey")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Continue with GitHub" })).toBeEnabled();
+	},
+});
+
+export const PasskeyConnectionFailed = meta.story({
+	args: { passkey: { status: "unavailable", onSignIn: fn() } },
+	play: async ({ args, canvas }) => {
+		if (args.passkey.status !== "unavailable") {
+			throw new Error("Expected a connection failure");
+		}
+		await expect(canvas.getByText("Couldn’t reach Hephaestus")).toBeVisible();
+		await expect(canvas.getByText("Check your connection, then reload the page.")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Sign in with a passkey" }));
+		await expect(args.passkey.onSignIn).toHaveBeenCalledOnce();
 	},
 });

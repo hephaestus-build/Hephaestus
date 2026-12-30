@@ -770,13 +770,13 @@ describe("GitLab workspace wizard: groups to choose from", () => {
 
 		await user.click(screen.getByRole("button", { name: "Previous page" }));
 		await screen.findByRole("radio", { name: /Hephaestus/u });
-		screen.getByText("Selected: ls1intum/zeta");
+		expect(screen.getByText("Selected:").textContent).toBe("Selected: GitLab ls1intum/zeta");
 		await user.type(screen.getByRole("searchbox", { name: "Search groups" }), "arte{Enter}");
 		await waitFor(() => {
 			expect(screen.queryByRole("radio", { name: /Hephaestus/u })).toBeNull();
 		});
 		await screen.findByRole("radio", { name: /Artemis/u });
-		screen.getByText("Selected: ls1intum/zeta");
+		expect(screen.getByText("Selected:").textContent).toBe("Selected: GitLab ls1intum/zeta");
 
 		await user.click(screen.getByRole("button", { name: "Next" }));
 		await user.click(
@@ -874,7 +874,7 @@ describe("GitLab workspace wizard: groups to choose from", () => {
 		await user.click(screen.getByRole("button", { name: "Next page" }));
 
 		await screen.findByText(detail);
-		screen.getByText("Selected: ls1intum/artemis");
+		expect(screen.getByText("Selected:").textContent).toBe("Selected: GitLab ls1intum/artemis");
 		await user.click(screen.getByRole("button", { name: "Retry" }));
 		await screen.findByRole("radio", { name: /Zeta/u });
 		screen.getByText("Page 2");

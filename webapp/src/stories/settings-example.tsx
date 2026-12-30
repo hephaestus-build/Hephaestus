@@ -77,6 +77,7 @@ const PANES = {
 						providerType: "GITHUB",
 						use: "SIGN_IN",
 						reference: ada.reference,
+						canDisconnect: false,
 						subject: "583231",
 						username: ada.login,
 						displayName: ada.reference.title ?? ada.login,

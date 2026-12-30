@@ -589,11 +589,13 @@ export {
 export { getOwnResultOptions, getOwnResultQueryKey } from "./react-query/getOwnResult.gen.js";
 export { getOwnReviewOptions, getOwnReviewQueryKey } from "./react-query/getOwnReview.gen.js";
 export { getPasskeyRegistrationOptionsMutation } from "./react-query/getPasskeyRegistrationOptions.gen.js";
+export { getPasskeySignInOptionsMutation } from "./react-query/getPasskeySignInOptions.gen.js";
 export {
 	getPasskeyStatusOptions,
 	getPasskeyStatusQueryKey,
 } from "./react-query/getPasskeyStatus.gen.js";
 export { getPasskeyVerificationOptionsMutation } from "./react-query/getPasskeyVerificationOptions.gen.js";
+export { getPersonOptions, getPersonQueryKey } from "./react-query/getPerson.gen.js";
 export {
 	getPersonalAiReadinessOptions,
 	getPersonalAiReadinessQueryKey,
@@ -765,12 +767,17 @@ export {
 } from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
+export { getWorkPlacesOptions, getWorkPlacesQueryKey } from "./react-query/getWorkPlaces.gen.js";
 export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
 	getWorkspaceJoinLinkOptions,
 	getWorkspaceJoinLinkQueryKey,
 } from "./react-query/getWorkspaceJoinLink.gen.js";
+export {
+	getWorkspaceMembershipOptions,
+	getWorkspaceMembershipQueryKey,
+} from "./react-query/getWorkspaceMembership.gen.js";
 export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
@@ -974,6 +981,12 @@ export {
 	listOwnReviewsOptions,
 	listOwnReviewsQueryKey,
 } from "./react-query/listOwnReviews.gen.js";
+export {
+	listPeopleInfiniteOptions,
+	listPeopleInfiniteQueryKey,
+	listPeopleOptions,
+	listPeopleQueryKey,
+} from "./react-query/listPeople.gen.js";
 export {
 	listPersonDataDeliveriesOptions,
 	listPersonDataDeliveriesQueryKey,
@@ -1227,6 +1240,7 @@ export { setPracticeCaseExpectedMutation } from "./react-query/setPracticeCaseEx
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
 export { setPracticeStateMutation } from "./react-query/setPracticeState.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";
+export { signInWithPasskeyMutation } from "./react-query/signInWithPasskey.gen.js";
 export { startPracticeComparisonMutation } from "./react-query/startPracticeComparison.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";
 export { startTaskMutation } from "./react-query/startTask.gen.js";

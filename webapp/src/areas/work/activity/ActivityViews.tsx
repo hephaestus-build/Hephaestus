@@ -2,12 +2,12 @@ import { type ReactNode, useId } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { periodLabel, type ActivityPeriod } from "./activity-period";
-import type { WorkSearch } from "./activity-search";
+import type { ActivityList } from "./activity-search";
 import { ActivityPeriodPicker, type ActivityPeriodPickerProps } from "./ActivityPeriodPicker";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
 import { workLogCopy } from "./PersonActivitySections";
 
-interface ActivityViewsProps<View extends WorkSearch["list"]> extends ActivityPeriodPickerProps {
+interface ActivityViewsProps<View extends ActivityList> extends ActivityPeriodPickerProps {
 	view: View;
 	onViewChange: (view: View) => void;
 	itemsOnly: boolean;
@@ -17,7 +17,7 @@ interface ActivityViewsProps<View extends WorkSearch["list"]> extends ActivityPe
 	children: ReactNode;
 }
 
-export function ActivityViews<View extends WorkSearch["list"]>({
+export function ActivityViews<View extends ActivityList>({
 	view,
 	onViewChange,
 	itemsOnly,
@@ -44,16 +44,7 @@ export function ActivityViews<View extends WorkSearch["list"]>({
 		>
 			<div className="@container/activity flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
-					<TabsList aria-label={personal ? "Your work" : "Work of the workspace"}>
-						<TabsTrigger value="timeline">By item</TabsTrigger>
-						<TabsTrigger value="trends">Trends</TabsTrigger>
-						{!itemsOnly &&
-							(personal ? (
-								<TabsTrigger value="open">Open work</TabsTrigger>
-							) : (
-								<TabsTrigger value="people">People</TabsTrigger>
-							))}
-					</TabsList>
+					<ActivityTabs personal={personal} itemsOnly={itemsOnly} />
 					{filters}
 				</div>
 				{view !== "open" && (
@@ -84,5 +75,22 @@ export function ActivityPeriodSection({
 			</h2>
 			{children}
 		</section>
+	);
+}
+
+export function ActivityTabs({
+	personal = false,
+	itemsOnly = false,
+}: {
+	personal?: boolean;
+	itemsOnly?: boolean;
+}) {
+	return (
+		<TabsList aria-label={personal ? "Your work" : "Work of the workspace"}>
+			{!itemsOnly && !personal && <TabsTrigger value="people">People</TabsTrigger>}
+			<TabsTrigger value="timeline">{personal ? "By item" : "Items"}</TabsTrigger>
+			<TabsTrigger value="trends">Trends</TabsTrigger>
+			{!itemsOnly && personal && <TabsTrigger value="open">Open work</TabsTrigger>}
+		</TabsList>
 	);
 }
