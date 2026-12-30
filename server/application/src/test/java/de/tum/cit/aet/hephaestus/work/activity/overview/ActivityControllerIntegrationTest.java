@@ -96,6 +96,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -1787,8 +1788,20 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     -1L,
                     monday.minusSeconds(1));
             for (int i = 1; i <= 21; i++) {
-                record(ada, ActivityEventType.REVIEW_COMMENT_CREATED, ActivityTargetType.REVIEW_COMMENT, -i, monday);
+                record(
+                        ada,
+                        ActivityEventType.REVIEW_COMMENT_CREATED,
+                        ActivityTargetType.REVIEW_COMMENT,
+                        inlineComment(pr, review, ada),
+                        monday);
             }
+            var pending = review(pr, ada, PullRequestReview.State.PENDING);
+            record(
+                    ada,
+                    ActivityEventType.REVIEW_COMMENT_CREATED,
+                    ActivityTargetType.REVIEW_COMMENT,
+                    inlineComment(pr, pending, ada),
+                    monday);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2L, monday);
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
             everyMemberReads();
@@ -2344,7 +2357,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         var imports = new HashSet<ActivityScope.Import>();
         for (var row : repositoryRepository.findMonitoredRepositories(workspace.getId())) {
             imports.add(new ActivityScope.Import(
-                    row.getMonitorId(), row.getConnectionId(), row.getProviderId(), row.getId()));
+                    row.getMonitorId(), row.getConnectionId(), row.getProviderId(), row.getId(), Feature.ALL, false));
         }
         return new ActivityScope(workspace.getId(), Set.of(), Set.of(), imports);
     }
@@ -4305,7 +4318,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 zoe,
                 ActivityEventType.REVIEW_COMMENT_CREATED,
                 ActivityTargetType.REVIEW_COMMENT,
-                -161L,
+                inlineComment(adasWork, zoesComments, zoe),
                 DAY.plus(Duration.ofDays(6)),
                 repository);
         record(
@@ -4474,7 +4487,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository.setPrivate(true);
         repository.setDefaultBranch("main");
-        repository = repositoryRepository.save(repository);
+        repository = repositoryRepository.saveAndFlush(repository);
+        if (provider.getType() == IdentityProviderType.GITLAB)
+            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, Objects.requireNonNull(repository.getId()));
         if (monitor) {
             RepositoryToMonitor monitorRow = new RepositoryToMonitor();
             monitorRow.setNativeId(repository.getNativeId());
@@ -4521,6 +4536,28 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         review.setSubmittedAt(submittedAt);
         review.setHtmlUrl(pullRequest.getHtmlUrl() + "#review-" + review.getNativeId());
         return reviewRepository.save(review);
+    }
+
+    private long inlineComment(PullRequest pull, PullRequestReview review, User actor) {
+        reviewRepository.flush();
+        long thread = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO pull_request_review_thread(native_id, provider_id, pull_request_id, state)
+                VALUES (?,?,?,'UNRESOLVED') RETURNING id
+                """, Long.class, nativeIds.incrementAndGet(), pull.getProviderId(), pull.getId()));
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,review_id,thread_id,
+                    author_id,created_at,line,original_line,path,body,html_url)
+                VALUES (?,?,?,?,?,?,now(),1,1,'file.java','Comment','https://example.com/comment') RETURNING id
+                """,
+                Long.class,
+                nativeIds.incrementAndGet(),
+                pull.getProviderId(),
+                pull.getId(),
+                review.getId(),
+                thread,
+                actor.getId()));
     }
 
     private IssueComment comment(Issue on, User author) {

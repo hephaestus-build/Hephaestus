@@ -192,6 +192,14 @@ public final class WorkspaceTestFixtures {
                         """, (row, index) -> row.getLong(1), workspaceId, excluded), Duration.ZERO);
     }
 
+    /** A project whose latest sync observed all three GitLab features enabled. */
+    public static void enabledGitLabFeatures(JdbcTemplate jdbc, long repositoryId) {
+        jdbc.update("""
+                UPDATE repository SET issues_access = 'ENABLED', merge_requests_access = 'ENABLED',
+                    repository_access = 'ENABLED', feature_access_read_at = statement_timestamp() WHERE id = ?
+                """, repositoryId);
+    }
+
     /**
      * Records a complete collaborator listing of one repository, as a sync stores it for every monitor: it ended {@code age} ago, it
      * replaced every stored collaborator, and it named exactly {@code roles}, by mirrored user id.

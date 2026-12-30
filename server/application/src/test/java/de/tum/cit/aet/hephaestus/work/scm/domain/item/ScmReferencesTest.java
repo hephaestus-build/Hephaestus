@@ -202,9 +202,9 @@ class ScmReferencesTest extends BaseUnitTest {
         when(row.getPath()).thenReturn("group/project");
         when(row.getKind()).thenReturn(ScmItemEvents.REPOSITORY.value());
         when(queries.references(4L, List.of(41L), ScmItemAccess.KINDS)).thenReturn(List.of(row));
-        when(access.confirmedByConnection(4L, 1L))
-                .thenReturn(Map.of(8L, Set.of(51L)))
-                .thenReturn(Map.of(9L, Set.of(51L)));
+        when(access.features(4L, 1L))
+                .thenReturn(Map.of(new RepositoryReadAccess.Source(8, 51), RepositoryReadAccess.Feature.ALL))
+                .thenReturn(Map.of(new RepositoryReadAccess.Source(9, 51), RepositoryReadAccess.Feature.ALL));
         var item = new ItemRef(4L, 41L, ScmItemEvents.REPOSITORY, 51L, null, null, 9L, "GITHUB");
         assertThat(source.preview(4L, 1L, List.of(item))).isEmpty();
         var reference = (Visible)
@@ -233,10 +233,10 @@ class ScmReferencesTest extends BaseUnitTest {
                 })
                 .toList();
         when(queries.references(4L, ids, ScmItemAccess.KINDS)).thenReturn(rows);
-        when(access.confirmedByConnection(4L, 51L)).thenReturn(Map.of());
+        when(access.features(4L, 51L)).thenReturn(Map.of());
         assertThat(source.references(4L, 51L, items)).isEmpty();
         verify(queries).references(4L, ids, ScmItemAccess.KINDS);
-        verify(access).confirmedByConnection(4L, 51L);
+        verify(access).features(4L, 51L);
         verify(connections).providerIds(4L);
         verify(providers).requireByIds(Set.of(7L));
     }

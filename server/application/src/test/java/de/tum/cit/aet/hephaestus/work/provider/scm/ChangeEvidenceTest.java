@@ -97,7 +97,8 @@ class ChangeEvidenceTest {
 
     @BeforeEach
     void authorize() {
-        when(access.proof(1, 7, 5, 8)).thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
+        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any()))
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
         when(page.onConnection(7L)).thenReturn(page);
         when(references.page(1)).thenReturn(page);
         when(page.repository(6, 5, "repo", null)).thenReturn(place);
@@ -141,7 +142,7 @@ class ChangeEvidenceTest {
     @Test
     void shouldRejectMissingRepositoryProofAndAmbiguousPlace() {
         work("NONE", HEAD);
-        when(access.proof(1, 7, 5, 8))
+        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any()))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "7")));
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
@@ -153,8 +154,9 @@ class ChangeEvidenceTest {
     @Test
     void shouldNotBorrowProofFromAnotherImport() {
         work("NONE", HEAD);
-        when(access.proof(1, 7, 5, 8)).thenReturn(Optional.empty());
-        when(access.proof(1, 9, 5, 8)).thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "9")));
+        when(access.proof(eq(1L), eq(7L), eq(5L), eq(8L), any())).thenReturn(Optional.empty());
+        when(access.proof(eq(1L), eq(9L), eq(5L), eq(8L), any()))
+                .thenReturn(Optional.of(new RepositoryReadAccess.Grant(Instant.MAX, "9")));
         when(access.confirmedForAll(eq(1L), eq(List.of(5L)), any())).thenReturn(Set.of(5L));
         assertThat(evidence.read(header)).isEqualTo(EvidencePiece.UNAVAILABLE);
         verifyNoInteractions(references, comments, diffs);

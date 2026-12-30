@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWeekDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Clock;
 import java.time.Instant;
@@ -87,11 +89,10 @@ public class ActivityPeopleService {
 
     ActivityFilters memberFilters(long workspace, ScmReferences.Page source) {
         var grants = SecurityUtils.getCurrentAccountId()
-                .map(account -> access.confirmedByConnection(workspace, account))
+                .map(account -> access.features(workspace, account))
                 .orElseGet(Map::of);
         var rows = queries.findRepositories(workspace).stream()
-                .filter(row ->
-                        grants.getOrDefault(row.getConnectionId(), Set.of()).contains(row.getId()))
+                .filter(row -> grants.containsKey(new Source(row.getConnectionId(), row.getId())))
                 .toList();
         var teams = rows.stream()
                 .map(ActivityPeopleQueryRepository.RepositoryRow::getOrganizationId)
@@ -116,11 +117,13 @@ public class ActivityPeopleService {
                         .map(team -> new ActivityTeamDTO(
                                 team.id(), ActivityFilters.selector(team), team.reference(), team.parentId()))
                         .toList();
-        return new ActivityFilters(workspace, repositories(source, rows), offered);
+        return new ActivityFilters(workspace, repositories(source, rows, grants), offered);
     }
 
     private static List<ActivityFilters.Repository> repositories(
-            ScmReferences.Page page, List<ActivityPeopleQueryRepository.RepositoryRow> rows) {
+            ScmReferences.Page page,
+            List<ActivityPeopleQueryRepository.RepositoryRow> rows,
+            Map<Source, Set<Feature>> grants) {
         var result = new ArrayList<ActivityFilters.Repository>();
         for (var row : rows) {
             var reference =
@@ -128,7 +131,12 @@ public class ActivityPeopleService {
             if (!(reference instanceof ProviderReference.Visible visible)) continue;
             result.add(new ActivityFilters.Repository(
                     new ActivityScope.Import(
-                            row.getMonitorId(), row.getConnectionId(), row.getProviderId(), row.getId()),
+                            row.getMonitorId(),
+                            row.getConnectionId(),
+                            row.getProviderId(),
+                            row.getId(),
+                            grants.getOrDefault(new Source(row.getConnectionId(), row.getId()), Set.of()),
+                            "GITLAB".equals(visible.origin().provider())),
                     "source:" + visible.origin().sourceKey(),
                     row.getPathCount() > 1,
                     new ActivityRepositoryDTO(row.getId(), row.getKey(), visible)));

@@ -70,6 +70,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConn
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentState;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewState;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewThread;
@@ -1756,6 +1757,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
     private static GHPullRequestReviewComment comment(String id, long databaseId, String path) {
         var comment = new GHPullRequestReviewComment();
+        comment.setState(GHPullRequestReviewCommentState.SUBMITTED);
         comment.setId(id);
         comment.setFullDatabaseId(BigInteger.valueOf(databaseId));
         comment.setBody("Please change this " + id);

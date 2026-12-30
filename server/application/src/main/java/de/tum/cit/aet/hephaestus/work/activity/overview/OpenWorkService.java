@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -74,12 +76,13 @@ public class OpenWorkService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpenWorkDTO openWork(
             long workspaceId, @Nullable Long currentActor, long accountId, @Nullable String source) {
-        var grants = access.confirmedByConnection(workspaceId, accountId);
+        var grants = access.features(workspaceId, accountId);
+        var connections = grants.keySet().stream().map(Source::connectionId).collect(Collectors.toSet());
         var providersByConnection = sources.providerIds(workspaceId);
         long userId;
         long connectionId;
         if (source != null) {
-            connectionId = grants.keySet().stream()
+            connectionId = connections.stream()
                     .filter(id -> id.toString().equals(source) && providersByConnection.containsKey(id))
                     .findFirst()
                     .orElseThrow(() -> new EntityNotFoundException("Repository", source));
@@ -87,7 +90,7 @@ public class OpenWorkService {
         } else {
             userId = Objects.requireNonNull(currentActor);
             long providerId = scopes.providerOf(userId);
-            var connection = grants.keySet().stream()
+            var connection = connections.stream()
                     .filter(id -> Objects.equals(providersByConnection.get(id), providerId))
                     .min(Comparator.comparing(Object::toString));
             if (connection.isEmpty()) {
@@ -96,13 +99,27 @@ public class OpenWorkService {
             }
             connectionId = connection.orElseThrow();
         }
-        var repositoryIds = Objects.requireNonNull(grants.get(connectionId));
+        var requests = repositories(grants, connectionId, Feature.CHANGES);
+        var issues = repositories(grants, connectionId, Feature.ISSUES);
         var page = references.page(workspaceId).onConnection(connectionId);
-        return read(workspaceId, connectionId, repositoryIds, userId, page);
+        return read(workspaceId, connectionId, requests, issues, userId, page);
+    }
+
+    private static Set<Long> repositories(Map<Source, Set<Feature>> grants, long connectionId, Feature feature) {
+        return grants.entrySet().stream()
+                .filter(entry -> entry.getKey().connectionId() == connectionId
+                        && entry.getValue().contains(feature))
+                .map(entry -> entry.getKey().repositoryId())
+                .collect(Collectors.toSet());
     }
 
     OpenWorkDTO read(
-            long workspaceId, long connectionId, Set<Long> repositoryIds, long userId, ScmReferences.Page page) {
+            long workspaceId,
+            long connectionId,
+            Set<Long> repositoryIds,
+            Set<Long> issues,
+            long userId,
+            ScmReferences.Page page) {
         Pageable first = PageRequest.ofSize(LIMIT);
         Set<Long> teamIds = scopes.memberTeams(workspaceId, connectionId, userId).stream()
                 .map(Team::getId)
@@ -127,7 +144,7 @@ public class OpenWorkService {
                 list(page, pullRequests, reviewers, Map.of()),
                 list(
                         page,
-                        workItems.findAssignedIssues(workspaceId, connectionId, repositoryIds, userId, first),
+                        workItems.findAssignedIssues(workspaceId, connectionId, issues, userId, first),
                         Map.of(),
                         Map.of()));
     }

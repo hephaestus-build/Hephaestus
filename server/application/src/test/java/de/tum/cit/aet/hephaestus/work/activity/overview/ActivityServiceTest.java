@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.time.Clock;
 import java.time.Instant;
@@ -87,7 +88,8 @@ class ActivityServiceTest extends BaseUnitTest {
                 mock(ActivityPeopleQueryRepository.class),
                 Clock.systemUTC());
 
-        var selected = new ActivityScope(1L, Set.of(), Set.of(), Set.of(new ActivityScope.Import(7, 8, 3, 2)));
+        var selected = new ActivityScope(
+                1L, Set.of(), Set.of(), Set.of(new ActivityScope.Import(7, 8, 3, 2, Feature.ALL, false)));
         var filters = mock(ActivityFilters.class);
         when(people.filters(1L)).thenReturn(filters);
         when(people.selected(filters, null, Set.of())).thenReturn(selected);

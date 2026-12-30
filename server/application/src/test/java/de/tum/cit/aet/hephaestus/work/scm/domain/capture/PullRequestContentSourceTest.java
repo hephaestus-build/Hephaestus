@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -139,7 +140,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 .when(pullRequestRepository.findById(456L))
                 .thenAnswer(invocation -> Optional.ofNullable(mirroredPullRequest));
         lenient()
-                .when(reviewCommentRepository.findRecentWithContextByPullRequestId(eq(456L), any()))
+                .when(reviewCommentRepository.findRecentWithContextByPullRequestId(eq(456L), anyBoolean(), any()))
                 .thenAnswer(invocation -> mirroredComments);
         provider = new PullRequestContentSource(
                 objectMapper,
@@ -157,7 +158,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     @Test
     void shouldOnlyReadTheBoundedInlinePageWhenOpeningDiscussionEvidence() {
         provider.commentsForRead(456L, IntegrationKind.GITHUB, author -> false);
-        verify(reviewCommentRepository).findRecentWithContextByPullRequestId(456L, Pageable.ofSize(48));
+        verify(reviewCommentRepository).findRecentWithContextByPullRequestId(456L, false, Pageable.ofSize(48));
         verify(deliveredCommentLookup, never()).findForPullRequest(anyLong(), anyLong(), any());
     }
 

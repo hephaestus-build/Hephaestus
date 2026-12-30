@@ -215,6 +215,8 @@ public class ScmWorkDetail {
         var labels = rows.labels(item.workspaceId(), List.of(item.itemId()), List.of(connection)).stream()
                 .map(tag -> LabelInfoDTO.of(tag.id(), tag.name(), tag.color(), repository, false))
                 .toList();
+        // Preview supplies a GitLab revision only to a reader of the repository files.
+        boolean files = !IntegrationKind.GITLAB.name().equals(item.sourceTool()) || revision != null;
         var events = rows.history(
                 item.workspaceId(), connection, source, row.providerId(), ActivityKind.storedEventTypes(), LIMIT);
         var history = events.stream()
@@ -235,32 +237,32 @@ public class ScmWorkDetail {
                             event.at(),
                             actor instanceof Visible visible ? visible : null,
                             event.body(),
-                            event.path() == null ? null : plain(event.path()),
-                            event.line(),
+                            !files || event.path() == null ? null : plain(event.path()),
+                            files ? event.line() : null,
                             event.threadId(),
                             event.decision(),
                             links.comment(reference, event.url()));
                 })
                 .toList();
         int omitted = events.isEmpty() ? 0 : Math.toIntExact(events.getFirst().total() - events.size());
-        String pipelineUrl = pipeline(row, reference);
+        String pipelineUrl = files ? pipeline(row, reference) : null;
         return Optional.of(new Read(
                 work,
                 row.body(),
                 labels,
-                row.head(),
-                row.base(),
+                files ? row.head() : null,
+                files ? row.base() : null,
                 history,
                 omitted,
-                checks(row, reference),
-                row.changedFiles(),
-                row.additions(),
-                row.deletions(),
-                row.sha(),
-                links.commit(reference, row.sha()),
+                files ? checks(row, reference) : null,
+                files ? row.changedFiles() : null,
+                files ? row.additions() : null,
+                files ? row.deletions() : null,
+                files ? row.sha() : null,
+                files ? links.commit(reference, row.sha()) : null,
                 pipelineUrl,
                 pipelineUrl != null && revision != null && revision.equals(row.sha()) ? report(row) : null,
-                pull
+                pull && files
                         ? ReviewDiscussions.read(
                                 rows.replies(item.workspaceId(), connection, source, row.providerId(), LIMIT + 1),
                                 page,

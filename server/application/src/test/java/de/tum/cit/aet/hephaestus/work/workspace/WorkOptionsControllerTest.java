@@ -47,8 +47,14 @@ class WorkOptionsControllerTest extends BaseUnitTest {
                         new Source(2L, IdentityProviderType.GITLAB, "https://private.example.test", ""),
                         new Source(3L, IdentityProviderType.GITLAB, url, "")));
         var access = mock(RepositoryReadAccess.class);
-        when(access.confirmedByConnection(31L, 7L)).thenReturn(Map.of(3L, Set.of(42L)));
-        when(access.confirmedByConnection(31L, 9L)).thenReturn(Map.of(3L, Set.of(42L), 1L, Set.of(42L)));
+        when(access.features(31L, 7L))
+                .thenReturn(Map.of(new RepositoryReadAccess.Source(3, 42), RepositoryReadAccess.Feature.ALL));
+        when(access.features(31L, 9L))
+                .thenReturn(Map.of(
+                        new RepositoryReadAccess.Source(3, 42),
+                        RepositoryReadAccess.Feature.ALL,
+                        new RepositoryReadAccess.Source(1, 42),
+                        RepositoryReadAccess.Feature.ALL));
         var boards = mock(BoardSubmissions.class);
         when(boards.permitted(31L)).thenReturn(List.of(IntegrationKind.FIGMA));
         var choices = mock(BoardReviewChoices.class);

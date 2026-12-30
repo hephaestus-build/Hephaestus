@@ -1,13 +1,50 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /** The monitor identifies the exact import. Several connections can read the same repository. */
 public record ActivityScope(long workspaceId, Set<Long> actorIds, Set<Long> teamIds, Set<Import> imports) {
 
-    public record Import(long monitorId, long connectionId, long providerId, long repositoryId) {}
+    public record Import(
+            long monitorId,
+            long connectionId,
+            long providerId,
+            long repositoryId,
+            Set<Feature> features,
+            boolean gitLab) {
+        public Import {
+            features = Set.copyOf(features);
+        }
+    }
+
+    public Set<Long> issueMonitors() {
+        return monitors(Feature.ISSUES);
+    }
+
+    public Set<Long> changeMonitors() {
+        return monitors(Feature.CHANGES);
+    }
+
+    public Set<Long> gitLabMonitors() {
+        return imports.stream().filter(Import::gitLab).map(Import::monitorId).collect(Collectors.toSet());
+    }
+
+    private Set<Long> monitors(Feature feature) {
+        return imports.stream()
+                .filter(row -> row.features().contains(feature))
+                .map(Import::monitorId)
+                .collect(Collectors.toSet());
+    }
+
+    Set<Long> repositories(Feature feature) {
+        return imports.stream()
+                .filter(row -> row.features().contains(feature))
+                .map(Import::repositoryId)
+                .collect(Collectors.toSet());
+    }
 
     ActivityScope of(Set<Long> actors) {
         var included = actorIds.isEmpty()

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -104,7 +105,7 @@ class GitLabSourceReaderTest extends BaseUnitTest {
     void rechecksRevisionAndWithdrawsTheRecordWhenItsAuthorIsErased() {
         connect(HOST);
         var version = ScmVersion.pullRequest("a".repeat(40), "b".repeat(40), "A title", "Description");
-        when(readers.proof(1, 5, 7, 6))
+        when(readers.proof(1, 5, 7, 6, Set.of(Feature.CHANGES)))
                 .thenReturn(Optional.of(new RepositoryReadAccess.Grant(NOW.plusSeconds(5), "grant")));
         when(permissions.permits(ITEM, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                 .thenReturn(true);

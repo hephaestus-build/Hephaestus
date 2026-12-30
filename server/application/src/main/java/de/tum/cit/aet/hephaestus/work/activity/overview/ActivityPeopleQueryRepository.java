@@ -71,8 +71,20 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
             + " AND rtm.name_with_owner = r.name_with_owner WHERE r.id = e.repository_id AND "
             + MonitoredRepositoryScope.NATIVE_RTM_R;
     String OWNED_EVENT = EVENT_MONITOR + ") ";
-    String READABLE_EVENT = " e.repository_id IN (:#{#scope.repositoryIds()}) AND " + EVENT_MONITOR
-            + " AND rtm.id IN (:#{#scope.monitorIds()})) ";
+    String READABLE_EVENT = " e.repository_id IN (:#{#scope.repositoryIds()}) AND " + EVENT_MONITOR + """
+                AND ((rtm.id IN (:#{#scope.issueMonitors()}) AND rtm.id IN (:#{#scope.changeMonitors()}))
+                  OR (rtm.id IN (:#{#scope.issueMonitors()}) AND e.target_type='issue')
+                  OR (rtm.id IN (:#{#scope.changeMonitors()}) AND e.target_type IN ('pull_request','review','review_comment'))
+                  OR (e.target_type='issue_comment' AND EXISTS (
+                      SELECT 1 FROM issue_comment note JOIN issue target ON target.id=note.issue_id
+                      WHERE note.id=e.target_id AND target.repository_id=r.id AND
+                        ((target.issue_type='ISSUE' AND rtm.id IN (:#{#scope.issueMonitors()}))
+                         OR (target.issue_type='PULL_REQUEST' AND rtm.id IN (:#{#scope.changeMonitors()}))))))
+                AND (e.target_type <> 'review_comment' OR rtm.id IN (:#{#scope.gitLabMonitors()})
+                  OR EXISTS (SELECT 1 FROM pull_request_review_comment c JOIN pull_request_review linked
+                    ON linked.id=c.review_id AND linked.provider_id=c.provider_id AND linked.pull_request_id=c.pull_request_id
+                    WHERE c.id=e.target_id AND linked.state NOT IN ('PENDING','UNKNOWN'))))
+            """;
     String SOURCE_HEAD = """
             FROM activity_event e
             JOIN "user" u ON u.id = e.actor_id
