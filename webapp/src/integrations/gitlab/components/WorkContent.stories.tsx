@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { merge, sam } from "@/integrations/items/token-examples";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -99,6 +99,56 @@ export const MergeRequest = meta.story({
 		await expect(await canvas.findByRole("heading", { name: "Test plan", level: 3 })).toBeVisible();
 	},
 });
+export const Reviewers = meta.story({
+	args: {
+		detail: {
+			...latest,
+			work: {
+				...latest.work,
+				reviewers: [
+					{
+						state: "APPROVED",
+						user: {
+							id: 42,
+							login: "nia",
+							reference: {
+								...sam,
+								id: "42",
+								title: "Nia Vale",
+								url: "https://code.example.org/nia",
+							},
+						},
+					},
+					{
+						state: "COMMENTED",
+						user: { id: 43, login: "lee", reference: { ...sam, id: "43", title: "Lee Park" } },
+					},
+					{
+						state: "CHANGES_REQUESTED",
+						user: { id: 44, login: "hidden-reviewer", reference: { availability: "UNAVAILABLE" } },
+					},
+				],
+			},
+		},
+		afterSummary: <p>Review feedback</p>,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("2 Reviewers")).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "Nia Vale" })).toHaveTextContent(/^N$/u);
+		await expect(canvas.getByRole("link", { name: /Nia Vale/u })).toHaveAttribute(
+			"href",
+			"https://code.example.org/nia",
+		);
+		await expect(canvas.getByText("Approved")).toBeVisible();
+		await expect(canvas.getByText("@lee")).toBeVisible();
+		await expect(canvas.getByText("Commented")).toBeVisible();
+		await expect(canvas.queryByText(/hidden-reviewer/u)).toBeNull();
+		await expect(canvas.queryByText("Changes requested")).toBeNull();
+		const feedback = canvas.getByText("Review feedback");
+		await expect(canvas.getByText("Commented")).toAppearBefore(feedback);
+		await expect(feedback).toAppearBefore(canvas.getByText("Jobs"));
+	},
+});
 export const PipelineJobs = meta.story({
 	args: { detail: latest },
 	play: async ({ canvas }) => {
@@ -124,7 +174,9 @@ export const PipelineJobs = meta.story({
 		await expect(canvas.getByText("3 min")).toBeVisible();
 		await expect(canvas.getByText("Failed")).toBeVisible();
 		await expect(canvas.getByText("Running")).toBeVisible();
-		await expect(canvas.getAllByText("map routes")).toHaveLength(2);
+		const tests = within(canvas.getByRole("list", { name: "test jobs" }));
+		await expect(tests.getAllByText("map routes")).toHaveLength(2);
+		await expect(canvas.getByRole("list", { name: "build jobs" })).toHaveTextContent("compile");
 		await expect(canvas.queryByRole("link", { name: /^map routes/u })).toBeNull();
 	},
 });

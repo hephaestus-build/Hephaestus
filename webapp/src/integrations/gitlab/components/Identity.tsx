@@ -3,6 +3,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import type { Register } from "@/integrations/define-integration";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { glSize } from "@/integrations/gitlab/foundations/scale";
+import { getInitials } from "@/lib/avatar";
 import { hasText } from "@/lib/text";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
 
@@ -23,8 +24,10 @@ export function GitLabAvatar({
 	size?: 16 | 24 | 32 | 48;
 }) {
 	const { name, handle, type, avatarUrl, id } = actor;
-	const first = /^./u.exec(name)?.[0]?.toUpperCase();
-	const symbol = type === "bot" ? <icon.Tanuki size={(size * 2) / 3} /> : first;
+
+	const initials = getInitials(name, handle);
+	const letters = size === glSize.icon ? initials.at(0) : initials;
+	const symbol = type === "bot" ? <icon.Tanuki size={(size * 2) / 3} /> : letters;
 	const seed = id ?? (handle.codePointAt(0) ?? 0) + handle.length;
 	const props = {
 		className: cn(css.base, css.avatar),
