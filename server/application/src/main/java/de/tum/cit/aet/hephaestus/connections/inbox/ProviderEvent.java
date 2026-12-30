@@ -40,7 +40,8 @@ public record ProviderEvent(String subject, Details details, byte[] payload, Ins
             @Nullable String sourceServerUrl,
             @Nullable Sender sender,
             List<String> about,
-            Map<String, String> traceContext) {
+            Map<String, String> traceContext,
+            @Nullable Long connectionId) {
         public Details {
             about = List.copyOf(about);
             traceContext = Map.copyOf(traceContext);

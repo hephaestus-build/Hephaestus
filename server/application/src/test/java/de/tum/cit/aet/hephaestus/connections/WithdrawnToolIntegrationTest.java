@@ -204,7 +204,8 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
                 """
                 {"title":"Plan","body":"Restored text"}
                 """,
-                new QuillroomDocuments.Delivery(item));
+                new QuillroomDocuments.Delivery(item),
+                stored.getId());
         assertThat(new QuillroomDocuments(documents).handle(event, steps)).isInstanceOf(EventHandler.Answer.Done.class);
         documents.attest(item, authors);
         assertThat(documents.read(item)).isPresent();

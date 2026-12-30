@@ -256,7 +256,8 @@ public class ProviderEventStore {
                     row.getSourceServerUrl(),
                     sender == null ? null : mapper.readValue(sender, ProviderEvent.Sender.class),
                     List.of(row.getAbout()),
-                    trace == null ? Map.of() : mapper.readValue(trace, TRACE_CONTEXT));
+                    trace == null ? Map.of() : mapper.readValue(trace, TRACE_CONTEXT),
+                    row.getConnectionId());
             return new Assignment(
                     row.getProvider(),
                     new Claimed(
@@ -488,6 +489,7 @@ public class ProviderEventStore {
                 scopeKey(arrival),
                 arrival.deliveryKey(),
                 arrival.details().sourceServerUrl(),
+                arrival.details().connectionId(),
                 arrival.details().sender() == null
                         ? null
                         : mapper.writeValueAsString(arrival.details().sender()),

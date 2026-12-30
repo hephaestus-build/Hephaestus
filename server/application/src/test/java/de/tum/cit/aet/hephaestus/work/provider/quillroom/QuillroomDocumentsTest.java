@@ -79,11 +79,18 @@ class QuillroomDocumentsTest extends BaseUnitTest {
         store.select(DRAFT);
         assertThat(source.handle(
                         new Event(
-                                "quillroom", "document", 8L, Instant.EPOCH, original.content(), original.connection()),
+                                "quillroom",
+                                "document",
+                                8L,
+                                Instant.EPOCH,
+                                original.content(),
+                                original.connection(),
+                                null),
                         steps))
                 .isInstanceOf(Answer.Skipped.class);
         assertThat(source.handle(
-                        new Event("quillroom", "document", 7L, Instant.EPOCH, "{}", original.connection()), steps))
+                        new Event("quillroom", "document", 7L, Instant.EPOCH, "{}", original.connection(), null),
+                        steps))
                 .isInstanceOf(Answer.Unreadable.class);
         verifyNoInteractions(steps);
         when(steps.claimEvent()).thenReturn(true, false);
@@ -155,6 +162,7 @@ class QuillroomDocumentsTest extends BaseUnitTest {
                 """
                 {"title":"%s","body":"Text"}
                 """.formatted(title),
-                new QuillroomDocuments.Delivery(item));
+                new QuillroomDocuments.Delivery(item),
+                null);
     }
 }

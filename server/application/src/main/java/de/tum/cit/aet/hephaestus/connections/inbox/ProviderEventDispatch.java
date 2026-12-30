@@ -210,7 +210,8 @@ public class ProviderEventDispatch {
                 connection instanceof VerifiedJson verified
                         ? verified.content()
                         : context.stored().contentAsText(),
-                connection);
+                connection,
+                context.stored().details().connectionId());
         return switch (handler.handle(event, context)) {
             case EventHandler.Answer.Done() -> true;
             case EventHandler.Answer.Skipped() -> false;

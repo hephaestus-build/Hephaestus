@@ -31,11 +31,11 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     String WAITS_FOR_RESUME = "(w.paused AND NOT (" + ONLY_REMOVES + "))";
 
     /**
-     * Each workspace and provider with an active connection whose credential the provider refuses, or whose access it
+     * Each active connection whose credential the provider refuses, or whose access it
      * suspends.
      */
     String REFUSED_CONNECTIONS = """
-            SELECT c.workspace_id || ':' || lower(c.kind) FROM connection c
+            SELECT c.id FROM connection c
             WHERE c.state = 'ACTIVE'
               AND (c.problems -> 'CREDENTIAL_REFUSED' IS NOT NULL OR c.problems -> 'PROVIDER_SUSPENDED' IS NOT NULL)""";
 
@@ -45,12 +45,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
      * wait.
      */
     String WAITS_FOR_CREDENTIAL =
-            "(e.credential_wait_started_at IS NOT NULL AND e.workspace_id || ':' || e.provider IN ("
+            "(e.credential_wait_started_at IS NOT NULL AND e.connection_id IS NOT NULL AND e.connection_id IN ("
                     + REFUSED_CONNECTIONS + "))";
 
     /** {@link #WAITS_FOR_CREDENTIAL} for an older event {@code o} of the scope. */
     String OLDER_WAITS_FOR_CREDENTIAL =
-            "(o.credential_wait_started_at IS NOT NULL AND o.workspace_id || ':' || o.provider IN ("
+            "(o.credential_wait_started_at IS NOT NULL AND o.connection_id IS NOT NULL AND o.connection_id IN ("
                     + REFUSED_CONNECTIONS + "))";
 
     /** A claimed event as the claim returns it. */
@@ -61,6 +61,9 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
 
         @Nullable
         Long getWorkspaceId();
+
+        @Nullable
+        Long getConnectionId();
 
         @Nullable
         String getHandlerKey();
@@ -170,6 +173,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             String scopeKey,
             String deliveryKey,
             @Nullable String sourceServerUrl,
+            @Nullable Long connectionId,
             @Nullable String sender,
             String[] about,
             @Nullable String traceContext,
@@ -180,14 +184,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Modifying
     @Query(value = """
             INSERT INTO provider_event
-              (workspace_id, provider, subject, handler_key, scope_key, delivery_key, source_server_url, sender, about, trace_context, payload, received_at, available_at,
+              (workspace_id, provider, subject, handler_key, scope_key, delivery_key, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch)
             VALUES (CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
                     :#{#event.handlerKey()}, :#{#event.scopeKey()}, :#{#event.deliveryKey()},
-                    :#{#event.sourceServerUrl()}, CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
+                    :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
                     CAST(:#{#event.traceContext()} AS jsonb),
                     :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'QUEUED', 0, 0, 0)
-            ON CONFLICT (workspace_id, provider, delivery_key) DO NOTHING
+            ON CONFLICT (workspace_id, connection_id, provider, delivery_key) DO NOTHING
             """, nativeQuery = true)
     int store(@Param("event") NewEvent event);
 
@@ -199,14 +203,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
 
     @Query(value = """
             INSERT INTO provider_event
-              (workspace_id, provider, subject, scope_key, delivery_key, source_server_url, sender, about, trace_context, payload, received_at, available_at,
+              (workspace_id, provider, subject, scope_key, delivery_key, source_server_url, connection_id, sender, about, trace_context, payload, received_at, available_at,
                state, attempt, failures, lease_epoch, ended_at)
             VALUES (CAST(:#{#event.workspaceId()} AS bigint), :#{#event.provider()}, :#{#event.subject()},
                     :#{#event.scopeKey()}, :#{#event.deliveryKey()},
-                    :#{#event.sourceServerUrl()}, CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
+                    :#{#event.sourceServerUrl()}, CAST(:#{#event.connectionId()} AS bigint), CAST(:#{#event.sender()} AS jsonb), CAST(:#{#event.about()} AS text[]),
                     CAST(:#{#event.traceContext()} AS jsonb),
                     :#{#event.payload()}, clock_timestamp(), clock_timestamp(), 'DONE', 0, 0, 0, clock_timestamp())
-            ON CONFLICT (workspace_id, provider, delivery_key) DO NOTHING
+            ON CONFLICT (workspace_id, connection_id, provider, delivery_key) DO NOTHING
             RETURNING id, received_at AS "receivedAt"
             """, nativeQuery = true)
     Optional<ReceiptRow> storeHandled(@Param("event") NewEvent event);
@@ -300,7 +304,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
               FROM picked WHERE e.id = picked.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.handler_key AS "handlerKey", e.subject AS subject,
                       e.available_at AS "availableAt",
-                      e.source_server_url AS "sourceServerUrl", CAST(e.sender AS text) AS sender, e.about AS about,
+                      e.source_server_url AS "sourceServerUrl", e.connection_id AS "connectionId", CAST(e.sender AS text) AS sender, e.about AS about,
                       CAST(e.trace_context AS text) AS "traceContext", e.payload AS payload, e.received_at AS "receivedAt",
                       e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """,
@@ -399,7 +403,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
             UPDATE provider_event e SET state = 'QUEUED', leased_until = NULL, attempt = attempt - 1,
                    transient_since = NULL, lock_wait_started_at = NULL, credential_wait_started_at = clock_timestamp()
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
-              AND e.workspace_id || ':' || e.provider IN (""" + REFUSED_CONNECTIONS + """
+              AND e.connection_id IS NOT NULL AND e.connection_id IN (""" + REFUSED_CONNECTIONS + """
               ) AND NOT\s""" + ONLY_REMOVES, nativeQuery = true)
     int waitForCredential(@Param("id") long id, @Param("epoch") int epoch);
 
@@ -519,6 +523,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Query(value = """
             SELECT EXISTS(SELECT 1 FROM provider_event e JOIN provider_event o
               ON o.workspace_id = e.workspace_id AND o.provider = e.provider
+             AND o.connection_id IS NOT DISTINCT FROM e.connection_id
              AND o.about && e.about
             WHERE e.id = :eventId AND o.id < e.id AND o.state IN ('QUEUED', 'LEASED'))
             """, nativeQuery = true)
@@ -528,6 +533,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     @Query(value = """
             SELECT o.payload FROM provider_event e JOIN provider_event o
               ON o.workspace_id = e.workspace_id AND o.provider = e.provider
+             AND o.connection_id IS NOT DISTINCT FROM e.connection_id
              AND o.about && e.about
             WHERE e.id = :eventId AND o.id > e.id AND o.state IN ('QUEUED', 'LEASED')
             ORDER BY o.id
@@ -578,8 +584,15 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long>, Op
     // If the event is busy, roll back the source erasure and leave its date for the next pass.
     @Override
     @Modifying
-    @Query(value = UNHANDLED + " ORDER BY id FOR UPDATE NOWAIT) " + END_UNHANDLED, nativeQuery = true)
-    void endForDisconnect(@Param("workspaceId") long workspaceId, @Param("provider") String provider);
+    @Query(
+            value = UNHANDLED
+                    + " AND (connection_id = :connectionId OR connection_id IS NULL) ORDER BY id FOR UPDATE NOWAIT) "
+                    + END_UNHANDLED,
+            nativeQuery = true)
+    void endForDisconnect(
+            @Param("workspaceId") long workspaceId,
+            @Param("provider") String provider,
+            @Param("connectionId") long connectionId);
 
     /**
      * Ends each other event that no server handled yet and that is about the resource. The row stays, so the provider

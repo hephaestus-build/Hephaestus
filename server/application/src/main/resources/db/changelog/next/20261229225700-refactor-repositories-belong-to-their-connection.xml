@@ -46,6 +46,7 @@ ALTER TABLE public.source_candidates ADD PRIMARY KEY (workspace_id,id);
 -- An installation number is not an account number. An adopted installation can have no login.
 ALTER TABLE public.connection ADD COLUMN root_native_id bigint, ADD COLUMN root_type varchar(10), ADD COLUMN root_path text, ADD COLUMN root_management_url text;
 ALTER TABLE public.workspace ADD COLUMN membership_connection_id bigint;
+CREATE INDEX idx_workspace_membership_connection ON public.workspace(membership_connection_id);
 CREATE TABLE public.verified_roots AS
 SELECT s.workspace_id,s.id,s.provider_id,w.account_login AS path,w.account_type AS root_type,
        coalesce(o.native_id,u.native_id) AS native_id,o.id AS organization_id
@@ -882,6 +883,11 @@ $function$;
 
 DROP FUNCTION public.monitors_of_repository(bigint,bigint);
 DROP VIEW public.active_connection_access;
+-- Retain the delivery receipt after its connection is erased. Never assign an old delivery by workspace alone.
+ALTER TABLE public.provider_event ADD COLUMN connection_id bigint;
+DROP INDEX public.uq_provider_event_delivery;
+CREATE UNIQUE INDEX uq_provider_event_delivery ON public.provider_event(workspace_id, connection_id, provider, delivery_key)
+    NULLS NOT DISTINCT;
 -- Only after each monitor, clock and import has its owner can another connection start.
 DROP INDEX public.uq_connection_one_active_github_or_gitlab_per_workspace;
 ]]></sql>

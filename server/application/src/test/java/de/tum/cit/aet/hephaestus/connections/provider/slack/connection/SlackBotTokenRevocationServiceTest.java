@@ -312,7 +312,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         var service = service();
 
         assertThatThrownBy(() -> service.onUninstall(
-                        new Event("slack", "removal", null, Instant.EPOCH, "", null),
+                        new Event("slack", "removal", null, Instant.EPOCH, "", null, null),
                         TEAM,
                         "app_uninstalled",
                         "EvNoWorkspace",
@@ -443,7 +443,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     private static void uninstall(
             SlackBotTokenRevocationService service, String eventType, String eventId, Instant receivedAt) {
         service.onUninstall(
-                new Event("slack", "removal", WORKSPACE, Instant.EPOCH, "", null),
+                new Event("slack", "removal", WORKSPACE, Instant.EPOCH, "", null, null),
                 TEAM,
                 eventType,
                 eventId,

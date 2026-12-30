@@ -481,7 +481,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .thenReturn(new SlackOAuthClient.TokenCheck(SlackTokenAnswer.ENDED, "account_inactive"));
 
         botTokenRevocation.onUninstall(
-                new Event("slack", "removal", workspace.getId(), Instant.EPOCH, "", null),
+                new Event("slack", "removal", workspace.getId(), Instant.EPOCH, "", null, null),
                 team,
                 "app_uninstalled",
                 "EvGrant" + connection,

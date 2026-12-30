@@ -154,7 +154,8 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 1L,
                 Instant.EPOCH,
                 JsonMapper.shared().writeValueAsString(createIssueNoteEvent("create", false, false, false)),
-                new Event.Connection() {});
+                new Event.Connection() {},
+                null);
         when(preparation.prepare(eq(delivery), eq(steps), any())).thenReturn(new Answer.Skipped());
         TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
         ReflectionTestUtils.invokeMethod(handler, "configurePreparation", preparation);
@@ -167,7 +168,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
         var payload = JsonMapper.shared().writeValueAsString(note);
         TestEventAttempt.configure(handler, new PassThroughTransactionTemplate());
         var preparation = mock(GitLabEventPreparation.class);
-        var delivery = new Event("gitlab", "note", 1L, Instant.EPOCH, payload, new Event.Connection() {});
+        var delivery = new Event("gitlab", "note", 1L, Instant.EPOCH, payload, new Event.Connection() {}, null);
         when(preparation.prepare(eq(delivery), eq(steps), any()))
                 .thenAnswer(call -> call.<Supplier<Answer>>getArgument(2).get());
         ReflectionTestUtils.invokeMethod(handler, "configurePreparation", preparation);

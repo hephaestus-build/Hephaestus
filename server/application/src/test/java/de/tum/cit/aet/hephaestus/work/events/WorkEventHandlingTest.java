@@ -49,7 +49,7 @@ class WorkEventHandlingTest extends BaseUnitTest {
             }
         };
         handler.configureEventHandling(mapper, mock(TransactionTemplate.class));
-        var event = new Event("example", "opened", 1L, Instant.EPOCH, content, proof);
+        var event = new Event("example", "opened", 1L, Instant.EPOCH, content, proof, null);
         assertThat(handler.handle(event, EventSteps.untracked())).isEqualTo(new Answer.Done());
         verify(mapper).treeToValue(tree, Payload.class);
         verifyNoMoreInteractions(mapper);

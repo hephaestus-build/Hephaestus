@@ -97,7 +97,8 @@ class DocumentBasisTest {
                         7L,
                         Instant.EPOCH,
                         "{\"title\":\"Plan\",\"body\":\"Draft\"}",
-                        new QuillroomDocuments.Delivery(item)),
+                        new QuillroomDocuments.Delivery(item),
+                        null),
                 steps);
         store.attest(item, Set.of(new PersonIdentity(9L, "ari", null)));
     }

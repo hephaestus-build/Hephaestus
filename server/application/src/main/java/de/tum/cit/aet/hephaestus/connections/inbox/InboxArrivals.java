@@ -60,7 +60,8 @@ public class InboxArrivals {
                 workspaceId,
                 stored.get().getReceivedAt(),
                 ProviderEvent.contentAsText(arrival.payload()),
-                null);
+                null,
+                arrival.details().connectionId());
         Answer answer = admission.receive(event);
         int changed = switch (answer) {
             case Answer.StoreNothing() -> events.deleteHandled(workspaceId, id);

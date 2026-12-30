@@ -150,7 +150,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     }
 
     private static Event inboxMessage(String body) {
-        return new Event("slack", "message", WORKSPACE, Instant.now(), body, null);
+        return new Event("slack", "message", WORKSPACE, Instant.now(), body, null, null);
     }
 
     private static void handle(SlackChannelMessageHandler handler, Event event) {

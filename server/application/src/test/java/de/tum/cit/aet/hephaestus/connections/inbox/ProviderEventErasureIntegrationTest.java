@@ -511,7 +511,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             .count())
                     .isEqualTo(1);
             assertThat(registry.find(InboxMetricNames.EVENT_DROPPED).counter()).isNull();
-            verify(activity).publishEvent(new Event.Processed(workspace.getId(), "slack", "channel_deleted"));
+            verify(activity).publishEvent(new Event.Processed(workspace.getId(), "slack", "channel_deleted", null));
         } finally {
             consumer.close();
             registry.close();

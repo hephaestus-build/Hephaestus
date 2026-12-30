@@ -56,7 +56,7 @@ class ConnectionErasureStep {
 
     void recordErasure(WorkspaceConnectionRef ref) {
         // An owner can already have deleted the events of its tool in this transaction.
-        inbox.endForDisconnect(ref.workspaceId(), ref.kind().path());
+        inbox.endForDisconnect(ref.workspaceId(), ref.kind().path(), ref.connectionId());
         long connectionId = ref.connectionId();
         journal.record(
                 PrivacyJournalKind.CONNECTION_ERASED, ConnectionErasures.target(ref.workspaceId(), connectionId));

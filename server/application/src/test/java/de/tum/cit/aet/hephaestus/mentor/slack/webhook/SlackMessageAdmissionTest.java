@@ -206,7 +206,7 @@ class SlackMessageAdmissionTest extends BaseUnitTest {
                 new SlackChannelConsentGate(slack, channels),
                 participants,
                 true);
-        return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null));
+        return handoff.receive(new Event("slack", "message", 42L, Instant.EPOCH, envelope.toString(), null, null));
     }
 
     private static ObjectNode envelope(ObjectNode event) {

@@ -918,7 +918,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     /** The consumer runs each event in the scope of its workspace. */
     private void uninstall(String team, String eventType, String eventId) {
         botTokenRevocationService.onUninstall(
-                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null),
+                new Event("slack", "removal", workspaceId, Instant.EPOCH, "", null, null),
                 team,
                 eventType,
                 eventId,
