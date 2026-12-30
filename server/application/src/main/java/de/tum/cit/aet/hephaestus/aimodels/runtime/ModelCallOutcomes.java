@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -46,10 +47,14 @@ public class ModelCallOutcomes {
     private final LlmModelRepository models;
     private final MeterRegistry meters;
 
+    @PostConstruct
+    void start() {
+        register(WORKSPACE_OWNED);
+    }
+
     /** Each series exists before the first call of its provider, so an increase sees that call. */
     @Scheduled(fixedDelay = 60, timeUnit = TimeUnit.SECONDS)
     public void register() {
-        register(WORKSPACE_OWNED);
         connections.findSlugs().forEach(this::register);
     }
 
