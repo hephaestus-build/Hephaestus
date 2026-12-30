@@ -28,8 +28,9 @@ const database = () =>
 		},
 		history: {},
 	});
+/** What each turn keeps of its writes: the key and the answer. */
+const answers = new Map<string, object>();
 function seat(db: Database, session: Address): Seat<Turn> {
-	let calls = 0;
 	return {
 		session,
 		conversation: async (turn) => turn.conversation,
@@ -38,9 +39,10 @@ function seat(db: Database, session: Address): Seat<Turn> {
 			id: turn.turn,
 			root: turn.turn,
 		}),
-		key: async (turn, operation) => {
-			calls += 1;
-			return `${session}|${turn.turn}|${operation}|${String(calls)}`;
+		key: async (turn, operation, request) =>
+			`${session}|${turn.turn}|${operation}|${JSON.stringify(request)}`,
+		done: async (_turn, key, answer) => {
+			answers.set(key, answer);
 		},
 		seen: async () => {
 			const item = db.items.get("pr-7");
@@ -70,16 +72,18 @@ await test("two sessions: a question, its answer, and nothing left unread", asyn
 	const work = together(seat(db, work7));
 	const mentor = together(seat(db, mayas));
 
-	const asked = await work.send.run(
-		{
-			to: ["mentors of item:pr-7"],
-			about: ["item:pr-7"],
-			text: "Does the author know why a retry needs a limit?",
-			expects: "answer",
-			urgency: "now",
-		},
-		onWork,
-	);
+	const question = {
+		to: ["mentors of item:pr-7"],
+		about: ["item:pr-7"],
+		text: "Does the author know why a retry needs a limit?",
+		expects: "answer" as const,
+		urgency: "now" as const,
+	};
+	const asked = await work.send.run(question, onWork);
+	// The same call again in the same turn is the first: a kill between the call and its answer sends nothing twice.
+	assert.equal(await work.send.run(question, onWork), asked);
+	assert.equal(db.messages.size, 1);
+	assert.equal([...answers.keys()].filter((key) => key.startsWith("work:pr-7|w1|send|")).length, 1);
 	assert.match(
 		asked,
 		/^Sent as message-1\. mentor:team\/maya: delivered mentor:team\/jonas: delivered/u,

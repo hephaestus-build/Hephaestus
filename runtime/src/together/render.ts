@@ -210,7 +210,7 @@ export function personText(picture: PersonPicture) {
 			`- ${one.problem} was ${one.state === "said" ? "said" : "being said"} ${one.place === "work" ? "on the work" : "in private"}${one.reaction === undefined ? "" : `. They answered: ${quote(one.reaction)}`}`,
 	);
 	return [
-		`About ${picture.person}, at number ${String(picture.n)} of the item. Name this number when you send.`,
+		`About ${picture.person}`,
 		...section(
 			"What their Mentor asks you to keep in mind",
 			picture.points.map(

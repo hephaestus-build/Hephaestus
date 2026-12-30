@@ -175,7 +175,7 @@ await test("words from a private conversation reach the work only with the perso
 	const refused = say("comment-1", before);
 	assert.equal(refused.ok, false);
 	assert.equal(db.comments.length, 0);
-	const passed = say("comment-2", picture.n);
+	const passed = say("comment-2", db.call("look", { session: work7, matter: pr7 }).item?.n ?? 0);
 	assert.equal(passed.ok, true);
 	assert.equal(db.comments.length, 1);
 
@@ -504,9 +504,11 @@ await test("the review of an item: what each session gets, and what stays with o
 		taken.ok && taken.evidence[0]?.text,
 		"Three of Jonas's review comments name no reason",
 	);
-	assert.deepEqual(db.call("held", { item: "pr-7", session: jonas }).entries, [
-		{ key: "P2|jonas|private", token: "t1" },
-	]);
+	const holds = db
+		.call("look", { session: jonas, matter: pr7 })
+		.item?.entries.find((one) => one.key === "P2|jonas|private");
+	assert.equal(holds?.state, "saying");
+	assert.equal(holds.held, "t1");
 	db.call("spoken", { item: "pr-7", mentor: jonas, token: "t1", outcome: "said" });
 	// What was said in private is not in the picture of Jonas that the work session gets.
 	assert.deepEqual(db.call("person", { session: work7, item: "pr-7", person: "jonas" }).said, []);

@@ -18,8 +18,13 @@ export interface Seat<C = ToolExecutionApi> {
 	/** The conversation that the turn runs in. It is a source of every text of the turn. */
 	conversation: (call: C) => Promise<Source>;
 	cause: (call: C) => Promise<Cause>;
-	/** A key for this call, stored before the call, so that a repeat after a kill has the same key. */
-	key: (call: C, operation: string) => Promise<string>;
+	/**
+	 * A key for one write, stored before the write. The same call again in the same turn has
+	 * the same key. A different call has another key.
+	 */
+	key: (call: C, operation: keyof Together, request: object) => Promise<string>;
+	/** The answer of a write. The turn keeps it, for a transcript that is built again. */
+	done: (call: C, key: string, answer: object) => Promise<void>;
 	/** The number of an item as this turn read it, if it read it. */
 	seen: (call: C, item: Id) => Promise<{ n: number; revision: string } | undefined>;
 	call: <K extends keyof Together>(
@@ -99,13 +104,30 @@ function each<I, T>(inputs: readonly I[], parse: (input: I) => T | undefined) {
 }
 const forms = `Name a session as mentor:<workspace>/<person>, work:<item>, place:<place> or workspace:<workspace>. Name a subject as item:<id>, place:<id> or workspace:<id>.`;
 
+/** One write: its key is stored before it, and its answer after it. */
+const writer =
+	<C>(seat: Seat<C>) =>
+	async <T extends object>(
+		call: C,
+		operation: keyof Together,
+		request: object,
+		run: (key: string) => Promise<T>,
+	) => {
+		const key = await seat.key(call, operation, request);
+		const answer = await run(key);
+		await seat.done(call, key, answer);
+		return answer;
+	};
+
 export function together<C>(seat: Seat<C>) {
 	const tool = define<C>();
+	const write = writer(seat);
 	const owned = async (id: string) => {
 		const inbox = await seat.call("inbox", { session: seat.session });
 		return inbox.tasks.find((task) => task.id === id);
 	};
 	const change = async (
+		call: C,
 		id: string,
 		act: (version: number) => Together["task"]["request"],
 		done: string,
@@ -114,7 +136,8 @@ export function together<C>(seat: Seat<C>) {
 		if (task === undefined) {
 			return `Refused: ${id} is not a task of yours and was not offered to you.`;
 		}
-		const answer = await seat.call("task", act(task.version));
+		const request = act(task.version);
+		const answer = await write(call, "task", request, async () => seat.call("task", request));
 		if (answer.ok) {
 			return done;
 		}
@@ -179,12 +202,14 @@ export function together<C>(seat: Seat<C>) {
 					...(a.conversation === undefined ? {} : { conversation: a.conversation }),
 					...(a.for_person === undefined ? {} : { for: a.for_person }),
 				};
-				const answer = await seat.call("send", {
-					key: await seat.key(api, "send"),
+				const request = {
 					from: seat.session,
 					conversation: await seat.conversation(api),
 					message,
-				});
+				};
+				const answer = await write(api, "send", request, async (key) =>
+					seat.call("send", { ...request, key }),
+				);
 				if (!answer.ok) {
 					return `Refused: ${answer.detail ?? answer.reason}. Do not send it again unless something is new.`;
 				}
@@ -226,12 +251,13 @@ export function together<C>(seat: Seat<C>) {
 				if (to === undefined || points === undefined) {
 					return `Refused: name the receiver, and for each point a person or a subject. ${forms}`;
 				}
-				const answer = await seat.call("brief", {
+				const request = {
 					from: seat.session,
 					to,
 					conversation: await seat.conversation(api),
 					points,
-				});
+				};
+				const answer = await write(api, "brief", request, async () => seat.call("brief", request));
 				if (answer.ok) {
 					const withheld = answer.withheld.map(
 						(one) =>
@@ -272,14 +298,15 @@ export function together<C>(seat: Seat<C>) {
 				if (running !== undefined) {
 					return `Nothing was started. Your ${running.id} runs on this subject: ${quote(running.instruction.text)} To correct it, call steer. If this is different work, call start_task again with besides="${running.id}".`;
 				}
-				const answer = await seat.call("start", {
+				const request = {
 					by: seat.session,
 					key,
 					matters,
 					text: a.text,
 					inputs: [],
 					cause: await seat.cause(api),
-				});
+				};
+				const answer = await write(api, "start", request, async () => seat.call("start", request));
 				const owner =
 					typeof answer.task.owner === "string"
 						? answer.task.owner
@@ -293,8 +320,9 @@ export function together<C>(seat: Seat<C>) {
 			name: "steer",
 			description: "Change the instruction of a task that you own. The newest instruction counts.",
 			parameters: obj({ task: str(), text: str() }),
-			run: async (a) =>
+			run: async (a, api) =>
 				change(
+					api,
 					a.task,
 					(version) => ({ by: seat.session, task: a.task, version, do: "steer", text: a.text }),
 					`The instruction of ${a.task} is changed.`,
@@ -304,10 +332,11 @@ export function together<C>(seat: Seat<C>) {
 			name: "hand_over",
 			description: `Offer a task that you own to another session, with the reason. You stay responsible until it accepts. ${forms}`,
 			parameters: obj({ task: str(), to: str(), why: str() }),
-			run: async (a) => {
+			run: async (a, api) => {
 				const to = a.to.trim();
 				return isAddress(to)
 					? change(
+							api,
 							a.task,
 							(version) => ({
 								by: seat.session,
@@ -327,8 +356,9 @@ export function together<C>(seat: Seat<C>) {
 			description:
 				"Accept or decline a task that was offered to you. Give the reason when you decline.",
 			parameters: obj({ task: str(), accept: bool(), why: opt(str()) }),
-			run: async (a) =>
+			run: async (a, api) =>
 				change(
+					api,
 					a.task,
 					(version) =>
 						a.accept
@@ -341,8 +371,9 @@ export function together<C>(seat: Seat<C>) {
 			name: "give_back",
 			description: "Return a task that was handed over to you to the session that gave it.",
 			parameters: obj({ task: str() }),
-			run: async (a) =>
+			run: async (a, api) =>
 				change(
+					api,
 					a.task,
 					(version) => ({ by: seat.session, task: a.task, version, do: "giveBack" }),
 					`${a.task} is returned.`,
@@ -356,6 +387,7 @@ export function together<C>(seat: Seat<C>) {
 			run: async (a, api) => {
 				const source = await seat.conversation(api);
 				return change(
+					api,
 					a.task,
 					(version) => {
 						const base = { by: seat.session, task: a.task, version };
@@ -374,16 +406,17 @@ export function together<C>(seat: Seat<C>) {
 			name: "follow",
 			description: `Get the news of a subject from now on, or stop with stop=true. ${forms}`,
 			parameters: obj({ subject: str(), stop: opt(bool()) }),
-			run: async (a) => {
+			run: async (a, api) => {
 				const subject = ref(a.subject);
 				if (subject === undefined) {
 					return `Refused: "${a.subject}" is not a subject. ${forms}`;
 				}
-				await seat.call("follow", {
+				const request = {
 					session: seat.session,
 					subject,
 					...(a.stop === true ? { stop: true as const } : {}),
-				});
+				};
+				await write(api, "follow", request, async () => seat.call("follow", request));
 				return a.stop === true ? `You no longer follow ${a.subject}.` : `You follow ${a.subject}.`;
 			},
 		}),
@@ -403,7 +436,7 @@ export function together<C>(seat: Seat<C>) {
 			name: "open_conversation",
 			description: `Open one conversation for a few sessions, and people, on one question that they must settle together. Use send with its id in "conversation" to speak in it. Name people as person:<id>. ${forms}`,
 			parameters: obj({ members: arr(str()), question: str(), about: arr(str()) }),
-			run: async (a) => {
+			run: async (a, api) => {
 				const matters = each(a.about, ref);
 				const members = each(a.members, (text) => {
 					const member = text.trim();
@@ -417,12 +450,13 @@ export function together<C>(seat: Seat<C>) {
 				if (matters === undefined || members === undefined) {
 					return `Refused: a member or a subject is not in the right form. ${forms}`;
 				}
-				const answer = await seat.call("open", {
+				const request = {
 					by: seat.session,
 					members,
 					question: a.question,
 					matters,
-				});
+				};
+				const answer = await write(api, "open", request, async () => seat.call("open", request));
 				return answer.ok
 					? `Opened ${answer.conversation.id}. It holds only what all its people may open.`
 					: `Refused: ${answer.detail ?? answer.reason}.`;
@@ -432,12 +466,13 @@ export function together<C>(seat: Seat<C>) {
 			name: "close_conversation",
 			description: "End a joint conversation with its result. Each member gets the result.",
 			parameters: obj({ conversation: str(), result: str() }),
-			run: async (a) => {
-				await seat.call("close", {
+			run: async (a, api) => {
+				const request = {
 					by: seat.session,
 					conversation: a.conversation,
 					text: a.result,
-				});
+				};
+				await write(api, "close", request, async () => seat.call("close", request));
 				return `${a.conversation} is closed.`;
 			},
 		}),
@@ -447,6 +482,7 @@ export function together<C>(seat: Seat<C>) {
 /** After a review, a Mentor says what it adds for its person. It is read with every other voice before the work session writes. */
 export function mentorOnly<C>(seat: Seat<C>) {
 	const tool = define<C>();
+	const write = writer(seat);
 	return {
 		advise: tool({
 			name: "advise",
@@ -459,15 +495,17 @@ export function mentorOnly<C>(seat: Seat<C>) {
 				until: opt(str()),
 			}),
 			run: async (a, api) => {
-				const answer = await seat.call("advise", {
+				const request = {
 					item: a.item,
-					key: await seat.key(api, "advise"),
 					mentor: seat.session,
 					conversation: await seat.conversation(api),
 					kind: a.add,
 					...(a.text === undefined ? {} : { text: a.text }),
 					...(a.until === undefined ? {} : { until: a.until }),
-				});
+				};
+				const answer = await write(api, "advise", request, async (key) =>
+					seat.call("advise", { ...request, key }),
+				);
 				if (answer.ok) {
 					return "Recorded. The work session reads it before it writes.";
 				}

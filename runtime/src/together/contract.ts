@@ -60,8 +60,6 @@ export interface PersonPicture {
 	history: { text: string; sources: Ref[] }[];
 	/** Problems that are for this person only. The work session learns that they exist, not what they say. */
 	personal: number;
-	/** The item's number at the time of this picture. A send to this person names it. */
-	n: number;
 }
 /** Everything that is new for a session since it last read, in one answer. */
 export interface Inbox {
@@ -73,7 +71,7 @@ export interface Inbox {
 	/** Tasks that it owns, that were offered to it, or that returned to it. */
 	tasks: Task[];
 	/** News on the items it follows, after the number it last read. */
-	news: { item: Id; n: number; news: News[] }[];
+	news: { item: Id; n: number; revision: string; news: News[] }[];
 	/** Briefings for it whose version changed. */
 	briefings: Briefing[];
 }
@@ -184,7 +182,6 @@ export interface Together {
 		{ item: Id; mentor: Address; token: string; outcome: "said" | "free" },
 		{ n: number }
 	>;
-	held: Pair<{ item: Id; session: Address }, { entries: { key: string; token?: string }[] }>;
 	leave: Pair<
 		{ item: Id; by: Address; entry: string; reason: string },
 		{ ok: true; n: number } | Refusal

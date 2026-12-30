@@ -170,7 +170,6 @@ export class Database {
 			advise: (r) => this.advise(r),
 			take: (r) => this.take(r),
 			spoken: (r) => this.spoken(r),
-			held: (r) => ({ entries: protocol.held(this.item(r.item), r.session) }),
 			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason),
 			say: (r) => this.say(r),
 		};
@@ -401,7 +400,9 @@ export class Database {
 				return [];
 			}
 			const unread = protocol.since(item, session, this.newsRead.get(`${session}|${id}`) ?? 0);
-			return unread.length === 0 ? [] : [{ item: id, n: item.n, news: unread }];
+			return unread.length === 0
+				? []
+				: [{ item: id, n: item.n, revision: item.revision, news: unread }];
 		});
 		const briefings = [...this.briefings.values()].filter(
 			(one) =>
@@ -796,7 +797,6 @@ export class Database {
 				readers.every((reader) => one.sources.every((source) => this.opens(reader, source))),
 			),
 			personal: personal.length,
-			n: item.n,
 		};
 	}
 	look(session: Address, matter: Ref): Picture {
