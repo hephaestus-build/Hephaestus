@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.Messag
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -52,7 +53,12 @@ public class SlackChannelLifecycleService {
                 teams.findWorkspaceId(teamId),
                 event,
                 (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
-                        workspaceId, channelId, occurredAt(event), "bot removed from channel", attempt));
+                        workspaceId,
+                        channelId,
+                        occurredAt(event),
+                        PauseReason.APP_REMOVED,
+                        "bot removed from channel",
+                        attempt));
     }
 
     /** {@code channel_archive} / {@code group_archive}: an archived channel receives no further messages. */
@@ -61,7 +67,7 @@ public class SlackChannelLifecycleService {
                 teams.findWorkspaceId(teamId),
                 event,
                 (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
-                        workspaceId, channelId, occurredAt(event), "channel archived", attempt));
+                        workspaceId, channelId, occurredAt(event), PauseReason.ARCHIVED, "channel archived", attempt));
     }
 
     /**

@@ -26,6 +26,10 @@ const active: SlackMonitoredChannel = {
 	}),
 	consentState: "ACTIVE",
 	consentAnnouncedAt: null,
+	archived: false,
+	pauseReason: null,
+	readersNotice: "NOT_POSTED",
+	readersNoticeAt: null,
 };
 
 describe("RemoveChannelAlertDialog — resets on close", () => {

@@ -85,7 +85,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
@@ -166,12 +166,16 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
     private ReviewPermission permission;
 
     /** Whether the admin can open the work in its tool. The tests of each tool prove the answer itself. */
-    @MockitoSpyBean
+    @Autowired
     private OpenWork openWork;
 
     @BeforeEach
     void openEveryWork() {
-        doReturn(true).when(openWork).opens(anyLong(), any(), anyLong());
+        doReturn(true).when(opens()).opens(anyLong(), any(), anyLong());
+    }
+
+    private OpenWork opens() {
+        return AopTestUtils.getUltimateTargetObject(openWork);
     }
 
     private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
@@ -517,7 +521,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertThat(saved.reference()).isNotEqualTo(ProviderReference.UNAVAILABLE);
 
         doReturn(false)
-                .when(openWork)
+                .when(opens())
                 .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
 
         assertDetailWithheld(tried, before, trials);

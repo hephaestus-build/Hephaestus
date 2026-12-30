@@ -10,6 +10,7 @@ import static com.slack.api.model.block.element.BlockElements.button;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * The single source of truth for the in-channel Slack consent notice — its copy and its Block Kit rendering.
@@ -36,16 +37,30 @@ public final class SlackConsentBlocks {
 
     private static final String ACTIVATION_LINE_1 = "*Hephaestus is now active in this channel.*";
 
-    private static final String OTHER_USES_LINE =
-            "It also uses them in its reviews and answers for other people who wrote in the same thread. "
-                    + "A workspace admin can try a practice on a thread and read the lines the trial quotes.";
+    private static final String READERS_TITLE = "Who can read these threads in Hephaestus";
+
+    /** What a channel is told before anyone but the people who posted in a thread can read it. */
+    private static final List<String> READERS = List.of(
+            "Members of this Hephaestus workspace can now read this channel’s threads even if they never posted in them. "
+                    + "They must link their account from this Slack workspace.",
+            "Hephaestus shows a thread only if Slack confirms the reader can open this channel. It checks every time, "
+                    + "including for admins. Guests and anyone reading a private channel must be channel members.",
+            "Hephaestus stores channel messages and replies. It may use them in reviews and answers for those readers. "
+                    + "Hephaestus will use the channel member list to show readers which members use Hephaestus. "
+                    + "It does not reply here.");
+
+    /** For a person who joins a channel that did not get the notice about its readers yet. */
+    private static final String POSTED_ONLY_LINE =
+            "Only people who posted in a thread and can still open this channel in "
+                    + "Slack can read that thread in Hephaestus.";
+
+    private static final String OPT_OUT_LABEL = "Do not use my channel messages";
 
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel, including recent ones "
                     + "from before this notice. It uses them to record observations about software practices, such as "
                     + "code reviews, tests, issues, questions, and collaboration, on each person's private Practice "
-                    + "profile, and to answer that person in the app. "
-                    + OTHER_USES_LINE;
+                    + "profile, and to answer that person in the app.";
 
     /**
      * A notice is a member's first contact, so it says that AI writes what Hephaestus says and can be wrong (ADR 0124),
@@ -54,39 +69,21 @@ public final class SlackConsentBlocks {
     private static final String CAN_BE_WRONG_LINE =
             "AI writes those observations and those answers, and can make mistakes. Check them against your work.";
 
-    private static final String SHARED_LINE = "Hephaestus will not reply in this channel. "
-            + "You can tell Hephaestus to stop using your own channel messages at any time. "
-            + "This also deletes the messages that Hephaestus already collected from you, "
-            + "and the observations and feedback about you that came from them.";
+    private static String optOutLine(String how) {
+        return "To opt out of all monitored channels in this workspace, " + how + " or open App Home. Hephaestus hides "
+                + "threads you posted in and deletes your collected channel messages and any review results and feedback "
+                + "about you based on them. Your Slack messages and DMs stay unchanged.";
+    }
+
+    private static final String WITH_BUTTON = "use the button below";
+    private static final String WITHOUT_BUTTON = "select " + OPT_OUT_LABEL;
 
     private static final String LATE_JOIN_LINE_1 = "*You joined a channel where Hephaestus is active.*";
 
     private static final String LATE_JOIN_CONTEXT =
             "Hephaestus may use your messages and thread replies in this channel. "
                     + "It uses them to record observations about software practices on your private Practice profile, "
-                    + "and to answer you in the app. "
-                    + OTHER_USES_LINE;
-
-    private static final String MANAGE_LINE = "You can manage this at any time in App Home.";
-
-    /** Plain-text fallback for the notice (no mrkdwn), shown in notifications + by accessibility tools. */
-    private static final String FALLBACK_TEXT = String.join(
-            " ",
-            "Hephaestus is now active in this channel.",
-            ACTIVATION_LINE_2,
-            CAN_BE_WRONG_LINE,
-            "Hephaestus will not reply in this channel.",
-            "To stop the use of your own channel messages, select Do not use my channel messages.",
-            "This also deletes the messages that Hephaestus already collected from you, "
-                    + "and the observations and feedback about you that came from them.");
-
-    private static final String LATE_JOIN_FALLBACK_TEXT = String.join(
-            " ",
-            "You joined a channel that Hephaestus monitors.",
-            LATE_JOIN_CONTEXT,
-            CAN_BE_WRONG_LINE,
-            "Hephaestus will not reply in this channel.",
-            MANAGE_LINE);
+                    + "and to answer you in the app.";
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */
     private static final String CONFIRMATION_TEXT =
@@ -101,34 +98,76 @@ public final class SlackConsentBlocks {
     }
 
     public static List<LayoutBlock> activationNotice() {
-        return List.of(noticeText(ACTIVATION_LINE_1, ACTIVATION_LINE_2), optOutAction());
+        return notice(ACTIVATION_LINE_1, activation(WITH_BUTTON));
     }
 
-    public static List<LayoutBlock> lateJoinNotice() {
-        return List.of(noticeText(LATE_JOIN_LINE_1, LATE_JOIN_CONTEXT + " " + MANAGE_LINE), optOutAction());
+    private static List<String> activation(String optOut) {
+        return paragraphs(Stream.of(ACTIVATION_LINE_2, CAN_BE_WRONG_LINE), readers(optOut));
     }
 
-    private static LayoutBlock noticeText(String line1, String line2) {
-        return section(s -> s.text(markdownText(String.join("\n\n", line1, line2, CAN_BE_WRONG_LINE, SHARED_LINE))));
+    /** @param told whether the channel got the notice about its readers */
+    public static List<LayoutBlock> lateJoinNotice(boolean told) {
+        return notice(LATE_JOIN_LINE_1, lateJoin(told, WITH_BUTTON));
+    }
+
+    private static List<String> lateJoin(boolean told, String optOut) {
+        return paragraphs(
+                Stream.of(LATE_JOIN_CONTEXT, CAN_BE_WRONG_LINE),
+                told
+                        ? readers(optOut)
+                        : Stream.of(POSTED_ONLY_LINE, "Hephaestus does not reply here.", optOutLine(optOut)));
+    }
+
+    /** The notice that opens an active channel to its readers. */
+    public static List<LayoutBlock> readersNotice() {
+        return notice("*" + READERS_TITLE + "*", readers(WITH_BUTTON).toList());
+    }
+
+    /** Exactly what {@link #readersNotice} says above its button, for the admin who decides whether to post it. */
+    public static List<String> readersNoticeText() {
+        return paragraphs(Stream.of(READERS_TITLE), readers(WITH_BUTTON));
+    }
+
+    private static Stream<String> readers(String optOut) {
+        return Stream.concat(READERS.stream(), Stream.of(optOutLine(optOut)));
+    }
+
+    private static List<String> paragraphs(Stream<String> first, Stream<String> then) {
+        return Stream.concat(first, then).toList();
+    }
+
+    private static List<LayoutBlock> notice(String title, List<String> paragraphs) {
+        String text = title + "\n\n" + String.join("\n\n", paragraphs);
+        return List.of(section(s -> s.text(markdownText(text))), optOutAction());
+    }
+
+    private static String fallback(String title, List<String> paragraphs) {
+        return title + ". " + String.join(" ", paragraphs);
     }
 
     private static LayoutBlock optOutAction() {
-        return actions(a -> a.elements(asElements(button(b -> b.text(plainText("Do not use my channel messages"))
+        return actions(a -> a.elements(asElements(button(b -> b.text(plainText(OPT_OUT_LABEL))
                 .actionId(ACTION_PARTICIPANT_OPT_OUT)
                 .style("danger")
                 .confirm(channelMessageOptOutConfirm())))));
     }
+
+    // Plain text for notifications and accessibility tools, which show no button.
 
     public static String fallbackText() {
         return activationFallbackText();
     }
 
     public static String activationFallbackText() {
-        return FALLBACK_TEXT;
+        return fallback("Hephaestus is now active in this channel", activation(WITHOUT_BUTTON));
     }
 
-    public static String lateJoinFallbackText() {
-        return LATE_JOIN_FALLBACK_TEXT;
+    public static String readersFallbackText() {
+        return fallback(READERS_TITLE, readers(WITHOUT_BUTTON).toList());
+    }
+
+    public static String lateJoinFallbackText(boolean told) {
+        return fallback("You joined a channel that Hephaestus monitors", lateJoin(told, WITHOUT_BUTTON));
     }
 
     /** The ephemeral opt-out confirmation shown to the member who just excluded their channel messages. */
