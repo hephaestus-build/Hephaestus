@@ -139,6 +139,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /practices slug",
 	],
 	"A choice from a list, or a type of work.": [
+		"answered",
 		"sort",
 		"by",
 		"changedKey",
@@ -210,7 +211,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"GET /work/outline/documents/{itemId}/comparison from",
 		"GET /work/outline/documents/{itemId}/comparison to",
 	],
-	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
+	"No test connects a Slack channel yet.": ["channel", "slackChannelId", "slackChannelIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
@@ -235,6 +236,8 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
 		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
+	"The workspace has no Slack thread.":
+		/\/work\/slack\/threads(?: query person|\/\{itemId\}(?:\/messages)? path itemId)$/u,
 	"The workspace gets its work from GitLab, so it has no organization, team or account on GitHub.":
 		/\/work\/github\/(?:memberships query person|(?:organizations|teams)\/\{id\}\/members path id)$/u,
 	"A general review comment has no inline discussion to open for the problem.":

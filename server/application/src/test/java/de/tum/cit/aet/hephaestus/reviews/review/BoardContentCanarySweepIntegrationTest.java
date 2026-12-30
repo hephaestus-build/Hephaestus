@@ -313,6 +313,11 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/work/outline/documents/{itemId}/comparison",
                     "Two Outline revisions require an admitted document."),
+            Map.entry(W + "/work/slack/threads", "Slack threads that the member may list; no board is one."),
+            Map.entry(
+                    W + "/work/slack/threads/{itemId}",
+                    "Refuses the items of every other tool; the shared item route is probed."),
+            Map.entry(W + "/work/slack/threads/{itemId}/messages", "Refuses the items of every other tool."),
             Map.entry(W + "/work/sources", "Tool names for the current member."),
             Map.entry(W + "/work/activity/summary", "Daily event counts by source and action."),
             Map.entry(W + "/activity/me/by-source", "Personal activity and open work by source."),
