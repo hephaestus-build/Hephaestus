@@ -139,6 +139,22 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("subject") String subject,
             @Param("teamId") @Nullable String teamId);
 
+    record ActiveOwner(String subject, long accountId) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository$ActiveOwner(
+            i.providerUserKey, i.account.id)
+        FROM Identity i
+        WHERE i.providerId = :providerId AND i.providerUserKey IN :subjects
+          AND COALESCE(i.providerTeamId, '') = COALESCE(:teamId, '')
+          AND i.disabledAt IS NULL AND i.account.status = :status
+        """)
+    List<ActiveOwner> findEnabledOwners(
+            @Param("providerId") Long providerId,
+            @Param("subjects") Collection<String> subjects,
+            @Param("teamId") @Nullable String teamId,
+            @Param("status") Account.Status status);
+
     @Modifying
     @Query("""
         UPDATE Identity il

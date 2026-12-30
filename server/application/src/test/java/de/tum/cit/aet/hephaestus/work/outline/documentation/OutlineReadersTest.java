@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -57,12 +58,15 @@ class OutlineReadersTest {
                         new AccountIdentityQuery.IdentityView(1L, 3L, "owner", "team"),
                         new AccountIdentityQuery.IdentityView(2L, 4L, "peer", "team"),
                         new AccountIdentityQuery.IdentityView(3L, 3L, "other", "different")));
-        when(identities.resolveActiveAccountId(3L, "owner", "team")).thenReturn(Optional.of(8L));
+        when(identities.resolveActiveAccountIds(3L, List.of("owner"), "team")).thenReturn(Map.of("owner", 8L));
         assertThat(viewers.viewer(1, 7, server)).isEmpty();
-        when(identities.resolveActiveAccountId(3L, "owner", "team")).thenReturn(Optional.of(7L));
+        when(identities.resolveActiveAccountIds(3L, List.of("owner"), "team")).thenReturn(Map.of("owner", 7L));
         var viewer = viewers.viewer(1, 7, server).orElseThrow();
         assertThat(viewer.subjects()).containsExactly("owner");
         assertThat(viewer.credential()).isEqualTo(12);
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of(7L));
+        assertThat(viewers.viewer(1, 7, server)).isEmpty();
+        when(removals.removedAccounts(Set.of(7L))).thenReturn(Set.of());
         when(sources.accepts(access, Outline.Check.CURRENT)).thenReturn(false);
         assertThat(viewers.viewer(1, 7, server)).isEmpty();
     }

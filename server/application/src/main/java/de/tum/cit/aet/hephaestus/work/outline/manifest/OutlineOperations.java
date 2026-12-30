@@ -82,11 +82,20 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
                 || checked.isAfter(viewer.get().now())) return Optional.empty();
         var accounts = new TreeSet<Long>();
         accounts.add(access.accountId());
-        for (var writer : permission.identities(workspace, mirrorId)) {
-            var account = identities.resolveActiveAccountId(writer.providerId(), writer.subject(), writer.teamId());
-            if (account.isEmpty()) return Optional.empty();
-            accounts.add(account.get());
-        }
+        var writers = permission.identities(workspace, mirrorId);
+        if (writers.isEmpty()) return Optional.empty();
+        var provider = writers.getFirst().providerId();
+        var team = source.get().teamId();
+        if (writers.stream()
+                .anyMatch(
+                        writer -> writer.providerId() != provider || !java.util.Objects.equals(writer.teamId(), team)))
+            return Optional.empty();
+        var subjects =
+                writers.stream().map(writer -> writer.subject()).distinct().toList();
+        if (doc.createdBySubject() != null && !subjects.contains(doc.createdBySubject())) return Optional.empty();
+        var owners = identities.resolveActiveAccountIds(provider, subjects, team);
+        if (!owners.keySet().containsAll(subjects)) return Optional.empty();
+        accounts.addAll(owners.values());
         var epoch = viewer.get();
         if (!Long.valueOf(epoch.lifecycle()).equals(selected.getReaderLifecycle())
                 || !Long.valueOf(epoch.credential()).equals(selected.getReaderCredential())) return Optional.empty();

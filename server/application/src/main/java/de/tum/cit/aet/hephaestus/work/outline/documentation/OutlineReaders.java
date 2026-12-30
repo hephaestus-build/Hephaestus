@@ -69,8 +69,7 @@ public class OutlineReaders {
                 || team.isBlank()
                 || url == null
                 || !origins.allows(url)
-                || !members.isCurrentMember(workspaceId, accountId)
-                || !removals.removedAccounts(Set.of(accountId)).isEmpty()) return Optional.empty();
+                || !members.isCurrentMember(workspaceId, accountId)) return Optional.empty();
         var grant = sources.access(workspaceId)
                 .filter(current -> current.connectionId() == server.connectionId()
                         && current.workspaceId() == workspaceId
@@ -81,16 +80,18 @@ public class OutlineReaders {
         var epoch = grant.get().grant();
         var provider = providers.findProviderId("OUTLINE", url);
         if (provider.isEmpty()) return Optional.empty();
-        var subjects = identities.activeLinksForAccount(accountId).stream()
+        var candidates = identities.activeLinksForAccount(accountId).stream()
                 .filter(link -> provider.get().equals(link.providerId()) && team.equals(link.providerTeamId()))
                 .map(AccountIdentityQuery.IdentityView::providerUserKey)
-                .filter(subject -> !subject.isBlank() && !removals.isRemoved(provider.get(), subject, team))
-                .filter(subject -> identities
-                        .resolveActiveAccountId(provider.get(), subject, team)
-                        .filter(id -> id == accountId)
-                        .isPresent())
+                .filter(subject -> !subject.isBlank())
                 .distinct()
                 .toList();
+        var owners = identities.resolveActiveAccountIds(provider.get(), candidates, team);
+        var subjects = candidates.stream()
+                .filter(subject -> Long.valueOf(accountId).equals(owners.get(subject)))
+                .toList();
+        // This checks the linked subjects as well as the account, including restrictions on other links.
+        if (!removals.removedAccounts(Set.of(accountId)).isEmpty()) return Optional.empty();
         var now = clock.instant();
         return subjects.isEmpty()
                 ? Optional.empty()

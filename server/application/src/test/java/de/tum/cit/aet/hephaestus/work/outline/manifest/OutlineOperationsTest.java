@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
@@ -74,7 +75,7 @@ class OutlineOperationsTest {
         when(documents.snapshot(7, 21, 19)).thenReturn(Optional.of(snapshot));
         when(viewers.permitted(source, List.of(19L))).thenReturn(Set.of(19L));
         when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
-        when(identities.resolveActiveAccountId(1L, "writer", "team")).thenReturn(Optional.of(6L));
+        when(identities.resolveActiveAccountIds(1L, List.of("writer"), "team")).thenReturn(Map.of("writer", 6L));
         when(collections.findByWorkspaceIdAndConnectionIdAndCollectionId(7L, 21L, "handbook"))
                 .thenReturn(Optional.of(selection));
         var proof = operations.authorize(access, item, version.value()).orElseThrow();
@@ -92,6 +93,12 @@ class OutlineOperationsTest {
         assertThat(body.path()).isEqualTo("item/document.md");
         assertThat(body.side()).isNull();
         assertThat(body.text()).isEqualTo("First line");
+        when(permission.identities(7, 19))
+                .thenReturn(List.of(new PersonIdentity(1, "writer", "team"), new PersonIdentity(1, "peer", "team")));
+        when(identities.resolveActiveAccountIds(1L, List.of("writer", "peer"), "team"))
+                .thenReturn(Map.of("writer", 6L));
+        assertThat(operations.authorize(access, item, version.value())).isEmpty();
+        when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
         doc.setOutlineRevision(5L);
         assertThat(operations.read(access, pinned)).isEmpty();
         selection.confirmReader(selection.selection(), "reader", 3, 5);
