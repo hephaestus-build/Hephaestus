@@ -46,9 +46,23 @@ class RuntimeWithdrawal {
                 .sorted(Comparator.comparing(UUID::toString))
                 .forEach(id -> reviews.lockByIdAndWorkspaceId(id, ws).ifPresent(locked::add));
         var matched = new ArrayList<UUID>();
+        var derived = new ArrayList<UUID>();
         for (var review : locked) {
             var manifest = review.getRuntimeManifestId();
-            if (manifest == null || !links.contains(new ArtifactsRetiring.Link(review.getId(), manifest))) continue;
+            if (manifest == null) {
+                if (withdrawn
+                        && review.getRuntimePin() == null
+                        && review.getStatus().isTerminal()) {
+                    for (var link : links) {
+                        if (link.historical() && link.reviewId().equals(review.getId())) {
+                            derived.addAll(rows.historicalResults(ws, review.getId(), link.manifestId()));
+                            if (review.getKind() == ReviewKind.TRIAL) review.setReport(null);
+                        }
+                    }
+                }
+                continue;
+            }
+            if (!links.contains(new ArtifactsRetiring.Link(review.getId(), manifest))) continue;
             if (expired && review.getRuntimePin() == null) continue;
             matched.add(review.getId());
             if (!review.getStatus().isTerminal()) termination.cancel(ws, review.getId());
@@ -56,8 +70,9 @@ class RuntimeWithdrawal {
             if (!expired) review.setRuntimeManifestId(null);
             if (review.getKind() == ReviewKind.TRIAL) review.setReport(null);
         }
+        if (withdrawn && !matched.isEmpty()) derived.addAll(rows.runtimeResults(ws, matched));
+        if (!derived.isEmpty()) results.erase(ws, derived, ResultErasureCause.WITHDRAWAL);
         if (matched.isEmpty()) return;
-        if (withdrawn) results.erase(ws, rows.runtimeResults(ws, matched), ResultErasureCause.WITHDRAWAL);
         rows.clearRuntimeClosures(ws, matched);
         rows.deleteRuntimeEvents(ws, matched);
     }

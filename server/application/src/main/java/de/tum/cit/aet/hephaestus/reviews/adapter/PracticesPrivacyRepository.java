@@ -194,4 +194,9 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         WHERE e.workspace_id=:ws AND a.workspace_id=e.workspace_id AND a.run_id=e.run_id AND a.review_id IN (:reviews)
         """, nativeQuery = true)
     int deleteRuntimeEvents(long ws, List<UUID> reviews);
+
+    @Query(value = """
+        SELECT id FROM result WHERE workspace_id=:ws AND review_id=:review AND evidence_copy_id=:copy ORDER BY id
+        """, nativeQuery = true)
+    List<UUID> historicalResults(long ws, UUID review, UUID copy);
 }

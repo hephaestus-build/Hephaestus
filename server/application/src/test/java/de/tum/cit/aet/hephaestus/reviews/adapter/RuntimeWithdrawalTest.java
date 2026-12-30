@@ -95,4 +95,22 @@ class RuntimeWithdrawalTest {
         verify(results).erase(7, List.of(result), ResultErasureCause.WITHDRAWAL);
         assertThat(active.getRuntimeManifestId()).isNull();
     }
+
+    @Test
+    void shouldWithdrawOnlyTheMatchingHistoricalCopyAndNeverAnActiveManifest() {
+        active.end(ReviewStatus.COMPLETE, null, Instant.EPOCH);
+        active.setRuntimeManifestId(null);
+        active.setRuntimePin(null);
+        when(reviews.lockByIdAndWorkspaceId(first, 7)).thenReturn(Optional.of(active));
+        when(reviews.lockByIdAndWorkspaceId(last, 7)).thenReturn(Optional.of(other));
+        when(rows.historicalResults(7, first, manifest)).thenReturn(List.of(result));
+        var old = List.of(
+                new ArtifactsRetiring.Link(first, manifest, true), new ArtifactsRetiring.Link(last, manifest, true));
+        withdrawal.retire(new ArtifactsRetiring(7, old, ArtifactsRetiring.Reason.EXPIRED));
+        verifyNoInteractions(results);
+        withdrawal.retire(new ArtifactsRetiring(7, old, ArtifactsRetiring.Reason.WITHDRAWN));
+        verify(results).erase(7, List.of(result), ResultErasureCause.WITHDRAWAL);
+        verify(rows, never()).historicalResults(7, last, manifest);
+        assertThat(other.getRuntimePin()).isNotNull();
+    }
 }
