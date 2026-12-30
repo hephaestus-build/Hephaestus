@@ -58,6 +58,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 new IntegrationManifestRegistry(List.of(manifest)),
                 mock(ItemOrigins.References.class),
                 List.of(reader),
+                List.of(),
                 outcomes,
                 new SystemSecrets(new SecurityProperties("k".repeat(32), null, 1, null, null, false, 100, null, false)),
                 Clock.systemUTC());

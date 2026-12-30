@@ -41,6 +41,7 @@ class AdmittedWorkService {
     private final IntegrationManifestRegistry manifests;
     private final ItemOrigins.References words;
     private final List<ItemReferenceSource> readers;
+    private final List<WorkRelations> links;
     private final ActivityOutcomes outcomes;
     private final SystemSecrets secrets;
     private final Clock clock;
@@ -75,14 +76,26 @@ class AdmittedWorkService {
                 one(workspaceId, act, parent)
                         .filter(other -> sameOrigin(root, other))
                         .ifPresent(other -> relations.add(new WorkRelationDTO(WorkRelationKind.PARENT, other.item())));
-            var children = collect(
-                    workspaceId,
-                    act.requireSelf(),
-                    Long.MAX_VALUE,
-                    MAX_RELATIONS - relations.size(),
-                    key -> index.children(workspaceId, act, id, connection, key));
-            for (var child : children) {
-                if (sameOrigin(root, child)) relations.add(new WorkRelationDTO(WorkRelationKind.CHILD, child.item()));
+            for (var source : links) {
+                if (relations.size() == MAX_RELATIONS) break;
+                relations.addAll(source.related(
+                        root.ref(),
+                        act.requireSelf(),
+                        root.item().reference(),
+                        root.revision(),
+                        MAX_RELATIONS - relations.size()));
+            }
+            if (relations.size() < MAX_RELATIONS) {
+                var children = collect(
+                        workspaceId,
+                        act.requireSelf(),
+                        Long.MAX_VALUE,
+                        MAX_RELATIONS - relations.size(),
+                        key -> index.children(workspaceId, act, id, connection, key));
+                for (var child : children) {
+                    if (sameOrigin(root, child))
+                        relations.add(new WorkRelationDTO(WorkRelationKind.CHILD, child.item()));
+                }
             }
         }
         var outcome =

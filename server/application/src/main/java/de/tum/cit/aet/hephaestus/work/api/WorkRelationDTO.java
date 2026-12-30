@@ -6,6 +6,8 @@ public record WorkRelationDTO(
         @NonNull WorkRelationKind kind, @NonNull AdmittedWorkItemDTO item) {
     public enum WorkRelationKind {
         PARENT,
-        CHILD
+        CHILD,
+        CLOSES,
+        CLOSED_BY
     }
 }
