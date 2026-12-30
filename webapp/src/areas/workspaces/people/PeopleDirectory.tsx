@@ -850,6 +850,54 @@ export function PeopleDirectory({
 	);
 }
 
+function AccountLine({
+	accounts,
+	name,
+	query,
+}: {
+	accounts: DirectoryEntry["accounts"];
+	name: string;
+	query?: string;
+}) {
+	const term = query?.trim().toLowerCase() ?? "";
+	const primary = accounts.find(({ login }) => login.toLowerCase().includes(term)) ?? accounts[0];
+	if (!primary) {
+		return null;
+	}
+	const others = accounts.filter((account) => account !== primary);
+	const { tool, login, automated, host } = primary;
+	return (
+		<span className="@container/accounts flex items-center gap-1 text-xs font-normal text-muted-foreground">
+			<tool.mark aria-hidden size={14} className="shrink-0" />
+			<span className="sr-only">{tool.name}</span>
+			<span className={login === name ? "sr-only" : "truncate"}>
+				{login !== name && login}
+				{host !== undefined &&
+					(others.length > 0 ? <span className="sr-only"> on {host}</span> : <> on {host}</>)}
+				{automated === true && " (automated)"}
+			</span>
+			{others.slice(0, 3).map((account) => (
+				<span key={account.key} className="shrink-0 @max-[10rem]/accounts:sr-only">
+					<account.tool.mark aria-hidden size={14} />
+					<span className="sr-only">
+						{account.tool.name} {account.login}
+						{account.host !== undefined && <> on {account.host}</>}
+						{account.automated === true && " (automated)"}
+					</span>
+				</span>
+			))}
+			{others.length > 0 && (
+				<span aria-hidden className="shrink-0 @min-[10rem]/accounts:hidden">
+					+{others.length}
+				</span>
+			)}
+			{others.length > 3 && (
+				<span className="@max-[10rem]/accounts:sr-only">+{others.length - 3}</span>
+			)}
+		</span>
+	);
+}
+
 export function PeopleTable({
 	retryRef,
 	state,
@@ -973,25 +1021,12 @@ export function PeopleTable({
 									<div className="flex min-w-0 items-center gap-2">
 										<PersonAvatar person={entry} size="lg" className="hidden @sm/people:flex" />
 										<InlineLink
-											className="block min-w-0"
+											className="block w-full min-w-0"
 											tone="action"
 											render={<DetailStackLink entry={personLevel(entry.id)} />}
 										>
 											<bdi className="block truncate">{entry.name}</bdi>
-											<span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
-												{accounts.slice(0, 4).map(({ key, login, tool, host, automated }) => (
-													<span key={key} className="inline-flex min-w-0 items-center gap-1">
-														<tool.mark aria-hidden size={14} className="shrink-0" />
-														<span className="sr-only">{tool.name}</span>
-														<span className={login === entry.name ? "sr-only" : "truncate"}>
-															{login !== entry.name && login}
-															{host !== undefined && <> on {host}</>}
-															{automated === true && " (automated)"}
-														</span>
-													</span>
-												))}
-												{accounts.length > 4 && <span>+{accounts.length - 4}</span>}
-											</span>
+											<AccountLine accounts={accounts} name={entry.name} query={query} />
 										</InlineLink>
 									</div>
 								</TableHead>
