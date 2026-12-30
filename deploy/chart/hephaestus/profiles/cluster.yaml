@@ -3,3 +3,5 @@ priorityClasses:
   create: false
   roles: hephaestus-roles
   backups: hephaestus-backups
+server:
+  databasePool: { maximumPoolSize: 63 }

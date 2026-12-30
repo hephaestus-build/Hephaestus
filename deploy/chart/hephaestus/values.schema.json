@@ -247,18 +247,15 @@
 			"type": "object",
 			"additionalProperties": false,
 			"required": [
-				"runtime",
 				"alertmanager",
 				"postgres",
 				"postgres-exporter",
+				"runtime",
 				"server",
 				"victoria-metrics",
 				"vmalert"
 			],
 			"properties": {
-				"runtime": {
-					"$ref": "#/definitions/image"
-				},
 				"alertmanager": {
 					"$ref": "#/definitions/image"
 				},
@@ -266,6 +263,9 @@
 					"$ref": "#/definitions/image"
 				},
 				"postgres-exporter": {
+					"$ref": "#/definitions/image"
+				},
+				"runtime": {
 					"$ref": "#/definitions/image"
 				},
 				"server": {

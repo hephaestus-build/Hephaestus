@@ -1,6 +1,6 @@
 # A single node with bundled PostgreSQL, one server and one workflow runtime.
 server:
-  databasePool: { minimumIdle: 2 }
+  databasePool: { maximumPoolSize: 42, minimumIdle: 2 }
   # Reserve room for a replacement server during rollout.
   replicas: 1
   gitCache:

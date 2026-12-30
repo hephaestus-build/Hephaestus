@@ -149,14 +149,6 @@ interface RequiredSetting {
 
 const REQUIRED_SETTINGS: readonly RequiredSetting[] = [
 	{
-		variable: "HEPHAESTUS_AGENT_IMAGE_REFERENCE",
-		path: "hephaestus.agent.image.reference",
-		why:
-			"AgentImageReferenceGuard and AgentImagePinGuard are plain @Components that ADR 0031 keeps " +
-			"ungated on purpose, so no pod can boot on an agent image the servers cannot run; a container " +
-			"left without the reference derives one from its own version, which is a tag, and refuses to start",
-	},
-	{
 		variable: "GITLAB_ENABLED",
 		path: "hephaestus.integration.gitlab.enabled",
 		readBy: ["server"],
@@ -567,13 +559,12 @@ function omissionFailures(
 	return failures;
 }
 
-/** No application role needs the host daemon: sandbox work uses the Kubernetes API. */
+/** No application role needs the host daemon. */
 function dockerSocketFailures(applicationContainers: readonly Delivery[]): string[] {
 	return applicationContainers
 		.filter(({ service }) => service.mounts.includes(DOCKER_SOCKET))
 		.map(
-			({ id }) =>
-				`${id} mounts ${DOCKER_SOCKET}. Remove the mount and its supplementary group; sandbox work uses Kubernetes.`,
+			({ id }) => `${id} mounts ${DOCKER_SOCKET}. Remove the mount and its supplementary group.`,
 		);
 }
 

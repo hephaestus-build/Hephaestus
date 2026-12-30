@@ -1,3 +1,6 @@
+{{- if and (not .Values.priorityClasses.create) (eq .Values.priorityClasses.roles .Values.priorityClasses.backups) }}
+{{- fail "priorityClasses.roles and priorityClasses.backups must differ" }}
+{{- end }}
 {{- if .Values.priorityClasses.create }}
 {{- $tiers := list (dict "tier" "roles" "value" 100000 "preemption" "PreemptLowerPriority" "description" "Hephaestus services and PostgreSQL") }}
 {{- $tiers = append $tiers (dict "tier" "backups" "value" 1000 "preemption" "Never" "description" "Hephaestus database backups") }}

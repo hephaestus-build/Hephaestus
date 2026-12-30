@@ -8,10 +8,6 @@
  *
  * The chart source names no image, so a source render passes the prepared values as a CI run
  * passes its own. One case renders a release package instead, which pins its images itself.
- *
- * The sandboxes render only with the names of what an operator qualified on the sandbox nodes. These
- * cases pass synthetic names: a render proves which names and which authority the server receives,
- * never that a node loads a profile or enforces a process limit or a policy.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,11 +16,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { parseAllDocuments } from "yaml";
-import { bundle as generatedBundle, CONTROLLER } from "./cluster-admin-bundle.ts";
-import { grants as ruleGrants } from "./cluster-preflight.ts";
+import { bundle as generatedBundle } from "./cluster-admin-bundle.ts";
 import {
-	adminBundle,
 	assertBounded,
 	assertReferencesResolve,
 	byCodePoint,
@@ -39,7 +32,6 @@ import {
 	get,
 	imageOf,
 	kindOf,
-	kubernetesApi,
 	type Layer,
 	layersFor,
 	list,
@@ -54,20 +46,15 @@ import {
 	profiles,
 	render,
 	rendered,
-	reviews,
-	sandboxLayer,
-	sandboxNamespace,
+	rolloutAccess,
 	selects,
 	serverOf,
 	stackOn,
 	strategy,
-	withSandboxes,
 	workload,
 	workloads,
 	bundled,
-	controllerOwned,
-	runsReviews,
-	sandboxOwned,
+	hasRolloutAccess,
 	secretName,
 	secretKeysOf,
 } from "./kubernetes-chart-render-support.ts";
@@ -77,11 +64,8 @@ import { packageReleaseChart } from "./release-chart.ts";
 
 await test("the private runtime separates the executor, model bindings and evidence credentials", () => {
 	const base = layersFor("dev");
-	const enabled = { runtime: { enabled: true } };
-	assert.ok(!rendered(base).some((r) => componentOf(r) === "runtime"));
-	assert.match(render([...base, enabled]).stderr, /images.runtime/u);
-	const image = `ghcr.io/test/runtime@${digest("b")}`;
-	const resources = rendered([...base, enabled, { images: { runtime: image } }]);
+	const image = prepared.images.runtime;
+	const resources = rendered(base);
 	const runtime = workload(resources, "runtime");
 	const [engine, executor] = containers(runtime);
 	assert.equal(get(engine, "image"), image);
@@ -116,18 +100,18 @@ await test("a release package runs the release's images with the operator's valu
 	// The release's own packaging, with the real Helm: it also reads the package back through
 	// `helm show chart` and `helm show values` and refuses one that does not pin these images.
 	const packaged = await packageReleaseChart(prepared.release.version, chart, prepared, directory);
-	const resources = rendered([profile("small"), operator, reviews], { source: packaged });
+	const resources = rendered([profile("small"), operator, rolloutAccess], { source: packaged });
 	for (const [component, image] of Object.entries(imageOf)) {
 		for (const entry of containers(workload(resources, component))) {
 			assert.equal(get(entry, "image"), prepared.images[image], `${component} image`);
 		}
 	}
 	const server = workload(resources, "server");
-	assert.equal(envValue(server, "HEPHAESTUS_AGENT_IMAGE_REFERENCE"), prepared.images.agent);
+	assert.equal(env(server, "HEPHAESTUS_AGENT_IMAGE_REFERENCE"), undefined);
 	assert.equal(envValue(server, "HEPHAESTUS_RELEASE_COMMIT"), prepared.release.commit);
 	assert.equal(envValue(server, "APP_VERSION"), "1.2.3");
 	// The chart source alone still refuses to render without a run's images.
-	assert.match(render([profile("small"), operator, reviews]).stderr, /images|release/u);
+	assert.match(render([profile("small"), operator, rolloutAccess]).stderr, /images|release/u);
 });
 
 await test("a release package refuses a later quoted images key, which Helm would render", async (t) => {
@@ -135,7 +119,7 @@ await test("a release package refuses a later quoted images key, which Helm woul
 	t.after(async () => rm(directory, { recursive: true, force: true }));
 	const source = path.join(directory, "hephaestus");
 	await cp(chart, source, { recursive: true });
-	const other = { ...prepared.images, agent: `ghcr.io/other/agent@${digest("d")}` };
+	const other = { ...prepared.images, runtime: `ghcr.io/other/runtime@${digest("d")}` };
 	await appendFile(path.join(source, "values.yaml"), `"images": ${JSON.stringify(other)}\n`);
 	await assert.rejects(
 		packageReleaseChart(prepared.release.version, source, prepared, directory),
@@ -157,7 +141,7 @@ function startupWindow(probe: unknown): { shortest: number; longest: number } {
 }
 
 await test("small: a rolling server can finish its drain and start within the upgrade's Helm timeout", () => {
-	const server = workload(rendered([...layersFor("small"), sandboxLayer]), "server");
+	const server = workload(rendered([...layersFor("small"), rolloutAccess]), "server");
 	assert.equal(get(server, "spec", "strategy", "type"), "RollingUpdate");
 	// Past the timeout, Helm rolls the release back, also after its migration ran.
 	const installer = readFileSync(
@@ -264,7 +248,7 @@ await test("the longest release names render bounded, distinct and consistent ob
 	const releases = [`${"r".repeat(52)}a`, `${"r".repeat(52)}b`];
 	const names = new Map<string, Set<string>>();
 	for (const release of releases) {
-		const resources = rendered([...layersFor("small"), sandboxLayer], { release, namespace: "h" });
+		const resources = rendered([...layersFor("small"), rolloutAccess], { release, namespace: "h" });
 		const podLabels = [
 			...workloads(resources),
 			...resources.filter((candidate) => kindOf(candidate) === "Job"),
@@ -300,16 +284,13 @@ await test("the longest release names render bounded, distinct and consistent ob
 			String(envValue(workload(resources, "server"), "DATABASE_URL")),
 		)?.groups?.service;
 		assert.ok(named(resources, "Service", database), `database host ${String(database)}`);
-		// The sandboxes' gateway policy in the sandbox namespace carries the release's name.
 		assert.ok(
 			resources.some(
-				(resource) =>
-					kindOf(resource) === "NetworkPolicy" &&
-					get(resource, "metadata", "namespace") === sandboxNamespace &&
-					componentOf(resource) === "sandbox" &&
-					nameOf(resource).startsWith(release.slice(0, 20)),
+				(r) =>
+					componentOf(r) === "runtime" &&
+					kindOf(r) === "NetworkPolicy" &&
+					nameOf(r).startsWith(release.slice(0, 20)),
 			),
-			"gateway policy",
 		);
 	}
 	const [first = new Set<string>(), second = new Set<string>()] = releases.map(
@@ -382,7 +363,10 @@ await test("the server knows the size of the bundled PostgreSQL volume, and of n
 		),
 		"1572864MB",
 	);
-	assert.equal(volumeSize([profile("small"), prepared, operator, reviews, external]), undefined);
+	assert.equal(
+		volumeSize([profile("small"), prepared, operator, rolloutAccess, external]),
+		undefined,
+	);
 });
 
 await test("the server's operator settings reach the server alone", () => {
@@ -525,17 +509,14 @@ await test("a replacement is ready before an old server drains", () => {
 			rollingUpdate: { maxSurge: 1, maxUnavailable: 0 },
 		});
 	}
-	const draining = rendered([...layersFor("small"), { server: { drainTimeoutSeconds: 600 } }]);
-	const server = workload(draining, "server");
-	assert.equal(get(podSpec(server), "terminationGracePeriodSeconds"), 720);
-	assert.equal(envValue(server, "HEPHAESTUS_AGENT_DRAIN_TIMEOUT"), "600s");
+	const resources = rendered(layersFor("small"));
+	assert.equal(get(podSpec(workload(resources, "server")), "terminationGracePeriodSeconds"), 45);
+	assert.equal(get(workload(resources, "runtime"), "spec", "strategy", "type"), "Recreate");
 	for (const retired of ["Recreate", "RollingUpdate"]) {
 		const rejected = render([...layersFor("small"), { server: { rolloutStrategy: retired } }]);
 		assert.equal(rejected.ok, false);
 		assert.match(rejected.stderr, /rolloutStrategy/u);
 	}
-	const idle = render([...layersFor("small"), { sandbox: { enabled: false } }]);
-	assert.equal(idle.ok, true, idle.stderr);
 });
 
 await test("every role that runs git writes the JGit configuration to an emptyDir, in every profile", () => {
@@ -543,7 +524,7 @@ await test("every role that runs git writes the JGit configuration to an emptyDi
 	for (const [name, role] of profiles.flatMap((shipped) =>
 		(["server"] as const).map((candidate) => [shipped, candidate] as const),
 	)) {
-		const pod = workload(rendered(withSandboxes(name)), role);
+		const pod = workload(rendered(layersFor(name)), role);
 		const home = String(envValue(pod, "XDG_CONFIG_HOME"));
 		const emptyDirs = new Set(
 			list(get(podSpec(pod), "volumes"))
@@ -569,7 +550,7 @@ await test("a followed commit reports the commit as its version, as the promotio
 await test("every container of the application image names the release that it runs", () => {
 	// The image is promoted without a rebuild, so its JAR cannot know its release. A container
 	// without these values writes logs, spans and metrics with the development version.
-	const resources = rendered([...layersFor("small"), sandboxLayer]);
+	const resources = rendered([...layersFor("small"), rolloutAccess]);
 	const image = get(container(workload(resources, "server")), "image");
 	const identities = resources.flatMap((resource) =>
 		[
@@ -607,7 +588,7 @@ await test("every container of the application image names the release that it r
 });
 
 await test("the JVM roles request the memory that they may use", () => {
-	const resources = rendered([...layersFor("small"), sandboxLayer]);
+	const resources = rendered([...layersFor("small"), rolloutAccess]);
 	for (const component of ["server"]) {
 		const resourcesOf = get(container(workload(resources, component)), "resources");
 		assert.equal(
@@ -625,16 +606,16 @@ await test("no container holds text that Kubernetes rewrites, beyond the referen
 	const s3 = { bucket: "hephaestus-backups", endpoint: "s3.example.com", region: "eu-central-1" };
 	const backup = { clientTlsSecret: "hephaestus-postgresql-backup-tls", enabled: true, s3 };
 	const renders = [
-		...profiles.map((name) => rendered([...layersFor(name), sandboxLayer])),
+		...profiles.map((name) => rendered([...layersFor(name), rolloutAccess])),
 		rendered([
 			...layersFor("small"),
-			sandboxLayer,
+			rolloutAccess,
 			stackOn,
 			{ postgresql: { metrics: { enabled: true }, backup, majorVersion: 19 } },
 		]),
 		rendered([
 			...layersFor("small"),
-			sandboxLayer,
+			rolloutAccess,
 			{
 				postgresql: {
 					backup: { ...backup, readOnly: false, restore: { enabled: true } },
@@ -680,7 +661,7 @@ await test("no container holds text that Kubernetes rewrites, beyond the referen
 	);
 });
 
-const withSandbox = (change: object): Layer[] => [...layersFor("small"), sandboxLayer, change];
+const withRollout = (change: object): Layer[] => [...layersFor("small"), rolloutAccess, change];
 
 await test("values that the chart does not accept fail the render", () => {
 	const provider = {
@@ -754,25 +735,19 @@ await test("values that the chart does not accept fail the render", () => {
 			/enabled/u,
 		],
 		["no Gateway parent", [...layersFor("small"), { route: { parentRefs: [] } }], /parentRefs/u],
-		...(["pods", "cpu", "memory"] as const).map((key): [string, Layer[], RegExp] => [
-			`a hand-set sandbox quota (${key})`,
-			[...layersFor("small"), { sandbox: { quota: { [key]: key === "pods" ? 10 : "8" } } }],
-			/quota/u,
-		]),
 		[
-			"an operator class missing for a sandbox tier",
-			[
-				...layersFor("small"),
-				{ priorityClasses: { create: false, roles: "a", conversations: "", reviews: "c" } },
-			],
-			/priorityClasses[./]conversations/u,
+			"a retired sandbox setting",
+			[...layersFor("small"), { sandbox: { enabled: true } }],
+			/sandbox/u,
 		],
 		[
-			"one operator class for both sandbox tiers",
-			[
-				...layersFor("small"),
-				{ priorityClasses: { create: false, roles: "a", conversations: "b", reviews: "b" } },
-			],
+			"a missing backup class",
+			[...layersFor("small"), { priorityClasses: { create: false, roles: "a", backups: "" } }],
+			/priorityClasses[./]backups/u,
+		],
+		[
+			"one operator class for backups and services",
+			[...layersFor("small"), { priorityClasses: { create: false, roles: "a", backups: "a" } }],
 			/must differ/u,
 		],
 		[
@@ -816,25 +791,19 @@ await test("values that the chart does not accept fail the render", () => {
 				profile("small"),
 				prepared,
 				operator,
-				reviews,
+				rolloutAccess,
 				{ ...external, postgresql: { bundled: false, external: { cidr: "10.0.12.0/24" } } },
 			],
 			/postgresql\.external\.host is required/u,
 		],
-		// The single-node profile runs reviews, so an install that skips either sandbox value stops.
 		[
-			"the single-node profile without a sandbox namespace",
-			[profile("small"), prepared, operator, { networkPolicy: { kubernetesApi } }],
-			/sandbox\.namespace is required/u,
-		],
-		[
-			"the single-node profile without the Kubernetes API endpoint",
-			[profile("small"), prepared, operator, { sandbox: { namespace: sandboxNamespace } }],
-			/networkPolicy\.kubernetesApi\.cidr is required/u,
+			"a retired drain timeout",
+			[...layersFor("small"), { server: { drainTimeoutSeconds: 30 } }],
+			/drainTimeoutSeconds/u,
 		],
 		[
 			"a retired server rollout setting",
-			withSandbox({ server: { rolloutStrategy: "Recreate" } }),
+			withRollout({ server: { rolloutStrategy: "Recreate" } }),
 			/server.*rolloutStrategy/u,
 		],
 		[
@@ -858,19 +827,9 @@ await test("values that the chart does not accept fail the render", () => {
 			/sslmode/u,
 		],
 		[
-			"sandboxes without the API port",
-			withSandbox({ networkPolicy: { kubernetesApi: { port: 0 } } }),
+			"a rollout reader without the API port",
+			withRollout({ networkPolicy: { kubernetesApi: { port: 0 } } }),
 			/networkPolicy\.kubernetesApi\.port is required/u,
-		],
-		[
-			"sandboxes without their namespace",
-			withSandbox({ sandbox: { namespace: "" } }),
-			/sandbox\.namespace is required/u,
-		],
-		[
-			"sandboxes in the release namespace",
-			withSandbox({ sandbox: { namespace: "hephaestus" } }),
-			/sandbox\.namespace must not be the release namespace/u,
 		],
 		[
 			"a backup of an external database",
@@ -899,11 +858,6 @@ await test("values that the chart does not accept fail the render", () => {
 				},
 			],
 			/postgresql\.backup\.s3\.bucket is required/u,
-		],
-		[
-			"a seccomp profile outside the kubelet's directory",
-			withSandbox({ sandbox: { runtime: { seccompProfile: "../agent.json" } } }),
-			/seccompProfile/u,
 		],
 	];
 	for (const [label, layers, message] of cases) {
@@ -979,7 +933,7 @@ await test("the server reads its rollout's revision with get on Pods and Replica
 		[nameOf(server)],
 	);
 
-	// Without sandboxes, backups or a stated API endpoint, the server has no token and records each start.
+	// Without backups or a stated API endpoint, the server has no token and records each start.
 	const without = rendered(layersFor("dev"));
 	assert.equal(env(workload(without, "server"), "HEPHAESTUS_RELEASE_POD"), undefined);
 	assert.equal(
@@ -1083,7 +1037,7 @@ await test("a model endpoint on a private network reaches the server, never the 
 });
 
 await test("disruption budgets protect singleton stores and permit one of two servers to stop", () => {
-	const resources = rendered([prepared, operator, sandboxLayer]);
+	const resources = rendered([prepared, operator, rolloutAccess]);
 	const budgets = resources.filter((resource) => kindOf(resource) === "PodDisruptionBudget");
 	assert.equal(budgets.length, 2);
 	// Singleton stores reject eviction; one server may stop while the other stays available.
@@ -1160,7 +1114,7 @@ await test("chart list inputs keep their order in environment bindings for each 
 	}
 });
 
-await test("the admin bundle is the generator's output, and grants the controller that the cluster profile runs", () => {
+await test("the admin bundle is the generator’s output", () => {
 	assert.equal(
 		readFileSync(
 			new URL("../deploy/platform/hephaestus-cluster-admin.yaml", import.meta.url),
@@ -1169,87 +1123,7 @@ await test("the admin bundle is the generator's output, and grants the controlle
 		generatedBundle(),
 		"run node scripts/cluster-admin-bundle.ts",
 	);
-	// The release and namespace that the admin guide installs.
-	const resources = rendered(layersFor("cluster"), {
-		release: "hephaestus",
-		namespace: "hephaestus",
-	});
-	const account = resources.find(
-		(resource) =>
-			resource.kind === "ServiceAccount" && nameOf(resource).endsWith("-agent-sandbox-controller"),
-	);
-	assert.ok(account);
-	assert.equal(nameOf(account), CONTROLLER.name);
-	const binding = adminBundle.find((resource) => resource.kind === "ClusterRoleBinding");
-	assert.deepEqual(get(binding, "subjects"), [
-		{ kind: "ServiceAccount", name: CONTROLLER.name, namespace: CONTROLLER.namespace },
-	]);
-	// The controller runs the image of the pinned platform manifest, the one that scan-platform-images checks.
-	const pinned = parseAllDocuments(
-		readFileSync(new URL("../deploy/platform/k3s-agent-sandbox.yaml", import.meta.url), "utf8"),
-	)
-		.map((document) => document.toJS() as unknown)
-		.find((resource) => isRecord(resource) && resource.kind === "Deployment");
-	const controller = resources.find(
-		(resource) => resource.kind === "Deployment" && nameOf(resource) === CONTROLLER.name,
-	);
-	// Controllers that select Pods by name hash and by UID must never reconcile together.
-	for (const deployment of [pinned, controller]) {
-		assert.deepEqual(get(deployment, "spec", "strategy"), {
-			type: "RollingUpdate",
-			rollingUpdate: { maxSurge: 0, maxUnavailable: 1 },
-		});
-		assert.ok(
-			list(get(deployment, "spec", "template", "spec", "containers", 0, "args")).includes(
-				"--leader-elect=true",
-			),
-		);
-	}
-	assert.equal(
-		get(controller, "spec", "template", "spec", "containers", 0, "image"),
-		get(pinned, "spec", "template", "spec", "containers", 0, "image"),
-	);
-	// Its writes stay in Roles: the sandbox namespace for sandboxes, the release namespace for its lease.
-	const roles = resources.filter(
-		(resource) => resource.kind === "Role" && nameOf(resource).startsWith(CONTROLLER.name),
-	);
-	assert.deepEqual(
-		roles
-			.map((role) => {
-				const namespace = get(role, "metadata", "namespace");
-				return `${nameOf(role)} ${typeof namespace === "string" ? namespace : "release"}`;
-			})
-			.toSorted(),
-		[`${CONTROLLER.name} ${sandboxNamespace}`, `${CONTROLLER.name}-election release`],
-	);
-	// Elsewhere the cluster runs the controller: the small profile renders none of it.
-	assert.equal(
-		rendered(layersFor("small")).some((resource) =>
-			nameOf(resource).includes("agent-sandbox-controller"),
-		),
-		false,
-	);
 });
-
-await test("the controller's Roles grant exactly what the pinned controller's upstream ClusterRoles grant", () => {
-	const upstream = parseAllDocuments(
-		readFileSync(new URL("../deploy/platform/k3s-agent-sandbox.yaml", import.meta.url), "utf8"),
-	)
-		.map((document) => {
-			const value: unknown = document.toJS();
-			return value;
-		})
-		.filter((resource) => isRecord(resource) && resource.kind === "ClusterRole")
-		.flatMap((role) => ruleGrants(role));
-	const ours = rendered(layersFor("cluster"))
-		.filter(
-			(resource) =>
-				resource.kind === "Role" && nameOf(resource).startsWith("heph-agent-sandbox-controller"),
-		)
-		.flatMap((role) => ruleGrants(role));
-	assert.deepEqual([...new Set(ours)].toSorted(), [...new Set(upstream)].toSorted());
-});
-
 await test("every profile renders without broker objects, images, ports or credentials", () => {
 	for (const name of profiles) {
 		const resources = rendered(layersFor(name));
@@ -1292,11 +1166,7 @@ for (const name of profiles) {
 		const components = workloads(resources)
 			.map((resource) => String(componentOf(resource)))
 			.toSorted(byCodePoint);
-		assert.deepEqual(components, [
-			...(name === "cluster" ? ["agent-sandbox-controller"] : []),
-			...(bundled(name) ? ["postgresql"] : []),
-			"server",
-		]);
+		assert.deepEqual(components, [...(bundled(name) ? ["postgresql"] : []), "runtime", "server"]);
 		for (const [component, image] of Object.entries(imageOf)) {
 			if (!components.includes(component)) {
 				continue;
@@ -1311,20 +1181,18 @@ for (const name of profiles) {
 		assert.equal(env(server, "SPRING_LIQUIBASE_ENABLED"), undefined, "the server owns migrations");
 		assert.equal(get(server, "spec", "replicas"), name === "small" || name === "external" ? 1 : 2);
 		assert.equal(get(server, "spec", "strategy", "type"), "RollingUpdate");
-		assert.equal(envValue(server, "AGENT_ENABLED"), String(runsReviews(name)));
+		assert.equal(env(server, "AGENT_ENABLED"), undefined);
 		for (const role of [server]) {
-			assert.equal(envValue(role, "HEPHAESTUS_AGENT_IMAGE_REFERENCE"), prepared.images.agent);
+			assert.equal(env(role, "HEPHAESTUS_AGENT_IMAGE_REFERENCE"), undefined);
 			assert.equal(envValue(role, "HEPHAESTUS_IMAGE_SERVER"), prepared.images.server);
 			assert.equal(envValue(role, "HEPHAESTUS_RELEASE_COMMIT"), prepared.release.commit);
 			assert.equal(envValue(role, "APP_VERSION"), "1.2.3");
 		}
 		// One migration owner, the revision's Job; no cluster-wide authority. Only the server holds a
-		// Role: in the sandbox namespace, and to read its own rollout. Their own tests check that authority.
+		// Only the server can read its own rollout.
 		for (const resource of resources.filter(
 			(candidate) =>
 				!(kindOf(candidate) === "Job" && componentOf(candidate) === "migration") &&
-				!sandboxOwned(candidate) &&
-				!controllerOwned(candidate) &&
 				!nameOf(candidate).endsWith("-rollout-reader"),
 		)) {
 			assert.ok(
@@ -1349,10 +1217,7 @@ for (const name of profiles) {
 
 	await test(`${name}: every pod is restricted, tokenless and bounded, and reads secrets by reference`, () => {
 		const resources = rendered(layersFor(name));
-		// Only a server that runs sandboxes calls the Kubernetes API, so only its Pods mount a token.
-		for (const account of resources.filter(
-			(resource) => kindOf(resource) === "ServiceAccount" && !controllerOwned(resource),
-		)) {
+		for (const account of resources.filter((resource) => kindOf(resource) === "ServiceAccount")) {
 			assert.equal(get(account, "automountServiceAccountToken"), false, nameOf(account));
 		}
 		for (const resource of workloads(resources)) {
@@ -1360,7 +1225,7 @@ for (const name of profiles) {
 			const spec = podSpec(resource);
 			assert.equal(
 				get(spec, "automountServiceAccountToken"),
-				(componentOf(resource) === "server" && runsReviews(name)) || controllerOwned(resource),
+				componentOf(resource) === "server" && hasRolloutAccess(name),
 				label,
 			);
 			assert.equal(get(spec, "securityContext", "runAsNonRoot"), true, label);

@@ -833,15 +833,15 @@ The size limit of one snapshot in bytes. See server.gitCache.snapshotLimit.
 {{- end -}}
 
 {{/*
-Keep the default server pool at 48 connections for eight inbox handlers. Model calls
-run outside the server. Keep 27 connections for concurrent callbacks and capture,
-eight for sync, four for HTTP requests and one for startup.
+Keep room for four syncs, four HTTP requests and startup. The automatic size
+reserves another 27 slots for capture and callbacks. An explicit profile size
+preserves the connection limit of its previous PostgreSQL cluster.
 */}}
 {{- define "hephaestus.databaseConnectionCapacity" -}}
 {{- $inbox := int .Values.server.inboxClaimers -}}
-{{- $required := add $inbox 27 8 4 1 -}}
+{{- $required := add $inbox 8 4 1 -}}
 {{- $servers := int (include "hephaestus.serverRolloutInstances" .) -}}
-{{- $pool := int $required -}}
+{{- $pool := add $required 27 -}}
 {{- if ne (toString .Values.server.databasePool.maximumPoolSize) "auto" -}}
 {{- $pool = int .Values.server.databasePool.maximumPoolSize -}}
 {{- if lt $pool (int $required) -}}

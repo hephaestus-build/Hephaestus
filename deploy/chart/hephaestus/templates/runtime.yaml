@@ -62,7 +62,7 @@ spec:
               command:
                 - node
                 - -e
-                - 'fetch("http://127.0.0.1:8791/ready").then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+                - 'fetch("http://127.0.0.1:8791/ready", {signal: AbortSignal.timeout(2000)}).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
             timeoutSeconds: 3
           resources:
             requests: { cpu: 250m, memory: 512Mi, ephemeral-storage: 256Mi }
