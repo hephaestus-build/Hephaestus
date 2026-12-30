@@ -298,6 +298,99 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Nested
+    @DisplayName("Run history")
+    class Runs {
+        private record Run(UUID id, UUID target, String step) {}
+
+        @Test
+        @WithMentorUser
+        void shouldListOnlyThisWorkspacesRunsAndRefuseForeignReferences() {
+            var a = recordRun(workspaceA, tenantA);
+            var b = recordRun(workspaceB, tenantB);
+            webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/runs", workspaceA.getWorkspaceSlug())
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(2)
+                    .jsonPath("$.content.length()")
+                    .isEqualTo(2)
+                    .jsonPath("$.content[0].kind")
+                    .isEqualTo("mentor")
+                    .jsonPath("$.content[0].run")
+                    .isEqualTo(tenantA.turnId().toString())
+                    .jsonPath("$.content[0].accountId")
+                    .doesNotExist()
+                    .jsonPath("$.content[0].reason")
+                    .doesNotExist()
+                    .jsonPath("$.content[1].run")
+                    .isEqualTo(a.id().toString());
+
+            // The assignment outlived its pin. Only a reader of the run can learn that.
+            expectDetailStatus("/runs/{key}/steps/" + a.step(), a.id())
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.state")
+                    .isEqualTo("unavailable");
+            expectDetailStatus("/runs/{key}/evidence/" + a.target(), a.id())
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.state")
+                    .isEqualTo("unavailable");
+            expectDetailStatus("/runs/{key}/events", b.id()).isNotFound();
+            expectDetailStatus("/runs/{key}/steps/" + b.step(), b.id()).isNotFound();
+            expectDetailStatus("/runs/{key}/steps/" + b.step(), a.id()).isNotFound();
+            expectDetailStatus("/runs/{key}/evidence/" + b.target(), b.id()).isNotFound();
+            expectDetailStatus("/runs/{key}/evidence/" + b.target(), a.id()).isNotFound();
+        }
+
+        private Run recordRun(Workspace workspace, TenantData tenant) {
+            var ws = workspace.getId();
+            var work = modelFixtures.work(workspace, "check-" + ws, "chat.thread", 2L, ReviewAudience.OPERATIONAL);
+            var review = work.review().getId();
+            var run = new Run(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    UUID.randomUUID().toString().replace("-", "").repeat(2));
+            WorkspaceTestFixtures.inWorkspace(jdbc, ws, scope -> {
+                scope.update("""
+                    INSERT INTO review_assignment(workspace_id,review_id,run_id,workflow_version,dependencies,
+                        queued_at,last_position) VALUES (?,?,?,'{}','[]',now()-interval '1 minute',1)
+                    """, ws, review, run.id());
+                scope.update("""
+                    INSERT INTO run_event(workspace_id,run_id,position,digest,event)
+                    VALUES (?,?,1,?,jsonb_build_object('kind','progress','progress',jsonb_build_object(
+                        'detail',jsonb_build_object('id',cast(? as text),'digest',cast(? as text)))))
+                    """, ws, run.id(), run.step(), run.step(), run.step());
+                scope.update(
+                        """
+                        INSERT INTO review_target(id,workspace_id,review_id,run_id,practice_version_id,practice_id,
+                            item_id,closed_at,closure_digest,closure)
+                        VALUES (?,?,?,?,?,?,?,now(),?,'{"kind":"unchecked"}')
+                        """,
+                        run.target(),
+                        ws,
+                        review,
+                        run.id(),
+                        work.practice().getCurrentVersion().getId(),
+                        work.practice().getId(),
+                        work.item().getId(),
+                        run.step());
+                scope.update("""
+                    INSERT INTO llm_usage_event(id,workspace_id,job_type,source_type,source_id,model_kind,
+                        started_at,occurred_at,runtime_attempt)
+                    VALUES (?,?,'RUNTIME_SESSION','CONVERSATION_TURN',?,'CHAT',now(),now(),'{"role":"mentor"}')
+                    """, UUID.randomUUID(), ws, tenant.turnId());
+            });
+            return run;
+        }
+    }
+
+    @Nested
     @DisplayName("Problems")
     class Results {
 
