@@ -4,6 +4,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/setups/{setupId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/llm/models/{id}",
 		"access": "internal"
 	},
@@ -681,6 +685,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/setups",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup",
 		"access": "internal"
 	},
@@ -1259,6 +1271,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /admin/llm/models/{id}",
 		"access": "internal"
 	},
@@ -1742,6 +1758,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/connections/setups/{setupId}/continue",
+		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",

@@ -936,9 +936,7 @@ it("refreshes an already revoked invitation without a failure message", async ()
 	mockOwnerRoute();
 	let token: string | undefined = "invitation";
 	server.use(
-		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
-			HttpResponse.json({ available: true, token }),
-		),
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
 		http.delete("*/workspaces/:workspaceSlug/members/join-link", () => {
 			token = undefined;
 			return HttpResponse.json({ status: 404 }, { status: 404 });
@@ -959,9 +957,7 @@ describe("removing a member", () => {
 		let members = [ADA, SAM];
 		mockOwnerRoute();
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
-				HttpResponse.json({ available: true, token }),
-			),
+			http.get("*/workspaces/:workspaceSlug/members/join-link", () => HttpResponse.json({ token })),
 			http.get("*/workspaces", () => {
 				removedAtWorkspacesRead.push(removed.length);
 				return HttpResponse.json([WORKSPACE]);

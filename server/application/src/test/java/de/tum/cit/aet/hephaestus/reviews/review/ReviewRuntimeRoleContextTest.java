@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ReviewedMonitors;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
@@ -115,7 +116,8 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             SavedTrialInputs.class,
             ItemEventService.class,
             ItemIndexService.class,
-            FeedbackModeQuery.class);
+            FeedbackModeQuery.class,
+            ActingItems.class);
 
     // One withBean call per statement: NullAway infers a generic call chain through every receiver, so a long
     // chain of generic calls with lambdas grows its inference work exponentially.

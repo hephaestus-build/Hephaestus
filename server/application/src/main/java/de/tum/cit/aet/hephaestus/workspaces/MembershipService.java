@@ -54,7 +54,11 @@ public class MembershipService {
     public Membership createMembership(Workspace workspace, Long accountId, Membership.WorkspaceRole role) {
         var existing = decisions.find(workspace, accountId);
         return switch (MembershipDecisions.answer(accountId, existing, new MembershipRequest.Create(role))) {
-            case MembershipRequest.Change change -> decisions.store(workspace, accountId, existing, change);
+            case MembershipRequest.Change change -> {
+                var member = decisions.store(workspace, accountId, existing, change);
+                member.setJoinedDirectly(!workspace.followsRoster());
+                yield member;
+            }
             case MembershipRequest.Refused(var reason) ->
                 throw MembershipDecisions.refusal(reason, workspace, accountId);
             case MembershipRequest.Stays _ -> throw new IllegalStateException("A membership is made or refused");
@@ -73,6 +77,7 @@ public class MembershipService {
         var before = snapshot(member);
         var previousRole = member.getLeftAt() == null ? member.getRole() : null;
         member.become(change.after(), clock.instant());
+        if (previousRole == null) member.setJoinedDirectly(!workspace.followsRoster());
         audit.roleChanged(
                 ConfigAuditEntry.updated(
                         ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, before, snapshot(member)),

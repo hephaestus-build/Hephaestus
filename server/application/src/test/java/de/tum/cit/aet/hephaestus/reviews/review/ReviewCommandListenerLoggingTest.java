@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -62,7 +63,8 @@ class ReviewCommandListenerLoggingTest {
                 requests,
                 mock(ReviewEnded.class),
                 mock(ReviewRepository.class),
-                new TransactionTemplate(mock(PlatformTransactionManager.class)));
+                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                mock(ActingItems.class));
 
         Logger logger = (Logger) LoggerFactory.getLogger(ReviewCommandListener.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

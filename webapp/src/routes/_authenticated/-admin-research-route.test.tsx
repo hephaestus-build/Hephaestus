@@ -34,7 +34,6 @@ const course: Wire<AdminWorkspaceView> = {
 	displayName: "Intro Course",
 	status: "ACTIVE",
 	accountLogin: "ase/intro",
-	providerType: "GITLAB",
 	memberCount: 180,
 	hasOwner: true,
 	createdAt: "2026-03-01T00:00:00Z",

@@ -287,6 +287,9 @@ import type {
 	ConfirmProductFeedbackCleanupData,
 	ConfirmProductFeedbackCleanupErrors,
 	ConfirmProductFeedbackCleanupResponses,
+	ContinueStartedSetupData,
+	ContinueStartedSetupErrors,
+	ContinueStartedSetupResponses,
 	CountReviewFeedbackByLocationData,
 	CountReviewFeedbackByLocationErrors,
 	CountReviewFeedbackByLocationResponses,
@@ -374,6 +377,9 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
+	DiscardStartedSetupData,
+	DiscardStartedSetupErrors,
+	DiscardStartedSetupResponses,
 	DisconnectConnectionData,
 	DisconnectConnectionErrors,
 	DisconnectConnectionResponses,
@@ -467,6 +473,9 @@ import type {
 	GetClientSignInConfigurationData,
 	GetClientSignInConfigurationErrors,
 	GetClientSignInConfigurationResponses,
+	GetConnectionMembersData,
+	GetConnectionMembersErrors,
+	GetConnectionMembersResponses,
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
@@ -1013,6 +1022,9 @@ import type {
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListStartedSetupsData,
+	ListStartedSetupsErrors,
+	ListStartedSetupsResponses,
 	ListToolsData,
 	ListToolsErrors,
 	ListToolsResponses,
@@ -1352,6 +1364,9 @@ import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeErrors,
 	UpdateCatalogPracticeResponses,
+	UpdateConnectionMembersData,
+	UpdateConnectionMembersErrors,
+	UpdateConnectionMembersResponses,
 	UpdateConnectionSyncJobData,
 	UpdateConnectionSyncJobErrors,
 	UpdateConnectionSyncJobResponses,
@@ -7137,6 +7152,124 @@ export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/connections/outline/api-key",
 		...options,
+	});
+
+/**
+ * List the connections that an admin started and nobody finished
+ *
+ * Has at most one entry for each integration, the newest.
+ */
+export const listStartedSetups = <ThrowOnError extends boolean = false>(
+	options: Options<ListStartedSetupsData, ThrowOnError>,
+): RequestResult<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListStartedSetupsResponses, ListStartedSetupsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/connections/setups",
+			...options,
+		},
+	);
+
+/**
+ * Discard a started setup
+ */
+export const discardStartedSetup = <ThrowOnError extends boolean = false>(
+	options: Options<DiscardStartedSetupData, ThrowOnError>,
+): RequestResult<DiscardStartedSetupResponses, DiscardStartedSetupErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DiscardStartedSetupResponses,
+		DiscardStartedSetupErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}",
+		...options,
+	});
+
+/**
+ * Continue a started setup
+ *
+ * Answers with a new page of the provider. Every admin of the workspace can continue the setup. The page that the provider showed before no longer connects anything.
+ */
+export const continueStartedSetup = <ThrowOnError extends boolean = false>(
+	options: Options<ContinueStartedSetupData, ThrowOnError>,
+): RequestResult<ContinueStartedSetupResponses, ContinueStartedSetupErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ContinueStartedSetupResponses,
+		ContinueStartedSetupErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/setups/{setupId}/continue",
+		...options,
+	});
+
+/**
+ * Read whether people from a connection can join, and how many would
+ */
+export const getConnectionMembers = <ThrowOnError extends boolean = false>(
+	options: Options<GetConnectionMembersData, ThrowOnError>,
+): RequestResult<GetConnectionMembersResponses, GetConnectionMembersErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetConnectionMembersResponses,
+		GetConnectionMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		...options,
+	});
+
+/**
+ * Choose whether people from a connection can join
+ *
+ * Turning it on starts a sync, which lets the people join. Turning it off ends the memberships that only this connection gives.
+ */
+export const updateConnectionMembers = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateConnectionMembersData, ThrowOnError>,
+): RequestResult<UpdateConnectionMembersResponses, UpdateConnectionMembersErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdateConnectionMembersResponses,
+		UpdateConnectionMembersErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/members",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 export const listConnectionProviderResourceCleanups = <ThrowOnError extends boolean = false>(
