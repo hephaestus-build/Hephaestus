@@ -1,10 +1,9 @@
-import type { Answer, Meta, Quote, Read, Workflow } from "@hephaestus/workflow";
+import type { Answer, Meta, Read, Workflow } from "@hephaestus/workflow";
 
 export const meta = {
 	name: "Default",
 	inputs: ["required sources", "targets"],
 	roles: {
-		reader: { kind: "language", required: false },
 		judge: { kind: "decision", required: true },
 	},
 } satisfies Meta;
@@ -40,63 +39,23 @@ export default (async (kit) =>
 				seen.add(cursor);
 			}
 		}
-		const parts = evidence.flatMap(({ pages, receipt }) =>
-			pages.map((page) => ({ id: page.id, page, receipt })),
-		);
-		const focus: Quote[] = [];
-		if (parts.length > 1) {
-			const notes = await kit.parallel("parts", parts, async (part) =>
-				kit.agent(
-					"note",
-					"Quote each place that helps decide this practice, for or against. Keep the original text. Decide nothing.",
-					{
-						role: "reader",
-						label: "Read one part",
-						schema: kit.quotes,
-						target,
-						evidence: [{ pages: [part.page], receipt: part.receipt }],
-						check: (quotes) =>
-							quotes.some(
-								(place) =>
-									place.source !== part.page.source ||
-									place.revision !== part.page.revision ||
-									place.from < part.page.from ||
-									place.to > part.page.to,
-							)
-								? "Quote only lines in the part you just read. Use its source and revision."
-								: undefined,
-						tools: false,
-					},
-				),
-			);
-			const missing: Read["receipt"]["omitted"][number][] = [];
-			for (const note of notes) {
-				if (note.ok) {
-					focus.push(...note.value);
-				} else {
-					missing.push({ source: note.id, reason: note.reason });
-				}
-			}
-			const [first, ...rest] = missing;
-			if (first) {
-				return { kind: "partial", missing: [first, ...rest] };
-			}
-		}
 		return kit.agent(
 			"judge",
-			"Check the practice for this target. Read the original passages for and against the conclusion. " +
-				"Follow changed behavior to callers and tests. Look for a case that disproves the conclusion. " +
-				"For recovery, trace the same failed item through the retry and check its final state. " +
+			"Check only the practice requested for this target. Decide when it applies and what the change promises. " +
+				"Read and search the original sources for evidence for and against your conclusion. " +
+				"Follow the changed behavior to callers and tests. Cite the lines that support your result. " +
+				"For recovery, trace the same failed item through the retry and verify its final state. " +
 				"An attempted fallback or success on the next item does not establish recovery. " +
-				"Empty notes and failed reads do not prove absence. Report a gap if you cannot reach the necessary evidence.",
+				"Check each file separately. Distinguish a concurrent edit from a failed write. " +
+				"A log, saved output or coverage report alone cannot show what a user saw. " +
+				"A failed read cannot establish absence. Report a gap if you cannot reach the necessary evidence.",
 			{
 				role: "judge",
 				label: "Check the practice",
 				schema: kit.answer,
 				target,
 				evidence,
-				...(focus.length > 0 ? { focus } : {}),
-				tools: { maxCalls: 24, maxInputTokens: 128_000 },
+				tools: { maxCalls: 24, maxInputTokens: 1_500_000 },
 			},
 		);
 	})) satisfies Workflow;

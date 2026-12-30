@@ -12,6 +12,8 @@ import type {
 	Target,
 	Workflow,
 } from "#src/contract/kit.ts";
+import { investigate, tools } from "#src/investigate.ts";
+import { parseAnswer } from "#src/schema.ts";
 import subjects from "./workflows/commit-subjects-explain-each-change.ts";
 import standard from "./workflows/default.ts";
 import comments from "./workflows/engaging-with-inline-review-comments.ts";
@@ -46,7 +48,7 @@ function page(path: string, body: unknown, author = "author"): Page {
 		from: 1,
 		to: text.split("\n").length,
 		revision: "rev",
-		receipt: "receipt",
+		receipt: `read-${path}`,
 	};
 }
 const record = page("record.json", {
@@ -98,30 +100,18 @@ const each: Kit["each"] = async (_name, items, body) =>
 async function run(
 	workflow: Workflow,
 	sources: Sources,
-	reply?: (call: Call) => Answer | readonly Quote[] | undefined,
+	reply?: (call: Call) => Answer | undefined,
 	targets = [target],
 	skippedMatch = false,
 ) {
 	const calls: Call[] = [];
 	const reads: Scope[] = [];
-	const refused: string[] = [];
-	let result: Answer | readonly Quote[] | undefined;
-	const answer = {
-		jsonSchema: {},
-		parse(): Answer {
-			if (result && "kind" in result) {
-				return result;
-			}
-			throw new Error("Missing test answer");
-		},
-	};
+
+	const answer = { jsonSchema: {}, parse: parseAnswer };
 	const quotes = {
 		jsonSchema: {},
 		parse(): readonly Quote[] {
-			if (result && !("kind" in result)) {
-				return result;
-			}
-			throw new Error("Missing test quotes");
+			throw new Error("Unexpected quote extraction");
 		},
 	};
 	const kit: Kit = {
@@ -145,7 +135,7 @@ async function run(
 			const start = Number(query.cursor ?? 0);
 			const pages = all.slice(start, start + 1);
 			const base = {
-				id: "receipt",
+				id: pages[0]?.receipt ?? scope,
 				pin,
 				query,
 				scope,
@@ -176,13 +166,10 @@ async function run(
 			const pages = (options.evidence ?? []).flatMap((read) => read.pages);
 			const call = { name, prompt, pages, tools: options.tools, focus: options.focus ?? [] };
 			calls.push(call);
-			result =
-				reply?.(call) ??
-				(Object.is(options.schema, quotes) ? pages.map(quote) : verdict(pages[0] ?? record));
+			const result = reply?.(call) ?? verdict(pages[0] ?? record);
 			const value = options.schema.parse(result);
 			const problem = options.check?.(value);
 			if (problem !== undefined) {
-				refused.push(problem);
 				throw failure;
 			}
 			return value;
@@ -207,7 +194,6 @@ async function run(
 		value,
 		outcome: value?.kind === "result" ? value.judgment.outcome : value?.kind,
 		calls,
-		refused,
 		branches,
 		reads,
 	};
@@ -236,26 +222,21 @@ await test("read requests and responses once across targets", async () => {
 		assert.deepEqual(call.pages, [record, ...turns]);
 	}
 });
-await test("the default supplies notes in order and refuses a missing part", async () => {
+await test("one investigation per target receives every required page", async () => {
 	const parts = [record, page("extra", "details")];
-	const direct = await run(standard, {});
+	const result = await run(standard, { record: parts }, undefined, [
+		target,
+		{ ...target, id: "second" },
+	]);
 	assert.deepEqual(
-		direct.calls.map((call) => call.name),
-		["judge"],
+		result.calls.map((call) => call.name),
+		["judge", "judge"],
 	);
-	const split = await run(standard, { record: parts });
-	assert.deepEqual(
-		split.calls.map((call) => call.name),
-		["note", "note", "judge"],
-	);
-	assert.deepEqual(split.calls.at(-1)?.focus, parts.map(quote));
-	const lost = await run(standard, { record: parts }, (call) => {
-		if (call.pages[0] === parts[1]) {
-			throw failure;
-		}
-	});
-	assert.equal(lost.outcome, "partial");
-	assert.equal(lost.calls.length, 2);
+	for (const call of result.calls) {
+		assert.deepEqual(call.pages, parts);
+		assert.deepEqual(call.focus, []);
+		assert.equal(typeof call.tools, "object");
+	}
 });
 await test("commit subjects exclude merges, distinguish missing data and disable tools", async () => {
 	const merge = page("merge", { sha: "m", parents: ["a", "b"], message: "Merge", files: [] });
@@ -303,20 +284,48 @@ await test("preserve the item body paths when the default workflow reads the req
 	}
 });
 
-await test("a note must belong to its own page, even when the wrong page was also read", async () => {
-	const previous = page("previous", "The next build restores the missing section.");
-	const next = page("next", "The next test only checks the error message.");
-	const result = await run(standard, { record: [previous, next] }, (call) => {
-		if (call.name === "note") {
-			return [quote(previous)];
-		}
-	});
-	assert.equal(result.refused.length, 1);
-	assert.equal(result.outcome, "partial");
-	assert.equal(
-		result.calls.some((call) => call.name === "judge"),
-		false,
+await test("a wrong citation returns to the same investigation with the earlier read still visible", async () => {
+	const original = page("recovery", "The next build restores the missing section.");
+	const later = page("message", "The next test checks a log.");
+	const prompts: string[] = [];
+	let sessions = 0;
+	const result = await run(
+		async (kit) =>
+			standard({
+				...kit,
+				async agent(_name, prompt, options) {
+					sessions += 1;
+					const replies = [
+						{ op: "read", query: { op: "source", scope: "tests" } },
+						verdict({ ...later, text: original.text }),
+						verdict(original),
+					];
+					const response = await investigate(
+						{
+							prompt,
+							schema: options.schema.jsonSchema,
+							format: "answer",
+							tools: tools.parse(options.tools),
+						},
+						[...(options.evidence ?? [])],
+						async (query) => kit.read("extra", query),
+						async (body) => {
+							prompts.push(body);
+							return JSON.stringify(replies.shift());
+						},
+						options.target,
+					);
+					return options.schema.parse(response.value);
+				},
+			}),
+		{ record: [original], tests: [later] },
 	);
+	assert.equal(sessions, 1);
+	assert.equal(prompts.length, 3);
+	const correction = prompts.at(-1) ?? "";
+	assert.match(correction, /BAD_QUOTE/u);
+	assert.ok(correction.includes(original.text) && correction.includes(later.text));
+	assert.deepEqual(result.value, verdict(original));
 });
 
 await test("supply the earlier retry evidence alongside later fallback and continuation controls", async () => {
@@ -335,7 +344,7 @@ await test("supply the earlier retry evidence alongside later fallback and conti
 		const result = await run(standard, { record: parts });
 		const decision = result.calls.at(-1);
 		assert.equal(decision?.name, "judge");
-		assert.deepEqual(decision.focus, parts.map(quote));
+		assert.equal(result.calls.length, 1);
 		assert.deepEqual(decision.pages, parts);
 	}
 });
