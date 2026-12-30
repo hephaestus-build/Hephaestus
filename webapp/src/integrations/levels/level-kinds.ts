@@ -17,6 +17,7 @@ export const WORK_LEVEL_KINDS = [
 	"item",
 	"part",
 	"result",
+	"review",
 ] as const;
 
 export type WorkLevelKind = (typeof WORK_LEVEL_KINDS)[number];
@@ -60,6 +61,14 @@ export function resultLevel(id: string): WorkLevel<"result"> {
 	return { kind: "result", id };
 }
 
+/**
+ * One Hephaestus review of the item behind it, with its runs. A list of reviews opens it with no
+ * item behind it: the review names its work itself.
+ */
+export function reviewLevel(id: string): WorkLevel<"review"> {
+	return { kind: "review", id };
+}
+
 /** The nearest level of each kind behind a level, so a part knows its item and an item its person. */
 export type WorkLevelContext = Partial<Record<WorkLevelKind, string>>;
 
@@ -83,6 +92,7 @@ const SLOT = {
 	item: WORK,
 	part: EXACT,
 	result: EXACT,
+	review: EXACT,
 } as const satisfies Record<WorkLevelKind, number>;
 
 /**
@@ -94,6 +104,11 @@ const NARROWS: Partial<Record<WorkLevelKind, WorkLevelKind>> = {
 	person: "place",
 	activity: "person",
 };
+
+/** A part and a result are places in an item. A review is a thing of its own and can open without one. */
+function needsItem(level: WorkLevel): boolean {
+	return SLOT[level.kind] === EXACT && level.kind !== "review";
+}
 
 function sameLevel(a: WorkLevel, b: WorkLevel): boolean {
 	return a.kind === b.kind && a.id === b.id;
@@ -128,7 +143,7 @@ export function placeWorkLevel(stack: readonly WorkLevel[], level: WorkLevel): P
 		return { stack: stack.slice(0, open + 1), pushed: false };
 	}
 	const slot = SLOT[level.kind];
-	if (slot === EXACT && !stack.some((entry) => entry.kind === "item")) {
+	if (needsItem(level) && !stack.some((entry) => entry.kind === "item")) {
 		return { stack: [...stack], pushed: false };
 	}
 	const kept =
@@ -140,14 +155,12 @@ export function placeWorkLevel(stack: readonly WorkLevel[], level: WorkLevel): P
 function follows(levels: readonly WorkLevel[], level: WorkLevel): boolean {
 	const under = levels.at(-1);
 	if (under === undefined) {
-		return SLOT[level.kind] !== EXACT;
+		return !needsItem(level);
 	}
 	if (SLOT[level.kind] === SLOT[under.kind]) {
 		return levels.length === 1 && NARROWS[level.kind] === under.kind;
 	}
-	return (
-		SLOT[level.kind] > SLOT[under.kind] && (SLOT[level.kind] !== EXACT || under.kind === "item")
-	);
+	return SLOT[level.kind] > SLOT[under.kind] && (!needsItem(level) || under.kind === "item");
 }
 
 /**

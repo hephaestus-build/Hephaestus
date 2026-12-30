@@ -10,6 +10,7 @@ import {
 	placeLevel,
 	placeWorkLevel,
 	resultLevel,
+	reviewLevel,
 	WORK_LEVEL_KINDS,
 	type WorkLevel,
 } from "./level-kinds";
@@ -144,6 +145,28 @@ describe("placeWorkLevel", () => {
 		expect(placeWorkLevel([team], line)).toStrictEqual({ stack: [team], pushed: false });
 	});
 
+	it("puts a review where the part was, and returns to the part the same way", () => {
+		const review = reviewLevel("41");
+		expect(placeWorkLevel([list, pullRequest, line], review)).toStrictEqual({
+			stack: [list, pullRequest, review],
+			pushed: false,
+		});
+		expect(placeWorkLevel([list, pullRequest, review], line)).toStrictEqual({
+			stack: [list, pullRequest, line],
+			pushed: false,
+		});
+	});
+
+	it("opens a review with no item behind it, and its evidence starts at the work", () => {
+		const review = reviewLevel("41");
+		expect(placeWorkLevel([], review)).toStrictEqual({ stack: [review], pushed: true });
+		expect(parseWorkLevels(["review:41"], WORK_LEVEL_KINDS)).toStrictEqual([review]);
+		expect(placeWorkLevel([review], pullRequest)).toStrictEqual({
+			stack: [pullRequest],
+			pushed: false,
+		});
+	});
+
 	it("never builds a stack that the address would not open again", () => {
 		const links = [
 			team,
@@ -153,6 +176,7 @@ describe("placeWorkLevel", () => {
 			issue,
 			line,
 			resultLevel("9"),
+			reviewLevel("41"),
 			personLevel("chen"),
 		];
 		let stack: WorkLevel[] = [];
