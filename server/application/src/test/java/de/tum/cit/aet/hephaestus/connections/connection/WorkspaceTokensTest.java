@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitL
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,12 +62,15 @@ class WorkspaceTokensTest extends BaseUnitTest {
     void shouldListEachToolThatIsAvailableAndLeaveOutTheOthers() {
         String installation = "https://github.com/apps/hephaestus/installations/new";
 
-        assertThat(sourceOf(tool(IntegrationKind.GITLAB, SERVER), tool(IntegrationKind.GITHUB, installation))
+        assertThat(sourceOf(
+                                tool(IntegrationKind.GITLAB, SERVER, "https://gitlab.example.org"),
+                                tool(IntegrationKind.GITHUB, installation))
                         .available())
                 .containsExactly(
                         new AvailableWorkspaceProviderDTO(IntegrationKind.GITHUB, installation),
-                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, SERVER));
-        assertThat(sourceOf(tool(IntegrationKind.GITLAB, " "), tool(IntegrationKind.GITHUB, null))
+                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, SERVER),
+                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, "https://gitlab.example.org"));
+        assertThat(sourceOf(tool(IntegrationKind.GITLAB, " "), tool(IntegrationKind.GITHUB))
                         .available())
                 .isEmpty();
     }
@@ -77,10 +79,10 @@ class WorkspaceTokensTest extends BaseUnitTest {
         return new WorkspaceTokens(List.of(tools), new TokenChecks(List.of(check)), connect);
     }
 
-    private static FirstSourceRules tool(IntegrationKind kind, @Nullable String setupUrl) {
+    private static FirstSourceRules tool(IntegrationKind kind, String... setupUrls) {
         FirstSourceRules tool = mock(FirstSourceRules.class);
         when(tool.kind()).thenReturn(kind);
-        when(tool.setupUrl()).thenReturn(Optional.ofNullable(setupUrl));
+        when(tool.setupUrls()).thenReturn(List.of(setupUrls));
         return tool;
     }
 

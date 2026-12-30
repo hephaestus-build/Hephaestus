@@ -243,7 +243,7 @@ public class GitLabRouteWrites {
                                                 .isPresent();
                                     }
                                     Optional<Repository> stored = projectSyncService.persistProject(
-                                            reported, metadata.forRepository(extractId(reported)));
+                                            reported, route.providerId(), metadata.forRepository(extractId(reported)));
                                     stored.ifPresent(repository -> monitorIfAllowed(route, repository));
                                     return stored.isPresent();
                                 })
@@ -299,7 +299,7 @@ public class GitLabRouteWrites {
                                     Objects.requireNonNull(reported.fullPath()),
                                     serverUrl,
                                     () -> projectSyncService
-                                            .persistProject(reported, metadata)
+                                            .persistProject(reported, route.providerId(), metadata)
                                             .orElse(null))
                             .orElse(null)
                     : null;
@@ -361,7 +361,7 @@ public class GitLabRouteWrites {
         Instant checkedAt = project == null ? null : observations.databaseTime();
         boolean missing = false;
         try {
-            missing = checkedAt != null && projectSyncService.isPublicProjectMissing(nativeId);
+            missing = checkedAt != null && projectSyncService.isPublicProjectMissing(read.serverUrl(), nativeId);
         } catch (RuntimeException e) {
             // GitLab reported the deletion and lists no such project. Whether others could read it does not keep the
             // work.
