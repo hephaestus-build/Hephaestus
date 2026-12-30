@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,17 +22,14 @@ public class ConversationSandboxRevocations implements ConversationSandboxAccess
     private final AgentSandboxRepository sandboxes;
     private final ConversationContextShare context;
     private final TransactionTemplate transactions;
-    private final @Nullable AgentSandboxes owners;
 
     public ConversationSandboxRevocations(
             AgentSandboxRepository sandboxes,
             ConversationContextShare context,
-            PlatformTransactionManager transactions,
-            @Nullable AgentSandboxes owners) {
+            PlatformTransactionManager transactions) {
         this.sandboxes = sandboxes;
         this.context = context;
         this.transactions = new TransactionTemplate(transactions);
-        this.owners = owners;
     }
 
     public Map<Long, Set<UUID>> snapshot(Set<Long> workspaceIds) {
@@ -55,11 +51,15 @@ public class ConversationSandboxRevocations implements ConversationSandboxAccess
             sandboxes.findConversationCopies(workspace.getKey()).stream()
                     .map(AgentSandboxRepository.SandboxRow::getId)
                     .forEach(copies::add);
-            if (copies.isEmpty()) continue;
-            var owner = owners;
-            if (owner == null) throw new IllegalStateException("Conversation sandbox deletion is unavailable");
-            for (UUID copy : copies) owner.release(workspace.getKey(), copy);
+            for (UUID copy : copies) transactions.executeWithoutResult(status -> delete(workspace.getKey(), copy));
         }
+    }
+
+    /** No server runs a sandbox. Only the rows of an earlier release are left. */
+    private void delete(long workspaceId, UUID copy) {
+        if (sandboxes.releaseCopy(copy, workspaceId).isPresent()) sandboxes.deleteGone(copy, workspaceId);
+        else if (sandboxes.existsById(copy))
+            throw new IllegalArgumentException("The sandbox does not belong to the copy's workspace");
     }
 
     /** Whether a conversation turn's model request may go to its provider now. */
