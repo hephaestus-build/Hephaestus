@@ -22,11 +22,16 @@ import org.springframework.data.repository.query.Param;
 
 public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewItem.Id> {
     /**
-     * Whether an attempt ended a practice, over that practice's items in one review. An attempt binds a practice's
-     * items to its job, and the practice ends when none of them is still listed. The progress of a review and the state
-     * of each practice read this one rule.
+     * The items of a practice that an attempt took up. A run stores when it decided an item. The item of an earlier
+     * release has the job that worked on it.
      */
-    String ENDED = "(COUNT(*) FILTER(WHERE state='LISTED')=0 AND COUNT(job_id)>0)";
+    String ATTEMPTED = "COUNT(*) FILTER(WHERE job_id IS NOT NULL OR attempted_at IS NOT NULL)";
+
+    /**
+     * Whether a practice ended after it was taken up, over that practice's items in one review: none of them is still
+     * listed. The progress of a review and the state of each practice read this one rule.
+     */
+    String ENDED = "(COUNT(*) FILTER(WHERE state='LISTED')=0 AND " + ATTEMPTED + ">0)";
 
     /** The items of one review by state and recorded reason, which only a withheld item has. */
     @Query(value = """
@@ -134,13 +139,14 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     /**
      * Each item review's practices that its attempts work on, how many of them an attempt ended, and how its items
      * stand. {@link #ENDED} says when an attempt ended a practice.
-     * A practice decided at creation, such as one withheld for readiness, has no job and is not counted, so a review
-     * that has not started ends nothing.
+     * A practice decided at creation, such as one withheld for readiness, is not counted. The end of a review also dates
+     * the items that no run took up, so a review that ended before its start counts nothing.
      */
     @Query(value = """
         SELECT q.id AS reviewId,
-          COUNT(*) FILTER(WHERE p.listed>0 OR p.bound>0) AS practices,
-          COUNT(*) FILTER(WHERE p.ended) AS ended,
+          COUNT(*) FILTER(WHERE p.listed>0
+            OR p.attempted>0 AND (p.bound>0 OR q.checks->>'startedAt' IS NOT NULL)) AS practices,
+          COUNT(*) FILTER(WHERE p.ended AND (p.bound>0 OR q.checks->>'startedAt' IS NOT NULL)) AS ended,
           COALESCE(SUM(p.unsettled),0) AS unsettled,
           COALESCE(SUM(p.checked),0) AS checked,
           COALESCE(SUM(p.withheld),0) AS withheld
@@ -150,7 +156,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
             COUNT(*) FILTER(WHERE m.state='LISTED') AS unsettled,
             COUNT(*) FILTER(WHERE m.state IN ('JUDGED','TRIED')) AS checked,
             COUNT(*) FILTER(WHERE m.state='WITHHELD') AS withheld,
-        """ + ENDED + """
+        """ + ATTEMPTED + " AS attempted," + ENDED + """
             AS ended
           FROM review_item m WHERE m.workspace_id=:ws AND m.review_id IN (:ids)
           GROUP BY m.review_id,m.practice_id) p ON p.review_id=q.id

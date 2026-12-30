@@ -5,6 +5,7 @@ import {
 	hook,
 	type ConversationId,
 	type Harness,
+	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
 import type { Cause } from "#src/contract/review.ts";
@@ -29,9 +30,9 @@ import * as work from "#src/work/kind.ts";
 
 import { conversation, cx, openSession, sessionModels } from "./index.ts";
 import { Java, parts, profile } from "./java.ts";
-import { Journal, rejected, self, type Turn } from "./journal.ts";
+import { Journal, rejected, self, toolOf, transcriptOf, type Turn } from "./journal.ts";
 import type { Posted } from "./timeline.ts";
-import { character, repeat, shared } from "./tools.ts";
+import { character, placed, repeat, shared } from "./tools.ts";
 import { absorption, control, envelope, inspect, stream, type Inspection } from "./wire.ts";
 
 // Raised when the stored shape or the texts below change. A session then opens its
@@ -83,6 +84,8 @@ const timeless = (body: Envelope["body"]) =>
 	body.kind === "said" ? { ...body, message: { ...body.message, at: null } } : body;
 const digestOf = async ({ to, cause, body }: Envelope) =>
 	sha(JSON.stringify([to, { ...cause, at: null }, timeless(body)]));
+// The tools that show nothing of other work. `history` names the looks of each message that it shows.
+const sightless = new Set(["reply", "end", "note", "profile", "practices", "history"]);
 const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
@@ -106,6 +109,18 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 		),
 		...lines("What they wrote about themselves", note ? [quote(note.text)] : []),
 	].join("\n\n");
+
+// What the kind reads for each request: the work session its item, the Mentor the person's profile.
+const rowsOf = async (turn: Turn, java: Java) =>
+	java.person === undefined
+		? pictureText(
+				await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
+					session: java.address,
+					matter: { kind: "item", id: parts(java.address).subject },
+				}),
+				java.address,
+			)
+		: profileText(await java.call("profile", {}, profile));
 
 function permitted(
 	headers: Headers,
@@ -218,7 +233,11 @@ export async function receiveSession(
 // from them. Rows of PostgreSQL are read through Java when a turn needs them, never copied.
 export class Session extends Erasable<Env> {
 	private session?: Promise<{ harness: Harness }>;
-	private readonly active = new Set<number>();
+	// The turns that run now, each with its transcript as soon as the model can work on it.
+	private readonly active = new Map<
+		number,
+		{ turn: Turn; transcript?: Awaited<ReturnType<typeof conversation>> }
+	>();
 	// The cause of the turn behind a model request, found by the message that carries the rows of now.
 	private readonly causes = new WeakMap<object, Cause>();
 	// The same message, where the rows of now could not be read.
@@ -370,6 +389,9 @@ export class Session extends Erasable<Env> {
 			}
 		});
 		await this.reset();
+		if (result.ok && entry.body.kind === "stop") {
+			this.halt();
+		}
 		return result;
 	}
 	async inspect(at: Identity, query: Inspection) {
@@ -449,6 +471,7 @@ export class Session extends Erasable<Env> {
 						kv.put("closed", true);
 					}
 				});
+				this.halt();
 				await storage.setAlarm(Date.now() + 1);
 			}
 			if (op === "open") {
@@ -600,17 +623,42 @@ export class Session extends Erasable<Env> {
 			return success(value);
 		});
 	}
+	private desk(java: Java) {
+		return { storage: this.ctx.storage, journal: this.journal, java };
+	}
+	private tools(java: Java) {
+		const desk = this.desk(java);
+		const { storage, journal } = desk;
+		const all: ToolRegistration[] = [
+			...shared(desk),
+			...(java.person === undefined ? work.tools(desk) : mentor.tools(desk)),
+		];
+		// A look counts from its start: the answer of a call can be lost.
+		return all.map((tool) =>
+			sightless.has(tool.name)
+				? tool
+				: {
+						...tool,
+						execute: async (...[args, api, context]: Parameters<ToolRegistration["execute"]>) => {
+							const { turn } = placed(desk, api);
+							storage.transactionSync(() => journal.took(turn.position));
+							try {
+								return await tool.execute(args, api, context);
+							} finally {
+								storage.transactionSync(() => journal.took(turn.position));
+							}
+						},
+					},
+		);
+	}
 	private async open(java: Java, sizes: Model) {
 		const { storage } = this.ctx;
-		const desk = { storage, journal: this.journal, java };
+		const desk = this.desk(java);
 		const registry = createRegistry();
 		registry.install(
 			defineExtension({
 				name: "session",
-				tools: [
-					...shared(desk),
-					...(java.person === undefined ? work.tools(desk) : mentor.tools(desk)),
-				],
+				tools: this.tools(java),
 				hooks: [
 					hook(GenerationTask, {
 						// What PostgreSQL and the notes hold now goes into this request only, after
@@ -618,8 +666,7 @@ export class Session extends Erasable<Env> {
 						// for again with every call, and a later change could make it wrong. What comes
 						// before it stays the same from call to call, so the provider can cache it.
 						beforeRequest: async ({ messages }, api) => {
-							const position = storage.kv.get<number>(`pi:turn:${api.conversationId}`);
-							const turn = position === undefined ? undefined : this.journal.turn(position);
+							const turn = this.asking(api.conversationId);
 							if (!turn) {
 								return;
 							}
@@ -658,23 +705,32 @@ export class Session extends Erasable<Env> {
 		});
 		return { harness };
 	}
-	// The notes that this conversation's readers may open, and the rows that the kind needs.
+	// The turn that a transcript works on.
+	private asking(transcript: ConversationId) {
+		const position = this.ctx.storage.kv.get<number>(`pi:turn:${transcript}`);
+		return position === undefined ? undefined : this.journal.turn(position);
+	}
+	// The notes that this conversation's readers may open, and the rows that the kind needs. A
+	// direct message of a tool gets neither.
 	private async now(turn: Turn, java: Java) {
 		const { journal } = this;
+		const app = toolOf(turn.asked?.surface) === undefined;
 		const room = journal.room(turn.room) ?? journal.standing;
-		const notes = await journal.memory.select(room.readers, async (of) =>
-			java.opens(room.readers, of),
-		);
-		const rows =
-			java.person === undefined
-				? pictureText(
-						await java.together("look", `now:${turn.id}:${String(turn.epoch)}`, {
-							session: java.address,
-							matter: { kind: "item", id: parts(java.address).subject },
-						}),
-						java.address,
-					)
-				: profileText(await java.call("profile", {}, profile));
+		const notes = app
+			? await journal.memory.select(room.readers, async (of) => java.opens(room.readers, of))
+			: [];
+		const rows = app ? await rowsOf(turn, java) : "Nothing of the app is here.";
+		this.ctx.storage.transactionSync(() => {
+			// The picture of an item is a look at work. The profile of a person is not.
+			if (java.person === undefined) {
+				journal.took(turn.position);
+			}
+			for (const { copied } of notes) {
+				if (copied) {
+					journal.took(turn.position, copied);
+				}
+			}
+		});
 		const late = turn.calls.filter((call) => call.late === true);
 		return [
 			"Now. This replaces every earlier copy.",
@@ -697,20 +753,66 @@ export class Session extends Erasable<Env> {
 					]),
 		].join("\n\n");
 	}
-	private async transcript(harness: Harness, room: string, person: string | undefined) {
+	private async transcript(harness: Harness, turn: Turn, java: Java) {
 		const { kv } = this.ctx.storage;
-		const key = `pi:room:${room}`;
-		const opened = await conversation(
-			harness,
-			kv.get<ConversationId>(key),
-			`${character}\n${person === undefined ? work.place : mentor.place}\n${guide}`,
-			"session",
-		);
+		const key = `pi:room:${transcriptOf(turn)}`;
+		const stored = kv.get<ConversationId>(key);
+		const opened =
+			toolOf(turn.asked?.surface) === undefined
+				? await conversation(
+						harness,
+						stored,
+						`${character}\n${java.person === undefined ? work.place : mentor.place}\n${guide}`,
+						"session",
+					)
+				: await conversation(
+						harness,
+						stored,
+						`${character}\n${mentor.directMessage}`,
+						"session",
+						// The model is offered no other tool there, and a call to another one does not run.
+						this.tools(java).filter((tool) => mentor.allowed.has(tool.name)),
+					);
 		kv.put(key, opened.id);
 		if (kv.get("pi:since") === undefined) {
 			kv.put("pi:since", new Date().toISOString());
 		}
 		return opened;
+	}
+	// A new transcript never starts from zero: it opens with the newest messages of its
+	// conversation, as far as a quarter of the model's context and of one request holds them.
+	private earlier(turn: Turn, sizes: Model) {
+		const { storage } = this.ctx;
+		const { journal } = this;
+		const place = toolOf(turn.asked?.surface);
+		const earlier: Posted[] = [];
+		const transcript = transcriptOf(turn);
+		const opens = storage.kv.get(`pi:room:${transcript}`) === undefined;
+		// One that goes on in the app still lacks what was said in a direct message since.
+		const known = opens ? 0 : (storage.kv.get<number>(`pi:known:${transcript}`) ?? 0);
+		const lacks = (message: Posted) =>
+			place === undefined
+				? opens || (toolOf(message.surface) !== undefined && message.position > known)
+				: opens && toolOf(message.surface) === place;
+		let size = 0;
+		for (const message of journal.messages(turn.room).toReversed()) {
+			if (message.turnId === turn.id || message.deleted === true || !lacks(message)) {
+				continue;
+			}
+			size += new TextEncoder().encode(message.text).length;
+			if (size > Math.min(sizes.context, wire / 4)) {
+				break;
+			}
+			earlier.unshift(message);
+		}
+		if (opens) {
+			// A thread hangs on one message of another conversation.
+			const head = journal.head(turn.room);
+			if (head && (place === undefined || toolOf(head.surface) === place)) {
+				earlier.unshift(head);
+			}
+		}
+		return { earlier, opens };
 	}
 	// What a turn decides on. It is stored with the turn before the model sees it, so a
 	// turn that is run again after a stop of the process decides on the same input.
@@ -722,9 +824,10 @@ export class Session extends Erasable<Env> {
 		if (stored !== undefined) {
 			return stored;
 		}
+		const place = toolOf(turn.asked?.surface);
 		// Everything that arrived is read together, in one input.
 		const inbox =
-			turn.room === journal.standing.id
+			turn.room === journal.standing.id && place === undefined
 				? await java.together("inbox", `inbox:${turn.id}:${String(turn.epoch)}`, {
 						session: java.address,
 					})
@@ -733,28 +836,7 @@ export class Session extends Erasable<Env> {
 			return;
 		}
 		const nothing = inbox !== undefined && turn.asked === undefined && isEmpty(inbox);
-		// A new transcript never starts from zero: it opens with the newest messages of its
-		// conversation, as far as a quarter of the model's context and of one request holds them.
-		const earlier: Posted[] = [];
-		const opens = storage.kv.get(`pi:room:${turn.room}`) === undefined;
-		if (opens) {
-			let size = 0;
-			for (const message of journal.messages(turn.room).toReversed()) {
-				if (message.turnId === turn.id || message.deleted === true) {
-					continue;
-				}
-				size += new TextEncoder().encode(message.text).length;
-				if (size > Math.min(sizes.context, wire / 4)) {
-					break;
-				}
-				earlier.unshift(message);
-			}
-			// A thread hangs on one message of another conversation.
-			const head = journal.head(turn.room);
-			if (head) {
-				earlier.unshift(head);
-			}
-		}
+		const { earlier, opens } = this.earlier(turn, sizes);
 		const { asked } = turn;
 		const content = [
 			"Input of this turn.",
@@ -794,7 +876,14 @@ export class Session extends Erasable<Env> {
 				journal.finish(turn, { state: "quiet", reason: "Nothing new" });
 				return;
 			}
-			journal.rests(turn, opens ? earlier : undefined);
+			journal.rests(turn, earlier, opens);
+			if (inbox && !isEmpty(inbox)) {
+				journal.took(turn.position);
+			}
+			if (turn.copied) {
+				// The transcript is new, and this turn has looked before.
+				journal.took(turn.position, turn.copied);
+			}
 			storage.kv.put(key, content);
 			return content;
 		});
@@ -805,7 +894,7 @@ export class Session extends Erasable<Env> {
 		if (this.active.has(turn.position)) {
 			return;
 		}
-		this.active.add(turn.position);
+		this.active.set(turn.position, { turn });
 		const again = (reason: string) => storage.transactionSync(() => journal.again(turn, reason));
 		try {
 			if (this.closing) {
@@ -823,10 +912,11 @@ export class Session extends Erasable<Env> {
 			if (content === undefined || !journal.current(turn)) {
 				return;
 			}
-			const room = await this.transcript(harness, turn.room, java.person);
+			const room = await this.transcript(harness, turn, java);
 			if (!journal.current(turn)) {
 				return;
 			}
+			this.active.set(turn.position, { turn, transcript: room });
 			storage.kv.put(`pi:turn:${room.id}`, turn.position);
 			const submission = await room.submit(
 				{
@@ -837,6 +927,10 @@ export class Session extends Erasable<Env> {
 				},
 				cx,
 			);
+			const known = `pi:known:${transcriptOf(turn)}`;
+			storage.kv.put(known, Math.max(storage.kv.get<number>(known) ?? 0, journal.newest(turn)));
+			// A stop can come while the input is on its way.
+			this.halt();
 			await submission.wait(cx);
 			again("The turn ended without a decision.");
 		} catch {
@@ -845,6 +939,14 @@ export class Session extends Erasable<Env> {
 			}
 		} finally {
 			this.active.delete(turn.position);
+		}
+	}
+	// The next question of a conversation does not wait for the model request of a stopped turn.
+	private halt() {
+		for (const { turn, transcript } of this.active.values()) {
+			if (transcript && this.journal.timeline.state(turn.id)?.status === "STOPPED") {
+				this.ctx.waitUntil(transcript.abort(cx));
+			}
 		}
 	}
 	private async wakeAfter(run: Promise<unknown>) {
@@ -922,7 +1024,8 @@ export class Session extends Erasable<Env> {
 			}
 		}
 		for (const turn of first.values()) {
-			if (!this.active.has(turn.position)) {
+			// An end of the earlier turn's request must not reach the next turn of the conversation.
+			if (![...this.active.values()].some((one) => one.turn.room === turn.room)) {
 				this.ctx.waitUntil(this.wakeAfter(this.run(turn, harness, java, sizes)));
 			}
 		}

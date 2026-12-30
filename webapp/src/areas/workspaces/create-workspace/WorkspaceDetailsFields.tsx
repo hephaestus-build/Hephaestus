@@ -66,7 +66,6 @@ export function WorkspaceDetailsFields({
 					required
 					ref={(control) => control?.setCustomValidity(displayNameError ?? "")}
 				/>
-				<FieldDescription>The name shown in navigation and headers.</FieldDescription>
 				<FieldError>{displayNameError}</FieldError>
 			</Field>
 
@@ -86,10 +85,10 @@ export function WorkspaceDetailsFields({
 				<FieldDescription>
 					{hasText(state.workspaceSlug) ? (
 						<>
-							Used in URLs: /w/<strong>{normalizeTypedSlug(state.workspaceSlug)}</strong>
+							Workspace address · /w/<strong>{normalizeTypedSlug(state.workspaceSlug)}</strong>
 						</>
 					) : (
-						"Used in URLs, such as /w/my-workspace."
+						"Used in the workspace address, for example /w/my-workspace."
 					)}
 				</FieldDescription>
 				<FieldError>{slugError}</FieldError>

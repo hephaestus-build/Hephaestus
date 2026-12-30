@@ -127,7 +127,7 @@ function ProjectChoiceList({
 					? "Choose at least one project, or monitor all projects."
 					: `${count} ${count === 1 ? "project" : "projects"} selected`
 			}
-			errorTitle="We could not load the group’s projects"
+			errorTitle="Couldn’t load the group’s projects"
 			{...list}
 		>
 			{(projects) => (

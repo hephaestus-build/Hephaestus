@@ -391,9 +391,10 @@ public class ScmPlaces implements PlaceReader {
      * The accounts behind stored users, by the connection whose work names them and by user. Two connections can be of
      * one server, so the server alone does not say whose work it is. The caller took the users from work that its reader
      * may open. An account of a server that the connection does not have is left out, and so is each account that a hidden
-     * member has or had.
+     * member has or had. Only the reader still finds the accounts that they have linked now.
      */
-    public Map<Long, Map<Long, Person>> accounts(long workspaceId, Map<Long, Set<Long>> usersByConnection) {
+    public Map<Long, Map<Long, Person>> accounts(
+            long workspaceId, long readerAccountId, Map<Long, Set<Long>> usersByConnection) {
         var users = usersByConnection.values().stream()
                 .flatMap(Set::stream)
                 .distinct()
@@ -401,7 +402,7 @@ public class ScmPlaces implements PlaceReader {
         if (users.length == 0) return Map.of();
         var hidden = members.findHiddenUserIdsByWorkspaceId(workspaceId);
         var rows = places.accounts(workspaceId, users).stream()
-                .filter(row -> !hidden.contains(row.getUserId()))
+                .filter(row -> !hidden.contains(row.getUserId()) || Objects.equals(row.getAccountId(), readerAccountId))
                 .toList();
         var page = references.page(workspaceId);
         var result = new HashMap<Long, Map<Long, Person>>();

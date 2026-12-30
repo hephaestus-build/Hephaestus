@@ -186,7 +186,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
                 .filter(method -> method.getName().matches("(save|remove|mentorSets|mentorRemoves).*"))
                 .toList();
-        assertThat(writers).hasSize(9);
+        assertThat(writers).hasSize(11);
         for (var writer : writers) {
             String fence = writer.getName().startsWith("mentor") ? "lock" : "lockOwn";
             assertThat(writer.getMethodCallsFromSelf())

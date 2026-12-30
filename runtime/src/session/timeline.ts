@@ -1,4 +1,4 @@
-import type { Said, Surface } from "#src/contract/session.ts";
+import type { Copied, Said, Surface } from "#src/contract/session.ts";
 import type { Turn } from "./journal.ts";
 import type { Inspection } from "./wire.ts";
 
@@ -16,6 +16,7 @@ export type Posted = Said & {
 	request?: string;
 	imported?: boolean;
 	change?: number;
+	copied?: Copied;
 };
 type Kind = "FILES" | "REPOSITORY" | "CONVERSATION_SEARCH";
 interface Use {

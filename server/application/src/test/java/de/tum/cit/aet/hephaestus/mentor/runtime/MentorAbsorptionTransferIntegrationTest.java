@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAbsorption.Transfer;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 
 /** One Mentor takes in the conversations of two others. */
+@Tag("integration")
 class MentorAbsorptionTransferIntegrationTest implements IdempotentListenerIntegrationTest<MentorAbsorption, Transfer> {
     private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"state\":\"finished\"}}");
     private final MentorAbsorption listener =

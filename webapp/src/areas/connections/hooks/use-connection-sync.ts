@@ -135,7 +135,7 @@ export function useConnectionSync({
 			await invalidateSyncActivity(target);
 		},
 		onError: (e) => {
-			toast.error("We could not start the sync", { description: problemDetailOf(e) });
+			toast.error("Couldn’t start the sync", { description: problemDetailOf(e) });
 		},
 	});
 
@@ -150,7 +150,7 @@ export function useConnectionSync({
 			await invalidateSyncActivity(target);
 		},
 		onError: (e) => {
-			toast.error("We could not cancel the sync", { description: problemDetailOf(e) });
+			toast.error("Couldn’t cancel the sync", { description: problemDetailOf(e) });
 		},
 	});
 

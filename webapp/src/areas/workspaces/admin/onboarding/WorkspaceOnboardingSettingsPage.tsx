@@ -213,7 +213,7 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 						<EmptyState
 							icon={<Link2Icon />}
 							title="No integrations to require"
-							description="Connect a tool under Integrations. If a connected tool is missing here, ask your instance admin to let members connect their accounts."
+							description="Connect a tool in Integrations. If a connected tool is missing, ask your instance admin to let members connect their accounts."
 							action={
 								<Link
 									to="/w/$workspaceSlug/admin/integrations"

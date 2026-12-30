@@ -6,6 +6,7 @@ import {
 	Harness,
 	type HarnessOptions,
 	type HarnessSettings,
+	type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/cloudflare";
 
@@ -38,6 +39,7 @@ export async function conversation(
 	id: ConversationId | undefined,
 	systemPrompt: string,
 	modelId: string,
+	tools?: ToolRegistration[],
 ) {
 	if (id !== undefined) {
 		const room = await session.conversation(id, cx);
@@ -49,7 +51,7 @@ export async function conversation(
 	return session.createConversation(
 		{
 			ownership: { kind: "ownerless" },
-			agent: { model: { provider: "gw", modelId }, instructions: systemPrompt },
+			agent: { model: { provider: "gw", modelId }, instructions: systemPrompt, tools },
 		},
 		cx,
 	);

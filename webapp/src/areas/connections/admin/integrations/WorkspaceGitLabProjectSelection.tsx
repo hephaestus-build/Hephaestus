@@ -90,7 +90,7 @@ export function WorkspaceGitLabProjectSelection({
 		body = (
 			<QueryErrorAlert
 				error={state.error}
-				title="We could not load the project choice"
+				title="Couldn’t load the project choice"
 				pending={state.pending}
 				onRetry={state.onRetry}
 			/>
@@ -149,7 +149,7 @@ export function WorkspaceGitLabProjectSelection({
 					)}
 				</p>
 				{saveState.status === "error" && (
-					<QueryErrorAlert error={saveState.error} title="We could not change the project choice" />
+					<QueryErrorAlert error={saveState.error} title="Couldn’t change the project choice" />
 				)}
 			</>
 		);

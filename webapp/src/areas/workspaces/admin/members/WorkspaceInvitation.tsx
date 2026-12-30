@@ -23,18 +23,17 @@ export function WorkspaceInvitation({ invitation }: { invitation: WorkspaceInvit
 			{invitation.status === "loading" && <p role="status">Loading invitation…</p>}
 			{invitation.status === "error" && (
 				<>
-					<p>We could not load the invitation.</p>
+					<p>Couldn’t load the invitation link.</p>
 					<Button variant="outline" onClick={invitation.retry}>
-						Retry invitation
+						Retry
 					</Button>
 				</>
 			)}
 			{invitation.status === "ready" && (
 				<>
 					<p className="text-sm text-muted-foreground">
-						Anyone who signs in with the link can join as a member. Links expire after 30 days. If
-						you remove a member, the link stops working for everyone. You can create a new link
-						here.
+						Anyone who signs in with this link can join as a member. The link expires after 30 days.
+						Removing a member invalidates the link for everyone. You can create a new link here.
 					</p>
 					<div className="flex flex-wrap gap-2">
 						{invitation.copy && (
@@ -47,7 +46,7 @@ export function WorkspaceInvitation({ invitation }: { invitation: WorkspaceInvit
 							variant="outline"
 							data-agent-confirm={
 								invitation.copy
-									? "Replaces the invitation link and stops the current link for everyone."
+									? "The current link will stop working for everyone."
 									: "Creates a link that lets people join this workspace."
 							}
 							onClick={invitation.replace}

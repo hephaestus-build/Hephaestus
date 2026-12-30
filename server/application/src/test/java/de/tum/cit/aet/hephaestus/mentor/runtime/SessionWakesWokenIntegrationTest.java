@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.testconfig.IdempotentListenerIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
+import org.junit.jupiter.api.Tag;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The runtime keeps each wake of a session once, by its ID. */
+@Tag("integration")
 class SessionWakesWokenIntegrationTest implements IdempotentListenerIntegrationTest<SessionWakes, SessionWoken> {
     private final RuntimeRequests requests = new RuntimeRequests("{\"ok\":true,\"value\":{\"position\":1}}");
     private long subject;

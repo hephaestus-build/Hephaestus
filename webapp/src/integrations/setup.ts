@@ -60,8 +60,8 @@ interface CredentialWords {
 
 export interface Setup {
 	source: Pick<LibraryAdapter, "provider" | "name" | "mark" | "order">;
-	/** The button that connects one more: "Add organization". Absent when the tool is not connected on Integrations. */
-	add?: string;
+	/** The button that connects one more, and the rest of its name for a reader who does not see the heading: "Add organization", "to GitHub". Absent when the tool is not connected on Integrations. */
+	add?: { label: string; rest: string };
 	scope: ScopeWords;
 	select?: (scope: ScopeWords, name: string) => string;
 	syncProgress?: boolean;

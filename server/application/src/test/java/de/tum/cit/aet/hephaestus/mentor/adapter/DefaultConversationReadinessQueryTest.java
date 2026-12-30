@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -9,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -24,6 +26,9 @@ import org.mockito.Mock;
 class DefaultConversationReadinessQueryTest extends BaseUnitTest {
 
     @Mock
+    private MentorRuntime runtime;
+
+    @Mock
     private RunModelRoutes routes;
 
     @Mock
@@ -35,8 +40,10 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
     void setUp() {
         Workspace workspace = new Workspace();
         workspace.resume();
-        when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
-        query = new DefaultConversationReadinessQuery(routes, WorkspacePortFixtures.queries(workspaceRepository));
+        lenient().when(runtime.isPresent()).thenReturn(true);
+        lenient().when(workspaceRepository.findById(1L)).thenReturn(Optional.of(workspace));
+        query = new DefaultConversationReadinessQuery(
+                runtime, routes, WorkspacePortFixtures.queries(workspaceRepository));
     }
 
     @ParameterizedTest
@@ -62,6 +69,15 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
                 .as("no choice, or one that reaches no model")
                 .isFalse();
         assertThat(query.answers(1L, 7L)).isTrue();
+    }
+
+    @Test
+    void shouldNotReportReadyWithoutARuntimeWhateverModelIsReady() {
+        when(runtime.isPresent()).thenReturn(false);
+
+        assertThat(query.isReady(1L)).isFalse();
+        assertThat(query.answers(1L, 7L)).isFalse();
+        verifyNoInteractions(routes);
     }
 
     @Test

@@ -63,7 +63,7 @@ export function ActivityCategoryLevel({
 					</span>
 				}
 			/>
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<DrawerBody className="space-y-8 pt-2">
 				{absent === false ? (
 					<>
 						<ActivityTrendChart state={chart} />

@@ -1,39 +1,57 @@
 ---
 title: Conversation runtime
-description: How the server stores conversations, sends Slack replies, streams changes, and erases what a conversation holds.
+description: How a durable session answers a person or holds one item of work, what it stores, and how it survives a stop, a new model and a full context.
+page_type: explanation
 ---
 
-Use this page to change how the server stores, shows and erases conversations.
-
-## The ledger
-
+Use this page to change how a conversation turn runs.
+[Runtime roles](/admin/runtime-roles#conversation-turns) gives the limits for an operator.
 [Practice feedback language § Conversation](./practice-feedback-language.mdx#conversation) defines the conversation, the thread and the message.
-[Practice review glossary § Runtime terms](./practice-review-glossary.mdx#runtime-terms) defines the turn.
 
-PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
+## Sessions
 
-| Table | Holds |
+A session is a Durable Object of the [workflow runtime](./practice-review-runtime.mdx).
+Its address is `kind:subject` and never changes.
+Two kinds run on one class (`runtime/src/session/session.ts`):
+
+| Kind | Address | What it does | Its own tools |
+| --- | --- | --- | --- |
+| Mentor | `mentor:<workspace>/<account>` | Talks with one person in one workspace | `reply`, `take`, `profile` |
+| Work session | `work:<item>` | Decides what Hephaestus says on one item, from its results, its news and the messages about it | `person`, `act`, `leave`, `another_look` |
+
+`runtime/src/mentor/kind.ts` and `runtime/src/work/kind.ts` hold what differs between them.
+A work session never reviews. For a question that the results do not answer, it asks for a review with `another_look`.
+
+Hephaestus speaks as one.
+A text that names a session or an internal ID goes back to the model once, and the model writes it again (`returned` in `tools.ts`).
+
+## The store [#the-ledger]
+
+The runtime keeps the store of each session in its bucket.
+PostgreSQL has no copy of the messages.
+
+| Part | Holds |
 | --- | --- |
-| `conversation` | One main conversation for each account and workspace, and one row for each thread. `account_id` names the owner. A main conversation can carry the Slack workspace, the Slack user, and the Slack channel id of the direct message. |
-| `conversation_entry` | Each question, answer, tool result, system entry and summary. The column `seq` orders the entries of one conversation. `surface` tells whether a message was written in the app or in Slack. |
-| `conversation_turn` | One question's run: status, lease, attempt, usage, and error. The partial answer is not stored. |
+| Journal | Each input and each act of the session, with its cause. An entry about a message names the message and not its words. |
+| Conversations | The messages, the turns and the votes. Each conversation has one circle of readers. |
+| Notes | What the session understood. A note names its sources, the people it is about, its readers and its writer. |
+| Transcripts | What the model saw, as Pi stores it. They are a cache, and the session can build them again from the other parts. |
 
-A thread is a `conversation` row with `parent_conversation_id` and `parent_entry_id`.
-It forks the main conversation at that entry.
-The `mentor.conversation` package owns these tables, their services, and the path builder.
-`mentor.conversation.web` owns the web API.
+The table `session` in PostgreSQL has one row for each store: its address, its workspace and the account of a Mentor.
+The server writes the row before it first writes to the store.
+Thus a purge, an erasure and an export find each store.
 
-An entry that Pi wrote keeps the Pi session entry verbatim in `payload`.
-The server derives the kind from the Pi entry (`ConversationPiEntries.kind`).
-`text` holds only the developer's words or Hephaestus's text.
-Thus, export, search, and erasure read one column.
+The profile of a person is rows in PostgreSQL: `learning_goal`, `feedback_preference` and `own_note`.
+They belong to the account, so each Mentor of the person reads the same profile.
+A Mentor changes a goal or a preference when the person asks for it or agrees. Only the person writes their own note.
 
 ### Owner and tenancy
 
 The account owns its conversations in each workspace.
-The runtime uses the workspace ID and the account ID together to find the Mentor object.
-The server checks access before it sends a command.
-The runtime checks the owner and the workspace again.
+The runtime uses the workspace ID and the address together to find the object.
+The server checks access before it sends an input. `permitted` in `session.ts` checks the owner, the workspace and the principal again.
+Only the person writes to their Mentor, in their own name.
+Only the server wakes or erases a session.
 
 Roster sync can create an unclaimed account.
 When a person claims it, `SessionAbsorptionContributor` publishes a transfer for each `session` row of that account.
@@ -47,219 +65,198 @@ An open transfer blocks conversation reads and exports for both accounts in that
    If both accounts have a read mark for the same conversation, it keeps the later one.
 3. It saves each page and its cursor in one transaction.
    After an interruption, it continues from that cursor.
-4. It connects the work subscriptions to the new owner before it removes the old object data.
+4. It erases the old store. The model reads each conversation again from the combined store.
 5. The server completes the publication after the runtime confirms the transfer.
+
+### The session factory
+
+`openSession` in `runtime/src/session/index.ts` is the one place that opens a Pi harness for a session.
+Pi makes no model call on its own: each call goes through `metered` in `runtime/src/session-model.ts`.
 
 ## Turn lifecycle
 
-The server writes the question entry and a `QUEUED` turn in one transaction (`ConversationTurnService.submit`). The client `requestId` makes a repeat of the same question return the same rows. The server does this before it checks admission, so it never refuses such a repeat.
+An input is stored before it has an effect.
+Each input has a key. The same key with the same input gives the first answer again, and with another input the session refuses it.
 
-The same `requestId` with other text or other attachments is another message. The server refuses it with `REQUEST_ID_REUSED` and stores nothing. An erased question has no words to compare. A repeat with its attachments gets the erased entry, with none of its words. [Personal data](#personal-data) tells when the server refuses the write.
+1. A person writes, or the server wakes the session. The session stores the input and queues a turn in one transaction.
+   A wake carries no news. It says only that the inbox of the session in PostgreSQL holds something.
+2. The alarm of the session starts the first waiting turn of each conversation. Turns of different conversations run at the same time.
+3. The session builds the input of the turn and stores it before the model sees it. A turn in the main conversation also reads the inbox.
+4. The model decides with tools. Text alone reaches nobody.
+5. A tool ends the turn: `reply` with an answer, or `end` with the reason for no answer.
 
-A conversation has at most one running turn.
-The partial unique index `ux_conversation_turn_running` enforces this.
-The main conversation and its threads are separate conversations, so they run at the same time.
+A turn that ends without a decision, or that fails, starts again. After three tries it ends as failed.
+The wakes that a failed turn took are unread again. The session reads them after a wait that grows from 30 seconds to one hour.
+A person can stop a turn. A stopped turn gets no more tools.
 
-A question for a busy conversation waits as `QUEUED`.
-A conversation holds at most `hephaestus.conversation.turn.max-follow-ups` queued turns.
-The next question gets `409` with the reason `FOLLOW_UPS_FULL`.
+### After a stop of the process [#leases-and-retries]
 
-### Feedback in a conversation [#delivery-of-shown-feedback]
+A session can stop at each step, for example at a release.
+While a turn is open, the alarm returns every five seconds, so the session goes on without a new message.
 
-A conversation reads the developer's observations and delivered feedback at the time of the question.
-An earlier answer can still link feedback that it showed.
-The receipt of that feedback stays with the answer for export and erasure.
+Each act on PostgreSQL has a key from the address, the turn, the operation and the request.
+The session stores the key and the request before the call leaves.
+If the answer is lost, the session sends the same request again before it asks the model. The server does the act once.
 
-### Receipts of earlier conversation copies
+A session also owes some calls, such as the end of a plan entry that a Mentor took.
+It stores each such call with its reason and repeats it until the server confirms it.
+
+### What the model reads [#context-of-a-turn]
+
+1. The instructions of the kind. They are the same for each turn.
+2. The transcript of the conversation. Each conversation has its own, and the direct message of a tool has one more.
+3. The input of the turn: what the person wrote, or what arrived.
+4. The rows of now, as the last message. For a Mentor, this is the profile. For a work session, it is the state of the item.
+   Each session also adds its notes that every reader of this conversation may open.
+
+The rows of now go into one request only. The transcript keeps no copy, because an old copy could be wrong later.
+If the session cannot read them, it does not send the request.
+
+The model finds older messages with `history` and reads work with `read`.
+`history` reads a conversation only if everyone who reads this conversation can also read that one.
+Both kinds read the practices that people of the workspace see with `practices`.
+
+### In a direct message of a tool [#a-direct-message]
+
+Slack keeps each message, and its admins can read it. Thus a turn that answers there knows less than a turn in the app:
+
+- Its transcript, its opening and `history` have only the messages of that direct message. The app conversation is not in them.
+- It gets no profile, no notes and no inbox.
+- The model has the tools `reply`, `end`, `history` and `practices` (`allowed` in `runtime/src/mentor/kind.ts`). A call to another tool does not run.
+
+A turn in the app reads both parts. It gets each message of the direct message once.
+`runtime/test/session-door.ts` tests both directions.
+
+### A full context [#compaction]
+
+Pi sums up the older part of a transcript when it no longer fits the model.
+The session also does this when a request is larger than 512,000 bytes, which is the most that the server admits.
+The messages stay in the store, so `history` still finds them.
+
+After a new model or new instructions, the session builds its transcripts again.
+A new transcript opens with the newest messages of its conversation. They fill at most a quarter of the context and of one request.
+
+### Model calls and cost [#billing]
+
+A session pays for a call as a review does ([Model calls](./practice-review-runtime.mdx#model-calls)).
+The server checks access at each call. A Mentor uses the conversation model, and a work session uses the review model.
+The usage row has the cause of the turn.
+
+## Feedback in a conversation [#delivery-of-shown-feedback]
+
+A Mentor takes the plan entry of a problem with `take` before it talks about the problem.
+The server refuses an entry that somebody else tells now or that a person must not hear now.
+Thus one problem is not told two times.
+When the turn ends, the session reports which entries it told. The other entries are free again.
+
+Something from a private conversation reaches the work only in words that the person saw first.
 
 Earlier releases delivered feedback through `show_feedback`. A copy that was delivered keeps its answer binding and receipt.
 Feedback history and account export read the admitted words through `conversation_receipt_words`.
 When erasure deletes the answer or the old tool result, those readers no longer have its words.
-A copy imported from before 1.0 can store its words on the copy when it has no answer binding or write fence.
-
-#### Expiry
-
-`ConversationRetentionSweeper` (server role, every 15 minutes) erases entries through `ConversationRedaction`, by two rules with one sweep.
-It erases an entry up to two weeks before its limit, so a short outage keeps the limit.
-The `entries` rule erases every entry that reaches `hephaestus.feedback-retention`, the window that feedback and results share.
-The `copies` rule erases each tool result of `COPIES_PERSON_DATA` at the shortest retention of a source in its workspace.
-No record says which source a tool result copied.
-Each such source declares its retention by workspace as a `CopyingSourceRetention`: today Slack, through `SlackRetentionSweeper`.
-
-An erased entry erases each summary that covers it, and coverage starts at the first entry of a conversation.
-Thus a long conversation loses its summary after each run.
-Entries become due once a week, so that this cost comes about once a week.
-The database clock decides which entries are due.
-An entry is due when it is older than its limit less two weeks at 03:45 UTC on the last Sunday.
-
-`mentoring_due_work` names the due entries of both rules.
-The `entries` kinds read every workspace at one age.
-The `copies` kinds read one workspace at its own age, through a partial index on the copies of each workspace.
-The sweep merges the pages of the workspaces by when each copy reaches its limit, then in the `uuid` order of PostgreSQL.
-A workspace whose copies cannot be read is passed over for the rest of the run, and the run is `incomplete`.
-Both read only accounts outside erasure, and a sweep page skips an account that another transaction holds.
-
-Each run of `ConversationRetentionSweeper` reads a bounded number of pages and starts no new work after 10 minutes.
-An erased entry is no longer due, so a crash or another replica starts again at the oldest entry still due.
-A person whose erasure fails is passed over for the rest of the run.
-The replica then tries that person after everyone else, until a run gets back to them.
 
 ## Slack replies
 
-The ledger stores the complete admitted answer and enqueues one `SLACK_POST` action in the same transaction.
-`SlackConversationProjector` only wakes the outbox executor for a terminal turn.
-Its subscription is excluded from the `test` profile.
-The [outbox](./outbox.mdx) owns the post, its lease, retry, metadata readback and terminal outcome.
-Slack receives no model text while a turn runs.
-The app's live hub keeps its existing partial-answer path.
+A direct message in Slack belongs to the main conversation of the person's Mentor (`MentorSlack`).
+The Mentor answers in the place where the person wrote.
 
-Before Slack receives a reply, the outbox checks that the reader can still read each source the reply quotes.
-If a check fails, the outbox discards that reply and reads the turn again.
-[Transactions and side effects](./transactions.mdx) gives the lock order.
+The session stores the answer and sends it to the server with its key.
+The server queues one outbox action, and the [outbox](./outbox.mdx) owns the post, its retry and its readback.
+Before the post, `MentorSlack.current` checks the connection, the person and the direct message again.
+The end of the action returns to the session as a receipt: confirmed, uncertain or failed.
+An answer without a receipt stays uncertain and is never posted again.
 
-An unknown post is read back by its metadata before its outcome is recorded.
-It is never posted again on an unknown outcome.
-Unreadable history stays uncertain.
-The action's end commits the Slack message reference and the receipts for practice feedback whose quotes Slack actually shows.
-Long answers keep the existing cut note and the full answer remains in the app.
+Slack receives no text while a turn runs.
+To stop a turn that was asked in Slack, use the app.
 
-Use **Stop answer** in the app to stop an unfinished turn.
-The Slack app subscribes to no session-stop event.
+An edit or a deletion in Slack reaches the session. A deletion does so also after the person left the workspace.
 
 ### Slack disconnect
 
-A Slack disconnect erases every Hephaestus entry of the workspace that was written in Slack.
-It also stops their running turns (`SlackDataEraser`).
-An uninstall of the app or a revoked token closes access at once, and the same erasure runs 7 days later (`ConnectionDataSweeper`).
-Until then, the model gets no entry written in Slack and no tool result that can copy Slack data (`ConversationEntryRepository.MODEL_HISTORY`).
-It also gets no answer from before the removal, because such an answer can repeat Slack data.
+After a disconnect, `ToolDisconnects` sends each Mentor of the workspace the input `forget` with the connection.
+The session erases each message that came over this connection up to that time, and what rests on it.
+A message that arrives later but was written before that time is refused.
+A new connection to the same tool starts with no history.
 
-A disconnect and the erasure after it each lock the row of the Slack connection.
-A Slack question is stored in one transaction that shares this row (`ConnectionLocks.share`).
-The transaction checks that the connection and its token did not change since the question arrived.
-If they changed, the inbox delivers the question again. This spends no attempt.
-Thus, a question that arrives during a disconnect is either not stored or erased by it.
+### What a tool showed [#copies]
+
+A session can repeat what it read in other work, and nothing says which of its sentences does.
+So each answer and each note keeps the time of the first and of the last look that its transcript had taken up (`copied`).
+
+The input `uncopy` names a time. The session then removes each answer and each note whose looks fall into that time, and what rests on them.
+It builds its transcripts again, and an open turn goes on.
+An erasure calls `ToolDisconnects.forgetLooks` in its transaction and writes the end of the time to the privacy journal. A restore repeats the same time.
 
 ## Live updates
 
-The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorMessagesController`).
+The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorStreams`).
 The browser authenticates the stream with its cookie, and a native client with `Authorization: Bearer`.
 
-- The server asks the runtime for the changes of the conversation once each second.
-- When the position of the session moved, the stream sends a `snapshot`, then `turn`, `entry` and `read` events.
-- Each `turn` and `entry` event carries the full DTO.
-- A stream belongs to the account that opened it.
-  The server checks the membership before and after each read (`MentorOperations.request`).
-  When the membership is gone, the server closes the stream.
+- On each connect, the stream sends a `snapshot` of the conversation and a `read` event with the read mark.
+- Then the server asks the session each second for changes after the last position. Each question checks the access of the member again.
+- For a change, it sends the snapshot again. Then it sends a `turn` event for each changed turn and an `entry` event for each changed message.
+- A turn shows its phase: it thinks, it uses a tool, or it writes. The words of an answer appear when the model has written all of them.
+- A stream without a change sends the comment `ping` every 20 seconds, so that a proxy keeps it open.
+- The stream ends when the person leaves the workspace or when an admin blocks the account.
+- One person can have 10 open streams in a workspace.
 
-The stream has no replay log and ignores `Last-Event-ID`.
-The snapshot on each connect is the resume.
-After each snapshot, the client reads every loaded page of the conversation and of its threads again.
-An edit, a deletion, or the end of a turn does not change `latestSeq`, so the client cannot use it to find what changed.
-The client applies the events and the answers to its own writes that arrive during this read after the read completes.
-Thus, an older response cannot replace them.
+No server owns a stream. The app can connect to another server and misses nothing.
+The stream has no replay log and ignores `Last-Event-ID`. The snapshot is the resume.
 
-The snapshot carries `lastAnswerAt` and `lastReadAt`.
-The conversation has an unread answer when `lastAnswerAt` is later than `lastReadAt`.
-`PUT /workspaces/{slug}/conversation/read` moves `lastReadAt` of the main conversation forward.
-An earlier time changes nothing, so each device of the developer can send its own time.
-
-A message deletion or retention removal advances the main conversation's scope epoch in the transaction that removes the entries.
-The DELETE response carries the current epoch, so the deleting tab drops older partials at once.
-The client also drops older partials when a live event or snapshot carries a later epoch.
-
-Each read of the conversation, a page of messages, or a thread sends the epoch of the read in `X-Conversation-Scope-Epoch`.
-The server reads the epoch before the rows, in the same transaction.
-Thus a read never names a newer epoch than its rows.
-The client drops a read of an older epoch, so a late response cannot show withdrawn messages again.
-
-The server stops the connection if a socket write takes more than one second.
-The client reconnects to get a new snapshot.
-
-One `LISTEN` connection serves each server replica.
-
-## What an erasure follows [#the-basis]
-
-`text_source` records what each attempt of a turn read (ADR 0128).
-Each entry that the attempt stored carries the `basis_id` of the attempt: its answers, tool results, summaries and system entries.
-A question carries none.
-For a conversation entry, the row of `text_source` holds IDs and a revision.
-It holds no words and no readers.
-It goes with the entry that it names.
-
-When the person deletes a message, `ConversationRedaction.deleteHistory` erases each entry whose basis holds the message.
-It continues through the entries whose basis holds an erased entry, until it reaches no more.
-Thus, an answer that copied the message through the conversation or through an earlier answer loses its words too.
-
-- The person-data erasure of the copying tool results and of the feedback copies does the same (`redactWithDerived`).
-- A Slack disconnect does the same for every entry written in Slack and every copying tool result.
-- A Slack channel erasure does the same for the copying tool results. It does so if the channel collected messages since its latest registration.
-- A withdrawal that deletes practice results does the same for the answers that showed feedback based on them.
-- Retention does not. An entry derived from an expired entry keeps its own retention.
-- A Slack edit keeps the derived entries, and it erases only the copies of the earlier words.
-
-When an attempt ends, it checks whether an entry of its basis was erased since it read it (`ConversationBasis.lostSource`).
-In that case, the attempt stores only skeletons and fails with `context_changed`.
-
-An entry from before attempts recorded their basis has no `basis_id`.
-Its sources are unknown, so a removal cannot find it (`ConversationEntryRepository.UNPROVEN`).
-It stays the owner's app history: the app shows it, and the owner's export holds it.
-
-A tombstone or a collection removal of an Outline document calls `ItemErasure` after it holds the document rows.
-`ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the document, with what derives from them.
-After a disconnect, `OutlineAnswerErasure` erases the answers that read a document in `text_source`, before Work deletes the documents.
-A workspace purge first ends the workspace's connections in the same way. It then deletes the conversations itself.
-
-The same table records the other sources that an attempt could read, by ID:
-
-| Kind | Source | `source_id` |
-| --- | --- | --- |
-| `PERSON` | Each person with a role on an issue or a pull request that the attempt could read | `"user".id` |
-| `SCM_ITEM` | A pull request with a commit that had an unlinked author or co-author at that time | `issue.id` |
-| `REPOSITORY` | A repository | `repository.id` |
-| `CHAT_THREAD` | A chat thread | `slack_thread.id` |
-| `RESULT`, `FEEDBACK` | A result or feedback | The lower half of its ID. `source_revision` has the full ID. |
-
-A person's erasure asks at its last step which of the recorded sources are work of the person (`ConversationToolResultCopyPersonDataStore`).
-It erases the entries of the attempts that read one, and what derives from them.
-For an attempt without a complete record (`conversation_turn.recorded_basis_id`), it follows the copying tool results ([Personal data](#personal-data)).
-A removed repository, the Slack retention and a Slack channel removal do not use these records.
-
-### Erasure and summaries [#compaction]
-
-A summary is an entry of kind `SUMMARY`, with `fromSeq` and `toSeq` of the entries that it covers.
-Erasure of an entry erases every summary that covers it.
-An edit of a Slack message keeps the message, but erases every summary that covers it and every `search_conversation` result that quotes it.
-
-A redaction or an edit also removes stored reasoning (`dropReasoningInTreesOf`).
-It removes the reasoning of every assistant message in each conversation tree where it erases words.
-Reasoning written after a turn read an entry can hold the entry's words.
-The stored reasoning includes the thought signature of a tool call.
-A turn that ran during an erasure or an edit erases the same copies when it ends (`ConversationRedaction.eraseStaleCopies`).
-
-An erasure locks the main conversation row of each tree that it changes before it changes an entry.
-The end of a turn locks that row before it stores entries.
+Each read has the position of the session and its scope epoch in headers.
+The epoch rises when the session removes a message. The client drops a read of an older epoch, so a late response cannot show a removed message again.
 
 ## Personal data
 
-Each write to the ledger first holds the person-data write fence of the conversation's owner (`Removals.holdForAccount` for `CONTENT`), before it locks a ledger row.
-The writes are a question, the end of a turn, a feedback claim, a vote, and the edit of a Slack message.
-An erasure of the account waits for each write that holds the fence.
-After the erasure is requested, the fence refuses each later write:
+`Removals.holdForAccount` holds an erasure back while an input is written. After an erasure was requested, the server refuses each new input.
 
-- A question, a vote, or the edit of a Slack message gets `PERSON_ERASED`.
-- The end of a turn stores no entries.
+| Event | What the session does |
+| --- | --- |
+| The person removes a message or a conversation | It removes the messages, each note that rests on them and each summary of that conversation |
+| A person asks for erasure | The server erases each store that a `session` row names for the account |
+| Another session holds notes about an erased or claimed account | It ends the notes of an erased person. The notes about a claimed account are then about the person who claimed it (`SessionSubjects`). |
+| The workspace is purged | The server erases each store of the workspace (`SessionPurgeContributor`) |
+| An export | The person gets their conversations and notes from each workspace, also from one that they left (`MentorHistory`) |
 
-The fence admits only an active or an unclaimed account, and only with a linked identity.
-For an account that does not meet this and was not erased, a question, a vote, or the edit of a Slack message gets `ACCOUNT_CANNOT_WRITE`.
+After a removal, the session deletes all its transcripts and builds them again. Thus no removed word stays in what the model reads.
+An erased session stays erased: its address accepts nothing more.
 
-The erasure of a person (`ConversationPersonDataCatalog`) exports and deletes the person's own conversations.
-In the conversations of other people, it redacts the Hephaestus messages that showed feedback about the person, and the answers that read them (`ConversationFeedbackCopyPersonDataStore`).
-As its last step, it redacts what the attempts stored that could read the person's work (`ConversationToolResultCopyPersonDataCatalog`).
+### Retention [#expiry]
 
-That step holds the context fence of each workspace that it selects (`ConversationContextFence`).
-So a turn there either ended before the step selected, or cannot end after it and starts again on the erased data.
+Each session asks the server once a week what is too old (`SessionRetention`), also when it is closed.
+
+- Messages go at `hephaestus.feedback-retention`, the window that feedback and results share.
+- Transcripts can hold what a tool read. They go at the shortest retention of a source that a tool result can have copied.
+
+A message goes 7 to 14 days before its limit, so a session that cannot run for some days still keeps the limit.
+
 The [data map](/admin/dsms/personal-data-map) owns the inventory of person data.
 
-Before the `feedback_copy` step deletes a conversation copy, it redacts every answer of the turn that claimed the copy (`PersonFeedbackAnswerRedaction`).
-The model read the words when the claim returned them, so the receipt does not limit this step.
+## Conversations of an earlier release
+
+`conversation`, `conversation_entry` and `conversation_turn` hold the conversations of an earlier release.
+Retention, export and erasure still read them.
+
+## Limits
+
+| Limit | Value | Where |
+| --- | --- | --- |
+| Tries of one turn | 3 | `timeline.ts` (`tries`) |
+| One model request | 512,000 bytes | `session-model.ts` (`wire`) and `RuntimePayments.MAX_REQUEST` |
+| Open streams of one person in a workspace | 10 | `MentorStreams.MAX_PER_PERSON` |
+| One question in the app | 100,000 characters | `hephaestus.conversation.agent.max-prompt-chars` |
+
+## Check a change
+
+Run these from `runtime/`, after `node build.ts`:
+
+| Command | What it proves |
+| --- | --- |
+| `node test/session-workerd.ts` | One pull request with two people, with a stop of the process at each step |
+| `node test/session-door.ts` | What a session accepts, from whom, and what the clients read |
+| `node test/session-context.ts` | A conversation that is too long for its model or for one request |
+| `node test/session-retention.ts` | Erasure by age |
+| `node test/session-absorption.ts` | One Mentor from two accounts |
+
+`runtime/test/session-world.ts` has the invented workspace, a database in memory and a model that follows a script.
+These tests use no real model.

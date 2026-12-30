@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ConnectedTools.ConnectedToolDTO;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations.MentorPositionDTO;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -45,7 +45,6 @@ public class MentorController {
     private static final int PAGE = 50;
 
     private final MentorOperations operations;
-    private final ConnectedTools tools;
     private final ObjectMapper json;
 
     public record MentorConversationDTO(
@@ -104,6 +103,7 @@ public class MentorController {
         return json.createObjectNode().put("op", op);
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @GetMapping("/conversations")
     public List<MentorConversationDTO> listConversations(WorkspaceContext workspace) {
         var rows = operations.inspect(workspace.id(), query("conversations").put("after", 0));
@@ -116,12 +116,14 @@ public class MentorController {
                 .toList();
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @PostMapping("/conversations")
     public MentorConversationDTO openConversation(WorkspaceContext workspace, @RequestParam UUID requestId) {
         change(workspace, requestId.toString(), "open");
         return new MentorConversationDTO(requestId.toString(), false);
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @PatchMapping("/conversations/{id}")
     public MentorConversationDTO archiveOrReopen(
             WorkspaceContext workspace,
@@ -137,6 +139,7 @@ public class MentorController {
                 operations.input("conversation").put("id", conversation).put("op", op));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @GetMapping("/conversations/search")
     public CursorPageDTO<MentorMatchDTO> searchMessages(
             WorkspaceContext workspace,
@@ -164,6 +167,7 @@ public class MentorController {
                 page.path("cursor").asString(null));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @GetMapping("/mentor/activity")
     public CursorPageDTO<MentorActivityDTO> getMentorActivity(
             WorkspaceContext workspace, @RequestParam @Nullable String cursor) {
@@ -189,6 +193,7 @@ public class MentorController {
                 body.path("reason").asString(null));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @GetMapping("/mentor/notes")
     public List<MentorNoteDTO> listNotes(WorkspaceContext workspace) {
         return operations
@@ -202,6 +207,7 @@ public class MentorController {
                 .toList();
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @PutMapping("/mentor/notes/{id}")
     public MentorPositionDTO saveNote(
             WorkspaceContext workspace, @PathVariable String id, @Valid @RequestBody MentorNoteChangeDTO note) {
@@ -214,6 +220,7 @@ public class MentorController {
                         .put("text", note.text()));
     }
 
+    @RateLimitExempt(reason = MentorOperations.STARTS_NO_MODEL)
     @DeleteMapping("/mentor/notes/{id}")
     @RecentSignInExempt(reason = "Removes a personal note without changing access")
     public MentorPositionDTO removeNote(
@@ -225,10 +232,5 @@ public class MentorController {
                         .put("id", id)
                         .put("expectedRevision", expectedRevision)
                         .putNull("text"));
-    }
-
-    @GetMapping("/mentor/tools")
-    public List<ConnectedToolDTO> listConnectedTools(WorkspaceContext workspace) {
-        return tools.of(workspace.id());
     }
 }

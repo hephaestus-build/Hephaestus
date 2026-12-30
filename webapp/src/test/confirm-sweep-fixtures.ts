@@ -912,7 +912,7 @@ function runtimeHandlers() {
 				{ id: "n1", revision: 1, own: true, text: "I prefer short pull requests." },
 			]),
 		),
-		http.get(`*/workspaces/${WORKSPACE}/mentor/tools`, () =>
+		http.get(`*/workspaces/${WORKSPACE}/connected-tools`, () =>
 			HttpResponse.json([{ provider: "GITHUB", connection: "1" }]),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/conversations`, () =>
