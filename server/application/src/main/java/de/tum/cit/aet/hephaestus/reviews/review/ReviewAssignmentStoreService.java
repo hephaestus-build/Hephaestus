@@ -119,7 +119,7 @@ public class ReviewAssignmentStoreService
             int attempt,
             @Nullable UUID copyId,
             List<ReviewCaptureDecision> decisions) {
-        var review = fence.lock(workspaceId, reviewId, jobId, attempt);
+        fence.lock(workspaceId, reviewId, jobId, attempt);
         // The copy is not published yet, and no later step writes the custody of a practice that is withheld here.
         var copied = copyId == null
                 ? custody.find(workspaceId, List.of(jobId))
