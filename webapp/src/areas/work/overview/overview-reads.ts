@@ -1,0 +1,211 @@
+import type { ActivityPeople, OpenWork, SourceActivitySummary, WorkItem } from "@/api/types.gen";
+import { groupOpenWork } from "@/areas/work/activity/open-work-groups";
+import { isVisibleReference } from "@/lib/item-reference";
+
+import type {
+	OverviewAttention,
+	OverviewCoverage,
+	OverviewMeasure,
+	OverviewNewcomer,
+	WorkOverviewData,
+} from "./work-overview";
+
+export interface OverviewReads {
+	/** The period as the page says it: "Last 30 days" and "Previous 30 days". */
+	period: { label: string; previous: string };
+	/** The reader's own open work: `getOpenWorkOptions`. */
+	openWork?: OpenWork;
+	/** The people read of the same period: `getActivityPeopleOptions`. */
+	people?: ActivityPeople;
+	/** The counts per tool and day of the same period: `getSourceActivitySummaryOptions`. */
+	summary: SourceActivitySummary;
+	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
+	activityLabel: (provider: string, kind: string) => string | undefined;
+}
+
+const DAY_MS = 24 * 3_600_000;
+
+const providerOf = (item: WorkItem) =>
+	isVisibleReference(item.reference) ? item.reference.origin.provider : undefined;
+
+function oldestOf(items: readonly WorkItem[]): Date | undefined {
+	let oldest: Date | undefined;
+	for (const { createdAt } of items) {
+		if (createdAt !== undefined && (oldest === undefined || createdAt < oldest)) {
+			oldest = createdAt;
+		}
+	}
+	return oldest;
+}
+
+/**
+ * What waits for the reader, from their own open work, by the page's own grouping: a review that
+ * is requested from them and that nobody covered, and their own pull requests that came back. A
+ * request to one of their teams is not in it. A state with nothing has no entry.
+ */
+export function attentionOf(open: OpenWork): OverviewAttention[] {
+	const groups = groupOpenWork(open);
+	const failing = groups.returned.filter((item) => item.checks === "FAILURE");
+	const mine = "person=me&role=author&state=open";
+	const entries: (Omit<OverviewAttention, "count"> & { items: WorkItem[] })[] = [
+		{
+			key: "review-requests",
+			label: "Review requests",
+			query: "waits=review&waitsFor=me",
+			items: groups["review-requested"],
+			more: open.reviewRequests.hasMore,
+		},
+		{
+			key: "changes-requested",
+			label: "Changes requested",
+			query: mine,
+			items: groups.returned.filter(
+				(item) => item.checks !== "FAILURE" || item.reviewDecision === "CHANGES_REQUESTED",
+			),
+			more: open.pullRequests.hasMore,
+		},
+		// GitLab reports a pipeline, GitHub its checks: each tool keeps its own word.
+		...["GITHUB", "GITLAB"].map((provider) => ({
+			key: `checks-failing-${provider}`,
+			label: provider === "GITLAB" ? "Pipeline failed" : "Checks failing",
+			query: `tool=${provider.toLowerCase()}&${mine}`,
+			items: failing.filter((item) => providerOf(item) === provider),
+			more: open.pullRequests.hasMore,
+		})),
+	];
+	return entries
+		.filter((entry) => entry.items.length > 0)
+		.map(({ items, ...entry }) => ({
+			...entry,
+			count: items.length,
+			provider: items.map(providerOf).find((provider) => provider !== undefined),
+			kind: "scm.pull_request",
+			oldest: oldestOf(items),
+		}));
+}
+
+/** What the numbers rest on, where the people read says that the history is not complete. */
+export function coverageOf(people: ActivityPeople): OverviewCoverage | undefined {
+	const { completeRepositories, totalRepositories, since } = people.coverage;
+	const missing = totalRepositories - completeRepositories;
+	const late = since !== undefined && since > people.from ? since : undefined;
+	if (missing <= 0 && late === undefined) {
+		return undefined;
+	}
+	return {
+		since: late,
+		incomplete:
+			missing > 0
+				? {
+						count: missing,
+						of: totalRepositories,
+						noun: { one: "repository", many: "repositories" },
+					}
+				: undefined,
+	};
+}
+
+/**
+ * People whose first recorded contribution falls in the period. The read names the day and not
+ * the contribution. Automation is never a new contributor.
+ */
+export function newcomersOf(people: ActivityPeople): OverviewNewcomer[] {
+	const first = new Set(people.highlights.firstContributors);
+	const rows: OverviewNewcomer[] = [];
+	for (const row of people.people) {
+		if (
+			row.kind === "PERSON" &&
+			first.has(row.person.id) &&
+			row.firstContributionAt !== undefined
+		) {
+			rows.push({ person: row.person, at: row.firstContributionAt });
+		}
+	}
+	return rows.sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+/** One row per count of one tool, with the same count of the previous period. Tools never add up. */
+export function measuresOf(
+	summary: SourceActivitySummary,
+	activityLabel: OverviewReads["activityLabel"],
+): OverviewMeasure[] {
+	const measures = new Map<string, OverviewMeasure>();
+	const from = summary.current.from.toISOString().slice(0, 10);
+	const to = summary.current.to.toISOString().slice(0, 10);
+	for (const row of [...summary.current.counts, ...(summary.previous?.counts ?? [])]) {
+		const { provider } = row.origin;
+		const key = `${provider}:${row.kind}`;
+		const label = activityLabel(provider, row.kind);
+		if (label !== undefined && !measures.has(key)) {
+			measures.set(key, {
+				key,
+				provider,
+				kind: row.kind,
+				label,
+				total: 0,
+				previous: summary.previous === undefined ? undefined : 0,
+				bucket: "DAY",
+				buckets: [],
+				query: `tool=${provider.toLowerCase()}&activity=${row.kind}&from=${from}&to=${to}`,
+			});
+		}
+	}
+	const days = new Map<string, Map<number, number>>();
+	for (const row of summary.current.counts) {
+		const key = `${row.origin.provider}:${row.kind}`;
+		const measure = measures.get(key);
+		if (measure !== undefined) {
+			measure.total += row.count;
+			const byDay = days.get(key) ?? new Map<number, number>();
+			byDay.set(row.day.getTime(), (byDay.get(row.day.getTime()) ?? 0) + row.count);
+			days.set(key, byDay);
+		}
+	}
+	for (const row of summary.previous?.counts ?? []) {
+		const measure = measures.get(`${row.origin.provider}:${row.kind}`);
+		if (measure !== undefined) {
+			measure.previous = (measure.previous ?? 0) + row.count;
+		}
+	}
+	const starts: number[] = [];
+	for (
+		let start = Date.UTC(
+			summary.current.from.getUTCFullYear(),
+			summary.current.from.getUTCMonth(),
+			summary.current.from.getUTCDate(),
+		);
+		start < summary.current.to.getTime();
+		start += DAY_MS
+	) {
+		starts.push(start);
+	}
+	// A day without a count is a day with none: the shape of the period needs its empty days.
+	return [...measures.values()].map((measure) => ({
+		...measure,
+		buckets: starts.map((start) => ({ start, count: days.get(measure.key)?.get(start) ?? 0 })),
+	}));
+}
+
+/**
+ * The overview that today's reads can fill: what needs the reader, how complete the history is,
+ * new contributors and the counts per tool. A block that no read gives is left out, so the page
+ * shows nothing for it.
+ */
+export function overviewFromReads({
+	period,
+	openWork,
+	people,
+	summary,
+	activityLabel,
+}: OverviewReads): WorkOverviewData {
+	const attention = openWork === undefined ? [] : attentionOf(openWork);
+	const newcomers = people === undefined ? [] : newcomersOf(people);
+	const measures = measuresOf(summary, activityLabel);
+	return {
+		period: { ...period, span: { from: summary.current.from, to: summary.current.to } },
+		coverage: people === undefined ? undefined : coverageOf(people),
+		attention: attention.length > 0 ? attention : undefined,
+		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
+		measures: measures.length > 0 ? measures : undefined,
+	};
+}

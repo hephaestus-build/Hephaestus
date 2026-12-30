@@ -3,19 +3,23 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { formatNumber } from "@/lib/numbers";
 
+import { OverviewWork } from "./OverviewWork";
 import type { OverviewLinks, OverviewNewcomer } from "./work-overview";
 
 export interface OverviewNewcomersProps extends Pick<OverviewLinks, "personLink" | "itemLink"> {
 	rows: readonly OverviewNewcomer[];
-	/** How many people contributed for the first time this year. */
-	thisYear: number;
+	/** How many first contributions a longer time has: `{ count: 9, period: "this year" }`. */
+	total?: { count: number; period: string };
 	limit?: number;
 }
 
-/** People whose first contribution is in the period, each with that contribution: someone to welcome. */
+/**
+ * People whose first recorded contribution here falls in the period, each with that contribution
+ * as its tool draws it: someone to welcome.
+ */
 export function OverviewNewcomers({
 	rows,
-	thisYear,
+	total,
 	limit = 4,
 	personLink,
 	itemLink,
@@ -34,19 +38,21 @@ export function OverviewNewcomers({
 							<span className="text-xs text-muted-foreground">
 								<RelativeTime value={row.at} />
 							</span>
-							<span className="mt-0.5 line-clamp-2 block">
-								<InlineLink tone="muted" render={itemLink?.(row.first.id)}>
-									<ItemReference to={row.first.reference} level="named" interactive={false} />
-								</InlineLink>
-							</span>
+							{row.first !== undefined && (
+								<span className="mt-0.5 flex min-w-0">
+									<OverviewWork item={row.first} itemLink={itemLink} />
+								</span>
+							)}
 						</p>
 					</li>
 				))}
 			</ul>
-			{thisYear > 0 && (
+			{total !== undefined && total.count > 0 && (
 				<p className="text-xs text-muted-foreground">
-					{formatNumber(thisYear)} {thisYear === 1 ? "person" : "people"} contributed for the first
-					time this year
+					<span className="font-medium text-foreground tabular-nums">
+						{formatNumber(total.count)}
+					</span>{" "}
+					{total.period}
 				</p>
 			)}
 		</div>

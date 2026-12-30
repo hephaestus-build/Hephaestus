@@ -114,7 +114,8 @@ export function ActivityCalendar({
 	const weekTotal = (week: number) => {
 		let total = 0;
 		for (let weekday = 0; weekday < 7; weekday += 1) {
-			total += counts.get(week + weekday * millisecondsInDay) ?? 0;
+			const time = week + weekday * millisecondsInDay;
+			total += inSpan(time) ? (counts.get(time) ?? 0) : 0;
 		}
 		return total;
 	};

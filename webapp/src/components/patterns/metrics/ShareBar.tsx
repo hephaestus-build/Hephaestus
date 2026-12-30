@@ -34,8 +34,17 @@ export function ShareBar({ parts, label, partLink, asShare = false, className }:
 	for (const part of parts) {
 		total += part.value;
 	}
-	const figure = (part: SharePart) =>
-		asShare && total > 0 ? `${Math.round((part.value / total) * 100)}%` : formatNumber(part.value);
+	const figure = (part: SharePart) => {
+		if (!asShare || total === 0) {
+			return formatNumber(part.value);
+		}
+		const share = Math.round((part.value / total) * 100);
+		// A part that exists is never "0%", and a part beside another is never the whole.
+		if (share === 0 && part.value > 0) {
+			return "under 1%";
+		}
+		return share === 100 && part.value < total ? "over 99%" : `${share}%`;
+	};
 	return (
 		<div className={cn("space-y-2", className)}>
 			<div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">

@@ -5,7 +5,8 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { useNow } from "@/hooks/use-now";
 import { formatNumber } from "@/lib/numbers";
 
-import { ageScale, quartiles, shortDuration } from "./age-scale";
+import { ageScale, quartiles, spokenDuration } from "./age-scale";
+import { Duration } from "./Duration";
 import { MarkLink } from "./MarkLink";
 
 export interface WaitingItem {
@@ -18,7 +19,7 @@ export interface WaitingItem {
 
 export interface WaitingLane {
 	key: string;
-	/** What the items wait for, in the tool's words: "Review", "Changes by the author". */
+	/** The state of its items in the tool's words: "Review requested", "Draft". */
 	label: string;
 	icon?: ReactNode;
 	items: readonly WaitingItem[];
@@ -34,6 +35,11 @@ export interface WaitingLanesProps {
 	laneLink?: (lane: WaitingLane) => ReactElement | undefined;
 	/** Where one item leads. */
 	itemLink?: (item: WaitingItem) => ReactElement | undefined;
+	/**
+	 * How the oldest item of a lane is drawn, when its tool has a component for it. The component
+	 * brings its own link. The default is the label as a link.
+	 */
+	renderItem?: (item: WaitingItem) => ReactNode;
 	className?: string;
 }
 
@@ -47,6 +53,13 @@ function oldestOf(lane: WaitingLane): WaitingItem | undefined {
 	return oldest;
 }
 
+const WEEK_MS = 7 * 24 * 3_600_000;
+/**
+ * Where the classes of waiting after the first day start: 1 to 3 days, 3 to 7 days, longer. Each
+ * lays one soft fill from its start to the end of the axis, so a later class is a step darker
+ * and the picture says the same as the sections of a list.
+ */
+const BANDS = [24 * 3_600_000, 3 * 24 * 3_600_000, WEEK_MS] as const;
 /** Above this many items a lane draws how dense each age is, not one dot per item. */
 const DOTS_UP_TO = 60;
 const SLOTS = 64;
@@ -63,9 +76,10 @@ const BINS = 32;
 export function WaitingLanes({
 	lanes,
 	label,
-	axisLabel = "Waiting for",
+	axisLabel = "Open for",
 	laneLink,
 	itemLink,
+	renderItem,
 	className,
 }: WaitingLanesProps) {
 	const now = useNow();
@@ -76,7 +90,7 @@ export function WaitingLanes({
 			<ul aria-label={label} className="space-y-3 @2xl:space-y-1">
 				{lanes.map((lane) => {
 					const oldest = oldestOf(lane);
-					const typical = quartiles(lane.items.map(age));
+					const drawn = oldest === undefined ? undefined : renderItem?.(oldest);
 					return (
 						<li
 							key={lane.key}
@@ -99,12 +113,18 @@ export function WaitingLanes({
 										{formatNumber(lane.items.length)}
 									</span>
 								</p>
-								{oldest !== undefined && typical !== undefined && (
-									<p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
-										<span className="shrink-0">Oldest {shortDuration(age(oldest))}:</span>
-										<InlineLink tone="muted" lines={1} render={itemLink?.(oldest)}>
-											{oldest.label}
-										</InlineLink>
+								{oldest !== undefined && (
+									<p className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
+										<span className="shrink-0 tabular-nums">
+											Oldest <Duration ms={age(oldest)} />
+										</span>
+										{drawn === undefined ? (
+											<InlineLink tone="muted" lines={1} render={itemLink?.(oldest)}>
+												{oldest.label}
+											</InlineLink>
+										) : (
+											<span className="min-w-0 truncate">{drawn}</span>
+										)}
 									</p>
 								)}
 							</div>
@@ -123,7 +143,11 @@ export function WaitingLanes({
 						{scale.ticks.map((tick) => (
 							<span
 								key={tick.ms}
-								className="absolute left-(--at) -translate-x-1/2 whitespace-nowrap tabular-nums"
+								className={cn(
+									"absolute left-(--at) whitespace-nowrap tabular-nums",
+									// The name of the mark at the end of the axis ends with the axis and stays inside it.
+									scale.position(tick.ms) > 0.95 ? "-translate-x-full" : "-translate-x-1/2",
+								)}
 								// A mark of the axis stands at its age.
 								style={{ "--at": `${scale.position(tick.ms) * 100}%` }}
 							>
@@ -163,6 +187,17 @@ function Strip({
 	const peak = Math.max(1, ...bins);
 	return (
 		<div aria-hidden className="relative h-9 border-b border-border">
+			{BANDS.map(
+				(from) =>
+					position(from) < 1 && (
+						<span
+							key={from}
+							className="absolute inset-y-0 right-0 left-(--at) bg-muted/50"
+							// A class of waiting starts at its age and reaches to the end of the axis.
+							style={{ "--at": `${position(from) * 100}%` }}
+						/>
+					),
+			)}
 			{ticks.map((tick) => (
 				<span
 					key={tick.ms}
@@ -197,7 +232,7 @@ function Strip({
 								<MarkLink
 									key={item.key}
 									link={itemLink?.(item)}
-									label={`${item.label}, ${shortDuration(age(item))}`}
+									label={`${item.label}, ${spokenDuration(age(item))}`}
 									className="absolute bottom-(--up) left-(--at) size-2.5 -translate-x-1/2 rounded-full bg-chart-3 ring-2 ring-background hover:bg-highlight"
 									// A dot stands at its age, over the dots of the same age.
 									style={{
