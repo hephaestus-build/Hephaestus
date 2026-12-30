@@ -48,6 +48,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ResultFeedback resultFeedback;
 
+    @Autowired
+    ResultRepository results;
+
     Scenario scenario;
 
     long scenarioAccountId;
@@ -123,7 +126,14 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .update();
         var now = Instant.now();
         var prior = data.result(scenario, ResultOutcome.NOT_MET, now.minusSeconds(30));
+        data.end(prior, now.minusSeconds(25));
         var next = data.result(scenario, ResultOutcome.MET, now.minusSeconds(20));
+        var items = List.of(prior.getItemId());
+        assertThat(results.latestOwnActivityResults(ws, scenarioAccountId, items)).containsExactly(next.getId());
+        var other = data.scenario();
+        assertThat(results.latestOwnActivityResults(other.workspace().getId(), scenarioAccountId, items)).isEmpty();
+        assertThat(results.latestOwnActivityResults(ws, Objects.requireNonNull(other.account().getId()), items))
+                .isEmpty();
         var path = "/practices/results/" + prior.getId();
         get(path).expectStatus().isOk().expectBody().jsonPath("$.followUps").isEmpty();
         var problem = jdbc.sql("""
