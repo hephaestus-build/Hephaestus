@@ -59,7 +59,7 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         SELECT DISTINCT ON (r.saved_case_id,r.checks->'experiment'->>'practiceVersion',r.checks->'experiment'->>'version')
           a.run_id
         FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id
-        WHERE r.workspace_id=:workspaceId AND r.kind='TRIAL' AND r.saved_case_id IN (:cases)
+        WHERE r.workspace_id=:workspaceId AND r.saved_case_id IN (:cases)
         AND r.checks->'experiment'->>'workflow'=:workflow AND r.checks->'experiment'->>'version' IN (:versions)
         AND r.checks->'experiment'->>'mode'='full'
         ORDER BY r.saved_case_id,r.checks->'experiment'->>'practiceVersion',r.checks->'experiment'->>'version',
