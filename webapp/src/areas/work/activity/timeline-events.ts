@@ -1,4 +1,4 @@
-import type { ActivityWork, UserInfo, VisibleReference } from "@/api/types.gen";
+import type { ActivityWork, SourceActivity, UserInfo, VisibleReference } from "@/api/types.gen";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
@@ -29,7 +29,7 @@ export interface TimelineEvent {
 }
 
 export interface TimelineRow {
-	item: ActivityWork & { latestActor?: VisibleReference };
+	item: ActivityWork & { latestActor?: VisibleReference; activity?: SourceActivity };
 	events: TimelineEvent[];
 	omitted: number;
 	cutoff?: Date;

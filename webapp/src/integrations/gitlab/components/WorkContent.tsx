@@ -53,8 +53,8 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 				<GitLabReference value={{ kind: "branch", name }} register="compact" />
 			)}
 			renderDiff={(diff) => <GitLabDiff diff={diff} register="native" />}
-			renderDiffStat={({ additions, deletions }) => (
-				<GitLabDiffStat additions={additions} deletions={deletions} />
+			renderDiffStat={(file) => (
+				<GitLabDiffStat additions={file.additions} deletions={file.deletions} />
 			)}
 			renderLabel={(label) => <GitLabLabel label={label} register="compact" />}
 			checks={

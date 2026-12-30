@@ -11,6 +11,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
 import { useActivityGrammar } from "./activity-grammar";
 import { personLevel } from "./activity-search";
+import { ActivityItemFacts } from "./ActivityItemFacts";
 import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
 
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
@@ -350,6 +351,11 @@ export function ActivityTimelineRow({
 								work={work}
 								captions={[]}
 							/>
+						)}
+						{item.activity && (
+							<div className="ps-5 empty:hidden">
+								<ActivityItemFacts item={item.activity} />
+							</div>
 						)}
 					</ItemContent>
 					<LinkedWorkAction item={item} />

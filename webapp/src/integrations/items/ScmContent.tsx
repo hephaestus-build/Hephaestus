@@ -168,46 +168,66 @@ export function ScmContent({
 				</Section>
 			)}
 			{changes && (
-				<Section level={level} title="Files changed" className="min-w-0">
-					<div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-						<code title={changes.baseSha}>{changes.baseSha.slice(0, 8)}</code> to
-						<ProviderLink href={changes.headSha === detail.headSha ? detail.commitUrl : undefined}>
-							<code title={changes.headSha}>{changes.headSha.slice(0, 8)}</code>
-						</ProviderLink>
-					</div>
-					{changes.partial && (
-						<p className="text-sm text-muted-foreground">Only some changes are available.</p>
-					)}
-					{changes.files.length > 0 && (
-						<ul className="grid min-w-0 gap-4">
-							{changes.files.map((file) => (
-								<li className="grid min-w-0 gap-1.5" key={file.path}>
-									<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-										<ProviderLink href={file.url}>
-											<code dir="ltr" className="text-xs wrap-anywhere">
-												{file.path}
-											</code>
-										</ProviderLink>
-										<span className="text-xs text-muted-foreground">
-											{capitalise(file.status.toLowerCase())}
-										</span>
-										{renderDiffStat?.(file)}
-									</div>
-									{file.partial && (
-										<p className="text-xs text-muted-foreground">Some lines are unavailable.</p>
-									)}
-									{file.lines.length > 0 &&
-										renderDiff?.({
-											text: "",
-											lines: file.lines,
-											linkSide: /^(?:deleted|removed)$/iu.test(file.status) ? "OLD" : "NEW",
-										})}
-								</li>
-							))}
-						</ul>
-					)}
-				</Section>
+				<FilesChanged
+					changes={changes}
+					level={level}
+					detail={detail}
+					renderDiff={renderDiff}
+					renderDiffStat={renderDiffStat}
+				/>
 			)}
 		</div>
+	);
+}
+
+function FilesChanged({
+	changes,
+	level,
+	detail,
+	renderDiff,
+	renderDiffStat,
+}: Pick<ScmContentProps, "level" | "detail" | "renderDiff" | "renderDiffStat"> & {
+	changes: WorkChanges;
+}) {
+	return (
+		<Section level={level} title="Files changed" className="min-w-0">
+			<div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+				<code title={changes.baseSha}>{changes.baseSha.slice(0, 8)}</code> to
+				<ProviderLink href={changes.headSha === detail.headSha ? detail.commitUrl : undefined}>
+					<code title={changes.headSha}>{changes.headSha.slice(0, 8)}</code>
+				</ProviderLink>
+			</div>
+			{changes.partial && (
+				<p className="text-sm text-muted-foreground">Only some changes are available.</p>
+			)}
+			{changes.files.length > 0 && (
+				<ul className="grid min-w-0 gap-4">
+					{changes.files.map((file) => (
+						<li className="grid min-w-0 gap-1.5" key={file.path}>
+							<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+								<ProviderLink href={file.url}>
+									<code dir="ltr" className="text-xs wrap-anywhere">
+										{file.path}
+									</code>
+								</ProviderLink>
+								<span className="text-xs text-muted-foreground">
+									{capitalise(file.status.toLowerCase())}
+								</span>
+								{renderDiffStat?.(file)}
+							</div>
+							{file.partial && (
+								<p className="text-xs text-muted-foreground">Some lines are unavailable.</p>
+							)}
+							{file.lines.length > 0 &&
+								renderDiff?.({
+									text: "",
+									lines: file.lines,
+									linkSide: /^(?:deleted|removed)$/iu.test(file.status) ? "OLD" : "NEW",
+								})}
+						</li>
+					))}
+				</ul>
+			)}
+		</Section>
 	);
 }

@@ -42,7 +42,10 @@ import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkRowContent } from "./WorkRowContent";
 
 /** The work facts a timeline renders; public reads need no account or review metadata. */
-export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOccurredAt"> & {
+export type ActivityWorkLogItem = Pick<
+	ActivityWork,
+	"id" | "actions" | "lastOccurredAt" | "itemId"
+> & {
 	work?: ReferencedWork;
 	people?: UserInfo[];
 };
@@ -400,7 +403,7 @@ export function WorkLogRow({
 		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
 				{work ? (
-					<WorkRowContent work={work} captions={[actions]} />
+					<WorkRowContent itemId={item.itemId} work={work} captions={[actions]} />
 				) : (
 					<>
 						<ItemTitle className="text-muted-foreground">

@@ -469,7 +469,9 @@ function useSourceActivity({
 							event.occurredAt.getTime() === scm.lastOccurredAt.getTime() &&
 							event.kind === scm.occurrences[0]?.kind,
 					);
-					return [{ ...scm, itemId, outcome, hasLinkedWork, latestActor: latest?.actor }];
+					return [
+						{ ...scm, activity: item, itemId, outcome, hasLinkedWork, latestActor: latest?.actor },
+					];
 				}),
 			),
 			sourceItems: pages.flatMap((page) =>
