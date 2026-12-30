@@ -61,7 +61,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		const selection = pageActivitySelection(workspaceItem?.activitySources ?? [], search);
 		if (
 			(search.source !== undefined && !selection.selected) ||
-			search.repo?.some((key) => key.startsWith("source:"))
+			search.repo?.some((key) => key.startsWith("source:")) === true
 		) {
 			throw notFound();
 		}
