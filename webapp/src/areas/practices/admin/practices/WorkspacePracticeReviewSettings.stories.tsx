@@ -103,6 +103,24 @@ export const Configured = meta.story({
 	},
 });
 
+export const NarrowScope = meta.story({
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+	decorators: [
+		(Story) => (
+			<div className="max-w-72">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const label = document.createRange();
+		label.selectNodeContents(canvas.getByText("Repositories"));
+		await expect(label.getClientRects()).toHaveLength(1);
+		await expect(canvas.getByText("3 selected · 3 monitored repositories")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
 export const NoModelSelected = meta.story({
 	args: { model: { ...model, binding: undefined }, workspace: { ...workspace, enabled: false } },
 	play: async ({ canvas, args }) => {

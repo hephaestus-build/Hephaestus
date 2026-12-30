@@ -219,7 +219,7 @@ function RepositoryGeneratedPaths({
 			>
 				<ItemContent className="min-w-0">
 					<ItemTitle className="w-full min-w-0 flex-wrap gap-2">
-						<span className="min-w-0 wrap-anywhere" title={`${name} · item ${repository.id}`}>
+						<span className="min-w-0 grow wrap-anywhere" title={`${name} · item ${repository.id}`}>
 							{isVisibleReference(reference) ? (
 								<ItemReference to={reference} level="placed" interactive={!removed} />
 							) : (

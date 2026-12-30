@@ -590,7 +590,7 @@ function EmptySelection({ noun, allLabel }: { noun: "repositories" | "people"; a
 
 function ScopeLabel({ id, label, summary }: { id: string; label: string; summary: string }) {
 	return (
-		<div className="flex items-baseline justify-between gap-3">
+		<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 			<FieldTitle id={id}>{label}</FieldTitle>
 			<span className="text-sm text-muted-foreground">{summary}</span>
 		</div>
