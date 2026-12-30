@@ -283,7 +283,7 @@ export const citations = {
 			/>
 		);
 	},
-	Diff({ diff, review }) {
+	Diff({ diff, review, annotation }) {
 		const turn = review?.turn;
 		return (
 			<GitHubDiff
@@ -304,7 +304,9 @@ export const citations = {
 							}
 						: undefined
 				}
-			/>
+			>
+				{annotation}
+			</GitHubDiff>
 		);
 	},
 } satisfies CitationViews;

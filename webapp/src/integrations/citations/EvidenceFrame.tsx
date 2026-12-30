@@ -23,9 +23,11 @@ export function Unavailable() {
 export function EvidenceExcerpt({
 	state,
 	discussion: discussionLink,
+	children,
 }: {
 	state: EvidenceState;
 	discussion?: ReactNode;
+	children?: ReactNode;
 }) {
 	if (state.status === "loading") {
 		return (
@@ -53,7 +55,12 @@ export function EvidenceExcerpt({
 		piece.kind === "UNAVAILABLE" ||
 		(piece.kind !== "QUOTE" && !isAvailableReference(piece.source))
 	) {
-		return <Unavailable />;
+		return (
+			<div className="grid gap-2 rounded-lg border p-3">
+				<Unavailable />
+				{children}
+			</div>
+		);
 	}
 	const observed = piece.kind !== "QUOTE" && asDate(piece.observedAt);
 	return (
@@ -79,10 +86,15 @@ export function EvidenceExcerpt({
 							</LoadingRegion>
 						}
 					>
-						<Content piece={piece} discussionLink={discussionLink} />
+						<Content
+							piece={piece}
+							discussionLink={discussionLink}
+							annotation={piece.kind === "DIFF" ? children : undefined}
+						/>
 					</Suspense>
 				</>
 			)}
+			{piece.kind !== "DIFF" && children}
 			<figcaption className="grid min-w-0 gap-1 text-xs text-muted-foreground empty:hidden">
 				{observed instanceof Date && (
 					<span>

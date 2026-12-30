@@ -313,15 +313,19 @@ export const citations = {
 			/>
 		);
 	},
-	Diff({ diff, path, children }) {
+	Diff({ diff, path, children, annotation }) {
 		return (
-			<>
-				<GitLabDiff
-					diff={{ ...diff, location: diff.selection ? path : diff.location }}
-					register="native"
-				/>
-				{children}
-			</>
+			<GitLabDiff
+				diff={{ ...diff, location: diff.selection ? path : diff.location }}
+				register="native"
+			>
+				{children || annotation ? (
+					<>
+						{children}
+						{annotation}
+					</>
+				) : undefined}
+			</GitLabDiff>
 		);
 	},
 } satisfies CitationViews;

@@ -25,6 +25,7 @@ export interface CitationViews {
 		};
 		path: string;
 		review?: { turn: VisibleTurn; suggestion?: string };
+		annotation?: ReactNode;
 		children: ReactNode;
 	}>;
 	Passage?: ComponentType<Pick<EvidencePassage, "headings" | "text" | "quote"> & { to: Visible }>;

@@ -8,7 +8,7 @@ import {
 	TerminalIcon,
 } from "@primer/octicons-react";
 import { cn } from "cn";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { Register } from "@/integrations/define-integration";
 import { formatNumber } from "@/lib/numbers";
 import { GitHubComment, type GitHubCommentData } from "./Comment";
@@ -453,6 +453,7 @@ function anchorRange(rows: readonly DiffRow[], side: "OLD" | "NEW", start: numbe
 }
 
 function DiffLines({
+	children,
 	text,
 	annotation,
 	selection,
@@ -461,7 +462,12 @@ function DiffLines({
 	thread,
 	review,
 	register,
-}: GitHubDiffData & { split?: boolean; review?: LineReview; register?: Register }) {
+}: GitHubDiffData & {
+	children?: ReactNode;
+	split?: boolean;
+	review?: LineReview;
+	register?: Register;
+}) {
 	const rows = diffRows(text);
 	const anchor = thread?.anchor;
 	const sameFile = thread !== undefined && thread.location === location;
@@ -484,7 +490,8 @@ function DiffLines({
 	function replyAt(index?: number, other?: number) {
 		const showThread = thread !== undefined && (lineIndex === index || lineIndex === other);
 		const showReview = review !== undefined && (reviewIndex === index || reviewIndex === other);
-		if (!showThread && !showReview) {
+		const showNote = children != null && (reviewIndex === index || reviewIndex === other);
+		if (!showThread && !showReview && !showNote) {
 			return null;
 		}
 		return (
@@ -510,6 +517,7 @@ function DiffLines({
 						start={reviewIndex < 0 ? undefined : selection?.startLine}
 					/>
 				)}
+				{showNote && children}
 			</div>
 		);
 	}
@@ -599,12 +607,14 @@ export interface GitHubDiffData {
 	selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
 }
 export function GitHubDiff({
+	children,
 	diff,
 	review,
 	layout = "unified",
 	register = "native",
 }: {
 	diff: GitHubDiffData;
+	children?: ReactNode;
 	review?: LineReview;
 	layout?: "unified" | "split";
 	register?: Register;
@@ -639,7 +649,9 @@ export function GitHubDiff({
 					text={text}
 					annotation={diff.annotation}
 					selection={diff.selection}
-				/>
+				>
+					{children}
+				</DiffLines>
 			</div>
 		</div>
 	);

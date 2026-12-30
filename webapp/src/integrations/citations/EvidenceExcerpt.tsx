@@ -77,9 +77,11 @@ function Turn({
 function Diff({
 	piece,
 	children,
+	annotation,
 	views,
 }: {
 	piece: EvidenceDiff;
+	annotation?: ReactNode;
 	children?: ReactNode;
 	views: CitationViews;
 }) {
@@ -100,7 +102,12 @@ function Diff({
 	return (
 		<>
 			{views.Diff ? (
-				<views.Diff diff={diff} path={piece.path} review={turn && { turn, suggestion }}>
+				<views.Diff
+					annotation={annotation}
+					diff={diff}
+					path={piece.path}
+					review={turn && { turn, suggestion }}
+				>
 					{note}
 				</views.Diff>
 			) : (
@@ -110,6 +117,7 @@ function Diff({
 						<pre className="text-xs whitespace-pre-wrap">{hunk}</pre>
 					</div>
 					{note}
+					{annotation}
 				</>
 			)}
 			{turn && children}
@@ -120,6 +128,7 @@ function Diff({
 interface ContentProps {
 	piece: Exclude<EvidencePiece, { kind: "UNAVAILABLE" | "QUOTE" }>;
 	discussionLink?: ReactNode;
+	annotation?: ReactNode;
 }
 
 const renderers = new Map(
@@ -147,6 +156,7 @@ const plain: CitationViews = {};
 function Excerpt({
 	piece,
 	discussionLink,
+	annotation,
 	views = plain,
 }: ContentProps & { views?: CitationViews }) {
 	const { source } = piece;
@@ -157,7 +167,7 @@ function Excerpt({
 	switch (piece.kind) {
 		case "DIFF": {
 			return (
-				<Diff views={views} piece={piece}>
+				<Diff views={views} piece={piece} annotation={annotation}>
 					{discussionLink}
 				</Diff>
 			);
