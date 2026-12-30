@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -71,7 +72,7 @@ class OutlineOperationsTest {
         when(viewers.viewer(7, 5, source)).thenReturn(Optional.of(viewer));
         when(documents.readableIds(7, source, viewer, List.of(19L))).thenReturn(List.of(19L));
         when(documents.snapshot(7, 21, 19)).thenReturn(Optional.of(snapshot));
-        when(permission.permits(7, 19)).thenReturn(true);
+        when(viewers.permitted(source, List.of(19L))).thenReturn(Set.of(19L));
         when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
         when(identities.resolveActiveAccountId(1L, "writer", "team")).thenReturn(Optional.of(6L));
         when(collections.findByWorkspaceIdAndConnectionIdAndCollectionId(7L, 21L, "handbook"))

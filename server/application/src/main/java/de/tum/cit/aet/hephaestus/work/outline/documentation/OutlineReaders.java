@@ -2,15 +2,21 @@ package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
 import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +37,26 @@ public class OutlineReaders {
     private final OutlineOriginPolicy origins;
     private final Clock clock;
     private final Outline sources;
+    private final PersonAiChoices choices;
+    private final OutlineDocumentRepository documents;
+
+    /** Only for rows that passed the selected listing check. A missing row is never permission. */
+    public Set<Long> permitted(Server source, Collection<Long> selected) {
+        String origin = source.origin();
+        if (selected.isEmpty() || origin == null || !source.active()) return Set.of();
+        var byDocument = new HashMap<Long, List<PersonCopyIdentity>>();
+        var writers = new HashSet<PersonCopyIdentity>();
+        for (var access : documents.writers(source.workspaceId(), source.connectionId(), selected)) {
+            var people = access.subjects().stream()
+                    .map(id -> new PersonCopyIdentity("OUTLINE", origin, id, source.teamId()))
+                    .toList();
+            writers.addAll(people);
+            byDocument.put(access.id(), people);
+        }
+        var allowed = choices.permittedWriters(writers);
+        byDocument.values().removeIf(people -> !allowed.containsAll(people));
+        return Set.copyOf(byDocument.keySet());
+    }
 
     public record Reader(List<String> subjects, Instant since, Instant now, long lifecycle, long credential) {}
 

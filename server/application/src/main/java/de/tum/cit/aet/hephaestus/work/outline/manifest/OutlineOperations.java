@@ -62,11 +62,9 @@ public class OutlineOperations implements SourceOperationManifest.Reader {
         var source = sources.recorded(workspace, connection).filter(server -> server.connectionId() == connection);
         if (source.isEmpty()) return Optional.empty();
         var viewer = viewers.viewer(workspace, access.accountId(), source.get());
-        if (viewer.isEmpty()
-                || !documents
-                        .readableIds(workspace, source.get(), viewer.get(), List.of(mirrorId))
-                        .contains(mirrorId)
-                || !permission.permits(workspace, mirrorId)) return Optional.empty();
+        if (viewer.isEmpty()) return Optional.empty();
+        var selectedIds = documents.readableIds(workspace, source.get(), viewer.get(), List.of(mirrorId));
+        if (!viewers.permitted(source.get(), selectedIds).contains(mirrorId)) return Optional.empty();
         var snapshot = documents.snapshot(workspace, connection, mirrorId);
         if (snapshot.isEmpty() || !matches(snapshot.get(), revision)) return Optional.empty();
         var doc = snapshot.get();

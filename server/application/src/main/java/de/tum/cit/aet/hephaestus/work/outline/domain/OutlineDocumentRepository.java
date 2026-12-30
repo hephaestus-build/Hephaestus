@@ -263,6 +263,15 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
     Optional<OutlineDocumentAccess> findAccess(
             @Param("workspaceId") long workspaceId, @Param("documentId") long documentId);
 
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess(
+                d.workspaceId,d.id,d.connectionId,d.createdBySubject,d.updatedBySubject,d.collaboratorSubjects,d.deletedAt)
+            FROM OutlineDocument d WHERE d.workspaceId=:workspaceId AND d.connectionId=:connectionId
+                AND d.id IN (:ids) AND d.deletedAt IS NULL
+            """)
+    List<OutlineDocumentAccess> writers(@Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId, @Param("ids") Collection<Long> ids);
+
     /**
      * The character bound the searchable tsvector is built over. Postgres refuses a tsvector over 1 MB and
      * {@code body_markdown} is unbounded, so without this truncation one oversized document makes the query ERROR

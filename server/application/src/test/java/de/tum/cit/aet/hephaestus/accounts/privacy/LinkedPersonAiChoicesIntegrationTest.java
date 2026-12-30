@@ -96,6 +96,8 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(capture.admits(words)).as("the capture reads the words").isEqualTo(!given.refuses);
         assertThat(choices.anyRefusesAi(List.of(words.copy()))).isEqualTo(given.refuses);
+        assertThat(choices.permittedWriters(List.of(words.copy())).contains(words.copy()))
+                .isEqualTo(!given.refuses && given != Case.BLOCKED);
     }
 
     private void arrange(Case given, long provider) {
@@ -237,6 +239,22 @@ class LinkedPersonAiChoicesIntegrationTest extends BaseIntegrationTest {
         assertThat(choices.anyRefusesAi(List.of(outline(outlineUrl, "team-two"))))
                 .isTrue();
         assertThat(choices.anyRefusesAi(List.of(outline(movedUrl, "team-two")))).isFalse();
+    }
+
+    @Test
+    void shouldSeparateTheWritersOfOnePageByAccountTeamAndExactAddress() {
+        long here = provider(IdentityProviderType.OUTLINE, outlineUrl);
+        long there = provider(IdentityProviderType.OUTLINE, movedUrl);
+        linked(here, "one", null);
+        linked(there, "one", AiChoice.NO_AI);
+        linked(here, "two", null);
+        status(linked(there, "two", null), Account.Status.BLOCKED);
+        var allowed = outline(outlineUrl, "two");
+        var missing = outline("https://missing-" + unique + ".example.test", "two");
+        var page = List.of(
+                outline(outlineUrl, "one"), outline(movedUrl, "one"), allowed, outline(movedUrl, "two"), missing);
+        assertThat(choices.permittedWriters(page)).containsExactly(allowed);
+        assertThat(choices.permittedWriters(List.of(allowed))).containsExactly(allowed);
     }
 
     private PersonCopyIdentity gitLab(String origin) {

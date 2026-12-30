@@ -53,10 +53,9 @@ public class OutlineDocumentProjector implements DocumentProjection {
         var admitted = new LinkedHashSet<Long>();
         for (var source : sources.active(workspaceId)) {
             readers.viewer(workspaceId, readerAccountId, source)
-                    .ifPresent(reader ->
-                            admitted.addAll(documentRepository.readableIds(workspaceId, source, reader, documentIds)));
+                    .ifPresent(reader -> admitted.addAll(readers.permitted(
+                            source, documentRepository.readableIds(workspaceId, source, reader, documentIds))));
         }
-        admitted.removeIf(id -> !permission.permits(workspaceId, id));
         return Set.copyOf(admitted);
     }
 

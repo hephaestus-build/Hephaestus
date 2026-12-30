@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
@@ -35,7 +34,6 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
     private final Outline sources;
     private final OutlineDocumentRepository documents;
     private final OutlineReaders viewers;
-    private final OutlineDocumentPermission permission;
     private final ItemOrigins.References words;
 
     @Override
@@ -52,6 +50,12 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
 
     @Override
     public Map<Long, Preview> preview(long workspaceId, long accountId, Collection<ItemRef> items) {
+        if (items.stream()
+                .noneMatch(item -> item.workspaceId() == workspaceId
+                        && supports(item.kind())
+                        && IntegrationKind.OUTLINE.name().equals(item.sourceTool())
+                        && item.parentId() == null
+                        && item.sourceId() != null)) return Map.of();
         var result = new HashMap<Long, Preview>();
         for (var source : sources.active(workspaceId)) {
             var ids = ItemReferenceSource.bySource(
@@ -68,9 +72,15 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
             var origin = ProviderReference.Origin.connection(
                     source.connectionId(), IntegrationKind.OUTLINE, source.serverUrl());
             var name = words.name(IntegrationKind.OUTLINE.name(), DocumentEvents.DOCUMENT.value());
-            for (var row : documents.references(workspaceId, source, reader.get(), ids.keySet())) {
+            var rows = documents.references(workspaceId, source, reader.get(), ids.keySet());
+            var permitted = viewers.permitted(
+                    source,
+                    rows.stream()
+                            .map(OutlineDocumentRepository.Reference::getId)
+                            .toList());
+            for (var row : rows) {
                 Long id = ids.get(row.getId());
-                if (id == null || !permission.permits(workspaceId, row.getId())) continue;
+                if (id == null || !permitted.contains(row.getId())) continue;
                 String slug = row.getSlug();
                 String address = slug != null && slug.matches("[\\p{L}\\p{N}_-]{1,512}") && source.serverUrl() != null
                         ? source.serverUrl().replaceAll("/+$", "") + "/doc/" + slug
@@ -106,14 +116,14 @@ public class OutlineReferences implements ItemReferenceSource, EvidenceReader.Lo
                         null,
                         place);
                 var at = row.getPublished();
-                String activity = "published";
+                String activity = "PUBLISHED";
                 if (row.getUpdated() != null && row.getUpdated().isAfter(at)) {
                     at = row.getUpdated();
-                    activity = "updated";
+                    activity = "UPDATED";
                 }
                 if (row.getArchived() != null && !row.getArchived().isBefore(at)) {
                     at = row.getArchived();
-                    activity = "archived";
+                    activity = "ARCHIVED";
                 }
                 result.put(id, new Preview(reference, at, Long.toString(row.getRevision()), activity));
             }

@@ -8,8 +8,10 @@ import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -58,7 +60,25 @@ class LinkedPersonAiChoices implements PersonAiChoices {
             @Nullable String teamId,
             @Nullable Long accountId,
             boolean noAi,
-            boolean ended) {}
+            boolean ended,
+            boolean activeOrUnclaimed) {}
+
+    private record Facts(Collection<Address> addresses, Map<String, List<Link>> links) {
+        boolean refuses(PersonCopyIdentity person, boolean writer) {
+            return LinkedPersonAiChoices.refuses(person, links.getOrDefault(person.subject(), List.of()), writer);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<PersonCopyIdentity> permittedWriters(Collection<PersonCopyIdentity> people) {
+        if (people.isEmpty()) return Set.of();
+        var facts = facts(people, false);
+        return people.stream()
+                .filter(person -> facts.addresses().stream().anyMatch(address -> address.of(person)))
+                .filter(person -> !facts.refuses(person, true))
+                .collect(Collectors.toUnmodifiableSet());
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -74,6 +94,11 @@ class LinkedPersonAiChoices implements PersonAiChoices {
 
     private boolean refuses(Collection<PersonCopyIdentity> people, boolean hold) {
         if (people.isEmpty()) return false;
+        var facts = facts(people, hold);
+        return people.stream().anyMatch(person -> facts.refuses(person, false));
+    }
+
+    private Facts facts(Collection<PersonCopyIdentity> people, boolean hold) {
         var addresses = jdbc
                 .query("SELECT id,type,server_url FROM identity_provider", (rs, row) -> {
                     String type = Objects.requireNonNull(rs.getString(2));
@@ -87,21 +112,22 @@ class LinkedPersonAiChoices implements PersonAiChoices {
                 "text",
                 people.stream().map(PersonCopyIdentity::subject).distinct().toArray());
         if (hold) jdbc.queryForList("""
-                SELECT a.id FROM account a
-                WHERE EXISTS (SELECT 1 FROM identity i WHERE i.account_id=a.id
-                  AND i.provider_id=ANY(?) AND i.provider_user_key=ANY(?))
-                ORDER BY a.id FOR SHARE OF a NOWAIT
-                """, Long.class, ids, subjects);
+            SELECT a.id FROM account a
+            WHERE EXISTS (SELECT 1 FROM identity i WHERE i.account_id=a.id
+              AND i.provider_id=ANY(?) AND i.provider_user_key=ANY(?))
+            ORDER BY a.id FOR SHARE OF a NOWAIT
+            """, Long.class, ids, subjects);
         var links = jdbc.query(
                 """
                 SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,''),a.id,
                   COALESCE(a.ai_choice='NO_AI',FALSE),
                   a.status IN ('DELETING','DELETED') OR EXISTS (SELECT 1 FROM identity own WHERE own.account_id=a.id
-                    AND public.person_identity_erased(own.provider_id,own.provider_user_key,own.provider_team_id))
+                    AND public.person_identity_erased(own.provider_id,own.provider_user_key,own.provider_team_id)),
+                  a.status IN ('ACTIVE','UNCLAIMED')
                 FROM identity i JOIN account a ON a.id=i.account_id
                 WHERE i.provider_id=ANY(?) AND i.provider_user_key=ANY(?)
                 UNION ALL
-                SELECT r.provider_id,r.provider_user_key,NULLIF(r.provider_team_id,''),NULL,FALSE,TRUE
+                SELECT r.provider_id,r.provider_user_key,NULLIF(r.provider_team_id,''),NULL,FALSE,TRUE,FALSE
                 FROM identity_restriction r
                 WHERE r.kind='ERASED' AND r.provider_id=ANY(?) AND r.provider_user_key=ANY(?)
                 """,
@@ -111,18 +137,18 @@ class LinkedPersonAiChoices implements PersonAiChoices {
                         rs.getString(3),
                         rs.getObject(4, Long.class),
                         rs.getBoolean(5),
-                        rs.getBoolean(6)),
+                        rs.getBoolean(6),
+                        rs.getBoolean(7)),
                 ids,
                 subjects,
                 ids,
                 subjects);
-        return people.stream().anyMatch(person -> refuses(person, links));
+        return new Facts(addresses.values(), links.stream().collect(Collectors.groupingBy(Link::subject)));
     }
 
-    private static boolean refuses(PersonCopyIdentity person, List<Link> links) {
+    private static boolean refuses(PersonCopyIdentity person, List<Link> links, boolean writer) {
         var accounts = new HashSet<Long>();
         for (var link : links) {
-            if (!link.subject().equals(person.subject())) continue;
             boolean here = link.address().of(person);
             boolean sameTeam = Objects.equals(person.teamId(), link.teamId());
             if (link.accountId() == null) {
@@ -132,7 +158,7 @@ class LinkedPersonAiChoices implements PersonAiChoices {
             // At another address of the team only their choice counts.
             if (link.noAi() && link.address().ofTheTeam(person) && sameTeam) return true;
             if (!here || !(sameTeam || (optionalTeam(person) && person.teamId() == null))) continue;
-            if (link.noAi() || link.ended()) return true;
+            if (link.noAi() || link.ended() || (writer && !link.activeOrUnclaimed())) return true;
             accounts.add(link.accountId());
         }
         // Links to more than one account conflict, so nobody can tell whose choice counts.
