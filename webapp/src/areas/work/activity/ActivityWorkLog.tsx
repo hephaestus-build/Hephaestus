@@ -388,7 +388,7 @@ export function WorkLogRow({
 			: undefined;
 	const actions = <ActionChips actions={item.actions} display="work" provider={provider} />;
 	return (
-		<Item render={<li />} variant="row" size="sm" className="items-start">
+		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
 				{work ? (
 					<WorkRowContent reference={work.reference} author={author} captions={[actions]} />

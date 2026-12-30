@@ -43,6 +43,7 @@ export const Default = meta.story({
 		const author = canvas.getByRole("link", { name: /^Bob Brenner/u });
 		await expect(author).toBeVisible();
 		// The author's preview can render its heading beside the trigger in the top layer.
+		await expect(author.closest("p")).toBeNull();
 		await userEvent.hover(author);
 		const previewPanel = await settledPopup();
 		await expect(previewPanel).toHaveTextContent("Bob Brenner");

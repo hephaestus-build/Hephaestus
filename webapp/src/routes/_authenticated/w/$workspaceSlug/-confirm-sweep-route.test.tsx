@@ -4,7 +4,7 @@ import { assert, describe, expect, it, vi } from "vitest";
 
 import { pageBridge } from "@/lib/page-tools/bridge";
 import { server } from "@/mocks/server";
-import { sweepEach } from "@/test/confirm-sweep";
+import { expectWholePage, readRoute, sweepEach } from "@/test/confirm-sweep";
 import { accountHandlers, workspaceHandlers } from "@/test/confirm-sweep-fixtures";
 import { MEMBER_ROUTES } from "@/test/confirm-sweep-routes";
 import { ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
@@ -21,6 +21,25 @@ vi.mock("@/components/ui/tooltip", async () => {
 
 describe("the confirm sweep over a member's workspace pages", () => {
 	sweepEach(MEMBER_ROUTES, () => [...accountHandlers, ...workspaceHandlers()]);
+
+	it("keeps other people's work and names out of page tools, including closed sections", async ({
+		signal,
+	}) => {
+		server.use(...accountHandlers, ...workspaceHandlers());
+		const route = MEMBER_ROUTES["/_authenticated/w/$workspaceSlug/work"];
+		const read = await readRoute(route, signal, async () => {
+			await screen.findAllByText(
+				"Show open work on the Activity page",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+		});
+		expect(read.text).not.toContain("Bob Brenner");
+		expect(read.text).not.toContain("Show open work on the Activity page");
+		expect(read.text).not.toContain("Group the timeline by the work it happened on");
+		expect(read.text).toContain("Time range");
+		expectWholePage(read);
+	});
 
 	it("leaves the conversation link with an unread answer to the person", async () => {
 		server.use(...accountHandlers, ...workspaceHandlers());
