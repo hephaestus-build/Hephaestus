@@ -286,6 +286,7 @@ function listed(
 		practicesEnabled: true,
 		sites,
 		activitySources: sites,
+		workSources: sites,
 		publishesPublicActivity: false,
 		onlyOwner: false,
 		linkHosts: [".example.test"],

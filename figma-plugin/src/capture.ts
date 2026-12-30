@@ -432,38 +432,46 @@ function tableElements(
 
 function boundsOf(node: CaptureNode): { bounds?: Box } {
 	const box = node.absoluteBoundingBox;
-	if (!box) return {};
+	if (!box) {
+		return {};
+	}
 	const { x, y, width, height } = box;
 	if (
 		![x, y, width, height].every((value) => Number.isFinite(value) && Math.abs(value) <= 1e9) ||
 		width < 0 ||
 		height < 0
-	)
+	) {
 		return {};
+	}
 	return { bounds: { x, y, width, height } };
 }
 
 function stickyDetails(node: CaptureNode): { displayedAuthor?: string; color?: string } {
 	const name = node.authorVisible === true ? node.authorName?.trim() : undefined;
-	const displayedAuthor = name && name.length <= 256 && !/\p{Cc}/u.test(name) ? name : undefined;
-	const fills = node.fills;
+	const displayedAuthor =
+		name !== undefined && name !== "" && name.length <= 256 && !/\p{Cc}/u.test(name)
+			? name
+			: undefined;
+	const { fills } = node;
 	const fill =
 		typeof fills === "symbol" ? undefined : fills?.find((paint) => paint.visible !== false);
 	const rgb = fill?.type === "SOLID" ? fill.color : undefined;
 	const channels = rgb ? [rgb.r, rgb.g, rgb.b] : [];
 	const color =
 		channels.length === 3 && channels.every((value) => value >= 0 && value <= 1)
-			? "#" +
-				channels
+			? `#${channels
 					.map((value) =>
 						Math.round(value * 255)
 							.toString(16)
 							.padStart(2, "0"),
 					)
 					.join("")
-					.toUpperCase()
+					.toUpperCase()}`
 			: undefined;
-	return { ...(displayedAuthor ? { displayedAuthor } : {}), ...(color ? { color } : {}) };
+	return {
+		...(displayedAuthor === undefined ? {} : { displayedAuthor }),
+		...(color === undefined ? {} : { color }),
+	};
 }
 
 /** A node with text and no children the capture reads, or nothing for a node it does not capture. */

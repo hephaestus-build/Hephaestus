@@ -607,6 +607,10 @@
 		]
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/by-source",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/facets",
 		"access": "internal"
 	},
@@ -619,6 +623,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/me",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/me/by-source",
 		"access": "internal"
 	},
 	{
@@ -917,6 +925,22 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/activity",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/activity/summary",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/sources",
 		"access": "internal"
 	},
 	{

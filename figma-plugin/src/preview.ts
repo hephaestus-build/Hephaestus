@@ -168,9 +168,9 @@ function layout(
 	const box = element.bounds;
 	const details = [
 		...(element.kind === "sticky" ? [element.displayedAuthor, element.color] : []),
-		box ? "" + box.width + " × " + box.height + " at " + box.x + ", " + box.y : undefined,
+		box ? `${box.width} × ${box.height} at ${box.x}, ${box.y}` : undefined,
 	].filter(Boolean);
-	return details.length === 0 ? "" : " (" + details.join(" · ") + ")";
+	return details.length === 0 ? "" : ` (${details.join(" · ")})`;
 }
 
 function rowText(
