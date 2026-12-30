@@ -507,6 +507,10 @@ export {
 	getOutlineApiKeyStatusOptions,
 	getOutlineApiKeyStatusQueryKey,
 } from "./react-query/getOutlineApiKeyStatus.gen.js";
+export {
+	getOutlineComparisonOptions,
+	getOutlineComparisonQueryKey,
+} from "./react-query/getOutlineComparison.gen.js";
 export { getOwnActivityOptions, getOwnActivityQueryKey } from "./react-query/getOwnActivity.gen.js";
 export {
 	getOwnActivityBySourceOptions,

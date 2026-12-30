@@ -169,6 +169,7 @@ export type ActivityOccurrence = {
 	actorId: number;
 	kind: ActivityKind;
 	occurredAt: Date;
+	url?: string;
 };
 
 /**
@@ -2759,6 +2760,7 @@ export type EvidenceDiff = {
 	startLine: number;
 	suggestion?: string;
 	thread?: EvidenceThread;
+	url?: string;
 	version?: string;
 };
 
@@ -2777,6 +2779,7 @@ export type EvidenceLine = {
 	newLine?: number;
 	oldLine?: number;
 	text: string;
+	url?: string;
 };
 
 export type EvidenceMessage = {
@@ -3426,13 +3429,32 @@ export type FeedbackWorkspaceRef = {
 	slug: string;
 };
 
+export type FigJamBounds = {
+	height?: number;
+	width?: number;
+	x?: number;
+	y?: number;
+};
+
 export type FigJamDetail = {
 	sections: Array<FigJamSection>;
 	submittedAt?: Date;
 	submittedBy?: VisibleReference;
 };
 
+export type FigJamElement = {
+	authorName?: string;
+	bounds?: FigJamBounds;
+	color?: string;
+	id: string;
+	kind: string;
+	text: string;
+};
+
 export type FigJamSection = {
+	bounds?: FigJamBounds;
+	elements: Array<FigJamElement>;
+	id?: string;
 	notes: Array<string>;
 	title?: string;
 };
@@ -3583,8 +3605,11 @@ export type GitHubDetail = {
 	additions?: number;
 	body?: string;
 	changedFiles?: number;
+	changes?: WorkChanges;
 	checkRuns?: WorkCheckRuns;
+	commitUrl?: string;
 	deletions?: number;
+	headSha?: string;
 	labels: Array<LabelInfo>;
 	sourceBranch?: string;
 	targetBranch?: string;
@@ -3651,10 +3676,14 @@ export type GitLabDetail = {
 	additions?: number;
 	body?: string;
 	changedFiles?: number;
+	changes?: WorkChanges;
 	checkRuns?: WorkCheckRuns;
+	commitUrl?: string;
 	deletions?: number;
+	headSha?: string;
 	labels: Array<LabelInfo>;
 	pipelineStatus?: string;
+	pipelineUrl?: string;
 	sourceBranch?: string;
 	targetBranch?: string;
 	work: WorkItem;
@@ -5934,13 +5963,38 @@ export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
+export type OutlineComment = {
+	anchor?: string;
+	author: VisibleReference;
+	body: string;
+	createdAt: Date;
+	id: string;
+	parent?: string;
+	resolvedAt?: Date;
+	resolver?: VisibleReference;
+	updatedAt: Date;
+};
+
+export type OutlineComparison = {
+	after: string;
+	before: string;
+};
+
 export type OutlineDetail = {
 	author?: VisibleReference;
 	collectionColor?: string;
 	collectionIcon?: string;
+	comments: Array<OutlineComment>;
 	publishedAt?: Date;
 	revision?: string;
+	revisions: Array<OutlineRevision>;
 	text?: string;
+};
+
+export type OutlineRevision = {
+	author: VisibleReference;
+	createdAt: Date;
+	id: string;
 };
 
 export type OverviewWindow = {
@@ -10266,14 +10320,21 @@ export type SourceAction = {
 
 export type SourceActivity = {
 	actions: Array<SourceAction>;
+	approvalCount?: number;
 	author?: VisibleReference;
 	hasLinkedWork: boolean;
 	itemId: string;
+	labels?: Array<LabelInfo>;
+	lastEditor?: VisibleReference;
 	occurrences: Array<SourceOccurrence>;
 	omitted: number;
 	outcome?: ActivityOutcome;
+	participants?: Array<VisibleReference>;
+	pipelineStatus?: CheckState;
 	reference: VisibleReference;
+	replyCount?: number;
 	scm?: ActivityWork;
+	stickyCount?: number;
 };
 
 export type SourceActivityCount = {
@@ -10303,6 +10364,7 @@ export type SourceOccurrence = {
 	path?: string;
 	text?: string;
 	threadId?: string;
+	url?: string;
 };
 
 /**
@@ -11473,6 +11535,7 @@ export type VisibleReference = {
 	availability: string;
 	avatarUrl?: string;
 	id: string;
+	itemId?: string;
 	kind: string;
 	nativeLabel?: string;
 	noun: ProviderNoun;
@@ -11576,7 +11639,15 @@ export type WorkAcrossWorkspaces = {
 
 export type WorkAttachment = {
 	bytes: number;
+	name?: string;
 	type: string;
+};
+
+export type WorkChanges = {
+	baseSha: string;
+	files: Array<WorkFile>;
+	headSha: string;
+	partial: boolean;
 };
 
 export type WorkCheckRun = {
@@ -11586,6 +11657,7 @@ export type WorkCheckRun = {
 	name: string;
 	startedAt?: Date;
 	state: string;
+	url?: string;
 };
 
 export type WorkCheckRuns = {
@@ -11608,6 +11680,16 @@ export type WorkEvent = {
 	key: string;
 	label: string;
 	versionScheme: ItemVersionScheme;
+};
+
+export type WorkFile = {
+	additions?: number;
+	deletions?: number;
+	lines: Array<EvidenceLine>;
+	partial: boolean;
+	path: string;
+	status: string;
+	url?: string;
 };
 
 /**
@@ -11664,7 +11746,7 @@ export type WorkItem = {
 	 */
 	reviewDecision?: ReviewDecision;
 	/**
-	 * The pull request's reviewers besides its author, where each review stands; only open work lists them
+	 * The pull request's reviewers besides its author, where each review stands
 	 */
 	reviewers?: Array<Reviewer>;
 	/**
@@ -11699,12 +11781,14 @@ export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
 export type WorkMessage = {
 	author: string;
+	authorName?: string;
 	details?: WorkMessageDetails;
 	edited: boolean;
 	reply: boolean;
 	sentAt: Date;
 	text: string;
 	ts: string;
+	url?: string;
 };
 
 export type WorkMessageDetails = {
@@ -20188,6 +20272,7 @@ export type GetActivityBySourceData = {
 		range?: "30d" | "90d" | "1y" | "all" | "custom";
 		from?: Date;
 		to?: Date;
+		team?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/activity/by-source";
 };
@@ -20392,6 +20477,7 @@ export type GetOwnActivityBySourceData = {
 		range?: "30d" | "90d" | "1y" | "all" | "custom";
 		from?: Date;
 		to?: Date;
+		team?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/activity/me/by-source";
 };
@@ -31844,6 +31930,7 @@ export type GetSourceActivityData = {
 		to?: Date;
 		own?: boolean;
 		source?: string;
+		team?: string;
 		cursor?: string;
 		size?: number;
 	};
@@ -31890,6 +31977,7 @@ export type GetSourceActivitySummaryData = {
 		to?: Date;
 		own?: boolean;
 		source?: string;
+		team?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/work/activity/summary";
 };
@@ -31989,6 +32077,46 @@ export type GetWorkItemResponses = {
 };
 
 export type GetWorkItemResponse = GetWorkItemResponses[keyof GetWorkItemResponses];
+
+export type GetOutlineComparisonData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query: {
+		from: string;
+		to: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison";
+};
+
+export type GetOutlineComparisonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOutlineComparisonError =
+	GetOutlineComparisonErrors[keyof GetOutlineComparisonErrors];
+
+export type GetOutlineComparisonResponses = {
+	/**
+	 * OK
+	 */
+	200: OutlineComparison;
+};
+
+export type GetOutlineComparisonResponse =
+	GetOutlineComparisonResponses[keyof GetOutlineComparisonResponses];
 
 export type GetWorkSourcesData = {
 	body?: never;
