@@ -8,7 +8,7 @@ import {
 	SyncJobTriggerSchema,
 	SyncJobTypeSchema,
 } from "@/api/schemas.gen";
-import { CONNECTION_WORDS } from "@/areas/connections/lib/settings";
+import { setupByProvider } from "@/integrations/setup";
 import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { connectionProblemCopy, PROBLEM_COPY, REPAIR_COPY } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
@@ -25,7 +25,7 @@ describe("integration registries", () => {
 		["integration detail route", Object.keys(DETAIL_ROUTE), IntegrationKindSchema],
 		["connection problem", Object.keys(PROBLEM_COPY), ConnectionProblemTypeSchema],
 		["connection repair", Object.keys(REPAIR_COPY), ConnectionProblemActionSchema],
-		["integration words", Object.keys(CONNECTION_WORDS), IntegrationKindSchema],
+		["integration words", [...setupByProvider.keys()], IntegrationKindSchema],
 	] as const)("the %s registry covers the API examples", (_name, keys, schema) => {
 		expect([...keys].sort()).toStrictEqual([...schema.examples].sort());
 	});

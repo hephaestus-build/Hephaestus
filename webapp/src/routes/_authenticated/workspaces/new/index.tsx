@@ -6,10 +6,7 @@ import {
 	createWorkspaceWithoutSourceMutation,
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import {
-	type WorkspaceProvider,
-	CreateWorkspacePage,
-} from "@/areas/workspaces/create-workspace/CreateWorkspacePage";
+import { CreateWorkspacePage } from "@/areas/workspaces/create-workspace/CreateWorkspacePage";
 import { workspaceCreationOf } from "@/areas/workspaces/hooks/use-workspace-creation";
 import { pageHead } from "@/lib/page-title";
 import { panelState } from "@/lib/panel-state";
@@ -51,14 +48,7 @@ function ProviderSelectionPage() {
 				if (workspaceCreationOf(creationPolicy, isAppAdmin) === "instance-admin-only") {
 					return { status: "ready", adminOnly: true };
 				}
-				const kinds = new Set(available.map((provider) => provider.kind));
-				const providers: WorkspaceProvider[] = [];
-				if (kinds.has("GITHUB")) {
-					providers.push("github");
-				}
-				if (kinds.has("GITLAB")) {
-					providers.push("gitlab");
-				}
+				const providers = available.map((provider) => provider.kind);
 				return { status: "ready", providers };
 			})}
 		/>

@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { ItemReference } from "@/integrations/items/ItemReference";
 
-import { DISCONNECT_WORDS, type DisconnectTool } from "@/areas/connections/lib/settings";
+import { disconnectSettings, type DisconnectTool } from "@/areas/connections/lib/settings";
 import { disconnectWords, stopsWords } from "./disconnect-words";
 
 export interface DisconnectDialogProps {
@@ -32,7 +32,7 @@ export function DisconnectDialog({
 	onConfirm,
 	onClose,
 }: DisconnectDialogProps) {
-	const { name } = DISCONNECT_WORDS[tool];
+	const { name } = disconnectSettings(tool);
 	const before = ended ? "" : `${stopsWords(tool, effects)} `;
 	const erases = ended ? "This erases" : "Access ends first, then Hephaestus erases";
 	return (
@@ -62,7 +62,7 @@ function Effects({
 	ended,
 	effects,
 }: Pick<DisconnectDialogProps, "tool" | "ended" | "effects">) {
-	const { name, again, instead } = DISCONNECT_WORDS[tool];
+	const { name, again, instead } = disconnectSettings(tool);
 	const otherWay =
 		ended === true
 			? `To keep the data, cancel and connect the same ${name} workspace again.`

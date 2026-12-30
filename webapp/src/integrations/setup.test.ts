@@ -24,3 +24,10 @@ it("keeps supplied scope names without inventing a tool for an unknown source", 
 	const scope = { one: "notebook", many: "notebooks" };
 	expect(workSourceSettings("UNKNOWN", scope)).toStrictEqual({ scope });
 });
+
+it("uses the connection's own scope in the selection prompt", () => {
+	const scope = { one: "archive", many: "archives" };
+	expect(workSourceSettings("GITLAB", scope).select?.("Example")).toContain(
+		"Add an archive to Example",
+	);
+});
