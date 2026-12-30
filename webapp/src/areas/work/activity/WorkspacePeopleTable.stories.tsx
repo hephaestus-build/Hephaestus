@@ -1,17 +1,34 @@
+import { useSearch } from "@tanstack/react-router";
 import { startOfWeek, startOfDay } from "date-fns";
 import { BuildingIcon, HashIcon, FolderGit2Icon, FolderIcon, BookOpenIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { expect, screen, within, fn, spyOn } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
+import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
+import {
+	parseDetailStack,
+	stackInSearch,
+	type DetailStackEntry,
+} from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerHeader } from "@/components/patterns/details/drawer/DetailDrawerHeader";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { DrawerBody, DrawerTitle } from "@/components/ui/drawer";
+import { InlineLink } from "@/components/ui/inline-link";
 import type { LibraryAdapter } from "@/integrations/define-integration";
+import { GitHubComment } from "@/integrations/github/components/Comment";
 import { WorkContent, type WorkContentProps } from "@/integrations/github/components/WorkContent";
-import { placeName, refKey } from "@/integrations/items/ladder";
+import { placeName, refKey, refText } from "@/integrations/items/ladder";
 import type { WherePlace } from "@/integrations/places/Where";
 import { adapters } from "@/integrations/registry";
 import { dayAfterInstant } from "@/lib/date-range-search";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
+import { capitalise } from "@/lib/text";
 import {
 	board,
 	issue,
@@ -30,7 +47,12 @@ import { daysBefore, minutesBefore } from "@/stories/story-clock";
 import type { ActivityPeriod } from "./activity-period";
 import { ACTIVITY_RANGE_DEFS } from "./activity-range";
 import { weekStarts } from "./activity-tally";
-import { WorkspacePeopleTable, type WorkspacePeople } from "./WorkspacePeopleTable";
+import { WorkHistory } from "./WorkHistory";
+import {
+	WorkspacePersonWork,
+	WorkspacePeopleTable,
+	type WorkspacePeople,
+} from "./WorkspacePeopleTable";
 
 const names = [
 	"Maya Chen",
@@ -157,6 +179,7 @@ function codeItem(source: VisibleReference, index: number, problem = false): Vis
 	return {
 		...original,
 		id,
+		itemId: String((source === merge ? 20_000 : 10_000) + (problem ? 5000 : 0) + index),
 		origin,
 		place: exampleReference({
 			...origin,
@@ -190,6 +213,7 @@ function nativeItem(base: VisibleReference, index: number): VisibleReference {
 		]).get(base) ?? documents;
 	return {
 		...base,
+		itemId: String(30_000 + 1000 * [...tools, article].indexOf(base) + (index % titles.length)),
 		id: String(index % titles.length),
 		title: titles[index % titles.length],
 		url: `${base.url ?? "https://work.example.org"}/${index % titles.length}`,
@@ -735,14 +759,30 @@ function sample(
 }
 const data = { ...sample(tools), since: minutesBefore(300) };
 const github = sample([pull]);
-function itemPath(item: VisibleReference) {
-	return `/w/atlas/work/items/${item.origin.provider}-${item.kind}-${item.id}`;
-}
 function sampleItem(
 	reference: VisibleReference,
 	workspace: WorkspacePeople,
-): ReturnType<ComponentProps<typeof WorkspacePeopleTable>["itemAt"]> {
-	const item = { status: "ready", reference, asOf: workspace.to } as const;
+): Omit<Extract<WorkItemState, { status: "ready" }>, "links"> {
+	const events = [...workspace.people, ...workspace.automation]
+		.flatMap((row) =>
+			row.events
+				.filter((event) => event.reference.itemId === reference.itemId)
+				.map(({ kind, occurredAt, provider }) => ({
+					kind,
+					occurredAt,
+					actor: row.accounts.find((account) => account.origin.provider === provider),
+				})),
+		)
+		.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+	const item = {
+		status: "ready",
+		reference,
+		asOf: workspace.to,
+		history:
+			events.length > 0 ? (
+				<WorkHistory provider={reference.origin.provider} events={events} />
+			) : undefined,
+	} as const;
 	if (refKey(reference) !== refKey(codeItem(pull, 0))) {
 		return item;
 	}
@@ -788,7 +828,20 @@ function sampleItem(
 	return {
 		...item,
 		work: detail.work,
-		content: (feedback) => <WorkContent detail={detail} level={3} afterSummary={feedback} />,
+		content: (feedback) => (
+			<WorkContent
+				detail={detail}
+				level={3}
+				afterSummary={
+					<>
+						{feedback}
+						<InlineLink render={<DetailStackLink entry={{ kind: "part", id: "comment:12" }} />}>
+							Open comment on offline use
+						</InlineLink>
+					</>
+				}
+			/>
+		),
 		review: {
 			recordedAt: minutesBefore(15),
 			reviewedPerson: { id: "1", displayName: "Maya Chen" },
@@ -802,7 +855,7 @@ function sampleItem(
 						"The test saves a route while connected. Turn off the network and check that the saved route still opens.",
 				},
 			],
-			link: <a href="#result-144" />,
+			link: <DetailStackLink entry={{ kind: "result", id: "144" }} />,
 		},
 	};
 }
@@ -834,35 +887,122 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 		]),
 		...result.timings.flatMap((series) => series.points.flatMap((point) => point.items)),
 	];
-	const byPath = new Map(references.map((reference) => [itemPath(reference), reference]));
+	const byId = new Map(references.map((reference) => [reference.itemId, reference]));
+	const stack = useSearch({
+		strict: false,
+		select: (search) =>
+			parseDetailStack(stackInSearch(search.detail), ["person", "item", "part", "result"]),
+	});
+	const { close } = useDetailStack();
+	const people = [...result.people, ...result.automation];
+	function labelOf(entry: DetailStackEntry) {
+		if (entry.kind === "person") {
+			return people.find((row) => row.key === entry.id)?.name ?? "Person";
+		}
+		const reference = byId.get(entry.id);
+		return reference ? refText(reference, "named") : "Work";
+	}
+	const pathAt = levelPathAt(stack, { pageLabel: "Work", labelOf });
 	const { since } = args.data;
 	const recent = result.latest.filter((event) => since === undefined || event.occurredAt > since);
 	return (
 		<Stateful initial={args.view ?? "people"}>
 			{(view, setView) => (
-				<WorkspacePeopleTable
-					{...args}
-					itemAt={(path) => {
-						const reference = byPath.get(path);
-						return reference && sampleItem(reference, result);
-					}}
-					data={{
-						...result,
-						since: recent.length === 0 ? undefined : since,
-						latest: recent.length === 0 ? result.latest : recent,
-					}}
-					where={{
-						places,
-						value: where,
-						onChange: (key) => {
-							setWhere(key);
-							args.where.onChange(key);
-						},
-					}}
-					view={view}
-					onViewChange={setView}
-					onPeriodChange={setPeriod}
-				/>
+				<>
+					<WorkspacePeopleTable
+						{...args}
+
+						data={{
+							...result,
+							since: recent.length === 0 ? undefined : since,
+							latest: recent.length === 0 ? result.latest : recent,
+						}}
+						where={{
+							places,
+							value: where,
+							onChange: (key) => {
+								setWhere(key);
+								args.where.onChange(key);
+							},
+						}}
+						view={view}
+						onViewChange={setView}
+						onPeriodChange={setPeriod}
+					/>
+					<DetailDrawerStack stack={stack} onClose={close}>
+						{(entry, drawer) => {
+							const at = { nested: drawer.nested, path: pathAt(drawer) };
+							const person = people.find((row) => row.key === entry.id);
+							if (entry.kind === "person" && person) {
+								return (
+									<>
+										<LevelHeader {...at} current="Person" title={person.name} />
+										<DrawerBody data-agent-hidden>
+											<WorkspacePersonWork data={result} person={person} />
+										</DrawerBody>
+									</>
+								);
+							}
+							const reference = byId.get(entry.id);
+							if (entry.kind === "item" && reference) {
+								const item = sampleItem(reference, result);
+								const group = result.connected.find((set) =>
+									set.some((other) => refKey(reference) === refKey(other)),
+								);
+								const links =
+									group?.flatMap((other) => {
+										const id = other.itemId;
+										return id !== undefined && id !== entry.id
+											? [
+													{
+														reference: other,
+														label: "Related",
+														link: <DetailStackLink entry={{ kind: "item", id }} />,
+													},
+												]
+											: [];
+									}) ?? [];
+								return (
+									<>
+										<DetailDrawerHeader {...at} current={capitalise(reference.noun.one)}>
+											<DrawerTitle render={<span />} className="sr-only" data-agent-hidden>
+												{labelOf(entry)}
+											</DrawerTitle>
+										</DetailDrawerHeader>
+										<DrawerBody data-agent-hidden>
+											<WorkItemDetails frame="panel" state={{ ...item, links }} />
+										</DrawerBody>
+									</>
+								);
+							}
+							if (entry.kind === "part" && entry.id === "comment:12") {
+								return (
+									<>
+										<LevelHeader {...at} current="Comment" title="Offline use" />
+										<DrawerBody data-agent-hidden>
+											<GitHubComment
+												comment={{
+													author: { kind: "person", login: "maya0", name: "Maya Chen" },
+													body: offlineComment,
+												}}
+											/>
+										</DrawerBody>
+									</>
+								);
+							}
+							const review = sampleItem(codeItem(pull, 0), result).review?.results?.[0];
+							if (entry.kind === "result" && review?.resultId === entry.id) {
+								return (
+									<>
+										<LevelHeader {...at} current="Review" title={review.practiceName} />
+										<DrawerBody data-agent-hidden>{review.explanation}</DrawerBody>
+									</>
+								);
+							}
+							return <LevelHeader {...at} current="Work unavailable" />;
+						}}
+					</DetailDrawerStack>
+				</>
 			)}
 		</Stateful>
 	);
@@ -874,9 +1014,6 @@ const meta = preview.meta({
 	args: {
 		data,
 		where: whereProps,
-		workspaceSlug: "atlas",
-		itemPath,
-		itemAt: () => undefined,
 		onPeriodChange: fn(),
 	},
 	render: (args) => <WorkspaceExample {...args} />,
@@ -910,7 +1047,7 @@ export const ActivityColumn = meta.story({
 export const MoreOpenWork = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "+4 more open items" }));
+		await userEvent.click(canvas.getByRole("link", { name: "+4 more open items" }));
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "Imani Cole" })).toBeVisible();
 		await expect(panel.getByText("Places")).toBeVisible();
@@ -919,7 +1056,7 @@ export const MoreOpenWork = meta.story({
 export const WeekDetails = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText("Activity by week")).toBeVisible();
 		await expect(panel.getAllByText(/Week of/u).length).toBeGreaterThan(1);
@@ -930,7 +1067,7 @@ export const WeekDetails = meta.story({
 		if (!entry) {
 			throw new Error("Missing weekly pull request");
 		}
-		await expect(within(entry).getAllByRole("button")).toHaveLength(1);
+		await expect(within(entry).getAllByRole("link")).toHaveLength(1);
 		await expect(within(entry).getByRole("img", { name: /Commented on code$/u })).toBeVisible();
 		await expect(within(entry).getByRole("img", { name: /· Commented$/u })).toBeVisible();
 	},
@@ -938,30 +1075,29 @@ export const WeekDetails = meta.story({
 export const PersonDrawer = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
+		const table = canvas.getByRole("table", { name: "People" });
+		const { width } = table.getBoundingClientRect();
+		const activity = within(table).getByRole("columnheader", { name: "Activity" });
 		await userEvent.click(canvas.getByRole("button", { name: "Since you last looked" }));
 		await expect(canvas.getByRole("button", { name: "Since you last looked" })).toHaveAttribute(
 			"aria-expanded",
 			"true",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Since you last looked" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByText(/Waiting for Jo Kim/u)).toBeVisible();
-		if (window.innerWidth >= 1152) {
-			await expect(canvas.getByRole("row", { name: /Maya Chen Selected person/u })).toBeVisible();
-			await expect(canvas.queryByRole("columnheader", { name: "Activity" })).toBeNull();
-		}
-		await userEvent.keyboard("{ArrowDown}");
-		await expect(await panel.findByRole("heading", { name: "Jo Kim" })).toBeVisible();
-		await userEvent.keyboard("{ArrowUp}");
-		await expect(await panel.findByRole("heading", { name: "Maya Chen" })).toBeVisible();
+		await expect(table.getBoundingClientRect().width).toBe(width);
+		await expect(activity).toBeInTheDocument();
+		await expect(table.querySelectorAll("tbody tr:first-child td")).toHaveLength(4);
+		within(table).getByText("Selected person");
 	},
 });
 export const DrawerPhone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
 		await expect(within(await settledDrawerPanel()).getByText("Last action")).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -969,40 +1105,58 @@ export const DrawerPhone = meta.story({
 export const ItemInDrawer = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
 		const panel = within(await settledDrawerPanel());
-		const first = panel.getAllByRole("button", { name: /Save offline routes/u })[0];
+		const first = panel.getAllByRole("link", { name: /Save offline routes/u })[0];
 		if (!first) {
 			throw new Error("Missing current work");
 		}
 		await userEvent.click(first);
-		await expect(await panel.findByText("Test offline use")).toBeVisible();
-		await expect(panel.getByText(offlineComment)).toBeVisible();
-		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
-		await expect(panel.getByRole("heading", { name: /^Save offline routes/u })).toBeVisible();
+		await screen.findByText("Test offline use");
+		const item = within(await settledDrawerPanel());
+		await expect(item.getByText(offlineComment)).toBeVisible();
+		await expect(item.getByRole("button", { name: "Maya Chen" })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const CommentInDrawer = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
+		const person = within(await settledDrawerPanel());
+		const first = person.getAllByRole("link", { name: /Save offline routes/u })[0];
+		if (!first) {
+			throw new Error("Missing current work");
+		}
+		await userEvent.click(first);
+		const link = await screen.findByRole("link", { name: "Open comment on offline use" });
+		await settledDrawerPanel();
+		await userEvent.click(link);
+		await screen.findByRole("heading", { name: "Offline use" });
+		const comment = within(await settledDrawerPanel());
+		await expect(comment.getByText(offlineComment)).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
 export const ConnectedWork = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Maya Chen" }));
+		await userEvent.click(canvas.getByRole("link", { name: "Maya Chen" }));
 		const panel = within(await settledDrawerPanel());
-		const first = panel.getAllByRole("button", { name: /Save offline routes/u })[0];
+		const first = panel.getAllByRole("link", { name: /Save offline routes/u })[0];
 		if (!first) {
 			throw new Error("Missing current work");
 		}
 		await userEvent.click(first);
-		await panel.findByText("Test offline use");
-		await userEvent.click(panel.getByText("Offline maps guide"));
-		await expect(await panel.findByRole("heading", { name: /^Offline maps guide/u })).toBeVisible();
-		await userEvent.click(panel.getByRole("button", { name: "Back" }));
-		await expect(
-			await panel.findByRole("heading", { name: /^Save offline routes/u }),
-		).toBeVisible();
-		await userEvent.click(panel.getByRole("button", { name: "Back" }));
-		await expect(await panel.findByText("Activity by week")).toBeVisible();
+		await screen.findByText("Test offline use");
+		const item = within(await settledDrawerPanel());
+		await userEvent.click(item.getByText("Offline maps guide"));
+		await screen.findByRole("heading", { name: /^Offline maps guide/u });
+		const guide = within(await settledDrawerPanel());
+		await userEvent.click(guide.getByRole("button", { name: "Back" }));
+		await screen.findByRole("link", { name: "Open review" });
 		await userEvent.keyboard("{Escape}");
+		await expect(await screen.findByRole("heading", { name: "Maya Chen" })).toBeVisible();
 	},
 });
 export const ThisWeek = meta.story({
@@ -1113,9 +1267,12 @@ export const ReviewItem = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Maya Chen · GitHub · Reviews/u }));
 		const popup = within(await screen.findByRole("dialog"));
-		await userEvent.click(popup.getByRole("button", { name: /Import ferry timetables/u }));
+		await userEvent.click(popup.getByRole("link", { name: /Import ferry timetables/u }));
 		await expect(
 			await screen.findByRole("dialog", { name: /Import ferry timetables/u }),
+		).toBeVisible();
+		await expect(
+			within(await settledDrawerPanel()).getByRole("heading", { name: "History" }),
 		).toBeVisible();
 		await expect(screen.queryByRole("button", { name: "Copy links" })).toBeNull();
 	},

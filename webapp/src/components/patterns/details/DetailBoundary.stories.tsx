@@ -1,15 +1,12 @@
 import { Link, linkOptions, useLocation } from "@tanstack/react-router";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
-import { Button } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";
 import {
 	DetailBoundary,
 	type DetailAddress,
 	type DetailView,
 	useDetailLink,
-	useDismissDetail,
-	useSelectedDetailPath,
 } from "./DetailBoundary";
 
 function ItemLink({ itemId, title }: { itemId: string; title: string }) {
@@ -48,10 +45,9 @@ function resolve({ pathname }: DetailAddress): DetailView | undefined {
 
 function Work() {
 	const location = useLocation();
-	const selected = useSelectedDetailPath();
 	return (
 		<>
-			<output data-selected={selected} data-page={location.pathname}>
+			<output data-page={location.pathname}>
 				{location.maskedLocation?.href ?? location.href}
 			</output>
 			<p>
@@ -168,110 +164,5 @@ export const Phone = meta.story({
 	play: async () => {
 		await openDefaultItem();
 		await expect(screen.getByText(first)).toBeVisible();
-	},
-});
-
-function ReturnToList() {
-	const dismiss = useDismissDetail();
-	return (
-		<Button variant="outline" onClick={dismiss}>
-			Return to list
-		</Button>
-	);
-}
-
-function resolveList(address: DetailAddress): DetailView | undefined {
-	const view = resolve(address);
-	if (!view) {
-		return;
-	}
-	return {
-		...view,
-		...(address.pathname === second && {
-			titleInContent: true,
-			content: (
-				<>
-					<h2>{view.title}</h2>
-					{view.content}
-					<ReturnToList />
-				</>
-			),
-		}),
-		navigation: {
-			noun: "item",
-			previous: address.pathname === second ? { to: first } : undefined,
-			next: address.pathname === first ? { to: second } : undefined,
-		},
-	};
-}
-
-async function openListItem() {
-	const panel = await openItem();
-	const dialog = screen.getByRole("dialog");
-	if (window.innerWidth < 1152) {
-		await expect(dialog).toHaveAttribute("aria-modal", "true");
-		if (window.innerWidth < 768) {
-			await expect(dialog.getBoundingClientRect().width).toBe(window.innerWidth);
-		}
-	} else {
-		await expect(dialog).not.toHaveAttribute("aria-modal", "true");
-		await expect(screen.getByRole("link", { name: "Fix the login form" })).toBeVisible();
-	}
-	return panel;
-}
-export const BesideList = meta.story({
-	args: { mode: "list", resolve: resolveList },
-	decorators: [
-		(Story) => (
-			<DetailBoundary workspaceSlug="acme" resolve={resolve}>
-				<Story />
-			</DetailBoundary>
-		),
-	],
-	play: async ({ canvas }) => {
-		const item = await openListItem();
-		await userEvent.keyboard("{ArrowDown}");
-		await screen.findByRole("dialog", { name: "Update the tests" });
-		await expect(canvas.getByText(second)).toHaveAttribute("data-selected", second);
-		await userEvent.keyboard("{ArrowUp}");
-		await screen.findByRole("dialog", { name: "Fix the login form" });
-		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
-		const next = await screen.findByRole("dialog", {
-			name: "Fix the login form › Update the tests",
-		});
-		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
-		await expect(canvas.getByText(second)).toHaveAttribute("data-selected", first);
-		await expect(within(next).getByRole("heading", { name: "Update the tests" })).toBeVisible();
-		await userEvent.click(within(next).getByRole("button", { name: "Back" }));
-		await screen.findByRole("dialog", { name: "Fix the login form" });
-		await userEvent.click(item.getByRole("button", { name: "Close" }));
-		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
-		await expect(canvas.getByText(list)).toBeVisible();
-		await openItem();
-	},
-});
-export const ListPhone = meta.story({
-	args: { mode: "list", resolve: resolveList },
-	globals: { viewport: { value: "phone390", isRotated: false } },
-	play: async ({ canvas }) => {
-		await openListItem();
-		await expect(canvas.getByText(first)).toHaveAttribute("data-page", "/w/acme/work");
-		const panel = within(screen.getByRole("dialog"));
-		await userEvent.click(panel.getByRole("link", { name: "Update the tests" }));
-		await userEvent.click(await panel.findByRole("button", { name: "Return to list" }));
-		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
-		await expect(canvas.getByText(list)).toBeVisible();
-		await openListItem();
-	},
-});
-
-export const ListTablet = meta.story({
-	args: { mode: "list", resolve: resolveList },
-	globals: { viewport: { value: "tablet", isRotated: false } },
-	play: async () => {
-		await openListItem();
-		await userEvent.keyboard("{Escape}");
-		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
-		await openListItem();
 	},
 });

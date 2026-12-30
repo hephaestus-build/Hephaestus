@@ -125,11 +125,10 @@ export function useFocusedShortcut(
 	region: RefObject<HTMLElement | null>,
 	keys: string | null,
 	run: ShortcutHandler,
-	{ allowInInput = true } = {},
 ) {
 	useShortcut(keys, run, {
 		layer: region,
-		allowInInput,
+		allowInInput: true,
 		when: () => region.current?.contains(document.activeElement) === true,
 	});
 }
