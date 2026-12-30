@@ -190,6 +190,13 @@ jobs:
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
+      # Start the workers only for this class. The other test JVMs use their own runtime settings.
+      - name: Verify workflow result admission
+        if: env.INTEGRATION_SHARD == 'review'
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        run: node --test runtime/test/review.ts
       - name: Run integration tests
         env:
           HEPHAESTUS_SPLIT_INTEGRATION: "true"

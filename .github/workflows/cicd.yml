@@ -541,7 +541,10 @@ jobs:
               - 'pnpm-workspace.yaml'
             server:
               - 'runtime/package.json'
-              - 'runtime/src/{contract,converter,graph}/**'
+              - 'runtime/src/**'
+              - 'runtime/*.capnp'
+              - 'runtime/build.ts'
+              - 'runtime/test/{review,workers}.ts'
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
               - 'server/**'

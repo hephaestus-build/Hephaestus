@@ -39,6 +39,20 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
+void test("the review shard checks the packaged server against the workflow runtime", async () => {
+	const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+	const command = namedStep(
+		tests,
+		["jobs", "server-integration"],
+		"Verify workflow result admission",
+	);
+	assert.equal(command.get("if"), "env.INTEGRATION_SHARD == 'review'");
+	assert.equal(command.get("run"), "node --test runtime/test/review.ts");
+	assert.equal(command.getIn(["env", "HEPHAESTUS_TEST_POSTGRES_IMAGE"]), "hephaestus-postgres:ci");
+	assert.equal(command.getIn(["env", "TESTCONTAINERS_RYUK_DISABLED"]), "true");
+	assert.equal(command.hasIn(["env", "HEPHAESTUS_INTEGRATION_SHARD"]), false);
+});
+
 void test("Android checks shared build inputs and only iOS paths start the simulator", async () => {
 	const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
