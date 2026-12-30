@@ -420,12 +420,10 @@ The [data map](/admin/dsms/personal-data-map) owns erasure and restrictions.
 not propagate Spring authentication or `CurrentScmIdentityHolder`. Tasks that need the authenticated
 actor must carry that identity separately.
 
-A conversation turn needs no request identity.
-Its attempt token (`AttemptJwt`) names the turn.
-The server that claimed the turn knows its conversation and the account that owns the conversation.
-It builds the turn's context for that account.
+A question that the runtime answers needs no request identity.
+Each callback names the conversation and the person, and `MentorCallbacks` checks that the person may still use it.
 The server finds a conversation by account, never by an SCM identity
-([Conversation runtime](./unified-pi-runtime.mdx#owner-and-tenancy)).
+([Conversation records](./unified-pi-runtime.mdx#owner-and-tenancy)).
 
 For work that needs only workspace context:
 

@@ -332,10 +332,9 @@ A draft's call has no workspace, as an instance model probe and a personal AI ca
 A later request can wait for that one bounded transport. Calls are not preempted.
 Provider quota and cooldown remain shared.
 
-The proxy acquires the permit with `Caller(null, feedbackId, generation, instanceModelRef)`, as for every call it serves.
-The generation identifies the report’s draft, not a review attempt.
+`RuntimePayments.reserveForInstance` takes the place in the pool, as for every call of the runtime.
 Only product feedback omits the workspace. A model without a configured pool is unavailable.
-The permit remains held until the response body is consumed or the cancelled transport closes.
+The open usage row holds the place until the runtime settles the call or the reservation expires.
 The proxy allows one call in flight for each draft.
 
 The proxy opens each call in the shared per-call ledger as `UsageSourceType.PRODUCT_FEEDBACK_DRAFT` before provider work.
