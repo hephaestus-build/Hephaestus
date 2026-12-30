@@ -41,7 +41,9 @@ function placeOf(item: TimelineItem) {
 }
 
 function latest(item: TimelineItem) {
-	if ("reference" in item) return item.lastOccurredAt.getTime();
+	if ("reference" in item) {
+		return item.lastOccurredAt.getTime();
+	}
 	return Math.max(item.lastOccurredAt.getTime(), item.outcome?.recordedAt.getTime() ?? -Infinity);
 }
 
@@ -50,11 +52,10 @@ export function byLatestPlace(items: readonly TimelineItem[]) {
 	for (const item of [...items].sort((a, b) => latest(b) - latest(a))) {
 		const place = placeOf(item);
 		const origin = !place && "reference" in item ? item.reference.origin : undefined;
-		const key = place
-			? refKey(place)
-			: origin
-				? JSON.stringify(["source", origin.provider, origin.sourceKey])
-				: "unplaced";
+		const unplaced = origin
+			? JSON.stringify(["source", origin.provider, origin.sourceKey])
+			: "unplaced";
+		const key = place ? refKey(place) : unplaced;
 		const group = places.get(key) ?? { key, place, origin, items: [] };
 		group.items.push(item);
 		places.set(key, group);

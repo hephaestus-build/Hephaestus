@@ -257,31 +257,37 @@ function PlaceGroup({
 	const labelId = useId();
 	const [all, setAll] = useState(false);
 	const shown = all ? items : items.slice(0, INITIAL_ITEMS);
+	const frame = { columns, today, workspaceSlug, inPlace: place !== undefined };
+	let heading: ReactNode = "Other activity";
+	if (place) {
+		heading = <ItemReference to={place} level="placed" />;
+	} else if (origin) {
+		heading = (
+			<SourceLabel
+				source={{
+					...origin,
+					mark: byProvider.get(origin.provider)?.mark,
+					server: origin.host,
+					connectionId: undefined,
+				}}
+			/>
+		);
+	}
 	return (
 		<div className="flex min-w-0 flex-col gap-2">
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<SectionLabel id={labelId} className="min-w-0 basis-80 text-foreground">
-					{place ? (
-						<ItemReference to={place} level="placed" />
-					) : origin ? (
-						<SourceLabel
-							source={{
-								...origin,
-								mark: byProvider.get(origin.provider)?.mark,
-								server: origin.host,
-								connectionId: undefined,
-							}}
-						/>
-					) : (
-						"Other activity"
-					)}
+					{heading}
 				</SectionLabel>
-				{(place || origin) && (
+				{(place ?? origin) && (
 					<span className="text-sm text-muted-foreground">
 						{groupCount(
-							items.flatMap((item) =>
-								"reference" in item ? [item.reference] : item.work ? [item.work.reference] : [],
-							),
+							items.flatMap((item) => {
+								if ("reference" in item) {
+									return [item.reference];
+								}
+								return item.work ? [item.work.reference] : [];
+							}),
 						)}
 						{partial && " loaded"}
 					</span>
@@ -293,27 +299,21 @@ function PlaceGroup({
 				)}
 			</div>
 			<ItemGroup render={<ol />} variant="outline" aria-labelledby={labelId}>
-				{shown.map((item) =>
-					"reference" in item ? (
-						<SourceActivityRow
-							key={item.itemId}
-							item={item}
-							columns={columns}
-							today={today}
-							workspaceSlug={workspaceSlug}
-							inPlace={place !== undefined}
-						/>
-					) : isVisibleReference(item.work?.reference) ? (
-						<ActivityTimelineRow
-							inPlace={place !== undefined}
-							key={item.id}
-							columns={columns}
-							today={today}
-							workspaceSlug={workspaceSlug}
-							subjectId={subject.people === "one" ? subject.userId : undefined}
-							item={item}
-						/>
-					) : (
+				{shown.map((item) => {
+					if ("reference" in item) {
+						return <SourceActivityRow key={item.itemId} item={item} {...frame} />;
+					}
+					if (isVisibleReference(item.work?.reference)) {
+						return (
+							<ActivityTimelineRow
+								key={item.id}
+								subjectId={subject.people === "one" ? subject.userId : undefined}
+								item={item}
+								{...frame}
+							/>
+						);
+					}
+					return (
 						<WorkLogRow
 							key={item.id}
 							item={item}
@@ -325,8 +325,8 @@ function PlaceGroup({
 							}
 							linkedWork={<LinkedWorkAction item={item} />}
 						/>
-					),
-				)}
+					);
+				})}
 			</ItemGroup>
 		</div>
 	);

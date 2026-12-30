@@ -189,11 +189,13 @@ const EXPORT_NOTE_ID = "review-report-export-note";
 
 function ExportSarif({ report, exportSarif }: { report: ScanReport; exportSarif: SarifExport }) {
 	const active = reportProgress(report.status) === "active";
-	const note = active
-		? "SARIF export is available when the review has ended."
-		: !report.availability.expired && !report.listingComplete
-			? "The file list is incomplete. The export can omit problems in files the review did not reach."
-			: undefined;
+	let note: string | undefined;
+	if (active) {
+		note = "SARIF export is available when the review has ended.";
+	} else if (!report.availability.expired && !report.listingComplete) {
+		note =
+			"The file list is incomplete. The export can omit problems in files the review did not reach.";
+	}
 	return (
 		<div className="flex min-w-0 flex-col items-start gap-2 @2xl/page-header:items-end">
 			<Button
