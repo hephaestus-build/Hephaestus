@@ -313,19 +313,6 @@ export const MEMBER_ROUTES = {
 		url: "/w/acme/practices?view=yours",
 		heading: "Practices",
 	},
-	"/_authenticated/w/$workspaceSlug/practices_/$practiceSlug": {
-		url: "/w/acme/practices/thin-controllers",
-		heading: "Thin controllers",
-		level: 2,
-	},
-	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
-		url: `/w/acme/reviews/${openProfileReviewDetail.review.id}`,
-		heading: "Review",
-	},
-	"/_authenticated/w/$workspaceSlug/people_/$personId": {
-		url: "/w/acme/people/1",
-		heading: "Activity",
-	},
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",
 		heading: "People",

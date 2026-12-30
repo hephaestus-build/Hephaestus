@@ -474,7 +474,7 @@ function CurrentItem({ item }: { item: Person["current"][number] }) {
 	return (
 		<div>
 			{item.work ? (
-				<WorkRow viewer="member" item={item.work} {...links} />
+				<WorkRow item={item.work} {...links} />
 			) : (
 				<>
 					<WorkTitle item={item.reference} />
@@ -509,7 +509,7 @@ function CurrentWork({ items, person }: { items: Person["current"]; person: Pers
 		<div className="min-w-0 whitespace-normal">
 			{first.work ? (
 				<div className="truncate">
-					<WorkReference viewer="member" item={first.work} {...links} hidePlace />
+					<WorkReference item={first.work} {...links} hidePlace />
 				</div>
 			) : (
 				<WorkTitle item={first.reference} includePlace={false} compact />
